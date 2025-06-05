@@ -28,8 +28,7 @@ const std::unordered_map<ThreadType, std::string> threadTypeToNameMap = {
     {ACL_THREAD,        "acl_thread"},
     {RELEASE_THREAD,    "release_thread"},
     {WATCHDOG_THREAD,   "hccl_watchdog_t"},
-    {OTHER_THREAD,      "other_thread"},
-    {USER_THREAD,       "user_thread"}};
+    {OTHER_THREAD,      "other_thread"}};
 
 CoreIdRange getCPUDefaultRange(c10::DeviceIndex device_id)
 {
@@ -194,18 +193,18 @@ void SetThreadType(ThreadType type)
         return;
     }
     if (prctl(PR_SET_NAME, threadTypeToNameMap.at(type).c_str()) != 0) {
-        ASCEND_LOGW("Set thread name of %s failed!", threadTypeToNameMap.at(type).c_str());
+        ASCEND_LOGW("Set thread name to %s failed!", threadTypeToNameMap.at(type).c_str());
     }
 }
 
 std::string getAffinityMapAsString(c10::DeviceIndex device_id, const ThreadCoreMap &threadCoreMap)
 {
     std::ostringstream oss;
-    for (auto local_thread : threadTypeList) {
-        oss << threadTypeToNameMap.at(local_thread) << " : ["
-            << threadCoreMap.at(local_thread).start << ","
-            << threadCoreMap.at(local_thread).end << "]";
-        if (local_thread != OTHER_THREAD) {
+    for (auto thread_type : threadTypeList) {
+        oss << threadTypeToNameMap.at(thread_type) << " : ["
+            << threadCoreMap.at(thread_type).start << ","
+            << threadCoreMap.at(thread_type).end << "]";
+        if (thread_type != OTHER_THREAD) {
             oss << "; ";
         } else {
             oss << ".";
@@ -222,16 +221,16 @@ ThreadCoreMap getCpuAffinityMap(c10::DeviceIndex device_id, const std::vector<Co
     if (core_nums < threadTypeList.size()) {
         ASCEND_LOGW("Device %d available core numbers (%d) are insufficient for all %zu thread types and will bind available cores to all threads.",
                     device_id, core_nums, threadTypeList.size());
-        for (auto local_thread : threadTypeList) {
-            threadCoreMap[local_thread] = range;
+        for (auto thread_type : threadTypeList) {
+            threadCoreMap[thread_type] = range;
         }
         return threadCoreMap;
     }
 
     CoreId now = range.start;
-    for (auto local_thread : threadTypeList) {
-        if (local_thread != ThreadType::OTHER_THREAD) {
-            threadCoreMap[local_thread] = CoreIdRange{now, now};
+    for (auto thread_type : threadTypeList) {
+        if (thread_type != ThreadType::OTHER_THREAD) {
+            threadCoreMap[thread_type] = CoreIdRange{now, now};
         } else {
             threadCoreMap[ThreadType::OTHER_THREAD] = CoreIdRange{now, range.end};
         }
@@ -240,6 +239,20 @@ ThreadCoreMap getCpuAffinityMap(c10::DeviceIndex device_id, const std::vector<Co
 
     ASCEND_LOGD("Device %d thread affinity map: %s", device_id, getAffinityMapAsString(device_id, threadCoreMap).c_str());
     return threadCoreMap;
+}
+
+bool setThreadAffinityImpl(CoreIdRange core_range)
+{
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    for (auto i = core_range.start; i <= core_range.end; i++) {
+        CPU_SET(i, &mask);
+    }
+    if (!pthread_setaffinity_np(pthread_self(), sizeof(mask), &mask)) {
+        return true;
+    } else {
+        return false;
+    }
 }
 
 void SetThreadAffinity(c10::DeviceIndex device_id)
@@ -258,12 +271,7 @@ void SetThreadAffinity(c10::DeviceIndex device_id)
         core_range = device_thread_core_maps.at(device_id).at(local_thread);
     }
 
-    cpu_set_t mask;
-    CPU_ZERO(&mask);
-    for (auto i = core_range.start; i <= core_range.end; i++) {
-        CPU_SET(i, &mask);
-    }
-    if (!pthread_setaffinity_np(pthread_self(), sizeof(mask), &mask)) {
+    if (setThreadAffinityImpl(core_range)) {
         ASCEND_LOGD("Device %d set %s affinity to %d-%d success.",
                     device_id, threadTypeToNameMap.at(local_thread).c_str(), core_range.start, core_range.end);
     } else {
@@ -280,7 +288,7 @@ void SetThreadAffinity(ThreadType type)
     int device_index;
     NPU_CHECK_ERROR_WITHOUT_UCE(GetDevice(&device_index));
     c10::DeviceIndex device = static_cast<c10::DeviceIndex>(device_index);
-    SetThreadType(type);
+    local_thread = type;
     SetThreadAffinity(device);
 }
 
@@ -289,21 +297,23 @@ void SetThreadAffinity(int core_start, int core_end)
     if (!needToSetThreadAffinity()) {
         return;
     }
+
     static int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
-    core_start = std::min(core_start, core_nums);
-    core_end = std::min(core_end, core_nums);
+    CoreIdRange core_range;
+    core_range.start = static_cast<CoreId>(std::min(core_start, core_nums));
+    core_range.end = static_cast<CoreId>(std::min(core_end, core_nums));
     local_thread = ThreadType::USER_THREAD;
 
-    cpu_set_t mask;
-    CPU_ZERO(&mask);
-    for (auto i = core_start; i <= core_end; i++) {
-        CPU_SET(i, &mask);
-    }
-    if (!pthread_setaffinity_np(pthread_self(), sizeof(mask), &mask)) {
-        ASCEND_LOGD("Set %s affinity to %d-%d success.", threadTypeToNameMap.at(local_thread).c_str(), core_start, core_end);
+    if (setThreadAffinityImpl(core_range)) {
+        ASCEND_LOGD("Set thread affinity to user-defined range %d-%d success.", core_range.start, core_range.end);
     } else {
-        ASCEND_LOGE("Set %s affinity to %d-%d failed.", threadTypeToNameMap.at(local_thread).c_str(), core_start, core_end);
+        ASCEND_LOGE("Set thread affinity to user-defined range %d-%d failed.", core_range.start, core_range.end);
     }
+}
+
+bool IsOpDispatch()
+{
+    return is_op_dispatch && (local_thread == ThreadType::MAIN_THREAD);
 }
 
 } // namespace c10_npu

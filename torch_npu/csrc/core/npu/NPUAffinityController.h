@@ -19,8 +19,18 @@ enum ThreadType {
     USER_THREAD = 5,        // Thread responsible for user.
 };
 
-void SetThreadType(ThreadType type);
+static thread_local bool is_op_dispatch = false;
 
+inline void SetOpDispatch()
+{
+    if (!is_op_dispatch) {
+        is_op_dispatch = true;
+    }
+}
+
+bool IsOpDispatch();
+
+void SetThreadType(ThreadType type);
 void SetThreadAffinity(c10::DeviceIndex device);
 void SetThreadAffinity(ThreadType type);
 void SetThreadAffinity(int core_start, int core_end);

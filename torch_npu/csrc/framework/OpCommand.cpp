@@ -13,6 +13,7 @@
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
+#include "torch_npu/csrc/core/npu/NPUAffinityController.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -122,6 +123,7 @@ OpCommand& OpCommand::Output(at::Tensor &output, const string &descName,
 
 void OpCommand::Run()
 {
+    c10_npu::SetOpDispatch();
     // Check for npu graph
     if (aclCmd->CheckCustomHandlerNull()) {
         c10_npu::assertNotCapturingAclop(aclCmd->GetName());
@@ -169,6 +171,7 @@ void OpCommand::Run()
 
 void OpCommand::RunOpApi(const string &op_name, PROC_FUNC func, bool sync)
 {
+    c10_npu::SetOpDispatch();
 #ifndef BUILD_LIBTORCH
     const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
 #endif
@@ -214,6 +217,7 @@ void OpCommand::RunOpApi(const string &op_name, PROC_FUNC func, bool sync)
 
 void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool sync)
 {
+    c10_npu::SetOpDispatch();
 #ifndef BUILD_LIBTORCH
     const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
 #endif
