@@ -8,7 +8,7 @@ from .const import accumulative_error_eb_threshold, ulp_err_threshold
 
 
 def convert_compare_column_to_row(compare_column, api_name):
-    compare_column_list = compare_column.to_column_values("pass", " ")
+    compare_column_list = compare_column.to_column_value("pass", " ")
     compare_column_list.insert(0, api_name)
     compare_row = pd.Series(compare_column_list, DETAIL_TEST_ROWS[0])
     return compare_row
