@@ -62,30 +62,12 @@ class _ToHiFloat8Func(torch.autograd.Function):
     def forward(
         _ctx: torch.autograd.function.FunctionCtx,  # unused
         tensor: torch.Tensor,
-        scale: Optional[torch.Tensor] = None
     ) -> HiFloat8Tensor:
 
         # Check input tensor TODO
         tensor = tensor.contiguous().npu().detach()
         if tensor.dtype not in (torch.float32, torch.bfloat16, torch.float16):
             tensor = tensor.float()
-
-        # Check scale
-        if not isinstance(scale, torch.Tensor):
-            if scale is None:
-                scale = 1
-            scale = torch.full(
-                [1],
-                scale,
-                dtype=torch.float32,
-                device=tensor.device,
-            )
-        if scale.numel() != 1:
-            raise ValueError(
-                "Attempted to initialize HiFloat8Tensor with invalid scale tensor"
-                + pta_error(ErrCode.VALUE)
-            )
-        scale = scale.to(device=tensor.device, dtype=torch.float32)
 
         # Cast data to HIF8
         data = tex.cast_to_fp8(
@@ -97,7 +79,6 @@ class _ToHiFloat8Func(torch.autograd.Function):
         # Construct HIF8 tensor
         return HiFloat8Tensor(
             data=data,
-            fp8_scale=scale,
             dtype=tensor.dtype,
         )
 
@@ -107,7 +88,7 @@ class _ToHiFloat8Func(torch.autograd.Function):
         grad: torch.Tensor,
     ) -> Tuple[Optional[torch.Tensor], ...]:
         # Assume that we want gradients in full precision
-        return grad, None, None
+        return grad, None
 
 
 class _IdentityFunc(torch.autograd.Function):
@@ -133,7 +114,6 @@ class _IdentityFunc(torch.autograd.Function):
         # Construct new tensor if constructor kwargs are provided
         default_kwargs = dict(
             data=tensor._data,
-            fp8_scale=tensor._scale,
             dtype=tensor.dtype,
         )
         for key, val in default_kwargs.items():
@@ -271,12 +251,6 @@ class HiFloat8Tensor(torch.Tensor):
     ----------
     data: torch.Tensor
           Raw HIF8 data in a uint8 tensor
-    fp8_scale: torch.Tensor
-                Reciprocal of the scaling factor applied when
-                casting to HIF8, i.e. the scaling factor that must
-                be applied when casting from HIF8 to higher
-                precision. Can be inferred from hif8_meta if
-                provided.
     dtype: torch.dtype, default = torch.float32
            Nominal tensor datatype.
 
@@ -286,7 +260,6 @@ class HiFloat8Tensor(torch.Tensor):
         cls,
         *,
         data: torch.Tensor,
-        fp8_scale: Optional[torch.Tensor] = None,
         dtype: torch.dtype = torch.float32,
     ):
         # Check that data buffer is valid
@@ -316,27 +289,6 @@ class HiFloat8Tensor(torch.Tensor):
         )
         self._data: torch.Tensor = data
 
-        if fp8_scale is None or not isinstance(fp8_scale, torch.Tensor):
-            fp8_scale = torch.full(
-                [1],
-                1,
-                dtype=torch.float32,
-                device=self._data.device,
-            )
-        if fp8_scale.numel() != 1:
-            raise ValueError(
-                "Attempted to initialize HiFloat8Tensor with invalid scale tensor"
-                + pta_error(ErrCode.VALUE)
-            )
-        if fp8_scale.dim() != 1:
-            fp8_scale = fp8_scale.reshape(1)
-        if fp8_scale.device != self._data.device or fp8_scale.dtype != torch.float32:
-            fp8_scale = fp8_scale.to(
-                device=self._data.device,
-                dtype=torch.float32,
-            )
-        self._scale: Optional[torch.Tensor] = fp8_scale
-
         return self
 
     @classmethod
@@ -353,7 +305,6 @@ class HiFloat8Tensor(torch.Tensor):
 
         """
         default_kwargs = dict(
-            fp8_scale=tensor._scale,
             dtype=tensor.dtype,
         )
         for key, val in default_kwargs.items():
@@ -364,7 +315,6 @@ class HiFloat8Tensor(torch.Tensor):
     def __repr__(self):
         return (
             "HiFloat8Tensor("
-            f"scale={self._scale.item()}, "
             f"data={self.from_hifloat8(dtype=self.dtype)}"
             ")"
         )
@@ -381,14 +331,11 @@ class HiFloat8Tensor(torch.Tensor):
     @classmethod
     def to_hifloat8(
         cls,
-        tensor: torch.Tensor,
-        *,
-        scale: Optional[torch.Tensor] = None
+        tensor: torch.Tensor
     ):
         """Construct HiFloat8Tensor from plain PyTorch tensor"""
         return _ToHiFloat8Func.apply(
-            tensor,
-            scale
+            tensor
         )
 
     def float(self) -> torch.Tensor:
@@ -467,7 +414,6 @@ class HiFloat8Tensor(torch.Tensor):
             if dst_is_hif8 and src_is_hif8:
                 # Directly copy HIF8 data if possible
                 dst._data.copy_(src._data)
-                dst._scale.copy_(src._scale.detach())
 
             elif not dst_is_hif8 and src_is_hif8:
                 # Cast source tensor to higher precision
@@ -587,7 +533,6 @@ class HiFloat8Tensor(torch.Tensor):
     def _make_in_reduce_ex(
         cls,
         data: torch.Tensor,
-        fp8_scale: torch.Tensor,
         dtype: torch.dtype,
     ) -> HiFloat8Tensor:
         """Build HiFloat8Tensor, for use in __reduce__
@@ -598,7 +543,6 @@ class HiFloat8Tensor(torch.Tensor):
         """
         return HiFloat8Tensor(
             data=data,
-            fp8_scale=fp8_scale,
             dtype=dtype,
         )
 
@@ -606,7 +550,7 @@ class HiFloat8Tensor(torch.Tensor):
         """Custom pickling to remove references to HIF8 metadata objects"""
         return (
             HiFloat8Tensor._make_in_reduce_ex,
-            (self._data, self._scale, self.dtype),
+            (self._data, self.dtype),
         )
 
     def _get_data(self) -> HiFloat8Tensor:
