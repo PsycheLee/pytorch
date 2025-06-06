@@ -535,7 +535,7 @@ Example::
     module.def("_dump_hccl_trace_json",
         [](std::optional<bool> includeCollectives,
             std::optional<bool> onlyActive) {
-            return py::bytes(::c10d_npu::dump_nccl_trace_json(
+            return py::bytes(::c10d_npu::dump_hccl_trace_json(
                 includeCollectives.value_or(true), onlyActive.value_or(false)));
         },
         py::arg("includeCollectives") = std::optional<bool>(),
@@ -546,7 +546,7 @@ Example::
                 onlyActive (bool, optional): Whether to only include active collective work traces. Default is False.
         Returns:
                 Stringified json work traces.
-                Default settings return everything - i.e. contains NCCL comm dumps and collective traces.
+                Default settings return everything - i.e. contains HCCL comm dumps and collective traces.
         )");
     module.def("_dump_hccl_trace",
         [](std::optional<bool> includeCollectives,
