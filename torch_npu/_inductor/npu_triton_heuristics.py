@@ -101,10 +101,11 @@ class NPUCachingAutotuner(CachingAutotuner):
                     actual.copy_(expected)
                 check_flag = 1
             else:
-                print(f'The data type {dtype} is not supported for new precision standard.')
+                print(f'The data type {dtype} is not supported for new precision standard. '
+                      f'Check accuracy by tolerance method.')
                 check_flag = 2
         else:
-            print(f'kernel_name {kernel_name} does not in new precision standard.')
+            print(f'kernel_name {kernel_name} does not in new precision standard. Check accuracy by tolerance method.')
             check_flag = 2
         return check_flag
 
@@ -603,6 +604,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 check_flag = 1  # check_flag with 1 meaning new precision standard while 2 meaning default tol
             except ImportError:
                 check_flag = 2
+                print("msprobe import failed, please check. It may be due to missing dependencies or other factors.")
             if check_flag == 1:
                 check_flag = self.api_accuracy_checker(expected, actual, kernel_name, dump_path)
             if check_flag == 2:
