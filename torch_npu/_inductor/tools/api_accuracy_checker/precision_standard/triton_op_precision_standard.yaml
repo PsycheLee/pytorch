@@ -1,0 +1,14 @@
+AbsoluteThreshStandard:
+  - triton_unk_fused_add_native_layer_norm_9_2048_1024
+
+BinaryCompareStandard:
+  - test_triton
+
+ULPStandard:
+  - test_triton
+
+ThousandthStandard:
+  - test_triton
+
+AccumulativeErrorStandard:
+  - test_triton
