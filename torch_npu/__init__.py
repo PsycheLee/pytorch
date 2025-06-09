@@ -1,4 +1,4 @@
-__all__ = ["erase_stream"]
+__all__ = ["erase_stream", "matmul_checksum"]
 
 import os
 import sys
@@ -63,6 +63,7 @@ from torch_npu.npu._stream_check import apply_sanitizer_patch
 from torch_npu.npu.utils import _erase_stream as erase_stream
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
+from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu._C._distributed_c10d import ParallelStore
 from torch_npu.op_plugin.meta import _meta_registrations
 from torch_npu.version import __version__ as __version__
@@ -199,9 +200,6 @@ torch_npu._C._initExtension()
 
 def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
     store = dist_backend_opts.store
-    store_tcp = store
-    while hasattr(store_tcp, 'underlying_store') and not hasattr(store_tcp, 'host'):
-        store_tcp = store_tcp.underlying_store
     group_rank = dist_backend_opts.group_rank
     group_size = dist_backend_opts.group_size
     if pg_options is None or not isinstance(pg_options, torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options):
@@ -210,9 +208,6 @@ def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
     pg_options._timeout = dist_backend_opts.timeout
     pg_options.global_ranks_in_group = dist_backend_opts.global_ranks_in_group
     pg_options.group_id = dist_backend_opts.group_id
-    if (hasattr(store_tcp, 'host') and hasattr(store_tcp, 'port')):
-        pg_options.master_addr = store_tcp.host
-        pg_options.master_port = store_tcp.port
     return torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, pg_options)
 
 
@@ -251,6 +246,7 @@ def _npu_shutdown():
     torch_npu.distributed.distributed_c10d._destructor_process_group()
     torch_npu._C._npu_shutdown(success)
     _except_handler.handle_exception()
+    torch_npu.asd.asd.matmul_check._cleanup()
 
 
 # register npu shutdown hook on exit

@@ -393,10 +393,6 @@ public:
         std::vector<uint32_t> global_ranks_in_group;
 
         std::string group_id;
-
-        std::string master_addr;
-
-        uint32_t master_port;
     };
 
     // If you wish to create multiple process groups, each with a potentially
@@ -1071,6 +1067,13 @@ private:
 TORCH_API std::string dump_hccl_trace(
     bool includeCollectives,
     bool includeStackTraces,
+    bool onlyActive);
+
+// Dumps the HCCL comm traces and additional information about the Process
+// Group in JSON formatted string.
+// We don't include stack traces in JSON format as it is far too much data.
+TORCH_API std::string dump_hccl_trace_json(
+    bool includeCollectives,
     bool onlyActive);
 
 // Gets a mutable reference to a global optional function.Heartbeat Monitor

@@ -20,13 +20,12 @@
 #include <c10d/TraceUtils.h>
 #include <c10d/Utils.hpp>
 
-#include <arpa/inet.h>
-
 #include "op_plugin/OpInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
@@ -289,7 +288,13 @@ void getHcclCommConfig(HcclCommConfig* config, bool isP2P = false)
     }
 
     // Temporarily adding this logic to set deterministic states to avoid a known issues within HCCL.
-    config->hcclDeterministic = getDeterministicState() ? 1 : 0;
+    const std::string baseCannVersion = "8.2.RC1";
+    const std::string baseCannModule = "CANN";
+    if (IsGteCANNVersion(baseCannVersion, baseCannModule)) {
+        config->hcclDeterministic = 0xffffffff;
+    } else {
+        config->hcclDeterministic = getDeterministicState() ? 1 : 0;
+    }
 
     // Compatible with the size check of the old version of HCCL, forcibly convert
     // the config object to a size_t=32 object, and retain the N ± 2 version
@@ -424,6 +429,12 @@ std::string dump_hccl_trace(
 {
     return HCCLTraceBuffer::get()->dump(
         c10::nullopt, includeCollectives, includeStackTraces, onlyActive);
+}
+
+std::string dump_hccl_trace_json(bool includeCollectives, bool onlyActive)
+{
+    return HCCLTraceBuffer::get()->dump_json(
+        c10::nullopt, includeCollectives, onlyActive);
 }
 
 c10::optional<std::function<void(std::function<void(const std::string &)>)>> &get_cpp_trace_dumper()
@@ -2130,47 +2141,6 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     return createHCCLComm(devicesKey, devices, commType, commConfig, p2pRank);
 }
 
-void setGlobalCommInfoToHccl(std::string master_addr, uint32_t master_port)
-{
-    const char* envPtr;
-    if (master_addr.empty()) {
-        ASCEND_LOGI("Failed to get TCP info for hcclSetGlobalCommInfo.");
-        return;
-    }
-    struct sockaddr_in sa;
-    inet_pton(AF_INET, std::string(master_addr).c_str(), &(sa.sin_addr));
-    uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
-    if (!master_port) {
-        ASCEND_LOGI("Failed to get TCP info for hcclSetGlobalCommInfo.");
-        return;
-    }
-    uint32_t masterPort = master_port;
-    envPtr = std::getenv("WORLD_SIZE");
-    if (envPtr == nullptr) {
-        ASCEND_LOGI("Failed to get env info for hcclSetGlobalCommInfo.");
-        return;
-    }
-    uint32_t totalRankSize = std::stoi(std::string(envPtr));
-    envPtr = std::getenv("GROUP_RANK");
-    if (envPtr == nullptr) {
-        ASCEND_LOGI("Failed to get env info for hcclSetGlobalCommInfo.");
-        return;
-    }
-    uint32_t nodeID = std::stoi(std::string(envPtr));
-    envPtr = std::getenv("LOCAL_WORLD_SIZE");
-    if (envPtr == nullptr) {
-        ASCEND_LOGI("Failed to get env info for hcclSetGlobalCommInfo.");
-        return;
-    }
-    uint32_t localRankSize = std::stoi(std::string(envPtr));
-    auto info = hcclSetGlobalCommInfo(masterIp, masterPort, totalRankSize, nodeID, localRankSize);
-    if (info == HCCL_SUCCESS) {
-        ASCEND_LOGI("Succeeded to set global HCCL communication information.");
-    } else {
-        ASCEND_LOGI("Failed to set global HCCL communication information.");
-    }
-}
-
 void ProcessGroupHCCL::createHCCLComm(
     const std::string& devicesKey,
     const std::vector<at::Device>& devices,
@@ -2194,14 +2164,6 @@ void ProcessGroupHCCL::createHCCLComm(
         int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
 
         HcclCommConfig config;
-
-        if (options_->global_ranks_in_group.empty()) {
-            if (!hcclSetGlobalCommInfoExist()) {
-                ASCEND_LOGI("The hcclSetGlobalCommInfo does not exist. Skip it.");
-            } else {
-                setGlobalCommInfoToHccl(options_->master_addr, options_->master_port);
-            }
-        }
 
         npuGuard.set_index(devices[i].index());
         switch (commType) {
@@ -3017,34 +2979,17 @@ void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
             return;
         }
     }
-    if (c10_npu::opapi::IsExistAclnnSilentCheckV2()) {
-        at::Tensor val = at::norm(input, std::numeric_limits<float>::infinity()).pow(2).view(-1);
-        at::Tensor max;
-        if (silenceCheckCache_.find(opType) == silenceCheckCache_.end()) {
-            at::Tensor stepTensor = at::zeros({1}, input.options().dtype(at::kLong));
-            at::Tensor avg = input.detach().pow(2).max().view(-1);
-            max = avg;
-            silenceCheckCache_.emplace(opType, std::make_pair(std::move(stepTensor), std::move(avg)));
-        } else {
-            max = val;
-        }
-        static double beta1 = 0.99;
-        op_plugin::_npu_silent_check_v3(val, input, silenceCheckCache_[opType].first, max, silenceCheckCache_[opType].second,
-            c10_npu::option::OptionsManager::GetSilenceUpperThresh().first, c10_npu::option::OptionsManager::GetSilenceUpperThresh().second,
-            beta1, static_cast<int64_t>(c10_npu::option::OptionsManager::GetSilenceCheckFlag()));
-    } else {
-        if (silenceCheckCache_.find(opType) == silenceCheckCache_.end()) {
-            at::Tensor stepTensor = at::zeros({1}, input.options().dtype(at::kLong));
-            at::Tensor cacheTensor = at::zeros({3}, input.options().dtype(at::kFloat));
-            silenceCheckCache_.emplace(opType, std::make_pair(std::move(stepTensor), std::move(cacheTensor)));
-        }
-        at::Tensor val = at::norm(input);
-        static double min_steps = 100.0;
-        op_plugin::_npu_silent_check_v2(val, input, silenceCheckCache_[opType].second, silenceCheckCache_[opType].first, min_steps,
-            c10_npu::option::OptionsManager::GetSilenceUpperThresh().first, c10_npu::option::OptionsManager::GetSilenceSigmaThresh().first,
-            c10_npu::option::OptionsManager::GetSilenceUpperThresh().second, c10_npu::option::OptionsManager::GetSilenceSigmaThresh().second,
-            static_cast<int64_t>(c10_npu::option::OptionsManager::GetSilenceCheckFlag()));
+    if (silenceCheckCache_.find(opType) == silenceCheckCache_.end()) {
+        at::Tensor stepTensor = at::zeros({1}, input.options().dtype(at::kLong));
+        at::Tensor cacheTensor = at::zeros({3}, input.options().dtype(at::kFloat));
+        silenceCheckCache_.emplace(opType, std::make_pair(std::move(stepTensor), std::move(cacheTensor)));
     }
+    at::Tensor val = at::norm(input);
+    static double min_steps = 100.0;
+    op_plugin::_npu_silent_check_v2(val, input, silenceCheckCache_[opType].second, silenceCheckCache_[opType].first, min_steps,
+        c10_npu::option::OptionsManager::GetSilenceUpperThresh().first, c10_npu::option::OptionsManager::GetSilenceSigmaThresh().first,
+        c10_npu::option::OptionsManager::GetSilenceUpperThresh().second, c10_npu::option::OptionsManager::GetSilenceSigmaThresh().second,
+        static_cast<int64_t>(c10_npu::option::OptionsManager::GetSilenceCheckFlag()));
 }
 
 HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
