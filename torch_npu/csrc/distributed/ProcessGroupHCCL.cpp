@@ -2781,6 +2781,65 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
     ASCEND_LOGI("resumeHcclComm success, group id is %s.", options_->group_id.c_str());
 }
 
+bool ProcessGroupHCCL::getSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup)
+{
+    if (!hcclCommWorkingDevNicSetExist()) {
+        ASCEND_LOGI("The hcclCommWorkingDevNicSet does not exist. Skip it.");
+        return true;
+    }
+    if (options_->global_ranks_in_group.empty()) {
+        return true;
+    }
+    uint32_t sendnRank = 0;
+    std::vector<uint32_t> sendRanks;
+    std::vector<bool> sendUseBackup;
+    at::Device device = getDeviceForRank(rankid);
+    std::vector<at::Device> devices = {device};
+    auto key = getKeyFromDevices(devices);
+    HcclComm comm;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (devHCCLCommMap_.find(key) != devHCCLCommMap_.end()) {
+            auto& hcclComms = devHCCLCommMap_[key];
+            for (auto& hcclComm : hcclComms) {
+                comm = hcclComm->getHcclComm();
+            }
+        } else {
+            return true;
+        }
+    }
+    HcclComm sendComm = comm;
+    for (int i = 0; i < nranks; i++) {
+        uint32_t localrank = 0;
+        for (uint32_t val : options_->global_ranks_in_group) {
+            if (ranks[i] == val) {
+                sendRanks.push_back(localrank);
+                sendUseBackup.push_back(useBackup[i]);
+                sendnRank++;
+                break;
+            }
+            localrank++;
+        }
+    }
+    if (sendnRank == 0) {
+        return true;
+    }
+    bool useBackupArr[sendUseBackup.size()];
+    uint32_t sendRanksArr[sendRanks.size()];
+    for (size_t i = 0; i < sendnRank; i++) {
+        useBackupArr[i] = sendUseBackup[i];
+        sendRanksArr[i] = sendRanks[i];
+    }
+    auto ret = hcclCommWorkingDevNicSet(sendComm, sendRanksArr, useBackupArr, sendnRank);
+    if (ret != HCCL_SUCCESS) {
+        ASCEND_LOGI("Fail to hcclCommWorkingDevNicSet");
+        return false;
+    } else {
+        ASCEND_LOGI("Succeed to hcclCommWorkingDevNicSet");
+    }
+    return true;
+}
+
 void ProcessGroupHCCL::setWatchdogStatus(int status)
 {
     watchdogStatus = WatchdogStatus(status);
