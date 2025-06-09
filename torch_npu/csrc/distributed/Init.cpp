@@ -448,11 +448,7 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
                        &::c10d_npu::ProcessGroupHCCL::Options::global_ranks_in_group)
         .def_readwrite("hccl_config", &::c10d_npu::ProcessGroupHCCL::Options::hccl_config)
         .def_readwrite("group_id",
-                       &::c10d_npu::ProcessGroupHCCL::Options::group_id)
-        .def_readwrite("master_addr",
-                       &::c10d_npu::ProcessGroupHCCL::Options::master_addr)
-        .def_readwrite("master_port",
-                       &::c10d_npu::ProcessGroupHCCL::Options::master_port);
+                       &::c10d_npu::ProcessGroupHCCL::Options::group_id);
     
     // bind for ProcessGroupLCCL
     auto processGroupLCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupLCCL>(
@@ -536,6 +532,22 @@ Example::
            py::arg("wait_workers") = true,
            py::arg("multi_tenant") = false);
 
+    module.def("_dump_hccl_trace_json",
+        [](std::optional<bool> includeCollectives,
+            std::optional<bool> onlyActive) {
+            return py::bytes(::c10d_npu::dump_hccl_trace_json(
+                includeCollectives.value_or(true), onlyActive.value_or(false)));
+        },
+        py::arg("includeCollectives") = std::optional<bool>(),
+        py::arg("onlyActive") = std::optional<bool>(),
+        R"(
+        Arguments:
+                includeCollectives(bool, optional): Whether to include collective work traces. Default is True.
+                onlyActive (bool, optional): Whether to only include active collective work traces. Default is False.
+        Returns:
+                Stringified json work traces.
+                Default settings return everything - i.e. contains HCCL comm dumps and collective traces.
+        )");
     module.def("_dump_hccl_trace",
         [](std::optional<bool> includeCollectives,
             std::optional<bool> includeStackTraces,
