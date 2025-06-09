@@ -2748,7 +2748,7 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
     ASCEND_LOGI("resumeHcclComm success, group id is %s.", options_->group_id.c_str());
 }
 
-bool ProcessGroupHCCL::getSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup)
+bool ProcessGroupHCCL::setSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup)
 {
     if (!hcclCommWorkingDevNicSetExist()) {
         ASCEND_LOGI("The hcclCommWorkingDevNicSet does not exist. Skip it.");
@@ -2801,9 +2801,8 @@ bool ProcessGroupHCCL::getSwitchNicComm(int rankid, int nranks, std::vector<uint
     if (ret != HCCL_SUCCESS) {
         ASCEND_LOGI("Fail to hcclCommWorkingDevNicSet");
         return false;
-    } else {
-        ASCEND_LOGI("Succeed to hcclCommWorkingDevNicSet");
     }
+    ASCEND_LOGI("Succeed to hcclCommWorkingDevNicSet");
     return true;
 }
 
