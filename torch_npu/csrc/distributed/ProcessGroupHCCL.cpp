@@ -2793,6 +2793,69 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
     ASCEND_LOGI("resumeHcclComm success, group id is %s.", options_->group_id.c_str());
 }
 
+bool ProcessGroupHCCL::getSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup)
+{
+    if (!hcclCommWorkingDevNicSetExist()) {
+        ASCEND_LOGI("The hcclCommWorkingDevNicSet does not exist. Skip it.");
+        return true;
+    }
+    if (options_->global_ranks_in_group.empty()) {
+        return true;
+    }
+    HcclComm sendComm;
+    std::vector<uint32_t> sendRanks;
+    uint32_t sendnRank = 0;
+    std::vector<bool> sendUseBackup;
+    at::Device device = getDeviceForRank(rankid);
+    std::vector<at::Device> devices = {device};
+    auto key = getKeyFromDevices(devices);
+    HcclComm comm;
+    bool ifNoComm=false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (devHCCLCommMap_.find(key) != devHCCLCommMap_.end()) {
+            auto& hcclComms = devHCCLCommMap_[key];
+            for (auto& hcclComm : hcclComms) {
+                comm = hcclComm->getHcclComm();
+            }
+        } else {
+            ifNoComm = true;
+        }
+    }
+    if(ifNoComm) {
+        return true;
+    }
+    sendComm = comm;
+    for (int i = 0; i < nranks; i++) {
+        uint32_t localrank = 0;
+        for (uint32_t val : options_->global_ranks_in_group) {
+            if(ranks[i] == val){
+                sendRanks.push_back(localrank);
+                sendUseBackup.push_back(useBackup[i]);
+                sendnRank++;
+                break;
+            }
+            localrank++;
+        }
+    }
+    if(sendnRank == 0) {
+        return true;
+    }
+    bool useBackupArr[sendUseBackup.size()];
+    uint32_t sendRanksArr[sendRanks.size()];
+    for(size_t j = 0; j < sendnRank; j++) {
+        useBackupArr[j] = sendUseBackup[j];
+        sendRanksArr[j] = sendRanks[j];
+    }
+    auto ret = hcclCommWorkingDevNicSet(sendComm, sendRanksArr, useBackupArr, sendnRank);
+    if(ret != HCCL_SUCCESS) {
+        ASCEND_LOGI("Fail to hcclCommWorkingDevNicSet");
+        return false;
+    } else {
+        ASCEND_LOGI("Succeed to hcclCommWorkingDevNicSet");
+    }
+    return true;
+}
 
 void ProcessGroupHCCL::clearWorkMetaList()
 {
