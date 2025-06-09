@@ -84,7 +84,8 @@ custom:
   - func: get_storage_size(Tensor self) -> int
   - func: npu_format_cast(Tensor self, int acl_format, int? customize_dtype=None) -> Tensor
     exposed: True
-  - func: _npu_format_cast(Tensor self, int acl_format, int? customize_dtype=None) -> Tensor
+  - func: _npu_format_cast(Tensor self, int acl_format) -> Tensor
+  - func: _npu_format_cast.aclnn(Tensor self, int acl_format, int customize_dtype) -> Tensor
   - func: empty_with_swapped_memory(int[] size, *, ScalarType? dtype=None, Device? device=None) -> Tensor
     dispatch:
       CompositeExplicitAutograd: empty_with_swapped_memory

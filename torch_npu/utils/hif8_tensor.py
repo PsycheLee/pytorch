@@ -321,7 +321,7 @@ class HiFloat8Tensor(torch.Tensor):
 
     def from_hifloat8(self, dtype: Optional[torch.dtype] = None) -> torch.Tensor:
         """
-        Construct plain PyTorch tensor from HiFloat8Tensor
+        Construct PyTorch tensor from HiFloat8Tensor
 
         By default the resulting tensor's dtype is the
         HiFloat8Tensor's nominal dtype.
@@ -333,7 +333,7 @@ class HiFloat8Tensor(torch.Tensor):
         cls,
         tensor: torch.Tensor
     ):
-        """Construct HiFloat8Tensor from plain PyTorch tensor"""
+        """Construct HiFloat8Tensor from PyTorch tensor"""
         return _ToHiFloat8Func.apply(
             tensor
         )

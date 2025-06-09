@@ -98,8 +98,7 @@ public:
     inline std::vector<at::Tensor> cast_tensors(at::TensorList tensors) const
     {
         static auto cast_back_to_ori_format = [](const at::Tensor &t) {
-            return at_npu::native::custom_ops::npu_format_cast(t,
-                torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.origin_format_, c10::nullopt);
+            return at_npu::native::custom_ops::npu_format_cast(t, torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.origin_format_);
         };
         return c10::fmap(tensors, cast_back_to_ori_format);
     }

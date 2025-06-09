@@ -181,16 +181,6 @@ at::Tensor npu_format_cast_impl(
     int64_t acl_format)
 {
     auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
-    if (src_desc.npu_format_ == acl_format) {
-        ASCEND_LOGD("no need to do format cast");
-        return src;
-    }
-    if (FormatHelper::IsBaseFormatType(src) &&
-        FormatHelper::IsBaseFormatType(static_cast<aclFormat>(acl_format))) {
-        FormatCastHelper::format_cast_as_base_format(src, static_cast<aclFormat>(acl_format));
-        return src;
-    }
-
     at::Tensor dst = OpPreparation::ApplyTensorWithFormat(
         src_desc.base_sizes_, src.options(), acl_format);
 
@@ -259,9 +249,33 @@ int64_t NPUNativeFunctions::get_npu_format(const at::Tensor& self)
     return src_desc.npu_format_;
 }
 
-at::Tensor NPUNativeFunctions::_npu_format_cast(const at::Tensor& self, int64_t acl_format,
-                                                c10::optional<int64_t> customize_dtype)
+at::Tensor NPUNativeFunctions::_npu_format_cast(const at::Tensor& self, int64_t acl_format)
 {
+    auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_;
+    if (src_desc.npu_format_ == acl_format) {
+        ASCEND_LOGD("no need to do format cast");
+        return self;
+    }
+    if (FormatHelper::IsBaseFormatType(self) &&
+        FormatHelper::IsBaseFormatType(static_cast<aclFormat>(acl_format))) {
+        FormatCastHelper::format_cast_as_base_format(self, static_cast<aclFormat>(acl_format));
+        return self;
+    }
+    auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, c10::nullopt);
+    if (useAclnn == false) {
+        return npu_format_cast_impl(self, acl_format);
+    }
+    return format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape);
+}
+
+at::Tensor NPUNativeFunctions::_npu_format_cast(const at::Tensor& self, int64_t acl_format,
+                                                int64_t customize_dtype)
+{
+    auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_;
+    if (src_desc.npu_format_ == acl_format) {
+        ASCEND_LOGD("no need to do format cast");
+        return self;
+    }
     if (FormatHelper::IsBaseFormatType(self) &&
         FormatHelper::IsBaseFormatType(static_cast<aclFormat>(acl_format))) {
         FormatCastHelper::format_cast_as_base_format(self, static_cast<aclFormat>(acl_format));
@@ -282,7 +296,10 @@ at::Tensor NPUNativeFunctions::npu_format_cast(const at::Tensor& self, int64_t a
         ASCEND_LOGD("no need to do format cast");
         return self;
     }
-    return custom_ops::_npu_format_cast(self, acl_format, customize_dtype);
+    if (customize_dtype.has_value()) {
+        return custom_ops::_npu_format_cast(self, acl_format, customize_dtype.value());
+    }
+    return custom_ops::_npu_format_cast(self, acl_format);
 }
 
 } // namespace native

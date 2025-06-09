@@ -227,14 +227,14 @@ void OpPreparation::check_memory(const std::initializer_list<at::Tensor> &inputs
 at::Tensor OpPreparation::cast_to_ori_format(const at::Tensor &tensor)
 {
     auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
-    auto ret = custom_ops::npu_format_cast(tensor, tensor_desc.origin_format_, c10::nullopt);
+    auto ret = custom_ops::npu_format_cast(tensor, tensor_desc.origin_format_);
     return ret;
 }
 
 at::Tensor &OpPreparation::cast_to_ori_format(at::Tensor &tensor)
 {
     auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
-    NPUNativeFunctions::npu_format_cast_(tensor, tensor_desc.origin_format_, c10::nullopt);
+    NPUNativeFunctions::npu_format_cast_(tensor, tensor_desc.origin_format_);
     return tensor;
 }
 
@@ -361,21 +361,21 @@ void OpPreparation::CheckOut(const std::initializer_list<at::Tensor> &input,
 
     if (CalcuOpUtil::GetTensorNpuFormat(output) != format) {
         TORCH_CHECK(!is_read_write, "can not cast format when output is input", OPS_ERROR(ErrCode::NOT_SUPPORT));
-        NPUNativeFunctions::npu_format_cast_(output, format, c10::nullopt);
+        NPUNativeFunctions::npu_format_cast_(output, format);
     }
 }
 
 at::Tensor OpPreparation::CastBackToOriFormat(const at::Tensor &tensor)
 {
     auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
-    auto ret = custom_ops::npu_format_cast(tensor, tensor_desc.origin_format_, c10::nullopt);
+    auto ret = custom_ops::npu_format_cast(tensor, tensor_desc.origin_format_);
     return ret;
 }
 
 at::Tensor &OpPreparation::CastBackToOriFormat(at::Tensor &tensor)
 {
     auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
-    NPUNativeFunctions::npu_format_cast_(tensor, tensor_desc.origin_format_, c10::nullopt);
+    NPUNativeFunctions::npu_format_cast_(tensor, tensor_desc.origin_format_);
     return tensor;
 }
 
