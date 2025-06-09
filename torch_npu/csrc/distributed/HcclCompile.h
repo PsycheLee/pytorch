@@ -27,6 +27,7 @@ LOAD_FUNCTION(HcclGetCommConfigCapability)
 LOAD_FUNCTION(HcclCommInitClusterInfoConfig)
 LOAD_FUNCTION(HcclCreateSubCommConfig)
 LOAD_FUNCTION(HcclSetGlobalCommInfo)
+LOAD_FUNCTION(HcclCommWorkingDevNicSet)
 
 
 extern HcclResult hcclAlltoAllV(const void *sendBuf, const void *sendCounts, const void *sdispls,
@@ -279,6 +280,27 @@ HcclResult hcclSetGlobalCommInfo(uint32_t masterIp, uint32_t masterPort, uint32_
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclSetGlobalCommInfo", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(masterIp, masterPort, totalRankSize, nodeID, localRankSize);
+    return ret;
+}
+
+bool hcclCommWorkingDevNicSetExist()
+{
+    const static bool isHcclCommWorkingDevNicSetExist = []() -> bool {
+        auto func = GET_FUNC(HcclCommWorkingDevNicSet)
+        return func != nullptr;
+    }();
+    return isHcclCommWorkingDevNicSetExist;
+}
+
+HcclResult hcclCommWorkingDevNicSet(HcclComm comm, uint32_t *ranks, bool *useBackup, uint32_t nRanks)
+{
+    using HcclCommWorkingDevNicSetFunc = HcclResult(*)(HcclComm, uint32_t *, bool *, uint32_t);
+    static HcclCommWorkingDevNicSetFunc func = nullptr;
+    if (func == nullptr) {
+        func = (HcclCommWorkingDevNicSetFunc)GET_FUNC(HcclCommWorkingDevNicSet)
+    }
+    TORCH_CHECK(func, "Failed to find function ", "HcclCommWorkingDevNicSet", DIST_ERROR(ErrCode::NOT_FOUND));
+    auto ret = func(comm, ranks, useBackup, nRanks);
     return ret;
 }
 } // namespace c10d_npu
