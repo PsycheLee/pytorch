@@ -396,8 +396,8 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
         .def("get_hccl_comm", &::c10d_npu::ProcessGroupHCCL::getHcclComm)
         .def("_set_hccl_comm_name", &::c10d_npu::ProcessGroupHCCL::setHcclCommName)
         .def("resume_hccl_comm", &::c10d_npu::ProcessGroupHCCL::resumeHcclComm)
-        .def("_get_switch_nic_comm",
-            &::c10d_npu::ProcessGroupHCCL::getSwitchNicComm,
+        .def("_set_switch_nic_comm",
+            &::c10d_npu::ProcessGroupHCCL::setSwitchNicComm,
              py::arg("rankid"),
              py::arg("nRanks"),
              py::arg("ranks") = std::vector<uint32_t>{},

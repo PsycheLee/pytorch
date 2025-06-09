@@ -248,7 +248,7 @@ def _comm_switch_nic(ranks, useBackup):
     result = True
     for pg in _pg_map:
         if (npu_device in pg._device_types):
-            presult = pg._get_backend(npu_device)._get_switch_nic_comm(rankid, nRanks, ranks, useBackup)
+            presult = pg._get_backend(npu_device)._set_switch_nic_comm(rankid, nRanks, ranks, useBackup)
             if not presult:
                 result = False
     if not result:
