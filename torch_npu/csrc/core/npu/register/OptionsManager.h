@@ -102,6 +102,7 @@ public:
     static bool CheckTriCombinedOptimizerEnable();
     static bool CheckAclDumpDateEnable();
     static uint32_t GetHCCLConnectTimeout();
+    static int32_t GetAscendOpExecTimeout();
     static int32_t GetHCCLExecTimeout();
     static int32_t GetHCCLEventTimeout();
     static std::string CheckDisableDynamicPath();
