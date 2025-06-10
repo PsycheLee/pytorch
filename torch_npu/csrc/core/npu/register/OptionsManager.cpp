@@ -146,6 +146,13 @@ uint32_t OptionsManager::GetHCCLConnectTimeout()
     return static_cast<uint32_t>(envFlag);
 }
 
+int32_t OptionsManager::GetAscendOpExecuteTimeout()
+{
+    char* env_val = std::getenv("ASCEND_OPEXEC_TIMEOUT");
+    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 547) : 0;
+    return static_cast<uint32_t>(envFlag);
+}
+
 int32_t OptionsManager::GetHCCLExecTimeout()
 {
     char* env_val = std::getenv("HCCL_EXEC_TIMEOUT");
