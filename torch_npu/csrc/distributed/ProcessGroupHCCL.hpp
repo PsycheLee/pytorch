@@ -571,7 +571,9 @@ public:
 
     void resumeHcclComm(int device_id);
 
-    bool setSwitchNicComm(int rankid, int nRanks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup);
+    bool setCommWorkingDevNic(const HcclComm& comm, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup);
+
+    bool setSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup);
 
     void setWatchdogStatus(int status);
 

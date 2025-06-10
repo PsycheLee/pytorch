@@ -2748,37 +2748,15 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
     ASCEND_LOGI("resumeHcclComm success, group id is %s.", options_->group_id.c_str());
 }
 
-bool ProcessGroupHCCL::setSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup)
+bool ProcessGroupHCCL::setCommWorkingDevNic(const HcclComm& comm, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup)
 {
-    if (!hcclCommWorkingDevNicSetExist()) {
-        ASCEND_LOGI("The hcclCommWorkingDevNicSet does not exist. Skip it.");
-        return true;
-    }
-    if (options_->global_ranks_in_group.empty()) {
-        return true;
-    }
+    HcclComm sendComm = comm;
     uint32_t sendnRank = 0;
     std::vector<uint32_t> sendRanks;
     std::vector<bool> sendUseBackup;
-    at::Device device = getDeviceForRank(rankid);
-    std::vector<at::Device> devices = {device};
-    auto key = getKeyFromDevices(devices);
-    HcclComm comm;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (devHCCLCommMap_.find(key) != devHCCLCommMap_.end()) {
-            auto& hcclComms = devHCCLCommMap_[key];
-            for (auto& hcclComm : hcclComms) {
-                comm = hcclComm->getHcclComm();
-            }
-        } else {
-            return true;
-        }
-    }
-    HcclComm sendComm = comm;
     for (int i = 0; i < nranks; i++) {
         uint32_t localrank = 0;
-        for (uint32_t val : options_->global_ranks_in_group) {
+        for (uint32_t val : groupRanks()) {
             if (ranks[i] == val) {
                 sendRanks.push_back(localrank);
                 sendUseBackup.push_back(useBackup[i]);
@@ -2801,6 +2779,33 @@ bool ProcessGroupHCCL::setSwitchNicComm(int rankid, int nranks, std::vector<uint
     if (ret != HCCL_SUCCESS) {
         ASCEND_LOGI("Fail to hcclCommWorkingDevNicSet");
         return false;
+    }
+    return true;
+}
+
+bool ProcessGroupHCCL::setSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup)
+{
+    if (!hcclCommWorkingDevNicSetExist()) {
+        ASCEND_LOGI("The hcclCommWorkingDevNicSet does not exist. Skip it.");
+        return true;
+    }
+    at::Device device = getDeviceForRank(rankid);
+    std::vector<at::Device> devices = {device};
+    auto key = getKeyFromDevices(devices);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (devHCCLCommMap_.find(key) != devHCCLCommMap_.end()) {
+            auto& hcclComms = devHCCLCommMap_[key];
+            for (auto& hcclComm : hcclComms) {
+                HcclComm comm = hcclComm->getHcclComm();
+                bool result = setCommWorkingDevNic(comm, nranks, ranks, useBackup);
+                if (!result) {
+                    return false;
+                }
+            }
+        } else {
+            return true;
+        }
     }
     ASCEND_LOGI("Succeed to hcclCommWorkingDevNicSet");
     return true;
