@@ -249,9 +249,7 @@ def _comm_switch_nic(ranks, useBackup):
             presult = pg._get_backend(npu_device)._set_switch_nic_comm(rankid, nRanks, ranks, useBackup)
             if not presult:
                 result = False
-    if not result:
-        return False
-    return True
+    return result
 
 
 def _reduce_scatter_tensor_uneven(output, input, input_split_sizes=None, op=dist.ReduceOp.SUM, group=None, async_op=False):
