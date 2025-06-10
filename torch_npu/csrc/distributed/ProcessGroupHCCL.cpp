@@ -295,7 +295,6 @@ void getHcclCommConfig(HcclCommConfig* config, bool isP2P = false)
         const std::string baseCannModule = "CANN";
         return IsGteCANNVersion(baseCannversion, baseCannModule);
     }();
-
     if (isCannVersionGteBase) {
         config->hcclDeterministic = 0xffffffff;
     } else {
