@@ -61,6 +61,7 @@ def skip_in_ci(reason: str):
 
     return skip_dec
 
+
 class TestCublasCacheManagement(TestCase):
     @patch("torch_npu.npu._graph_tree.clear_cublass_cache")
     def test_clear_cublas_manager_context(self, mock_clear):
