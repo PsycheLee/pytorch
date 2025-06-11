@@ -1222,6 +1222,28 @@ class TestOnnxOps(TestCase):
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
 
     @SupportedDevices(['Ascend910B'])
+    def test_wrapper_npu_rotary_mul_with_mode(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, r1, r2, mode):
+                return torch_npu.npu_rotary_mul(x, r1, r2, mode)
+
+        def export_onnx(onnx_model_name):
+            x = torch.rand([8192, 2, 5, 128], dtype=torch.float32).npu()
+            r1 = torch.rand([8192, 1, 1, 128], dtype=torch.float32).npu()
+            r2 = torch.rand([8192, 1, 1, 128], dtype=torch.float32).npu()
+            rotary_mode = "interleave"
+            model = Model().to("npu")
+            model(x, r1, r2, rotary_mode)
+            self.onnx_export(model, (x, r1, r2, rotary_mode), onnx_model_name, ["x", "r1", "r2", "rotary_mode"])
+
+        onnx_model_name = "model_npu_rotary_mul_interleave.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
+
+    @SupportedDevices(['Ascend910B'])
     def test_wrapper_npu_masked_softmax_with_rel_pos_bias(self):
         class Model(torch.nn.Module):
             def __init__(self):

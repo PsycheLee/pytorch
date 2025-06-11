@@ -649,8 +649,16 @@ class _NPURotaryMulOP(torch.autograd.Function):
         return torch.ops.npu.npu_rotary_mul(*args, **kwargs)
 
     @staticmethod
-    def symbolic(g, x: Tensor, r1: Tensor, r2: Tensor):
-        return g.op("npu::NPURotaryMul", x, r1, r2)
+    def symbolic(g, x: Tensor, r1: Tensor, r2: Tensor, rotary_mode: str = "half"):
+        if rotary_mode == "half":
+            return g.op("npu::NPURotaryMul", x, r1, r2)
+        elif rotary_mode == "interleave":
+            mode = 1
+        elif rotary_mode == "quarter":
+            mode = 2
+        elif rotary_mode == "interleave-half":
+            mode = 3
+        return g.op("npu::NPURotaryPositionEmbedding", x, r1, r2, mode_i=mode)
 
 
 class _NPUPromptFlashAttentionOP(torch.autograd.Function):
@@ -1310,8 +1318,8 @@ def _wrapper_npu_mish(self):
     return _NPUMishOP.apply(self)
 
 
-def _wrapper_npu_rotary_mul(x, r1, r2):
-    return _NPURotaryMulOP.apply(x, r1, r2)
+def _wrapper_npu_rotary_mul(x, r1, r2, rotary_mode="half"):
+    return _NPURotaryMulOP.apply(x, r1, r2, rotary_mode)
 
 
 def _wrapper_npu_prompt_flash_attention(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
