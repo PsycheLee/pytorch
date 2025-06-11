@@ -402,6 +402,12 @@ class _MatmulSilentCheck:
 
     def get_upper_thresh2(self):
         return self.upper_thresh2
+
+    def set_grad_sample_interval(self, grad_sample_interval):
+        self.filter_interval = grad_sample_interval
+
+    def get_grad_sample_interval(self):
+        return self.filter_interval
     
     def init_stream(self):
         if self.statistic_value is None:
@@ -659,7 +665,7 @@ class _MatmulSilentCheck:
                 self.store.add('counter2', 0 - world_size)
             self.store.add('counter', 1)
 
-            while int(self.store.get('counter').decode()) < world_size:
+            while int(self.store.get('counter').decode()) < world_size and self.checksum_state_thread_running:
                 time.sleep(0.1)
 
             global_state = int(self.store.get('checksum_state').decode())
@@ -681,7 +687,7 @@ class _MatmulSilentCheck:
                 self.checksum_state = 0
             self.store.add('counter2', 1)
 
-            while int(self.store.get('counter2').decode()) < world_size:
+            while int(self.store.get('counter2').decode()) < world_size and self.checksum_state_thread_running:
                 time.sleep(0.1)
             
             if self.rank == 0:
