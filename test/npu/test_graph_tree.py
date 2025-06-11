@@ -704,7 +704,7 @@ class TestGetBlockAddrs(TestCase):
             },
             {
                 "segment_pool_id": (0, 0),
-                "address": 2000,G
+                "address": 2000,
                 "blocks": [
                     {"state": "active_allocated", "size": 50},
                     {"state": "inactivate", "size": 150},
