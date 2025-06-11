@@ -40,6 +40,7 @@ class TracePreParser(BaseParser):
         except Exception as e:
             self.logger.error("Failed to create prepare trace json, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("TracePreParser success")
         return Constant.SUCCESS, None
 
 
@@ -56,4 +57,5 @@ class TreeBuildParser(BaseParser):
         except Exception as e:
             self.logger.error("Failed to build torch op tree, error: %s", str(e), exc_info=True)
             return Constant.FAIL, []
+        self.logger.info("TreeBuildParser torch_op_node success")
         return Constant.SUCCESS, torch_op_node
