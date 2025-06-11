@@ -177,9 +177,9 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     }
 
     NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
-    auto op_timeout = c10_npu::option::OptionsManager::GetAscendOpExecuteTimeout();//
-    NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(op_timeout));//
-    ASCEND_LOGD("AclrtSetOpExecuteTimeOut set successfully.");
+    auto op_timeout = c10_npu::option::OptionsManager::GetAscendOpExecuteTimeout();
+    NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(op_timeout));
+    ASCEND_LOGD("AclrtSetOpExecuteTimeOut set successfully. op_timeout= %d s",op_timeout);
 
     // lazy call for the setoption
     for (const auto &iter: lazy_fn_) {
