@@ -10,6 +10,7 @@ import torch_npu._inductor
 
 
 
+
 class TestAbs(TestUtils):
     __TIME_LIMIT = 100
     __OPTYPE = OperatorType.POINTWISE
