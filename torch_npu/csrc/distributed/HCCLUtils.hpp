@@ -211,6 +211,9 @@ public:
         uint32_t subCommRankId,
         HcclCommConfig* config);
 
+    int hcclCommType;
+    int p2pPeer;
+
     // Must not be copyable
     HCCLComm(const HCCLComm&) = delete;
     HCCLComm& operator=(const HCCLComm&) = delete;
