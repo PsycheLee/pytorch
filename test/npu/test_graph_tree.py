@@ -1,4 +1,6 @@
+import functools
 import os
+import unittest
 
 os.environ["ASCEND_LAUNCH_BLOCKING"] = "0"
 
@@ -42,6 +44,21 @@ from torch_npu.testing.testcase import TestCase, run_tests
 device = "npu:0"
 torch.npu.set_device(device)
 
+
+def skip_in_ci(reason: str):
+    """Skip test in CI.
+    """
+
+    def skip_dec(func):
+        @functools.wraps(func)
+        def wrapper(self, *args, **kwargs):
+            if os.getenv("CI"):
+                raise unittest.SkipTest(f"Skip test in CI. {reason}")
+            return func(self, *args, **kwargs)
+
+        return wrapper
+
+    return skip_dec
 
 class TestCublasCacheManagement(TestCase):
     @patch("torch_npu.npu._graph_tree.clear_cublass_cache")
