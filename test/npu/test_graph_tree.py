@@ -278,7 +278,7 @@ class TestOutputAliasInfo(TestCase):
             AliasesNewOutput("not_an_int")
 
 
-class TestNPUGraphNode(TestCase):
+class TestNPUGraphNode:
     def tearDown(self):
         torch_npu._C._npu_endAllocateCurrentStreamToPool(0, (0, 0))
         torch_npu._C._npu_releasePool(0, (0, 0))
