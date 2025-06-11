@@ -64,9 +64,9 @@ try:
     has_msprobe = True
 except ImportError:
     has_msprobe = False
-    print("msprobe import failed, please check. "
-          "It may be due to missing dependencies or other factors. "
-          "Check accuracy by tolerance method.")
+    log.warning("msprobe import failed, please check. "
+                "It may be due to missing dependencies or other factors. "
+                "Check accuracy by tolerance method.")
 
 
 class NPUCachingAutotuner(CachingAutotuner):
@@ -111,18 +111,18 @@ class NPUCachingAutotuner(CachingAutotuner):
                 compare_row = convert_compare_column_to_row(compare_column, kernel_name)
                 status = get_compare_result(compare_row, kernel_name)  # get compare results
                 if status == CompareConst.ERROR:
-                    print('CHECK ACCURACY FAILED!')
-                    print(f'kernel: {kernel_name}, Dump Path: {dump_path}')
+                    log.warning('CHECK ACCURACY FAILED!')
+                    log.warning(f'kernel: {kernel_name}, Dump Path: {dump_path}')
                     print_check_details(compare_column, kernel_name)
                     actual.copy_(expected)
                 checked_by_msprobe = True
             else:
-                print(f'The data type {dtype} is not supported for new precision standard. '
-                      f'Check accuracy by tolerance method.')
+                log.warning(f'The data type {dtype} is not supported for new precision standard. '
+                            f'Check accuracy by tolerance method.')
                 checked_by_msprobe = False
         else:
-            print(f'kernel_name {kernel_name} does not in new precision standard. '
-                  f'Check accuracy by tolerance method.')
+            log.warning(f'kernel_name {kernel_name} does not in new precision standard. '
+                        f'Check accuracy by tolerance method.')
             checked_by_msprobe = False
         return checked_by_msprobe
 
@@ -675,10 +675,9 @@ class NPUCachingAutotuner(CachingAutotuner):
                     abs_diff = torch.abs(actual - expected)
                     rel_diff = abs_diff / torch.abs(expected)
                     rel_diff.masked_fill_(matches, 0)
-                    print(
-                        f"CHECK ACCURACY FAILED! Greatest Relative Difference: {rel_diff.max().item()}, " f"Kernel Name: {kernel_name}",
-                        flush=True)
-                    print(f"kernel {kernel_name} Dump Path: {dump_path}")
+                    log.warning(f"CHECK ACCURACY FAILED! Greatest Relative Difference: {rel_diff.max().item()}, "
+                                f"Kernel Name: {kernel_name}")
+                    log.warning(f"kernel {kernel_name} Dump Path: {dump_path}")
                     actual.copy_(expected)
                 del matches
         for arg in fx_args:
