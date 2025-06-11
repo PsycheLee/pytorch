@@ -41,6 +41,7 @@ from torch_npu.npu._graph_tree import (
 )
 from torch_npu.testing.testcase import TestCase, run_tests
 
+
 device = "npu:0"
 torch.npu.set_device(device)
 
@@ -284,7 +285,7 @@ def basic_npu_graph_node(mock_wrapped_function, mock_parent_node):
         )
 
 
-class TestOutputAliasInfo:
+class TestOutputAliasInfo(TestCase):
     def test_aliases_prior_graph_output_validation(self):
         with pytest.raises(RuntimeError):
             AliasesPriorGraphOutput("invalid_index")
@@ -294,7 +295,7 @@ class TestOutputAliasInfo:
             AliasesNewOutput("not_an_int")
 
 
-class TestNPUGraphNode:
+class TestNPUGraphNode(TestCase):
     def tearDown(self):
         torch_npu._C._npu_endAllocateCurrentStreamToPool(0, (0, 0))
         torch_npu._C._npu_releasePool(0, (0, 0))
@@ -859,6 +860,7 @@ class TestCheckMemoryPool(TestCase):
 
 
 class TestNPUGraphTreeManager(TestCase):
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager._run')
     def test_run_forward_mode(self, mock_run):
         manager = NPUGraphTreeManager(0)
@@ -868,6 +870,7 @@ class TestNPUGraphTreeManager(TestCase):
         self.assertTrue(manager.running_forwards_with_pending_backwards)
         self.assertTrue(result == mock_run.return_value)
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager._run')
     def test_run_backward_mode(self, mock_run):
         manager = NPUGraphTreeManager(0)
@@ -877,12 +880,14 @@ class TestNPUGraphTreeManager(TestCase):
         self.assertFalse(manager.running_forwards_with_pending_backwards)
         self.assertTrue(result == mock_run.return_value)
 
+    @skip_in_ci("Driver and firmware packages do not match")
     def test_set_to_running_backward(self):
         manager = NPUGraphTreeManager(0)
         manager.running_forwards_with_pending_backwards = True
         manager.set_to_running_backward()
         self.assertFalse(manager.running_forwards_with_pending_backwards)
 
+    @skip_in_ci("Driver and firmware packages do not match")
     def test_shutdown(self):
         manager = NPUGraphTreeManager(0)
         mock_node1 = MagicMock()
@@ -902,6 +907,7 @@ class TestNPUGraphTreeManager(TestCase):
         assert manager.roots is None
         assert manager.current_node is None
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch.npu.synchronize')
     @patch('torch_npu.npu._graph_tree.NPUGraphNode')
     def test_record_function(self, mock_node, mock_synchronize):
@@ -937,6 +943,7 @@ class TestNPUGraphTreeManager(TestCase):
         assert manager.path_state == ExecutionState.RECORDING
         assert result == [torch.tensor([1.0])]
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.update_generation')
     def test_execute_node(self, mock_update_gen):
         manager = NPUGraphTreeManager(0)
@@ -952,6 +959,7 @@ class TestNPUGraphTreeManager(TestCase):
         assert manager.path_state == ExecutionState.EXECUTION
         assert result == [torch.tensor([1.0])]
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.update_generation')
     @patch('torch_npu.npu._graph_tree.NPUWarmupNode')
     def test_run_eager(self, mock_warmup_node, mock_update_gen):
@@ -988,6 +996,7 @@ class TestNPUGraphTreeManager(TestCase):
         assert manager.path_state == ExecutionState.WARMUP
         assert result == [torch.tensor([1.0])]
 
+    @skip_in_ci("Driver and firmware packages do not match")
     def test_new_graph_id(self):
         manager = NPUGraphTreeManager(0)
         id1 = manager.new_graph_id()
@@ -996,6 +1005,7 @@ class TestNPUGraphTreeManager(TestCase):
         assert isinstance(id2, GraphID)
         assert id1 != id2
 
+    @skip_in_ci("Driver and firmware packages do not match")
     def test_new_func_id(self):
         manager = NPUGraphTreeManager(0)
         id1 = manager.new_func_id()
@@ -1004,6 +1014,7 @@ class TestNPUGraphTreeManager(TestCase):
         assert isinstance(id2, FunctionID)
         assert id1 != id2
 
+    @skip_in_ci("Driver and firmware packages do not match")
     def test_in_recording_property(self):
         manager = NPUGraphTreeManager(0)
         manager.path_state = ExecutionState.NONE
@@ -1011,6 +1022,7 @@ class TestNPUGraphTreeManager(TestCase):
         manager.path_state = ExecutionState.RECORDING
         assert manager.in_recording is True
 
+    @skip_in_ci("Driver and firmware packages do not match")
     def test_in_warmup_property(self):
         manager = NPUGraphTreeManager(0)
         manager.path_state = ExecutionState.NONE
@@ -1018,6 +1030,7 @@ class TestNPUGraphTreeManager(TestCase):
         manager.path_state = ExecutionState.WARMUP
         assert manager.in_warmup is True
 
+    @skip_in_ci("Driver and firmware packages do not match")
     def test_get_roots(self):
         manager = NPUGraphTreeManager(0)
         mock_node1 = MagicMock()
@@ -1029,6 +1042,7 @@ class TestNPUGraphTreeManager(TestCase):
         roots = list(manager.get_roots())
         assert roots == [mock_node1, mock_node2]
 
+    @skip_in_ci("Driver and firmware packages do not match")
     def test_current_node_property_and_setter(self):
         manager = NPUGraphTreeManager(0)
         assert manager.current_node is None
@@ -1041,6 +1055,7 @@ class TestNPUGraphTreeManager(TestCase):
         assert manager.current_node is None
         assert manager.path_state == ExecutionState.NONE
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.get_curr_generation')
     def test_update_generation(self, mock_get_gen):
         manager = NPUGraphTreeManager(0)
@@ -1070,6 +1085,7 @@ class TestNPUGraphTreeManager(TestCase):
         result = NPUGraphTreeManager.user_invoked_mark_step()
         assert result is False
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.user_invoked_mark_step')
     def test_can_start_new_generation_true_user_mark_step(
@@ -1081,6 +1097,7 @@ class TestNPUGraphTreeManager(TestCase):
         result = manager.can_start_new_generation
         assert result is False
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.user_invoked_mark_step')
     def test_can_start_new_generation_true_no_pending_backwards(
@@ -1093,6 +1110,7 @@ class TestNPUGraphTreeManager(TestCase):
         result = manager.can_start_new_generation()
         assert result is True
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
     def test_can_start_new_generation_false_pending_backwards(
         self, mock_in_new_invocation
@@ -1103,6 +1121,7 @@ class TestNPUGraphTreeManager(TestCase):
         result = manager.can_start_new_generation()
         assert result is False
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
     def test_can_start_new_generation_false_not_new_invocation(
         self, mock_in_new_invocation
@@ -1112,6 +1131,7 @@ class TestNPUGraphTreeManager(TestCase):
         result = manager.can_start_new_generation()
         assert result is False
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.get_curr_generation')
     def test_in_new_torch_compile_invocation_true(self, mock_get_gen):
         manager = NPUGraphTreeManager(0)
@@ -1120,6 +1140,7 @@ class TestNPUGraphTreeManager(TestCase):
         result = manager.in_new_torch_compile_invocation()
         assert result is True
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.get_curr_generation')
     def test_in_new_torch_compile_invocation_false(self, mock_get_gen):
         manager = NPUGraphTreeManager(0)
@@ -1128,6 +1149,7 @@ class TestNPUGraphTreeManager(TestCase):
         result = manager.in_new_torch_compile_invocation()
         assert result is False
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
     @patch('warnings.warn')
     def test_check_warn_on_unable_to_start_executing_no_warn(
@@ -1138,6 +1160,7 @@ class TestNPUGraphTreeManager(TestCase):
         manager.check_warn_on_unable_to_start_executing(FunctionID(1))
         mock_warn.assert_not_called()
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
     @patch('warnings.warn')
     def test_check_warn_on_unable_to_start_executing_already_warned(
@@ -1149,6 +1172,7 @@ class TestNPUGraphTreeManager(TestCase):
         manager.check_warn_on_unable_to_start_executing(FunctionID(1))
         mock_warn.assert_not_called()
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
     @patch('warnings.warn')
     def test_check_warn_on_unable_to_start_executing_no_repeated_pattern(
@@ -1165,6 +1189,7 @@ class TestNPUGraphTreeManager(TestCase):
         manager.check_warn_on_unable_to_start_executing(FunctionID(1))
         mock_warn.assert_not_called()
 
+    @skip_in_ci("Driver and firmware packages do not match")
     @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
     @patch('warnings.warn')
     def test_check_warn_on_unable_to_start_executing_warn(
