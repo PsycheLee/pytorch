@@ -445,6 +445,8 @@ bool checkConfigExpandableSegments();
 
 bool isConfig1GPageSizeEnable();
 
+bool isConfig16GPageSizeEnable();
+
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
 
