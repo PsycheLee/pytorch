@@ -181,6 +181,14 @@ typedef enum aclrtLastErrLevel {
     ACL_RT_THREAD_LEVEL = 0,
 } aclrtLastErrLevel;
 
+
+typedef struct {
+    aclrtMemLocation dstLoc;
+    aclrtMemLocation srcLoc;
+    uint8_t rsv[16];
+} aclrtMemcpyBatchAttr;
+
+
 typedef void* aclrtDrvMemHandle;
 
 typedef void (*aclrtCallback)(void *userData);
@@ -1541,6 +1549,26 @@ ACL_FUNC_VISIBILITY aclError aclrtPeekAtLastError(aclrtLastErrLevel level);
  */
 ACL_FUNC_VISIBILITY aclError aclrtGetLastError(aclrtLastErrLevel level);
 
+/**
+ * @ingroup AscendCL
+ * @brief Performs a batch of memory copies synchronous.
+ * @param [in] dsts         Array of destination pointers.
+ * @param [in] srcs         Array of memcpy source pointers.
+ * @param [in] sizes        Array of sizes for memcpy operations.
+ * @param [in] count        Size of dsts, srcs and sizes arrays.
+ * @param [in] attrs        Array of memcpy attributes.
+ * @param [in] attrsIdxs    Array of indices to specify which copies each entry in the attrs array applies to.
+ *                          The attributes specified in attrs[k] will be applied to copies starting from attrsIdxs[k]
+ *                          through attrsIdxs[k+1] - 1. Also attrs[numAttrs-1] will apply to copies starting from
+ *                          attrsIdxs[numAttrs-1] through count - 1.
+ * @param [in] numAttrs     Size of attrs and attrsIdxs arrays.
+ * @param [out] failIdx     Pointer to a location to return the index of the copy where a failure was encountered.
+ *                          The value will be SIZE_MAX if the error doesn't pertain to any specific copy.
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtMemcpyBatch(void **dsts, void **srcs, size_t *sizes, size_t count,
+                                              aclrtMemcpyBatchAttr *attrs, size_t *attrsIdxs, size_t numAttrs, size_t *failIdx);
 #ifdef __cplusplus
 }
 #endif
