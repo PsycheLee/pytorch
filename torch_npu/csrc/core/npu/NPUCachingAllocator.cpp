@@ -91,6 +91,7 @@ constexpr size_t kSmallBuffer = 2097152;              // "small" allocations are
 constexpr size_t kLargeBuffer = 20971520;             // "large" allocations may be packed in 20 MiB blocks
 constexpr size_t kLargeBufferForHccl = 134217728;     // "large for hccl" allocations may be packed in 128 MiB blocks
 constexpr size_t kExtraLargeBuffer = 1073741824;      // "extra large" allocations may be packed in 1 GB blocks
+constexpr size_t kExtraLarge16GBuffer = 17179869184;      // "extra large" allocations may be packed in 16 GB blocks
 constexpr size_t kMinLargeAlloc = 10485760;           // allocations between 1 and 10 MiB may use kLargeBuffer
 constexpr size_t kRoundLarge = 2097152;               // round up large allocs to 2 MiB
 constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
@@ -98,7 +99,12 @@ constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
 constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
 const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version which supports 1g mem 8.1.RC1
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
+const std::string kMinCannVersionSupport16G = "8.2.RC1";        // minimum cann version which supports 16g mem 8.2.RC1
+const std::string kMinDriverVersionSupport16G = "25.1.RC1";     // minimum driver version which supports 16g mem 25.1.RC1
 const std::string kCannModule = "CANN";               // cann module name
+constexpr int used1GPage = 1;               // used 1g to alloc
+constexpr int used16GPage = 16;               // used 16g to alloc
+static uint32_t segmentSizeUsed = used16GPage;  // segment size used
 
 using StatTypes = std::array<bool, static_cast<size_t>(StatType::NUM_TYPES)>;
 
@@ -140,18 +146,17 @@ void update_stat_array(StatArray &stat_array, int64_t amount, const StatTypes &s
         [&stat_array, amount](size_t stat_type) { update_stat(stat_array[stat_type], amount); });
 }
 
-bool IsMallocPage1GMem(bool is_small_pool)
+
+
+bool IsSupport1GVersion()
 {
     static bool is_support_page_size_1g = []() {
-        if (!c10_npu::NPUCachingAllocator::isConfig1GPageSizeEnable()) {
-            return false;
-        }
-
         if (!IsGteCANNVersion(kMinCannVersion, kCannModule)) {
             TORCH_NPU_WARN_ONCE("The application for 1G large-page physical memory failed. "
                 "Using the HUGE_MEM memory page allocation method may result in performance degradation. "
-                "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is enabled, "
-                "but the current driver version does not support this feature. "
+                "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g "
+                "or PYTORCH_NPU_ALLOC_CONF = page_size:16g configuration is enabled, "
+                "but the current CANN version does not support this feature. "
                 "Please upgrade the CANN package version.");
             return false;
         }
@@ -159,16 +164,69 @@ bool IsMallocPage1GMem(bool is_small_pool)
         if (!IsGteDriverVersion(kMinDriverVersion)) {
             TORCH_NPU_WARN_ONCE("The application for 1G large-page physical memory failed. "
                 "Using the HUGE_MEM memory page allocation method may result in performance degradation. "
-                "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is enabled, "
+                "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g "
+                "or PYTORCH_NPU_ALLOC_CONF = page_size:16g configuration is enabled, "
                 "but the current driver version does not support this feature. "
                 "Please upgrade the HDK(driver) package version.");
             return false;
         }
         return true;
     }();
-
-    return !is_small_pool && is_support_page_size_1g;
+    return is_support_page_size_1g;
 }
+
+bool IsSupport16GVersion()
+{
+    static bool is_support_page_size_16g = []() {
+        if (!IsGteCANNVersion(kMinCannVersionSupport16G, kCannModule)) {
+            TORCH_NPU_WARN_ONCE("The application for 16G large-page physical memory failed. "
+                "Using the ACL_HBM_MEM_HUGE1G memory page allocation method may result in performance degradation. "
+                "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:16g configuration is enabled, "
+                "but the current CANN version does not support this feature. "
+                "Please upgrade the CANN package version.");
+            return false;
+        }
+
+        if (!IsGteDriverVersion(kMinDriverVersionSupport16G)) {
+            TORCH_NPU_WARN_ONCE("The application for 16G large-page physical memory failed. "
+                "Using the HUGE_MEM memory page allocation method may result in performance degradation. "
+                "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:16g configuration is enabled, "
+                "but the current driver version does not support this feature. "
+                "Please upgrade the HDK(driver) package version.");
+            return false;
+        }
+        return true;
+    }();
+    return is_support_page_size_16g;
+}
+
+int realUseAllocPageMem(){
+    if(c10_npu::NPUCachingAllocator::isConfig16GPageSizeEnable()){
+
+        // 满足16g版本并且有足够的16g大页块申请
+        if (IsSupport16GVersion() && segmentSizeUsed == used16GPage) {
+            return used16GPage;
+        };
+        if(IsSupport1GVersion()){
+            TORCH_NPU_WARN_ONCE("The application for 16G large-page physical memory failed. "
+                "Using the ACL_HBM_MEM_HUGE1G memory page allocation method may result in performance degradation. "
+                "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:16g configuration is enabled, "
+                "but the current driver and CANN version does not support this feature. "
+                "Please upgrade the HDK(driver) and CANN package version."
+                "The minimum version of the HDK (driver) needs to be greater than 25.1.RC1 "
+                "and The minimum version of the CANN needs to be greater than 8.2.RC1."
+                "Or there may not be enough 16g virtual memory blocks allocated.");
+            return used1GPage;
+        };
+    }
+    if(c10_npu::NPUCachingAllocator::isConfig1GPageSizeEnable()){
+        if(IsSupport1GVersion()){
+            return used1GPage;
+        };
+    }
+    return 0;
+}
+
 
 struct Block;
 struct PrivatePool;
@@ -401,17 +459,31 @@ struct ExpandableSegment {
         while (end > handles_.size()) {
             handles_.emplace_back(c10::nullopt);
         }
+        auto segment_len = end - begin;
+        auto remain_size = range.size;
         for (auto i : c10::irange(begin, end)) {
             TORCH_INTERNAL_ASSERT(!handles_.at(i), PTA_ERROR(ErrCode::INTERNAL));
             aclrtDrvMemHandle handle = nullptr;
             aclrtPhysicalMemProp prop = {};
             prop.handleType = ACL_MEM_HANDLE_TYPE_NONE;
             prop.allocationType = ACL_MEM_ALLOCATION_TYPE_PINNED;
-            prop.memAttr = (segment_size_ == kExtraLargeBuffer) ? ACL_HBM_MEM_HUGE1G : ACL_HBM_MEM_HUGE;
+            prop.memAttr = ACL_HBM_MEM_HUGE;
+            if (segment_size_ == kExtraLargeBuffer){
+                prop.memAttr = ACL_HBM_MEM_HUGE1G;
+            } else if(segment_size_ == kExtraLarge16GBuffer){
+
+                prop.memAttr = ACL_HBM_MEM_HUGE16G;
+            }
             prop.location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
             prop.location.id = static_cast<unsigned>(device_);
             prop.reserve = 0;
-            auto status = c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
+            std::vector<size_t> segment_size_level;
+            auto current_segment_size = segment_size_;
+            auto remain_size_used_segment_size =
+                kExtraLargeBuffer * ((remain_size + kExtraLargeBuffer - 1) / kExtraLargeBuffer);
+            segment_size_level.push_back(remain_size_used_segment_size);
+            auto status = c10_npu::acl::AclrtMallocPhysical(&handle, current_segment_size, &prop, 0, segment_size_level,
+                                                            &segmentSizeUsed, i == end);
             if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 for (auto j : c10::irange(begin, i)) {
                     auto h = handles_.at(j).value();
@@ -421,12 +493,14 @@ struct ExpandableSegment {
                 trimHandles();
                 return rangeFromHandles(begin, begin);
             }
+            remain_size = remain_size - current_segment_size;
             NPU_CHECK_ERROR(status, "aclrtMallocPhysical");
+            usedSegmentSizes_.push_back(current_segment_size);
             handles_.at(i) = handle;
         }
-        for (auto i : c10::irange(begin, end)) {
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *)ptr_ + i * segment_size_, segment_size_, 0,
-                handles_.at(i).value(), 0, getHcclComm()));
+        for (auto i: c10::irange(begin, end)) {
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *) ptr_ + i * segment_size_, segment_size_, 0,
+                                                      handles_.at(i).value(), 0, getHcclComm()));
         }
         ASCEND_LOGD("NPUCachingAllocator map: segment_size=%zu", segment_size_);
         return rangeFromHandles(begin, end);
@@ -497,8 +571,8 @@ private:
             handles_.at(i) = c10::nullopt;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, getHcclComm()));
             NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
+            ASCEND_LOGD("NPUCachingAllocator unmap: i=%zu,segment_size=%zu,begin=%zu,end=%zu", i,usedSegmentSizes_[i],begin,end);
         }
-        ASCEND_LOGD("NPUCachingAllocator unmap: segment_size=%zu", segment_size_);
         trimHandles();
     }
 
@@ -541,7 +615,16 @@ private:
 
     SegmentRange rangeFromHandles(size_t begin, size_t end)
     {
-        return SegmentRange(ptr() + segment_size_ * begin, segment_size_ * (end - begin));
+        size_t size_total = segment_size_ * (end - begin);
+        auto start_ptr = ptr() + segment_size_ * begin;
+        if (!usedSegmentSizes_.empty()) {
+            size_total = 0;
+            start_ptr = ptr() + usedSegmentSizes_[0] * begin;
+            for (int i = 0; i < usedSegmentSizes_.size(); ++i) {
+                size_total = size_total + usedSegmentSizes_[i];
+            }
+        }
+        return SegmentRange(start_ptr, size_total);
     }
 
     HcclComm getHcclComm()
@@ -557,6 +640,7 @@ private:
     void *ptr_{};
     size_t max_handles_;
     size_t segment_size_;
+    std::vector<size_t> usedSegmentSizes_;
     std::vector<c10::optional<aclrtDrvMemHandle>> handles_;
     std::shared_ptr<c10d_npu::HCCLComm> hcclComm_;
 };
@@ -776,6 +860,10 @@ public:
     {
         return instance().m_page_size_1g;
     }
+    static bool page_size_16g_enable()
+    {
+        return instance().m_page_size_16g;
+    }
 
     static CachingAllocatorConfig &instance()
     {
@@ -797,6 +885,7 @@ private:
     bool set_expandable_segments_flag = false;
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
+    bool m_page_size_16g = false; // 新增1G页配置标志
 
     CachingAllocatorConfig()
         : m_max_split_size(std::numeric_limits<size_t>::max()),
@@ -923,7 +1012,9 @@ size_t CachingAllocatorConfig::parsePageSize(const std::vector<std::string> &con
 
     if (config[i + 2] == "1g") {
         m_page_size_1g = true;
-    } else {
+    } else if(config[i + 2] == "16g"){
+        m_page_size_16g = true;
+    }else {
         TORCH_CHECK(false, "Unsupported page_size value: ", config[i + 2], OPS_ERROR(ErrCode::VALUE));
     }
     return i + 2; // 返回最后处理的索引位置
@@ -987,6 +1078,10 @@ bool isConfig1GPageSizeEnable()
     return CachingAllocatorConfig::page_size_1g_enable();
 }
 
+bool isConfig16GPageSizeEnable()
+{
+    return CachingAllocatorConfig::page_size_16g_enable();
+}
 // To prevent the deadlock situation, temporarily release the lock.
 //
 // Deadlock Scenario Description:
@@ -1230,12 +1325,19 @@ public:
             process_events(context);
         }
         auto size = round_size(orig_size);
+
+        // 如果开启了1g或者16G大页,则默认使用大内存池，进行分配内存，不再根据内存小，而优先选择小内存池的场景了
         auto &pool = get_pool(size, stream);
 
-        // 开环境变量 大池子放1G内存块
-        const size_t alloc_size = IsMallocPage1GMem(pool.is_small) ?
-            kExtraLargeBuffer * ((size + kExtraLargeBuffer - 1) / kExtraLargeBuffer) :
-            get_allocation_size(size);
+        // 开环境变量 进行16G和1G的内存对齐，如果没有配置就使用普通内存对齐get_allocation_size
+        size_t alloc_size = 0;
+        if (realUseAllocPageMem() == used1GPage) {
+            alloc_size = kExtraLargeBuffer * ((size + kExtraLargeBuffer - 1) / kExtraLargeBuffer);
+        } else if (realUseAllocPageMem() == used16GPage) {
+            alloc_size = kExtraLarge16GBuffer * ((size + kExtraLarge16GBuffer - 1) / kExtraLarge16GBuffer);
+        } else {
+            alloc_size = get_allocation_size(size);
+        }
         AllocParams params(device, size, stream, &pool, alloc_size, stats);
         params.stat_types = get_stat_types_for_pool(pool);
 
@@ -2136,8 +2238,10 @@ private:
             kSmallBuffer :
             (c10_npu::option::OptionsManager::IsHcclZeroCopyEnable() ? kLargeBufferForHccl : kLargeBuffer);
         // 此处申请虚拟内存，segment_size是页大小，实际虚拟内存巨大
-        if (IsMallocPage1GMem(pool->is_small)) {
+        if (realUseAllocPageMem() == used1GPage) {
             segment_size = kExtraLargeBuffer;
+        } else if (realUseAllocPageMem() == used16GPage) {
+            segment_size = kExtraLarge16GBuffer;
         }
         auto segment = new ExpandableSegment(device, stream, segment_size);
         if (hcclComm_) {
@@ -2158,6 +2262,7 @@ private:
         TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size, PTA_ERROR(ErrCode::INTERNAL));
         TORCH_INTERNAL_ASSERT(!to_map->context_when_allocated); // unmapped blocks should not keep
                                                                 // history
+        BlockPool &pool = *to_map->pool;
         auto mapped_range = to_map->expandable_segment_->map(SegmentRange{ to_map->ptr, size });
         // failed to map the memory
         if (mapped_range.size == 0) {
@@ -2166,7 +2271,6 @@ private:
         TORCH_INTERNAL_ASSERT(mapped_range.ptr == to_map->ptr && mapped_range.size >= size,
             PTA_ERROR(ErrCode::INTERNAL));
 
-        BlockPool &pool = *to_map->pool;
         pool.unmapped.erase(to_map);
         to_map->mapped = true;
 
@@ -2333,6 +2437,9 @@ private:
                 if (entry.second(stream)) {
                     auto it1 = graph_pools.find(entry.first);
                     TORCH_INTERNAL_ASSERT(it1 != graph_pools.end());
+                    if (realUseAllocPageMem() > 0) {
+                        return it1->second->large_blocks;
+                    }
                     if (size <= kSmallSize) {
                         return it1->second->small_blocks;
                     } else {
@@ -2340,6 +2447,9 @@ private:
                     }
                 }
             }
+        }
+        if (realUseAllocPageMem() > 0) {
+            return large_blocks;
         }
         if (size <= kSmallSize) {
             return small_blocks;
@@ -2543,11 +2653,16 @@ private:
                 ptr = active_pool->allocator()->raw_alloc(size);
                 p.err = ptr ? ACL_ERROR_NONE : ACL_ERROR_RT_MEMORY_ALLOCATION;
             } else {
+                std::vector<size_t> alloc_size_level;
+                // 使用origin size进行1g对齐
+                alloc_size_level.push_back(kExtraLargeBuffer * ((p.size() + kExtraLargeBuffer - 1) / kExtraLargeBuffer));
                 auto policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST;
-                if (IsMallocPage1GMem(p.pool->is_small)) {
+                if (realUseAllocPageMem() == used1GPage) {
                     policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE1G_ONLY;
+                } else if (realUseAllocPageMem() == used16GPage) {
+                    policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE16G_ONLY;
                 }
-                p.err = c10_npu::acl::AclrtMallocAlign32(&ptr, size, policy);
+                p.err = c10_npu::acl::AclrtMallocAlign32(&ptr, size, policy, alloc_size_level, &segmentSizeUsed);
             }
             if (p.err != ACL_ERROR_NONE) {
                 return false;
@@ -3293,7 +3408,7 @@ public:
                 deleteFunc = &uncached_delete;
                 size_t alloc_size = size + 32;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
-                    aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
+                    aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST, {}, &segmentSizeUsed));
                 ASCEND_LOGD("Without NPUCachingAllocator, malloc by "
                     "AclrtMallocAlign32: size=%zu",
                     alloc_size);
@@ -3322,7 +3437,8 @@ public:
                 deleteFunc = &uncached_delete;
                 size_t alloc_size = size + 32 + aligned;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&realPtr, alloc_size,
-                                                                 aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
+                                                                 aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST,
+                                                                 {}, &segmentSizeUsed));
                 ASCEND_LOGD("Without NPUCachingAllocator, malloc by "
                             "AclrtMallocAlign32: size=%zu", alloc_size);
             } else {

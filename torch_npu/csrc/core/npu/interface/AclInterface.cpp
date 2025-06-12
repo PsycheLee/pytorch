@@ -433,9 +433,10 @@ aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *u
     return func(deviceId, utilizationInfo);
 }
 
-aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy policy) {
-    typedef aclError (*AclrtMallocAlign32)(void**, size_t, aclrtMemMallocPolicy);
-    static AclrtMallocAlign32 func = (AclrtMallocAlign32)GET_FUNC(aclrtMallocAlign32);
+aclError AclrtMallocAlign32(void **devPtr, size_t &size, aclrtMemMallocPolicy policy,
+                            std::vector <size_t> allocSizeLevel, uint32_t *segmentSizeUsed) {
+    typedef aclError (*AclrtMallocAlign32)(void **, size_t, aclrtMemMallocPolicy);
+    static AclrtMallocAlign32 func = (AclrtMallocAlign32) GET_FUNC(aclrtMallocAlign32);
     aclError ret;
     if (func != nullptr) {
         ret = func(devPtr, size, policy);
@@ -444,13 +445,34 @@ aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy pol
         ret = aclrtMalloc(devPtr, size, policy);
     }
 
-    if (ret != ACL_RT_SUCCESS && (policy == aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE1G_ONLY)) {
+    if (ret != ACL_RT_SUCCESS && (policy == aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE16G_ONLY)) {
+        TORCH_NPU_WARN_ONCE("TThe malloc 16G large-page physical memory failed, "
+                            "so try to malloc 1G large-page physical memory."
+                            "Using the 1G large-page physical memory page may result in performance degradation. "
+                            "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:16g configuration "
+                            "is enabled, but the pre-allocated number of 16G large pages is insufficient "
+                            "or 16G large-page memory pre-allocation is not enabled.");
+        policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE1G_ONLY;
+        // 进行size对齐的调整
+        size = allocSizeLevel[0];
+        // 16g失败,标志位设置成1
+        *segmentSizeUsed = 1;
+        if (func != nullptr) {
+            ret = func(devPtr, size, policy);
+        } else {
+            TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtMallocAlign32");
+            ret = aclrtMalloc(devPtr, size, policy);
+        }
+    };
+    if (ret != ACL_RT_SUCCESS && (policy == aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE16G_ONLY ||
+                                  policy == aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE1G_ONLY)) {
         TORCH_NPU_WARN_ONCE("The malloc 1G large-page physical memory failed, so malloc 2M page memory."
                             "Using the 2M memory page may result in performance degradation. "
                             "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is "
                             "enabled, but the pre-allocated number of 1G large pages is insufficient or 1G large-page "
                             "memory pre-allocation is not enabled.");
         policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST;
+        size = allocSizeLevel[0];
         if (func != nullptr) {
             ret = func(devPtr, size, policy);
         } else {
@@ -521,16 +543,34 @@ aclError AclrtReleaseMemAddress(void *virPtr, HcclComm hcclComm)
     return ret;
 }
 
-aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop,
-    uint64_t flags) {
-    typedef aclError (*AclrtMallocPhysical)(aclrtDrvMemHandle*, size_t, const aclrtPhysicalMemProp*, uint64_t);
+aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t &size, const aclrtPhysicalMemProp *prop,
+                             uint64_t flags, std::vector <size_t> segmentSizeLevel, uint32_t *segmentSizeUsed,
+                             bool resetSegmentSizeFlags) {
+    typedef aclError (*AclrtMallocPhysical)(aclrtDrvMemHandle *, size_t, const aclrtPhysicalMemProp *, uint64_t);
     static AclrtMallocPhysical func = nullptr;
     if (func == nullptr) {
-        func = (AclrtMallocPhysical)GET_FUNC(aclrtMallocPhysical);
+        func = (AclrtMallocPhysical) GET_FUNC(aclrtMallocPhysical);
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtMallocPhysical", PTA_ERROR(ErrCode::NOT_FOUND));
     aclError ret = func(handle, size, prop, flags);
-    if (ret != ACL_RT_SUCCESS && (prop->memAttr == ACL_HBM_MEM_HUGE1G)) {
+    if (ret != ACL_RT_SUCCESS && (prop->memAttr == ACL_HBM_MEM_HUGE16G)) {
+        TORCH_NPU_WARN_ONCE("The malloc 16G large-page physical memory failed, "
+                            "so try to malloc 1G large-page physical memory."
+                            "Using the 1G large-page physical memory page may result in performance degradation. "
+                            "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:16g configuration "
+                            "is enabled, but the pre-allocated number of 16G large pages is insufficient "
+                            "or 16G large-page memory pre-allocation is not enabled.");
+        aclrtPhysicalMemProp prop_update = {prop->handleType,
+                                            prop->allocationType,
+                                            ACL_HBM_MEM_HUGE1G,
+                                            {prop->location.id,
+                                             prop->location.type},
+                                            prop->reserve};
+        size = resetSegmentSizeFlags ? segmentSizeLevel[0] : size;
+        *segmentSizeUsed = 1;
+        ret = func(handle, size, &prop_update, flags);
+    };
+    if (ret != ACL_RT_SUCCESS && (prop->memAttr == ACL_HBM_MEM_HUGE1G || prop->memAttr == ACL_HBM_MEM_HUGE16G)) {
         TORCH_NPU_WARN_ONCE("The malloc 1G large-page physical memory failed, so malloc 2M page memory."
                             "Using the 2M memory page may result in performance degradation. "
                             "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration "
@@ -542,6 +582,7 @@ aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrt
                                             {prop->location.id,
                                              prop->location.type},
                                             prop->reserve};
+        size = resetSegmentSizeFlags ? segmentSizeLevel[0] : size;
         ret = func(handle, size, &prop_update, flags);
     }
     return ret;
@@ -819,7 +860,7 @@ aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *ve
     if (func == nullptr) {
         func = (aclsysGetCANNVersionFunc)GET_FUNC(aclsysGetCANNVersion);
         if (func == nullptr) {
-        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
+            return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
         }
     }
 
