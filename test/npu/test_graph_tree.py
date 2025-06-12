@@ -123,7 +123,7 @@ class TestNpuGraphFunctions(TestCase):
             model, inputs, (), device_index=0, is_backward=False, is_inference=False
         )
         mock_manager.add_function.assert_called_with(
-            model, inputs, (), None, CompilationMode.FORWARD, (), (), ()
+            model, inputs, (), None, CompilationMode.FORWARD, (),
         )
 
         # Test backward mode
