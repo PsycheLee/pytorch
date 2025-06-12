@@ -483,7 +483,7 @@ if (({force_aclnn} || at_npu::native::env::CheckJitDisable()){tensor_check_str})
 """
                 else:
                     return_code = f"""\
-if (({is_ascend910_95_version} || {force_aclnn} || at_npu::native::env::CheckJitDisable())) {{
+if (({force_aclnn} || at_npu::native::env::CheckJitDisable())) {{
         return {op_api_impl_name}({args_exprs_str});
     }} else {{
         return {impl_name}({args_exprs_str});

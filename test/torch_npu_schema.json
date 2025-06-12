@@ -2865,7 +2865,10 @@
     "signature": ""
   },
   "func: _npu_format_cast": {
-    "signature": "(Tensor self, int acl_format, int? customize_dtype=None) -> Tensor"
+    "signature": "(Tensor self, int acl_format) -> Tensor"
+  },
+  "func: _npu_format_cast": {
+    "signature": "(Tensor self, int acl_format, int customize_dtype) -> Tensor"
   },
   "torch_npu_public_env: INF_NAN_MODE_ENABLE": {
     "mode": "std::unordered_map<int32_t, std::string> infNanMode = {{0, \"max\"}, {1, \"inf_nan\"}}"
