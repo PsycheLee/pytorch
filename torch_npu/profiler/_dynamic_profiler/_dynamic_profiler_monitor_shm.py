@@ -27,6 +27,7 @@ class DynamicProfilerShareMemory:
         "active": 1,
         "warmup": 0,
         "start_step": 0,
+        "start": False,
         "is_rank": False,
         "rank_list": [],
         "experimental_config": {

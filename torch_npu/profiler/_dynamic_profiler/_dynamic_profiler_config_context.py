@@ -25,6 +25,7 @@ class ConfigContext:
         self.experimental_config = None
         self._active = 1
         self._start_step = 0
+        self._start = False
         self._warmup = 0
         self.is_valid = False
         self._meta_data = {}
@@ -52,6 +53,7 @@ class ConfigContext:
         self._parse_active(json_data)
         self._parse_warmup(json_data)
         self._parse_start_step(json_data)
+        self._parse_start(json_data)
         self._parse_exp_cfg(json_data)
         self._parse_ranks(json_data)
 
@@ -71,6 +73,16 @@ class ConfigContext:
             self._start_step = self.DEFAULT_START_STEP
         DynamicProfilerUtils.out_log("Start step will be set to {}.".format(
             self._start_step), DynamicProfilerUtils.LoggerLevelEnum.INFO)
+
+    def _parse_start(self, json_data: dict):
+        if not self._is_dyno:
+            self._start = json_data.get("start", False)
+        else:
+            start = json_data.get("PROFILE_START", False)
+            if isinstance(start, str):
+                self._start = self.BOOL_MAP.get(start.lower(), False)
+            else:
+                self._start = False
 
     def _parse_prof_dir(self, json_data: dict):
         if not self._is_dyno:
@@ -342,6 +354,9 @@ class ConfigContext:
 
     def start_step(self) -> int:
         return self._start_step
+
+    def start(self) -> bool:
+        return self._start
 
     def experimental_config(self) -> _ExperimentalConfig:
         return self.experimental_config
