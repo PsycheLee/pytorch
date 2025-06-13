@@ -1,6 +1,0 @@
-FILE(GLOB _TE_SRCS *.cpp)
-
-LIST(APPEND TE_SRCS ${_TE_SRCS})
-
-# Pass to parent
-set(TE_SRCS ${TE_SRCS} PARENT_SCOPE)

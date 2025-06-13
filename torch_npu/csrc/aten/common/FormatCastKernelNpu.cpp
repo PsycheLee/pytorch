@@ -8,7 +8,7 @@
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
-#include "torch_npu/csrc/transformer_engine/Init.h"
+#include "torch_npu/csrc/custom_dtype/Init.h"
 #include "third_party/op-plugin/op_plugin/utils/op_api_common.h"
 
 namespace at_npu {
@@ -32,7 +32,7 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
     int dstFormat;
     at::SmallVector<int64_t, SIZE> outputShape = {};
     aclDataType customizeAcltype = (customize_dtype.has_value()) ?
-        torch_npu::te::GetAclDataType(customize_dtype.value()) :
+        c10_npu::GetAclDataType(customize_dtype.value()) :
         at_npu::native::OpPreparation::convert_to_acl_data_type(src.scalar_type());
 
     if (c10_npu::IsAscend910_95Version()) {

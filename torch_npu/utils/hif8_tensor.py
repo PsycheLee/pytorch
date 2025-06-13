@@ -12,12 +12,12 @@ from torch_npu.utils._error_code import ErrCode, pta_error
 
 
 # init transformer engine
-torch_npu._C._te_init()
+torch_npu._C._cd_init()
 
-tex = torch_npu._C._te
+tex = torch_npu._C._cd
 aten = torch.ops.aten
 
-NPU_TE_DType = {
+NPU_CUSTOM_DType = {
     torch.uint8: tex.DType.uint8,
     torch.int32: tex.DType.int32,
     torch.float32: tex.DType.float32,
@@ -41,7 +41,7 @@ class _FromHiFloat8Func(torch.autograd.Function):
         out = tex.cast_from_fp8(
             data,
             tex.DType.hifloat8,
-            NPU_TE_DType[dtype],
+            NPU_CUSTOM_DType[dtype],
         )
         out = out.view(tensor.size())
         return out

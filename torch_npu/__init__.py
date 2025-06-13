@@ -91,10 +91,10 @@ for name in dir(torch.ops.npu):
         __all__.append(name)
     setattr(torch, name, _wrap_torch_error_func(getattr(torch.ops.npu, name)))
 
-for name in dir(torch_npu._C._te.DType):
+for name in dir(torch_npu._C._cd.DType):
     if name.startswith('__') or name in ['_dir', 'name']:
         continue
-    setattr(torch_npu, name, getattr(torch_npu._C._te.DType, name))
+    setattr(torch_npu, name, getattr(torch_npu._C._cd.DType, name))
 
 all_monkey_patches = [
     ["nn.functional", npu_functional],
