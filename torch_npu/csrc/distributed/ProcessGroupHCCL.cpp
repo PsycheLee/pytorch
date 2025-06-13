@@ -20,6 +20,8 @@
 #include <c10d/TraceUtils.h>
 #include <c10d/Utils.hpp>
 
+#include <arpa/inet.h>
+
 #include "op_plugin/OpInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 #include "third_party/acl/inc/acl/acl_base.h"
@@ -2167,6 +2169,23 @@ void ProcessGroupHCCL::createHCCLComm(
 
         HcclCommConfig config;
 
+        if (options_->global_ranks_in_group.empty()) {
+            const char* envPtr = std::getenv("RANK");
+            if (envPtr == nullptr) {
+                ASCEND_LOGI("Failed to get env info for NSLB-DP.");
+            }
+            uint32_t nodeID = std::stoi(std::string(envPtr));
+            options_->hccl_config["hccl_node_id"] = nodeID;
+            uint32_t masterPort = options_->master_port;
+            struct sockaddr_in sa;
+            inet_pton(AF_INET, std::string(master_addr).c_str(), &(sa.sin_addr));
+            uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
+            uint64_t hcclTaskID = masterPort;
+            hcclTaskID = (hcclTaskID << 32);
+            hcclTaskID += masterIp;
+            options_->hccl_config["hccl_job_id"] = hcclTaskID;
+        }
+
         npuGuard.set_index(devices[i].index());
         switch (commType) {
             case HcclCommType::DEFAULT:
@@ -3083,6 +3102,16 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
         } else {
             TORCH_CHECK(false, "Value type of hccl_op_expansion_mode should be int.", DIST_ERROR(ErrCode::TYPE));
         }
+    }
+
+    if (options_->hccl_config.find("hccl_node_id") != options_->hccl_config.end()) {
+        config.hcclOpExpansionMode = std::get<uint32_t>(options_->hccl_config["hccl_node_id"]);
+        ASCEND_LOGI("Success to set hcclNodeID");
+    }
+
+    if (options_->hccl_config.find("hccl_job_id") != options_->hccl_config.end()) {
+        config.hcclOpExpansionMode = std::get<uint64_t>(options_->hccl_config["hccl_job_id"]);
+        ASCEND_LOGI("Success to set hcclJobID");
     }
 
     return config;
