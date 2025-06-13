@@ -249,7 +249,7 @@ class HCCLTraceTest(HCCLTraceTestBase):
         pg = self._create_process_group_hccl()
         device = self.local_device
         a = torch.full((3, 4), float(self.rank), device=device)
-        for i in range(2):
+        for _ in range(2):
             f = pg.allreduce(a)
         f.wait()
         torch.npu.synchronize(device=device)
@@ -263,7 +263,7 @@ class HCCLTraceTest(HCCLTraceTestBase):
         pg = self._create_process_group_hccl()
         device = self.local_device
         a = torch.full((3, 4), float(self.rank), device=device)
-        for i in range(2):
+        for _ in range(2):
             # test some other primitives to make sure
             # their strings are valid
             xs = [torch.ones(3, 4, device=device)]
@@ -322,7 +322,7 @@ class HCCLTraceTest(HCCLTraceTestBase):
         pg = self._create_process_group_hccl()
         device = self.local_device
         # send more works than the buffer size to overwrite the previous entry
-        for i in range(12):
+        for _ in range(12):
             a = [torch.ones(3, 4, device=device)]
             pg.broadcast(a).wait()
         torch.npu.synchronize(device=device)
@@ -434,7 +434,7 @@ class HCCLTraceTest(HCCLTraceTestBase):
                 th.start()
                 # fill the npu buffer, at around 1024 events
                 # this will stall
-                for i in range(2000):
+                for _ in range(2000):
                     a = a + a
                 th.join()
             else:
@@ -468,7 +468,7 @@ class HCCLTraceTest(HCCLTraceTestBase):
 
         num_coalesced_ops = 20
         ops_per_coalesce = len(op_sizes_per_coalesce)
-        for i in range(num_coalesced_ops):
+        for _ in range(num_coalesced_ops):
             ops = []
             for input_sizes in op_sizes_per_coalesce:
                 tensor = torch.zeros(input_sizes).to(self.local_device)
@@ -566,7 +566,7 @@ class HCCLTraceTest(HCCLTraceTestBase):
             pg._enable_collectives_timing()
         num_repeats = 10
         ops_per_repeat = len(op_sizes)
-        for i in range(num_repeats):
+        for _ in range(num_repeats):
             for input_sizes in op_sizes:
                 tensor = torch.zeros(input_sizes).to(self.local_device)
                 if self.rank == 0:
