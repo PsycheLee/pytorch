@@ -2180,10 +2180,10 @@ void ProcessGroupHCCL::createHCCLComm(
             struct sockaddr_in sa;
             inet_pton(AF_INET, std::string(master_addr).c_str(), &(sa.sin_addr));
             uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
-            uint64_t hcclTaskID = masterPort;
-            hcclTaskID = (hcclTaskID << 32);
-            hcclTaskID += masterIp;
-            options_->hccl_config["hccl_job_id"] = hcclTaskID;
+            uint64_t hcclJobId = masterPort;
+            hcclJobId = (hcclJobId << 32);
+            hcclJobId += masterIp;
+            options_->hccl_config["hccl_job_id"] = hcclJobId;
         }
 
         npuGuard.set_index(devices[i].index());
