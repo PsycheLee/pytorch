@@ -2170,16 +2170,20 @@ void ProcessGroupHCCL::createHCCLComm(
         HcclCommConfig config;
 
         if (options_->global_ranks_in_group.empty()) {
-            uint32_t nodeID = std::stoi(std::string(getenv("RANK")));
+            const char* envPtr = std::getenv("RANK");
+            if (envPtr == nullptr) {
+                ASCEND_LOGI("Failed to get env info for NSLB-DP.");
+            }
+            uint32_t nodeID = std::stoi(std::string(envPtr));
             options_->hccl_config["hccl_node_id"] = nodeID;
             uint32_t masterPort = options_->master_port;
             struct sockaddr_in sa;
             inet_pton(AF_INET, std::string(master_addr).c_str(), &(sa.sin_addr));
             uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
-            uint64_t hcclJobID = masterPort;
-            hcclJobID = (hcclJobID << 32);
-            hcclJobID += masterIp;
-            options_->hccl_config["hccl_job_id"] = hcclJobID;
+            uint64_t hcclTaskID = masterPort;
+            hcclTaskID = (hcclTaskID << 32);
+            hcclTaskID += masterIp;
+            options_->hccl_config["hccl_job_id"] = hcclTaskID;
         }
 
         npuGuard.set_index(devices[i].index());
