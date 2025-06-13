@@ -65,6 +65,7 @@ constexpr const char* P2P_DEVICE_KEY = "_p2p";
 using hcclUs = std::chrono::steady_clock::time_point;
 
 constexpr int32_t MAX_GROUP_NAME_LEN = 128;
+constexpr int32_t NSLB_JOBID_OFFSET = 32;
 
 // HCCL ReduceOp mapping
 std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
@@ -2181,7 +2182,7 @@ void ProcessGroupHCCL::createHCCLComm(
             inet_pton(AF_INET, std::string(master_addr).c_str(), &(sa.sin_addr));
             uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
             uint64_t jobID = masterPort;
-            jobID = (jobID << 32);
+            jobID = (jobID << NSLB_JOBID_OFFSET);
             jobID += masterIp;
             options_->hccl_config["hccl_job_id"] = jobID;
         }
