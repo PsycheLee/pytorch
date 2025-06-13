@@ -805,9 +805,9 @@ class HCCLTraceTestTimeoutDumpOnStuckRanks(HCCLTraceTestDumpOnTimeoutBase):
             torch.npu.synchronize(device=device)
 
             if self.rank == 1:
-                # Force rank 1 to sleep 60s so that it will eventually exit as well after
+                # Force rank 1 to sleep 120s so that it will eventually exit as well after
                 # getting the global signal to dump the debugging info(won't break).
-                time.sleep(60)
+                time.sleep(120)
 
 
 class HcclErrorDumpTest(HCCLTraceTestBase):
