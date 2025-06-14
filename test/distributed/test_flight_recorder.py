@@ -909,6 +909,8 @@ class HcclHeartbeatDumpTest(HCCLTraceTestBase):
             
             pg.allreduce(a).wait()
 
+            torch.npu.synchronize(device=device)
+
 
 class HCCLTraceTestDumpOnHcclTimeout(HCCLTraceTestBase):
     def setUp(self):
