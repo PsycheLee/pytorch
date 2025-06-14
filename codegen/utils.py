@@ -475,7 +475,7 @@ if (({force_aclnn} || at_npu::native::env::CheckJitDisable()){tensor_check_str})
     }} else {{
         if ({is_ascend910_95_version}) {{
             TORCH_CHECK(false,
-                "Current aclnn operator {impl_name} do not support internal format.",
+                "Ascend910_95 series only support aclnn operator, and current operator {impl_name} do not support internal format.",
                 PTA_ERROR(ErrCode::NOT_SUPPORT));
         }}
         return {impl_name}({args_exprs_str});
