@@ -6,7 +6,6 @@ from torch.nn.common_types import _size_2_t
 from torch.nn.parameter import Parameter
 from torch.nn.modules.utils import _pair
 import torch_npu
-from torch_npu.utils._error_code import ErrCode, ops_error
 
 __all__ = ['QuantConv2d']
 
@@ -109,14 +108,14 @@ class QuantConv2d(nn.Module):
         self.output_dtype = output_dtype
 
         self.weight = \
-            Parameter(torch.empty((self.out_channels, self.in_channels // self.groups, *self.kernel_size)), False)
+            Parameter(torch.empty((self.out_channels, self.in_channels, *self.kernel_size), dtype=torch.int8), False)
         self.scale = Parameter(torch.empty(self.out_channels, dtype=torch.int64), False)
         if bias:
-            self.bias = Parameter(torch.empty(self.out_channels), False)
+            self.bias = Parameter(torch.empty(self.out_channels, dtype=torch.int32), False)
         else:
             self.register_parameter('bias', None)
         if offset:
-            raise ValueError("offset must be False" + ops_error(ErrCode.VALUE))
+            self.offset = Parameter(torch.empty(out_channels, dtype=torch.float32), False)
         else:
             self.register_parameter('offset', None)
 

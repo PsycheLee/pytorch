@@ -1,3 +1,8 @@
+# Copyright (c) 2022-2024, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd. All rights reserved.
+#
+# See LICENSE for license information.
+
 """Tensor class with HIF8 data"""
 from __future__ import annotations
 
