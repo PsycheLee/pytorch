@@ -2179,7 +2179,7 @@ void ProcessGroupHCCL::createHCCLComm(
             options_->hccl_config["hccl_node_id"] = nodeID;
             uint32_t masterPort = options_->master_port;
             struct sockaddr_in sa;
-            inet_pton(AF_INET, std::string(master_addr).c_str(), &(sa.sin_addr));
+            inet_pton(AF_INET, std::string(options_->master_addr).c_str(), &(sa.sin_addr));
             uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
             uint64_t jobID = masterPort;
             jobID = (jobID << NSLB_JOBID_OFFSET);
