@@ -1854,12 +1854,13 @@ void ProcessGroupHCCL::workCleanupLoop()
         }
         }
 
+        if (status_save_enable && is_refreshed) {
+            updateStatusOutput();
+        }
+
         if (recordflag && recordHcclStatus(status_save_path)) {
             lastrecordtime = std::chrono::steady_clock::now();
         }
-    }
-    if (status_save_enable && is_refreshed) {
-        updateStatusOutput();
     }
     if (status_save_enable) {
         recordHcclStatus(status_save_path);
