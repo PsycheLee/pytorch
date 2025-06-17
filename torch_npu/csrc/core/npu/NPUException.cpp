@@ -114,7 +114,7 @@ const std::string c10_npu_check_error_message(std::string& errmsg)
 {
     static const std::regex errorRegex(R"(^E[1-9A-Z]9999)");
     if (std::regex_search(errmsg, errorRegex)) {
-        return "CANN Inner Error, Please rectify the fault based on the error information in the ascend log.";
+        return "CANN Inner Error. Please rectify the fault based on the error information in the ascend log.";
     }
     
     std::regex dateRegex(R"(\d{4}-\d{2}-\d{2}-\d{2}:\d{2}:\d{2}\.\d{3}\.\d{3})");
