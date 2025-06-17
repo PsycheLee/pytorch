@@ -999,8 +999,8 @@ ProcessGroupHCCL::ProcessGroupHCCL(
             if (hccl_exec_timeout == 0) {
                 options_->timeout = std::chrono::milliseconds(LLONG_MAX);
             } else {
-                long long watchdog_timeout = (hccl_exec_timeout + 1800) * 1000;
-                if (watchdog_timeout < hccl_exec_timeout * 1000) {
+                long long watchdog_timeout = (static_cast<long long>(hccl_exec_timeout) + 1800) * 1000;
+                if (watchdog_timeout <= static_cast<long long>(hccl_exec_timeout) * 1000) {
                     watchdog_timeout = LLONG_MAX;
                 }
                 options_->timeout = std::chrono::milliseconds(watchdog_timeout);
