@@ -145,6 +145,9 @@ class DynamicProfilerShareMemory:
                     # Step 2: only one process can create shm successfully.
                     self.shm = shared_memory.SharedMemory(name=self.shm_path, create=True,
                                                           size=self._shm_buf_bytes_size)
+                    shm_path = os.path.join("/dev/shm", self.shm_path)
+                    if os.path.exists(shm_path):
+                        os.chmod(shm_path, stat.S_IRUSR | stat.S_IWGRP | stat.S_IRGRP)
                     self.is_create_process = True
                     bytes_data = self._get_default_cfg_bytes()
                     self.shm.buf[:self._shm_buf_bytes_size] = bytes_data
