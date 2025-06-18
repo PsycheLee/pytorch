@@ -21,6 +21,8 @@
 #include <c10d/Utils.hpp>
 #include <torch/csrc/distributed/c10d/PrefixStore.hpp>
 
+#include <arpa/inet.h>
+
 #include "op_plugin/OpInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 #include "third_party/acl/inc/acl/acl_base.h"
@@ -63,6 +65,7 @@ constexpr const char* P2P_DEVICE_KEY = "_p2p";
 using hcclUs = std::chrono::steady_clock::time_point;
 
 constexpr int32_t MAX_GROUP_NAME_LEN = 128;
+constexpr int32_t NSLB_JOBID_OFFSET = 32;
 
 // HCCL ReduceOp mapping
 std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
@@ -2168,6 +2171,27 @@ void ProcessGroupHCCL::createHCCLComm(
 
         HcclCommConfig config;
 
+        if (options_->global_ranks_in_group.empty()) {
+            const char* envPtr = std::getenv("RANK");
+            if (envPtr == nullptr) {
+                ASCEND_LOGI("Failed to get env info for NSLB-DP.");
+            }
+            uint32_t worldRankID = std::stoi(std::string(envPtr));
+            options_->hccl_config["hccl_world_rank_id"] = worldRankID;
+            uint32_t masterPort = options_->master_port;
+            struct sockaddr_in sa;
+            inet_pton(AF_INET, std::string(options_->master_addr).c_str(), &(sa.sin_addr));
+            uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
+            uint64_t jobID = masterPort;
+            jobID = (jobID << NSLB_JOBID_OFFSET);
+            jobID += masterIp;
+            options_->hccl_config["hccl_job_id"] = jobID;
+            if (commConfig != nullptr) {
+                commConfig->hcclWorldRankID = worldRankID;
+                commConfig->hcclJobID = jobID;
+            }
+        }
+
         npuGuard.set_index(devices[i].index());
         switch (commType) {
             case HcclCommType::DEFAULT:
@@ -3086,6 +3110,22 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
             config.hcclOpExpansionMode = std::get<uint32_t>(options_->hccl_config["hccl_op_expansion_mode"]);
         } else {
             TORCH_CHECK(false, "Value type of hccl_op_expansion_mode should be int.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
+    if (options_->hccl_config.find("hccl_world_rank_id") != options_->hccl_config.end()) {
+        if (std::holds_alternative<uint32_t>(options_->hccl_config["hccl_world_rank_id"])) {
+            config.hcclOpExpansionMode = std::get<uint32_t>(options_->hccl_config["hccl_world_rank_id"]);
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_world_rank_id should be int.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
+    if (options_->hccl_config.find("hccl_job_id") != options_->hccl_config.end()) {
+        if (std::holds_alternative<uint64_t>(options_->hccl_config["hccl_job_id"])) {
+            config.hcclOpExpansionMode = std::get<uint64_t>(options_->hccl_config["hccl_job_id"]);
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_job_id should be int.", DIST_ERROR(ErrCode::TYPE));
         }
     }
 
