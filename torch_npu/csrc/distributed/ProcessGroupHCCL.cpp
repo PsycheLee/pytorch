@@ -2176,7 +2176,6 @@ void ProcessGroupHCCL::createHCCLComm(
                 ASCEND_LOGI("Failed to get env info for NSLB-DP.");
             }
             uint32_t worldRankID = std::stoi(std::string(envPtr));
-            options_->hccl_config["hccl_world_rank_id"] = worldRankID;
             uint32_t masterPort = options_->master_port;
             struct sockaddr_in sa;
             inet_pton(AF_INET, std::string(options_->master_addr).c_str(), &(sa.sin_addr));
@@ -2184,7 +2183,6 @@ void ProcessGroupHCCL::createHCCLComm(
             uint64_t jobID = masterPort;
             jobID = (jobID << NSLB_JOBID_OFFSET);
             jobID += masterIp;
-            options_->hccl_config["hccl_job_id"] = jobID;
             if (commConfig != nullptr) {
                 commConfig->hcclWorldRankID = worldRankID;
                 commConfig->hcclJobID = jobID;
@@ -3106,22 +3104,6 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
             config.hcclOpExpansionMode = std::get<uint32_t>(options_->hccl_config["hccl_op_expansion_mode"]);
         } else {
             TORCH_CHECK(false, "Value type of hccl_op_expansion_mode should be int.", DIST_ERROR(ErrCode::TYPE));
-        }
-    }
-
-    if (options_->hccl_config.find("hccl_world_rank_id") != options_->hccl_config.end()) {
-        if (std::holds_alternative<uint32_t>(options_->hccl_config["hccl_world_rank_id"])) {
-            config.hcclOpExpansionMode = std::get<uint32_t>(options_->hccl_config["hccl_world_rank_id"]);
-        } else {
-            TORCH_CHECK(false, "Value type of hccl_world_rank_id should be int.", DIST_ERROR(ErrCode::TYPE));
-        }
-    }
-
-    if (options_->hccl_config.find("hccl_job_id") != options_->hccl_config.end()) {
-        if (std::holds_alternative<uint64_t>(options_->hccl_config["hccl_job_id"])) {
-            config.hcclOpExpansionMode = std::get<uint64_t>(options_->hccl_config["hccl_job_id"]);
-        } else {
-            TORCH_CHECK(false, "Value type of hccl_job_id should be int.", DIST_ERROR(ErrCode::TYPE));
         }
     }
 
