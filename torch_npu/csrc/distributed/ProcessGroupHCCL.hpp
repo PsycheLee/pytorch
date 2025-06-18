@@ -384,7 +384,7 @@ public:
             return c10::make_intrusive<Options>(_is_high_priority_stream);
         }
 
-        std::unordered_map<std::string, std::variant<uint32_t, std::string>> hccl_config;
+        std::unordered_map<std::string, std::variant<uint32_t, uint64_t, std::string>> hccl_config;
 
         std::chrono::milliseconds opTimeout;
         // Schedule HCCL operations on high priority CUDA streams
@@ -393,6 +393,10 @@ public:
         std::vector<uint32_t> global_ranks_in_group;
 
         std::string group_id;
+
+        std::string master_addr;
+
+        uint32_t master_port;
     };
 
     // If you wish to create multiple process groups, each with a potentially
