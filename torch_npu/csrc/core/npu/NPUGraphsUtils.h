@@ -87,6 +87,7 @@ inline void assertNotCapturing(const std::string &attempt)
                 "please file an issue. "
                 "Current npuStreamCaptureStatus: ",
                 status,
+                " ",
                 PTA_ERROR(ErrCode::NOT_SUPPORT));
 }
 
@@ -101,6 +102,7 @@ inline void assertNotCapturingAclop(const std::string &opName)
                 "If still fail, the operator needs aclnn implementation and please file an issue. "
                 "Current npuStreamCaptureStatus: ",
                 status,
+                " ",
                 PTA_ERROR(ErrCode::NOT_SUPPORT));
 }
 
