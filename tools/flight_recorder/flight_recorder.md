@@ -20,7 +20,7 @@ export TORCH_HCCL_DEBUG_INFO_TEMP_FILE=/tmp/  #保存诊断信息的文件路径
 ## 2 工具使用方法
 
 ```
-bash python fr_trace.py <trace_dir> [options]
+python fr_trace.py <trace_dir> [options]
 ```
 
 ## 3 入参说明
