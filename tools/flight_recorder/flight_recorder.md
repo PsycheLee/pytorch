@@ -38,6 +38,6 @@ bash python fr_trace.py <trace_dir> [options]
 
 ## 使用示例
 
-```bash
-python script.py trace_dir --selected-ranks 0 1 2 --allow-incomplete-ranks --pg-filters pg1 pg2 -o output.txt -p prefix_ -j -v
+```
+python script.py trace_dir --selected-ranks 0 1 2 --allow-incomplete-ranks --pg-filters pg1 pg2 -o output.pkl -p prefix_ -j -v
 ```
