@@ -23,11 +23,11 @@ types = [
 ]
 
 
-def skipIfUnsupport910_95():
+def skipIfUnsupport910_xx():
     def skip_dec(func):
         def wrapper(self):
-            if "Ascend910_95" not in torch_npu.npu.get_device_name():
-                return unittest.SkipTest("Device 910_95 condition not satisfied")
+            if "Ascend910_xx" not in torch_npu.npu.get_device_name():
+                return unittest.SkipTest("Device 910_xx condition not satisfied")
             return func(self)
         return wrapper
     return skip_dec
@@ -395,7 +395,7 @@ class TestViewOps(TestCase):
 
 
 class TestTensorDtype(TestCase):
-    @skipIfUnsupport910_95()
+    @skipIfUnsupport910_xx()
     def test_fp8(self):
         tensor1 = torch.randn([2, 2], dtype=torch.float32).npu()
         tensor2 = torch.randn([2, 2], dtype=torch.float32).npu()

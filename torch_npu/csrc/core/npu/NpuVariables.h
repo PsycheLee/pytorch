@@ -31,7 +31,7 @@ enum class SocVersion {
   Ascend910_9382,
   Ascend910_9372,
   Ascend910_9362,
-  Ascend910_95 = 260
+  Ascend910_xx = 260
 };
 
 void SetSocVersion(const char* const socVersion);
@@ -42,7 +42,7 @@ bool IsSupportInfNan();
 
 bool IsBF16Supported();
 
-bool IsAscend910_95Version();
+bool IsAscend910_xxVersion();
 }  // namespace c10_npu
 #endif
 

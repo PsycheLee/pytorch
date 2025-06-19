@@ -85,13 +85,13 @@ OptionInterfaceBuilder::OptionInterfaceBuilder(const std::string &name, ::std::u
 
 void SetOption(const std::string &key, const std::string &val)
 {
-    if (c10_npu::IsAscend910_95Version()) {
+    if (c10_npu::IsAscend910_xxVersion()) {
         if (key == "jitCompile" && val == "enable") {
-            TORCH_NPU_WARN_ONCE("Ascend910_95 series only support jit_compile=False, ",
+            TORCH_NPU_WARN_ONCE("Ascend910_xx series only support jit_compile=False, ",
                 "the requested value True is invalid and has been reverted to False.");
         }
         if (key == "ALLOW_INTERNAL_FORMAT" && val == "enable") {
-            TORCH_NPU_WARN_ONCE("Ascend910_95 series only support allow_internal_format=False, ",
+            TORCH_NPU_WARN_ONCE("Ascend910_xx series only support allow_internal_format=False, ",
                 "the requested value True is invalid and has been reverted to False.");
         }
         return register_options::OptionRegister::GetInstance()->Set(key, "disable");

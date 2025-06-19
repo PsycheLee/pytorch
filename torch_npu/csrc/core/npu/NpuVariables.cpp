@@ -48,13 +48,13 @@ void SetSocVersion(const char* const socVersion)
 
     SocVersion curSocVersion = SocVersion::UnsupportedSocVersion;
     std::string inputVersion = socVersion;
-    std::string ascend95Version = "Ascend910_95";
+    std::string ascend95Version = "Ascend910_xx";
 
     auto const& iter = socVersionMap.find(socVersion);
     if (iter != socVersionMap.end()) {
         curSocVersion = iter->second;
     } else if ((inputVersion.compare(0, ascend95Version.size(), ascend95Version) == 0)) {
-        curSocVersion = SocVersion::Ascend910_95;
+        curSocVersion = SocVersion::Ascend910_xx;
     } else {
         std::string unsupported_soc(socVersion);
         std::replace(std::begin(unsupported_soc), std::end(unsupported_soc), '_', ' ');
@@ -104,9 +104,9 @@ bool IsBF16Supported()
     return GetSocVersion() >= SocVersion::Ascend910B1;
 }
 
-bool IsAscend910_95Version()
+bool IsAscend910_xxVersion()
 {
-    return GetSocVersion() == SocVersion::Ascend910_95;
+    return GetSocVersion() == SocVersion::Ascend910_xx;
 }
 }  // namespace c10_npu
 
