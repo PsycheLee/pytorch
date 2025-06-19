@@ -89,12 +89,13 @@ void SetOption(const std::string &key, const std::string &val)
         if (key == "jitCompile" && val == "enable") {
             TORCH_NPU_WARN_ONCE("Ascend910_xx series only support jit_compile=False, ",
                 "the requested value True is invalid and has been reverted to False.");
+            return register_options::OptionRegister::GetInstance()->Set(key, "disable");
         }
         if (key == "ALLOW_INTERNAL_FORMAT" && val == "enable") {
             TORCH_NPU_WARN_ONCE("Ascend910_xx series only support allow_internal_format=False, ",
                 "the requested value True is invalid and has been reverted to False.");
+            return register_options::OptionRegister::GetInstance()->Set(key, "disable");
         }
-        return register_options::OptionRegister::GetInstance()->Set(key, "disable");
     }
     register_options::OptionRegister::GetInstance()->Set(key, val);
 }
