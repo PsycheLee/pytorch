@@ -153,9 +153,9 @@ class NPUCachingAutotuner(CachingAutotuner):
                         f"[thread {os.getpid()}][InductorNPU.precompile] Exception = {e}, kernel = {self.fn.__name__} config = {c}")
                     # Skip the config if the compilation fails
                     continue
-                if launcher is not None:
-                    self.launchers.append(launcher)
-                    compiled_binaries.append(compiled_binary)
+
+                self.launchers.append(launcher)
+                compiled_binaries.append(compiled_binary)
 
             if len(self.launchers) == 0:
                 raise RuntimeError(

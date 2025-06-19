@@ -95,7 +95,7 @@ inductor_static_mode = os.environ.get('INDUCTOR_STATIC_MODE', '0').lower() in ('
 profile_path = "./profile_result/"
 
 
-def set_compile_threads():
+def set_compile_threads_to_1():
     if "TORCHINDUCTOR_COMPILE_THREADS" in os.environ:
         torchinductor_compile_threads = int(os.environ["TORCHINDUCTOR_COMPILE_THREADS"])
         if torchinductor_compile_threads == 1:
