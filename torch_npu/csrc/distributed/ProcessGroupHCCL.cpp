@@ -2146,6 +2146,30 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     return createHCCLComm(devicesKey, devices, commType, commConfig, p2pRank);
 }
 
+void ProcessGroupHCCL::setNSLBCommConfig(HcclCommConfig** commConfig)
+{
+    const char* envPtr = std::getenv("RANK");
+    if (envPtr == nullptr) {
+        ASCEND_LOGI("Failed to get env info for NSLB-DP.");
+        return;
+    }
+    uint32_t worldRankID = std::stoi(std::string(envPtr));
+    options_->hccl_config["hccl_world_rank_id"] = worldRankID;
+    uint32_t masterPort = options_->master_port;
+    struct sockaddr_in sa;
+    std::string master_addr = options_->master_addr;
+    inet_pton(AF_INET, std::string(master_addr).c_str(), &(sa.sin_addr));
+    uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
+    uint64_t jobID = masterPort;
+    jobID = (jobID << NSLB_JOBID_OFFSET);
+    jobID += masterIp;
+    options_->hccl_config["hccl_job_id"] = jobID;
+    if ((*commConfig) != nullptr) {
+        (*commConfig)->hcclWorldRankID = worldRankID;
+        (*commConfig)->hcclJobID = jobID;
+    }
+}
+
 void ProcessGroupHCCL::createHCCLComm(
     const std::string& devicesKey,
     const std::vector<at::Device>& devices,
@@ -2171,24 +2195,7 @@ void ProcessGroupHCCL::createHCCLComm(
         HcclCommConfig config;
 
         if (options_->global_ranks_in_group.empty()) {
-            const char* envPtr = std::getenv("RANK");
-            if (envPtr == nullptr) {
-                ASCEND_LOGI("Failed to get env info for NSLB-DP.");
-            }
-            uint32_t worldRankID = std::stoi(std::string(envPtr));
-            options_->hccl_config["hccl_world_rank_id"] = worldRankID;
-            uint32_t masterPort = options_->master_port;
-            struct sockaddr_in sa;
-            inet_pton(AF_INET, std::string(options_->master_addr).c_str(), &(sa.sin_addr));
-            uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
-            uint64_t jobID = masterPort;
-            jobID = (jobID << NSLB_JOBID_OFFSET);
-            jobID += masterIp;
-            options_->hccl_config["hccl_job_id"] = jobID;
-            if (commConfig != nullptr) {
-                commConfig->hcclWorldRankID = worldRankID;
-                commConfig->hcclJobID = jobID;
-            }
+            setNSLBCommConfig(&commConfig);
         }
 
         npuGuard.set_index(devices[i].index());

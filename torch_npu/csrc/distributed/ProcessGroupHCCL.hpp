@@ -575,6 +575,8 @@ public:
 
     void resumeHcclComm(int device_id);
 
+    void setNSLBCommConfig(HcclCommConfig** commConfig);
+
     bool setCommWorkingDevNic(
         const HcclComm& comm,
         int nranks,
