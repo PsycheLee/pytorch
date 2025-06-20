@@ -19,6 +19,8 @@
 #include <c10d/ParamCommsUtils.hpp>
 #include <c10d/TraceUtils.h>
 #include <c10d/Utils.hpp>
+#include <c10d/TCPStore.hpp>
+#include <c10d/PrefixStore.hpp>
 #include <torch/csrc/distributed/c10d/PrefixStore.hpp>
 
 #include <arpa/inet.h>
@@ -950,6 +952,24 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     // different PGs.
     c10d::PrefixStore *prefixStore = dynamic_cast<c10d::PrefixStore *>(store_.get());
     globalStore_ = prefixStore ? prefixStore->getUnderlyingNonPrefixStore() : store_;
+
+    c10::intrusive_ptr<c10d::Store> getTcpStore = store_;
+    while (getTcpStore) {
+        c10d::PrefixStore *asPrefixStore = dynamic_cast<c10d::PrefixStore *>(getTcpStore.get());
+        c10d::TCPStore *tcpStore = dynamic_cast<c10d::TCPStore *>(getTcpStore.get());
+        if (tcpStore) {
+            if (!(tcpStore->getHost().empty())) {
+                tcp_master_addr_ = tcpStore->getHost();
+                tcp_master_port_ = tcpStore->getPort();
+                break;
+            }
+        }
+        if (asPrefixStore) {
+            getTcpStore = asPrefixStore->getUnderlyingStore();
+        } else {
+            break;
+        }
+    }
 
     try {
         if (blockingWait != nullptr) {
@@ -2150,9 +2170,9 @@ void ProcessGroupHCCL::setNSLBCommConfig(HcclCommConfig** commConfig)
     }
     uint32_t worldRankID = std::stoi(std::string(envPtr));
     options_->hccl_config["hccl_world_rank_id"] = worldRankID;
-    uint32_t masterPort = options_->master_port;
+    uint32_t masterPort = tcp_master_port_;
     struct sockaddr_in sa;
-    std::string master_addr = options_->master_addr;
+    std::string master_addr = tcp_master_addr_;
     inet_pton(AF_INET, std::string(master_addr).c_str(), &(sa.sin_addr));
     uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
     uint64_t jobID = masterPort;
