@@ -123,6 +123,7 @@ HCCLComm::HCCLComm(HcclComm hcclComm) : hcclComm_(hcclComm), hcclAsyncErr_(HCCL_
     
 HCCLComm::~HCCLComm()
 {
+    ASCEND_LOGE("YPQ: HCCLComm::~HCCLComm()");
     destroyHcclComm();
 }
 
@@ -200,6 +201,7 @@ HCCLComm& HCCLComm::operator=(HCCLComm&& other)
 
 void HCCLComm::destroyHcclComm()
 {
+    ASCEND_LOGE("YPQ: destroyHcclComm from PTA");
     std::unique_lock<std::mutex> lock(mutex_);
     if (hcclComm_) {
         HcclCommDestroy(hcclComm_);

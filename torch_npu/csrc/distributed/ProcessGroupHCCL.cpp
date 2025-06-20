@@ -737,7 +737,8 @@ bool ProcessGroupHCCL::WorkHCCL::checkExec()
 void ProcessGroupHCCL::WorkHCCL::synchronize()
 {
     // Call Synchronize without a timeout. We use this method to avoid adding a
-    // timeout argument to the public synchronize API.
+    // timeout argument to the public syncWorkHCCL::waithronize API.
+    ASCEND_LOGE("YPQ: WorkHCCL::synchronize()");
     synchronizeInternal(kNoTimeout);
 }
 
@@ -833,6 +834,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
         }
         if (exception()) {
             // Abort HCCL communicators
+            ASCEND_LOGE("YPQ: abort hcclComm in WorkHCCL::synchronizeInternal");
             abort();
             // Throw exception (from main thread here)
             handleException(TearDown);
@@ -859,6 +861,7 @@ void ProcessGroupHCCL::WorkHCCL::lazyDestroy(std::vector<at::Tensor> tensors)
 // Same as calling synchronize().
 bool ProcessGroupHCCL::WorkHCCL::wait(std::chrono::milliseconds timeout)
 {
+    ASCEND_LOGE("YPQ: WorkHCCL::wait");
     synchronizeInternal(timeout);
     // Always return true, because abort API is not implemented.
     return true;
@@ -866,6 +869,7 @@ bool ProcessGroupHCCL::WorkHCCL::wait(std::chrono::milliseconds timeout)
 
 void ProcessGroupHCCL::WorkHCCL::abort()
 {
+    ASCEND_LOGE("YPQ: do WorkHCCL::abort()");
     // Abort all communicators of this work
     for (const auto& hcclComm : hcclComms_) {
         hcclComm->destroyHcclComm();
@@ -1058,6 +1062,7 @@ void abortCommsFromMap(
     const int rank,
     c10::optional<std::string> abortReason)
 {
+    ASCEND_LOGE("YPQ: do abortCommsFromMap");
     // The process may control multiple devices, loop through the communicators on
     // each device
     for (auto& it : hcclCommsMap) {
@@ -1092,6 +1097,7 @@ void abortCommsFromMap(
 bool ProcessGroupHCCL::abort(c10::optional<std::string> abortReason)
 {
     std::lock_guard<std::mutex> lock(mutex_);
+    ASCEND_LOGE("YPQ: do abort()");
     abortCommsFromMap(devHCCLCommMap_, rank_, abortReason);
     return true;
 }
@@ -1178,6 +1184,7 @@ void ProcessGroupHCCL::deleteTCPStoreKey()
 void ProcessGroupHCCL::abortAndClearHcclComm(c10::optional<std::string> abortReason)
 {
     std::lock_guard<std::mutex> lock(mutex_);
+    ASCEND_LOGE("YPQ: abortAndClearHcclComm, from reinit");
     abortCommsFromMap(devHCCLCommMap_, rank_, abortReason);
     devHCCLCommMap_.clear();
     devHCCLCommNameMap_.clear();
@@ -1213,6 +1220,7 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
     }
 #endif
     {
+        ASCEND_LOGE("YPQ: destroyHcclComm from ~ProcessGroupHCCL(), group id is %s.", options_->group_id.c_str());
         // Destropy all HCCL Communicators on Process Group Destruction
         std::lock_guard<std::mutex> lock(mutex_);
         for (auto& it : devHCCLCommMap_) {

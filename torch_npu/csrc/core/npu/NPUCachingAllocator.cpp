@@ -383,7 +383,7 @@ struct ExpandableSegment {
 
         NPU_CHECK_ERROR(
             c10_npu::acl::AclrtReserveMemAddress(&ptr_, segment_size_ * max_handles_, 0, nullptr, 1, getHcclComm()));
-        ASCEND_LOGD("NPUCachingAllocator malloc by AclrtReserveMemAddress: size=%zu, segment_size=%zu",
+        ASCEND_LOGE("NPUCachingAllocator malloc by AclrtReserveMemAddress: size=%zu, segment_size=%zu",
             segment_size_ * max_handles_, segment_size_);
     }
     // begin must be aligned to segment_size_.
@@ -425,6 +425,7 @@ struct ExpandableSegment {
             handles_.at(i) = handle;
         }
         for (auto i : c10::irange(begin, end)) {
+            ASCEND_LOGE("NPUCachingAllocator map: segment_size=%zu, YPQ va ptr=%p", segment_size_, (char *)ptr_ + i * segment_size_);
             NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *)ptr_ + i * segment_size_, segment_size_, 0,
                 handles_.at(i).value(), 0, getHcclComm()));
         }
@@ -495,6 +496,7 @@ private:
         for (auto i : c10::irange(begin, end)) {
             aclrtDrvMemHandle h = handles_.at(i).value();
             handles_.at(i) = c10::nullopt;
+            ASCEND_LOGE("NPUCachingAllocator unmap: segment_size=%zu , YPQ unmap ptr = %p", segment_size_, (char *)ptr_ + segment_size_ * i);
             NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, getHcclComm()));
             NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
         }
@@ -1441,9 +1443,11 @@ public:
             update_stat(stats.oversize_allocations, 1);
         }
 
-        ASCEND_LOGD("PTA CachingAllocator malloc: malloc = %zu, cached = %lu, allocated = %lu", block->size,
+        ASCEND_LOGE("PTA CachingAllocator malloc: malloc = %zu, cached = %lu, allocated = %lu, YPQ malloc va ptr = %p",
+            block->size,
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
+            stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+            block->ptr);
 
 #ifndef BUILD_LIBTORCH
         if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
@@ -1508,9 +1512,11 @@ public:
             free_block(block, context, allocator_type);
         }
 
-        ASCEND_LOGD("PTA CachingAllocator free: free = %zu, cached = %lu, allocated = %lu", orig_block_size,
+        ASCEND_LOGE("PTA CachingAllocator free: free = %zu, cached = %lu, allocated = %lu, YPQ free va ptr = %p",
+            orig_block_size,
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
+            stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+            orig_block_ptr);
 #ifndef BUILD_LIBTORCH
         if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
             mstxDomainHandle_t msleaksDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(
