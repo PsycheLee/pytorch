@@ -393,10 +393,6 @@ public:
         std::vector<uint32_t> global_ranks_in_group;
 
         std::string group_id;
-
-        std::string master_addr;
-
-        uint32_t master_port;
     };
 
     // If you wish to create multiple process groups, each with a potentially
@@ -963,6 +959,10 @@ protected:
     std::string logPrefix_;
 
     std::string pg_desc_;
+
+    std::string tcp_master_addr_;
+
+    uint32_t tcp_master_port_;
 
 private:
     // Helper that encapsulates work shared across all collective communication
