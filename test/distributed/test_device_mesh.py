@@ -485,7 +485,7 @@ class DeviceMeshTestNDimE(NPUDTensorTestBase):
         )
 
     @skipIfUnsupportMultiNPU(8)
-    @with_comms()
+    @with_comms
     def test_from_group_with_mesh_shape_2d(self):
         """Tests ``from_group`` when passing ``mesh_shape`` as 2D."""
         # Consider the following scenario where the process group has been created,
