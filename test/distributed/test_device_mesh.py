@@ -475,13 +475,13 @@ class DeviceMeshTestNDimE(NPUDTensorTestBase):
         # the same since the ref's parent mesh is 3D
         self.assertEqual(dp_mesh["dp_replicate"].mesh, ref_mesh["dp_replicate"].mesh)
         self.assertEqual(
-            dp_mesh["dp_replicate"]._dim_group_names
-            ref_mesh["dp_replicate"]._dim_group_names
+            dp_mesh["dp_replicate"]._dim_group_names,
+            ref_mesh["dp_replicate"]._dim_group_names,
         )
         self.assertEqual(dp_mesh["dp_shard"].mesh, ref_mesh["dp_shard"].mesh)
         self.assertEqual(
-            dp_mesh["dp_shard"]._dim_group_names
-            ref_mesh["dp_shard"]._dim_group_names
+            dp_mesh["dp_shard"]._dim_group_names,
+            ref_mesh["dp_shard"]._dim_group_names,
         )
 
     @skipIfUnsupportMultiNPU(8)
