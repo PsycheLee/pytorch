@@ -515,7 +515,7 @@ class DeviceMeshTestNDimE(NPUDTensorTestBase):
         shard_factor = len(shard_rank_lists[0])
         for i in range(self.world_size // 2):
             replicate_group_ranks = list(range(i, self.world_size, shard_factor))
-            replicate_group = new_group(replicate_group_ranks)More actions
+            replicate_group = new_group(replicate_group_ranks)
             if self.rank in replicate_group_ranks:
                 current_replicate_group = replicate_group
 
