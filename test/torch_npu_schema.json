@@ -2588,9 +2588,6 @@
   "torch_npu.npu_dynamic_quant_asymmetric": {
     "signature": "(input_dummy, smooth_scales=None, group_index=None, dst_type=torch.int8)"
   },
-  "torch_npu.npu_dynamic_mx_quant": {
-    "signature": "(*args, **kwargs)"
-  },
   "torch_npu.npu_group_quant": {
     "signature": "(x, scale, group_index, offset=None, dst_dtype=None)"
   },
@@ -2867,7 +2864,7 @@
   "func: _npu_format_cast": {
     "signature": "(Tensor self, int acl_format) -> Tensor"
   },
-  "func: _npu_format_cast": {
+  "func: _npu_format_cast.aclnn": {
     "signature": "(Tensor self, int acl_format, int customize_dtype) -> Tensor"
   },
   "torch_npu_public_env: INF_NAN_MODE_ENABLE": {
