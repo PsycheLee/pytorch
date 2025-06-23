@@ -41,6 +41,8 @@ public:
     // Environment Initialize, return SysStatus
     SysStatus Initialize(int device_id = -1);
 
+    SysStatus LazyInitialize(int device_id = -1);
+
     // Change current device from pre_device to device
     SysStatus ExchangeDevice(int device);
 

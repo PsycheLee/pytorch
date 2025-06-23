@@ -227,6 +227,8 @@ static void initDeviceStreamState(c10::DeviceIndex device_index)
 
 static void initNPUStreamsOnce()
 {
+    c10_npu::NpuSysCtrl::SysStatus status =
+            c10_npu::NpuSysCtrl::GetInstance().LazyInitialize();
     // Inits default and secondary streams (once, globally)
     c10::DeviceIndex device_index = current_device();
     if (!initialize_flag[device_index]) {
