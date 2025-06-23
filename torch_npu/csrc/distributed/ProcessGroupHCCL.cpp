@@ -20,6 +20,8 @@
 #include <c10d/TraceUtils.h>
 #include <c10d/Utils.hpp>
 
+#include <arpa/inet.h>
+
 #include "op_plugin/OpInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 #include "third_party/acl/inc/acl/acl_base.h"
@@ -63,6 +65,7 @@ constexpr const char* P2P_DEVICE_KEY = "_p2p";
 using hcclUs = std::chrono::steady_clock::time_point;
 
 constexpr int32_t MAX_GROUP_NAME_LEN = 128;
+constexpr int32_t NSLB_JOBID_OFFSET = 32;
 
 // HCCL ReduceOp mapping
 std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
@@ -2170,6 +2173,25 @@ void ProcessGroupHCCL::createHCCLComm(
         int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
 
         HcclCommConfig config;
+
+        if (options_->global_ranks_in_group.empty()) {
+            const char* envPtr = std::getenv("RANK");
+            if (envPtr == nullptr) {
+                ASCEND_LOGI("Failed to get env info for NSLB-DP.");
+            }
+            uint32_t worldRankID = std::stoi(std::string(envPtr));
+            uint32_t masterPort = options_->master_port;
+            struct sockaddr_in sa;
+            inet_pton(AF_INET, std::string(options_->master_addr).c_str(), &(sa.sin_addr));
+            uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
+            uint64_t jobID = masterPort;
+            jobID = (jobID << NSLB_JOBID_OFFSET);
+            jobID += masterIp;
+            if (commConfig != nullptr) {
+                commConfig->hcclWorldRankID = worldRankID;
+                commConfig->hcclJobID = jobID;
+            }
+        }
 
         npuGuard.set_index(devices[i].index());
         switch (commType) {
