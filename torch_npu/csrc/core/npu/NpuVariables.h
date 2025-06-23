@@ -42,7 +42,7 @@ bool IsSupportInfNan();
 
 bool IsBF16Supported();
 
-bool IsAscend910_95Version();
+bool IsAclnnOnly();
 }  // namespace c10_npu
 #endif
 

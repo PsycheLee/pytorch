@@ -104,9 +104,9 @@ bool IsBF16Supported()
     return GetSocVersion() >= SocVersion::Ascend910B1;
 }
 
-bool IsAscend910_95Version()
+bool IsAclnnOnly()
 {
-    return GetSocVersion() == SocVersion::Ascend910_95;
+    return GetSocVersion() >= SocVersion::Ascend910_95;
 }
 }  // namespace c10_npu
 

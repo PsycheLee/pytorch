@@ -35,7 +35,7 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
         c10_npu::GetAclDataType(customize_dtype.value()) :
         at_npu::native::OpPreparation::convert_to_acl_data_type(src.scalar_type());
 
-    if (c10_npu::IsAscend910_95Version()) {
+    if (c10_npu::IsAclnnOnly()) {
         if (aclnnNpuFormatCastExist) {
             auto api_ret = GetFormat(ConvertType(src), acl_format, customizeAcltype, &dstStorageShape,
                 &dstShapeSize, &dstFormat);
@@ -47,7 +47,7 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
             return std::make_tuple(true, dstFormat, outputShape);
         }
         TORCH_CHECK(false,
-            "aclnnNpuFormatCast does not exist, Ascend910_95 series only support aclnn operators.",
+            "aclnnNpuFormatCast does not exist, Current device only support aclnn operators.",
             PTA_ERROR(ErrCode::NOT_SUPPORT));
     }
     if (at_npu::native::env::CheckJitDisable()) {
