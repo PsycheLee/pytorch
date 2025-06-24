@@ -22,7 +22,8 @@ namespace c10_npu {
         {aclThread, "acl_thread"},
         {mainThread, "main_thread"},
         {hcclCommWatchdogThread, "hcclComm_watchd"}, // thread name no more than 15 chars
-        {backwardThread, "backward_thread"}};
+        {backwardThread, "backward_thread"},
+        {unknownThread, "unknown_thread"}};
 
     const std::unordered_map<std::string, ThreadType> threadNameToTypeMap = {
         {"release_thread", releaseThread},
