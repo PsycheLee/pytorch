@@ -1491,6 +1491,7 @@ PyObject* THNPModule_npu_set_thread_affinity(PyObject* self, PyObject* noargs)
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device_index));
     c10::DeviceIndex device = static_cast<c10::DeviceIndex>(device_index);
     c10_npu::SetThreadAffinity(device, c10_npu::ThreadType::mainThread);
+    ASCEND_LOGE("[Device %d] Init main thread in npu_set_thread_affinity.", device_index);
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }

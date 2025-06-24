@@ -134,7 +134,7 @@ namespace c10_npu {
             }
         }
 
-        ASCEND_LOGD("Thread affinity map for device %d: %s", device_id, GetAffinityMapAsString(threadToCoreidMap, device_id).c_str());
+        ASCEND_LOGE("[Device %d] Thread affinity map is : %s", device_id, GetAffinityMapAsString(threadToCoreidMap, device_id).c_str());
 
         return threadToCoreidMap;
     }
@@ -153,7 +153,7 @@ namespace c10_npu {
             oss << "Device " << i << " Core Range: " << ranges[i].start << " - " << ranges[i].end << " ";
         }
 
-        ASCEND_LOGD("Core ranges: %s", oss.str().c_str());
+        ASCEND_LOGE("Core ranges: %s", oss.str().c_str());
     }
 
     bool isAllDigits(const std::string &str)
@@ -263,7 +263,12 @@ namespace c10_npu {
             // Bind the main thread only when the dispatch phase begins (i.e., when ThreadType::backwardThread is set)
             if (current_thread_type == ThreadType::backwardThread) {
                 SetThreadAffinity(thread_core_map.at(ThreadType::mainThread), mainthread_tid);
+                auto range = thread_core_map.at(ThreadType::mainThread);
+                ASCEND_LOGE("[Device %d] Set Main Thread Affinity to %d-%d", device_id, range.start, range.end);
             }
+            auto range = thread_core_map.at(current_thread_type);
+            ASCEND_LOGE("[Device %d] Set %s Thread Affinity to %d-%d",
+                        device_id, threadTypeToNameMap.at(current_thread_type).c_str(), range.start, range.end);
             return SetThreadAffinity(thread_core_map.at(current_thread_type), pthread_self());
         } else {
             ASCEND_LOGD("Thread affinity setting is disabled.");
@@ -279,6 +284,7 @@ namespace c10_npu {
             if (syscall(SYS_gettid) != getpid()) {
                 SetThreadName(ThreadType::backwardThread);
                 SetThreadAffinity(device_id);
+                ASCEND_LOGE("[Device %d] Init main thread in SetBackwardThreadName.", device_id);
             }
         }
     }
