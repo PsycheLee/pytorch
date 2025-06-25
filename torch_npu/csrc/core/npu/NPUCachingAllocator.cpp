@@ -7,6 +7,7 @@
 #include <regex>
 #include <set>
 #include <vector>
+#include <iostream>
 
 #include <c10/core/Allocator.h>
 #include <c10/util/flat_hash_map.h>
@@ -1457,6 +1458,8 @@ public:
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             reinterpret_cast<int64_t>(block->stream) });
+        ASCEND_LOGE("device_id: %d", block->device);
+        std::cout<<"device_id"<<block->device<<std::endl;
 #endif
 
         return block;
@@ -1521,6 +1524,8 @@ public:
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             reinterpret_cast<int64_t>(block->stream) });
+        ASCEND_LOGE("device_id: %d", block->device);
+        std::cout<<"device_id"<<block->device<<std::endl;
 #endif
     }
 
@@ -2291,6 +2296,8 @@ private:
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             reinterpret_cast<int64_t>(block->stream) });
+        ASCEND_LOGE("device_id: %d", block->device);
+        std::cout<<"device_id"<<block->device<<std::endl;
 #endif
     }
 
