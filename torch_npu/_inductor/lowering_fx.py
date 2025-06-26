@@ -467,8 +467,7 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
 
     if set(kernel_call_args) != set(fx_call_args):
         return None
-    grid: List[Any] = []
-    final_kernel.add_numel_to_call_args_and_grid(final_kernel.kernel_name, kernel_call_args, arg_types, grid)
+    final_kernel.add_numel_to_call_args(final_kernel.kernel_name, kernel_call_args, arg_types)
 
     index_map = {element: idx for idx, element in enumerate(kernel_call_args)}
     call_args_mapping = [index_map[element] for element in fx_call_args]
@@ -480,7 +479,6 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
 
     return {
         "call_args_mapping": call_args_mapping,
-        'grid': tuple(grid),
         "mismatch_indices_shapes": mismatch_indices_shapes,
     }
 
@@ -578,7 +576,7 @@ def run():
         else: 
             out2.data = out1.data
 
-    {kernel_name}.run(*args, grid=grid{compile_kwargs['grid']}, stream=stream0)
+    {kernel_name}.run(*args, stream=stream0)
 
     for actual, expected in zip([args[i] for i in call_outputs_indices], fx_args[num_inputs:]):
         if actual.dtype != expected.dtype:

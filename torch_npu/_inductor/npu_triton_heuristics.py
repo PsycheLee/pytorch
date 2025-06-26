@@ -5,12 +5,13 @@ import hashlib
 import importlib
 import json
 import logging
+import dataclasses
 import os
 import re
 import sys
 import time
 from itertools import count
-from typing import Any, Callable, List, Optional
+from typing import Any, Callable, Literal, Optional, TYPE_CHECKING, Union, List
 import torch
 from torch._logging import warning_once
 import triton
@@ -24,6 +25,8 @@ from torch._inductor.runtime.runtime_utils import (
     get_num_bytes,
 
 )
+from torch._inductor.utils import triton_version_uses_attrs_dict
+from torch.utils._ordered_set import OrderedSet
 from torch._inductor.runtime.triton_heuristics import (
     CachingAutotuner,
     HeuristicType,
@@ -35,9 +38,16 @@ from torch._inductor.runtime.triton_heuristics import (
     get_first_attr,
     collected_calls,
     _dump_launch_params,
-    builtins
+    builtins,
+    NoTritonConfigsError,
+    TritonCompileResult,
+    GridExpr,
+    config_to_dict
 )
+from torch._inductor.runtime.runtime_utils import triton_hash_to_path_key
+from torch._inductor.runtime.runtime_compat import PTXASError
 from triton.compiler import CompiledKernel
+from torch._inductor.triton_bundler import TritonBundler
 
 try:
     from triton.backends.compiler import GPUTarget
@@ -59,6 +69,214 @@ from .config import log
 from . import config as npu_config
 
 kernel_idx = count()
+
+
+@dataclasses.dataclass
+class GridNpu(GridExpr):
+    numels: List[str] = None
+    def generate(self, meta: dict[str, int]) -> None:
+        numel_args = []
+        split_axis = meta.get("split_axis", None)
+        split_blocks = meta.get("split_blocks", None)
+        if split_axis is None or split_blocks is None:
+            raise RuntimeError(f"Could not get split_axis or split_blocks from meta {meta}.")
+        def grid_fn(i):
+            if i >= len(split_axis):
+                return "1"
+            axis = split_axis[i]
+            block = split_blocks[i]
+            return f"({self.numels[axis]} + {block} - 1 // {block})"
+        self.x_grid = grid_fn(0)
+        self.y_grid = grid_fn(1)
+        self.z_grid = grid_fn(2)
+
+
+class GridExprNpu(GridExpr):
+    @staticmethod
+    def from_meta_and_set_numel(
+        inductor_meta: dict[str, Any],
+        cfg: Union[Config, dict[str, int]],
+        numels: List[str],
+        mode: Literal["python", "cpp"] = "python",
+    ) -> GridExpr:
+        grid_cls = globals()[inductor_meta["grid_type"]]
+        if not issubclass(grid_cls, GridNpu):
+            raise AssertionError(f"grid_type in inductor_meta must be subclass of GridNpu"
+                                 f"but got {inductor_meta['grid_type']}")
+        grid = grid_cls(inductor_meta=inductor_meta, mode=mode, numels=numels)
+        if isinstance(cfg, Config):
+            cfg = config_to_dict(cfg)
+        grid.generate(cfg)
+        return grid
+
+
+class TritonCompileResultNpu(TritonCompileResult):
+    def make_launcher(self):
+        cfg = self.config
+        compile_meta = self.compile_meta
+        binary = self.kernel
+        fn = binary.src.fn
+        binary._init_handles()
+
+        known_constants = OrderedSet(
+            arg for i, arg in enumerate(fn.arg_names) if i in fn.constexprs
+        )
+        none_args = OrderedSet(
+            k
+            for k, v in compile_meta["constants"].items()
+            if v is None and k not in known_constants
+        )
+        none_args = none_args.difference(OrderedSet(compile_meta["signature"].keys()))
+
+        if triton_version_uses_attrs_dict():
+            call_args = fn.arg_names
+            def_args = fn.arg_names
+            if (
+                "num_warps" in compile_meta["constants"]
+                or "num_stages" in compile_meta["constants"]
+            ):
+                # num_warps/num_stages are special implicit args that are not in the signature
+                # see test_triton_kernel_special_params
+                def_args = [
+                    arg for arg in def_args if arg not in ("num_warps", "num_stages")
+                ]
+                repl = {
+                    k: str(compile_meta["constants"].get(k))
+                    for k in ("num_warps", "num_stages")
+                }
+                call_args = [repl.get(arg, arg) for arg in call_args]
+        else:
+            call_args = [
+                arg
+                for i, arg in enumerate(fn.arg_names)
+                if i not in fn.constexprs and arg not in none_args
+            ]
+            cfg_dict = config_to_dict(cfg)
+            def_args = [
+                name
+                for name in fn.arg_names
+                if name not in cfg_dict and name not in none_args
+            ]
+
+        binary_shared = (
+            binary.shared if hasattr(binary, "shared") else binary.metadata.shared
+        )
+
+        scope = {
+            "grid_meta": cfg.kwargs,
+            "bin": binary,
+            "launch_enter_hook": binary.__class__.launch_enter_hook,
+            "launch_exit_hook": binary.__class__.launch_exit_hook,
+            "metadata": (
+                binary.packed_metadata
+                if hasattr(binary, "packed_metadata")
+                else binary.metadata
+            ),
+            "shared": binary_shared,
+            "num_warps": (
+                binary.num_warps
+                if hasattr(binary, "num_warps")
+                else binary.metadata.num_warps
+            ),
+            "cta_args": (
+                (
+                    binary.num_ctas,
+                    *get_first_attr(binary, "cluster_dims", "clusterDims"),
+                )
+                if hasattr(binary, "num_ctas")
+                else (
+                    (binary.metadata.num_ctas, *binary.metadata.cluster_dims)
+                    if hasattr(binary, "metadata")
+                    else ()
+                )
+            ),
+            "function": get_first_attr(binary, "function", "cu_function"),
+            "runner": get_first_attr(binary, "run", "c_wrapper"),
+        }
+
+        if not hasattr(binary, "launch_metadata"):
+            # launch args before CompiledKernel.launch_metadata is added.
+            # TODO(jansel): delete this branch in mid-2025
+            runner_args = [
+                "grid_0",
+                "grid_1",
+                "grid_2",
+                "num_warps",
+                "*cta_args",
+                "shared",
+                "stream",
+                "function",
+                "launch_enter_hook",
+                "launch_exit_hook",
+                "metadata",
+                *call_args,
+            ]
+        else:  # args after CompiledKernel.launch_metadata: https://github.com/openai/triton/pull/3492
+            # Getting the kernel launch args is extremely perf-sensitive.  Evaluating
+            # `bin.launch_metadata` is relatively expensive, and returns None unless a
+            # `launch_enter_hook` is installed.  So if we don't have that hook installed,
+            # we want to burn None in to the launch args with zero overhead.
+            # See https://github.com/pytorch/pytorch/issues/123597
+            if binary.__class__.launch_enter_hook:
+                launch_metadata = f"bin.launch_metadata((grid_0, grid_1, grid_2), stream, {', '.join(call_args)})"
+            else:
+                launch_metadata = "None"
+            runner_args = [
+                "grid_0",
+                "grid_1",
+                "grid_2",
+                "stream",
+                "function",
+                "metadata",
+                launch_metadata,
+                "launch_enter_hook",
+                "launch_exit_hook",
+                *call_args,
+            ]
+
+        if "extra_launcher_args" in self.inductor_meta:
+            def_args = [*def_args, *self.inductor_meta["extra_launcher_args"]]
+
+        numels = [
+            arg
+            for arg in fn.arg_names
+            if "_numel" in arg
+        ]
+        grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels)
+        # grid.prefix is usually empty, grid.x_grid is something like `-(xnumel//-1024)`
+        lines = [
+            f"def launcher({', '.join(def_args)}, stream):",
+            *[f"    {line}" for line in grid.prefix],
+            f"    grid_0 = {grid.x_grid}",
+            f"    grid_1 = {grid.y_grid}",
+            f"    grid_2 = {grid.z_grid}",
+            f"    runner({', '.join(runner_args)})",
+        ]
+        exec("\n".join(lines), scope)
+
+        launcher = scope["launcher"]
+        launcher.config = cfg
+        launcher.n_regs = getattr(binary, "n_regs", None)
+        launcher.n_spills = getattr(binary, "n_spills", None)
+        launcher.shared = binary_shared
+        launcher.store_cubin = self.inductor_meta.get("store_cubin", False)
+        # store this global variable to avoid the high overhead of reading it when calling run
+        if launcher.store_cubin:
+            launcher.fn = fn
+            launcher.bin = binary
+            if triton_version_uses_attrs_dict():
+                # arg filtering wasn't done above
+                cfg_dict = config_to_dict(cfg)
+                def_args = [x for x in def_args if x not in cfg_dict]
+                call_args = [
+                    x
+                    for x in call_args
+                    if compile_meta["signature"].get(x, "constexpr") != "constexpr"
+                    and x not in none_args
+                ]
+            launcher.def_args = def_args
+            launcher.call_args = call_args
+        return launcher
 
 
 class NPUCachingAutotuner(CachingAutotuner):
@@ -117,330 +335,122 @@ class NPUCachingAutotuner(CachingAutotuner):
             checked_by_msprobe = False
         return checked_by_msprobe
 
-    def precompile(self, warm_cache_only=False):
+    def precompile(
+        self,
+        warm_cache_only=False,
+        reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
+    ):
+        if warm_cache_only:
+            self._precompile_worker()
+            return
         with self.lock:
-            if self.launchers:
-                return
-            self.launchers = []
-            compiled_binaries = []
-            if not self.configs:
-                raise RuntimeError("No triton configs are available")
-            for c in self.configs:
-                try:
-                    compiled_binary, launcher = self._precompile_config(
-                        c, warm_cache_only
-                    )
-                except Exception as e:
-                    log.debug(
-                        f"[thread {os.getpid()}][InductorNPU.precompile] Exception = {e}, kernel = {self.fn.__name__} config = {c}")
-                    # Skip the config if the compilation fails
-                    continue
-                if launcher is not None:
-                    self.launchers.append(launcher)
-                    compiled_binaries.append(compiled_binary)
+            # Helper function for reloading a kernel generated in a worker
+            # in the parent class. Normally we don't need to reload the kernel
+            # in the parent process, but in certain cases (coordesc tuning, dynamic_scale_rblock),
+            # we need to actually run compilation on the parent process
+            if reload_kernel is not None:
+                self._reload_kernel = reload_kernel
+            self._precompile_worker()
+            self._make_launchers()
 
-            if len(self.launchers) == 0:
-                raise RuntimeError(
-                    "No valid triton configs. Report a fatal compilation error"
-                )
-
-            self.configs = None
-
-    def _precompile_config(self, cfg: Config, warm_cache_only: bool):
+    def _precompile_config(self, cfg: Config) -> TritonCompileResultNpu:
         """Ahead of time compile a given autotuner config."""
         compile_meta = copy.deepcopy(self.triton_meta)
-
-        for k, v in cfg.kwargs.items():
+        cfg_kwargs = cfg.kwargs
+        for k, v in cfg_kwargs.items():
             if k not in self.fn.arg_names:
                 continue
             compile_meta["constants"][k] = v
 
+        for i in self.fn.constexprs:
+            arg_name = self.fn.arg_names[i]
+            if arg_name not in compile_meta["constants"] and (
+                arg_name == "num_warps" or arg_name == "num_stages"
+            ):
+                compile_meta["constants"][arg_name] = getattr(cfg, arg_name)
         compile_meta["num_warps"] = cfg.num_warps
         compile_meta["num_stages"] = cfg.num_stages
-
         compile_meta["debug"] = (
-                os.getenv("INDUCTOR_ASCEND_DEBUG", 'false').lower() in ('true', '1') and
-                config.assert_indirect_indexing and torch.version.hip is None
+            os.getenv("INDUCTOR_ASCEND_DEBUG", 'false').lower() in ('true', '1') 
+            and self.inductor_meta.get("assert_indirect_indexing", True)
+            and not self.inductor_meta.get("is_hip", False)
         )
 
         # device type will be "hip" rather than "cuda" here
         compile_meta["device_type"] = self.device_props.type
         compile_meta["cc"] = self.device_props.cc
 
-        if ASTSource:
-            compile_args = (
-                ASTSource(
-                    self.fn,
-                    compile_meta["signature"],
-                    compile_meta["constants"],
-                ),
+        if not ASTSource:
+            raise RuntimeError("Installed triton version too old, please upgrade")
+
+        compile_args = (
+            ASTSource(
+                self.fn,
+                compile_meta["signature"],
+                compile_meta["constants"],
+            ),
+        )
+
+        cc_warp_size = 32
+        target = GPUTarget(
+            compile_meta["device_type"],
+            compile_meta["cc"],
+            cc_warp_size,
+        )
+
+        options = {
+            "num_warps": compile_meta["num_warps"],
+            "num_stages": compile_meta["num_stages"],
+            "debug": compile_meta["debug"]
+        }
+        compile_kwargs = {
+            "target": target,
+            "options": options,
+        }
+
+        try:
+            binary = triton.compile(*compile_args, **compile_kwargs)
+        except Exception:
+            log.debug(
+                "Triton compilation failed: %s\n%s\nmetadata: %s",
+                self.inductor_meta.get("kernel_name", "triton_"),
+                self.fn.src,
+                compile_meta,
             )
+            raise
+        return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
 
-            cc_str = str(compile_meta["cc"])
-            if "gfx10" in cc_str or "gfx11" in cc_str:
-                rocm_warp_size = 32
-            else:
-                rocm_warp_size = 64
+    def _make_launchers(self):
+        if len(self.launchers) == len(self.compile_results):
+            return
 
-            if GPUTarget:
-                target = GPUTarget(
-                    compile_meta["device_type"],
-                    compile_meta["cc"],
-                    rocm_warp_size if torch.version.hip else 32,
-                )
-            else:
-                target = (
-                    (compile_meta["device_type"], compile_meta["cc"])
-                    if not torch.version.hip
-                    else [
-                        compile_meta["device_type"],
-                        compile_meta["cc"],
-                        rocm_warp_size,
-                    ]
-                )
-
-            options = {
-                "num_warps": compile_meta["num_warps"],
-                "num_stages": compile_meta["num_stages"],
-                "debug": compile_meta["debug"],
-            }
-            if self.device_props.type == "hip":
-                if "waves_per_eu" in compile_meta:
-                    options["waves_per_eu"] = compile_meta["waves_per_eu"]
-                if "matrix_instr_nonkdim" in compile_meta:
-                    options["matrix_instr_nonkdim"] = compile_meta[
-                        "matrix_instr_nonkdim"
-                    ]
-            compile_kwargs = {
-                "target": target,
-                "options": options,
-            }
-        else:
-            compile_args = (self.fn,)
-            compile_kwargs = compile_meta
-        if warm_cache_only:
-            return (
-                triton.compile(*compile_args, **compile_kwargs),
-                None,
-            )
-
-        # importing from torch is safe now that precompile has returned
         from torch._dynamo.device_interface import DeviceGuard
 
         device_interface = self.get_device_interface()
 
         # load binary to the correct device
-        with DeviceGuard(device_interface, compile_meta["device"]):  # type: ignore[attr-defined]
+        with DeviceGuard(device_interface, self.triton_meta["device"]):
             # need to initialize context
             device_interface.synchronize(device_interface.current_device())
+            launchers = []
+            exc = None
+            err_stack = ""
+            for result in self.compile_results:
+                try:
+                    launchers.append(result.make_launcher())
+                except Exception as e:
+                    import traceback
+                    err_stack = traceback.format_exc()
+                    exc = e
 
-            try:
+        if len(launchers) == 0:
+            raise RuntimeError(f"No valid triton configs. {type(exc).__name__}: {exc} \n Stack trace: {err_stack}")
+        self.launchers = launchers
 
-                binary = triton.compile(*compile_args, **compile_kwargs)
-                binary._init_handles()
+    def save_gpu_kernel(self, input_stream, input_launcher):
+        self.save_npu_kernel(input_stream, input_launcher)
 
-            except Exception:
-                log.exception(
-                    "Triton compilation failed: %s\n%s\nmetadata: %s",
-                    self.inductor_meta.get("kernel_name", "triton_"),
-                    self.fn.src,
-                    compile_meta,
-                )
-                raise
-
-        call_args = [
-            arg
-            for i, arg in enumerate(self.fn.arg_names)
-            if i not in self.fn.constexprs
-        ]
-        def_args = [name for name in self.fn.arg_names if name not in cfg.kwargs]
-
-        binary_shared = (
-            binary.shared if hasattr(binary, "shared") else binary.metadata.shared
-        )
-
-        scope = {
-            "grid_meta": cfg.kwargs,
-            "bin": binary,
-            "launch_enter_hook": CompiledKernel.launch_enter_hook,
-            "launch_exit_hook": CompiledKernel.launch_exit_hook,
-            "metadata": binary.packed_metadata
-            if hasattr(binary, "packed_metadata")
-            else binary.metadata,
-            "shared": binary_shared,
-        }
-
-        scope["num_warps"] = (
-            binary.num_warps
-            if hasattr(binary, "num_warps")
-            else binary.metadata.num_warps
-        )
-
-        scope["cta_args"] = (
-            (binary.num_ctas, *get_first_attr(binary, "cluster_dims", "clusterDims"))
-            if hasattr(binary, "num_ctas")
-            else (
-                (binary.metadata.num_ctas, *binary.metadata.cluster_dims)
-                if hasattr(binary, "metadata")
-                else ()
-            )
-        )
-
-        scope["function"] = get_first_attr(binary, "function", "cu_function")
-
-        def get_launch_args_without_kernel_launch_metadata(
-                input_grid,
-                grid_0,
-                grid_1,
-                grid_2,
-                stream,
-                function,
-                metadata,
-                input_bin,
-                launch_enter_hook,
-                launch_exit_hook,
-                num_warps,
-                shared,
-                cta_args,
-                args,
-        ):
-            """
-            Construct launch args before CompiledKernel.launch_metadata is added.
-            """
-            return (
-                grid_0,
-                grid_1,
-                grid_2,
-                num_warps,
-                *cta_args,
-                shared,
-                stream,
-                function,
-                launch_enter_hook,
-                launch_exit_hook,
-                metadata,
-            )
-
-        # Getting the kernel launch args is extremely perf-sensitive.  Evaluating
-        # `bin.launch_metadata` is relatively expensive, and returns None unless a
-        # `launch_enter_hook` is installed.  So if we don't have that hook installed,
-        # we want to burn None in to the launch args with zero overhead.
-        if binary.launch_enter_hook:
-
-            def get_launch_args_with_kernel_launch_metadata(
-                    input_grid,
-                    grid_0,
-                    grid_1,
-                    grid_2,
-                    stream,
-                    function,
-                    metadata,
-                    input_bin,
-                    launch_enter_hook,
-                    launch_exit_hook,
-                    num_warps,
-                    shared,
-                    cta_args,
-                    args,
-            ):
-                """
-                Construct launch args after CompiledKernel.launch_metadata is added
-                """
-                return (
-                    grid_0,
-                    grid_1,
-                    grid_2,
-                    stream,
-                    function,
-                    metadata,
-                    input_bin.launch_metadata(input_grid, stream, *args),
-                    launch_enter_hook,
-                    launch_exit_hook,
-                )
-
-        else:
-
-            def get_launch_args_with_kernel_launch_metadata(
-                    input_grid,
-                    grid_0,
-                    grid_1,
-                    grid_2,
-                    stream,
-                    function,
-                    metadata,
-                    input_bin,
-                    launch_enter_hook,
-                    launch_exit_hook,
-                    num_warps,
-                    shared,
-                    cta_args,
-                    args,
-            ):
-                """
-                Construct launch args after CompiledKernel.launch_metadata is added
-                """
-                return (
-                    grid_0,
-                    grid_1,
-                    grid_2,
-                    stream,
-                    function,
-                    metadata,
-                    None,
-                    launch_enter_hook,
-                    launch_exit_hook,
-                )
-
-        scope["get_launch_args"] = (
-            get_launch_args_with_kernel_launch_metadata
-            if hasattr(binary, "launch_metadata")
-            else get_launch_args_without_kernel_launch_metadata
-        )
-
-        scope["runner"] = get_first_attr(binary, "run", "c_wrapper")
-
-        exec(
-            f"""
-            def launcher({', '.join(def_args)}, grid, stream):
-                if callable(grid):
-                    grid_0, grid_1, grid_2 = grid(grid_meta)
-                else:
-                    grid_0, grid_1, grid_2 = grid
-
-                args = {', '.join(call_args)},
-                launch_args = get_launch_args(
-                    grid, grid_0, grid_1, grid_2, stream, function,
-                    metadata, bin, launch_enter_hook, launch_exit_hook,
-                    num_warps, shared, cta_args, args
-                )
-                runner(*launch_args, *args)
-                return bin
-            """.lstrip(),
-            scope,
-        )
-
-        launcher = scope["launcher"]
-        launcher.config = cfg
-        launcher.n_regs = getattr(binary, "n_regs", None)
-        launcher.n_spills = getattr(binary, "n_spills", None)
-        launcher.shared = binary_shared
-        launcher.store_cubin = self.inductor_meta.get("store_cubin", False)
-        # store this global variable to avoid the high overhead of reading it when calling run
-        if launcher.store_cubin:
-            launcher.fn = self.fn
-            launcher.bin = binary
-
-        return binary, launcher
-
-    def save_gpu_kernel(self, input_grid, input_stream, input_launcher):
-        self.save_npu_kernel(input_grid, input_stream, input_launcher)
-
-    def save_npu_kernel(self, input_grid, input_stream, input_launcher):
-        if callable(input_grid):
-            grid_x, grid_y, grid_z = input_grid(input_launcher.config.kwargs)
-        else:
-            grid_x, grid_y, grid_z = input_grid
-
+    def save_npu_kernel(self, input_stream, input_launcher):
         key = self.inductor_meta.get("kernel_name", None)  # unique kernel name
 
         if key is None:
@@ -451,9 +461,6 @@ class NPUCachingAutotuner(CachingAutotuner):
                 if hasattr(input_launcher.bin.metadata, "name")
                 else input_launcher.bin.metadata["name"]
             ),
-            "grid_x": grid_x,
-            "grid_y": grid_y,
-            "grid_z": grid_z,
             "num_warps": (
                 input_launcher.bin.num_warps
                 if hasattr(input_launcher.bin, "num_warps")
@@ -477,7 +484,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         self.cuda_kernel_saved = True
 
     # bench method is called by torch, grid can not be modified
-    def bench(self, launcher, *args, grid, with_profiler=False, **kwargs):
+    def bench(self, launcher, *args, with_profiler=False, **kwargs):
         """Measure the performance of a given launcher"""
 
         if not self.custom_kernel and launcher.n_spills > self.inductor_meta.get(
@@ -571,7 +578,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             self.fn_name = "unknown"
         return self.fn_name
 
-    def fallback_to_fx(self, *args, launcher, grid_, stream, **kwargs):
+    def fallback_to_fx(self, *args, launcher, stream, **kwargs):
         """
         Try to fallback kernel to fx graph call according to kernel id.
         """
@@ -607,7 +614,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         return True
         
 
-    def check_accuracy(self, *args, launcher, grid, stream, **kwargs):
+    def check_accuracy(self, *args, launcher, stream, **kwargs):
         fx_graph_call, kernel_name, dump_path, fx_module = self.get_fx_graph_call()
         if not fx_graph_call:
             return None
@@ -665,7 +672,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             del arg
         return True
 
-    def debug_kernel_in_run(self, *args, launcher, grid_, stream, **kwargs):
+    def debug_kernel_in_run(self, *args, launcher, stream, **kwargs):
         '''
         Save tensors for kernel args and outputs before and after kernel execute.
         These tensors can be load and compared with tensors dumped by aot-inductor cpp runtime.
@@ -680,7 +687,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         torch.npu.synchronize()
         torch.save(dump_args, f"{dump_path}/{idx}_{fn_name}_before.pt")
 
-        result = super().run(*args, grid=grid_, stream=stream, **kwargs)
+        result = super().run(*args, stream=stream, **kwargs)
 
         torch.npu.synchronize()
         torch.save(dump_args, f"{dump_path}/{idx}_{fn_name}_after.pt")
@@ -688,9 +695,10 @@ class NPUCachingAutotuner(CachingAutotuner):
 
 
     def run(
-            self, *args, grid, stream, benchmark_run=False, **kwargs
+        self, *args, stream, benchmark_run=False, **kwargs
     ):  # type:ignore[override]
         if self.triton_interpret:
+            args, grid = self._interpret_args_grid(args, self.configs[0])
             return self.fn[grid](
                 *args,
                 **kwargs,
@@ -709,26 +717,26 @@ class NPUCachingAutotuner(CachingAutotuner):
                 self.precompile()
                 self.precompile_time_taken_ns = time.time_ns() - start_time
             if len(self.launchers) > 1:
-                self.autotune_to_one_config(*args, grid=grid, **kwargs)
+                self.autotune_to_one_config(*args, **kwargs)
 
         if not getattr(
                 self.launchers[0].config, "found_by_coordesc", False
         ) and self.inductor_meta.get("coordinate_descent_tuning", False):
             self.launchers = [
                 self.coordinate_descent_tuning(
-                    self.launchers[0], *args, grid=grid, **kwargs
+                    self.launchers[0], *args, **kwargs
                 )
             ]
 
-        (launcher,) = self.launchers
+        (launcher, ) = self.launchers
         if launcher.store_cubin and (not benchmark_run or not self.cuda_kernel_saved):
-            self.save_gpu_kernel(grid, stream, launcher)
+            self.save_gpu_kernel(stream, launcher)
 
         if self.dump_launch_params:
             _dump_launch_params(args, kwargs, launcher, self.fn.__name__)
 
         if npu_config.check_accuracy:
-            if self.check_accuracy(*args, launcher=launcher, grid=grid, stream=stream, **kwargs):
+            if self.check_accuracy(*args, launcher=launcher, stream=stream, **kwargs):
                 return
 
         elif npu_config.dump_fx_graph:
@@ -739,24 +747,18 @@ class NPUCachingAutotuner(CachingAutotuner):
                 self.data_dump(*args, dump_path=dump_path)
 
         elif npu_config.force_fallback_kernel_id:
-            fallback_result = self.fallback_to_fx(*args, launcher=launcher, grid_=grid, stream=stream, **kwargs)
+            fallback_result = self.fallback_to_fx(*args, launcher=launcher, stream=stream, **kwargs)
             if fallback_result is not None:
                 log.debug(f"fallback kernel {self.get_fn_name()} to fx graph call.")
                 return
             else:
                 log.warning(f"kernel {self.get_fn_name()} could not fallback to fx.")
         elif npu_config.aot_inductor.debug_kernel_in_run:
-            return self.debug_kernel_in_run(*args, launcher=launcher, grid_=grid, stream=stream, **kwargs)
+            return self.debug_kernel_in_run(*args, launcher=launcher, stream=stream, **kwargs)
 
         # it is faster than entering and exiting a context manager, even if the context
         # manager is a nullcontext.
         if autograd_profiler._is_profiler_enabled:
-            # grid can be a tuple of ints or a string.
-            if isinstance(grid, tuple):
-                grid_info = str(grid)
-            else:
-                grid_info = getattr(grid, "grid_fn_str", "")
-
             with torch._C._profiler._RecordFunctionFast(
                     self.inductor_meta.get("kernel_name", "triton kernel"),
                     args,
@@ -764,21 +766,18 @@ class NPUCachingAutotuner(CachingAutotuner):
                         "kernel_file": (self.filename or ""),
                         "kernel_hash": self.kernel_hash,
                         "kernel_backend": "triton",
-                        "grid": grid_info,
                         "stream": stream,
                     },
             ):
                 return launcher(
                     *args,
                     **kwargs,
-                    grid=grid,
                     stream=stream,
                 )
         else:
             return launcher(
                 *args,
                 **kwargs,
-                grid=grid,
                 stream=stream,
             )
 
@@ -905,31 +904,6 @@ def cached_autotune(
         )
 
     return decorator
-
-
-######################################################
-## Main entry points for triton kernel invocation   ##
-## adapts original heuristics for NPU arch, and     ##
-## redirect to NPUCaching autotuner                 ##
-######################################################
-
-def grid(*numels):
-    def grid_fn(meta):
-        split_axis = meta["split_axis"]
-        split_blocks = meta["split_blocks"]
-        programs = []
-        for i, order in enumerate(split_axis):
-            if not numels:
-                continue
-            numel = numels[order]
-            block = split_blocks[i]
-            programs.append((numel + block - 1) // block)
-
-        for _ in range(3 - len(programs)):
-            programs.append(1)
-        return tuple(programs)
-
-    return grid_fn
 
 
 # split:sizeof split, xblock:axis1 length, rblock:axis2 length
