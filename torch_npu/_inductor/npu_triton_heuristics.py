@@ -45,7 +45,6 @@ from torch._inductor.runtime.triton_heuristics import (
     config_to_dict
 )
 from torch._inductor.runtime.runtime_utils import triton_hash_to_path_key
-from torch._inductor.runtime.runtime_compat import PTXASError
 from triton.compiler import CompiledKernel
 from torch._inductor.triton_bundler import TritonBundler
 
@@ -85,7 +84,7 @@ class GridNpu(GridExpr):
                 return "1"
             axis = split_axis[i]
             block = split_blocks[i]
-            return f"({self.numels[axis]} + {block} - 1 // {block})"
+            return f"({self.numels[axis]} + {block} - 1) // {block}"
         self.x_grid = grid_fn(0)
         self.y_grid = grid_fn(1)
         self.z_grid = grid_fn(2)
@@ -353,6 +352,37 @@ class NPUCachingAutotuner(CachingAutotuner):
             self._precompile_worker()
             self._make_launchers()
 
+    def _precompile_worker(self):
+        if self.compile_results:
+            for result in self.compile_results:
+                TritonBundler.put(
+                    triton_hash_to_path_key(result.kernel.hash),
+                    self.triton_meta.get("device", 0),
+                )
+            return
+        if self.launchers:
+            raise AssertionError("Before _precompile_worker, launchers must bt empty")
+
+        if not self.configs:
+            raise NoTritonConfigsError("No triton configs are available")
+
+        compile_results = []
+        exc = None
+        exc_stack = ""
+        for c in self.configs:
+            try:
+                compile_results.append(self._precompile_config(c))
+            except Exception as e:
+                import traceback
+                exc_stack = traceback.format_exc()
+                exc = e
+        if len(compile_results) == 0:
+            raise NoTritonConfigsError(
+                f"No valid triton configs. {type(exc).__name__}: {exc} \nStack trace:{exc_stack}"
+            )
+        self.compile_results = compile_results
+        self.configs = None
+
     def _precompile_config(self, cfg: Config) -> TritonCompileResultNpu:
         """Ahead of time compile a given autotuner config."""
         compile_meta = copy.deepcopy(self.triton_meta)
@@ -434,17 +464,18 @@ class NPUCachingAutotuner(CachingAutotuner):
             device_interface.synchronize(device_interface.current_device())
             launchers = []
             exc = None
-            err_stack = ""
+            exc_stack = ""
             for result in self.compile_results:
                 try:
                     launchers.append(result.make_launcher())
                 except Exception as e:
                     import traceback
-                    err_stack = traceback.format_exc()
+                    exc_stack = traceback.format_exc()
                     exc = e
 
         if len(launchers) == 0:
-            raise RuntimeError(f"No valid triton configs. {type(exc).__name__}: {exc} \n Stack trace: {err_stack}")
+            raise RuntimeError(f"No valid triton configs. {type(exc).__name__}: {exc}\n"
+                               f"Stack trace: {exc_stack}")
         self.launchers = launchers
 
     def save_gpu_kernel(self, input_stream, input_launcher):
@@ -500,7 +531,6 @@ class NPUCachingAutotuner(CachingAutotuner):
             launcher(
                 *cloned_args,
                 **cloned_kwargs,
-                grid=grid,
                 stream=stream,
             )
 

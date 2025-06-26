@@ -345,9 +345,9 @@ class NPUTritonScheduling(TritonScheduling):
         """
         is_pointwise = reduction_numel == 1
 
-        def assert_true(cls, cond):
+        def assert_true(cond, msg=""):
             if not cond:
-                raise AssertionError
+                raise AssertionError(msg)
 
         def tile_ranges(is_pointwise: bool, ranges, rw) -> list[CandidateTiling]:
             assert_true(len(rw.range_vars) == len(ranges), f"{rw.range_vars=} {ranges=}")

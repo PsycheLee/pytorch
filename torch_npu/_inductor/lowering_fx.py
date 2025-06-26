@@ -506,8 +506,7 @@ from torch._inductor.select_algorithm import extern_kernels
 from torch._inductor.codegen.multi_kernel import MultiKernelCall
 import triton
 import triton.language as tl
-from torch._inductor.runtime.triton_heuristics import grid, split_scan_grid, grid_combo_kernels, start_graph, end_graph
-from torch_npu._inductor.npu_triton_heuristics import grid
+from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
 from torch_npu._inductor import get_current_raw_stream as get_raw_stream
 from torch_npu._inductor import config as npu_config
 

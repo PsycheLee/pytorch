@@ -49,7 +49,6 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
             import triton
             import triton.language as tl
             from {triton_heuristics.__name__} import start_graph, end_graph
-            from torch_npu._inductor.npu_triton_heuristics import grid
             import torch_npu
             """
         if config.triton.autotune_at_compile_time:

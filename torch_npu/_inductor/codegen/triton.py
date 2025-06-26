@@ -413,7 +413,7 @@ def is_compatible(
     cls,
     groups: Iterable[sympy.Expr],
     lengths: Sequence[Sequence[sympy.Expr]],
-    reduction_numel: sympy.Expr = sympy.S.one
+    reduction_numel: sympy.Expr = sympy.S.One
 ):
     # Fill in the reduction numel, in case the node is missing it.
     sizevars = V.graph.sizevars
@@ -1550,7 +1550,7 @@ class NPUIndexTritonKernel(TritonKernel):
         if self._load_mask:
             mask_vars.add(self._load_mask)
         self.filter_masks(mask_vars)
-        return IndexingOptions(index_str, mask_vars, mask_str, expand_str, has_rindex, index)  # type: ignore[arg-type]
+        return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index)  # type: ignore[arg-type]
 
     def codegen_indexing(self, expr: sympy.Expr):
         expr = V.graph.sizevars.simplify_with_ranges(expr, self.var_ranges())
