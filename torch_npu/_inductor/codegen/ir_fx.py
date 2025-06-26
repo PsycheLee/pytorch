@@ -436,7 +436,7 @@ def _patch_view_create(cls, x, new_size, traced_graph=None, node_name=None):
             # due to the size_hint's inability to process unbacked SymInts
             x = ir.ExternKernel.realize_input(x)
 
-        storage, old_layout = ir.as_contiguous_storage_and_layout(x)
+        storage, old_layout = ir.as_storage_and_layout(x, want_contiguous=True)
         new_layout = ir.FixedLayout(
             old_layout.device,
             old_layout.dtype,

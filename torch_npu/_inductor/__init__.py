@@ -20,7 +20,7 @@ from .lowering import make_reduction, npu_make_fallback
 from .npu_choices import should_use_persistent_reduction
 from .npu_device import NewNPUDeviceOpOverrides
 from .runtime import _load_cached_autotuning
-from .utils import get_current_raw_stream
+from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton
 
 set_compile_threads()
 
@@ -99,3 +99,5 @@ InductorChoices.should_use_persistent_reduction = should_use_persistent_reductio
 autotune_cache._load_cached_autotuning = _load_cached_autotuning
 
 register_fa_pass()
+patch_is_gpu()
+patch_has_triton()

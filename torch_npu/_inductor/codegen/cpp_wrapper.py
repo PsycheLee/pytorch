@@ -17,7 +17,6 @@ from torch._inductor.codegen.multi_kernel import MultiKernelCall
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg
 from torch._inductor.ir import IRNode, TensorBox
 from torch._inductor.runtime.runtime_utils import dynamo_timed
-from torch._inductor.runtime.triton_heuristics import grid as default_grid_fn
 from torch._inductor.utils import DeferredLineBase
 from torch._inductor.virtualized import V
 from torch._inductor.utils import _align, ALIGN_BYTES
@@ -699,7 +698,7 @@ class CppWrapperNpu(CppWrapperCpu):
             kernel_name: str,
             grid_args: List[Any],
             gpu: bool = True,
-            grid_callable: Optional[Callable[..., Any]] = default_grid_fn,
+            grid_callable: Optional[Callable[..., Any]] = None,
             **grid_extra_kwargs,
     ):
         """
