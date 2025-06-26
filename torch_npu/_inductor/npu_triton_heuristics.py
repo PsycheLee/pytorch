@@ -73,12 +73,14 @@ kernel_idx = count()
 @dataclasses.dataclass
 class GridNpu(GridExpr):
     numels: List[str] = None
+
     def generate(self, meta: dict[str, int]) -> None:
         numel_args = []
         split_axis = meta.get("split_axis", None)
         split_blocks = meta.get("split_blocks", None)
         if split_axis is None or split_blocks is None:
             raise RuntimeError(f"Could not get split_axis or split_blocks from meta {meta}.")
+
         def grid_fn(i):
             if i >= len(split_axis):
                 return "1"

@@ -1,8 +1,8 @@
 import os
 import copy
+from typing import Any, Callable, Optional, TYPE_CHECKING, Union
 import hashlib
 import sympy
-from typing import Any, Callable, Optional, TYPE_CHECKING, Union
 
 import torch
 from torch._inductor import config
