@@ -212,12 +212,7 @@ class TritonCompileResultNpu(TritonCompileResult):
                 "metadata",
                 *call_args,
             ]
-        else:  # args after CompiledKernel.launch_metadata: https://github.com/openai/triton/pull/3492
-            # Getting the kernel launch args is extremely perf-sensitive.  Evaluating
-            # `bin.launch_metadata` is relatively expensive, and returns None unless a
-            # `launch_enter_hook` is installed.  So if we don't have that hook installed,
-            # we want to burn None in to the launch args with zero overhead.
-            # See https://github.com/pytorch/pytorch/issues/123597
+        else:
             if binary.__class__.launch_enter_hook:
                 launch_metadata = f"bin.launch_metadata((grid_0, grid_1, grid_2), stream, {', '.join(call_args)})"
             else:
