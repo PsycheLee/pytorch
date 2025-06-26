@@ -192,7 +192,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
 
     GetAffinityInfo();
 
-    ASCEND_LOGE("[Device %d] Init main thread in NpuSysCtrl::Initialize.", device_id_);
+    ASCEND_LOGE("[Device %d] Init main thread affinity in NpuSysCtrl::Initialize.", device_id_);
     SetThreadAffinity(device_id_);
 
     init_flag_ = true;

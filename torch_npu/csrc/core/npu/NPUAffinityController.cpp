@@ -285,7 +285,7 @@ namespace c10_npu {
             if (syscall(SYS_gettid) != getpid()) {
                 SetThreadName(ThreadType::backwardThread);
                 SetThreadAffinity(device_id);
-                ASCEND_LOGE("[Device %d] Init main thread in SetBackwardThreadName.", device_id);
+                ASCEND_LOGE("[Device %d] Init main thread affinity in SetWorkThreadAffinity.", device_id);
             }
         }
     }
