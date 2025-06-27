@@ -438,6 +438,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.golden_var_list = None
         self.reduce_analysis = None
         self.load_store_indexing = None
+        self.store_mask = {}
 
     def gen_triton_ext_imports(self):
         imports = IndentedBuffer()
@@ -867,6 +868,18 @@ class NPUIndexTritonKernel(TritonKernel):
 
             is_last_axis = index == len(self.sorted_axis) - 1
             indexing_code = getattr(range_val, "indexing_code")
+            if not self.first_node:
+                for mask in self.store_mask.keys():
+                    idx = self.store_mask[mask]
+                    if idx == index:
+                        continue
+                    if mask in str(self.body):
+                        continue
+                    # add mask
+                    other_axis_indexing_code = self.sorted_axis[idx].indexing_code
+                    indexing_code.splice(other_axis_indexing_code)
+
+
             reduction_1d = is_1d_reduction()
             do_indent = False
             # do nothing except for writing porintwise
@@ -1001,6 +1014,18 @@ class NPUIndexTritonKernel(TritonKernel):
         index_str = indexing.index_str
         value_str = f"{value}"
         mask_str = indexing.mask_str
+
+        if index_analyze.var_replacements:
+            for tmp_var in index.free_symbols:
+                if tmp_var.name in index_analyze.var_replacements.keys():
+                    continue
+
+                for mask in indexing.mask_vars:
+                    str_var = str(index_analyze.var_replacements[tmp_var])
+                    if str_var in mask:
+                        axis = self.range_tree_nodes[tmp_var]
+                        idx = self.sorted_axis.index(axis)
+                        self.store_mask[mask] = idx
 
         if index_analyze.need_permute:
             value_str = value_str.replace(f"{value}", f"{value}{index_analyze.generate_statement()}")
