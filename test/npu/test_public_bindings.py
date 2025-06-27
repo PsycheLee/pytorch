@@ -136,6 +136,7 @@ temp_filter = {
     "torch_npu.npu_slice",
     "torch_npu.npu_softmax_cross_entropy_with_logits",
     "torch_npu.one_",
+    "torch_npu._inductor"
 }
 
 
