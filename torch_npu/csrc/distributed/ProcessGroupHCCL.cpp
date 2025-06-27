@@ -1613,6 +1613,7 @@ void ProcessGroupHCCL::heartbeatMonitor()
 void ProcessGroupHCCL::hcclCommWatchdog()
 {
     c10_npu::SetThreadType(c10_npu::ThreadType::WATCHDOG_THREAD);
+
     try {
         VLOG(2) << "[Rank " << rank_ << "] HCCL watchdog thread started!";
         if (monitorThreadEnabled_.load()) {
