@@ -1017,7 +1017,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
         if index_analyze.var_replacements:
             for tmp_var in index.free_symbols:
-                if tmp_var.name in index_analyze.var_replacements.keys():
+                if tmp_var not in index_analyze.var_replacements.keys():
                     continue
 
                 for mask in indexing.mask_vars:
