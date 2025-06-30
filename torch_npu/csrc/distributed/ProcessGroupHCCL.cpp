@@ -4212,6 +4212,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
                         getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm, streamId, -1, -1),
                         stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
                         ASCEND_LOGE("YPQ hcclallgatherv fn: input va = %p, output va = %p, numel = %lu", (char*)inputDataPtr, (char*)outputDataPtr, numel);
+                    auto hccl_result = HcclAllGatherV(
                         inputDataPtr,
                         inputCount,
                         outputDataPtr,
