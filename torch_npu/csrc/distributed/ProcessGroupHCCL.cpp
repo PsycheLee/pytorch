@@ -4194,6 +4194,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
             uint64_t inputCount = input.numel();
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
+            ASCEND_LOGE("YPQ allgather fn: input va = %p, size = %lu, output va = %p, numel = %lu", (char*)inputDataPtr, input.numel(), (char*)outputDataPtr, numel);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [
                 inputDataPtr,
@@ -4210,7 +4211,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
                     torch_npu::profiler::MstxRange range(
                         getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm, streamId, -1, -1),
                         stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                    auto hccl_result = hcclAllGatherV(
+                        ASCEND_LOGE("YPQ hcclallgatherv fn: input va = %p, output va = %p, numel = %lu", (char*)inputDataPtr, (char*)outputDataPtr, numel);
                         inputDataPtr,
                         inputCount,
                         outputDataPtr,
@@ -4276,11 +4277,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                 auto inputDataPtr = input.data_ptr();
                 auto outputDataPtr = output.data_ptr();
                 auto numel = getNumelForHCCL(input);
+                ASCEND_LOGE("YPQ allgather fn: input va = %p, size = %lu, output va = %p, numel = %lu", (char*)inputDataPtr, input.numel(), (char*)outputDataPtr, numel);
                 auto hcclType = getHcclDataType(input.scalar_type());
                 auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched, streamId]() -> int {
                     torch_npu::profiler::MstxRange range(
                         getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, streamId, -1, -1), stream.stream(false),
                         torch_npu::profiler::DOMAIN_COMMUNICATION);
+                    ASCEND_LOGE("YPQ hcclallgather: input va = %p, output va = %p, numel = %lu", (char*)inputDataPtr, (char*)outputDataPtr, numel);
                     auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                     *is_dispatched = true;
                     return hccl_result;
@@ -4344,6 +4347,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                 uint64_t inputCount = input.numel();
                 auto outputDataPtr = output.data_ptr();
                 auto numel = getNumelForHCCL(input);
+                ASCEND_LOGE("YPQ allgather fn: input va = %p, size = %lu, output va = %p, numel = %lu", (char*)inputDataPtr, input.numel(), (char*)outputDataPtr, numel);
                 auto hcclType = getHcclDataType(input.scalar_type());
                 auto hccl_call = [
                     inputDataPtr,
@@ -4360,6 +4364,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                         torch_npu::profiler::MstxRange range(
                             getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm, streamId, -1, -1),
                             stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
+                            ASCEND_LOGE("YPQ hcclallgather: input va = %p, output va = %p, numel = %lu", (char*)inputDataPtr, (char*)outputDataPtr, numel);
                         auto hccl_result = hcclAllGatherV(
                             inputDataPtr,
                             inputCount,
@@ -4471,11 +4476,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_into_tensor_coalesced
             auto inputDataPtr = input.data_ptr();
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
+            ASCEND_LOGE("YPQ allgather fn: input va = %p, size = %lu, output va = %p, numel = %lu", (char*)inputDataPtr, input.numel(), (char*)outputDataPtr, numel);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, streamId, -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
+                    ASCEND_LOGE("YPQ hcclallgather: input va = %p, output va = %p, numel = %lu", (char*)inputDataPtr, (char*)outputDataPtr, numel);
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -4517,11 +4524,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
             auto inputDataPtr = input.data_ptr();
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
+            ASCEND_LOGE("YPQ allgather fn: input va = %p, size = %lu, output va = %p, numel = %lu", (char*)inputDataPtr, input.numel(), (char*)outputDataPtr, numel);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, streamId, -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
+                    ASCEND_LOGE("YPQ allgather fn: input va = %p, output va = %p, numel = %lu", (char*)inputDataPtr, (char*)outputDataPtr, numel);
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -4568,11 +4577,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
             auto inputDataPtr = input.data_ptr();
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
+            ASCEND_LOGE("YPQ allgather fn: input va = %p, size = %lu, output va = %p, numel = %lu", (char*)inputDataPtr, input.numel(), (char*)outputDataPtr, numel);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, streamId, -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
+                     ASCEND_LOGE("YPQ hcclallgather: input va = %p, output va = %p, numel = %lu", (char*)inputDataPtr, (char*)outputDataPtr, numel);
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
