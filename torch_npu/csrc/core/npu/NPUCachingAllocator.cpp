@@ -1447,7 +1447,7 @@ public:
             block->size,
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            block->ptr);
+            (char*)block->ptr);
 
 #ifndef BUILD_LIBTORCH
         if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
@@ -1516,7 +1516,7 @@ public:
             orig_block_size,
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            orig_block_ptr);
+            (char*)orig_block_ptr);
 #ifndef BUILD_LIBTORCH
         if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
             mstxDomainHandle_t msleaksDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(
