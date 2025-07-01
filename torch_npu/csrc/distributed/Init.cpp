@@ -104,7 +104,9 @@ public:
     inline std::vector<at::Tensor> cast_tensors(at::TensorList tensors) const
     {
         static auto cast_back_to_ori_format = [](const at::Tensor& t) {
-            return at_npu::native::custom_ops::npu_format_cast(t, torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.origin_format_);
+            return at_npu::native::custom_ops::npu_format_cast(
+                t,
+                torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.origin_format_);
         };
         return c10::fmap(tensors, cast_back_to_ori_format);
     }
@@ -164,7 +166,8 @@ void broadcast_coalesced(
     // multiple devices and can contain a mix of CPU and CUDA tensors.
     std::vector<std::vector<size_t>> buckets;
     std::tie(buckets, std::ignore) =
-        c10d_npu::compute_bucket_assignment_by_size(tensors.vec(), {buffer_size});
+        c10d_npu::compute_bucket_assignment_by_size(
+            tensors.vec(), {buffer_size});
 
     // Returns tensor at specified index in input tensor list.
     const auto lookup = [&tensors](size_t index) { return tensors[index]; };
@@ -195,8 +198,9 @@ void _register_comm_hook(
     py::object state,
     py::object comm_hook)
 {
-    reducer.register_comm_hook(std::make_unique<::c10d::PythonCommHook>(
-        std::move(state), std::move(comm_hook)));
+    reducer.register_comm_hook(
+        std::make_unique<::c10d::PythonCommHook>(
+            std::move(state), std::move(comm_hook)));
 }
 
 // Called from DDP's Python API to create a c10d C++ comm hook.
@@ -229,9 +233,19 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
            const c10::optional<std::shared_ptr<::c10d::Logger>>& logger) {
             if (logger.has_value()) {
                 std::weak_ptr<::c10d::Logger> logger_weakref = logger.value();
-                return ::c10d_npu::compute_bucket_assignment_by_size(tensors, bucket_size_limits, expect_sparse_gradient, tensor_indices, {logger_weakref});
+                return ::c10d_npu::compute_bucket_assignment_by_size(
+                    tensors,
+                    bucket_size_limits,
+                    expect_sparse_gradient,
+                    tensor_indices,
+                    {logger_weakref});
             } else {
-                return ::c10d_npu::compute_bucket_assignment_by_size(tensors, bucket_size_limits, expect_sparse_gradient, tensor_indices, {});
+                return ::c10d_npu::compute_bucket_assignment_by_size(
+                    tensors,
+                    bucket_size_limits,
+                    expect_sparse_gradient,
+                    tensor_indices,
+                    {});
             }
         },
         py::arg("tensors"),
@@ -247,7 +261,8 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
            const c10::optional<std::shared_ptr<::c10d::Logger>>& logger) {
             if (logger.has_value()) {
                 std::weak_ptr<::c10d::Logger> logger_weakref = logger.value();
-                c10d_npu::verify_params_across_processes(process_group, params, {logger_weakref});
+                c10d_npu::verify_params_across_processes(
+                    process_group, params, {logger_weakref});
             } else {
                 c10d_npu::verify_params_across_processes(process_group, params, {});
             }
@@ -324,13 +339,16 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
                 -> void { reducer.prepare_for_backward({output}); },
             py::call_guard<py::gil_scoped_release>())
         .def("get_backward_stats", &c10d_npu::Reducer::get_backward_stats)
-        .def("_install_post_backward_futures", [](::c10d_npu::Reducer& reducer, const std::vector<std::shared_ptr<torch::jit::PythonFutureWrapper>>& futs) {
-            c10::List<c10::intrusive_ptr<c10::ivalue::Future>> futures(c10::FutureType::create(c10::TensorType::get()));
-            for (const auto& fut : futs) {
-                futures.push_back(fut->fut);
-            }
-            reducer.install_futures(std::move(futures));
-        },
+        .def("_install_post_backward_futures",
+            [](::c10d_npu::Reducer& reducer,
+               const std::vector<std::shared_ptr<torch::jit::PythonFutureWrapper>>& futs) {
+                c10::List<c10::intrusive_ptr<c10::ivalue::Future>> futures(
+                    c10::FutureType::create(c10::TensorType::get()));
+                for (const auto& fut : futs) {
+                    futures.push_back(fut->fut);
+                }
+                reducer.install_futures(std::move(futures));
+            },
             py::call_guard<py::gil_scoped_release>())
         .def("_rebuild_buckets",
             &::c10d_npu::Reducer::rebuild_buckets,
@@ -377,8 +395,9 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
             });
 
     py::module_ dist = py::module_::import("torch._C._distributed_c10d");
-    auto processGroupHCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
-        module, "ProcessGroupHCCL", dist.attr("Backend"))
+    auto processGroupHCCL =
+        intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
+            module, "ProcessGroupHCCL", dist.attr("Backend"))
         .def(py::init<const c10::intrusive_ptr<::c10d::Store>&,
                  int,
                  int,
@@ -413,8 +432,10 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
         .def("set_watchdog_status", &::c10d_npu::ProcessGroupHCCL::setWatchdogStatus)
         .def("clear_workmeta_list", &::c10d_npu::ProcessGroupHCCL::clearWorkMetaList)
         .def("get_hccl_comm_name",
-            [](::c10d_npu::ProcessGroupHCCL& pg, int rankid, py::args args, py::kwargs kwargs)
-                -> std::string {
+            [](::c10d_npu::ProcessGroupHCCL& pg,
+               int rankid,
+               py::args args,
+               py::kwargs kwargs) -> std::string {
                 bool init_comm = true;
                 if (kwargs.contains("init_comm")) {
                     init_comm = py::cast<bool>(kwargs["init_comm"]);
@@ -426,7 +447,8 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
             py::arg("peer") = -1)
         .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions)
         .def("batch_isend_irecv",
-            [](::c10d_npu::ProcessGroupHCCL& pg, std::vector<std::string>& op_type,
+            [](::c10d_npu::ProcessGroupHCCL& pg,
+               std::vector<std::string>& op_type,
                std::vector<at::Tensor>& tensors,
                std::vector<uint32_t> remote_rank_list)
                 -> c10::intrusive_ptr<c10d::Work> {
@@ -458,19 +480,22 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
             &::c10d_npu::ProcessGroupHCCL::Options::is_high_priority_stream)
         .def_readwrite("global_ranks_in_group",
             &::c10d_npu::ProcessGroupHCCL::Options::global_ranks_in_group)
-        .def_readwrite("hccl_config", &::c10d_npu::ProcessGroupHCCL::Options::hccl_config)
+        .def_readwrite("hccl_config",
+            &::c10d_npu::ProcessGroupHCCL::Options::hccl_config)
         .def_readwrite("group_id",
             &::c10d_npu::ProcessGroupHCCL::Options::group_id);
 
     // bind for ProcessGroupLCCL
-    auto processGroupLCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupLCCL>(
-        module, "ProcessGroupLCCL", dist.attr("Backend"))
+    auto processGroupLCCL =
+        intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupLCCL>(
+            module, "ProcessGroupLCCL", dist.attr("Backend"))
         .def(py::init<const c10::intrusive_ptr<::c10d::Store>&, int, int>(),
             py::call_guard<py::gil_scoped_release>());
 
     auto cDist = py::module_::import("torch._C._distributed_c10d");
-    auto parallelStore = intrusive_ptr_no_gil_destructor_class_<::c10d::ParallelTcpStore>(
-        module, "ParallelStore", cDist.attr("Store"), R"(
+    auto parallelStore =
+        intrusive_ptr_no_gil_destructor_class_<::c10d::ParallelTcpStore>(
+            module, "ParallelStore", cDist.attr("Store"), R"(
 A TCP-Parallel-Epoll-based distributed key-value store implementation. The server store holds
 the data, while the client stores can connect to the server store over TCP and
 perform actions such as :meth:`~torch.distributed.store.set` to insert a key-value
@@ -530,8 +555,10 @@ Example::
             if (worldSize > -1) {
                 numWorkers = static_cast<std::size_t>(worldSize);
             }
-            ::c10d::TCPStoreOptions opts{port, isServer, numWorkers, waitWorkers, timeout, multiTenant};
-            return c10::make_intrusive<::c10d::ParallelTcpStore>(host, agentRun, agentPid, enableTiered, opts);
+            ::c10d::TCPStoreOptions opts{
+                port, isServer, numWorkers, waitWorkers, timeout, multiTenant};
+            return c10::make_intrusive<::c10d::ParallelTcpStore>(
+                host, agentRun, agentPid, enableTiered, opts);
         }),
             py::arg("host") = "127.0.0.1",
             py::arg("port") = 29500,
