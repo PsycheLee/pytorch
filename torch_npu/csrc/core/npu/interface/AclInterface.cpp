@@ -412,7 +412,7 @@ aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream) {
         }
         TORCH_CHECK(func_backup, "Failed to find function", "aclrtSynchronizeStreamWithTimeout and aclrtSynchronizeStream", PROF_ERROR(ErrCode::NOT_FOUND));
         return func_backup(stream);
-  }
+    }
 }
 
 aclError AclrtDestroyStreamForce(aclrtStream stream) {
@@ -755,7 +755,7 @@ aclError AclrtEventGetTimestamp(aclrtEvent event, uint64_t *timestamp)
 
 aclError AclmdlRICaptureBegin(aclrtStream stream, aclmdlRICaptureMode mode)
 {
-    typedef aclError (*AclmdlRICaptureBegin)(aclrtStream, aclmdlRICaptureMode);
+    using aclError (*AclmdlRICaptureBegin)(aclrtStream, aclmdlRICaptureMode);
     static AclmdlRICaptureBegin func = nullptr;
     if (func == nullptr) {
         func = (AclmdlRICaptureBegin) GET_FUNC(aclmdlRICaptureBegin);
@@ -767,7 +767,7 @@ aclError AclmdlRICaptureBegin(aclrtStream stream, aclmdlRICaptureMode mode)
 
 aclError AclmdlRICaptureGetInfo(aclrtStream stream, aclmdlRICaptureStatus *status, aclmdlRI *modelRI)
 {
-    typedef aclError (*AclmdlRICaptureGetInfo)(aclrtStream, aclmdlRICaptureStatus *, aclmdlRI *);
+    using aclError (*AclmdlRICaptureGetInfo)(aclrtStream, aclmdlRICaptureStatus *, aclmdlRI *);
     static AclmdlRICaptureGetInfo func = nullptr;
     if (func == nullptr) {
         func = (AclmdlRICaptureGetInfo) GET_FUNC(aclmdlRICaptureGetInfo);
@@ -779,7 +779,7 @@ aclError AclmdlRICaptureGetInfo(aclrtStream stream, aclmdlRICaptureStatus *statu
 
 aclError AclmdlRICaptureEnd(aclrtStream stream, aclmdlRI *modelRI)
 {
-    typedef aclError (*AclmdlRICaptureEnd)(aclrtStream, aclmdlRI *);
+    using aclError (*AclmdlRICaptureEnd)(aclrtStream, aclmdlRI *);
     static AclmdlRICaptureEnd func = nullptr;
     if (func == nullptr) {
         func = (AclmdlRICaptureEnd) GET_FUNC(aclmdlRICaptureEnd);
@@ -791,7 +791,7 @@ aclError AclmdlRICaptureEnd(aclrtStream stream, aclmdlRI *modelRI)
 
 aclError AclmdlRIDebugPrint(aclmdlRI modelRI)
 {
-    typedef aclError (*AclmdlRIDebugPrint)(aclmdlRI);
+    using aclError (*AclmdlRIDebugPrint)(aclmdlRI);
     static AclmdlRIDebugPrint func = nullptr;
     if (func == nullptr) {
         func = (AclmdlRIDebugPrint) GET_FUNC(aclmdlRIDebugPrint);
@@ -803,7 +803,7 @@ aclError AclmdlRIDebugPrint(aclmdlRI modelRI)
 
 aclError AclmdlRIExecuteAsync(aclmdlRI modelRI, aclrtStream stream)
 {
-    typedef aclError (*AclmdlRIExecuteAsync)(aclmdlRI, aclrtStream);
+    using aclError (*AclmdlRIExecuteAsync)(aclmdlRI, aclrtStream);
     static AclmdlRIExecuteAsync func = nullptr;
     if (func == nullptr) {
         func = (AclmdlRIExecuteAsync) GET_FUNC(aclmdlRIExecuteAsync);
@@ -830,7 +830,7 @@ aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *ve
 
 aclError AclmdlRIDestroy(aclmdlRI modelRI)
 {
-    typedef aclError (*AclmdlRIDestroy)(aclmdlRI);
+    using aclError (*AclmdlRIDestroy)(aclmdlRI);
     static AclmdlRIDestroy func = nullptr;
     if (func == nullptr) {
         func = (AclmdlRIDestroy) GET_FUNC(aclmdlRIDestroy);
@@ -850,7 +850,7 @@ bool IsCaptureSupported()
         (GetSocVersion() < SocVersion::Ascend910_95));
     if (default_support_capture && !have_load_func) {
         have_load_func = true;
-        typedef aclError (*AclmdlRICaptureGetInfo)(aclrtStream, aclmdlRICaptureStatus *, aclmdlRI *);
+        using aclError (*AclmdlRICaptureGetInfo)(aclrtStream, aclmdlRICaptureStatus *, aclmdlRI *);
         static AclmdlRICaptureGetInfo func = (AclmdlRICaptureGetInfo) GET_FUNC(aclmdlRICaptureGetInfo);
         is_support = (func != nullptr);
     }
@@ -860,7 +860,7 @@ bool IsCaptureSupported()
 
 aclError AclmdlRICaptureTaskGrpBegin(aclrtStream stream)
 {
-    typedef aclError (*AclmdlRICaptureTaskGrpBegin)(aclrtStream);
+    using aclError (*AclmdlRICaptureTaskGrpBegin)(aclrtStream);
     static AclmdlRICaptureTaskGrpBegin func = nullptr;
     if (func == nullptr) {
         func = (AclmdlRICaptureTaskGrpBegin) GET_FUNC(aclmdlRICaptureTaskGrpBegin);
@@ -872,7 +872,7 @@ aclError AclmdlRICaptureTaskGrpBegin(aclrtStream stream)
 
 aclError AclmdlRICaptureTaskGrpEnd(aclrtStream stream, aclrtTaskGrp *handle)
 {
-    typedef aclError (*AclmdlRICaptureTaskGrpEnd)(aclrtStream, aclrtTaskGrp*);
+    using aclError (*AclmdlRICaptureTaskGrpEnd)(aclrtStream, aclrtTaskGrp*);
     static AclmdlRICaptureTaskGrpEnd func = nullptr;
     if (func == nullptr) {
         func = (AclmdlRICaptureTaskGrpEnd) GET_FUNC(aclmdlRICaptureTaskGrpEnd);
@@ -884,7 +884,7 @@ aclError AclmdlRICaptureTaskGrpEnd(aclrtStream stream, aclrtTaskGrp *handle)
 
 aclError AclmdlRICaptureTaskUpdateBegin(aclrtStream stream, aclrtTaskGrp handle)
 {
-    typedef aclError (*AclmdlRICaptureTaskUpdateBegin)(aclrtStream, aclrtTaskGrp);
+    using aclError (*AclmdlRICaptureTaskUpdateBegin)(aclrtStream, aclrtTaskGrp);
     static AclmdlRICaptureTaskUpdateBegin func = nullptr;
     if (func == nullptr) {
         func = (AclmdlRICaptureTaskUpdateBegin) GET_FUNC(aclmdlRICaptureTaskUpdateBegin);
@@ -896,7 +896,7 @@ aclError AclmdlRICaptureTaskUpdateBegin(aclrtStream stream, aclrtTaskGrp handle)
 
 aclError AclmdlRICaptureTaskUpdateEnd(aclrtStream stream)
 {
-    typedef aclError (*AclmdlRICaptureTaskUpdateEnd)(aclmdlRI);
+    using aclError (*AclmdlRICaptureTaskUpdateEnd)(aclmdlRI);
     static AclmdlRICaptureTaskUpdateEnd func = nullptr;
     if (func == nullptr) {
         func = (AclmdlRICaptureTaskUpdateEnd) GET_FUNC(aclmdlRICaptureTaskUpdateEnd);
@@ -908,7 +908,7 @@ aclError AclmdlRICaptureTaskUpdateEnd(aclrtStream stream)
 
 aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type, void **devPtr)
 {
-    typedef aclError (*AclrtHostRegister)(void *, uint64_t, aclrtHostRegisterType, void **);
+    using aclError (*AclrtHostRegister)(void *, uint64_t, aclrtHostRegisterType, void **);
     static AclrtHostRegister func = nullptr;
     if (func == nullptr) {
         func = (AclrtHostRegister) GET_FUNC(aclrtHostRegister);
@@ -920,7 +920,7 @@ aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type,
 
 aclError AclrtHostUnregister(void *ptr)
 {
-    typedef aclError (*AclrtHostUnregister)(void *);
+    using aclError (*AclrtHostUnregister)(void *);
     static AclrtHostUnregister func = nullptr;
     if (func == nullptr) {
         func = (AclrtHostUnregister) GET_FUNC(aclrtHostUnregister);
