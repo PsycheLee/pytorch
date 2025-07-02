@@ -521,7 +521,7 @@ struct ExpandableSegment {
         if (begin >= end) {
             return SegmentRange{ range.ptr, 0 };
         }
-        unmapHandles(begin, end, range.ptr);
+        unmapHandles(begin, end);
         return rangeFromHandles(begin, end);
     }
 
