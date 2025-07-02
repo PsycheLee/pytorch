@@ -498,12 +498,17 @@ struct ExpandableSegment {
             usedSegmentSizes_.push_back(current_segment_size);
             handles_.at(i) = handle;
         }
+        auto start_ptr = range.ptr;
+        size_t total_size = 0;
         for (auto i: c10::irange(begin, end)) {
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *) ptr_ + i * segment_size_, segment_size_, 0,
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem(start_ptr, usedSegmentSizes_[i], 0,
                                                       handles_.at(i).value(), 0, getHcclComm()));
+            start_ptr=start_ptr+usedSegmentSizes_[i];
+            total_size = total_size+usedSegmentSizes_[i];
+            ASCEND_LOGD("NPUCachingAllocator map:i=%zu, segment_size=%zu,total_size=%zu",i, usedSegmentSizes_[i],total_size);
         }
-        ASCEND_LOGD("NPUCachingAllocator map: segment_size=%zu", segment_size_);
-        return rangeFromHandles(begin, end);
+        //return rangeFromHandles(begin, end);
+        return SegmentRange(range.ptr, total_size);
     }
 
     // unmaps all the completely empty segment_size_ segments between
@@ -550,7 +555,7 @@ struct ExpandableSegment {
     }
 
 private:
-    void unmapHandles(size_t begin, size_t end, char *p)
+    void unmapHandles(size_t begin, size_t end)
     {
         // note: unlike aclrtFree, MemUnmap and MemRelease do
         // not appear to synchronize in all cases, so we have to wait for the
