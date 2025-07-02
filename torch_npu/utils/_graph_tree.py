@@ -14,6 +14,13 @@ import torch
 from torch.utils._ordered_set import OrderedSet
 from torch._dynamo import utils as dynamo_utils
 from torch._dynamo.backends.common import aot_autograd
+from torch._dynamo.backends.cudagraphs import (
+    check_for_mutation_ignore_cuda_graph_managed_tensor,
+    check_for_skip,
+    find_input_mutations,
+    get_device_node_mapping,
+    get_stack_traces,
+)
 from torch._dynamo.backends.debugging import boxed_nop
 from torch._dynamo.backends.registry import register_backend
 from torch._inductor import config
@@ -215,82 +222,25 @@ def npugraphify_impl(
     return align_inputs_from_check_idxs(run, check_input_idxs)
 
 
-def find_input_mutations(g):
-    def meta_fk(meta):
-        return meta["val"] if "val" in meta else meta["fake_result"]
+# def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
+#     if not torch._dynamo.config.cudagraph_backend_support_input_mutation:
+#         mut_skip = check_for_mutation_ignore_cuda_graph_managed_tensor(
+#             aot_model, num_fixed
+#         )
+#         if mut_skip:
+#             return mut_skip
 
-    inputs = defaultdict(set)
-    input_idx = 0
-    mutated_inputs = set()
-    for n in g.nodes:
-        if n.op == "placeholder":
-            if isinstance(meta_fk(n.meta), torch.Tensor):
-                inputs[StorageWeakRef(meta_fk(n.meta)._typed_storage())].add(input_idx)
-            input_idx += 1
-        elif n.op == "call_function":
-            if not hasattr(n.target, "_schema"):
-                continue
+#     skip = check_multiple_devices_or_any_cpu_nodes(
+#         get_device_node_mapping(aot_model)
+#     )
+#     if skip:
+#         return skip
 
-            schema = n.target._schema
-            for i, arg in enumerate(schema.arguments):
-                if i < len(n.args):
-                    argument = n.args[i]
-                else:
-                    if arg.name not in n.kwargs:
-                        continue
-                    argument = n.kwargs[arg.name]
-                mut_arg = False
-                if arg.alias_info:
-                    if arg.alias_info.is_write:
-                        mut_arg = True
-                if mut_arg:
-                    # like list
-                    mutated_inputs |= inputs[
-                        StorageWeakRef(meta_fk(argument.meta)._typed_storage())
-                    ]
+#     node = get_first_incompatible_cudagraph_node(aot_model)
+#     if node:
+#         return format_default_skip_message(f"incompatible op ({node.name})")
 
-    return mutated_inputs
-
-
-def get_device_node_mapping(gm: torch.fx.GraphModule):
-    device_node_mapping: Dict[torch.device, torch.fx.Node] = {}
-    for n in gm.graph.nodes:
-        t = n.meta.get("val", None)
-        if isinstance(t, torch.Tensor) and t.device not in device_node_mapping:
-            device_node_mapping[t.device] = n
-    return device_node_mapping
-
-
-def check_for_mutation_ignore_npu_graph_managed_tensor(
-    aot_model: torch.fx.GraphModule, num_fixed
-) -> Optional[str]:
-    mutation_indices = find_input_mutations(aot_model.graph) - set(range(num_fixed))
-    if not mutation_indices:
-        return None
-
-    placeholders = get_placeholder_info(aot_model.graph)
-    return get_mutation_stack_trace(placeholders, mutation_indices)
-
-
-def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
-    if not torch._dynamo.config.cudagraph_backend_support_input_mutation:
-        mut_skip = check_for_mutation_ignore_npu_graph_managed_tensor(
-            aot_model, num_fixed
-        )
-        if mut_skip:
-            return mut_skip
-
-    skip = check_multiple_devices_or_any_cpu_nodes(
-        get_device_node_mapping(aot_model)
-    )
-    if skip:
-        return skip
-
-    node = get_first_incompatible_cudagraph_node(aot_model)
-    if node:
-        return format_default_skip_message(f"incompatible op ({node.name})")
-
-    return None
+#     return None
 
 
 def get_device_index(gm) -> int:
@@ -298,16 +248,6 @@ def get_device_index(gm) -> int:
     if not (device.type == "npu"):
         raise RuntimeError("check device.type == npu fail", )
     return device.index
-
-
-def get_stack_traces(gm) -> List[Optional[str]]:
-    output = output_node(gm)
-    if not (len(output.args) == 1):
-        raise RuntimeError("check len(output.args) == 1 fail")
-    return [
-        (arg.stack_trace if isinstance(arg, torch.fx.node.Node) else None)
-        for arg in output.args[0]
-    ]
 
 
 def npugraphs(dynamo_model, dynamo_inputs):
