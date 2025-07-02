@@ -16,7 +16,6 @@ from torch._dynamo import utils as dynamo_utils
 from torch._dynamo.backends.common import aot_autograd
 from torch._dynamo.backends.cudagraphs import (
     check_for_mutation_ignore_cuda_graph_managed_tensor,
-    check_for_skip,
     find_input_mutations,
     get_device_node_mapping,
     get_stack_traces,
@@ -222,25 +221,25 @@ def npugraphify_impl(
     return align_inputs_from_check_idxs(run, check_input_idxs)
 
 
-# def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
-#     if not torch._dynamo.config.cudagraph_backend_support_input_mutation:
-#         mut_skip = check_for_mutation_ignore_cuda_graph_managed_tensor(
-#             aot_model, num_fixed
-#         )
-#         if mut_skip:
-#             return mut_skip
+def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
+    if not torch._dynamo.config.cudagraph_backend_support_input_mutation:
+        mut_skip = check_for_mutation_ignore_cuda_graph_managed_tensor(
+            aot_model, num_fixed
+        )
+        if mut_skip:
+            return mut_skip
 
-#     skip = check_multiple_devices_or_any_cpu_nodes(
-#         get_device_node_mapping(aot_model)
-#     )
-#     if skip:
-#         return skip
+    skip = check_multiple_devices_or_any_cpu_nodes(
+        get_device_node_mapping(aot_model)
+    )
+    if skip:
+        return skip
 
-#     node = get_first_incompatible_cudagraph_node(aot_model)
-#     if node:
-#         return format_default_skip_message(f"incompatible op ({node.name})")
+    node = get_first_incompatible_cudagraph_node(aot_model)
+    if node:
+        return format_default_skip_message(f"incompatible op ({node.name})")
 
-#     return None
+    return None
 
 
 def get_device_index(gm) -> int:
