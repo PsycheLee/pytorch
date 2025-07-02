@@ -47,7 +47,8 @@ public:
         : impl_(std::move(impl)) {}
     explicit IntrusivePtrNoGilDestructor(T* impl)
         : impl_(c10::intrusive_ptr<T>::unsafe_steal_from_new(impl)) {}
-    ~IntrusivePtrNoGilDestructor() {
+    ~IntrusivePtrNoGilDestructor()
+    {
         if (impl_) {
             if (PyGILState_Check() != 0) {
                 pybind11::gil_scoped_release release;
@@ -57,19 +58,24 @@ public:
             }
         }
     }
-    T& operator*() const noexcept {
+    T& operator*() const noexcept
+    {
         return *impl_;
     }
-    T* operator->() const noexcept {
+    T* operator->() const noexcept
+    {
         return impl_.get();
     }
-    C10_NODISCARD T* get() const noexcept {
+    C10_NODISCARD T* get() const noexcept
+    {
         return impl_.get();
     }
-    void reset() noexcept {
+    void reset() noexcept
+    {
         impl_.reset();
     }
-    operator bool() const noexcept {
+    operator bool() const noexcept
+    {
         return impl_;
     }
 };
@@ -97,8 +103,10 @@ class BroadcastWork {
 public:
     inline std::vector<at::Tensor> cast_tensors(at::TensorList tensors) const
     {
-        static auto cast_back_to_ori_format = [](const at::Tensor &t) {
-            return at_npu::native::custom_ops::npu_format_cast(t, torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.origin_format_);
+        static auto cast_back_to_ori_format = [](const at::Tensor& t) {
+            return at_npu::native::custom_ops::npu_format_cast(
+                t,
+                torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.origin_format_);
         };
         return c10::fmap(tensors, cast_back_to_ori_format);
     }
@@ -109,7 +117,8 @@ public:
         int root_rank = 0)
         : bucket_tensors_(std::move(bucket_tensors)),
           cast_tensors_(cast_tensors(bucket_tensors_)),
-          flat_tensor_({torch::utils::flatten_dense_tensors(cast_tensors_)}) {
+          flat_tensor_({torch::utils::flatten_dense_tensors(cast_tensors_)})
+    {
         c10d::BroadcastOptions broadcastOptions;
         broadcastOptions.rootRank = root_rank;
         work_ = process_group->broadcast(flat_tensor_, broadcastOptions);
@@ -141,7 +150,6 @@ protected:
     std::vector<at::Tensor> flat_tensor_;
 
 private:
-
     // The broadcast work that is kicked off upon construction.
     c10::intrusive_ptr<c10d::Work> work_;
 };
@@ -158,7 +166,8 @@ void broadcast_coalesced(
     // multiple devices and can contain a mix of CPU and CUDA tensors.
     std::vector<std::vector<size_t>> buckets;
     std::tie(buckets, std::ignore) =
-        c10d_npu::compute_bucket_assignment_by_size(tensors.vec(), {buffer_size});
+        c10d_npu::compute_bucket_assignment_by_size(
+            tensors.vec(), {buffer_size});
 
     // Returns tensor at specified index in input tensor list.
     const auto lookup = [&tensors](size_t index) { return tensors[index]; };
@@ -189,8 +198,9 @@ void _register_comm_hook(
     py::object state,
     py::object comm_hook)
 {
-    reducer.register_comm_hook(std::make_unique<::c10d::PythonCommHook>(
-        std::move(state), std::move(comm_hook)));
+    reducer.register_comm_hook(
+        std::make_unique<::c10d::PythonCommHook>(
+            std::move(state), std::move(comm_hook)));
 }
 
 // Called from DDP's Python API to create a c10d C++ comm hook.
@@ -210,22 +220,32 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
         throw python_error();
     }
     auto torch_npu_C_m = py::handle(torch_npu_C_module).cast<py::module>();
-    
+
     auto m =
         torch_npu_C_m.def_submodule("_distributed_c10d", "distributed c10d bindings");
     auto module = py::handle(m).cast<py::module>();
 
     module.def("_compute_bucket_assignment_by_size",
         [](const std::vector<at::Tensor>& tensors,
-        const std::vector<size_t>& bucket_size_limits,
-        const std::vector<bool>& expect_sparse_gradient,
-        const std::vector<int64_t>& tensor_indices,
-        const c10::optional<std::shared_ptr<::c10d::Logger>>& logger) {
+           const std::vector<size_t>& bucket_size_limits,
+           const std::vector<bool>& expect_sparse_gradient,
+           const std::vector<int64_t>& tensor_indices,
+           const c10::optional<std::shared_ptr<::c10d::Logger>>& logger) {
             if (logger.has_value()) {
                 std::weak_ptr<::c10d::Logger> logger_weakref = logger.value();
-                return ::c10d_npu::compute_bucket_assignment_by_size(tensors, bucket_size_limits, expect_sparse_gradient, tensor_indices, {logger_weakref});
+                return ::c10d_npu::compute_bucket_assignment_by_size(
+                    tensors,
+                    bucket_size_limits,
+                    expect_sparse_gradient,
+                    tensor_indices,
+                    {logger_weakref});
             } else {
-                return ::c10d_npu::compute_bucket_assignment_by_size(tensors, bucket_size_limits, expect_sparse_gradient, tensor_indices, {});
+                return ::c10d_npu::compute_bucket_assignment_by_size(
+                    tensors,
+                    bucket_size_limits,
+                    expect_sparse_gradient,
+                    tensor_indices,
+                    {});
             }
         },
         py::arg("tensors"),
@@ -237,11 +257,12 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
 
     module.def("_verify_params_across_processes",
         [](const c10::intrusive_ptr<::c10d::ProcessGroup>& process_group,
-        const std::vector<at::Tensor>& params,
-        const c10::optional<std::shared_ptr<::c10d::Logger>>& logger) {
+           const std::vector<at::Tensor>& params,
+           const c10::optional<std::shared_ptr<::c10d::Logger>>& logger) {
             if (logger.has_value()) {
                 std::weak_ptr<::c10d::Logger> logger_weakref = logger.value();
-                c10d_npu::verify_params_across_processes(process_group, params, {logger_weakref});
+                c10d_npu::verify_params_across_processes(
+                    process_group, params, {logger_weakref});
             } else {
                 c10d_npu::verify_params_across_processes(process_group, params, {});
             }
@@ -254,23 +275,23 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
     module
         .def("_register_comm_hook",
             &_register_comm_hook,
-             py::arg("reducer"),
-             py::arg("state"),
-             py::arg("comm_hook"),
-             py::call_guard<py::gil_scoped_release>())
+            py::arg("reducer"),
+            py::arg("state"),
+            py::arg("comm_hook"),
+            py::call_guard<py::gil_scoped_release>())
         .def("_register_builtin_comm_hook",
             &_register_builtin_comm_hook,
-             py::arg("reducer"),
-             py::arg("comm_hook_type"));
+            py::arg("reducer"),
+            py::arg("comm_hook_type"));
 
     module.def("_broadcast_coalesced",
         // Define a lambda such that the pybind11 prototype can take a std::vector
         // for the tensor list argument, but still pass it to the underlying
         // function as a c10::ArrayRef.
         [](c10::intrusive_ptr<::c10d::ProcessGroup> process_group,
-            std::vector<at::Tensor> tensors, // NOLINT
-            size_t buffer_size,
-            int rank) {
+           std::vector<at::Tensor> tensors, // NOLINT
+           size_t buffer_size,
+           int rank) {
             torch_npu::distributed::broadcast_coalesced(
                 std::move(process_group), tensors, buffer_size, rank);
         },
@@ -285,76 +306,79 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
 
     shared_ptr_class_<c10d_npu::Reducer>(module, "Reducer")
         .def(py::init<
-               std::vector<at::Tensor>,
-               std::vector<std::vector<size_t>>,
-               std::vector<size_t>,
-               c10::intrusive_ptr<::c10d::ProcessGroup>,
-               std::vector<bool>,
-               int64_t,
-               bool,
-               bool,
-               std::unordered_map<size_t, std::string>,
-               int64_t>(),
-             py::arg("params"),
-             py::arg("bucket_indices"),
-             py::arg("per_bucket_size_limits"),
-             py::arg("process_group"),
-             py::arg("expect_sparse_gradients") = std::vector<bool>(),
-             py::arg("bucket_bytes_cap") = ::c10d::kDefaultBucketBytesCap,
-             py::arg("find_unused_parameters") = false,
-             py::arg("gradient_as_bucket_view") = false,
-             py::arg("param_to_name_mapping") =
+                 std::vector<at::Tensor>,
+                 std::vector<std::vector<size_t>>,
+                 std::vector<size_t>,
+                 c10::intrusive_ptr<::c10d::ProcessGroup>,
+                 std::vector<bool>,
+                 int64_t,
+                 bool,
+                 bool,
+                 std::unordered_map<size_t, std::string>,
+                 int64_t>(),
+            py::arg("params"),
+            py::arg("bucket_indices"),
+            py::arg("per_bucket_size_limits"),
+            py::arg("process_group"),
+            py::arg("expect_sparse_gradients") = std::vector<bool>(),
+            py::arg("bucket_bytes_cap") = ::c10d::kDefaultBucketBytesCap,
+            py::arg("find_unused_parameters") = false,
+            py::arg("gradient_as_bucket_view") = false,
+            py::arg("param_to_name_mapping") =
                 std::unordered_map<size_t, std::string>(),
-             py::arg("first_bucket_bytes_cap") = ::c10d::kDefaultFirstBucketBytes,
-             py::call_guard<py::gil_scoped_release>())
+            py::arg("first_bucket_bytes_cap") = ::c10d::kDefaultFirstBucketBytes,
+            py::call_guard<py::gil_scoped_release>())
         .def("prepare_for_forward",
             &c10d_npu::Reducer::prepare_for_forward,
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("prepare_for_backward",
             &c10d_npu::Reducer::prepare_for_backward,
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("prepare_for_backward",
             [](c10d_npu::Reducer& reducer, const at::Tensor& output)
                 -> void { reducer.prepare_for_backward({output}); },
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("get_backward_stats", &c10d_npu::Reducer::get_backward_stats)
-        .def("_install_post_backward_futures", [](::c10d_npu::Reducer& reducer, const std::vector<std::shared_ptr<torch::jit::PythonFutureWrapper>>& futs) {
-                c10::List<c10::intrusive_ptr<c10::ivalue::Future>> futures(c10::FutureType::create(c10::TensorType::get()));
-                for (const auto &fut : futs) {
+        .def("_install_post_backward_futures",
+            [](::c10d_npu::Reducer& reducer,
+               const std::vector<std::shared_ptr<torch::jit::PythonFutureWrapper>>& futs) {
+                c10::List<c10::intrusive_ptr<c10::ivalue::Future>> futures(
+                    c10::FutureType::create(c10::TensorType::get()));
+                for (const auto& fut : futs) {
                     futures.push_back(fut->fut);
                 }
                 reducer.install_futures(std::move(futures));
             },
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("_rebuild_buckets",
             &::c10d_npu::Reducer::rebuild_buckets,
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("_get_zeros_like_grad_buckets",
             [](::c10d_npu::Reducer& reducer) {
                 return reducer.get_grad_buckets(true);
             },
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("_push_all_rebuilt_params",
             &::c10d_npu::Reducer::push_rebuilt_params_for_all_indices,
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("_set_forward_pass_work_handle",
             &::c10d_npu::Reducer::set_forward_pass_work_handle,
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("_get_local_used_map",
             &::c10d_npu::Reducer::get_local_used_map_on_device)
         .def("_set_ddp_runtime_logging_sample_rate",
             &::c10d_npu::Reducer::set_ddp_runtime_logging_sample_rate,
-             py::arg("sample_rate"),
-             py::call_guard<py::gil_scoped_release>())
+            py::arg("sample_rate"),
+            py::call_guard<py::gil_scoped_release>())
         .def("_set_static_graph",
             &::c10d_npu::Reducer::set_static_graph,
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("_ddp_graph_static",
             &::c10d_npu::Reducer::ddp_graph_static,
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("_delay_all_reduce",
             &::c10d_npu::Reducer::delay_all_reduce,
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("_run_comm_hook",
             [](::c10d_npu::Reducer& reducer, ::c10d::GradBucket& bucket)
                 -> std::shared_ptr<torch::jit::PythonFutureWrapper> {
@@ -362,53 +386,56 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
                     reducer.run_comm_hook(bucket);
                 return std::make_shared<torch::jit::PythonFutureWrapper>(fut);
             },
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("set_logger",
             [](::c10d_npu::Reducer& reducer,
-                const std::shared_ptr<::c10d::Logger> logger) {
+               const std::shared_ptr<::c10d::Logger> logger) {
                 std::weak_ptr<::c10d::Logger> logger_weakref = logger;
                 reducer.set_logger(logger_weakref);
             });
 
     py::module_ dist = py::module_::import("torch._C._distributed_c10d");
-    auto processGroupHCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
-        module, "ProcessGroupHCCL", dist.attr("Backend"))
+    auto processGroupHCCL =
+        intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
+            module, "ProcessGroupHCCL", dist.attr("Backend"))
         .def(py::init<const c10::intrusive_ptr<::c10d::Store>&,
-                int,
-                int,
-                c10::intrusive_ptr<::c10d_npu::ProcessGroupHCCL::Options>>(),
-             py::call_guard<py::gil_scoped_release>())
+                 int,
+                 int,
+                 c10::intrusive_ptr<::c10d_npu::ProcessGroupHCCL::Options>>(),
+            py::call_guard<py::gil_scoped_release>())
         .def(py::init([](const c10::intrusive_ptr<::c10d::Store>& store,
-                int rank,
-                int size,
-                const std::chrono::milliseconds& timeout) {
-                auto options = ::c10d_npu::ProcessGroupHCCL::Options::create();
-                    options->is_high_priority_stream = false;
-                    options->timeout = timeout;
-                    return c10::make_intrusive<::c10d_npu::ProcessGroupHCCL>(
-                        store, rank, size, options);
-                }),
-             py::arg("store"),
-             py::arg("rank"),
-             py::arg("size"),
-             py::arg("timeout") = kProcessGroupDefaultTimeout,
-             py::call_guard<py::gil_scoped_release>())
+                         int rank,
+                         int size,
+                         const std::chrono::milliseconds& timeout) {
+            auto options = ::c10d_npu::ProcessGroupHCCL::Options::create();
+            options->is_high_priority_stream = false;
+            options->timeout = timeout;
+            return c10::make_intrusive<::c10d_npu::ProcessGroupHCCL>(
+                store, rank, size, options);
+        }),
+            py::arg("store"),
+            py::arg("rank"),
+            py::arg("size"),
+            py::arg("timeout") = kProcessGroupDefaultTimeout,
+            py::call_guard<py::gil_scoped_release>())
         .def("get_hccl_comm", &::c10d_npu::ProcessGroupHCCL::getHcclComm)
         .def("_set_hccl_comm_name", &::c10d_npu::ProcessGroupHCCL::setHcclCommName)
         .def("resume_hccl_comm", &::c10d_npu::ProcessGroupHCCL::resumeHcclComm)
         .def("_set_switch_nic_comm",
             &::c10d_npu::ProcessGroupHCCL::setSwitchNicComm,
-             py::arg("rankid"),
-             py::arg("nRanks"),
-             py::arg("ranks") = std::vector<uint32_t>{},
-             py::arg("useBackup") = std::vector<bool>{})
+            py::arg("rankid"),
+            py::arg("nRanks"),
+            py::arg("ranks") = std::vector<uint32_t>{},
+            py::arg("useBackup") = std::vector<bool>{})
         .def("abort_hccl_comm", &::c10d_npu::ProcessGroupHCCL::abortAndClearHcclComm)
         .def("_delete_tcpstore_key", &::c10d_npu::ProcessGroupHCCL::deleteTCPStoreKey)
         .def("set_watchdog_status", &::c10d_npu::ProcessGroupHCCL::setWatchdogStatus)
         .def("clear_workmeta_list", &::c10d_npu::ProcessGroupHCCL::clearWorkMetaList)
         .def("get_hccl_comm_name",
-            [](::c10d_npu::ProcessGroupHCCL &pg, int rankid, py::args args, py::kwargs kwargs)
-                -> std::string {
+            [](::c10d_npu::ProcessGroupHCCL& pg,
+               int rankid,
+               py::args args,
+               py::kwargs kwargs) -> std::string {
                 bool init_comm = true;
                 if (kwargs.contains("init_comm")) {
                     init_comm = py::cast<bool>(kwargs["init_comm"]);
@@ -416,31 +443,32 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
                 return pg.getHcclCommName(rankid, init_comm);
             })
         .def("_get_stream_id", &::c10d_npu::ProcessGroupHCCL::getStreamId,
-             py::arg("p2p") = false,
-             py::arg("peer") = -1)
+            py::arg("p2p") = false,
+            py::arg("peer") = -1)
         .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions)
         .def("batch_isend_irecv",
-            [](::c10d_npu::ProcessGroupHCCL &pg, std::vector<std::string> &op_type,
-                std::vector<at::Tensor> &tensors,
-                std::vector<uint32_t> remote_rank_list)
+            [](::c10d_npu::ProcessGroupHCCL& pg,
+               std::vector<std::string>& op_type,
+               std::vector<at::Tensor>& tensors,
+               std::vector<uint32_t> remote_rank_list)
                 -> c10::intrusive_ptr<c10d::Work> {
                 return pg.batch_isend_irecv(op_type, tensors, remote_rank_list);
             },
-             py::call_guard<py::gil_scoped_release>())
+            py::call_guard<py::gil_scoped_release>())
         .def("reduce_scatter_tensor_uneven",
             &::c10d_npu::ProcessGroupHCCL::_reduce_scatter_base_uneven,
-             py::arg("output"),
-             py::arg("input"),
-             py::arg("input_split_sizes") = std::vector<int64_t>{},
-             py::arg("opts") = ::c10d::ReduceScatterOptions(),
-             py::call_guard<py::gil_scoped_release>())
+            py::arg("output"),
+            py::arg("input"),
+            py::arg("input_split_sizes") = std::vector<int64_t>{},
+            py::arg("opts") = ::c10d::ReduceScatterOptions(),
+            py::call_guard<py::gil_scoped_release>())
         .def("all_gather_into_tensor_uneven",
             &::c10d_npu::ProcessGroupHCCL::_allgather_base_uneven,
-             py::arg("output"),
-             py::arg("input"),
-             py::arg("output_split_sizes") = std::vector<int64_t>{},
-             py::arg("opts") = ::c10d::AllgatherOptions(),
-             py::call_guard<py::gil_scoped_release>());
+            py::arg("output"),
+            py::arg("input"),
+            py::arg("output_split_sizes") = std::vector<int64_t>{},
+            py::arg("opts") = ::c10d::AllgatherOptions(),
+            py::call_guard<py::gil_scoped_release>());
 
     intrusive_ptr_class_<::c10d_npu::ProcessGroupHCCL::Options>(
         processGroupHCCL,
@@ -449,22 +477,25 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
         .def(py::init<>())
         .def_readwrite("op_timeout", &::c10d_npu::ProcessGroupHCCL::Options::opTimeout)
         .def_readwrite("is_high_priority_stream",
-                       &::c10d_npu::ProcessGroupHCCL::Options::is_high_priority_stream)
+            &::c10d_npu::ProcessGroupHCCL::Options::is_high_priority_stream)
         .def_readwrite("global_ranks_in_group",
-                       &::c10d_npu::ProcessGroupHCCL::Options::global_ranks_in_group)
-        .def_readwrite("hccl_config", &::c10d_npu::ProcessGroupHCCL::Options::hccl_config)
+            &::c10d_npu::ProcessGroupHCCL::Options::global_ranks_in_group)
+        .def_readwrite("hccl_config",
+            &::c10d_npu::ProcessGroupHCCL::Options::hccl_config)
         .def_readwrite("group_id",
-                       &::c10d_npu::ProcessGroupHCCL::Options::group_id);
-    
+            &::c10d_npu::ProcessGroupHCCL::Options::group_id);
+
     // bind for ProcessGroupLCCL
-    auto processGroupLCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupLCCL>(
-        module, "ProcessGroupLCCL", dist.attr("Backend"))
+    auto processGroupLCCL =
+        intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupLCCL>(
+            module, "ProcessGroupLCCL", dist.attr("Backend"))
         .def(py::init<const c10::intrusive_ptr<::c10d::Store>&, int, int>(),
             py::call_guard<py::gil_scoped_release>());
 
     auto cDist = py::module_::import("torch._C._distributed_c10d");
-    auto parallelStore = intrusive_ptr_no_gil_destructor_class_<::c10d::ParallelTcpStore>(
-        module, "ParallelStore", cDist.attr("Store"), R"(
+    auto parallelStore =
+        intrusive_ptr_no_gil_destructor_class_<::c10d::ParallelTcpStore>(
+            module, "ParallelStore", cDist.attr("Store"), R"(
 A TCP-Parallel-Epoll-based distributed key-value store implementation. The server store holds
 the data, while the client stores can connect to the server store over TCP and
 perform actions such as :meth:`~torch.distributed.store.set` to insert a key-value
@@ -510,37 +541,39 @@ Example::
     >>> client_store.get("first_key")
     )")
 
-      .def(py::init([](const std::string &host,
-                      uint16_t port,
-                      int worldSize,
-                      bool agentRun,
-                      uint32_t agentPid,
-                      bool isServer,
-                      bool enableTiered,
-                      std::chrono::milliseconds timeout,
-                      bool waitWorkers,
-                      bool multiTenant) {
+        .def(py::init([](const std::string& host,
+                         uint16_t port,
+                         int worldSize,
+                         bool agentRun,
+                         uint32_t agentPid,
+                         bool isServer,
+                         bool enableTiered,
+                         std::chrono::milliseconds timeout,
+                         bool waitWorkers,
+                         bool multiTenant) {
             c10::optional<std::size_t> numWorkers = c10::nullopt;
             if (worldSize > -1) {
                 numWorkers = static_cast<std::size_t>(worldSize);
             }
-            ::c10d::TCPStoreOptions opts{ port, isServer, numWorkers, waitWorkers, timeout, multiTenant };
-            return c10::make_intrusive <::c10d::ParallelTcpStore>(host, agentRun, agentPid, enableTiered, opts);
-            }),
-           py::arg("host") = "127.0.0.1",
-           py::arg("port") = 29500,
-           py::arg("world_size") = -1,
-           py::arg("agent_run") = false,
-           py::arg("agent_pid") = -1,
-           py::arg("is_server") = false,
-           py::arg("enable_tiered") = false,
-           py::arg("timeout") = std::chrono::milliseconds(300000),
-           py::arg("wait_workers") = true,
-           py::arg("multi_tenant") = false);
+            ::c10d::TCPStoreOptions opts{
+                port, isServer, numWorkers, waitWorkers, timeout, multiTenant};
+            return c10::make_intrusive<::c10d::ParallelTcpStore>(
+                host, agentRun, agentPid, enableTiered, opts);
+        }),
+            py::arg("host") = "127.0.0.1",
+            py::arg("port") = 29500,
+            py::arg("world_size") = -1,
+            py::arg("agent_run") = false,
+            py::arg("agent_pid") = -1,
+            py::arg("is_server") = false,
+            py::arg("enable_tiered") = false,
+            py::arg("timeout") = std::chrono::milliseconds(300000),
+            py::arg("wait_workers") = true,
+            py::arg("multi_tenant") = false);
 
     module.def("_dump_hccl_trace_json",
         [](std::optional<bool> includeCollectives,
-            std::optional<bool> onlyActive) {
+           std::optional<bool> onlyActive) {
             return py::bytes(::c10d_npu::dump_hccl_trace_json(
                 includeCollectives.value_or(true), onlyActive.value_or(false)));
         },
@@ -556,8 +589,8 @@ Example::
         )");
     module.def("_dump_hccl_trace",
         [](std::optional<bool> includeCollectives,
-            std::optional<bool> includeStackTraces,
-            std::optional<bool> onlyActive) {
+           std::optional<bool> includeStackTraces,
+           std::optional<bool> onlyActive) {
             return py::bytes(::c10d_npu::dump_hccl_trace(
                 includeCollectives.value_or(true),
                 includeStackTraces.value_or(true),
@@ -576,7 +609,7 @@ Example::
               Default settings return everything - i.e. contains HCCL comm dumps and collective traces.
         )");
 
-  Py_RETURN_TRUE;
+    Py_RETURN_TRUE;
 }
 
 // c10d methods on torch._C
