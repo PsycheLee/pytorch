@@ -516,7 +516,7 @@ struct ExpandableSegment {
         if (begin >= end) {
             return SegmentRange{ range.ptr, 0 };
         }
-        unmapHandles(begin, end);
+        unmapHandles(begin, end, range.ptr);
         return rangeFromHandles(begin, end);
     }
 
@@ -550,7 +550,7 @@ struct ExpandableSegment {
     }
 
 private:
-    void unmapHandles(size_t begin, size_t end)
+    void unmapHandles(size_t begin, size_t end, char *p)
     {
         // note: unlike aclrtFree, MemUnmap and MemRelease do
         // not appear to synchronize in all cases, so we have to wait for the
@@ -615,16 +615,7 @@ private:
 
     SegmentRange rangeFromHandles(size_t begin, size_t end)
     {
-        size_t size_total = segment_size_ * (end - begin);
-        auto start_ptr = ptr() + segment_size_ * begin;
-        if (!usedSegmentSizes_.empty()) {
-            size_total = 0;
-            start_ptr = ptr() + usedSegmentSizes_[0] * begin;
-            for (int i = 0; i < usedSegmentSizes_.size(); ++i) {
-                size_total = size_total + usedSegmentSizes_[i];
-            }
-        }
-        return SegmentRange(start_ptr, size_total);
+        return SegmentRange(ptr() + segment_size_ * begin, segment_size_ * (end - begin));
     }
 
     HcclComm getHcclComm()
