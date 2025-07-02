@@ -1,5 +1,6 @@
 __all__ = ["erase_stream", "matmul_checksum"]
 
+import builtins
 import os
 import sys
 import types
@@ -271,3 +272,36 @@ if hasattr(sys, 'ps1'):
     os.environ["TASK_QUEUE_ENABLE"] = '0'
     warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
                      Do not set it to 1 to prevent some unknown errors")
+
+
+def _replace_cuda_to_npu_in_list(args_list):
+    for idx, arg in enumerate(args_list):
+        if not isinstance(arg, builtins.bool) and isinstance(arg, builtins.int):
+            args_list[idx] = f'npu:{arg}'
+    return args_list
+
+
+def _wrapper_cuda(fn):
+    @wraps(fn)
+    def decorated(*args, **kwargs):
+        if args:
+            args_new = list(args)
+            args = _replace_cuda_to_npu_in_list(args_new)
+        if kwargs:
+            device_ids = kwargs.get('device_ids', None)
+            if type(device_ids) == list:
+                device_ids = _replace_cuda_to_npu_in_list(device_ids)
+        return fn(*args, **kwargs)
+
+    return decorated
+
+
+def _device_wrapper(enter_fn, white_list):
+    for fn_name in white_list:
+        fn = getattr(enter_fn, fn_name, None)
+        if fn:
+            setattr(enter_fn, fn_name, _wrapper_cuda(fn))
+
+
+_device_wrapper(torch.Tensor, ["to"])
+_device_wrapper(torch.nn.Module, ["to", "to_empty"])
