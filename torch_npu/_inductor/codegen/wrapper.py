@@ -1,5 +1,6 @@
 import os
 import copy
+from typing import Any, Callable, Optional, TYPE_CHECKING, Union
 import hashlib
 import sympy
 
@@ -13,6 +14,7 @@ from torch._inductor.utils import (
 from torch._inductor.virtualized import V
 from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
 from torch.utils._sympy.singleton_int import SingletonInt
+from torch._inductor.ir import GraphPartitionSignature
 
 from torch_npu._inductor import config as npu_config
 
@@ -23,10 +25,13 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
     @staticmethod
     def create(
-            is_subgraph: bool, subgraph_name: str, parent_wrapper: PythonWrapperCodegen
+        is_subgraph: bool,
+        subgraph_name: str,
+        parent_wrapper: PythonWrapperCodegen,
+        partition_signatures: Optional[GraphPartitionSignature] = None,
     ):
         if is_subgraph:
-            return SubgraphPythonWrapperCodegen(subgraph_name, parent_wrapper)
+            return SubgraphPythonWrapperCodegen(subgraph_name, parent_wrapper, partition_signatures)
         return NPUWrapperCodeGen()
 
     def write_header(self) -> None:
@@ -43,14 +48,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         import_str = f"""
             import triton
             import triton.language as tl
-            from {triton_heuristics.__name__} import (                
-                split_scan_grid,
-                grid_combo_kernels,
-                start_graph,
-                end_graph,
-                cooperative_reduction_grid,
-            )
-            from torch_npu._inductor.npu_triton_heuristics import grid
+            from {triton_heuristics.__name__} import start_graph, end_graph
             import torch_npu
             """
         if config.triton.autotune_at_compile_time:

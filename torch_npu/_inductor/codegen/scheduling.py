@@ -1,20 +1,14 @@
 import collections
 import contextlib
-import contextlib
 import itertools
-import itertools
+import functools
 import os
-from typing import Dict, Sequence, List, Iterable
-from typing import List, Union, Any
-from typing import Union, Iterable
+from typing import Dict, Sequence, List, Iterable, Any, Union
 import sympy
-from torch._dynamo.utils import counters
 from torch._dynamo.utils import counters
 from torch._inductor import scheduler, metrics
 from torch._inductor.codecache import code_hash
-from torch._inductor.codecache import code_hash
 from torch._inductor.codegen.multi_kernel import MultiKernel
-from torch._inductor.codegen.simd import DisableReduction, EnableReduction
 from torch._inductor.codegen.simd import DisableReduction, EnableReduction, SIMDKernelFeatures, SIMDKernel
 from torch._inductor.codegen.simd import schedule_log, scheduler
 from torch._inductor.codegen.triton import (TritonScheduling, log, config)
@@ -29,19 +23,16 @@ from torch._inductor.codegen.triton import (
     get_path,
     IndentedBuffer
 )
-from torch._inductor.utils import sympy_index_symbol
-from torch._inductor.utils import sympy_index_symbol, ModularIndexing, FloorDiv
-from torch._inductor.virtualized import (V, )
-from torch._inductor.virtualized import (
-    V,
-)
+from torch._inductor.utils import sympy_index_symbol, ModularIndexing, FloorDiv, sympy_product
+from torch._inductor.virtualized import V
 from torch.fx.immutable_collections import immutable_dict
-from torch.fx.immutable_collections import immutable_dict
+from torch._inductor.dependencies import MemoryDep, StarDep, WeakDep
+from torch.utils._ordered_set import OrderedSet
+from torch._inductor.codegen.simd import CandidateTiling
 
 from .triton import NPUIndexTritonKernel, flatten
 from .kernel_analysis import ReductionAnalysis
 from .npu_kernel_features import NumelList, NPUKernelFeatures
-from .split_tiling import SplitTiling
 from .split_tiling import SplitTiling
 from .triton import NPUIndexTritonKernel
 from .. import config as npu_config
@@ -76,9 +67,12 @@ def create_tiling(
 
     pw_tiling = flatten_groups(pw_tiling)
     pw_prefixes = ["w", "v", "t", "z", "y", "x"][-len(pw_tiling):]
-    reduction_tiling = flatten_groups(reduction_tiling)
-    reduction_tiling = [NumelList(reduction_tiling).numels()]
-    reduction_prefixes = ["r"][: len(reduction_tiling)]
+    if len(reduction_tiling) == 0:
+        reduction_prefixes = []
+    else:
+        reduction_tiling = flatten_groups(reduction_tiling)
+        reduction_tiling = [NumelList(reduction_tiling).numels()]
+        reduction_prefixes = ["r"][: len(reduction_tiling)]
     tiling = immutable_dict(
         list(zip(pw_prefixes, pw_tiling))
         + list(zip(reduction_prefixes, reduction_tiling)))
@@ -342,3 +336,124 @@ class NPUTritonScheduling(TritonScheduling):
             else:
                 log.warning("sub nodes (expr%s, numel:%d) can not make up parent node(%s:%d)",
                             new_var_expr, numel, node.symbol(), node.length)
+
+    @classmethod
+    @functools.lru_cache(32)
+    def candidate_tilings(cls, node, numel, reduction_numel) -> list[CandidateTiling]:
+        """
+        The main difference from gpu is default tiling, npu needs non-collapse ranges.
+        """
+        is_pointwise = reduction_numel == 1
+
+        def assert_true(cond, msg=""):
+            if not cond:
+                raise AssertionError(msg)
+
+        def tile_ranges(is_pointwise: bool, ranges, rw) -> list[CandidateTiling]:
+            assert_true(len(rw.range_vars) == len(ranges), f"{rw.range_vars=} {ranges=}")
+
+            dep_sources = [rw.reads, rw.writes]
+            assert_true(all(
+                isinstance(dep, (MemoryDep, StarDep))
+                for dep in itertools.chain.from_iterable(dep_sources)
+            ))
+            deps = [
+                dep
+                for dep in itertools.chain.from_iterable(dep_sources)
+                if dep.name not in V.graph.removed_buffers
+                and isinstance(dep, MemoryDep)
+            ]
+            write_names = OrderedSet([dep.name for dep in rw.writes])
+
+            def collapse_ranges(ranges: Sequence[sympy.Expr]) -> sympy.Expr:
+                return V.graph.sizevars.simplify(sympy_product(ranges))
+
+            tilings = [
+                CandidateTiling(
+                    tiling=cls.create_partial_tiling(
+                        ranges, is_pointwise
+                    ),
+                    name="none",
+                    score=0,
+                )
+            ]
+
+            for dep in deps:
+                strides = V.graph.sizevars.stride_hints(dep.index, rw.range_vars)
+                assert_true(len(strides) == len(ranges))
+                try:
+                    split = strides.index(1) + 1
+                    if split == len(ranges):
+                        continue
+                    if all(s == 0 for s in strides[split:]):
+                        continue
+
+                except ValueError:
+                    continue
+
+                tiled_groups = (
+                    collapse_ranges(ranges[:split]),
+                    collapse_ranges(ranges[split:]),
+                )
+
+                # score by number of elements
+                score = V.graph.sizevars.size_hint(
+                    sympy_product(
+                        size for size, stride in zip(ranges, strides) if stride != 0
+                    )
+                )
+                if dep.name in write_names:
+                    # ngimel said contiguous writes is more important than reads
+                    score *= 2
+                if CandidateTiling.is_good_size(tiled_groups[0]):
+                    score *= 2
+                if CandidateTiling.is_good_size(tiled_groups[1]):
+                    score *= 2
+
+                if (
+                    V.graph.sizevars.size_hint(
+                        score - sympy_product(itertools.chain(ranges, reduction_ranges))
+                    )
+                    >= 0
+                ):
+                    tilings.append(
+                        CandidateTiling(
+                            tiling=cls.create_partial_tiling(
+                                [
+                                    collapse_ranges(ranges[:split]),
+                                    collapse_ranges(ranges[split:]),
+                                ],
+                                reduction_numel,
+                            ),
+                            score=score,
+                            name=dep.name,
+                        )
+                    )
+
+            return tilings
+
+        pointwise_ranges, reduction_ranges = node.get_ranges()
+        if len(pointwise_ranges) <= 1 and len(reduction_ranges) <= 1:
+            return []
+
+        # Tile either pointwise or reduction dims.
+        pointwise_ranges, reduction_ranges = node.get_ranges()
+        partial_tilings = tile_ranges(
+            is_pointwise,
+            pointwise_ranges if is_pointwise else reduction_ranges,
+            node.pointwise_or_reduction_read_writes(is_pointwise),
+        )
+
+        # Fill in the missing ranges.
+        full_tilings = [
+            CandidateTiling(
+                tiling=cls.complete_partial_tiling(
+                    tiling.tiling, numel, reduction_numel
+                ),
+                score=tiling.score,
+                name=tiling.name,
+            )
+            for tiling in partial_tilings
+        ]
+
+        return full_tilings

@@ -14,7 +14,7 @@ from torch.utils._ordered_set import OrderedSet
 class NumelList(Tuple):
 
     def numels(self):
-        numel = functools.reduce(lambda a, b: a * b, self)
+        numel = functools.reduce(lambda a, b: a * b, self, 1)
         return numel
 
     def __eq__(self, other):
