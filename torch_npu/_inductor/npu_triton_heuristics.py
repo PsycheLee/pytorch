@@ -671,7 +671,6 @@ class NPUCachingAutotuner(CachingAutotuner):
         ret = launcher(
             *args,
             **kwargs,
-            grid=grid,
             stream=stream,
         )
 
