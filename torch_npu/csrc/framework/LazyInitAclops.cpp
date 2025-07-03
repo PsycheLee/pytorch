@@ -193,10 +193,21 @@ void LazyInitAclops()
 
 void InitAclopsCore()
 {
+#ifndef BUILD_LIBTORCH
+    PyThreadState *gilState = nullptr;
+    if (PyGILState_Check()) {
+        gilState = PyEval_SaveThread();
+    }
+#endif
     SetPrecisionMode();
     MakeCompileCacheDirAndSetOption();
     GetAndSetDefaultJitCompileByAcl();
     SetHF32DefaultValue();
+#ifndef BUILD_LIBTORCH
+    if (gilState) {
+        PyEval_RestoreThread(gilState);
+    }
+#endif
 }
 
 void InitAclops()
