@@ -22,6 +22,16 @@ class TestAdd(TestUtils):
 
         self.assertEqual(std_sum, inductor_sum)
 
+    @parametrize('shape', [(8, 8, 1024, 2048), (8, 8, 2048, 1024), (8, 1024, 2048, 8), (2048, 1024, 8, 8),
+                 (2048, 8, 1024, 8), (8, 2048, 8, 1024)])
+    def test_pointwise(self, shape):
+        a = self._generate_tensor(shape, 'float32')
+        b = self._generate_tensor(shape, 'float32')
+        r = self.op_calc(a, b)
+        func = torch.compile(self.op_calc, backend="inductor")
+        r1 = func(a, b)
+        self.assertEqual(r, r1, rtol=1e-3, atol=1e-3)
+
 
 instantiate_parametrized_tests(TestAdd)
 
