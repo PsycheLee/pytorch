@@ -614,7 +614,17 @@ class NPUCachingAutotuner(CachingAutotuner):
             if fallback_id != "all" and not isinstance(fallback_id, list):
                 raise RuntimeError("torch_npu._inductor.config.aot_inductor.force_fallback_kernel_id "
                                    "should be set to 'all' or List, e.g, [1, 2, 10]." + pta_error(ErrCode.VALUE))
-        
+
+            if isinstance(fallback_id, list):
+                kernel_name = self.get_fn_name()
+                try:
+                    kernel_id = int(kernel_name.split("_")[-1])
+                except ValueError:
+                    kernel_id = -1
+                if kernel_id not in fallback_id:
+                    return False
+            return True        
+
         if not should_fallback():
             return None
         
