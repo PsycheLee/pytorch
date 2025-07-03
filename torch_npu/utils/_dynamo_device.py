@@ -83,6 +83,7 @@ class NpuInterface(DeviceInterface):
     def is_bf16_supported(including_emulation: bool = False):
         return True
 
+
 def _dynamo_register_interface_for_device():
     register_interface_for_device("npu", NpuInterface)
     for i in range(32):
