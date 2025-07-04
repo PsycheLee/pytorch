@@ -15,6 +15,7 @@
 #include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #ifndef BUILD_LIBTORCH
@@ -227,8 +228,8 @@ static void initDeviceStreamState(c10::DeviceIndex device_index)
 
 static void initNPUStreamsOnce()
 {
-    c10_npu::NpuSysCtrl::SysStatus status =
-            c10_npu::NpuSysCtrl::GetInstance().LazyInitialize();
+    static std::once_flag lazy_flag;
+    std::call_once(lazy_flag, c10_npu::NpuSysCtrl::GetInstance().LazyInitialize);
     // Inits default and secondary streams (once, globally)
     c10::DeviceIndex device_index = current_device();
     if (!initialize_flag[device_index]) {
