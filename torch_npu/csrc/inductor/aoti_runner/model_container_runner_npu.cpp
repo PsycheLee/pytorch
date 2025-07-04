@@ -39,7 +39,6 @@ void AOTIModelContainerRunnerNpu::init_proxy_executor()
     init_flag_ = true;
     size_t lastindex = model_so_path_.find_last_of('.');
     std::string json_filename = model_so_path_.substr(0, lastindex) + "_npu.json";
-
     if (file_exists(json_filename)) {
         proxy_executor_npu_ = std::make_unique<torch::aot_inductor::OSSProxyExecutorNpu>(json_filename, false);
         proxy_executor_handle_ = reinterpret_cast<AOTIProxyExecutorHandle>(proxy_executor_npu_.get());
