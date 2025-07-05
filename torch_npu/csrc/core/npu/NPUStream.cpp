@@ -228,8 +228,7 @@ static void initDeviceStreamState(c10::DeviceIndex device_index)
 
 static void initNPUStreamsOnce()
 {
-    static std::once_flag lazy_flag;
-    std::call_once(lazy_flag, c10_npu::NpuSysCtrl::GetInstance().LazyInitialize);
+    c10_npu::NpuSysCtrl::GetInstance().LazyInitialize();
     // Inits default and secondary streams (once, globally)
     c10::DeviceIndex device_index = current_device();
     if (!initialize_flag[device_index]) {

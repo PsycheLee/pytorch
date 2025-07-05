@@ -95,7 +95,7 @@ std::string GetAclConfigJsonPath()
 
 namespace c10_npu {
 
-NpuSysCtrl::NpuSysCtrl() : repeat_init_acl_flag_(true), init_flag_(false), device_id_(0)
+NpuSysCtrl::NpuSysCtrl() : repeat_init_acl_flag_(true), init_flag_(false), lazy_init_flag_(false), device_id_(0)
 {}
 
 // Get NpuSysCtrl singleton instance
@@ -164,6 +164,14 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
 
 NpuSysCtrl::SysStatus NpuSysCtrl::LazyInitialize(int device_id)
 {
+    if (lazy_init_flag_) {
+        return INIT_SUCC;
+    }
+    std::lock_guard<std::mutex> lock(lazy_init_mutex_);
+    if (lazy_init_flag_) {
+        return INIT_SUCC;
+    }
+
     auto ret = aclrtGetDevice(&device_id_);
     if (ret != ACL_ERROR_NONE) {
         device_id_ = (device_id == -1) ? 0 : device_id;
@@ -200,8 +208,8 @@ NpuSysCtrl::SysStatus NpuSysCtrl::LazyInitialize(int device_id)
 
     SetMainThread();
 
-    init_flag_ = true;
-    ASCEND_LOGD("Npu sys ctrl initialize successfully.");
+    lazy_init_flag_ = true;
+    ASCEND_LOGD("Npu sys ctrl Lazyinitialize successfully.");
 
     return INIT_SUCC;
 }

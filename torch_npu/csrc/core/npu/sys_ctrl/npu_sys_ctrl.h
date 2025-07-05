@@ -79,10 +79,12 @@ private:
 private:
     bool repeat_init_acl_flag_;
     bool init_flag_;
+    bool lazy_init_flag_;
     int device_id_;
     std::map<ReleasePriority, std::vector<ReleaseFn>> release_fn_;
     std::vector<std::pair<option::OptionCallBack, std::string>> lazy_fn_;
     std::mutex init_mutex_;
+    std::mutex lazy_init_mutex_;
 };
 
 aclError SetCurrentDevice();
