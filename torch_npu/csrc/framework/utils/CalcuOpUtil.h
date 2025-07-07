@@ -42,7 +42,7 @@ using std::vector;
             std::cout << (opstr) << std::endl;                                                     \
             if (c10_npu::option::OptionsManager::ShouldPrintLessError())  {                        \
                 std::ostringstream oss;                                                            \
-                oss << " NPU error,NPU error code is:" << expr << "\n"                             \
+                oss << " NPU error,NPU error code is:" << (expr) << "\n"                             \
                   << OPS_ERROR(ErrCode::INTERNAL);                                                 \
                 std::string err_msg=oss.str();                                                     \
                 ASCEND_LOGE("%s", err_msg.c_str());                                                \
