@@ -137,7 +137,8 @@ aclError AclrtDestroyStreamForce(aclrtStream stream);
 
 aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);
 
-aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy policy);
+aclError AclrtMallocAlign32(void **devPtr, size_t &size, aclrtMemMallocPolicy policy,
+                            std::vector<size_t> allocSizeLevel, uint32_t *segmentSizeUsed);
 
 aclError AclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status);
 
@@ -148,7 +149,9 @@ aclError AclrtReserveMemAddress(void **virPtr, size_t size, size_t alignment, vo
 
 aclError AclrtReleaseMemAddress(void *virPtr, HcclComm hcclComm = nullptr);
 
-aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop, uint64_t flags);
+aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t &size, const aclrtPhysicalMemProp *prop, uint64_t flags,
+                             std::vector <size_t> segmentSizeLevel, uint32_t *segmentSizeUsed,
+                             bool resetSegmentSizeFlags);
 
 aclError AclrtFreePhysical(aclrtDrvMemHandle handle);
 

@@ -109,10 +109,12 @@ int StressDetector::perform_stress_detect(int deviceid)
     uint64_t size = 10;
     workspaceSize = size << 10 << 10 << 10;  // Assume memory size
     if (workspaceSize > 0) {
-        auto ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        auto ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST, {},
+                                                    nullptr);
         if (ret != ACL_ERROR_NONE) {
             c10_npu::NPUCachingAllocator::emptyCache();
-            ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+            ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST, {},
+                                                   nullptr);
             if (ret != ACL_ERROR_NONE) {
                 ASCEND_LOGW("call AclrtMallocAlign32 failed, ERROR : %d. Skip StressDetect.", ret);
                 task_in_progress.store(false); // Task ends
