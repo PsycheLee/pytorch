@@ -47,6 +47,9 @@ void warn_(const ::c10::Warning& warning)
 
 std::string formatErrorCode(SubModule submodule, ErrCode errorCode)
 {
+    if (c10_npu::option::OptionsManager::ShouldPrintLessError()) {
+        return " ";
+    }
     std::ostringstream oss;
     int deviceIndex = -1;
     c10_npu::GetDevice(&deviceIndex);
