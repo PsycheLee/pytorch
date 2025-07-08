@@ -627,16 +627,17 @@ private:
             // i=headid,&&segment_block_count+i<=end===>释放这个handle
             size_t segmentBlockCount=segmentHandles.segment_block_count;
             size_t segmentBlockHead=segmentHandles.segment_block_head;
-            ASCEND_LOGD("NPUCachingAllocator unmap: i=%zu,segment_size=%zu,begin=%zu,end=%zu", i,begin,end);
-            if(i==segmentBlockHead&&segmentBlockCount+i<=end){
-                if(beginUnmap==0){
-                    beginUnmap=segmentBlockHead;
+            ASCEND_LOGD("NPUCachingAllocator unmap: i=%zu,begin=%zu,end=%zu", i,begin,end);
+            if (i == segmentBlockHead && segmentBlockCount + i <= end) {
+                if (beginUnmap == 0) {
+                    beginUnmap = segmentBlockHead;
                 }
-                endUnmap=segmentBlockHead+segmentBlockCount;
+                endUnmap = segmentBlockHead + segmentBlockCount;
                 aclrtDrvMemHandle h = segmentHandles.drvMem_Handle;
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, getHcclComm()));
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *) ptr_ + segment_size_ * i, getHcclComm()));
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
-                ASCEND_LOGD("NPUCachingAllocator unmap: i=%zu,segment_size=%zu,begin=%zu,end=%zu", i,segment_size_,begin,end);
+                ASCEND_LOGD("NPUCachingAllocator unmap: i=%zu,segment_size=%zu,begin=%zu,end=%zu", i, segment_size_,
+                            begin, end);
                 handles_.at(i) = c10::nullopt;
             }
 

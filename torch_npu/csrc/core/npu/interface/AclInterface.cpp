@@ -584,6 +584,7 @@ aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t &size, const aclr
                                              prop->location.type},
                                             prop->reserve};
         size = segmentSizeLevel[0];
+        *segmentSizeUsed = 1;
         ret = func(handle, size, &prop_update, flags);
     }
     return ret;
