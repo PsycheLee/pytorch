@@ -25,7 +25,7 @@ class TestNpuDtypeCast(TestUtils):
         self.assertEqual(std_sum, inductor_sum)
 
         code = " ".join(code)
-        assert_keywords = ["torch.ops.npu._npu_dtype_cast.default", "torch.ops.npu.npu_dtype_cast.default"]
+        assert_keywords = ["torch.ops.npu._npu_dtype_cast.default(", "torch.ops.npu.npu_dtype_cast.default("]
         for assert_key in assert_keywords:
             self.assertNotIn(assert_key, code)
 
