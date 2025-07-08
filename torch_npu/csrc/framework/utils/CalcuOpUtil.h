@@ -40,7 +40,7 @@ using std::vector;
     do {                                                                                           \
         if (ASCEND_UNLIKELY((expr) != 0)) {                                                        \
             std::cout << (opstr) << std::endl;                                                     \
-            if (c10_npu::option::OptionsManager::ShouldPrintLessError())  {                        \
+            if (c10_npu::option::OptionsManager::IsCompactErrorOutput())  {                        \
                 std::ostringstream oss;                                                            \
                 oss << " NPU error,NPU error code is:" << (expr) << "\n"                             \
                   << OPS_ERROR(ErrCode::INTERNAL);                                                 \
