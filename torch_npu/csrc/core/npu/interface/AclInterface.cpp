@@ -545,8 +545,7 @@ aclError AclrtReleaseMemAddress(void *virPtr, HcclComm hcclComm)
 }
 
 aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t &size, const aclrtPhysicalMemProp *prop,
-                             uint64_t flags, std::vector <size_t> segmentSizeLevel, uint32_t *segmentSizeUsed,
-                             bool resetSegmentSizeFlags) {
+                             uint64_t flags, std::vector <size_t> segmentSizeLevel, uint32_t *segmentSizeUsed) {
     typedef aclError (*AclrtMallocPhysical)(aclrtDrvMemHandle *, size_t, const aclrtPhysicalMemProp *, uint64_t);
     static AclrtMallocPhysical func = nullptr;
     if (func == nullptr) {

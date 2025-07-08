@@ -475,16 +475,10 @@ struct ExpandableSegment {
         }
         size_t segment_len = end - begin;
         long remain_size = range.size;
-        ASCEND_LOGD("NPUCachingAllocator map:begin=%zu, end=%zu, remain_size=%zu",begin,end, remain_size);
         auto current_segment_size = segment_size_*segment_block_count_;
         size_t realEnd = end;
         for (auto i : c10::irange(begin, end)) {
-            //伪装降级
-//            if(segmentSizeUsed=16&&i=!0){
-//                current_segment_size=kExtraLargeBuffer;
-//                segmentSizeUsed=1;
-//            }
-            // TORCH_INTERNAL_ASSERT(!handles_.at(i), PTA_ERROR(ErrCode::INTERNAL));
+//             TORCH_INTERNAL_ASSERT(!handles_.at(i), PTA_ERROR(ErrCode::INTERNAL));
             SegmentHandles segmentHandles;
             aclrtDrvMemHandle handle = nullptr;
             aclrtPhysicalMemProp prop = {};
@@ -500,14 +494,12 @@ struct ExpandableSegment {
             prop.location.id = static_cast<unsigned>(device_);
             prop.reserve = 0;
             // 如果是16g的头部块，则进行物理内存的申请。或者如果失败了，则降级到1G
-            size_t headId = getSegmentBlockHead(begin,end,i);
-            ASCEND_LOGD("NPUCachingAllocator map:headId=%zu, i=%zu, current_segment_size=%zu, remain_size=%zu",headId,i, current_segment_size,remain_size);
+            size_t headId = getSegmentBlockHead(begin, end, i);
+            ASCEND_LOGD("NPUCachingAllocator map:headId=%zu, i=%zu, current_segment_size=%zu, remain_size=%zu", headId,
+                        i, current_segment_size, remain_size);
             if (headId == i && remain_size >= 0) {
-                std::vector <size_t> segment_size_level;
-                segment_size_level.push_back(kExtraLargeBuffer);
                 auto status = c10_npu::acl::AclrtMallocPhysical(&handle, current_segment_size, &prop, 0,
-                                                                segment_size_level,
-                                                                &segmentSizeUsed, 0);
+                                                                {kExtraLargeBuffer}, &segmentSizeUsed);
                 if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                     for (auto j: c10::irange(begin, i)) {
                         auto h = handles_.at(j).value().drvMem_Handle;
@@ -521,37 +513,35 @@ struct ExpandableSegment {
                 remain_size = remain_size - current_segment_size;
                 usedSegmentSizes_.push_back(current_segment_size);
                 segmentHandles.segment_block_head = headId;
-                segmentHandles.drvMem_Handle=handle;
-                segmentHandles.segment_size=segment_size_;
-                segmentHandles.segment_block_count=segmentSizeUsed;
+                segmentHandles.drvMem_Handle = handle;
+                segmentHandles.segment_size = segment_size_;
+                segmentHandles.segment_block_count = segmentSizeUsed;
+                segment_block_count_ = segmentSizeUsed;
                 handles_.at(i) = segmentHandles;
             }
 
-            if(remain_size<0){
-                realEnd=i;
+            if (remain_size < 0) {
+                realEnd = i;
                 break;
             }
         }
         auto start_ptr = range.ptr;
         size_t total_size = 0;
         for (auto i: c10::irange(begin, end)) {
-            if(i>realEnd){
+            if (i > realEnd || handles_.at(i) == c10::nullopt) {
                 continue;
             }
-            SegmentHandles segmentHandles=handles_.at(i).value();
-            ASCEND_LOGD("NPUCachingAllocator map:i=%zu, segmentHandles.segment_size=%zu, segmentHandles.drvMem_Handle=%zu",i,
-                        segmentHandles.segment_size*segmentHandles.segment_block_count,segmentHandles.drvMem_Handle==nullptr);
-            if(segmentHandles.drvMem_Handle!=nullptr){
-                size_t usedSegmentSizes= segmentHandles.segment_size*segmentHandles.segment_block_count;
+            SegmentHandles segmentHandles = handles_.at(i).value();
+            if (segmentHandles.drvMem_Handle != nullptr) {
+                size_t usedSegmentSizes = segmentHandles.segment_size * segmentHandles.segment_block_count;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem(start_ptr, usedSegmentSizes, 0,
                                                           segmentHandles.drvMem_Handle, 0, getHcclComm()));
-                start_ptr=start_ptr+usedSegmentSizes;
-                total_size = total_size+usedSegmentSizes;
-                ASCEND_LOGD("NPUCachingAllocator map:i=%zu, segment_size=%zu,total_size=%zu",i, usedSegmentSizes_[i],total_size);
+                start_ptr = start_ptr + usedSegmentSizes;
+                total_size = total_size + usedSegmentSizes;
+                ASCEND_LOGD("NPUCachingAllocator map:i=%zu", i);
             }
         }
-        //return rangeFromHandles(begin, end);
-        ASCEND_LOGD("NPUCachingAllocator ================>total_size=%zu", total_size);
+        ASCEND_LOGD("NPUCachingAllocator map total_size=%zu", total_size);
         return SegmentRange(range.ptr, total_size);
     }
 
@@ -562,12 +552,11 @@ struct ExpandableSegment {
     {
         auto begin = unmapSegmentRight(range.ptr);
         auto end = segmentLeft(range.ptr + range.size);
-        ASCEND_LOGD("NPUCachingAllocator =unmap===============>begin=%zu,end=%zu,size=%zu", begin,end,range.size);
+        ASCEND_LOGD("NPUCachingAllocator start to unmap,begin=%zu,end=%zu,size=%zu", begin, end, range.size);
         if (begin >= end) {
             return SegmentRange{ range.ptr, 0 };
         }
         return unmapHandles(begin, end);
-//        return rangeFromHandles(begin, end);
     }
 
     char *ptr() const
@@ -616,18 +605,15 @@ private:
             trigger->traceNpuStreamSynchronization(reinterpret_cast<uintptr_t>(stream_));
         }
 #endif
-        size_t beginUnmap=0;
-        size_t endUnmap=0;
-        for (auto i : c10::irange(begin, end)) {
-            ASCEND_LOGD("NPUCachingAllocator unmap: handles_.at(i)=%zu", handles_.at(i)==c10::nullopt);
+        size_t beginUnmap = 0;
+        size_t endUnmap = 0;
+        for (auto i: c10::irange(begin, end)) {
             if (handles_.at(i) == c10::nullopt) {
                 continue;
             }
-            SegmentHandles segmentHandles=handles_.at(i).value();
-            // i=headid,&&segment_block_count+i<=end===>释放这个handle
-            size_t segmentBlockCount=segmentHandles.segment_block_count;
-            size_t segmentBlockHead=segmentHandles.segment_block_head;
-            ASCEND_LOGD("NPUCachingAllocator unmap: i=%zu,begin=%zu,end=%zu", i,begin,end);
+            SegmentHandles segmentHandles = handles_.at(i).value();
+            size_t segmentBlockCount = segmentHandles.segment_block_count;
+            size_t segmentBlockHead = segmentHandles.segment_block_head;
             if (i == segmentBlockHead && segmentBlockCount + i <= end) {
                 if (beginUnmap == 0) {
                     beginUnmap = segmentBlockHead;
@@ -636,8 +622,8 @@ private:
                 aclrtDrvMemHandle h = segmentHandles.drvMem_Handle;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *) ptr_ + segment_size_ * i, getHcclComm()));
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
-                ASCEND_LOGD("NPUCachingAllocator unmap: i=%zu,segment_size=%zu,begin=%zu,end=%zu", i, segment_size_,
-                            begin, end);
+                ASCEND_LOGD("NPUCachingAllocator unmap: i=%zu,begin=%zu,end=%zu", i, segmentBlockHead,
+                            segmentBlockCount + segmentBlockHead);
                 handles_.at(i) = c10::nullopt;
             }
 
@@ -647,9 +633,9 @@ private:
             beginUnmap = begin;
             endUnmap = begin;
         }
-        ASCEND_LOGD("NPUCachingAllocator unmapHandles: beginUnmap=%zu,endUnmap=%zu", beginUnmap,endUnmap);
+        ASCEND_LOGD("NPUCachingAllocator total unmapHandles: beginUnmap=%zu,endUnmap=%zu,segment_size_=%zu", beginUnmap,
+                    endUnmap, segment_size_);
         return rangeFromHandles(beginUnmap, endUnmap);
-        //return SegmentRange(beginUnmap, endUnmap);
     }
 
     void trimHandles()
@@ -697,7 +683,7 @@ private:
     }
 
     size_t getSegmentBlockHead(size_t begin, size_t end, size_t index) {
-        return ((index - begin) / segmentSizeUsed) * segmentSizeUsed + begin;
+        return ((index - begin) / segment_block_count_) * segment_block_count_ + begin;
     }
 
     SegmentRange rangeFromHandles(size_t begin, size_t end) {
