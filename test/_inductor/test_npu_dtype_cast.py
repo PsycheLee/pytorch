@@ -27,7 +27,7 @@ class TestNpuDtypeCast(TestUtils):
         code = " ".join(code)
         assert_keywords = ["torch.ops.npu._npu_dtype_cast.default", "torch.ops.npu.npu_dtype_cast.default"]
         for assert_key in assert_keywords:
-            self.assertNotIn(assert_key,code)
+            self.assertNotIn(assert_key, code)
 
 
 instantiate_parametrized_tests(TestNpuDtypeCast)
