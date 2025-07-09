@@ -420,7 +420,11 @@ bevhavior for allocator tensors that need to be used cross-process.
 */
 
 struct ExpandableSegment {
-    ExpandableSegment(int device, aclrtStream stream, size_t size,size_t blockCount)
+    ExpandableSegment(
+        int device,
+        std::optional<aclrtStream> stream,
+        size_t size,
+        size_t blockCount)
         : device_(device),
           stream_(stream),
           max_handles_(0),
