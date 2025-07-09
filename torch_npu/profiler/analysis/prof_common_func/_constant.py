@@ -218,19 +218,19 @@ class Constant(object):
 
 def print_info_msg(message: str):
     time_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"{time_str} [INFO] [{os.getpid()}] profiler.py: {message}")
+    print(f"{time_str} [INFO] [{os.getpid()}] profiler.py: {message}", flush=True)
 
 
 def print_warn_msg(message: str):
     if not _should_print_warning():
         return
     time_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"{time_str} [WARNING] [{os.getpid()}] profiler.py: {message}")
+    print(f"{time_str} [WARNING] [{os.getpid()}] profiler.py: {message}", flush=True)
 
 
 def print_error_msg(message: str):
     time_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"{time_str} [ERROR] [{os.getpid()}] profiler.py: {message}")
+    print(f"{time_str} [ERROR] [{os.getpid()}] profiler.py: {message}", flush=True)
 
 
 def convert_ns2us_float(ns) -> float:
