@@ -150,8 +150,7 @@ aclError AclrtReserveMemAddress(void **virPtr, size_t size, size_t alignment, vo
 aclError AclrtReleaseMemAddress(void *virPtr, HcclComm hcclComm = nullptr);
 
 aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t &size, const aclrtPhysicalMemProp *prop, uint64_t flags,
-                             std::vector <size_t> segmentSizeLevel, uint32_t *segmentSizeUsed,
-                             bool resetSegmentSizeFlags);
+                             std::vector <size_t> segmentSizeLevel, uint32_t *segmentSizeUsed);
 
 aclError AclrtFreePhysical(aclrtDrvMemHandle handle);
 
