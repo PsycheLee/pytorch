@@ -619,8 +619,8 @@ private:
                 aclrtDrvMemHandle h = segmentHandles.drvMem_Handle;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *) ptr_ + segment_size_ * i, getHcclComm()));
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
-                ASCEND_LOGD("NPUCachingAllocator unmap: i=%zu,begin=%zu,end=%zu", i, segmentBlockHead,
-                            segmentBlockCount + segmentBlockHead);
+                ASCEND_LOGD("NPUCachingAllocator unmapHandles: i=%zu,begin=%zu,end=%zu", i, segmentBlockHead,
+                            segmentBlockHead + segmentBlockCount);
                 handles_.at(i) = c10::nullopt;
             }
 
@@ -657,7 +657,6 @@ private:
 
     size_t numSegments(size_t size)
     {
-        ASCEND_LOGD("numSegments unmap: size=%zu,segment_size_=%zu,segment_block_count_=%zu,end=%zu", size,segment_size_,segment_block_count_);
         return (size + segment_size_*segment_block_count_ - 1) / (segment_size_*segment_block_count_);
     }
 
@@ -670,7 +669,7 @@ private:
     size_t segmentRight(char *p)
     {
         auto size = p - ptr();
-        return numSegments(size)*segment_block_count_;
+        return numSegments(size) * segment_block_count_;
     }
 
     size_t unmapSegmentRight(char *p)
@@ -1075,7 +1074,7 @@ size_t CachingAllocatorConfig::parsePageSize(const std::vector<std::string> &con
         m_page_size_1g = true;
     } else if(config[i + 2] == "16g"){
         m_page_size_16g = true;
-        segmentUsedPageType=used16GPage;
+        segmentUsedPageType = used16GPage;
     }else {
         TORCH_CHECK(false, "Unsupported page_size value: ", config[i + 2], OPS_ERROR(ErrCode::VALUE));
     }
@@ -2326,7 +2325,6 @@ private:
         TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size, PTA_ERROR(ErrCode::INTERNAL));
         TORCH_INTERNAL_ASSERT(!to_map->context_when_allocated); // unmapped blocks should not keep
                                                                 // history
-        BlockPool &pool = *to_map->pool;
         auto mapped_range = to_map->expandable_segment_->map(SegmentRange{ to_map->ptr, size });
         // failed to map the memory
         if (mapped_range.size == 0) {
@@ -2335,6 +2333,7 @@ private:
         TORCH_INTERNAL_ASSERT(mapped_range.ptr == to_map->ptr && mapped_range.size >= size,
             PTA_ERROR(ErrCode::INTERNAL));
 
+        BlockPool &pool = *to_map->pool;
         pool.unmapped.erase(to_map);
         to_map->mapped = true;
 
