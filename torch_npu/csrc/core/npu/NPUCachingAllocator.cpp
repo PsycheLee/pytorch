@@ -228,7 +228,6 @@ int realUseAllocPageMem(){
     return 0;
 }
 
-
 struct Block;
 struct PrivatePool;
 using Comparison = bool (*)(const Block *, const Block *);
@@ -421,13 +420,13 @@ bevhavior for allocator tensors that need to be used cross-process.
 */
 
 struct ExpandableSegment {
-    ExpandableSegment(int device, aclrtStream stream, size_t size,size_t blockCout)
+    ExpandableSegment(int device, aclrtStream stream, size_t size,size_t blockCount)
         : device_(device),
           stream_(stream),
           max_handles_(0),
           // 2MB for small pool, 20MB for large pool
           segment_size_(size),
-          segment_block_count_(blockCout)
+          segment_block_count_(blockCount)
     {
         size_t device_free;
         size_t device_total;
@@ -447,11 +446,11 @@ struct ExpandableSegment {
                 max_handles_ = numSegments(kLargePoolVirAddrSize);
             }
         }
-
-        NPU_CHECK_ERROR(
-            c10_npu::acl::AclrtReserveMemAddress(&ptr_, segment_block_count_*segment_size_ * max_handles_, 0, nullptr, 1, getHcclComm()));
-        ASCEND_LOGD("NPUCachingAllocator malloc by AclrtReserveMemAddress: size=%zu, max_handles_=%zu,segment_size=%zu,segment_block_count_=%zu",
-                    segment_block_count_*segment_size_ * max_handles_, max_handles_,segment_size_,segment_block_count_);
+        size_t totalReserveMemSize = segment_block_count_ * segment_size_ * max_handles_;
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtReserveMemAddress(&ptr_, totalReserveMemSize, 0, nullptr, 1, getHcclComm()));
+        ASCEND_LOGD(
+            "NPUCachingAllocator malloc by AclrtReserveMemAddress: size=%zu,segment_size=%zu,segment_block_count_=%zu",
+            totalReserveMemSize, segment_size_, segment_block_count_);
     }
     // begin must be aligned to segment_size_.
     // returns the actual range mapped, which may be
@@ -459,10 +458,9 @@ struct ExpandableSegment {
     // return size of 0 indicates OOM
     SegmentRange map(SegmentRange range)
     {
+        // 新的内存申请时，使用降级后的标记
         if (realUseAllocPageMem() == used1GPage) {
             segment_block_count_ = used1GPage;
-        } else if (realUseAllocPageMem() == used16GPage) {
-            segment_block_count_ = used16GPage;
         }
         auto begin = segmentLeft(range.ptr);
         auto end = segmentRight(range.ptr + range.size);
@@ -473,9 +471,8 @@ struct ExpandableSegment {
         while (end > handles_.size()) {
             handles_.emplace_back(c10::nullopt);
         }
-        size_t segment_len = end - begin;
-        long remain_size = range.size;
-        auto current_segment_size = segment_size_*segment_block_count_;
+        long remainSize = range.size;
+        auto needMallocSegmentSize = segment_size_ * segment_block_count_;
         size_t realEnd = end;
         for (auto i : c10::irange(begin, end)) {
 //             TORCH_INTERNAL_ASSERT(!handles_.at(i), PTA_ERROR(ErrCode::INTERNAL));
@@ -495,13 +492,16 @@ struct ExpandableSegment {
             prop.reserve = 0;
             // 如果是16g的头部块，则进行物理内存的申请。或者如果失败了，则降级到1G
             size_t headId = getSegmentBlockHead(begin, end, i);
-            ASCEND_LOGD("NPUCachingAllocator map:headId=%zu, i=%zu, current_segment_size=%zu, remain_size=%zu", headId,
-                        i, current_segment_size, remain_size);
-            if (headId == i && remain_size >= 0) {
-                auto status = c10_npu::acl::AclrtMallocPhysical(&handle, current_segment_size, &prop, 0,
+            ASCEND_LOGD("NPUCachingAllocator map:headId=%zu, i=%zu, current_segment_size=%zu, remainSize=%zu", headId,
+                        i, needMallocSegmentSize, remainSize);
+            if (headId == i && remainSize >= 0) {
+                auto status = c10_npu::acl::AclrtMallocPhysical(&handle, needMallocSegmentSize, &prop, 0,
                                                                 {kExtraLargeBuffer}, &segmentUsedPageType);
                 if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                     for (auto j: c10::irange(begin, i)) {
+                        if (handles_.at(i) == c10::nullopt) {
+                            continue;
+                        }
                         auto h = handles_.at(j).value().drvMem_Handle;
                         handles_.at(j) = c10::nullopt;
                         NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
@@ -510,8 +510,8 @@ struct ExpandableSegment {
                     return rangeFromHandles(begin, begin);
                 }
                 NPU_CHECK_ERROR(status, "aclrtMallocPhysical");
-                remain_size = remain_size - current_segment_size;
-                usedSegmentSizes_.push_back(current_segment_size);
+                remainSize = remainSize - needMallocSegmentSize;
+                usedSegmentSizes_.push_back(needMallocSegmentSize);
                 segmentHandles.segment_block_head = headId;
                 segmentHandles.drvMem_Handle = handle;
                 segmentHandles.segment_size = segment_size_;
@@ -520,7 +520,7 @@ struct ExpandableSegment {
                 handles_.at(i) = segmentHandles;
             }
 
-            if (remain_size < 0) {
+            if (remainSize <= 0) {
                 realEnd = i;
                 break;
             }
@@ -532,15 +532,13 @@ struct ExpandableSegment {
                 continue;
             }
             SegmentHandles segmentHandles = handles_.at(i).value();
-            if (segmentHandles.drvMem_Handle != nullptr) {
-                size_t usedSegmentSizes = segmentHandles.segment_size * segmentHandles.segment_block_count;
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem(start_ptr, usedSegmentSizes, 0,
-                                                          segmentHandles.drvMem_Handle, 0, getHcclComm()));
-                start_ptr = start_ptr + usedSegmentSizes;
-                total_size = total_size + usedSegmentSizes;
-            }
+            size_t usedSegmentSizes = segmentHandles.segment_size * segmentHandles.segment_block_count;
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem(start_ptr, usedSegmentSizes, 0, segmentHandles.drvMem_Handle, 0,
+                                                      getHcclComm()));
+            start_ptr = start_ptr + usedSegmentSizes;
+            total_size = total_size + usedSegmentSizes;
         }
-        ASCEND_LOGD("NPUCachingAllocator map total_size=%zu", total_size);
+        ASCEND_LOGD("NPUCachingAllocator map: total_size=%zu", total_size);
         return SegmentRange(range.ptr, total_size);
     }
 
@@ -2298,11 +2296,10 @@ private:
                 return c;
             }
         }
-        size_t segment_block_count = used1GPage;
+        size_t segment_block_count = 1;
         auto segment_size = pool->is_small ?
             kSmallBuffer :
             (c10_npu::option::OptionsManager::IsHcclZeroCopyEnable() ? kLargeBufferForHccl : kLargeBuffer);
-        // 此处申请虚拟内存，segment_size是页大小，实际虚拟内存巨大
         if (realUseAllocPageMem() == used1GPage) {
             segment_size = kExtraLargeBuffer;
             segment_block_count = used1GPage;
