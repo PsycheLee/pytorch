@@ -434,7 +434,7 @@ aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *u
 }
 
 aclError AclrtMallocAlign32(void **devPtr, size_t &size, aclrtMemMallocPolicy policy,
-                            std::vector <size_t> allocSizeLevel, uint32_t *segmentSizeUsed) {
+                            std::vector <size_t> allocSizeLevel, uint32_t *segmentUsedPageType) {
     typedef aclError (*AclrtMallocAlign32)(void **, size_t, aclrtMemMallocPolicy);
     static AclrtMallocAlign32 func = (AclrtMallocAlign32) GET_FUNC(aclrtMallocAlign32);
     aclError ret;
@@ -456,7 +456,7 @@ aclError AclrtMallocAlign32(void **devPtr, size_t &size, aclrtMemMallocPolicy po
         // 进行size对齐的调整
         size = allocSizeLevel[0];
         // 16g失败,标志位设置成1
-        *segmentSizeUsed = 1;
+        *segmentUsedPageType = 1;
         if (func != nullptr) {
             ret = func(devPtr, size, policy);
         } else {
@@ -473,7 +473,7 @@ aclError AclrtMallocAlign32(void **devPtr, size_t &size, aclrtMemMallocPolicy po
                             "memory pre-allocation is not enabled.");
         policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST;
         size = allocSizeLevel[0];
-        *segmentSizeUsed = 1;
+        *segmentUsedPageType = 1;
         if (func != nullptr) {
             ret = func(devPtr, size, policy);
         } else {
@@ -545,11 +545,11 @@ aclError AclrtReleaseMemAddress(void *virPtr, HcclComm hcclComm)
 }
 
 aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t &size, const aclrtPhysicalMemProp *prop,
-                             uint64_t flags, std::vector <size_t> segmentSizeLevel, uint32_t *segmentSizeUsed) {
+                             uint64_t flags, std::vector <size_t> segmentSizeLevel, uint32_t *segmentUsedPageType) {
     typedef aclError (*AclrtMallocPhysical)(aclrtDrvMemHandle *, size_t, const aclrtPhysicalMemProp *, uint64_t);
     static AclrtMallocPhysical func = nullptr;
     if (func == nullptr) {
-        func = (AclrtMallocPhysical) GET_FUNC(aclrtMallocPhysical);
+        func = (AclrtMallocPhysical)GET_FUNC(aclrtMallocPhysical);
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtMallocPhysical", PTA_ERROR(ErrCode::NOT_FOUND));
     aclError ret = func(handle, size, prop, flags);
@@ -567,7 +567,7 @@ aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t &size, const aclr
                                              prop->location.type},
                                             prop->reserve};
         size = segmentSizeLevel[0];
-        *segmentSizeUsed = 1;
+        *segmentUsedPageType = 1;
         ret = func(handle, size, &prop_update, flags);
     };
     if (ret != ACL_RT_SUCCESS && (prop->memAttr == ACL_HBM_MEM_HUGE1G || prop->memAttr == ACL_HBM_MEM_HUGE16G)) {
@@ -583,7 +583,7 @@ aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t &size, const aclr
                                              prop->location.type},
                                             prop->reserve};
         size = segmentSizeLevel[0];
-        *segmentSizeUsed = 1;
+        *segmentUsedPageType = 1;
         ret = func(handle, size, &prop_update, flags);
     }
     return ret;
