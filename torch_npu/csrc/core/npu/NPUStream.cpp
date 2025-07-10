@@ -52,6 +52,7 @@ static c10::DeviceIndex num_npus = -1;
 static constexpr int kStreamsPerPoolBits = 5;
 static constexpr int kStreamsPerPool = 1 << kStreamsPerPoolBits;
 static constexpr int kSyncLaunchStreamsPerPool = 4;
+static constexpr int kStreamTypeBits = 3;
 // Default streams init flags
 static bool initialize_flag[C10_COMPILE_TIME_MAX_NPUS];
 std::mutex mtx[C10_COMPILE_TIME_MAX_NPUS];
@@ -79,6 +80,7 @@ enum class StreamIdType : uint8_t {
     HCCL = 0x1,
     SECONDARY = 0x2,
     SYNCLAUNCH = 0x3,
+    EXT = 0x4,
 };
 
 std::ostream& operator<<(std::ostream& stream, StreamIdType s)
@@ -95,6 +97,9 @@ std::ostream& operator<<(std::ostream& stream, StreamIdType s)
             break;
         case StreamIdType::SYNCLAUNCH:
             stream << "SYNCLAUNCH";
+            break;
+        case StreamIdType::EXT:
+            stream << "EXT";
             break;
         default:
             stream << static_cast<uint8_t>(s);
@@ -128,19 +133,23 @@ int GetStreamsPerPool()
 static inline StreamIdType streamIdType(c10::StreamId s)
 {
     static int StreamsPerPoolBits = GetStreamsPerPoolBits();
-    return static_cast<StreamIdType>((uint32_t)s >> StreamsPerPoolBits);
+    int mask_for_type = (1 << kStreamTypeBits) - 1;
+    if (s && ((s & mask_for_type) == 0)) {
+        return StreamIdType::EXT;
+    }
+    return static_cast<StreamIdType>(s & mask_for_type);
 }
 
 static inline size_t streamIdIndex(c10::StreamId s)
 {
     static int StreamsPerPoolBits = GetStreamsPerPoolBits();
-    return static_cast<size_t>((uint32_t)s & ((1 << StreamsPerPoolBits) - 1));
+    return static_cast<size_t>((s >> kStreamTypeBits) & ((1 << StreamsPerPoolBits) - 1));
 }
 
 c10::StreamId makeStreamId(StreamIdType st, size_t si)
 {
     static int StreamsPerPoolBits = GetStreamsPerPoolBits();
-    return static_cast<c10::StreamId>((static_cast<size_t>(st) << StreamsPerPoolBits) | si);
+    return (static_cast<c10::StreamId>(si) << kStreamTypeBits) | static_cast<c10::StreamId>(st);
 }
 
 template <typename T, typename A>
@@ -332,6 +341,10 @@ void NPUStream::synchronize() const
 
 aclrtStream NPUStream::stream() const
 {
+    int64_t stream_id = unwrap().id();
+    if (streamIdType(stream_id) == StreamIdType::EXT) {
+        return reinterpret_cast<aclrtStream>(stream_id);
+    }
     auto ptr = NPUStream_internals(getDefaultNPUStream());
     AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
     if (!this->isSyncLaunchStream() && ptr->repo->CheckInit()) {
@@ -381,6 +394,16 @@ NPUStream getStreamFromPool(const bool isHighPriority, c10::DeviceIndex device_i
 
     const auto idx = get_idx(npu_counters[device_index]);
     return NPUStream_fromInternals(&npu_streams[device_index][idx]);
+}
+
+NPUStream getStreamFromExternal(aclrtStream ext_stream, c10::DeviceIndex device_index)
+{
+    return NPUStream(
+        NPUStream::UNCHECKED,
+        c10::Stream(
+            c10::Stream::UNSAFE,
+            c10::Device(c10::DeviceType::PrivateUse1, device_index),
+            reinterpret_cast<int64_t>(ext_stream)));
 }
 
 NPUStream getDefaultNPUStream(c10::DeviceIndex device_index)
@@ -598,6 +621,10 @@ bool NPUStream::isSyncLaunchStream() const
 
 aclrtStream NPUStream::stream(const bool need_empty) const
 {
+    int64_t stream_id = unwrap().id();
+    if (streamIdType(stream_id) == StreamIdType::EXT) {
+        return reinterpret_cast<aclrtStream>(stream_id);
+    }
     if (!need_empty) {
         auto cur_ptr = NPUStream_internals(*this);
         AT_ASSERT(cur_ptr, PTA_ERROR(ErrCode::PTR));
