@@ -59,11 +59,11 @@ class _NonIntrusiveProfile:
     @staticmethod
     def init():
         prof_config_path = os.getenv("PROF_CONFIG_PATH", "")
-        dyno_enable_flag = os.getenv("KINETO_USE_DAEMON", 0)
+        dyno_enable_flag = os.getenv("KINETO_USE_DAEMON_NPU", 0)
         try:
             dyno_enable_flag = int(dyno_enable_flag)
         except ValueError:
-            print_error_msg("Environment variable KINETO_USE_DAEMON value not valid, will be set to 0 !")
+            print_error_msg("Environment variable KINETO_USE_DAEMON_NPU value not valid, will be set to 0 !")
             dyno_enable_flag = 0
         if not prof_config_path and dyno_enable_flag != 1:
             return
