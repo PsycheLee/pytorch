@@ -95,7 +95,7 @@ std::string GetAclConfigJsonPath()
 
 namespace c10_npu {
 
-NpuSysCtrl::NpuSysCtrl() : repeat_init_acl_flag_(true), init_flag_(false), device_id_(0)
+NpuSysCtrl::NpuSysCtrl() : repeat_init_acl_flag_(true), init_flag_(false), lazy_init_flag_(false), device_id_(0)
 {}
 
 // Get NpuSysCtrl singleton instance
@@ -141,14 +141,6 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     c10_npu::option::OptionsManager::IsOomSnapshotEnable();
     // There's no need to call c10_npu::GetDevice at the start of the process, because device 0 may not be needed
 
-    auto ret = aclrtGetDevice(&device_id_);
-    if (ret != ACL_ERROR_NONE) {
-        device_id_ = (device_id == -1) ? 0 : device_id;
-        NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
-    } else {
-        ASCEND_LOGW("Npu device %d has been set before global init.", device_id_);
-    }
-
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
         const char *aclConfigPath = "acl.json";
         NPU_CHECK_ERROR(aclmdlSetDump(aclConfigPath));
@@ -158,6 +150,35 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     auto soc_name = c10_npu::acl::AclGetSocName();
     // set global soc name
     c10_npu::SetSocVersion(soc_name);
+
+    // set default allow_internal_format value
+    if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_9391) {
+        SetDefaultAllowInternalFromatDisable();
+    }
+
+    init_flag_ = true;
+    ASCEND_LOGD("Npu sys ctrl initialize successfully.");
+
+    return INIT_SUCC;
+}
+
+NpuSysCtrl::SysStatus NpuSysCtrl::LazyInitialize(int device_id)
+{
+    if (lazy_init_flag_) {
+        return INIT_SUCC;
+    }
+    std::lock_guard<std::mutex> lock(lazy_init_mutex_);
+    if (lazy_init_flag_) {
+        return INIT_SUCC;
+    }
+
+    auto ret = aclrtGetDevice(&device_id_);
+    if (ret != ACL_ERROR_NONE) {
+        device_id_ = (device_id == -1) ? 0 : device_id;
+        NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
+    } else {
+        ASCEND_LOGW("Npu device %d has been set before global init.", device_id_);
+    }
 
     if (c10_npu::IsSupportInfNan()) {
         c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_INFNAN);
@@ -170,11 +191,6 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
         at_npu::aclops::InitAclops();
     } else {
         at_npu::aclops::InitializeJitCompilationMode();
-    }
-
-    // set default allow_internal_format value
-    if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_9391) {
-        SetDefaultAllowInternalFromatDisable();
     }
 
     NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
@@ -192,8 +208,8 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
 
     SetMainThread();
 
-    init_flag_ = true;
-    ASCEND_LOGD("Npu sys ctrl initialize successfully.");
+    lazy_init_flag_ = true;
+    ASCEND_LOGD("Npu sys ctrl Lazyinitialize successfully.");
 
     return INIT_SUCC;
 }
