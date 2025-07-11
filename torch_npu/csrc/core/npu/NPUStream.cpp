@@ -191,6 +191,7 @@ static void initGlobalStreamState()
 
     int device_id = 0;
     auto ret = c10_npu::GetDevice(&device_id);
+    SetTargetDevice();
     if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("Device has not been set");
     }
@@ -231,6 +232,7 @@ static void initNPUStreamsOnce()
     c10_npu::NpuSysCtrl::GetInstance().LazyInitialize();
     // Inits default and secondary streams (once, globally)
     c10::DeviceIndex device_index = current_device();
+    SetTargetDevice();
     if (!initialize_flag[device_index]) {
         std::lock_guard<std::mutex> lock(mtx[device_index]);
         if (!initialize_flag[device_index]) {
@@ -353,6 +355,7 @@ NPUStream getNPUStreamFromPool(c10::DeviceIndex device_index)
     initNPUStreamsOnce();
     if (device_index == -1) {
         device_index = current_device();
+        SetTargetDevice();
     }
     check_npu(device_index);
 
@@ -369,6 +372,7 @@ NPUStream getStreamFromPool(const bool isHighPriority, c10::DeviceIndex device_i
     initNPUStreamsOnce();
     if (device_index == -1) {
         device_index = current_device();
+        SetTargetDevice();
     }
     check_npu(device_index);
 
@@ -390,6 +394,7 @@ NPUStream getDefaultNPUStream(c10::DeviceIndex device_index)
     initNPUStreamsOnce();
     if (device_index == -1) {
         device_index = current_device();
+        SetTargetDevice();
     }
     return NPUStream_fromInternals(&default_streams[device_index]);
 }
@@ -399,6 +404,7 @@ NPUStream getCurrentNPUStream(c10::DeviceIndex device_index)
     initNPUStreamsOnce();
     if (device_index == -1) {
         device_index = current_device();
+        SetTargetDevice();
     }
     check_npu(device_index);
     return NPUStream_fromInternals(current_streams[device_index]);
@@ -409,6 +415,7 @@ NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index)
     initNPUStreamsOnce();
     if (device_index == -1) {
         device_index = current_device();
+        SetTargetDevice();
     }
     check_npu(device_index);
     return NPUStream_fromInternals(&secondary_streams[device_index]);
@@ -419,6 +426,7 @@ aclrtStream getCurrentNPUStreamNoWait(c10::DeviceIndex device_index)
     initNPUStreamsOnce();
     if (device_index == -1) {
         device_index = current_device();
+        SetTargetDevice();
     }
     check_npu(device_index);
     LeakyStreamInternals* ptr = current_streams[device_index];
@@ -535,6 +543,7 @@ void enCurrentNPUStream(void* cur_paras, c10::DeviceIndex device_index)
     initNPUStreamsOnce();
     if (device_index == -1) {
         device_index = current_device();
+        SetTargetDevice();
     }
     check_npu(device_index);
     c10_npu::queue::QueueParas* queueParam = static_cast<c10_npu::queue::QueueParas* >(cur_paras);
@@ -654,6 +663,7 @@ NPUStream getNPUStreamFromSyncLaunchPool(c10::DeviceIndex device_index)
     initNPUStreamsOnce();
     if (device_index == -1) {
         device_index = current_device();
+        SetTargetDevice();
     }
     check_npu(device_index);
 

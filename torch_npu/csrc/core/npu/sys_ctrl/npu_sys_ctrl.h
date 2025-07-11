@@ -38,6 +38,8 @@ public:
     // Get NpuSysCtrl singleton instance
     C10_NPU_API static NpuSysCtrl &GetInstance();
 
+    SysStatus AclInit();
+
     // Environment Initialize, return SysStatus
     SysStatus Initialize(int device_id = -1);
 
