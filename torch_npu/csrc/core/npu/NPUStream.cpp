@@ -58,6 +58,7 @@ static bool initialize_flag[C10_COMPILE_TIME_MAX_NPUS];
 std::mutex mtx[C10_COMPILE_TIME_MAX_NPUS];
 // The stream that delivers the compute task.
 static LeakyStreamInternals default_streams[C10_COMPILE_TIME_MAX_NPUS];
+static LeakyStreamInternals external_streams[C10_COMPILE_TIME_MAX_NPUS];
 // In a specific scenario, the two operators have no value dependence
 // and different execution hardware, so they can be executed in parallel
 // on the default stream and the secondary stream respectively.
@@ -175,6 +176,9 @@ static c10::StreamId NPUStream_getStreamId(const LeakyStreamInternals* ptr)
     }
     if (ptr == &secondary_streams[device_index]) {
         return makeStreamId(StreamIdType::SECONDARY, 0);
+    }
+    if (ptr == &external_streams[device_index]) {
+        return reinterpret_cast<int64_t>(ptr->stream);
     }
     AT_ASSERTM(
         0,
@@ -300,6 +304,8 @@ LeakyStreamInternals* NPUStream_internals(NPUStream s)
             return &secondary_streams[device_index];
         case StreamIdType::SYNCLAUNCH:
             return &sync_launch_streams[device_index][si];
+        case StreamIdType::EXT:
+            return &external_streams[device_index];
         default:
             AT_ASSERTM(
                 0,
@@ -398,6 +404,8 @@ NPUStream getStreamFromPool(const bool isHighPriority, c10::DeviceIndex device_i
 
 NPUStream getStreamFromExternal(aclrtStream ext_stream, c10::DeviceIndex device_index)
 {
+    external_streams[device_index].device_index = device_index;
+    external_streams[device_index].stream = ext_stream;
     return NPUStream(
         NPUStream::UNCHECKED,
         c10::Stream(
