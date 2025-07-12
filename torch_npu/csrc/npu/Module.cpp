@@ -501,6 +501,19 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             });
 }
 
+static PyObject* THNPModule_aclinit(PyObject* self, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    c10_npu::NpuSysCtrl::SysStatus status =
+            c10_npu::NpuSysCtrl::GetInstance().AclInit();
+    if (status !=
+        c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
+        throw python_error();
+    }
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
@@ -1666,6 +1679,7 @@ static PyObject* THNPModule_is_gte_cann_version(PyObject* self, PyObject *args)
 
 
 static struct PyMethodDef THNPModule_methods[] = {
+    {"_acl_init", (PyCFunction)THNPModule_aclinit, METH_NOARGS, nullptr},
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
     {"_npu_synchronize", (PyCFunction)THNPModule_npuSynchronize, METH_NOARGS, nullptr},
