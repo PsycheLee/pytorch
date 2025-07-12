@@ -79,7 +79,10 @@ class TorchNPUDeviceTestCase(TestCase):
         after_free_memory, after_total_memory = torch_npu.npu.mem_get_info(0)
         self.assertEqual(before_total_memory, after_total_memory)
     
+<<<<<<< HEAD
     @unittest.skip("CANN doesn't support now.")
+=======
+>>>>>>> ad4739001 (new feature set_res_limit)
     def test_set_device_res_limit(self):
         ans_dict = {'cube_num': 12, 'vector_num': 24}
         torch.npu.set_device_res_limit(torch.npu.current_device(), 12, 24)
