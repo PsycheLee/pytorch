@@ -238,9 +238,9 @@ class NPUCachingAutotuner(CachingAutotuner):
                     exc_msg = traceback.format_exc()
                     exc_msgs.append(exc_msg)
                     continue
-                if launcher is not None:
-                    self.launchers.append(launcher)
-                    compiled_binaries.append(compiled_binary)
+
+                self.launchers.append(launcher)
+                compiled_binaries.append(compiled_binary)
 
             if len(self.launchers) == 0:
                 sort_exceptions(exc_msgs)
