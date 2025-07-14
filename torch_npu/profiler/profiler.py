@@ -5,7 +5,13 @@ from typing import Optional, Iterable, Callable, Any, Union
 
 import torch.autograd.profiler as prof
 import torch_npu.npu
-from torch_npu._C._profiler import ProfilerActivity
+from torch_npu._C._profiler import (
+    _start_cpu_profiler,
+    _stop_cpu_profiler,
+    _ExperimentalConfig as C_ExperimentalConfig,
+    ProfilerActivity,
+    NpuProfilerConfig
+)
 from torch_npu.utils._error_code import ErrCode, prof_error
 
 from .experimental_config import _ExperimentalConfig
@@ -280,6 +286,23 @@ class profile(_KinetoProfile):
         if self.record_steps:
             self.step_rec_fn = prof.record_function("ProfilerStep#" + str(self.step_num + self._step_num_offset))
             self.step_rec_fn.__enter__()
+
+    @classmethod
+    @no_exception_func()
+    def start_cpu_profiler(cls,
+            record_shapes: bool = False,
+            profile_memory: bool = False,
+            with_stack: bool = False,
+            with_flops: bool = False,
+            with_modules: bool = False):
+        npu_prof_config = NpuProfilerConfig('', record_shapes, profile_memory, with_stack, with_flops, with_modules, C_ExperimentalConfig())
+        _start_cpu_profiler(npu_prof_config)
+
+    @classmethod
+    @no_exception_func()
+    def stop_cpu_profiler(cls):
+        torch_npu.npu.synchronize()
+        _stop_cpu_profiler()
 
 
 @no_exception_func()
