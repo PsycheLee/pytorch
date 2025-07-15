@@ -2753,32 +2753,14 @@ int64_t ProcessGroupHCCL::getHcclComm(int rankid)
 
 void ProcessGroupHCCL::resumeHcclComm(int device_id)
 {
-    at::Device device = at::Device(c10::DeviceType::PrivateUse1, device_id);
-    std::vector<at::Device> devices = {device};
-    auto key = getKeyFromDevices(devices);
-
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (devHCCLCommMap_.find(key) != devHCCLCommMap_.end()) {
-            // Reuse the cached communicator if there is one.
-            auto& hcclComms = devHCCLCommMap_[key];
-            for (const auto& hcclComm : hcclComms) {
-                auto comm = hcclComm->getHcclComm();
-                HCCL_CHECK_ERROR(at_npu::hccl::HcclCommResumeFace(comm));
-            }
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& devHCCLCommMap : devHCCLCommMap_) {
+        auto& hcclComms = devHCCLCommMap.second;
+        for (const auto& hcclComm : hcclComms) {
+            auto comm = hcclComm->getHcclComm();
+            HCCL_CHECK_ERROR(at_npu::hccl::HcclCommResumeFace(comm));
         }
-        if (hcclCommInitRootInfoConfigExist() && c10_npu::option::OptionsManager::GetP2PBufferSize() != 0) {
-            key = getKeySendRecv(rank_, getP2pPeer());
-            if (devHCCLCommMap_.find(key) != devHCCLCommMap_.end()) {
-                // Reuse the cached communicator if there is one.
-                auto& hcclComms = devHCCLCommMap_[key];
-                for (const auto& hcclComm : hcclComms) {
-                    auto comm = hcclComm->getHcclComm();
-                    HCCL_CHECK_ERROR(at_npu::hccl::HcclCommResumeFace(comm));
-                }
-            }
-        }
-    }
+    } 
     ASCEND_LOGI("resumeHcclComm success, group id is %s.", options_->group_id.c_str());
 }
 
