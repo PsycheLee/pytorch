@@ -1,6 +1,6 @@
 import os
 import sqlite3
-
+import time
 from ._constant import Constant, print_warn_msg, print_error_msg
 from ._file_manager import FileManager
 from ._singleton import Singleton
@@ -33,7 +33,7 @@ class DbManager:
     def create_connect_db(cls, db_path: str) -> tuple:
         """
         create and connect database
-        """      
+        """
         if os.path.exists(db_path):
             FileManager.check_db_file_vaild(db_path)
         try:
@@ -41,7 +41,7 @@ class DbManager:
             conn = sqlite3.connect(db_path, timeout=2147483, check_same_thread=False)
         except sqlite3.Error as err:
             return EmptyClass("emoty conn"), EmptyClass("empty curs")
-        
+
         try:
             curs = conn.cursor()
             os.chmod(db_path, Constant.FILE_AUTHORITY)
@@ -60,7 +60,7 @@ class DbManager:
             cur.close()
         except sqlite3.Error as err:
             raise RuntimeError(f"Falied to close db connection cursor") from err
-        
+
         try:
             conn.close()
         except sqlite3.Error as err:
@@ -121,6 +121,7 @@ class DbManager:
         """
         insert data into certain table
         """
+        start_time = time.perf_counter_ns()
         index = 0
         if not data:
             return
@@ -130,6 +131,8 @@ class DbManager:
             if not cls.executemany_sql(conn, sql, data[index:index + cls.INSERT_SIZE]):
                 raise RuntimeError("Failed to insert data into profiler db file")
             index += cls.INSERT_SIZE
+        cost_time = (time.perf_counter_ns() - start_time) / (1000.0 * 1000.0)
+        print_warn_msg(f"insert data into table {table_name} data len {len(data)} finish. cost time {cost_time} ms.")
 
     @classmethod
     def fetch_all_data(cls, cur: sqlite3.Cursor, sql: str) -> list:
@@ -151,7 +154,7 @@ class DbManager:
         except sqlite3.Error as err:
             print_error_msg("SQLite Error: %s" % " ".join(err.args))
             return []
-        
+
     @classmethod
     def fetch_one_data(cls, cur: sqlite3.Cursor, sql: str) -> list:
         """

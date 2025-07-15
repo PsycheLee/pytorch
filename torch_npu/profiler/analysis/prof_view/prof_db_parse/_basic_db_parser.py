@@ -24,6 +24,7 @@ class BasicDbParser(BaseParser):
         self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
+        self.logger.info("BasicDbParser start.")
         try:
             cann_db_path = self.get_cann_db_path()
             if cann_db_path:
@@ -36,6 +37,7 @@ class BasicDbParser(BaseParser):
         except Exception as error:
             self.logger.error("Failed to generate basic db file. Error: %s", str(error), exc_info=True)
             return Constant.FAIL, ""
+        self.logger.info("BasicDbParser finish.")
         return Constant.SUCCESS, ""
 
     def get_cann_db_path(self):
@@ -52,7 +54,7 @@ class BasicDbParser(BaseParser):
                     continue
                 return file_path
         return ""
-    
+
     def create_ascend_db(self):
         if not TorchDb().create_connect_db():
             raise RuntimeError(f"Failed to connect to db file: {TorchDb().get_db_path()}")
@@ -64,7 +66,7 @@ class BasicDbParser(BaseParser):
                                             TableColumnsManager.TableColumns.get(DbConstant.TABLE_RANK_DEVICE_MAP))
         TorchDb().insert_data_into_table(DbConstant.TABLE_RANK_DEVICE_MAP,
                                          [[ProfilerConfig().rank_id, ProfilerPathManager.get_device_id(self._cann_path)]])
-    
+
     def save_host_info_to_db(self):
         if TorchDb().judge_table_exist(DbConstant.TABLE_HOST_INFO):
             return

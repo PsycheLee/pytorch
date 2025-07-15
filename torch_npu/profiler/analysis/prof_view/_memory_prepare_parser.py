@@ -62,6 +62,7 @@ class MemoryPrepareParser(BaseParser):
         return left
 
     def run(self, deps_data: dict):
+        self.logger.info("MemoryPrepareParser start.")
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self.generate_view()
@@ -70,6 +71,7 @@ class MemoryPrepareParser(BaseParser):
             return Constant.FAIL, {}
         if self._incomplete_num > 0:
             print_warn_msg(f"{self._incomplete_num} memory record(s) are incomplete.")
+        self.logger.info("MemoryPrepareParser finish.")
         return Constant.SUCCESS, {"pta_record_list": self.pta_record_list, "memory_data": self.memory_data}
 
     def generate_view(self) -> None:

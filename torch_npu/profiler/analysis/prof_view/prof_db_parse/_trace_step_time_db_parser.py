@@ -71,6 +71,7 @@ class TraceStepTimeDbParser(BaseParser):
         AnalysisDb().insert_data_into_table(DbConstant.TABLE_STEP_TRACE_TIME, step_trace_data)
 
     def run(self, deps_data: dict):
+        self.logger.info("TraceStepTimeDbParser start.")
         try:
             self._init_step_range(deps_data)
             self._init_task_info_from_db()
@@ -78,6 +79,7 @@ class TraceStepTimeDbParser(BaseParser):
         except Exception as error:
             self.logger.error("Failed to generate step_trace_time table, error: %s", str(error), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("TraceStepTimeDbParser finish.")
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:
@@ -137,7 +139,7 @@ class TraceStepTimeDbParser(BaseParser):
             return
         if TorchDb().judge_table_exist(DbConstant.TABLE_COMPUTE_TASK_INFO):
             sql = """
-            SELECT 
+            SELECT
                 STRING_IDS.value,
                 task.startNs,
                 task.endNs,
@@ -160,14 +162,14 @@ class TraceStepTimeDbParser(BaseParser):
                     connectionId
                 FROM COMMUNICATION_OP c
             )
-            SELECT 
+            SELECT
                 comm.opName,
                 comm.startNs,
                 comm.endNs,
                 t.deviceId
             FROM comm_info comm
             JOIN (
-                SELECT 
+                SELECT
                     connectionId,
                     deviceId
                 FROM TASK

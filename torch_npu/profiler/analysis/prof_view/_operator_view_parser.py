@@ -26,6 +26,7 @@ class OperatorViewParser(BaseParser):
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "OperatorViewParser")
         self.logger = ProfilerLogger.get_instance()
+        self.logger.info("OperatorViewParser start.")
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self._kernel_dict = deps_data.get(Constant.RELATION_PARSER, {})
@@ -33,6 +34,7 @@ class OperatorViewParser(BaseParser):
         except Exception as e:
             self.logger.error("Failed to generate operator_details.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("OperatorViewParser finish.")
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

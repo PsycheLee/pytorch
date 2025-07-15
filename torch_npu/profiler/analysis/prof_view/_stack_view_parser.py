@@ -27,12 +27,14 @@ class StackViewParser(BaseParser):
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "StackViewParser")
         self.logger = ProfilerLogger.get_instance()
+        self.logger.info("StackViewParser start.")
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self.generate_view()
         except Exception as e:
             self.logger.error("Failed to export stack, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("StackViewParser finish.")
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

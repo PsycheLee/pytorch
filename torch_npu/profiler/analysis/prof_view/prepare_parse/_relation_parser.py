@@ -27,9 +27,11 @@ class RelationParser(BaseParser):
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "RelationParser")
         self.logger = ProfilerLogger.get_instance()
+        self.logger.info("RelationParser start.")
         try:
             kernel_dict = FwkCANNRelationParser(self._profiler_path).get_kernel_dict()
         except Exception as e:
             self.logger.error("Failed to get acl to npu flow dict, error: %s", str(e), exc_info=True)
             return Constant.FAIL, {}
+        self.logger.info("RelationParser finish.")
         return Constant.SUCCESS, kernel_dict

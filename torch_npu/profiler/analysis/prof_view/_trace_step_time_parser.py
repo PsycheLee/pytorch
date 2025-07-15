@@ -165,12 +165,14 @@ class TraceStepTimeParser(BaseParser):
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "TraceStepTimeParser")
         self.logger = ProfilerLogger.get_instance()
+        self.logger.info("TraceStepTimeParser start.")
         try:
             self._init_step_range(deps_data)
             self.generate_view()
         except Exception as e:
             self.logger.error("Failed to generate step_trace_time.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("TraceStepTimeParser finish.")
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

@@ -61,6 +61,7 @@ class FwkApiDbParser(BaseParser):
         self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
+        self.logger.info("FwkApiDbParser start.")
         try:
             self.init_db_connect()
             self.set_start_string_id()
@@ -71,6 +72,7 @@ class FwkApiDbParser(BaseParser):
         except Exception as error:
             self.logger.error("Failed to generate framework api table, error: %s", str(error), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("FwkApiDbParser finish.")
         return Constant.SUCCESS, None
 
     def get_api_data_for_db(self, fwk_api_data: dict):

@@ -47,6 +47,7 @@ class TraceViewParser(BaseParser):
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "TraceViewParser")
         self.logger = ProfilerLogger.get_instance()
+        self.logger.info("TraceViewParser start.")
         try:
             ProfilerConfig().load_info(self._profiler_path)
             torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
@@ -57,6 +58,7 @@ class TraceViewParser(BaseParser):
         except Exception as e:
             self.logger.error("Failed to generate trace_view.json, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("TraceViewParser finish.")
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:
