@@ -303,10 +303,12 @@ Ascend Extension for PyTorch 通过以下向量评估一个漏洞的严重等级
 
 ### 附录
 
-#### Ascend Extension for PyTorch 安全公告（SA）
+#### 安全公告（SA）
 
 目前在维护版本，无安全漏洞
 
-#### Ascend Extension for PyTorch 安全说明（SN）
+#### 安全说明（SN）
 
-涉及第三方的开源组件部分漏洞说明：无
+涉及第三方的开源组件部分漏洞说明：
+
+PyTorch 2.6.0版本存在CVE-2025-2148漏洞，该漏洞在torch.ops.profiler._call_end_callbacks_on_jit_fut接口中存在内存损坏问题。 该漏洞PyTorch社区处理中，Ascend Extension for PyTorch中的profiler功能不受该漏洞影响。如需使用相关功能，请关注社区[issue](https://github.com/pytorch/pytorch/issues/147722)进展。
