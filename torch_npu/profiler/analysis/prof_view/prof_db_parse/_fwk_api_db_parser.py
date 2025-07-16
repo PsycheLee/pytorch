@@ -67,7 +67,9 @@ class FwkApiDbParser(BaseParser):
             self.set_start_string_id()
             self.get_max_cann_id()
             fwk_api_data = FwkFileParser(self._profiler_path).get_fwk_api()
+            self.logger.info("FwkApiDbParser get fwk api data.")
             self.get_api_data_for_db(fwk_api_data)
+            self.logger.info("FwkApiDbParser get api data for db.")
             self.save_api_data_to_db()
         except Exception as error:
             self.logger.error("Failed to generate framework api table, error: %s", str(error), exc_info=True)

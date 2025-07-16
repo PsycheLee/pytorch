@@ -142,14 +142,16 @@ class MemoryDbParser(BaseParser):
         operator_value = namedtuple('operator_value', ['size', 'timestamp', 'total_allocate', 'total_reserve'])
         for mem_record in ge_mem_records:
             if mem_record[GeOpMemRecordsOri.SIZE.value] > 0:
-                record_key = operator_key(operator=mem_record[GeOpMemRecordsOri.NAME.value], addr=mem_record[GeOpMemRecordsOri.ADDR.value], device_id=mem_record[GeOpMemRecordsOri.DEVICE_ID.value])
+                record_key = operator_key(operator=mem_record[GeOpMemRecordsOri.NAME.value],
+                                          addr=mem_record[GeOpMemRecordsOri.ADDR.value], device_id=mem_record[GeOpMemRecordsOri.DEVICE_ID.value])
                 record_value = operator_value(size=mem_record[GeOpMemRecordsOri.SIZE.value],
                                               timestamp=mem_record[GeOpMemRecordsOri.TIME_STAMP.value],
                                               total_allocate=mem_record[GeOpMemRecordsOri.TOTAL_ALLOCATED.value],
                                               total_reserve=mem_record[GeOpMemRecordsOri.TOTAL_RESERVED.value])
                 allocated_datas[record_key] = record_value
             elif mem_record[GeOpMemRecordsOri.SIZE.value] < 0:
-                record_key = operator_key(operator=mem_record[GeOpMemRecordsOri.NAME.value], addr=mem_record[GeOpMemRecordsOri.ADDR.value], device_id=mem_record[GeOpMemRecordsOri.DEVICE_ID.value])
+                record_key = operator_key(operator=mem_record[GeOpMemRecordsOri.NAME.value],
+                                          addr=mem_record[GeOpMemRecordsOri.ADDR.value], device_id=mem_record[GeOpMemRecordsOri.DEVICE_ID.value])
                 record_value = operator_value(size=mem_record[GeOpMemRecordsOri.SIZE.value],
                                               timestamp=mem_record[GeOpMemRecordsOri.TIME_STAMP.value],
                                               total_allocate=mem_record[GeOpMemRecordsOri.TOTAL_ALLOCATED.value],

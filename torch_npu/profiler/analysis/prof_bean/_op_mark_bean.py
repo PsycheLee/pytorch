@@ -64,7 +64,7 @@ class OpMarkBean:
     @property
     def name(self) -> str:
         if self.is_dequeue_start or self.is_dequeue_end:
-            return "Dequeue@" + str(self._origin_data[self.TLV_TYPE_DICT.get(Constant.NAME)])
+            return "Dequeue@" + self._origin_name
         return "Enqueue"
 
     @property

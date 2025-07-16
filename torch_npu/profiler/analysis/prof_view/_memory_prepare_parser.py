@@ -90,35 +90,32 @@ class MemoryPrepareParser(BaseParser):
         return matched_torch_op.name
 
     def _init_queue_info(self):
-        enqueue_records = FwkFileParser(self._profiler_path).get_enqueue_data()
-        for enqueue_record in enqueue_records:
-            self._enqueue_record_dict[enqueue_record.corr_id] = enqueue_record
-        dequeue_records = FwkFileParser(self._profiler_path).get_dequeue_data()
-        for dequeue_record in dequeue_records:
-            self._dequeue_pids.add(dequeue_record.pid)
-            self._dequeue_tids.add(dequeue_record.tid)
-            key = (dequeue_record.pid, dequeue_record.tid)
-            self._dequeue_record_dict.setdefault(key, []).append(dequeue_record)
+        enqueue_records, dequeue_records = FwkFileParser(self._profiler_path).get_task_queue_data()
+        self._enqueue_record_dict = {record.corr_id: record for record in enqueue_records}
+        for record in dequeue_records:
+            self._dequeue_pids.add(record.pid)
+            self._dequeue_tids.add(record.tid)
+            self._dequeue_record_dict[(record.pid, record.tid)].append(record)
 
     def _add_pta_memory_data(self):
         self._init_queue_info()
         pta_memory_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.MEMORY)
-        npu_memory_dict = {}
-        torch_op_dict = {}
-        pta_memory_data = sorted(pta_memory_data, key=lambda x: x.time_ns)
+        npu_memory_dict = defaultdict(list)
+        torch_op_dict = defaultdict(list)
+        pta_memory_data.sort(key=lambda x: x.time_ns)
         for record in pta_memory_data:
             if record.is_npu():
                 if record.is_inner_allocator():
-                    npu_memory_dict.setdefault(record.pid, []).append(record)
+                    npu_memory_dict[record.pid].append(record)
                 self.pta_record_list.append(record)
         for torch_op in self._torch_op_node:
-            torch_op_dict.setdefault(torch_op.pid, []).append(torch_op)
+            torch_op_dict[torch_op.pid].append(torch_op)
         for pid_key, memory_records in npu_memory_dict.items():
             torch_ops = torch_op_dict.get(pid_key, [])
             if not torch_ops:
                 warn(f"Lack of torch ops to connect memory record, whose process id is {pid_key}")
                 continue
-            torch_ops = sorted(torch_ops, key=lambda x: x.start_time)
+            torch_ops.sort(key=lambda x: x.start_time)
             memory_dict = defaultdict(list)
             for record in memory_records:
                 memory_dict[record.ptr].append(record)
