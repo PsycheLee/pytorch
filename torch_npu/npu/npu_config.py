@@ -6,8 +6,8 @@ import torch_npu
 import torch_npu._C
 from torch_npu.utils._path_manager import PathManager
 from torch_npu.utils._error_code import ErrCode, pta_error, prof_error
-from .utils import _get_device_index
 from torch_npu.npu import device_count
+from .utils import _get_device_index
 
 # this file is used to enhance the npu frontend API by set_option or other.
 
