@@ -1058,6 +1058,7 @@ aclError AclrtResetDeviceResLimit(int32_t deviceId)
 
     TORCH_CHECK(func, "Failed to find function aclrtResetDeviceResLimit", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(deviceId);
+}
 
 aclError AclrtDeviceGetBareTgid(int32_t *pid)
 {
@@ -1070,6 +1071,5 @@ aclError AclrtDeviceGetBareTgid(int32_t *pid)
     TORCH_CHECK(func, "Failed to find function aclrtDeviceGetBareTgid", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(pid);
 }
-
 } // namespace acl
 } // namespace c10
