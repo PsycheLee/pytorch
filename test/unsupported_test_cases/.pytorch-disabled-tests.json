@@ -30533,6 +30533,5 @@
   "test_fake_autocast_nn_functional_softshrink_npu_float32 (__main__.TestFakeTensorPRIVATEUSE1)": ["", [""]],
   "test_fake_autocast_nn_functional_instance_norm_npu_float32 (__main__.TestFakeTensorPRIVATEUSE1)": ["", [""]],
   "test_fake_autocast_masked_fill_npu_float32 (__main__.TestFakeTensorPRIVATEUSE1)": ["", [""]],
-  "test_fake_autocast_sum_to_size_npu_float32 (__main__.TestFakeTensorPRIVATEUSE1)": ["", [""]],
-  "test_set_device_res_limit (__main__.TorchNPUDeviceTestCase)": ["", [""]]
+  "test_fake_autocast_sum_to_size_npu_float32 (__main__.TestFakeTensorPRIVATEUSE1)": ["", [""]]
 }
