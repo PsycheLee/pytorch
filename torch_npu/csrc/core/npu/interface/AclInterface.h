@@ -250,8 +250,11 @@ aclError AclrtMemSetPidToShareableHandle(uint64_t shareableHandle, int32_t *pid,
 aclError AclrtMemImportFromShareableHandle(uint64_t shareableHandle, int32_t deviceId, aclrtDrvMemHandle *handle);
 
 aclError AclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t* value);
+
 aclError AclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t value);
+
 aclError AclrtResetDeviceResLimit(int32_t deviceId);
 
+aclError AclrtDeviceGetBareTgid(int32_t *pid);
 } // namespace acl
 } // namespace c10_npu

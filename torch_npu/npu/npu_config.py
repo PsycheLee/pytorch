@@ -13,7 +13,7 @@ from .utils import _get_device_index
 __all__ = ["set_option", "set_aoe", 
            "set_compile_mode", "set_mm_bmm_format_nd", "get_mm_bmm_format_nd",
            "is_jit_compile_false", "finalize_dump", "init_dump", "set_dump",
-           "set_device_res_limit", "get_device_res_limit", "reset_device_res_limit"]
+           "set_device_res_limit", "get_device_res_limit"]
 
 _option_map = {"ACL_PRECISION_MODE": ["allow_fp32_to_fp16", "must_keep_origin_dtype"],
                "ACL_OP_SELECT_IMPL_MODE": ["high_performance", "high_precision"],
@@ -174,7 +174,7 @@ class _allowHF32Conv:
         return None
 
 
-class call_once_class:
+class _call_once_class:
     def __init__(self, func):
         self.func = func
         self.called = False
@@ -190,7 +190,7 @@ class call_once_class:
         return self.result
 
 
-@call_once_class
+@_call_once_class
 def set_device_res_limit(device, cube_num=-1, vector_num=-1):
     from torch_npu.npu import device_count
     device_id = _get_device_index(device, optional=True)
