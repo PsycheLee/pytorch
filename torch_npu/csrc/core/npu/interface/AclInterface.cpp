@@ -89,6 +89,7 @@ LOAD_FUNCTION(aclrtIpcMemClose)
 LOAD_FUNCTION(aclrtMemExportToShareableHandle)
 LOAD_FUNCTION(aclrtMemSetPidToShareableHandle)
 LOAD_FUNCTION(aclrtMemImportFromShareableHandle)
+LOAD_FUNCTION(aclrtStreamGetId)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -1018,6 +1019,17 @@ aclError AclrtMemImportFromShareableHandle(uint64_t shareableHandle, int32_t dev
 
     TORCH_CHECK(func, "Failed to find function aclrtMemImportFromShareableHandle", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(shareableHandle, deviceId, handle);
+}
+
+aclError AclrtStreamGetId(aclrtStream stream, int32_t* stream_id)
+{
+    typedef aclError(*AclrtStreamGetIdFunc)(aclrtStream, int32_t*);
+    static AclrtStreamGetIdFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtStreamGetIdFunc)GET_FUNC(aclrtStreamGetId);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "AclrtStreamGetId", PROF_ERROR(ErrCode::NOT_FOUND));
+    return func(stream, stream_id);
 }
 
 } // namespace acl
