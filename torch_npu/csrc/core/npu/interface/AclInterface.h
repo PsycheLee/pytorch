@@ -243,5 +243,9 @@ aclError AclrtMemSetPidToShareableHandle(uint64_t shareableHandle, int32_t *pid,
 
 aclError AclrtMemImportFromShareableHandle(uint64_t shareableHandle, int32_t deviceId, aclrtDrvMemHandle *handle);
 
+aclError AclrtDeviceGetBareTgid(int32_t *pid);
+
+aclError AclrtStreamGetId(aclrtStream stream, int32_t* stream_id);
+
 } // namespace acl
 } // namespace c10_npu
