@@ -92,6 +92,7 @@ LOAD_FUNCTION(aclrtMemImportFromShareableHandle)
 LOAD_FUNCTION(aclrtGetDeviceResLimit)
 LOAD_FUNCTION(aclrtSetDeviceResLimit)
 LOAD_FUNCTION(aclrtResetDeviceResLimit)
+LOAD_FUNCTION(aclrtDeviceGetBareTgid)
 
 
 aclprofStepInfoPtr init_stepinfo() {
@@ -1024,6 +1025,7 @@ aclError AclrtMemImportFromShareableHandle(uint64_t shareableHandle, int32_t dev
     return func(shareableHandle, deviceId, handle);
 }
 
+<<<<<<< HEAD
 aclError AclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t* value)
 {
     typedef aclError (*AclrtGetDeviceResLimit)(int32_t, aclrtDevResModelType, uint32_t*);
@@ -1058,6 +1060,18 @@ aclError AclrtResetDeviceResLimit(int32_t deviceId)
 
     TORCH_CHECK(func, "Failed to find function aclrtResetDeviceResLimit", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(deviceId);
+=======
+aclError AclrtDeviceGetBareTgid(int32_t *pid)
+{
+    typedef aclError (*AclrtDeviceGetBareTgid)(int32_t *);
+    static AclrtDeviceGetBareTgid func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtDeviceGetBareTgid) GET_FUNC(aclrtDeviceGetBareTgid);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtDeviceGetBareTgid", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(pid);
+>>>>>>> 35f7db211875ecb9838e59b78cfecf86ba930ebc
 }
 
 } // namespace acl

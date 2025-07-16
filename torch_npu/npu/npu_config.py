@@ -7,13 +7,14 @@ import torch_npu._C
 from torch_npu.utils._path_manager import PathManager
 from torch_npu.utils._error_code import ErrCode, pta_error, prof_error
 from .utils import _get_device_index
+from torch_npu.npu import device_count
 
 # this file is used to enhance the npu frontend API by set_option or other.
 
 __all__ = ["set_option", "set_aoe", 
            "set_compile_mode", "set_mm_bmm_format_nd", "get_mm_bmm_format_nd",
            "is_jit_compile_false", "finalize_dump", "init_dump", "set_dump",
-           "set_device_res_limit", "get_device_res_limit", "reset_device_res_limit"]
+           "set_device_res_limit", "get_device_res_limit"]
 
 _option_map = {"ACL_PRECISION_MODE": ["allow_fp32_to_fp16", "must_keep_origin_dtype"],
                "ACL_OP_SELECT_IMPL_MODE": ["high_performance", "high_precision"],
@@ -192,7 +193,6 @@ class call_once_class:
 
 @call_once_class
 def set_device_res_limit(device, cube_num=-1, vector_num=-1):
-    from torch_npu.npu import device_count
     device_id = _get_device_index(device, optional=True)
     if device_id < 0 or device_id >= device_count():
         raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
@@ -204,7 +204,6 @@ def set_device_res_limit(device, cube_num=-1, vector_num=-1):
 
 
 def get_device_res_limit(device):
-    from torch_npu.npu import device_count
     device_id = _get_device_index(device, optional=True)
     if device_id < 0 or device_id >= device_count():
         raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
