@@ -174,7 +174,7 @@ class _allowHF32Conv:
         return None
 
 
-class call_once_class:
+class _call_once_class:
     def __init__(self, func):
         self.func = func
         self.called = False
@@ -190,7 +190,7 @@ class call_once_class:
         return self.result
 
 
-@call_once_class
+@_call_once_class
 def set_device_res_limit(device, cube_num=-1, vector_num=-1):
     from torch_npu.npu import device_count
     device_id = _get_device_index(device, optional=True)
