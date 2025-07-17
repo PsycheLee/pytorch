@@ -2812,6 +2812,8 @@
   "torch_npu": [
     "npu_stride_add",
     "npu_group_quant",
+    "npu_dynamic_mx_quant",
+    "npu_grouped_dynamic_mx_quant",
     "npu_gelu",
     "npu_geglu",
     "npu_moe_gating_top_k_softmax",
