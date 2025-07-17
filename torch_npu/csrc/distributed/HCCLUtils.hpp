@@ -19,7 +19,7 @@
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(Error);              \
             if (c10_npu::option::OptionsManager::IsCompactErrorOutput()) {   \
                 std::ostringstream oss;                                      \
-                oss << " HCCL function error: " << getErrorFunction(#err_code, ##__VA_ARGS__)    \
+                oss << " HCCL function error : " << getErrorFunction(#err_code, ##__VA_ARGS__)    \
                    << ", error code is " << Error << " "                    \
                    << DIST_ERROR(ErrCode::HCCL) + ".\n";                     \
                 std::string err_msg = oss.str();                          \
