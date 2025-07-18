@@ -440,7 +440,8 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
              py::arg("input"),
              py::arg("output_split_sizes") = std::vector<int64_t>{},
              py::arg("opts") = ::c10d::AllgatherOptions(),
-             py::call_guard<py::gil_scoped_release>());
+             py::call_guard<py::gil_scoped_release>())
+        .def("_set_hccl_comm_for_hccs_detect", &::c10d_npu::ProcessGroupHCCL::SetHcclCommForHccsDetect);
 
     intrusive_ptr_class_<::c10d_npu::ProcessGroupHCCL::Options>(
         processGroupHCCL,
