@@ -142,7 +142,13 @@ namespace at_npu {
 namespace native {
 aclDataType CalcuOpUtil::ConvertToAclDataType(const at::ScalarType &data_type)
 {
-    auto acl_dtype = kATenScalarTypeToAclDataTypeTable[static_cast<int64_t>(data_type)];
+    int64_t dtype_index = static_cast<int64_t>(data_type);
+    TORCH_CHECK(dtype_index >= 0 && dtype_index < static_cast<int64_t>(at::ScalarType::NumOptions) + 1,
+                "data_type enum value is out of range: [0, ",
+                static_cast<int64_t>(at::ScalarType::NumOptions),
+                "]",
+                OPS_ERROR(ErrCode::VALUE))
+    auto acl_dtype = kATenScalarTypeToAclDataTypeTable[dtype_index];
     TORCH_CHECK(acl_dtype != ACL_DT_UNDEFINED,
                 std::string(c10::toString(data_type)) + " has not been supported",
                 OPS_ERROR(ErrCode::NOT_SUPPORT))
@@ -151,7 +157,13 @@ aclDataType CalcuOpUtil::ConvertToAclDataType(const at::ScalarType &data_type)
 
 aclDataType CalcuOpUtil::ConvertToAclDataType(const at::ScalarType &data_type, const std::string &realDataType)
 {
-    auto acl_dtype = kATenScalarTypeToAclDataTypeTable[static_cast<int64_t>(data_type)];
+    int64_t dtype_index = static_cast<int64_t>(data_type);
+    TORCH_CHECK(dtype_index >= 0 && dtype_index < static_cast<int64_t>(at::ScalarType::NumOptions) + 1,
+                "data_type enum value is out of range: [0, ",
+                static_cast<int64_t>(at::ScalarType::NumOptions),
+                "]",
+                OPS_ERROR(ErrCode::VALUE))
+    auto acl_dtype = kATenScalarTypeToAclDataTypeTable[dtype_index];
     TORCH_CHECK(acl_dtype != ACL_DT_UNDEFINED,
                 std::string(c10::toString(data_type)) + " has not been supported",
                 OPS_ERROR(ErrCode::NOT_SUPPORT))
