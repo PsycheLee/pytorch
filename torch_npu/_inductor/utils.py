@@ -1,9 +1,14 @@
-from typing import Optional
+from typing import Optional, List
 
 import torch
 from torch._inductor import utils, graph, scheduler
 
 import torch_npu
+
+from torch._inductor.utils import (
+    use_max_autotune,
+    _use_autotune_backend,
+)
 
 NPU_TYPES = ["npu"]
 
@@ -46,3 +51,37 @@ def patch_is_same_tensor():
     utils.is_same_tensor = is_same_tensor
     # We need to do extra-patch because of code like `from xxx import is_same_tensor`
     graph.is_same_tensor = is_same_tensor
+
+
+class classproperty:
+    def __init__(self, func):
+        self.func = func
+
+    def __get__(self, instance, owner):
+        return self.func(owner)
+
+
+def _use_template_for_npu(layout, allowed_layout_dtypes: List[torch.dtype]) -> bool:
+    return layout.device.type == "npu" and layout.dtype in allowed_layout_dtypes
+
+
+def use_catlass_template(layout, m, n, k):
+    from torch._inductor.virtualized import V
+    from . import config as npu_config
+
+    gemm_size = V.graph.sizevars.size_hint(m * n * k, fallback=-1)
+    if gemm_size <= 0 or gemm_size < npu_config.npu.catlass_backend_min_gemm_size:
+        return False
+
+    # Do not use catlass template on ROCm
+    if torch.version.hip:
+        return False
+
+    layout_dtypes = [torch.float16, torch.bfloat16, torch.float32, torch.int32]
+    res = (
+        _use_template_for_npu(layout, layout_dtypes)
+        and use_max_autotune()
+        and _use_autotune_backend("CATLASS")
+    )
+
+    return res
