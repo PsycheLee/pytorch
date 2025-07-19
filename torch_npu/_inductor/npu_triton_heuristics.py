@@ -667,11 +667,9 @@ class NPUCachingAutotuner(CachingAutotuner):
                 fx_args.append(fx_arg)
 
         fx_graph_call(*fx_args)
-
-        ret = launcher(
+        launcher(
             *args,
             **kwargs,
-            grid=grid,
             stream=stream,
         )
 
@@ -736,10 +734,16 @@ class NPUCachingAutotuner(CachingAutotuner):
     ):  # type:ignore[override]
         if self.triton_interpret:
             args, grid = self._interpret_args_grid(args, self.configs[0])
+
+            import copy
+            copied_kwargs = copy.copy(self.configs[0].kwargs)
+            copied_kwargs.pop('split_axis', None)
+            copied_kwargs.pop('split_blocks', None)
+
             return self.fn[grid](
                 *args,
                 **kwargs,
-                **self.configs[0].kwargs,
+                **copied_kwargs,
             )
 
         if hasattr(self.launchers[0], "fallback"):
@@ -817,7 +821,29 @@ class NPUCachingAutotuner(CachingAutotuner):
                 **kwargs,
                 stream=stream,
             )
+    def _interpret_args_grid(
+        self, args: tuple[Any, ...], cfg: Config
+    ) -> tuple[tuple[Any, ...], tuple[int, int, int]]:
 
+        numels = [
+            arg
+            for arg in self.fn.arg_names
+            if "_numel" in arg
+        ]
+        grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels).eval_slow(
+            dict(
+                zip(
+                    [
+                        *self.fn.arg_names,
+                        *self.inductor_meta.get("extra_launcher_args", ()),
+                    ],
+                    args,
+                )
+            )
+        )
+        if self.inductor_meta.get("extra_launcher_args"):
+            args = args[: -len(self.inductor_meta["extra_launcher_args"])]
+        return args, grid
 
 class NPUDebugAutotuner(NPUCachingAutotuner):
     def __init__(self, *args, regex_filter="", **kwargs):
