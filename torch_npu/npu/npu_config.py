@@ -13,7 +13,7 @@ from .utils import _get_device_index
 __all__ = ["set_option", "set_aoe", 
            "set_compile_mode", "set_mm_bmm_format_nd", "get_mm_bmm_format_nd",
            "is_jit_compile_false", "finalize_dump", "init_dump", "set_dump",
-           "set_device_res_limit", "get_device_res_limit"]
+           "set_device_limit", "get_device_limit"]
 
 _option_map = {"ACL_PRECISION_MODE": ["allow_fp32_to_fp16", "must_keep_origin_dtype"],
                "ACL_OP_SELECT_IMPL_MODE": ["high_performance", "high_precision"],
@@ -191,7 +191,7 @@ class _call_once_class:
 
 
 @_call_once_class
-def set_device_res_limit(device, cube_num=-1, vector_num=-1):
+def set_device_limit(device, cube_num=-1, vector_num=-1):
     from torch_npu.npu import device_count
     device_id = _get_device_index(device, optional=True)
     if device_id < 0 or device_id >= device_count():
@@ -203,11 +203,11 @@ def set_device_res_limit(device, cube_num=-1, vector_num=-1):
         torch_npu._C._npu_set_device_res_limit(device_id, 1, vector_num)
 
 
-def get_device_res_limit(device):
+def get_device_limit(device):
     from torch_npu.npu import device_count
     device_id = _get_device_index(device, optional=True)
     if device_id < 0 or device_id >= device_count():
         raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     torch_npu.npu._lazy_init()
-    return {"cube_num": torch_npu._C._npu_get_device_res_limit(device_id, 0), \
-           "vector_num": torch_npu._C._npu_get_device_res_limit(device_id, 1)}
+    return {"cube_core_num": torch_npu._C._npu_get_device_res_limit(device_id, 0), \
+           "vector_core_num": torch_npu._C._npu_get_device_res_limit(device_id, 1)}
