@@ -144,7 +144,9 @@ aclDataType CalcuOpUtil::ConvertToAclDataType(const at::ScalarType &data_type)
 {
     int64_t dtype_index = static_cast<int64_t>(data_type);
     TORCH_CHECK(dtype_index >= 0 && dtype_index < static_cast<int64_t>(at::ScalarType::NumOptions) + 1,
-                "data_type enum value is out of range: [0, ",
+                "data_type enum value (",
+                dtype_index,
+                ") is out of range: [0, ",
                 static_cast<int64_t>(at::ScalarType::NumOptions),
                 "]",
                 OPS_ERROR(ErrCode::VALUE))
@@ -159,7 +161,9 @@ aclDataType CalcuOpUtil::ConvertToAclDataType(const at::ScalarType &data_type, c
 {
     int64_t dtype_index = static_cast<int64_t>(data_type);
     TORCH_CHECK(dtype_index >= 0 && dtype_index < static_cast<int64_t>(at::ScalarType::NumOptions) + 1,
-                "data_type enum value is out of range: [0, ",
+                "data_type enum value (",
+                dtype_index,
+                ") is out of range: [0, ",
                 static_cast<int64_t>(at::ScalarType::NumOptions),
                 "]",
                 OPS_ERROR(ErrCode::VALUE))
