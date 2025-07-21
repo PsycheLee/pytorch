@@ -739,6 +739,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             copied_kwargs = copy.copy(self.configs[0].kwargs)
             copied_kwargs.pop('split_axis', None)
             copied_kwargs.pop('split_blocks', None)
+            copied_kwargs.pop('R1BLOCK_SUB', None)
 
             return self.fn[grid](
                 *args,
