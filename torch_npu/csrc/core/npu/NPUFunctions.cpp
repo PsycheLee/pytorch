@@ -297,7 +297,7 @@ aclError SetDeviceResLimit(int32_t device, int32_t type, uint32_t value)
     TORCH_CHECK(device >= 0, "device id must be positive!", PTA_ERROR(ErrCode::VALUE));
     c10_npu::acl::aclrtDevResModelType restype = static_cast<c10_npu::acl::aclrtDevResModelType>(type);
     aclError err = c10_npu::acl::AclrtSetDeviceResLimit(device, restype, value);
-    NPU_CHECK_ERROR_WITHOUT_UCE(err);
+    NPU_CHECK_ERROR(err);
     return err;
 }
 
@@ -310,7 +310,7 @@ uint32_t GetDeviceResLimit(int32_t device, int32_t type)
     TORCH_CHECK(device >= 0, "device id must be positive!", PTA_ERROR(ErrCode::VALUE));
     c10_npu::acl::aclrtDevResModelType restype = static_cast<c10_npu::acl::aclrtDevResModelType>(type);
     uint32_t value;
-    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtGetDeviceResLimit(device, restype, &value));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtGetDeviceResLimit(device, restype, &value));
     return value;
 }
 
@@ -322,7 +322,7 @@ aclError ResetDeviceResLimit(int32_t device)
     }
     TORCH_CHECK(device >= 0, "device id must be positive!", PTA_ERROR(ErrCode::VALUE));
     aclError err = c10_npu::acl::AclrtResetDeviceResLimit(device);
-    NPU_CHECK_ERROR_WITHOUT_UCE(err);
+    NPU_CHECK_ERROR(err);
     return err;
 }
 
