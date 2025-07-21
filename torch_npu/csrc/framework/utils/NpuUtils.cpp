@@ -1,5 +1,6 @@
 #include <mutex>
 #include <set>
+#include <chrono>
 
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -269,6 +270,8 @@ void NpuUtils::check_1d(const at::Tensor &t, const char *arg, const char *fn)
 
 #ifndef BUILD_LIBTORCH
 
+static thread_local std::chrono::time_point<std::chrono::high_resolution_clock> enqueue_start;
+
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::string &data, uint64_t correlation_id)
 {
     if (data.empty()) {
@@ -276,6 +279,17 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::str
     }
     if (torch_npu::profiler::profDataReportEnable().load(std::memory_order_relaxed)) {
         torch_npu::profiler::reportMarkDataToNpuProfiler(category, data, correlation_id);
+    }
+
+    static auto enqueue_timeout = c10_npu::option::OptionsManager::GetTaskQueueEnqueueTimeout();
+    if (category == 0) {
+        enqueue_start = std::chrono::high_resolution_clock::now();
+    } else if (category == 1) {
+        auto enqueue_end = std::chrono::high_resolution_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(enqueue_end - enqueue_start).count();
+        if (duration >= enqueue_timeout) {
+            ASCEND_LOGE("Enqueue (duration = %lld us) is timeout for %s", static_cast<long long>(duration), data.c_str());
+        }
     }
 }
 
@@ -303,6 +317,8 @@ void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas* para, uint32_t cate
         category, c10_npu::queue::CopyParas::COPY_PARAS_MAP[param_val->kind], para->correlation_id);
 }
 
+static thread_local std::chrono::time_point<std::chrono::high_resolution_clock> dequeue_start;
+
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, size_t offset)
 {
     if (C10_UNLIKELY(!data)) {
@@ -324,6 +340,17 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, si
         auto entry = DEQUEUE_CALL_FUNC_MAP.find(cur_param->paramType);
         if (entry != DEQUEUE_CALL_FUNC_MAP.end()) {
             entry->second(cur_param, category);
+        }
+    }
+
+    static auto dequeue_timeout = c10_npu::option::OptionsManager::GetTaskQueueDequeueTimeout();
+    if (category == 2) {
+        dequeue_start = std::chrono::high_resolution_clock::now();
+    } else if (category == 3) {
+        auto dequeue_end = std::chrono::high_resolution_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(dequeue_end - dequeue_start).count();
+        if (duration >= dequeue_timeout) {
+            ASCEND_LOGE("Dequeue (duration = %lld us) is timeout.", static_cast<long long>(duration));
         }
     }
 }
