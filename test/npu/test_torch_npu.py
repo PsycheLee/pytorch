@@ -81,9 +81,9 @@ class TorchNPUDeviceTestCase(TestCase):
     
     @unittest.skip("CANN doesn't support now.")
     def test_set_device_res_limit(self):
-        ans_dict = {'cube_num': 12, 'vector_num': 24}
-        torch.npu.set_device_res_limit(torch.npu.current_device(), 12, 24)
-        self.assertEqual(ans_dict, torch.npu.get_device_res_limit(torch.npu.current_device()))
+        ans_dict = {'cube_core_num': 12, 'vector_core_num': 24}
+        torch.npu.set_device_limit(torch.npu.current_device(), 12, 24)
+        self.assertEqual(ans_dict, torch.npu.get_device_limit(torch.npu.current_device()))
 
 class TorchNPUMemoryApiTestCase(TestCase):
     def test_npu_memory_stats(self):
