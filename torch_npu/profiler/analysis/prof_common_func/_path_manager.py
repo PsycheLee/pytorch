@@ -61,13 +61,14 @@ class ProfilerPathManager:
             return ""
 
     @classmethod
-    def get_device_path(cls, cann_path: str) -> str:
+    def get_device_path(cls, cann_path: str) -> list:
+        device_paths = []
         sub_dirs = os.listdir(os.path.realpath(cann_path))
         for sub_dir in sub_dirs:
             sub_path = os.path.join(cann_path, sub_dir)
             if os.path.isdir(sub_path) and re.match(r"^device_\d", sub_dir):
-                return sub_path
-        return ""
+                device_paths.append(sub_path)
+        return device_paths
 
     @classmethod
     def get_device_id(cls, cann_path: str) -> int:
