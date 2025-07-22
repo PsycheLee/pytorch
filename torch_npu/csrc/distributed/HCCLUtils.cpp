@@ -200,7 +200,7 @@ void HCCLComm::destroyHcclComm()
 {
     std::unique_lock<std::mutex> lock(mutex_);
     if (hcclComm_) {
-        HcclCommDestroy(hcclComm_);
+        hcclCommDestroy(hcclComm_);
         hcclComm_ = nullptr;
     }
 }
