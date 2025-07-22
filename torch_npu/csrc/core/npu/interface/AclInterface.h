@@ -257,5 +257,12 @@ aclError AclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uin
 
 aclError AclrtResetDeviceResLimit(int32_t deviceId);
 
+aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream);
+
+aclError AclrtSubscribeReport(uint64_t theadId, aclrtStream stream);
+
+aclError AclrtUnSubscribeReport(uint64_t theadId, aclrtStream stream);
+
+aclError AclrtProcessReport(int32_t timeout);
 } // namespace acl
 } // namespace c10_npu

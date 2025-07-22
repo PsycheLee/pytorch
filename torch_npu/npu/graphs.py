@@ -27,6 +27,10 @@ if not hasattr(torch_npu._C, "_NPUStreamBase"):
     torch_npu._C.__dict__["_graph_task_group_end"] = _dummy_type("_graph_task_group_end")
     torch_npu._C.__dict__["_graph_task_update_begin"] = _dummy_type("_graph_task_update_begin")
     torch_npu._C.__dict__["_graph_task_update_end"] = _dummy_type("_graph_task_update_end")
+    torch_npu._C.__dict__["_launch_callback"] = _dummy_type("_launch_callback")
+    torch_npu._C.__dict__["_subscribe_report"] = _dummy_type("_subscribe_report")
+    torch_npu._C.__dict__["_unsubscribe_report"] = _dummy_type("_unsubscribe_report")
+    torch_npu._C.__dict__["_process_report"] = _dummy_type("_process_report")
 
 from torch_npu._C import (  # noqa: F401
     _npu_isCurrentStreamCapturing,
@@ -36,6 +40,10 @@ from torch_npu._C import (  # noqa: F401
     _graph_task_group_end,
     _graph_task_update_begin,
     _graph_task_update_end,
+    _launch_callback,
+    _subscribe_report,
+    _unsubscribe_report,
+    _process_report,
 )
 
 
@@ -74,6 +82,17 @@ def graph_task_update_begin(stream, handle):
 def graph_task_update_end(stream):
     _graph_task_update_end(stream)
 
+def launch_callback(fn, user_data_list, block_type, stream):
+    _launch_callback(fn, user_data_list, block_type, stream)
+
+def subscribe_report(thread_id, stream):
+    _subscribe_report(thread_id, stream)
+
+def unsubscribe_report(thread_id, stream):
+    _unsubscribe_report(thread_id, stream)
+
+def process_report(timeout):
+    _process_report(timeout)
 
 @dataclass
 class _GraphDispatchRecord:

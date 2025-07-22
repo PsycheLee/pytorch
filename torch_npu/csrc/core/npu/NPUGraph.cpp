@@ -47,6 +47,35 @@ void graph_task_update_end(c10_npu::NPUStream stream)
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateEnd(stream));
 }
 
+void launch_callback(NPUCallbackFunc func, void *fnData, uint32_t blockType, c10_npu::NPUStream stream)
+{
+    aclrtCallbackBlockType type;
+    switch (blockType)
+    {
+        case 0:
+            type = aclrtCallbackBlockType::ACL_CALLBACK_NO_BLOCK;
+            break;        
+        default:
+            type = aclrtCallbackBlockType::ACL_CALLBACK_BLOCK;
+    }
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtLaunchCallback(func, fnData, type, stream));
+}
+
+void subscribe_report(uint64_t threadId, c10_npu::NPUStream stream)
+{
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtSubscribeReport(threadId, stream));
+}
+
+void unsubscribe_report(uint64_t threadId, c10_npu::NPUStream stream)
+{
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtUnSubscribeReport(threadId, stream));
+}
+
+void process_report(int32_t timeout)
+{
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtProcessReport(timeout));
+}
+
 /**
  * Note [CUDA Graph Wrapper Class]
  * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
