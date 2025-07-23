@@ -1,4 +1,5 @@
 #pragma once
+
 #include <cstdint>
 
 namespace c10_npu {
@@ -7,7 +8,7 @@ typedef int32_t aclnnStatus;
 
 /**
  * This API is used to check whether aclnnSilentCheck exist.
-*/
+ */
 bool IsExistAclnnSilentCheck();
 
 /**

@@ -6,11 +6,9 @@ namespace c10_npu {
 
 namespace opapi {
 #undef LOAD_FUNCTION
-#define LOAD_FUNCTION(funcName) \
-  REGISTER_FUNCTION(libopapi, funcName)
+#define LOAD_FUNCTION(funcName) REGISTER_FUNCTION(libopapi, funcName)
 #undef GET_FUNC
-#define GET_FUNC(funcName)           \
-  GET_FUNCTION(libopapi, funcName)
+#define GET_FUNC(funcName) GET_FUNCTION(libopapi, funcName)
 
 REGISTER_LIBRARY(libopapi)
 LOAD_FUNCTION(aclnnSilentCheck)
@@ -33,7 +31,10 @@ aclnnStatus ReselectStaticKernel()
     if (aclnnReselectStaticKernelFunc == nullptr) {
         aclnnReselectStaticKernelFunc = (AclnnApiFunc)GET_FUNC(aclnnReselectStaticKernel);
     }
-    TORCH_CHECK(aclnnReselectStaticKernelFunc, "Failed to find function ", "aclnnReselectStaticKernel", PROF_ERROR(ErrCode::NOT_FOUND));
+    TORCH_CHECK(aclnnReselectStaticKernelFunc,
+        "Failed to find function ",
+        "aclnnReselectStaticKernel",
+        PROF_ERROR(ErrCode::NOT_FOUND));
     auto ret = aclnnReselectStaticKernelFunc();
     return ret;
 }
