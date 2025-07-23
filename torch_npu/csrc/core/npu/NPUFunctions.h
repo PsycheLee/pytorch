@@ -48,6 +48,8 @@ aclError GetDeviceWithoutSet(int32_t *device);
  */
 C10_NPU_API aclError SetDevice(c10::DeviceIndex device);
 
+C10_NPU_API aclError MaybeSetDevice(c10::DeviceIndex device);
+
 /**
  * @ingroup torch_npu
  * @brief reset all device id by ACL interface: aclrtResetDevice.
@@ -76,6 +78,12 @@ int MaybeExchangeDevice(int to_device);
 void SetTargetDevice();
 
 int GetLocalDevice();
+
+aclError SetDeviceResLimit(int32_t device, int32_t type, uint32_t value);
+
+C10_NPU_API uint32_t GetDeviceResLimit(int32_t deviceId, int32_t type);
+
+aclError ResetDeviceResLimit(int32_t deviceId);
 
 enum class SyncDebugMode { L_DISABLED = 0, L_WARN, L_ERROR };
 

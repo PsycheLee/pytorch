@@ -500,8 +500,8 @@ uint32_t OptionsManager::GetStreamsPerDevice()
         // Default 32
         int64_t streams_per_device = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 32;
         if (streams_per_device != 8 && streams_per_device != 32) {
-            streams_per_device = 8;
-            TORCH_NPU_WARN_ONCE("STREAMS_PER_DEVICE only support 8 or 32, but get other value, so reset it to the default value 8");
+            streams_per_device = 32;
+            TORCH_NPU_WARN_ONCE("STREAMS_PER_DEVICE only support 8 or 32, but get other value, so reset it to the default value 32");
         }
         return static_cast<uint32_t>(streams_per_device);
     }();
