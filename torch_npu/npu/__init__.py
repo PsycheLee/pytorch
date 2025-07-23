@@ -400,6 +400,10 @@ def _device_count_ascend_hal() -> int:
         return -1
     return len(visible_devices)
 
+def _aclnn_reselect_static_kernel():
+    torch_npu.npu._lazy_init()
+    torch_npu._C._aclnn_reselect_static_kernel()
+
 
 _cached_device_count: Optional[int] = None
 
