@@ -31,16 +31,10 @@ aclnnStatus ReselectStaticKernel()
     typedef aclnnStatus (*AclnnApiFunc)();
     static AclnnApiFunc aclnnReselectStaticKernelFunc = nullptr;
     if (aclnnReselectStaticKernelFunc == nullptr) {
-        aclnnReselectStaticKernelFunc = (AclnnApiFunc)GET_FUNC(aclnnReselectStaticKernel)
-        if (aclnnReselectStaticKernelFunc == nullptr) {
-            std::cout<<"The C++ interface call failed.\n";
-            return -1;
-        }
+        aclnnReselectStaticKernelFunc = (AclnnApiFunc)GET_FUNC(aclnnReselectStaticKernel);
     }
     TORCH_CHECK(aclnnReselectStaticKernelFunc, "Failed to find function ", "aclnnReselectStaticKernel", PROF_ERROR(ErrCode::NOT_FOUND));
-    std::cout<<"The C++ interface has been completed.\n";
     auto ret = aclnnReselectStaticKernelFunc();
-    std::cout<<"Interface call ended.\n";
     return ret;
 }
 

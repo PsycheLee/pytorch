@@ -1598,12 +1598,10 @@ PyObject* THNPModule_npu_reset_thread_affinity(PyObject* self, PyObject* noargs)
 PyObject* THNPModule_aclnn_reselect_static_kernel(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
-    // c10_npu::acl::AclrtSynchronizeDeviceWithTimeout();
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     if (ret != SUCCESS) {
         ASCEND_LOGE("Failed to empty NPU task queue, ret: %s", ret.c_str());
     }
-    std::cout<<"The Python interface has been completed.\n";
     c10_npu::opapi::ReselectStaticKernel();
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
