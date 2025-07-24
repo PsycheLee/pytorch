@@ -29,6 +29,7 @@
 #include "torch_npu/csrc/core/npu/NPUAffinityController.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
@@ -1661,6 +1662,18 @@ static PyObject* THNPModule_is_gte_cann_version(PyObject* self, PyObject *args)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_set_task_queue_enable(PyObject* self, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    int value;
+    if (!PyArg_ParseTuple(args, "i", &value)) {
+        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    }
+    c10_npu::option::OptionsManager::SetTaskQueueEnable(static_cast<uint32_t>(value));
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
@@ -1723,6 +1736,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_clear_fft_plan_cache", (PyCFunction)THNPModule_npu_clear_fft_plan_cache, METH_NOARGS, nullptr},
     {"_get_cann_version", (PyCFunction)THNPModule_get_cann_version, METH_O, nullptr},
     {"_is_gte_cann_version", (PyCFunction)THNPModule_is_gte_cann_version, METH_VARARGS, nullptr},
+    {"_set_task_queue_enable", (PyCFunction)THNPModule_set_task_queue_enable, METH_VARARGS, nullptr},
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods()

@@ -12,6 +12,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/npu/memory_snapshot.h"
 
@@ -512,21 +513,33 @@ char* OptionsManager::GetCpuAffinityConf()
     return std::getenv("CPU_AFFINITY_CONF");
 }
 
+static uint32_t task_queue_enable = []() -> uint32_t {
+    char* env_val = std::getenv("TASK_QUEUE_ENABLE");
+    int64_t task_queue_enable = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 1;
+    std::unordered_map<int32_t, std::string> taskQueueEnableMode = getTaskQueueEnableMode();
+    if (taskQueueEnableMode.find(task_queue_enable) == taskQueueEnableMode.end()) {
+        TORCH_CHECK(false, "TASK_QUEUE_ENABLE should be 0, 1 or 2", PTA_ERROR(ErrCode::VALUE));
+    }
+    return static_cast<uint32_t>(task_queue_enable);
+}();
+
 uint32_t OptionsManager::GetTaskQueueEnable()
 {
     if (CheckBlockingEnable()) {
         return 0;
     }
-    const static uint32_t task_queue_enable = []() -> uint32_t {
-        char* env_val = std::getenv("TASK_QUEUE_ENABLE");
-        int64_t task_queue_enable = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 1;
-        std::unordered_map<int32_t, std::string> taskQueueEnableMode = getTaskQueueEnableMode();
-        if (taskQueueEnableMode.find(task_queue_enable) == taskQueueEnableMode.end()) {
-            TORCH_CHECK(false, "TASK_QUEUE_ENABLE should be 0, 1 or 2", PTA_ERROR(ErrCode::VALUE));
-        }
-        return static_cast<uint32_t>(task_queue_enable);
-    }();
     return task_queue_enable;
+}
+
+void OptionsManager::SetTaskQueueEnable(uint32_t value)
+{
+    if (task_queue_enable != value) {
+        NPUStatus ret = c10_npu::emptyAllNPUStream();
+        if (ret != SUCCESS) {
+            ASCEND_LOGE("Failed to empty NPU task queue, ret: %s", ret.c_str());
+        }
+        task_queue_enable = value;
+    }
 }
 
 bool OptionsManager::CheckForceUncached()
