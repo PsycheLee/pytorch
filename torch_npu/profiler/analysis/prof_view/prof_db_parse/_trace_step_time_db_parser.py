@@ -37,6 +37,7 @@ class TraceStepTimeDbParser(BaseParser):
 
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
+        self.torch_op_data = []
         self.step_range = []
         self.compute_task_info = defaultdict(list)
         self.communication_op_info = defaultdict(list)
@@ -58,7 +59,7 @@ class TraceStepTimeDbParser(BaseParser):
         if not first_task_start_ts:
             return 0
         if step_info.get(Constant.STEP_ID) is None:
-            first_fwk_op = FwkFileParser(self._profiler_path).get_first_fwk_op()
+            first_fwk_op = FwkFileParser(self._profiler_path).get_first_fwk_op(self.torch_op_data)
             return (first_task_start_ts - first_fwk_op.ts) if first_fwk_op else 0
         return first_task_start_ts - step_info.get(Constant.FWK_START_TS, 0)
 
@@ -73,6 +74,7 @@ class TraceStepTimeDbParser(BaseParser):
     def run(self, deps_data: dict):
         self.logger.info("TraceStepTimeDbParser start.")
         try:
+            self.torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
             self._init_step_range(deps_data)
             self._init_task_info_from_db()
             self.generate_view()

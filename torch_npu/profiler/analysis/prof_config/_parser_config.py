@@ -17,7 +17,7 @@ from ..prof_common_func._constant import Constant
 from ..prof_view.cann_parse._cann_analyze import CANNAnalyzeParser
 from ..prof_view.cann_parse._cann_export import CANNExportParser, CANNTimelineParser
 from ..prof_view._memory_prepare_parser import MemoryPrepareParser
-from ..prof_view.prepare_parse._fwk_pre_parser import TracePreParser, TreeBuildParser, TaskQueueParser
+from ..prof_view.prepare_parse._fwk_pre_parser import TracePreParser, TreeBuildParser, TaskQueueParser, TorchOpParser
 from ..prof_view._kernel_view_parser import KernelViewParser
 from ..prof_view._operator_view_parser import OperatorViewParser
 from ..prof_view.prepare_parse._relation_parser import RelationParser
@@ -37,6 +37,7 @@ class ParserConfig:
     LEVEL_NONE_CONFIG = {
         Constant.Text: {
             Constant.TENSORBOARD_TRACE_HANDLER: [
+                TorchOpParser,
                 TaskQueueParser,
                 TracePreParser,
                 TreeBuildParser,
@@ -53,6 +54,7 @@ class ParserConfig:
         },
         Constant.Db: {
             Constant.TENSORBOARD_TRACE_HANDLER: [
+                TorchOpParser,
                 TaskQueueParser,
                 CANNExportParser,
                 CANNTimelineParser,
@@ -67,6 +69,7 @@ class ParserConfig:
     COMMON_CONFIG = {
         Constant.Text: {
             Constant.TENSORBOARD_TRACE_HANDLER: [
+                TorchOpParser,
                 TaskQueueParser,
                 TracePreParser,
                 TreeBuildParser,
@@ -83,13 +86,15 @@ class ParserConfig:
                 IntegrateParser,
                 CommunicationParser
             ],
-            Constant.EXPORT_CHROME_TRACE: [TaskQueueParser, TracePreParser, TreeBuildParser, CANNExportParser,
-                                           CANNTimelineParser, TraceViewParser],
-            Constant.EXPORT_STACK: [TaskQueueParser, TreeBuildParser, CANNExportParser, CANNTimelineParser, StackViewParser],
+            Constant.EXPORT_CHROME_TRACE: [TorchOpParser, TaskQueueParser, TracePreParser, TreeBuildParser,
+                                           CANNExportParser, CANNTimelineParser, TraceViewParser],
+            Constant.EXPORT_STACK: [TorchOpParser, TaskQueueParser, TreeBuildParser, CANNExportParser, CANNTimelineParser,
+                                    StackViewParser],
             Constant.EXPORT_MEMORY_TIMELINE: [MemoryTimelineParser]
         },
         Constant.Db: {
             Constant.TENSORBOARD_TRACE_HANDLER: [
+                TorchOpParser,
                 TaskQueueParser,
                 CANNExportParser,
                 CANNTimelineParser,
@@ -115,6 +120,7 @@ class ParserConfig:
 
     PARSER_NAME_MAP = {
         # text parser
+        TorchOpParser: Constant.TORCH_OP_PARSER,
         TaskQueueParser: Constant.TASK_QUEUE_PARSER,
         TracePreParser: Constant.TRACE_PRE_PARSER,
         TreeBuildParser: Constant.TREE_BUILD_PARSER,

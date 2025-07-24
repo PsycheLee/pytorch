@@ -85,17 +85,14 @@ class FwkFileParser:
             self.logger.warning(f"{dequeue_match_failed_num} dequeue data match failed.")
         return enqueue_data_list, dequeue_data_list
 
-    def get_torch_op_tree_node(self, enqueue_data: List = []) -> list:
-        torch_op_list = self.get_file_data_by_tag(FileTag.TORCH_OP)
-        if not torch_op_list:
+    def get_torch_op_tree_node(self, torch_op_data: list, enqueue_data: list = []) -> list:
+        if not torch_op_data:
             self.logger.error("Get torch op tree node failed, the torch op data is empty.")
             return []
-        result_data = TreeBuilder.build_tree(torch_op_list, enqueue_data)
+        result_data = TreeBuilder.build_tree(torch_op_data, enqueue_data)
         return result_data
 
-    def get_fwk_trace_data(self):
-        torch_op_data = self.get_file_data_by_tag(FileTag.TORCH_OP)
-        enqueue_data_list, dequeue_data_list = self.get_task_queue_data()
+    def get_fwk_trace_data(self, torch_op_data: list, enqueue_data_list: list, dequeue_data_list: list) -> list:
         if torch_op_data:
             pid = torch_op_data[0].pid
         elif enqueue_data_list or dequeue_data_list:
@@ -191,9 +188,7 @@ class FwkFileParser:
 
                 start_connection_id += 1
 
-    def get_fwk_api(self) -> dict:
-        torch_op_data = self.get_file_data_by_tag(FileTag.TORCH_OP)
-        enqueue_data_list, dequeue_data_list = self.get_task_queue_data()
+    def get_fwk_api(self, torch_op_data: list, enqueue_data_list: list, dequeue_data_list: list) -> dict:
         if torch_op_data:
             pid = torch_op_data[0].pid
         elif enqueue_data_list or dequeue_data_list:
@@ -252,8 +247,7 @@ class FwkFileParser:
         return {"torch_op": torch_op_apis, "task_enqueues": task_enqueues, "task_dequeues": task_dequeues,
                 "python_trace": python_trace_apis, "mstx_op": mstx_mark_apis}
 
-    def get_first_fwk_op(self):
-        torch_op_data = self.get_file_data_by_tag(FileTag.TORCH_OP)
+    def get_first_fwk_op(self, torch_op_data: list):
         if not torch_op_data:
             return None
         return min(torch_op_data, key=lambda op: op.ts)

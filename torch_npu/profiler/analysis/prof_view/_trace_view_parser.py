@@ -26,6 +26,8 @@ class TraceViewParser(BaseParser):
             self._output_path) else self._output_path
         self._trace_data = []
         self._torch_op_node = []
+        self._torch_op_data = []
+        self._enqueue_data = []
         self._dequeue_data = []
         self._root_node = None
 
@@ -55,7 +57,10 @@ class TraceViewParser(BaseParser):
             if torch_op_node:
                 self._root_node = torch_op_node[0]
                 self._torch_op_node = torch_op_node[1:]
-            self._dequeue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {}).get("dequeue_data", [])
+            self._torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
+            task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
+            self._enqueue_data = task_queue_data.get("enqueue_data", [])
+            self._dequeue_data = task_queue_data.get("dequeue_data", [])
             self.generate_view()
         except Exception as e:
             self.logger.error("Failed to generate trace_view.json, error: %s", str(e), exc_info=True)
@@ -65,7 +70,8 @@ class TraceViewParser(BaseParser):
 
     def generate_view(self) -> None:
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            self._trace_data = FwkFileParser(self._profiler_path).get_fwk_trace_data()
+            self._trace_data = \
+                FwkFileParser(self._profiler_path).get_fwk_trace_data(self._torch_op_data, self._enqueue_data, self._dequeue_data)
         else:
             msprof_timeline_data = CANNFileParser(self._profiler_path).get_timeline_all_data()
             self._trace_data.extend(

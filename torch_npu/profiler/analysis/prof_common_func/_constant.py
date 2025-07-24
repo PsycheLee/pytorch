@@ -182,6 +182,7 @@ class Constant(object):
 
     # parser name
     TASK_QUEUE_PARSER = "task_queue"
+    TORCH_OP_PARSER = "torch_op"
     TRACE_PRE_PARSER = "trace_prepare"
     TREE_BUILD_PARSER = "build_tree"
     CANN_EXPORT_PARSER = "export"

@@ -60,6 +60,7 @@ class MemoryDbParser(BaseParser):
         self._pta_record_list = []
         self._ge_record_list = []
         self._record_list = []
+        self._torch_op_data = []
         ProfilerLogger.init(self._profiler_path, "MemoryDbParser")
         self.logger = ProfilerLogger.get_instance()
 
@@ -83,6 +84,7 @@ class MemoryDbParser(BaseParser):
             self.set_start_string_id()
             self._pta_op_memory_data = deps_data.get(Constant.MEMORY_PREPARE, {}).get("memory_data", {}).get(Constant.Db, [])
             self._pta_memory_bean_list = deps_data.get(Constant.MEMORY_PREPARE, {}).get("pta_record_list", [])
+            self._torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
             self.init_pta_memory_data()
             self.save_memory_data_to_db()
         except Exception as error:
@@ -242,7 +244,7 @@ class MemoryDbParser(BaseParser):
 
     def init_pta_memory_data(self):
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            torch_nop_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node()
+            torch_nop_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(self._torch_op_data)
             deps_data = {Constant.TREE_BUILD_PARSER: torch_nop_node}
             _, pta_data = MemoryPrepareParser(Constant.MEMORY_PREPARE, self._param_dict).run(deps_data)
             self._pta_op_memory_data = pta_data.get("memory_data", {}).get(Constant.Db, [])

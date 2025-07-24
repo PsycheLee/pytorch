@@ -20,6 +20,7 @@ class OperatorViewParser(BaseParser):
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
         self._torch_op_node = []
+        self._torch_op_data = []
         self._root_node = None
         self._kernel_dict = {}
 
@@ -30,6 +31,7 @@ class OperatorViewParser(BaseParser):
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self._kernel_dict = deps_data.get(Constant.RELATION_PARSER, {})
+            self._torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
             self.generate_view()
         except Exception as e:
             self.logger.error("Failed to generate operator_details.csv, error: %s", str(e), exc_info=True)
@@ -72,7 +74,7 @@ class OperatorViewParser(BaseParser):
 
     def _init_torch_op(self):
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node()
+            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(self._torch_op_data)
         if self._torch_op_node:
             self._root_node = self._torch_op_node[0]
             self._torch_op_node = self._torch_op_node[1:]

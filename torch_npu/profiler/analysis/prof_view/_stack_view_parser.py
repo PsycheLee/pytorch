@@ -18,6 +18,7 @@ __all__ = []
 class StackViewParser(BaseParser):
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
+        self._torch_op_data = []
         self._torch_op_node = []
         self._root_node = None
         self._dequeue_data = []
@@ -30,6 +31,7 @@ class StackViewParser(BaseParser):
         self.logger.info("StackViewParser start.")
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
+            self._torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
             self._dequeue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {}).get("dequeue_data", [])
             self.generate_view()
         except Exception as e:
@@ -73,7 +75,7 @@ class StackViewParser(BaseParser):
 
     def _init_data(self):
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node()
+            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(self._torch_op_data)
         if not self._torch_op_node:
             return
         self._root_node = self._torch_op_node[0]

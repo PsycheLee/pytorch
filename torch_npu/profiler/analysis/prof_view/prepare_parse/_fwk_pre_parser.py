@@ -17,6 +17,7 @@ import os
 
 from ...prof_common_func._constant import Constant
 from ...prof_common_func._file_manager import FileManager
+from ...prof_common_func._file_tag import FileTag
 from ...prof_common_func._log import ProfilerLogger
 from ...prof_parse._fwk_file_parser import FwkFileParser
 from ...prof_view._base_parser import BaseParser
@@ -34,7 +35,11 @@ class TracePreParser(BaseParser):
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("TracePreParser start.")
         try:
-            fwk_trace_data = FwkFileParser(self._profiler_path).get_fwk_trace_data()
+            torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
+            task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
+            enqueue_data = task_queue_data.get("enqueue_data", [])
+            dequeue_data = task_queue_data.get("dequeue_data", [])
+            fwk_trace_data = FwkFileParser(self._profiler_path).get_fwk_trace_data(torch_op_data, enqueue_data, dequeue_data)
             trace_file_path = os.path.join(self._output_path, Constant.TRACE_VIEW_TEMP) if os.path.isdir(
                 self._output_path) else self._output_path
             FileManager.create_prepare_trace_json_by_path(trace_file_path, fwk_trace_data)
@@ -49,15 +54,15 @@ class TreeBuildParser(BaseParser):
 
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
-        self._enqueue_data = []
 
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "TreeBuildParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("TreeBuildParser start.")
-        self._enqueue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {}).get("enqueue_data", [])
+        enqueue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {}).get("enqueue_data", [])
+        torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
         try:
-            torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(self._enqueue_data)
+            torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(torch_op_data, enqueue_data)
         except Exception as e:
             self.logger.error("Failed to build torch op tree, error: %s", str(e), exc_info=True)
             return Constant.FAIL, []
@@ -81,3 +86,21 @@ class TaskQueueParser(BaseParser):
             return Constant.FAIL, {}
         self.logger.info("TaskQueueParser finish.")
         return Constant.SUCCESS, {"enqueue_data": enqueue_data, "dequeue_data": dequeue_data}
+
+
+class TorchOpParser(BaseParser):
+
+    def __init__(self, name: str, param_dict: dict):
+        super().__init__(name, param_dict)
+
+    def run(self, deps_data: dict):
+        ProfilerLogger.init(self._profiler_path, "TorchOpParser")
+        self.logger = ProfilerLogger.get_instance()
+        self.logger.info("TorchOpParser start.")
+        try:
+            torch_op_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.TORCH_OP)
+        except Exception as e:
+            self.logger.error("Failed to get torch op tree, error: %s", str(e), exc_info=True)
+            return Constant.FAIL, []
+        self.logger.info("TorchOpParser finish.")
+        return Constant.SUCCESS, torch_op_data

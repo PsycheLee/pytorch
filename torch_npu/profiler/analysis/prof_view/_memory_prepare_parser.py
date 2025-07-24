@@ -40,6 +40,7 @@ class MemoryPrepareParser(BaseParser):
         self.pta_record_list = []
         self.memory_data = dict()
         self._torch_op_node = []
+        self._torch_op_data = []
         self._incomplete_num = 0
         self._is_malloc_workspace_in_dequeue_enabled = False
         self._enqueue_data = []
@@ -67,6 +68,7 @@ class MemoryPrepareParser(BaseParser):
         self.logger.info("MemoryPrepareParser start.")
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
+            self._torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
             task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
             self._enqueue_data = task_queue_data.get("enqueue_data", [])
             self._dequeue_data = task_queue_data.get("dequeue_data", [])
@@ -289,6 +291,6 @@ class MemoryPrepareParser(BaseParser):
 
     def _init_torch_op(self):
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node()
+            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(self._torch_op_data)
         if self._torch_op_node:
             self._torch_op_node = self._torch_op_node[1:]

@@ -8,7 +8,7 @@ __all__ = []
 
 class TreeBuilder:
     @classmethod
-    def build_tree(cls, event_list: list, enqueue_list: list) -> TorchOpNode:
+    def build_tree(cls, event_list: list, enqueue_list: list) -> list:
         all_node_list = [None] * (len(event_list) + 1)
         event_list.extend(enqueue_list)
         event_list.sort(key=lambda x: x.ts)
