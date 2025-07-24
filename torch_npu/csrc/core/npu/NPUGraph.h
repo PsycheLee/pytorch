@@ -18,10 +18,17 @@ struct TORCH_NPU_API NPUTaskGroupHandle {
     aclrtTaskGrp task_group;
 };
 
+typedef TORCH_NPU_API void (*NPUCallbackFunc)(void *fnData);
+
 TORCH_NPU_API void graph_task_group_begin(c10_npu::NPUStream stream);
 TORCH_NPU_API NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream);
 TORCH_NPU_API void graph_task_update_begin(c10_npu::NPUStream stream, NPUTaskGroupHandle handle);
 TORCH_NPU_API void graph_task_update_end(c10_npu::NPUStream stream);
+
+TORCH_NPU_API void launch_callback(NPUCallbackFunc func, void *fnData, uint32_t blockType, c10_npu::NPUStream stream);
+TORCH_NPU_API void subscribe_report(uint64_t threadId, c10_npu::NPUStream stream);
+TORCH_NPU_API void unsubscribe_report(uint64_t threadId, c10_npu::NPUStream stream);
+TORCH_NPU_API void process_report(int32_t timeout);
 
 struct TORCH_NPU_API NPUGraph {
     NPUGraph();

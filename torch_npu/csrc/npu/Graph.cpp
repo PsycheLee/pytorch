@@ -1,4 +1,4 @@
-#include <torch/csrc/python_headers.h>
+#include "torch_npu/csrc/npu/Graph.h"
 
 #include <pybind11/chrono.h>
 
@@ -11,6 +11,30 @@
 
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
+
+void LaunchCallFunc(void *userData)
+{
+    PyGILState_STATE state = PyGILState_Ensure();
+    if (userData == nullptr) {
+        return;
+    }
+    auto data = (PyFuncStruct *)(userData);
+    PyObject *argslist = Py_BuildValue("(O)", data->pyFuncArgs);
+    if (argslist == nullptr) {
+        return;
+    }
+    PyObject *result = PyObject_CallObject(data->pyFunc, argslist);
+    if (result == nullptr) {
+        return;
+    }
+    if (argslist != nullptr) {
+        Py_XDECREF(argslist);
+    }
+    if (result != nullptr) {
+        Py_XDECREF(result);
+    }
+    PyGILState_Release(state);
+}
 
 void TORCH_NPU_API THNPGraph_init(PyObject* module) {
     // Pybind11 patch notes say "py::module_" is more up-to-date syntax,
@@ -36,6 +60,25 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
         .def("_graph_task_update_end", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
             c10_npu::graph_task_update_end(THNPUtils_PyObject_to_NPUStream(stream));
+        })
+        .def("_launch_callback", [](py::object py_func, py::object py_data, uint32_t block_type, py::object py_stream) {
+            auto func = (*py_func).ptr();
+            auto userDataList = (*py_data).ptr();
+            auto stream = (*py_stream).ptr();
+            PyFuncStruct *data = new PyFuncStruct(func, userDataList);
+            c10_npu::launch_callback(LaunchCallFunc,reinterpret_cast<void *>(data), block_type,THNPUtils_PyObject_to_NPUStream
+                (stream));
+        })
+        .def("_subscribe_report", [](uint64_t threadId, py::object py_stream) {
+            auto stream = (*py_stream).ptr();
+            c10_npu::subscribe_report(threadId, THNPUtils_PyObject_to_NPUStream(stream));
+        })
+        .def("_unsubscribe_report", [](uint64_t threadId, py::object py_stream) {
+            auto stream = (*py_stream).ptr();
+            c10_npu::unsubscribe_report(threadId, THNPUtils_PyObject_to_NPUStream(stream));
+        })
+        .def("_process_report", [](int32_t timeout) {
+            c10_npu::process_report(timeout);
         });
 
     shared_ptr_class_<c10_npu::NPUGraph>(torch_N_m, "_NPUGraph")
