@@ -42,6 +42,8 @@ class MemoryPrepareParser(BaseParser):
         self._torch_op_node = []
         self._incomplete_num = 0
         self._is_malloc_workspace_in_dequeue_enabled = False
+        self._enqueue_data = []
+        self._dequeue_data = []
         self._dequeue_record_dict = defaultdict(list)  # {(pid, tid): [dequeue_records]}
         self._enqueue_record_dict = {}  # {corrid: enqueue}
         self._dequeue_pids = set()
@@ -65,6 +67,9 @@ class MemoryPrepareParser(BaseParser):
         self.logger.info("MemoryPrepareParser start.")
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
+            task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
+            self._enqueue_data = task_queue_data.get("enqueue_data", [])
+            self._dequeue_data = task_queue_data.get("dequeue_data", [])
             self.generate_view()
         except Exception as e:
             self.logger.error("Failed to generate pytorch memory data, error: %s", str(e), exc_info=True)
@@ -77,6 +82,7 @@ class MemoryPrepareParser(BaseParser):
     def generate_view(self) -> None:
         ProfilerConfig().load_info(self._profiler_path)
         self._init_torch_op()
+        self._init_queue_info()
         self._add_pta_memory_data()
 
     def _find_matched_torch_op_name(self, mem_start_ts: int, torch_ops: list) -> str:
@@ -90,15 +96,13 @@ class MemoryPrepareParser(BaseParser):
         return matched_torch_op.name
 
     def _init_queue_info(self):
-        enqueue_records, dequeue_records = FwkFileParser(self._profiler_path).get_task_queue_data()
-        self._enqueue_record_dict = {record.corr_id: record for record in enqueue_records}
-        for record in dequeue_records:
+        self._enqueue_record_dict = {record.corr_id: record for record in self._enqueue_data}
+        for record in self._dequeue_data:
             self._dequeue_pids.add(record.pid)
             self._dequeue_tids.add(record.tid)
             self._dequeue_record_dict[(record.pid, record.tid)].append(record)
 
     def _add_pta_memory_data(self):
-        self._init_queue_info()
         pta_memory_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.MEMORY)
         npu_memory_dict = defaultdict(list)
         torch_op_dict = defaultdict(list)
@@ -285,6 +289,6 @@ class MemoryPrepareParser(BaseParser):
 
     def _init_torch_op(self):
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(only_fwk=True)
+            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node()
         if self._torch_op_node:
             self._torch_op_node = self._torch_op_node[1:]

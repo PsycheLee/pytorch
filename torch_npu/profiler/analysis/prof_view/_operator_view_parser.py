@@ -72,7 +72,7 @@ class OperatorViewParser(BaseParser):
 
     def _init_torch_op(self):
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(only_fwk=True)
+            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node()
         if self._torch_op_node:
             self._root_node = self._torch_op_node[0]
             self._torch_op_node = self._torch_op_node[1:]

@@ -1,6 +1,7 @@
 import os
 import re
 from collections import defaultdict
+from typing import List, Tuple
 
 from ..prof_bean._torch_op_bean import TorchOpBean
 from ..prof_common_func._binary_decoder import BinaryDecoder
@@ -41,63 +42,7 @@ class FwkFileParser:
         else:
             return BinaryDecoder.decode(all_bytes, file_bean, struct_size)
 
-    def get_enqueue_data(self) -> list:
-        enqueue_data_list = []
-        op_mark_data = self.get_file_data_by_tag(FileTag.OP_MARK)
-        if not op_mark_data:
-            self.logger.error("Get enqueue data failed, the op mark data is empty.")
-            return enqueue_data_list
-        op_mark_data.sort(key=lambda x: x.time_ns)
-        tid_op_dict = defaultdict(lambda: defaultdict(list))
-        match_failed_num = 0
-        for op_mark in op_mark_data:
-            if not op_mark.is_enqueue:
-                continue
-            if op_mark.is_enqueue_start:
-                tid_op_dict[op_mark.tid][op_mark.origin_name].append(op_mark)
-                continue
-            start_op_list = tid_op_dict.get(op_mark.tid, {}).get(op_mark.origin_name, [])
-            if not start_op_list:
-                match_failed_num += 1
-                continue
-            start_op = start_op_list.pop()
-            op_mark.ts = start_op.time_ns
-            op_mark.dur = op_mark.time_ns - start_op.time_ns
-            enqueue_data_list.append(op_mark)
-            start_op_list.clear()
-        if match_failed_num:
-            self.logger.warning(f"{match_failed_num} enqueue data match failed.")
-        return enqueue_data_list
-
-    def get_dequeue_data(self) -> list:
-        dequeue_data_list = []
-        op_mark_data = self.get_file_data_by_tag(FileTag.OP_MARK)
-        if not op_mark_data:
-            self.logger.error("Get dequeue data failed, the op mark data is empty.")
-            return dequeue_data_list
-        op_mark_data.sort(key=lambda x: x.time_ns)
-        tid_op_dict = defaultdict(lambda: defaultdict(list))
-        match_failed_num = 0
-        for op_mark in op_mark_data:
-            if not op_mark.is_dequeue:
-                continue
-            if op_mark.is_dequeue_start:
-                tid_op_dict[op_mark.tid][op_mark.origin_name].append(op_mark)
-                continue
-            start_op_list = tid_op_dict.get(op_mark.tid, {}).get(op_mark.origin_name, [])
-            if not start_op_list:
-                match_failed_num += 1
-                continue
-            start_op = start_op_list.pop()
-            op_mark.ts = start_op.time_ns
-            op_mark.dur = op_mark.time_ns - start_op.time_ns
-            dequeue_data_list.append(op_mark)
-            start_op_list.clear()
-        if match_failed_num:
-            self.logger.warning(f"{match_failed_num} enqueue data match failed.")
-        return dequeue_data_list
-
-    def get_task_queue_data(self) -> any:
+    def get_task_queue_data(self) -> Tuple[List, List]:
         enqueue_data_list, dequeue_data_list = [], []
         op_mark_data = self.get_file_data_by_tag(FileTag.OP_MARK)
         if not op_mark_data:
@@ -140,15 +85,12 @@ class FwkFileParser:
             self.logger.warning(f"{dequeue_match_failed_num} dequeue data match failed.")
         return enqueue_data_list, dequeue_data_list
 
-    def get_torch_op_tree_node(self, only_fwk: bool = False) -> list:
+    def get_torch_op_tree_node(self, enqueue_data: List = []) -> list:
         torch_op_list = self.get_file_data_by_tag(FileTag.TORCH_OP)
         if not torch_op_list:
             self.logger.error("Get torch op tree node failed, the torch op data is empty.")
             return []
-        enqueue_data_list = []
-        if not only_fwk:
-            enqueue_data_list = self.get_enqueue_data()
-        result_data = TreeBuilder.build_tree(torch_op_list, enqueue_data_list)
+        result_data = TreeBuilder.build_tree(torch_op_list, enqueue_data)
         return result_data
 
     def get_fwk_trace_data(self):

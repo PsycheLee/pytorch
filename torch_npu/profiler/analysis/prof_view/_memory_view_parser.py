@@ -153,7 +153,7 @@ class MemoryViewParser(BaseParser):
 
     def _init_pta_data(self):
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            torch_nop_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(only_fwk=True)
+            torch_nop_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node()
             deps_data = {Constant.TREE_BUILD_PARSER: torch_nop_node}
             _, pta_data = MemoryPrepareParser(Constant.MEMORY_PREPARE, self._param_dict).run(deps_data)
             self.memory_data = pta_data.get("memory_data", {}).get(Constant.Text, [])

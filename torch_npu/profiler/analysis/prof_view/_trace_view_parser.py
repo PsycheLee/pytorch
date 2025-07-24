@@ -26,6 +26,7 @@ class TraceViewParser(BaseParser):
             self._output_path) else self._output_path
         self._trace_data = []
         self._torch_op_node = []
+        self._dequeue_data = []
         self._root_node = None
 
     @staticmethod
@@ -54,6 +55,7 @@ class TraceViewParser(BaseParser):
             if torch_op_node:
                 self._root_node = torch_op_node[0]
                 self._torch_op_node = torch_op_node[1:]
+            self._dequeue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {}).get("dequeue_data", [])
             self.generate_view()
         except Exception as e:
             self.logger.error("Failed to generate trace_view.json, error: %s", str(e), exc_info=True)
@@ -88,8 +90,7 @@ class TraceViewParser(BaseParser):
                     flow_event_list.extend(
                         TraceEventManager.create_torch_to_npu_flow(matched_torch_op.event, kernel))
             return flow_event_list
-        dequeue_data_list = FwkFileParser(self._profiler_path).get_dequeue_data()
-        kernel_dict = FwkCANNRelationParser.combine_kernel_dict(acl_to_npu_dict, dequeue_data_list)
+        kernel_dict = FwkCANNRelationParser.combine_kernel_dict(acl_to_npu_dict, self._dequeue_data)
         for torch_op_node in self._torch_op_node:
             for corr_id in torch_op_node.corr_id_self:
                 kernel_list = kernel_dict.get(corr_id, [])

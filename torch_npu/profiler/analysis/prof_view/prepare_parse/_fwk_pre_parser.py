@@ -49,15 +49,35 @@ class TreeBuildParser(BaseParser):
 
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
+        self._enqueue_data = []
 
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "TreeBuildParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("TreeBuildParser start.")
+        self._enqueue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {}).get("enqueue_data", [])
         try:
-            torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node()
+            torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(self._enqueue_data)
         except Exception as e:
             self.logger.error("Failed to build torch op tree, error: %s", str(e), exc_info=True)
             return Constant.FAIL, []
         self.logger.info("TreeBuildParser finish.")
         return Constant.SUCCESS, torch_op_node
+
+
+class TaskQueueParser(BaseParser):
+
+    def __init__(self, name: str, param_dict: dict):
+        super().__init__(name, param_dict)
+
+    def run(self, deps_data: dict):
+        ProfilerLogger.init(self._profiler_path, "TaskQueueParser")
+        self.logger = ProfilerLogger.get_instance()
+        self.logger.info("TaskQueueParser start.")
+        try:
+            enqueue_data, dequeue_data = FwkFileParser(self._profiler_path).get_task_queue_data()
+        except Exception as e:
+            self.logger.error("Failed to get task queue data, error: %s", str(e), exc_info=True)
+            return Constant.FAIL, {}
+        self.logger.info("TaskQueueParser finish.")
+        return Constant.SUCCESS, {"enqueue_data": enqueue_data, "dequeue_data": dequeue_data}
