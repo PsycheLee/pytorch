@@ -135,7 +135,8 @@ def api_signature(obj, api_str, content, base_schema, failure_list):
 
 def func_in_class(obj, content, modname, elem, base_schema, failure_list):
     class_variables = [attribute for attribute in obj.__dict__.keys() if not attribute.startswith('__')
-                       and callable(getattr(obj, attribute))]
+                        and not attribute.startswith('_')
+                        and callable(getattr(obj, attribute))]
     for variable in class_variables:
         if variable in ["_backward_cls"]:
             continue
@@ -281,6 +282,10 @@ class TestPublicApiCompatibility(TestCase):
                 if modname in deprecated_dict and elem in deprecated_dict[modname]:
                     return
                 elem_module = getattr(obj, '__module__', None)
+
+                # the compatibility of apis from torch._ops.npu is checked in op-plugin.
+                if elem_module == "torch._ops.npu":
+                    return
 
                 modname = allow_dict["being_migrated"].get(modname, modname)
                 elem_modname_starts_with_mod = elem_module is not None and \

@@ -701,6 +701,57 @@
   "torch_npu.dynamo.torchair.npu_fx_compiler.get_npu_backend": {
     "signature": "(*, compiler_config: torchair.configs.compiler_config.CompilerConfig = None, custom_decompositions: Dict = {})"
   },
+  "torch_npu.profiler.profile._set_step_num_offset_for_dynamic_prof": {
+    "signature": "(self, step: int)"
+  },
+  "torch_npu.profiler.experimental_config.HostSystem": {
+    "signature": "()"
+  },
+  "torch_npu.utils.save_async": {
+    "signature": "(obj: object, f, pickle_module: Any = <module 'pickle'>, pickle_protocol: int = 2, _use_new_zipfile_serialization: bool = True, _disable_byteorder_record: bool = False, model: torch.nn.modules.module.Module = None) -> None"
+  },
+  "torch_npu.profiler.profiler.profile._set_step_num_offset_for_dynamic_prof": {
+    "signature": "(self, step: int)"
+  },
+  "torch_npu.dynamo.torchair.ops.npu_fused_infer_attention_score": {
+    "signature": "(*args, **kwargs)"
+  },
+  "torch_npu.npu.utils.get_uce_addr": {
+    "signature": "()"
+  },
+  "torch_npu.dynamo.torchair.ops.npu_fused_infer_attention_v2": {
+    "signature": "(*args, **kwargs)"
+  },
+  "torch_npu.profiler._ExperimentalConfig._check_host_sys_params": {
+    "signature": "(self)"
+  },
+  "torch_npu.profiler.HostSystem": {
+    "signature": "()"
+  },
+  "torch_npu.profiler.experimental_config._ExperimentalConfig._check_host_sys_params": {
+    "signature": "(self)"
+  },
+  "torch_npu.dynamo.torchair.ops.npu_tagged_event_reset": {
+    "signature": "(event)"
+  },
+  "torch_npu.dynamo.torchair.ops.npu_tagged_event_wait": {
+    "signature": "(event)"
+  },
+  "torch_npu.utils.serialization.save_async": {
+    "signature": "(obj: object, f, pickle_module: Any = <module 'pickle'>, pickle_protocol: int = 2, _use_new_zipfile_serialization: bool = True, _disable_byteorder_record: bool = False, model: torch.nn.modules.module.Module = None) -> None"
+  },
+  "torch_npu.npu.NPUGraph.update": {
+    "signature": "(self, cpu_update_input)"
+  },
+  "torch_npu.dynamo.torchair.ops.npu_create_tagged_external_event": {
+    "signature": "(tag: str)"
+  },
+  "torch_npu.npu.graphs.NPUGraph.update": {
+    "signature": "(self, cpu_update_input)"
+  },
+  "torch_npu.dynamo.torchair.ops.npu_tagged_event_record": {
+    "signature": "(event)"
+  },
   "torch_npu.jit.optimize": {
     "signature": "(jit_mod)"
   },
