@@ -17,7 +17,13 @@ from ..prof_common_func._constant import Constant
 from ..prof_view.cann_parse._cann_analyze import CANNAnalyzeParser
 from ..prof_view.cann_parse._cann_export import CANNExportParser, CANNTimelineParser
 from ..prof_view._memory_prepare_parser import MemoryPrepareParser
-from ..prof_view.prepare_parse._fwk_pre_parser import TracePreParser, TreeBuildParser, TaskQueueParser, TorchOpParser
+from ..prof_view.prepare_parse._fwk_pre_parser import (
+    PythonTracePreParser,
+    TracePreParser,
+    TreeBuildParser,
+    TaskQueueParser,
+    TorchOpParser
+)
 from ..prof_view._kernel_view_parser import KernelViewParser
 from ..prof_view._operator_view_parser import OperatorViewParser
 from ..prof_view.prepare_parse._relation_parser import RelationParser
@@ -39,6 +45,7 @@ class ParserConfig:
             Constant.TENSORBOARD_TRACE_HANDLER: [
                 TorchOpParser,
                 TaskQueueParser,
+                PythonTracePreParser,
                 TracePreParser,
                 TreeBuildParser,
                 CANNExportParser,
@@ -56,6 +63,7 @@ class ParserConfig:
             Constant.TENSORBOARD_TRACE_HANDLER: [
                 TorchOpParser,
                 TaskQueueParser,
+                PythonTracePreParser,
                 CANNExportParser,
                 CANNTimelineParser,
                 CANNAnalyzeParser,
@@ -71,6 +79,7 @@ class ParserConfig:
             Constant.TENSORBOARD_TRACE_HANDLER: [
                 TorchOpParser,
                 TaskQueueParser,
+                PythonTracePreParser,
                 TracePreParser,
                 TreeBuildParser,
                 CANNExportParser,
@@ -96,6 +105,7 @@ class ParserConfig:
             Constant.TENSORBOARD_TRACE_HANDLER: [
                 TorchOpParser,
                 TaskQueueParser,
+                PythonTracePreParser,
                 CANNExportParser,
                 CANNTimelineParser,
                 CANNAnalyzeParser,
@@ -122,6 +132,7 @@ class ParserConfig:
         # text parser
         TorchOpParser: Constant.TORCH_OP_PARSER,
         TaskQueueParser: Constant.TASK_QUEUE_PARSER,
+        PythonTracePreParser: Constant.PYTHON_TRACE_PRE_PARSER,
         TracePreParser: Constant.TRACE_PRE_PARSER,
         TreeBuildParser: Constant.TREE_BUILD_PARSER,
         CANNExportParser: Constant.CANN_EXPORT_PARSER,

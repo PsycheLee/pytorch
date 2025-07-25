@@ -1,5 +1,5 @@
 import os
-
+from collections import defaultdict
 from ._fwk_file_parser import FwkFileParser
 from .._profiler_config import ProfilerConfig
 from ..prof_bean._torch_op_node import TorchOpNode
@@ -20,16 +20,14 @@ class FwkCANNRelationParser:
     def combine_kernel_dict(cls, acl_to_npu_dict: dict, dequeue_data_list: list):
         if not dequeue_data_list:
             return acl_to_npu_dict
-        kernel_dict = {}
+        kernel_dict = defaultdict(list)
         index = 0
-        acl_start_time_list = sorted(list(acl_to_npu_dict.keys()))
-        for acl_start_time in acl_start_time_list:
+        for acl_start_time in sorted(acl_to_npu_dict.keys()):
             while index < len(dequeue_data_list):
                 if dequeue_data_list[index].ts > acl_start_time:
                     break
                 if acl_start_time <= dequeue_data_list[index].ts + dequeue_data_list[index].dur:
-                    kernel_dict.setdefault(dequeue_data_list[index].corr_id, []).extend(
-                        acl_to_npu_dict.get(acl_start_time, []))
+                    kernel_dict[dequeue_data_list[index].corr_id].extend(acl_to_npu_dict.get(acl_start_time, []))
                     break
                 index += 1
         return kernel_dict
@@ -71,7 +69,7 @@ class FwkCANNRelationParser:
 
         # Gather flow events start time in each step node
         if not FwkFileParser(self._profiler_path).has_task_queue_data():
-            acl_start_time_list = sorted(list(kernel_dict.keys()))
+            acl_start_time_list = sorted(kernel_dict.keys())
             self._update_step_node_info(step_node_list, acl_start_time_list)
         # Get step range on device by flow events
         step_range = []

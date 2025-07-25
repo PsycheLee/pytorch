@@ -23,8 +23,11 @@ class ParserDepsConfig:
     COMMON_CONFIG = {
         Constant.TORCH_OP_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD, Constant.DEPS: []},
         Constant.TASK_QUEUE_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD, Constant.DEPS: []},
+        Constant.PYTHON_TRACE_PRE_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
+                                           Constant.DEPS: [Constant.TORCH_OP_PARSER, Constant.TASK_QUEUE_PARSER]},
         Constant.TRACE_PRE_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
-                                    Constant.DEPS: [Constant.TORCH_OP_PARSER, Constant.TASK_QUEUE_PARSER]},
+                                    Constant.DEPS: [Constant.TORCH_OP_PARSER, Constant.TASK_QUEUE_PARSER,
+                                                    Constant.PYTHON_TRACE_PRE_PARSER]},
         Constant.TREE_BUILD_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
                                      Constant.DEPS: [Constant.TORCH_OP_PARSER, Constant.TASK_QUEUE_PARSER]},
         Constant.CANN_EXPORT_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
@@ -39,7 +42,8 @@ class ParserDepsConfig:
                                                         Constant.RELATION_PARSER, Constant.TORCH_OP_PARSER]},
         Constant.TRACE_VIEW_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
                                      Constant.DEPS: [Constant.TREE_BUILD_PARSER, Constant.TRACE_PRE_PARSER,
-                                                     Constant.CANN_TIMELINE_PARSER, Constant.TASK_QUEUE_PARSER]},
+                                                     Constant.CANN_TIMELINE_PARSER, Constant.TASK_QUEUE_PARSER,
+                                                     Constant.PYTHON_TRACE_PRE_PARSER]},
         Constant.KERNEL_VIEW_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
                                       Constant.DEPS: [Constant.TREE_BUILD_PARSER, Constant.CANN_EXPORT_PARSER,
                                                       Constant.RELATION_PARSER]},
@@ -62,7 +66,8 @@ class ParserDepsConfig:
                                                   Constant.TORCH_OP_PARSER]},
         Constant.DB_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
                              Constant.DEPS: [Constant.CANN_EXPORT_PARSER, Constant.MEMORY_PREPARE, Constant.TORCH_OP_PARSER,
-                                             Constant.TREE_BUILD_PARSER, Constant.CANN_ANALYZE_PARSER]},
+                                             Constant.TREE_BUILD_PARSER, Constant.CANN_ANALYZE_PARSER, Constant.TASK_QUEUE_PARSER,
+                                             Constant.PYTHON_TRACE_PRE_PARSER]},
         Constant.MEMORY_TIMELINE_PARSER: {}
     }
 

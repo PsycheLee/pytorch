@@ -241,7 +241,7 @@ class MemoryPrepareParser(BaseParser):
                                 active_duration_time, records[0].total_allocated_for_db, records[0].total_reserved_for_db, records[0].total_active_for_db,
                                 records[free_idx].total_allocated_for_db, records[free_idx].total_reserved_for_db, records[free_idx].total_active_for_db,
                                 records[0].stream_ptr, records[0].device_index]
-            ret_list.append(combine_data[:])
+            ret_list.append(combine_data)
         return ret_list
 
     def _complete_record_entry(self, ptr_records: list, torch_ops: list) -> list:
@@ -286,7 +286,7 @@ class MemoryPrepareParser(BaseParser):
                                 active_duration_time, records[0].total_allocated, records[0].total_reserved, records[0].total_active,
                                 records[free_idx].total_allocated, records[free_idx].total_reserved, records[free_idx].total_active,
                                 records[0].stream_ptr, records[0].device_tag]
-            ret_list.append(combine_data[:])
+            ret_list.append(combine_data)
         return ret_list
 
     def _init_torch_op(self):

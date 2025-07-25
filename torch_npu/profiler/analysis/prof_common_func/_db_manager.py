@@ -121,7 +121,7 @@ class DbManager:
         """
         insert data into certain table
         """
-        start_time = time.perf_counter_ns()
+        # start_time = time.perf_counter_ns()
         index = 0
         if not data:
             return
@@ -131,8 +131,8 @@ class DbManager:
             if not cls.executemany_sql(conn, sql, data[index:index + cls.INSERT_SIZE]):
                 raise RuntimeError("Failed to insert data into profiler db file")
             index += cls.INSERT_SIZE
-        cost_time = (time.perf_counter_ns() - start_time) / (1000.0 * 1000.0)
-        print_warn_msg(f"insert data into table {table_name} data len {len(data)} finish. cost time {cost_time} ms.")
+        # cost_time = (time.perf_counter_ns() - start_time) / (1000.0 * 1000.0)
+        # print_warn_msg(f"insert data into table {table_name} data len {len(data)} finish. cost time {cost_time} ms.")
 
     @classmethod
     def fetch_all_data(cls, cur: sqlite3.Cursor, sql: str) -> list:

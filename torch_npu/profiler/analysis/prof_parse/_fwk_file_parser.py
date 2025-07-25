@@ -14,7 +14,6 @@ from ..prof_common_func._trace_event_manager import TraceEventManager
 from ..prof_common_func._tree_builder import TreeBuilder
 from ..prof_common_func._log import ProfilerLogger
 from ..prof_config._fwk_file_parser_config import FwkFileParserConfig
-from ._python_trace_parser import PythonTraceParser
 
 
 __all__ = []
@@ -29,7 +28,7 @@ class FwkFileParser:
         ProfilerLogger.init(self._profiler_path, "FwkFileParser")
         self.logger = ProfilerLogger.get_instance()
 
-    def get_file_data_by_tag(self, file_tag: int) -> list:
+    def get_file_data_by_tag(self, file_tag: FileTag) -> list:
         file_path = self._file_list.get(file_tag)
         if not file_path:
             return []
@@ -92,7 +91,8 @@ class FwkFileParser:
         result_data = TreeBuilder.build_tree(torch_op_data, enqueue_data)
         return result_data
 
-    def get_fwk_trace_data(self, torch_op_data: list, enqueue_data_list: list, dequeue_data_list: list) -> list:
+    def get_fwk_trace_data(self, torch_op_data: list, enqueue_data_list: list, dequeue_data_list: list,
+                           python_trace_data: list) -> list:
         if torch_op_data:
             pid = torch_op_data[0].pid
         elif enqueue_data_list or dequeue_data_list:
@@ -102,9 +102,9 @@ class FwkFileParser:
             return []
         tid_dict = {}
         fwk_x_event_list = [None] * (
-                len(torch_op_data) + len(enqueue_data_list) * 2 + len(dequeue_data_list) * 2)
+                len(torch_op_data) + len(enqueue_data_list) * 2 + len(dequeue_data_list) * 2 + len(python_trace_data))
         index = 0
-        fwd_dict = {}
+        fwd_dict = defaultdict(dict)
         correlation_id_name_dict = {}
         for torch_op in torch_op_data:
             self.filter_fwd_bwd_event(fwd_dict, torch_op)
@@ -127,25 +127,19 @@ class FwkFileParser:
             index += 1
             fwk_x_event_list[index] = TraceEventManager.create_task_queue_flow(Constant.FLOW_START_PH, enqueue_data)
             index += 1
+        for python_trace in python_trace_data:
+            fwk_x_event_list[index] = TraceEventManager.create_x_event(python_trace, "python_function")
+            index += 1
         other_event_list = TraceEventManager.create_m_event(pid, tid_dict)
         other_event_list.extend(TraceEventManager.create_fwd_flow(fwd_dict))
         fwk_x_event_list.extend(other_event_list)
-        python_trace_data = self.get_python_trace_data(set(tid_dict.keys()))
-        if python_trace_data:
-            fwk_x_event_list.extend(python_trace_data)
         gc_record_data = self.get_gc_record_trace_data()
         if gc_record_data:
             fwk_x_event_list.extend(gc_record_data)
         return fwk_x_event_list
 
-    def get_python_trace_data(self, torch_tids: set) -> list:
-        trace_hash_data = self.get_file_data_by_tag(FileTag.PYTHON_TRACER_HASH)
-        func_call_data = self.get_file_data_by_tag(FileTag.PYTHON_TRACER_FUNC)
-        python_trace_parser = PythonTraceParser(torch_tids, trace_hash_data, func_call_data)
-        return python_trace_parser.get_python_trace_data()
-
     @classmethod
-    def filter_fwd_bwd_event(cls, fwd_dict: dict, torch_op: TorchOpBean):
+    def filter_fwd_bwd_event(cls, fwd_dict: defaultdict, torch_op: TorchOpBean):
         seq_num = torch_op.args.get("Sequence number", -1)
         if seq_num < 0:
             return
@@ -153,7 +147,7 @@ class FwkFileParser:
         mode = "start" if torch_op.args.get("Fwd thread id") == 0 else "end"
         if fwd_event.get(mode, {}).get("ts", -float('inf')) < torch_op.ts:
             node = {mode: {'pid': torch_op.pid, 'tid': torch_op.tid, 'ts': torch_op.ts}}
-            fwd_dict.setdefault(seq_num, {}).update(node)
+            fwd_dict[seq_num].update(node)
 
     def has_task_queue_data(self):
         return bool(self._file_list.get(FileTag.OP_MARK))
@@ -188,7 +182,8 @@ class FwkFileParser:
 
                 start_connection_id += 1
 
-    def get_fwk_api(self, torch_op_data: list, enqueue_data_list: list, dequeue_data_list: list) -> dict:
+    def get_fwk_api(self, torch_op_data: list, enqueue_data_list: list, dequeue_data_list: list,
+                    python_trace_data: list) -> dict:
         if torch_op_data:
             pid = torch_op_data[0].pid
         elif enqueue_data_list or dequeue_data_list:
@@ -201,7 +196,6 @@ class FwkFileParser:
         fwd_bwd_dict = {}
         torch_op_idx = 0
         mstx_mark_apis = []
-        torch_tids = set()
 
         for torch_op in torch_op_data:
             api = [torch_op.ts, torch_op.end_ns, contact_2num(pid, torch_op.tid), [], torch_op.name,
@@ -214,7 +208,6 @@ class FwkFileParser:
                 torch_op_apis.append(api)
                 self.filter_fwd_bwd_api(fwd_bwd_dict, torch_op, torch_op_idx)
                 torch_op_idx += 1
-            torch_tids.add(torch_op.tid)
 
         connection_ids = []
         task_enqueues = []
@@ -225,7 +218,7 @@ class FwkFileParser:
                 [dequeue_data.ts, dequeue_data.ts + dequeue_data.dur, contact_2num(pid, dequeue_data.tid),
                  dequeue_data.corr_id, dequeue_data.name])
             correlation_id_name_dict[dequeue_data.corr_id] = dequeue_data.origin_name
-            torch_tids.add(dequeue_data.tid)
+
         for enqueue_data in enqueue_data_list:
             name = enqueue_data.name
             if enqueue_data.corr_id in correlation_id_name_dict:
@@ -235,15 +228,14 @@ class FwkFileParser:
                 [enqueue_data.ts, enqueue_data.ts + enqueue_data.dur, contact_2num(pid, enqueue_data.tid),
                  enqueue_data.corr_id, name])
             connection_ids.append(enqueue_data.corr_id)
-            torch_tids.add(enqueue_data.tid)
 
         start_connection_id = max(connection_ids) + 1 if connection_ids else 0
         self.update_fwd_bwd_connection_id(fwd_bwd_dict, torch_op_apis, start_connection_id)
 
-        trace_hash_data = self.get_file_data_by_tag(FileTag.PYTHON_TRACER_HASH)
-        func_call_data = self.get_file_data_by_tag(FileTag.PYTHON_TRACER_FUNC)
-        python_trace_parser = PythonTraceParser(torch_tids, trace_hash_data, func_call_data)
-        python_trace_apis = python_trace_parser.get_python_trace_api_data()
+        python_trace_apis = [None] * len(python_trace_data)
+        for i, event in enumerate(python_trace_data):
+            python_trace_apis[i] = [event.ts, event.ts + event.dur, contact_2num(event.pid, event.tid), event.name]
+
         return {"torch_op": torch_op_apis, "task_enqueues": task_enqueues, "task_dequeues": task_dequeues,
                 "python_trace": python_trace_apis, "mstx_op": mstx_mark_apis}
 
@@ -252,11 +244,17 @@ class FwkFileParser:
             return None
         return min(torch_op_data, key=lambda op: op.ts)
 
-    def get_torch_op_tids(self):
-        torch_op_data = self.get_file_data_by_tag(FileTag.TORCH_OP)
+    def get_torch_op_tids(self, torch_op_data: list = []):
+        if not torch_op_data:
+            torch_op_data = self.get_file_data_by_tag(FileTag.TORCH_OP)
         if not torch_op_data:
             return set()
         return {op.tid for op in torch_op_data}
+
+    def get_task_queue_tids(self, enqueue_data: list, dequeue_data: list):
+        enqueue_tids = {op.tid for op in enqueue_data}
+        dequeue_tids = {op.tid for op in dequeue_data}
+        return enqueue_tids | dequeue_tids
 
     def get_gc_record_db_data(self):
         gc_events = self.get_file_data_by_tag(FileTag.GC_RECORD)

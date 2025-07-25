@@ -70,7 +70,9 @@ class FwkApiDbParser(BaseParser):
             task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
             enqueue_data = task_queue_data.get("enqueue_data", [])
             dequeue_data = task_queue_data.get("dequeue_data", [])
-            fwk_api_data = FwkFileParser(self._profiler_path).get_fwk_api(torch_op_data, enqueue_data, dequeue_data)
+            python_trace_data = deps_data.get(Constant.PYTHON_TRACE_PRE_PARSER, [])
+            fwk_api_data = FwkFileParser(self._profiler_path).get_fwk_api(
+                torch_op_data, enqueue_data, dequeue_data, python_trace_data)
             self.logger.info("FwkApiDbParser get fwk api data.")
             self.get_api_data_for_db(fwk_api_data)
             self.logger.info("FwkApiDbParser get api data for db.")
