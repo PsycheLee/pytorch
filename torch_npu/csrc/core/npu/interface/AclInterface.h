@@ -228,5 +228,30 @@ aclError AclmdlRICaptureTaskUpdateBegin(aclrtStream stream, aclrtTaskGrp handle)
 
 aclError AclmdlRICaptureTaskUpdateEnd(aclrtStream stream);
 
+aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t len, uint64_t flag);
+
+aclError AclrtIpcMemSetImportPid(const char *key, int32_t *pid, size_t num);
+
+aclError AclrtIpcMemImportByKey(void **devPtr, const char *key, uint64_t flag);
+
+aclError AclrtIpcMemClose(const char *key);
+
+aclError AclrtMemExportToShareableHandle(aclrtDrvMemHandle handle, aclrtMemHandleType handleType,
+                                         uint64_t flags, uint64_t *shareableHandle);
+
+aclError AclrtMemSetPidToShareableHandle(uint64_t shareableHandle, int32_t *pid, size_t pidNum);
+
+aclError AclrtMemImportFromShareableHandle(uint64_t shareableHandle, int32_t deviceId, aclrtDrvMemHandle *handle);
+
+aclError AclrtDeviceGetBareTgid(int32_t *pid);
+
+aclError AclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t* value);
+
+aclError AclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t value);
+
+aclError AclrtResetDeviceResLimit(int32_t deviceId);
+
+aclError AclrtStreamGetId(aclrtStream stream, int32_t* stream_id);
+
 } // namespace acl
 } // namespace c10_npu
