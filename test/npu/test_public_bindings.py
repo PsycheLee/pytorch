@@ -692,7 +692,7 @@ class TestPublicBindings(TestCase):
         if update_allow_dict_torchair:
             allow_dict.update(update_allow_dict_torchair)
 
-        if allow_dict_op_plugin:
+        if allow_dict_op_plugin and "torch_npu" in allow_dict_op_plugin:
             if "torch_npu" in allow_dict:
                 allow_dict["torch_npu"].extend(allow_dict_op_plugin["torch_npu"])
             else:
