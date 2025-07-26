@@ -12,6 +12,30 @@
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
 
+void LaunchCallFunc(void *userData)
+{
+    PyGILState_STATE state = PyGILState_Ensure();
+    if (userData == nullptr) {
+        return;
+    }
+    auto data = (c10_npu::PyFuncStruct *)(userData);
+    PyObject *argslist = Py_BuildValue("(O)", data->pyFuncArgs);
+    if (argslist == nullptr) {
+        return;
+    }
+    PyObject *result = PyObject_CallObject(data->pyFunc, argslist);
+    if (result == nullptr) {
+        return;
+    }
+    if (argslist != nullptr) {
+        Py_XDECREF(argslist);
+    }
+    if (result != nullptr) {
+        Py_XDECREF(result);
+    }
+    PyGILState_Release(state);
+}
+
 void TORCH_NPU_API THNPGraph_init(PyObject* module) {
     // Pybind11 patch notes say "py::module_" is more up-to-date syntax,
     // but CI linter and some builds prefer "module".
@@ -36,6 +60,21 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
         .def("_graph_task_update_end", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
             c10_npu::graph_task_update_end(THNPUtils_PyObject_to_NPUStream(stream));
+        })
+        .def("_launch_host_func", [](py::object py_stream, py::object py_func, py::object py_data) {
+            auto func = (*py_func).ptr();
+            auto userDataList = (*py_data).ptr();
+            auto stream = (*py_stream).ptr();
+            c10_npu::PyFuncStruct *data = new(std::nothrow) c10_npu::PyFuncStruct(func, userDataList);
+            c10_npu::launch_callback(THNPUtils_PyObject_to_NPUStream (stream), LaunchCallFunc, data);
+        })
+        .def("_subscribe_report", [](py::object py_stream) {
+            auto stream = (*py_stream).ptr();
+            c10_npu::subscribe_report(THNPUtils_PyObject_to_NPUStream(stream));
+        })
+        .def("_unsubscribe_report", [](py::object py_stream) {
+            auto stream = (*py_stream).ptr();
+            c10_npu::unsubscribe_report(THNPUtils_PyObject_to_NPUStream(stream));
         });
 
     shared_ptr_class_<c10_npu::NPUGraph>(torch_N_m, "_NPUGraph")
