@@ -1,12 +1,10 @@
 import unittest
 import os
-
 import tempfile
 import threading
 import queue
 import time
-
-import numpy
+import numpy as np
 import torch
 import torch_npu
 
@@ -17,14 +15,17 @@ from torch_npu.testing.testcase import TestCase, run_tests
 class MultiThreadTest(TestCase):
     def test_single_forward_backward(self):
         lock = threading.Lock()
+        data = torch.randn(2, 2).npu()
 
         def forward_op():
             with lock:
-                time.sleep(1)
+                t_input = torch.randn(2, 2).npu()
+                output = torch.mm(t_input, data)
 
         def backward_op():
             with lock:
-                time.sleep(1)
+                grad_output = torch.randn(2, 2).npu()
+                grad_input = torch.mm(grad_output, data.t())
 
         t1 = threading.Thread(target=forward_op)
         t2 = threading.Thread(target=backward_op)
@@ -34,8 +35,11 @@ class MultiThreadTest(TestCase):
         t2.join()
 
     def test_multiple_forward_threads(self):
+        data = torch.randn(2, 2).npu()
+
         def forward_op(thread_id):
-            time.sleep(1)
+            t_input = torch.randn(2, 2).npu()
+            output = torch.mm(t_input, data)
 
         num_threads = 5
         threads = []
@@ -47,13 +51,17 @@ class MultiThreadTest(TestCase):
             t.join()
 
     def test_multiple_forward_backward_threads(self):
+        data = torch.randn(2, 2).npu()
+
         def forward_op(thread_id):
-            time.sleep(1)
+            t_input = torch.randn(2, 2).npu()
+            output = torch.mm(t_input, data)
 
         def backward_op(thread_id):
-            time.sleep(1)
+            grad_output = torch.randn(2, 2).npu()
+            grad_input = torch.mm(grad_output, data.t())
 
-        num_threads = 3
+        num_threads = 5
         threads = []
         for i in range(num_threads):
             t = threading.Thread(target=forward_op, args=(i,))
@@ -81,7 +89,10 @@ class MultiThreadTest(TestCase):
                 data_npu = data_cpu.npu()
                 self.assertTrue(data_npu.device.type == 'npu', "device type mismatch during NPU conversion")
 
-            num_threads = 4
+                result = torch.mm(data_npu.unsqueeze(0), data_npu.unsqueeze(1))
+                self.assertEqual(result.shape, (1, 1), "Matrix multiplication result shape mismatch")
+
+            num_threads = 5
             threads = []
             for i in range(num_threads):
                 t = threading.Thread(target=load_weights, args=(i,))
@@ -94,13 +105,20 @@ class MultiThreadTest(TestCase):
 
     def test_task_queue_multithreading(self):
         task_queue = queue.Queue()
+        data = torch.randn(2, 2).npu()
 
         def process_task(thread_id, t_queue):
             while True:
-                task = t_queue.get()
-                if task is None:
+                try:
+                    task = t_queue.get()
+                    if task is None:
+                        break
+                    t_input = torch.randn(2, 2).npu()
+                    output = torch.mm(t_input, data)
+                    t_queue.task_done()
+                except queue.Empty:
                     break
-                time.sleep(1)
+
 
         num_threads = 3
         threads = []
@@ -111,6 +129,7 @@ class MultiThreadTest(TestCase):
         tasks = [f"task{i}" for i in range(10)]
         for task in tasks:
             task_queue.put(task)
+        task_queue.join()
         for _ in range(num_threads):
             task_queue.put(None)
         for t in threads:
