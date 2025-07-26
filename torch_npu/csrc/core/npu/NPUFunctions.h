@@ -79,6 +79,8 @@ int MaybeExchangeDevice(int to_device);
 
 void SetTargetDevice();
 
+void NeedSetDevice();
+
 int GetLocalDevice();
 
 aclError SetDeviceResLimit(int32_t device, int32_t type, uint32_t value);
