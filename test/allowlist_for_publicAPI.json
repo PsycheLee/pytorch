@@ -2810,7 +2810,9 @@
     "TrieNode"
   ],
   "torch_npu": [
-    "npu_stride_add"
+    "npu_stride_add",
+    "npu_moe_gating_top_k_softmax",
+    "npu_moe_init_routing"
   ],
   "torch_npu.contrib": [
     "npu_fused_attention_with_layernorm",
