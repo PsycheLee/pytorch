@@ -482,11 +482,11 @@ uint32_t OptionsManager::GetAclOpInitMode()
     const static uint32_t acl_op_init_mode = []() -> uint32_t {
         char* buf_val = std::getenv("ACL_OP_INIT_MODE");
         // Default 0
-        int64_t acl_op_init_mode = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 1;
+        int64_t acl_op_init_mode = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 0;
         std::unordered_map<int32_t, std::string> aclOpInitMode = getAclOpInitMode();
         if (aclOpInitMode.find(acl_op_init_mode) == aclOpInitMode.end()) {
-            acl_op_init_mode = 1;
-            TORCH_NPU_WARN_ONCE("Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value 1.");
+            acl_op_init_mode = 0;
+            TORCH_NPU_WARN_ONCE("Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value 0.");
         }
         return static_cast<uint32_t>(acl_op_init_mode);
     }();
@@ -497,11 +497,11 @@ uint32_t OptionsManager::GetStreamsPerDevice()
 {
     const static uint32_t streams_per_device = []() -> uint32_t {
         char* buf_val = std::getenv("STREAMS_PER_DEVICE");
-        // Default 8
-        int64_t streams_per_device = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 8;
+        // Default 32
+        int64_t streams_per_device = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 32;
         if (streams_per_device != 8 && streams_per_device != 32) {
-            streams_per_device = 8;
-            TORCH_NPU_WARN_ONCE("STREAMS_PER_DEVICE only support 8 or 32, but get other value, so reset it to the default value 8");
+            streams_per_device = 32;
+            TORCH_NPU_WARN_ONCE("STREAMS_PER_DEVICE only support 8 or 32, but get other value, so reset it to the default value 32");
         }
         return static_cast<uint32_t>(streams_per_device);
     }();
@@ -622,7 +622,7 @@ bool OptionsManager::IsOomSnapshotEnable()
     return (envFlag != 0);
 }
 
-bool OptionsManager::ShouldPrintLessError()
+bool OptionsManager::IsCompactErrorOutput()
 {
     static bool should_print = []() -> bool {
         int32_t disabled_error = OptionsManager::GetBoolTypeOption("TORCH_NPU_COMPACT_ERROR_OUTPUT");
