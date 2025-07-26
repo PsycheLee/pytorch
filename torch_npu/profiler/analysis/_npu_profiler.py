@@ -1,9 +1,8 @@
 import multiprocessing
 
-
 from .prof_common_func._constant import Constant, print_error_msg
-from .prof_common_func._multi_process_pool import MultiProcessPool
 from .prof_common_func._path_manager import ProfilerPathManager
+from .prof_common_func._multi_process_pool import MultiProcessPool
 from ._profiling_parser import ProfilingParser
 from ...utils._path_manager import PathManager
 
@@ -34,11 +33,21 @@ class NpuProfiler:
                              len(profiler_path_list))
         MultiProcessPool().init_pool(process_number)
 
+        futures = []
         for profiler_path in profiler_path_list:
             PathManager.check_directory_path_writeable(profiler_path)
             profiling_parser = ProfilingParser(profiler_path, analysis_type, output_path, kwargs)
-            MultiProcessPool().submit_task(profiling_parser.analyse_profiling_data)
+            future = MultiProcessPool().submit_task(profiling_parser.analyse_profiling_data)
+            futures.append(future)
         if not kwargs.get("async_mode", False):
+            timeout = 30
+            if timeout:
+                import concurrent.futures
+                done, not_done = concurrent.futures.wait(futures, timeout=timeout)
+                if not_done:
+                    print(f"Profiling analysis timed out after {timeout} seconds")
+                    MultiProcessPool().close_pool(wait=False)
+                    return
             MultiProcessPool().close_pool()
 
     @classmethod
