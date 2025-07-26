@@ -2810,7 +2810,7 @@
     "TrieNode"
   ],
   "torch_npu": [
-    "_npu_dropout"
+    "npu_stride_add"
   ],
   "torch_npu.contrib": [
     "npu_fused_attention_with_layernorm",
