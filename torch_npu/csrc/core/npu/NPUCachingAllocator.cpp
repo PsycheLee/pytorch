@@ -361,6 +361,8 @@ However, it is possible to temporarily disable (expandable_segments:False) the
 bevhavior for allocator tensors that need to be used cross-process.
 */
 
+ska::flat_hash_map<uint64_t, aclrtDrvMemHandle> ipcShareableHandle_to_handle;
+
 struct ExpandableSegment {
     ExpandableSegment(
         int device,
@@ -499,11 +501,20 @@ struct ExpandableSegment {
             (void)i;
             uint64_t shareableHandle = 0;
             buf.read((char*)&shareableHandle, sizeof(uint64_t));
+
+            auto iter = ipcShareableHandle_to_handle.find(shareableHandle);
+            if (iter != ipcShareableHandle_to_handle.end()) {
+                aclrtDrvMemHandle handle = iter->second;
+                segment->handles_.emplace_back(Handle{handle, std::nullopt});
+                continue;
+            }
+
             int32_t deviceId = static_cast<int32_t>(device);
             aclrtDrvMemHandle handle;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtMemImportFromShareableHandle(
                 shareableHandle, deviceId, &handle));
             segment->handles_.emplace_back(Handle{handle, std::nullopt});
+            ipcShareableHandle_to_handle.insert(iter, {shareableHandle, handle});
         }
         segment->mapAndSetAccess(0, header.num_handles);
         return segment;
