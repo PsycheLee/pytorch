@@ -1635,6 +1635,7 @@ PyObject* THNPModule_npu_get_silent_check_version(PyObject* self, PyObject* noar
 PyObject* THNPModule_aclnn_reselect_static_kernel(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
+    NPUStatus SUCCESS = 0;
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     if (ret != SUCCESS) {
         ASCEND_LOGE("Failed to empty NPU task queue, ret: %s", ret.c_str());
