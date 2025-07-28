@@ -128,7 +128,7 @@ public:
                 PTA_ERROR(ErrCode::MEMORY));
 
             aclError err = c10_npu::acl::AclrtMallocAlign32(
-                &block->data_ptr, block->size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_ONLY);
+                &block->data_ptr, block->size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_ONLY, {}, nullptr);
             if (err != ACL_ERROR_NONE) {
                 return nullptr;
             }
@@ -514,7 +514,8 @@ public:
             if (size != 0) {
                 size_t alloc_size = size + 32;
                 NPU_CHECK_ERROR(
-                    c10_npu::acl::AclrtMallocAlign32(&dev_ptr, alloc_size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_ONLY));
+                    c10_npu::acl::AclrtMallocAlign32(&dev_ptr, alloc_size,
+                                                     aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_ONLY, {}, nullptr));
             }
         } else {
             if (size != 0) {

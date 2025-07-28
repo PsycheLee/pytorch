@@ -143,7 +143,8 @@ aclError AclrtDestroyStreamForce(aclrtStream stream);
 
 aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);
 
-aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy policy);
+aclError AclrtMallocAlign32(void **devPtr, size_t &size, aclrtMemMallocPolicy policy,
+                            std::vector <size_t> allocSizeLevel, uint32_t *segmentUsedPageType);
 
 aclError AclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status);
 
