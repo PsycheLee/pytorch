@@ -1594,6 +1594,18 @@ PyObject* THNPModule_npu_set_module_train_state(PyObject* _unused, PyObject* arg
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_aclnn_reselect_static_kernel(PyObject* self, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    NPUStatus ret = c10_npu::emptyAllNPUStream();
+    if (ret != SUCCESS) {
+        ASCEND_LOGE("Failed to empty NPU task queue, ret: %s", ret.c_str());
+    }
+    c10_npu::opapi::ReselectStaticKernel();
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_npu_get_silent_check_version(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
@@ -1839,6 +1851,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_get_silent_check_version", (PyCFunction)THNPModule_npu_get_silent_check_version, METH_NOARGS, nullptr},
     {"_npu_set_thread_affinity", (PyCFunction)THNPModule_npu_set_thread_affinity, METH_VARARGS, nullptr},
     {"_npu_reset_thread_affinity", (PyCFunction)THNPModule_npu_reset_thread_affinity, METH_NOARGS, nullptr},
+    {"_aclnn_reselect_static_kernel", (PyCFunction)THNPModule_aclnn_reselect_static_kernel, METH_NOARGS, nullptr},
     {"_npu_set_fft_plan_cache_max_size", (PyCFunction)THNPModule_npu_set_fft_plan_cache_max_size, METH_VARARGS, nullptr},
     {"_npu_get_fft_plan_cache_max_size", (PyCFunction)THNPModule_npu_get_fft_plan_cache_max_size, METH_NOARGS, nullptr},
     {"_npu_get_fft_plan_cache_size", (PyCFunction)THNPModule_npu_get_fft_plan_cache_size, METH_NOARGS, nullptr},
