@@ -15,7 +15,7 @@ struct PyFuncStruct {
             Py_XINCREF(pyFuncArgs);
         }
 
-    ~PyFuncStruct() 
+    ~PyFuncStruct()
     {
         Py_XDECREF(pyFunc);
         Py_XDECREF(pyFuncArgs);
