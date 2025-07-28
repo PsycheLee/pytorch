@@ -15,7 +15,6 @@ namespace c10_npu {
 static bool _npu_graphs_debug = false;
 constexpr int kSynchronizeBusyWaitMillis = 10;
 constexpr int processReportTimeout = 100;
-static std::map<c10_npu::NPUStream, std::vector<PyFuncStruct *>> callbacks = {};
 static ThreadArgs* threadArgs = nullptr;
 static pthread_t threadId = -1;
 
@@ -51,11 +50,10 @@ void graph_task_update_end(c10_npu::NPUStream stream)
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateEnd(stream));
 }
 
-void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, PyFuncStruct *fnData)
+void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnData)
 {
     aclrtCallbackBlockType type = aclrtCallbackBlockType::ACL_CALLBACK_BLOCK;
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtLaunchCallback(func, reinterpret_cast<void*>(fnData), type, stream));
-    callbacks[stream].emplace_back(fnData);
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtLaunchCallback(func, fnData, type, stream));
 }
 
 void *process_callback(void *arg)
@@ -81,22 +79,10 @@ void subscribe_report(c10_npu::NPUStream stream)
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSubscribeReport(threadId, stream));
 }
 
-void unsubscribe_report(c10_npu::NPUStream stream)
+void unsubscribe_report(c10_npu::NPUStream stream, bool exitFlag)
 {
     NPU_CHECK_ERROR(c10_npu::acl::AclrtUnSubscribeReport(threadId, stream));
-    auto it = callbacks.find(stream);
-    if (it == callbacks.end()) {
-        return;
-    }
-
-    std::vector<PyFuncStruct *>& funcs = it->second;
-    for (PyFuncStruct* func : funcs) {
-        delete func;
-        func = nullptr;
-    }
-    funcs.clear();
-    callbacks.erase(it);
-    if (callbacks.empty()) {
+    if (exitFlag) {
         threadArgs->exitFlag = true;
     }
 }
