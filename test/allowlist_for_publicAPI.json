@@ -2816,6 +2816,7 @@
     "npu_grouped_dynamic_mx_quant",
     "npu_gelu",
     "npu_geglu",
+    "npu_gelu_quant",
     "npu_moe_gating_top_k_softmax",
     "npu_moe_init_routing",
     "npu_fused_infer_attention_score_v2"
