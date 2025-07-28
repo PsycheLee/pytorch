@@ -64,17 +64,32 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
         .def("_launch_host_func", [](py::object py_stream, py::object py_func, py::object py_data) {
             auto func = (*py_func).ptr();
             auto userDataList = (*py_data).ptr();
-            auto stream = (*py_stream).ptr();
+            auto stream = THNPUtils_PyObject_to_NPUStream((*py_stream).ptr());
             c10_npu::PyFuncStruct *data = new(std::nothrow) c10_npu::PyFuncStruct(func, userDataList);
-            c10_npu::launch_callback(THNPUtils_PyObject_to_NPUStream (stream), LaunchCallFunc, data);
+            c10_npu::launch_callback(stream, LaunchCallFunc, data);
+            callbacks[stream].emplace_back(data);
         })
         .def("_subscribe_report", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
             c10_npu::subscribe_report(THNPUtils_PyObject_to_NPUStream(stream));
         })
         .def("_unsubscribe_report", [](py::object py_stream) {
-            auto stream = (*py_stream).ptr();
-            c10_npu::unsubscribe_report(THNPUtils_PyObject_to_NPUStream(stream));
+            auto stream = THNPUtils_PyObject_to_NPUStream((*py_stream).ptr());
+            auto it = callbacks.find(stream);
+            if (it != callbacks.end()) {
+                std::vector<c10_npu::PyFuncStruct *>& funcs = it->second;
+                for (c10_npu::PyFuncStruct* func : funcs) {
+                    delete func;
+                    func = nullptr;
+                }
+                funcs.clear();
+                callbacks.erase(it);
+            }
+            bool exitFlag = false;
+            if (callbacks.empty()) {
+                exitFlag = true;
+            }
+            c10_npu::unsubscribe_report(stream, exitFlag);
         });
 
     shared_ptr_class_<c10_npu::NPUGraph>(torch_N_m, "_NPUGraph")
