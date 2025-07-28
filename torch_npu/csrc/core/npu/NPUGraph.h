@@ -27,17 +27,9 @@ TORCH_NPU_API NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream)
 TORCH_NPU_API void graph_task_update_begin(c10_npu::NPUStream stream, NPUTaskGroupHandle handle);
 TORCH_NPU_API void graph_task_update_end(c10_npu::NPUStream stream);
 
-struct TORCH_NPU_API ThreadArgs {
-    ThreadArgs(aclrtContext context, bool exitFlag)
-        : context(context), exitFlag(exitFlag) {}
-
-    aclrtContext context;
-    bool exitFlag;
-};
-
 TORCH_NPU_API void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnData);
-TORCH_NPU_API void subscribe_report(c10_npu::NPUStream stream);
-TORCH_NPU_API void unsubscribe_report(c10_npu::NPUStream stream, bool exitFlag = false);
+TORCH_NPU_API void subscribe_report(uint64_t threadId, c10_npu::NPUStream stream);
+TORCH_NPU_API void unsubscribe_report(uint64_t threadId, c10_npu::NPUStream stream);
 
 
 struct TORCH_NPU_API NPUGraph {

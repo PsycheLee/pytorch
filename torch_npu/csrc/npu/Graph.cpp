@@ -1,3 +1,6 @@
+#include <thread>
+#include <vector>
+
 #include "torch_npu/csrc/npu/Graph.h"
 #include "torch_npu/csrc/core/npu/NPUGraph.h"
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
@@ -6,6 +9,21 @@
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
 static std::map<c10_npu::NPUStream, std::vector<PyFuncStruct *>> callbacks = {};
+constexpr int processReportTimeout = 100;
+static ThreadArgs* threadArgs = nullptr;
+static uint64_t threadId = -1;
+
+void *process_callback(void *arg)
+{
+    ThreadArgs* args = static_cast<ThreadArgs *>(arg);
+    auto ret = aclrtSetCurrentContext(args->context);
+    while (!args->exitFlag) {
+        (void)aclrtProcessReport(processReportTimeout);
+    }
+    delete args;
+    args = nullptr;
+    return nullptr;
+}
 
 void LaunchCallFunc(void *userData)
 {
@@ -66,7 +84,13 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
         })
         .def("_subscribe_report", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
-            c10_npu::subscribe_report(THNPUtils_PyObject_to_NPUStream(stream));
+            aclrtContext context = aclrtContext();
+            NPU_CHECK_ERROR(aclrtGetCurrentContext(&context));
+            if ((threadArgs == nullptr) || (threadId == -1)) {
+                threadArgs = new ThreadArgs(context, false);
+                pthread_create(&threadId, nullptr, process_callback, threadArgs);
+            }
+            c10_npu::subscribe_report(threadId, THNPUtils_PyObject_to_NPUStream(stream));
         })
         .def("_unsubscribe_report", [](py::object py_stream) {
             auto stream = THNPUtils_PyObject_to_NPUStream((*py_stream).ptr());
@@ -80,11 +104,11 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                 funcs.clear();
                 callbacks.erase(it);
             }
-            bool exitFlag = false;
             if (callbacks.empty()) {
-                exitFlag = true;
+                threadArgs->exitFlag = true;
+                threadId = -1;
             }
-            c10_npu::unsubscribe_report(stream, exitFlag);
+            c10_npu::unsubscribe_report(threadId, stream);
         });
 
     shared_ptr_class_<c10_npu::NPUGraph>(torch_N_m, "_NPUGraph")

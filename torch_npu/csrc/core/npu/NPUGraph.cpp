@@ -5,7 +5,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <thread>
 #include <vector>
 
 #include <ATen/Functions.h>
@@ -14,9 +13,6 @@ namespace c10_npu {
 
 static bool _npu_graphs_debug = false;
 constexpr int kSynchronizeBusyWaitMillis = 10;
-constexpr int processReportTimeout = 100;
-static ThreadArgs* threadArgs = nullptr;
-static pthread_t threadId = -1;
 
 MempoolId_t graph_pool_handle()
 {
@@ -56,35 +52,14 @@ void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnDa
     NPU_CHECK_ERROR(c10_npu::acl::AclrtLaunchCallback(func, fnData, type, stream));
 }
 
-void *process_callback(void *arg)
+void subscribe_report(uint64_t threadId, c10_npu::NPUStream stream)
 {
-    ThreadArgs* args = static_cast<ThreadArgs *>(arg);
-    auto ret = aclrtSetCurrentContext(args->context);
-    while (!args->exitFlag) {
-        (void)aclrtProcessReport(processReportTimeout);
-    }
-    delete args;
-    args = nullptr;
-    return nullptr;
-}
-
-void subscribe_report(c10_npu::NPUStream stream)
-{
-    aclrtContext context = aclrtContext();
-    NPU_CHECK_ERROR(aclrtGetCurrentContext(&context));
-    if ((threadArgs == nullptr) || (threadId == -1)) {
-        threadArgs = new ThreadArgs(context, false);
-        pthread_create(&threadId, nullptr, process_callback, threadArgs);
-    }
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSubscribeReport(threadId, stream));
 }
 
-void unsubscribe_report(c10_npu::NPUStream stream, bool exitFlag)
+void unsubscribe_report(uint64_t threadId, c10_npu::NPUStream stream)
 {
     NPU_CHECK_ERROR(c10_npu::acl::AclrtUnSubscribeReport(threadId, stream));
-    if (exitFlag) {
-        threadArgs->exitFlag = true;
-    }
 }
 
 /**
