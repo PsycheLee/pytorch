@@ -1,10 +1,10 @@
 #include <thread>
 #include <vector>
 
-#include "torch_npu/csrc/npu/Graph.h"
 #include "torch_npu/csrc/core/npu/NPUGraph.h"
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/npu/Stream.h"
+#include "torch_npu/csrc/npu/Graph.h"
 
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
