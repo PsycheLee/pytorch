@@ -17,6 +17,7 @@ from torch.nn.modules.batchnorm import _NormBase, _LazyNormBase
 from torch.nn.modules.module import Module
 from torch.nn.parallel._functions import _streams
 from torch.utils.data.dataloader import _MultiProcessingDataLoaderIter
+from torch.utils.data._utils import worker, pin_memory
 from torch._utils import _get_device_index, _get_all_device_indices, _get_available_device_type, ExceptionWrapper
 from torch.nn.parallel.parallel_apply import get_a_var
 from torch.nn.parallel.scatter_gather import gather, scatter_kwargs
@@ -24,7 +25,6 @@ from torch.nn.parallel.replicate import replicate
 
 import torch_npu
 from torch_npu.npu.amp.autocast_mode import autocast
-from torch_npu.npu.utils import get_device_name
 from torch_npu.utils.syncbatchnorm import SyncBatchNorm as sync_batch_norm
 from torch_npu.utils._error_code import ErrCode, pta_error
 
@@ -120,7 +120,7 @@ def cast_weight(self, device):
             return
         if issubclass(class_name, torch.nn.Conv3d):
             module.weight.data = module.weight.data.to(device)
-            device_name = get_device_name()
+            device_name = torch_npu.npu.get_device_name()
             if any(device_name.startswith(prefix) for prefix in CONV3D_SUPPORT_FP32_SOC_PREFIX):
                 module.weight.data = torch_npu.npu_format_cast(module.weight.data, 33)
                 return
@@ -365,11 +365,11 @@ def _ddp_init_helper(
 def _mpdl_iter_init(self, *args, **kwargs):
     try:
         torch_npu.npu.synchronize()
-    except:
-        pass
-    torch_npu._C._npu_reset_threads_affinity()
+    except Exception as e:
+        print(e)
+    torch_npu._C._npu_set_thread_affinity(-1, -1)
     origin_mpdl_iter_init(self, *args, **kwargs)
-    torch_npu._C._npu_set_threads_affinity()
+    torch_npu._C._npu_reset_thread_affinity()
 
 
 def _parallel_apply(
@@ -519,6 +519,6 @@ def _apply_module_patch():
     torch.nn.Module.cast_weight = cast_weight
     torch.nn.modules.rnn.LSTM.forward = _lstm_forward
     torch.nn.modules.batchnorm.SyncBatchNorm.forward = _syncbn_forward
-    torch.utils.data.dataloader._MultiProcessingDataLoaderIter.__init__ = _mpdl_iter_init
     torch.nn.parallel.DataParallel.parallel_apply = npu_parallel_apply
     torch.nn.parallel.data_parallel = npu_data_parallel
+    torch.utils.data.dataloader._MultiProcessingDataLoaderIter.__init__ = _mpdl_iter_init

@@ -17,13 +17,18 @@ constexpr uint64_t Level1 = ACL_PROF_TASK_TIME | ACL_PROF_ACL_API | ACL_PROF_HCC
 constexpr uint64_t Level2 = Level1 | ACL_PROF_RUNTIME_API | ACL_PROF_AICPU;
 
 struct NpuTraceConfig {
-  std::string trace_level;
-  std::string metrics;
-  bool npu_memory;
-  bool l2_cache;
-  bool record_op_args;
-  bool msprof_tx;
-  bool op_attr;
+    std::string trace_level;
+    std::string metrics;
+    bool npu_memory;
+    bool l2_cache;
+    bool record_op_args;
+    bool msprof_tx;
+    bool op_attr;
+    std::vector<std::string> host_sys;
+    std::vector<std::string> mstx_domain_include;
+    std::vector<std::string> mstx_domain_exclude;
+    bool sys_io;
+    bool sys_interconnection;
 };
 
 C10_NPU_API int8_t GetTraceLevel();
@@ -62,6 +67,8 @@ public:
         return profile_memory_;
     }
 
+    bool IsMstxDomainEnabled(const std::string &domainName);
+
 private:
     ProfilerMgr();
     explicit ProfilerMgr(const ProfilerMgr &obj) = delete;
@@ -71,6 +78,8 @@ private:
     void EnableMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, aclprofAicoreMetrics aicMetrics, uint64_t dataTypeConfig);
     void WarmupMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, aclprofAicoreMetrics aicMetrics, uint64_t dataTypeConfig);
     uint64_t PrepareProfilerConfig(const NpuTraceConfig &npu_config);
+    void PrepareProfilerDeviceSysConfig(const NpuTraceConfig &npu_config);
+    void PrepareProfilerHostSysConfig(const std::vector<std::string> &host_sys);
     aclprofAicoreMetrics PrepareProfilerAicMetrics(const NpuTraceConfig &npu_config);
     uint64_t CheckFeatureConfig(uint64_t datatype_config);
     void StartDataReceiver(const std::string &fwk_path);
@@ -84,6 +93,8 @@ private:
     std::atomic<bool> record_op_args_;
     std::atomic<bool> profile_memory_;
     std::atomic<bool> msprof_tx_;
+    std::vector<std::string> mstx_domain_include_;
+    std::vector<std::string> mstx_domain_exclude_;
     std::atomic<bool> enable_warmup_;
     std::atomic<int8_t> trace_level_;
     std::string path_;

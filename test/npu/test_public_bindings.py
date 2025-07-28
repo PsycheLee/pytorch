@@ -549,7 +549,39 @@ class TestPublicBindings(TestCase):
             "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.custom.npu_dequant_bias",
             "torch_npu.utils.collect_hccl_info",
             "torch_npu.op_plugin.meta._meta_registrations",
-
+            "torch_npu._inductor",
+            "torch_npu._inductor.codegen",
+            "torch_npu._inductor.config",
+            "torch_npu._inductor.decomposition",
+            "torch_npu._inductor.lowering",
+            "torch_npu._inductor.lowering_fx",
+            "torch_npu._inductor.npu_choices",
+            "torch_npu._inductor.npu_device",
+            "torch_npu._inductor.npu_fusion_attention_graph",
+            "torch_npu._inductor.npu_triton_helpers",
+            "torch_npu._inductor.npu_triton_heuristics",
+            "torch_npu._inductor.runtime",
+            "torch_npu._inductor.utils",
+            "torch_npu._inductor.codegen._sizevars",
+            "torch_npu._inductor.codegen.cpp_wrapper",
+            "torch_npu._inductor.codegen.ir",
+            "torch_npu._inductor.codegen.ir_fx",
+            "torch_npu._inductor.codegen.kernel_analysis",
+            "torch_npu._inductor.codegen.npu_kernel_features",
+            "torch_npu._inductor.codegen.scheduling",
+            "torch_npu._inductor.codegen.split_tiling",
+            "torch_npu._inductor.codegen.tile_generator",
+            "torch_npu._inductor.codegen.triton",
+            "torch_npu._inductor.codegen.triton_utils",
+            "torch_npu._inductor.codegen.cpp_utils",
+            "torch_npu._inductor.codegen.wrapper",
+            "torch_npu._inductor.codecache",
+            "torch_npu._inductor.cpp_builder",
+            "torch_npu._inductor.fx_passes.joint_graph",
+            "torch_npu._inductor.ir",
+            "torch_npu._inductor.graph",
+            "torch_npu._inductor.lowering_op_list",
+            "torch_npu.op_plugin.atb._atb_meta_registrations",
         }
 
         # No new entries should be added to this list.
@@ -643,6 +675,9 @@ class TestPublicBindings(TestCase):
             for modname in allow_dict["being_migrated"]:
                 if modname in allow_dict:
                     allow_dict[allow_dict["being_migrated"][modname]] = allow_dict[modname]
+        with open(
+                os.path.join(os.path.dirname(os.path.dirname(__file__)), 'deprecated_apis.json')) as json_file:
+            deprecated_dict = json.load(json_file)
                     
         if update_allow_dict_torchair:
             allow_dict.update(update_allow_dict_torchair)
@@ -694,7 +729,8 @@ class TestPublicBindings(TestCase):
                             modname.startswith("torch_npu.dynamo.torchair.ge_concrete_graph"):
                         return
 
-                    if modname in allow_dict and elem in allow_dict[modname]:
+                    if ((modname in allow_dict and elem in allow_dict[modname]) or
+                        (modname in deprecated_dict and elem in deprecated_dict[modname])):
                         return
 
                     if is_public:

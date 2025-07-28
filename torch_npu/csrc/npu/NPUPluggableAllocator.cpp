@@ -74,6 +74,18 @@ void NPUPluggableAllocator::set_erase_stream_fn(
     erase_stream_fn_ = std::move(erase_stream_fn);
 }
 
+void NPUPluggableAllocator::set_get_device_stats_fn(
+    std::function<c10_npu::NPUCachingAllocator::DeviceStats(int)> get_device_stats_fn)
+{
+    get_device_stats_fn_ = std::move(get_device_stats_fn);
+}
+
+void NPUPluggableAllocator::set_reset_peak_status_fn(
+    std::function<void(int)> reset_peak_status_fn)
+{
+    reset_peak_status_fn_ = std::move(reset_peak_status_fn);
+}
+
 void* NPUPluggableAllocator::malloc(
     size_t size,
     int device,
@@ -101,6 +113,12 @@ c10::DataPtr NPUPluggableAllocator::allocate(size_t size)
         c10::Device(
             c10::DeviceType::PrivateUse1, static_cast<c10::DeviceIndex>(device))};
     return data_ptr;
+}
+
+c10::DataPtr NPUPluggableAllocator::allocate_with_aligned(size_t size, size_t base_addr_aligned_kb) const
+{
+    TORCH_CHECK(false, "NPUPluggableAllocator does't has allocate_with_aligned", PTA_ERROR(ErrCode::NOT_SUPPORT));
+    return c10::DataPtr();
 }
 
 c10::DeleterFnPtr NPUPluggableAllocator::raw_deleter() const
@@ -206,8 +224,11 @@ void NPUPluggableAllocator::eraseStream(
 
 c10_npu::NPUCachingAllocator::DeviceStats NPUPluggableAllocator::getDeviceStats(int device)
 {
-    TORCH_NPU_WARN("NPUPluggableAllocator does not yet support getDeviceStats. "
-                  "If you need it, please file an issue describing your use case.");
+    if (get_device_stats_fn_) {
+        return get_device_stats_fn_(device);
+    } else {
+        TORCH_NPU_WARN("get_device_stats_fn_ is not define, please set by set_get_device_stats_fn");
+    }
 }
 
 void NPUPluggableAllocator::resetAccumulatedStats(int device)
@@ -218,8 +239,11 @@ void NPUPluggableAllocator::resetAccumulatedStats(int device)
 
 void NPUPluggableAllocator::resetPeakStats(int device)
 {
-    TORCH_NPU_WARN("NPUPluggableAllocator does not yet support resetPeakStats. "
-                  "If you need it, please file an issue describing your use case.");
+    if (reset_peak_status_fn_) {
+        reset_peak_status_fn_(device);
+    } else {
+        TORCH_NPU_WARN("reset_peak_status_fn_ is not define, please set by set_reset_peak_status_fn");
+    }
 }
 
 c10_npu::NPUCachingAllocator::SnapshotInfo NPUPluggableAllocator::snapshot()
@@ -276,6 +300,24 @@ void NPUPluggableAllocator::copy_data(void* dest, const void* src, std::size_t c
 {
     default_copy_data(dest, src, count);
 }
+
+std::shared_ptr<void> NPUPluggableAllocator::getIpcDevPtr(std::string handle)
+{
+    TORCH_NPU_WARN(
+        "NPUPluggableAllocator does not yet support getIpcDevPtr. "
+        "If you need it, please file an issue describing your use case.");
+    auto sp = std::shared_ptr<void>();
+    return sp;
+}
+
+c10_npu::NPUCachingAllocator::ShareableHandle NPUPluggableAllocator::shareIpcHandle(void* ptr)
+{
+    TORCH_NPU_WARN(
+        "NPUPluggableAllocator does not yet support shareIPcHandle. "
+        "If you need it, please file an issue describing your use case.");
+    return c10_npu::NPUCachingAllocator::ShareableHandle{0, nullptr};
+}
+
 void NPUPluggableAllocator::recordHistory(
     bool enabled,
     c10_npu::NPUCachingAllocator::CreateContextFn context_recorder,
@@ -329,6 +371,20 @@ void NPUPluggableAllocator::cleanEvent()
 {
     TORCH_NPU_WARN(
         "NPUPluggableAllocator does not yet support cleanEvent. "
+        "If you need it, please file an issue describing your use case.");
+}
+
+std::shared_ptr<c10_npu::NPUCachingAllocator::AllocatorState> NPUPluggableAllocator::getCheckpointState(c10::DeviceIndex device, c10_npu::MempoolId_t id)
+{
+    TORCH_NPU_WARN(
+        "NPUPluggableAllocator does not yet support getCheckpointState. "
+        "If you need it, please file an issue describing your use case.");
+}
+
+c10_npu::NPUCachingAllocator::CheckpointDelta NPUPluggableAllocator::setCheckpointPoolState(c10::DeviceIndex device, std::shared_ptr<c10_npu::NPUCachingAllocator::AllocatorState> pps)
+{
+    TORCH_NPU_WARN(
+        "NPUPluggableAllocator does not yet support setCheckpointPoolState. "
         "If you need it, please file an issue describing your use case.");
 }
 

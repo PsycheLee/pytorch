@@ -157,7 +157,7 @@ const std::string &TensorPipeAgent::guessAddress()
     static const std::string uvAddress = []() {
         tensorpipe_npu::Error error;
         std::string result;
-        char *ifnameEnv = std::getenv(kSocketIfnameEnvVar.c_str());
+        const char *ifnameEnv = std::getenv(kSocketIfnameEnvVar.c_str());
         if (ifnameEnv != nullptr) {
             std::tie(error, result) = tensorpipe_npu::transport::uv::lookupAddrForIface(ifnameEnv);
             if (error) {
@@ -424,6 +424,9 @@ void TensorPipeAgent::startImpl()
             priority = opts_.transports->size() - 1 - (iter - opts_.transports->begin());
         }
         std::unique_ptr<TransportRegistration> reg = TensorPipeTransportRegistry()->Create(key);
+        if (reg == nullptr || reg->transport == nullptr) {
+            TORCH_CHECK(false, "TensorPipeTransport get nullptr", DIST_ERROR(ErrCode::PTR));
+        }
         if (!reg->transport->isViable()) {
             continue;
         }
@@ -633,7 +636,7 @@ void TensorPipeAgent::respond(std::shared_ptr<tensorpipe_npu::Pipe> &pipe)
     pipeRead(pipe, [this, pipe](const tensorpipe_npu::Error &error, c10::intrusive_ptr<Message> requestMessage,
                                 std::vector<c10::Stream> streams) mutable {
         if (error) {
-            if (shuttingDown_) {
+            if (shuttingDown_.load()) {
                 // This is expected.
             } else {
                 LOG(WARNING) << "RPC agent for " << workerInfo_.name_

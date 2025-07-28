@@ -62,9 +62,13 @@ void StorageDescHelper::UpdateDesc(torch_npu::NPUStorageDesc &npuDesc, const c10
         }
     }
     npuDesc.base_strides_ = new_stride;
-
     // 更新物理内存信息
-    npuDesc.storage_sizes_ = FormatHelper::GetStorageSizes(npuDesc);
+    int NCDHW_OR_NDHWC_DIM = 5;
+    if ((npuDesc.npu_format_ == ACL_FORMAT_NCDHW || npuDesc.npu_format_ == ACL_FORMAT_NDHWC) && new_size.size() < NCDHW_OR_NDHWC_DIM) {
+        npuDesc.storage_sizes_ = new_size;
+    } else {
+        npuDesc.storage_sizes_ = FormatHelper::GetStorageSizes(npuDesc);
+    }
     if (new_data_numel > new_shape_numel) {
         // Refresh format to base format only when flattening storage data
         npuDesc.storage_sizes_ = new_size;
@@ -96,6 +100,13 @@ void StorageDescHelper::SetDesc(at::Tensor &dst, const c10::IntArrayRef& size, c
                                 aclFormat format)
 {
     torch_npu::NPUBridge::GetNpuStorageImpl(dst)->npu_desc_ = SetDesc(dst.dtype(), size, strides, format);
+}
+
+void StorageDescHelper::SetDesc(at::Tensor &dst, const c10::IntArrayRef &base_size,
+    const c10::IntArrayRef &storage_size, const c10::IntArrayRef &strides, aclFormat format)
+{
+    torch_npu::NPUBridge::GetNpuStorageImpl(dst)->npu_desc_ =
+        SetDesc(dst.dtype(), base_size, storage_size, strides, format);
 }
 
 bool StorageDescHelper::CheckDescInit(const c10::Storage &storage)
@@ -172,7 +183,7 @@ void StorageDescHelper::SetDescForSerialization(const at::Tensor &tensor,
             if (str[end] != '/') {
                 end++;
             } else {
-                vec.emplace_back(std::stoi(str.substr(start, end - start)));
+                vec.emplace_back(std::stoll(str.substr(start, end - start)));
                 end++;
                 start = end;
             }
@@ -250,6 +261,22 @@ torch_npu::NPUStorageDesc StorageDescHelper::SetDesc(const caffe2::TypeMeta &dty
     aclFormat npuFormat;
     std::tie(baseFormat, npuFormat) = InferFormat::GuessFormatUnit(size, format);
     npu_desc.storage_sizes_ = FormatHelper::GetStorageSizes(npuFormat, size, dtype);
+    npu_desc.origin_format_ = baseFormat;
+    npu_desc.npu_format_ = npuFormat;
+    return npu_desc;
+}
+
+torch_npu::NPUStorageDesc StorageDescHelper::SetDesc(const caffe2::TypeMeta &dtype, const c10::IntArrayRef& base_size,
+    const c10::IntArrayRef& storage_size, const c10::IntArrayRef& strides, aclFormat format)
+{
+    struct torch_npu::NPUStorageDesc npu_desc;
+    npu_desc.data_type_ = dtype;
+    npu_desc.base_sizes_ = base_size;
+    npu_desc.base_strides_ = strides;
+    aclFormat baseFormat;
+    aclFormat npuFormat;
+    std::tie(baseFormat, npuFormat) = InferFormat::GuessFormatUnit(base_size, format);
+    npu_desc.storage_sizes_ = storage_size;
     npu_desc.origin_format_ = baseFormat;
     npu_desc.npu_format_ = npuFormat;
     return npu_desc;

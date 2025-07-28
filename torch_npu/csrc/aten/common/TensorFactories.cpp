@@ -16,6 +16,7 @@
 #include <ATen/record_function.h>
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUSwappedMemoryAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/aten/common/ResizeNpu.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
@@ -29,6 +30,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/profiler/utils.h"
 #endif
@@ -78,24 +80,6 @@ size_t computeStorageNbytes(
 }
 
 } // namespace
-
-at::Tensor NPUNativeFunctions::scalar_tensor(
-    const c10::Scalar& s,
-    c10::optional<at::ScalarType> dtype,
-    c10::optional<at::Layout> layout,
-    c10::optional<at::Device> device,
-    c10::optional<bool> pin_memory)
-{
-    at::tracer::impl::NoTracerDispatchMode tracer_guard;
-    at::AutoDispatchBelowAutograd mode;
-    auto result = at::native::empty_cpu({}, dtype, layout, c10::make_optional(c10::Device(at::kCPU)), pin_memory);
-    at::native::fill_(result, s);
-    if (device.has_value()) {
-        AT_ASSERT(device.value().type() == c10::DeviceType::PrivateUse1, OPS_ERROR(ErrCode::TYPE));
-        return result.to(device.value());
-    }
-    return result.to(at::device(c10::DeviceType::PrivateUse1));
-}
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ empty ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 at::Tensor NPUNativeFunctions::empty(
@@ -282,7 +266,8 @@ at::Tensor NPUNativeFunctions::empty_with_format(
     c10::optional<c10::Layout> layout_opt,
     c10::optional<c10::Device> device_opt,
     c10::optional<bool> pin_memory_opt,
-    int64_t dst_format)
+    int64_t dst_format,
+    c10::optional<int64_t> base_addr_aligned_kb)
 {
 #ifndef BUILD_LIBTORCH
     torch_npu::profiler::NPURecordFunction profiler_guard;
@@ -299,16 +284,27 @@ at::Tensor NPUNativeFunctions::empty_with_format(
     c10_npu::NPUGuard guard_(device_);
     c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
     // when the shape and format are not match, fix format here.
-    aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
+    aclFormat format = InferFormat::GuessStorageFormat(size, static_cast<aclFormat>(dst_format));
     auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
     int64_t nelements = StorageDescHelper::GetMemorySize(size, format, dtype);
     int64_t size_bytes = nelements * dtype.itemsize();
-    c10::intrusive_ptr<c10::StorageImpl> storage_impl = torch_npu::make_npu_storage_impl(
-        c10::StorageImpl::use_byte_size_t(),
-        c10::SymInt(size_bytes),
-        allocator->allocate(size_bytes),
-        allocator,
-        true);
+    c10::intrusive_ptr<c10::StorageImpl> storage_impl;
+    if (!base_addr_aligned_kb.has_value()) {
+        storage_impl = torch_npu::make_npu_storage_impl(
+            c10::StorageImpl::use_byte_size_t(),
+            c10::SymInt(size_bytes),
+            allocator->allocate(size_bytes),
+            allocator,
+            true);
+    } else {
+        storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
+            c10::StorageImpl::use_byte_size_t(),
+            static_cast<size_t>(size_bytes),
+            c10_npu::NPUCachingAllocator::allocate_with_aligned(size_bytes, base_addr_aligned_kb.value()),
+            allocator,
+            true);
+    }
+
     auto tensor = at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
 
     // Default NPUTensorImpl has size [0]
@@ -336,9 +332,11 @@ at::Tensor NPUNativeFunctions::unsafe_empty_with_format(
     // the specified internal format is preserved.
     if ((!keep_format) && at_npu::native::env::CheckForbidInternalFormat()) {
         dst_format = static_cast<int64_t>(FormatHelper::GetBaseFormat(static_cast<aclFormat>(dst_format)));
+        TORCH_WARN_ONCE("Cannot create tensor with interal format while allow_internel_format=False, "
+                        "tensor will be created with base format.");
     }
 
-    return NPUNativeFunctions::empty_with_format(size, dtype_opt, layout_opt, device_opt, pin_memory_opt, dst_format);
+    return NPUNativeFunctions::empty_with_format(size, dtype_opt, layout_opt, device_opt, pin_memory_opt, dst_format, c10::nullopt);
 }
 
 at::Tensor NPUNativeFunctions::empty_with_format(
@@ -426,6 +424,46 @@ at::Tensor &empty_out_npu(
     return result;
 }
 
+at::Tensor NPUNativeFunctions::empty_with_swapped_memory(
+    c10::IntArrayRef size,
+    c10::optional<at::ScalarType> dtype_opt,
+    c10::optional<c10::Device> device_opt)
+{
+#ifndef BUILD_LIBTORCH
+    torch_npu::profiler::NPURecordFunction profiler_guard;
+#endif
+    RECORD_FUNCTION("empty_with_swapped_memory", std::vector<c10::IValue>({}));
+    auto device_ = device_opt.value_or(at::Device(c10::DeviceType::PrivateUse1, c10_npu::current_device()));
+    torch_npu::utils::torch_check_npu(device_);
+    torch_npu::utils::maybe_initialize_npu(device_);
+    TORCH_CHECK(!(at::isComplexType(dtype_or_default(dtype_opt)) && !at_npu::native::env::CheckJitDisable()),
+                "Current settings do not support Complex dtype. Please try again with jit_compile=False.",
+                PTA_ERROR(ErrCode::NOT_SUPPORT));
+    check_size_nonnegative(size);
+    c10_npu::NPUGuard guard_(device_);
+    c10::Allocator *allocator = c10_npu::NPUSwappedMemoryAllocator::get();
+    int64_t nelements = c10::multiply_integers(size);
+    auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
+    int64_t size_bytes = nelements * dtype.itemsize();
+    c10::intrusive_ptr<c10::StorageImpl> storage_impl = torch_npu::make_npu_storage_impl(
+        c10::StorageImpl::use_byte_size_t(),
+        c10::SymInt(size_bytes),
+        allocator->allocate(size_bytes),
+        allocator,
+        true);
+
+    auto tensor = at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+
+    // Default at::TensorImpl has size [0]
+    if (size.size() != 1 || size[0] != 0) {
+        tensor.unsafeGetTensorImpl()->set_sizes_contiguous(size);
+    }
+    tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);
+    StorageDescHelper::SetDesc(tensor, size, tensor.strides());
+
+    return tensor;
+}
+
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~ blackman_window ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 at::Tensor NPUNativeFunctions::blackman_window(
     int64_t window_length,
@@ -490,7 +528,7 @@ at::Tensor NPUNativeFunctions::bartlett_window(
         window_length += 1;
     }
     auto window = at::arange(window_length, options).mul_(2. / static_cast<double>(window_length - 1));
-    const int64_t first_half_size = ((uint64_t)(window_length - 1) >> 1) + 1;
+    const int64_t first_half_size = (static_cast<uint64_t>(window_length - 1) >> 1) + 1;
     window.narrow(0, first_half_size, window_length - first_half_size).mul_(-1).add_(2);
     return periodic ? window.narrow(0, 0, window_length - 1) : window;
 }

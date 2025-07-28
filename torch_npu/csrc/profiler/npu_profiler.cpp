@@ -6,6 +6,7 @@
 
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
 
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
@@ -129,6 +130,7 @@ struct NpuProfilerThreadLocalState : public ProfilerStateBase {
                 0,
                 static_cast<int8_t>(device.type()),
                 device.index(),
+                0,
                 0,
                 0,
                 Utils::GetTid(),
@@ -309,7 +311,8 @@ void warmupNpuProfiler(const NpuProfilerConfig &config,
     ExperimentalConfig experimental_config = config.experimental_config;
     NpuTraceConfig npu_config = {experimental_config.trace_level, experimental_config.metrics,
         config.profile_memory, experimental_config.l2_cache, experimental_config.record_op_args,
-        experimental_config.msprof_tx, experimental_config.op_attr};
+        experimental_config.msprof_tx, experimental_config.op_attr, experimental_config.host_sys, experimental_config.mstx_domain_include,
+        experimental_config.mstx_domain_exclude, experimental_config.sys_io, experimental_config.sys_interconnection};
     ProfilerMgr::GetInstance()->Warmup(npu_config, cpu_trace);
 }
 
@@ -327,7 +330,8 @@ void startNpuProfiler(const NpuProfilerConfig &config,
     ExperimentalConfig experimental_config = config.experimental_config;
     NpuTraceConfig npu_config = {experimental_config.trace_level, experimental_config.metrics,
         config.profile_memory, experimental_config.l2_cache, experimental_config.record_op_args,
-        experimental_config.msprof_tx, experimental_config.op_attr};
+        experimental_config.msprof_tx, experimental_config.op_attr, experimental_config.host_sys, experimental_config.mstx_domain_include,
+        experimental_config.mstx_domain_exclude, experimental_config.sys_io, experimental_config.sys_interconnection};
     ProfilerMgr::GetInstance()->Start(npu_config, cpu_trace);
     if (state->tracePython()) {
         python_tracer::call(python_tracer::Command::kStartAll);
@@ -377,6 +381,10 @@ void reportMemoryDataToNpuProfiler(const MemoryUsage& data)
     if (!ProfilerMgr::GetInstance()->ReportMemEnable().load()) {
         return;
     }
+    int32_t stream_id;
+    if (c10_npu::acl::AclrtStreamGetId(data.stream, &stream_id) != ACL_ERROR_NONE) {
+        stream_id = -1;
+    }
     ProfilerMgr::GetInstance()->UploadWithLock(std::make_unique<torch_npu::toolkit::profiler::MemoryData>(
         data.ptr,
         static_cast<int64_t>(Utils::GetClockTime()),
@@ -384,9 +392,10 @@ void reportMemoryDataToNpuProfiler(const MemoryUsage& data)
         data.total_allocated,
         data.total_reserved,
         data.total_active,
-        data.stream_ptr,
+        stream_id,
         data.device_type,
         data.device_index,
+        data.component_type,
         data.data_type,
         data.allocator_type,
         Utils::GetTid(),

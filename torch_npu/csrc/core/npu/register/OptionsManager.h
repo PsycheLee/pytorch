@@ -112,7 +112,7 @@ public:
     static int64_t GetRankId();
     static char *GetNslbPath();
     static bool CheckStatusSaveEnable();
-    static std::string GetStatusSavePath();
+    static std::string GetStatusSavePath() noexcept;
     static uint32_t GetStatusSaveInterval();
     static uint32_t GetNslbCntVal();
     static bool CheckGeInitDisable();
@@ -126,11 +126,13 @@ public:
     static uint32_t GetP2PBufferSize();
     static uint32_t GetTaskQueueEnable();
     static uint32_t GetAclOpInitMode();
+    static uint32_t GetStreamsPerDevice();
     static char* GetCpuAffinityConf();
     static bool CheckForceUncached();
     static std::string GetOomSnapshotDumpPath();
     static bool IsOomSnapshotEnable();
     static bool ShouldPrintWarning();
+    static bool IsCompactErrorOutput();
 
 private:
     static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);

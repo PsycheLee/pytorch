@@ -16,11 +16,13 @@
 #include <sys/socket.h>
 #include <sys/epoll.h>
 #include <sys/un.h>
+#include <sys/stat.h>
 #include <netinet/in.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <arpa/inet.h>
 #include "c10/util/Logging.h"
+#include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "ParallelTcpServer.hpp"
 
 namespace c10d {
@@ -206,7 +208,7 @@ void ParallelTcpServer::WakeupWaitingClients(const std::string &key) noexcept
         return;
     }
 
-    for (auto it : pos->second) {
+    for (auto it : std::as_const(pos->second)) {
         if (--socketWaitKeyNum_[it] <= 0) {
             stopWaitingSockets.emplace_back(it);
             socketWaitKeyNum_.erase(it);
@@ -226,18 +228,49 @@ void ParallelTcpServer::WakeupWaitingClients(const std::string &key) noexcept
 
 int ParallelTcpServer::CreateSocket(const std::string host, uint16_t port) noexcept
 {
-    struct sockaddr_in servAddr {};
-    servAddr.sin_family = AF_INET;
-    servAddr.sin_addr.s_addr = inet_addr(host.c_str());
-    servAddr.sin_port = htons(port);
+    auto sockFd = CreateSocketWithFamily(host, port, AF_INET);
+    if (sockFd >= 0) {
+        return sockFd;
+    }
+    
+    sockFd = CreateSocketWithFamily(host, port, AF_INET6);
+    if (sockFd >= 0) {
+        return sockFd;
+    }
+    return -1;
+}
 
-    auto sockFd = ::socket(AF_INET, SOCK_STREAM, 0);
+int ParallelTcpServer::CreateSocketWithFamily(const std::string host, uint16_t port, int family) noexcept
+{
+    struct addrinfo hints = {0};
+    hints.ai_family = family;
+    hints.ai_socktype = SOCK_STREAM;
+
+    ::addrinfo* result = nullptr;
+    int r = ::getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &result);
+    if (r != 0) {
+        LOG(ERROR) << "getaddrinfo failed " << errno << " : " << strerror(errno);
+        return -1;
+    }
+
+    for (::addrinfo* addr = result; addr != nullptr; addr = addr->ai_next) {
+        int sockFd = CreateSocketAndListen(*addr);
+        if (sockFd >= 0) {
+            return sockFd;
+        }
+    }
+    return -1;
+}
+
+int ParallelTcpServer::CreateSocketAndListen(const ::addrinfo &addr) noexcept
+{
+    auto sockFd = ::socket(addr.ai_family, addr.ai_socktype, addr.ai_protocol);
     if (sockFd < 0) {
         LOG(ERROR) << "create server socket fd failed " << errno << " : " << strerror(errno);
         return -1;
     }
 
-    auto ret = ::bind(sockFd, reinterpret_cast<struct sockaddr *>(&servAddr), sizeof(servAddr));
+    auto ret = ::bind(sockFd, addr.ai_addr, addr.ai_addrlen);
     if (ret != 0) {
         LOG(ERROR) << "bind server socket fd failed " << errno << " : " << strerror(errno);
         close(sockFd);
@@ -280,6 +313,11 @@ int ParallelTcpServer::CreateLocalSocket(const std::string &localSocketPath) noe
     auto ret = ::bind(sockFd, reinterpret_cast<struct sockaddr *>(&servAddr), sizeof(servAddr));
     if (ret != 0) {
         LOG(ERROR) << "bind local socket fd failed " << errno << " : " << strerror(errno);
+        close(sockFd);
+        return -1;
+    }
+
+    if (!at_npu::native::NpuUtils::setFilePermissions(sockFd, S_IRUSR | S_IWUSR | S_IRGRP)) {
         close(sockFd);
         return -1;
     }
@@ -332,7 +370,7 @@ int ParallelTcpServer::SetNonBlocking(int fd) noexcept
         return -1;
     }
 
-    auto ret = fcntl(fd, F_SETFL, old | O_NONBLOCK);
+    auto ret = fcntl(fd, F_SETFL, static_cast<int>(old) | O_NONBLOCK);
     if (ret != 0) {
         LOG(ERROR) << "set fd flags failed " << errno << " : " << strerror(errno);
         return -1;
@@ -413,7 +451,7 @@ void ParallelTcpServer::ProcessListenEvent() noexcept
 void ParallelTcpServer::ProcessClientEvent(int epFd, int fd, uint32_t event,
     std::unordered_map<int, ClientIoContext> &ctx) noexcept
 {
-    if (event & (EPOLLRDHUP | EPOLLHUP)) {
+    if ((event & (EPOLLRDHUP | EPOLLHUP)) != 0) {
         epoll_ctl(epFd, EPOLL_CTL_DEL, fd, nullptr);
         close(fd);
         fd = -1;
@@ -427,7 +465,7 @@ void ParallelTcpServer::ProcessClientEvent(int epFd, int fd, uint32_t event,
     }
 
     auto setEvents = pos->second.currentEvents_;
-    if (event & EPOLLIN) {
+    if ((event & EPOLLIN) != 0) {
         pos->second.ReceiveData();
         while (pos->second.HasNextReq()) {
             auto response = process_(fd, pos->second.NextRequest());
@@ -443,7 +481,7 @@ void ParallelTcpServer::ProcessClientEvent(int epFd, int fd, uint32_t event,
         }
     }
 
-    if (event & EPOLLOUT) {
+    if ((event & EPOLLOUT) != 0) {
         pos->second.FlushSendBuf();
         setEvents = EPOLLIN | EPOLLRDHUP | EPOLLHUP;
     }
