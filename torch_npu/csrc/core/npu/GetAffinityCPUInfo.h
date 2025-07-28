@@ -1,3 +1,5 @@
+// Copyright (c) 2025 Huawei Technologies Co., Ltd
+
 #ifndef THNP_GETAFFINITY_INC
 #define THNP_GETAFFINITY_INC
 #include <string>

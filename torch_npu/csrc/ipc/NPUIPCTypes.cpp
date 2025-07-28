@@ -1,3 +1,5 @@
+// Copyright (c) 2025 Huawei Technologies Co., Ltd
+
 #include <ATen/MapAllocator.h>
 #include <atomic>
 #include <map>

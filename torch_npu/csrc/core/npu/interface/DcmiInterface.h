@@ -1,3 +1,5 @@
+// Copyright (c) 2025 Huawei Technologies Co., Ltd
+
 #pragma once
 
 #include "third_party/dcmi/inc/dcmi_interface_api.h"

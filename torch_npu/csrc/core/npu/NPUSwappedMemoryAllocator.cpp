@@ -1,3 +1,5 @@
+// Copyright (c) 2025 Huawei Technologies Co., Ltd
+
 #include <unistd.h>
 #include <c10/util/flat_hash_map.h>
 

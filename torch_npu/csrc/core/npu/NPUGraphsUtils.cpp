@@ -1,3 +1,5 @@
+// Copyright (c) 2025 Huawei Technologies Co., Ltd
+
 #include "NPUGraphsUtils.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 

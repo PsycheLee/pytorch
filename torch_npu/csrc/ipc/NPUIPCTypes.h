@@ -1,3 +1,5 @@
+// Copyright (c) 2025 Huawei Technologies Co., Ltd
+
 #pragma once
 #include <c10/core/Allocator.h>
 

@@ -1,3 +1,5 @@
+// Copyright (c) 2025 Huawei Technologies Co., Ltd
+
 #ifndef BUILD_LIBTORCH
 
 #include <libshm.h>
