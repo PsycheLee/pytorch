@@ -1,6 +1,6 @@
+#include "torch_npu/csrc/npu/Graph.h"
 #include "torch_npu/csrc/core/npu/NPUGraph.h"
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
-#include "torch_npu/csrc/npu/Graph.h"
 #include "torch_npu/csrc/npu/Stream.h"
 
 template <typename T>
