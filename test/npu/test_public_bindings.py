@@ -663,6 +663,16 @@ class TestPublicBindings(TestCase):
         except Exception:
             update_allow_dict_torchair = {}
             warnings.warn("if you are debugging UT file in clone repo, please recursively update the torchair submodule")
+        
+        try:
+            file_abspath = os.path.abspath(__file__)
+            op_plugin_path = 'third_party/op-plugin/test/allowlist_for_publicAPI.json'
+            with open(
+                os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(file_abspath))), op_plugin_path)) as json_file_op_plugin:
+                allow_dict_op_plugin = json.load(json_file_op_plugin)
+        except Exception as e:
+            allow_dict_op_plugin = {}
+            warnings.warn(f"{e}")
        
         with open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)),
                                   'allowlist_for_publicAPI.json')) as json_file:
@@ -681,6 +691,13 @@ class TestPublicBindings(TestCase):
                     
         if update_allow_dict_torchair:
             allow_dict.update(update_allow_dict_torchair)
+        
+        if allow_dict_op_plugin and "torch_npu" in allow_dict_op_plugin:
+            if "torch_npu" in allow_dict:
+                allow_dict["torch_npu"].extend(allow_dict_op_plugin["torch_npu"])
+            else:
+                allow_dict.update(allow_dict_op_plugin["torch_npu"])
+
         
         def test_module(modname):
             try:
