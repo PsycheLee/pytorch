@@ -55,7 +55,7 @@ struct TORCH_NPU_API PyFuncStruct {
 
 TORCH_NPU_API void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnData);
 TORCH_NPU_API void subscribe_report(c10_npu::NPUStream stream);
-TORCH_NPU_API void unsubscribe_report(c10_npu::NPUStream stream, bool exitFlag=false);
+TORCH_NPU_API void unsubscribe_report(c10_npu::NPUStream stream, bool exitFlag = false);
 
 
 struct TORCH_NPU_API NPUGraph {
