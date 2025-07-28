@@ -191,7 +191,7 @@ class NPUAddRmsNormOP(torch.autograd.Function):
     
     @staticmethod
     def symbolic(g, x1: Tensor, x2: Tensor, gamma: Tensor, epsilon: float = 1e-6):
-        return g.op("npu::NPURmsNorm", x1, x2, gamma, epsilon_f=epsilon, outputs=3)
+        return g.op("npu::NPUAddRmsNorm", x1, x2, gamma, epsilon_f=epsilon, outputs=3)
 
 
 class NPUDiouOP(torch.autograd.Function):
