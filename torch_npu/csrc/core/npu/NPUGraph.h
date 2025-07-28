@@ -3,7 +3,6 @@
 #include <ATen/Tensor.h>
 #include <c10/core/Device.h>
 #include <c10/util/flat_hash_map.h>
-#include <torch/csrc/python_headers.h>
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
@@ -34,23 +33,6 @@ struct TORCH_NPU_API ThreadArgs {
 
     aclrtContext context;
     bool exitFlag;
-};
-
-struct TORCH_NPU_API PyFuncStruct {
-    PyFuncStruct(PyObject *pyFunc, PyObject *pyFuncArgs)
-        : pyFunc(pyFunc), pyFuncArgs(pyFuncArgs)
-        {
-            Py_XINCREF(pyFunc);
-            Py_XINCREF(pyFuncArgs);
-        }
-
-    ~PyFuncStruct() {
-        Py_XDECREF(pyFunc);
-        Py_XDECREF(pyFuncArgs);
-    }
-
-    PyObject* pyFunc = nullptr;
-    PyObject* pyFuncArgs = nullptr;
 };
 
 TORCH_NPU_API void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnData);
