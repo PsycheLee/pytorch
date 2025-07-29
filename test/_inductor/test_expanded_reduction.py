@@ -21,7 +21,7 @@ class TestExpandedReduction(TestUtils):
         inductor_result = compiled_op_calc(first_element, second_element)
         self.assertEqual(std_result, inductor_result, atol=1e-5, rtol=1e-5)
 
-instantiate_parametrized_tests(TestAbs)
+instantiate_parametrized_tests(TestExpandedReduction)
 
 if __name__ == "__main__":
     run_tests()
