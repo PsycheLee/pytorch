@@ -36,7 +36,7 @@ aclnnStatus ReselectStaticKernel()
     TORCH_CHECK(aclnnReselectStaticKernelFunc,
         "Failed to find function ",
         "aclnnReselectStaticKernel",
-        PROF_ERROR(ErrCode::NOT_FOUND));
+        PTA_ERROR(ErrCode::NOT_FOUND));
     auto ret = aclnnReselectStaticKernelFunc();
     return ret;
 }
