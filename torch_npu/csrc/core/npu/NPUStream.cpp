@@ -231,7 +231,7 @@ static void initNPUStreamsOnce()
     c10::DeviceIndex device_index = current_device();
     // makesure on real devcie
     SetTargetDevice();
-    NeedSetDevice();
+    LazySetDevice();
     if (!initialize_flag[device_index]) {
         std::lock_guard<std::mutex> lock(mtx[device_index]);
         if (!initialize_flag[device_index]) {
