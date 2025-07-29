@@ -16,6 +16,8 @@ std::mutex StressDetector::mtx;
 int StressDetector::device_id;
 void* StressDetector::workspaceAddr = nullptr;
 size_t StressDetector::workspaceSize = 0;
+int StressDetector::stressMode = 0;
+void* StressDetector::localHcclComm = nullptr;
 
 constexpr int kDetectSucceeded = 0;
 constexpr int kDetectFailed = 1;
@@ -40,16 +42,33 @@ void StressDetector::worker_thread()
 
         // Execute the task
         int ret = -1;
-        if (c10_npu::amlapi::IsExistAmlAicoreDetectOnline()) {
-            AmlAicoreDetectAttr attr;
-            attr.mode = AML_DETECT_RUN_MODE_ONLINE;
-            attr.workspace = workspaceAddr;
-            attr.workspaceSize = workspaceSize;
-            ret = c10_npu::amlapi::AmlAicoreDetectOnlineFace(device_id, &attr);
-            ASCEND_LOGI("Stress detect with AmlAicoreDetectOnline, result is %d.", ret);
-        } else {
-            ret = c10_npu::acl::AclStressDetect(device_id, workspaceAddr, workspaceSize);
-            ASCEND_LOGI("Stress detect with StressDetect, result is %d.", ret);
+        try {
+            if (stressMode == 0) {
+                if (c10_npu::amlapi::IsExistAmlAicoreDetectOnline()) {
+                    AmlAicoreDetectAttr attr;
+                    attr.mode = AML_DETECT_RUN_MODE_ONLINE;
+                    attr.workspace = workspaceAddr;
+                    attr.workspaceSize = workspaceSize;
+                    ret = c10_npu::amlapi::AmlAicoreDetectOnlineFace(device_id, &attr);
+                    ASCEND_LOGI("Stress detect with AmlAicoreDetectOnline, result is %d.", ret);
+                } else {
+                    ret = c10_npu::acl::AclStressDetect(device_id, workspaceAddr, workspaceSize);
+                    ASCEND_LOGI("Stress detect with StressDetect, result is %d.", ret);
+                }
+            } else {
+                if (c10_npu::amlapi::IsExistAmlP2PDetectOnline()) {
+                    AmlP2PDetectAttr attr;
+                    attr.workspace = workspaceAddr;
+                    attr.workspaceSize = workspaceSize;
+                    ret = c10_npu::amlapi::AmlP2PDetectOnlineFace(device_id, localHcclComm, &attr);
+                    ASCEND_LOGI("Stress detect with AmlP2PDetectOnline, result is %d.", ret);
+                } else {
+                    ASCEND_LOGE("Stress detect with AmlP2PDetectOnline failed, CANN version lower than 8.1.RC2 and currently does not support AmlP2PDetectOnline.");
+                }
+            }
+        } catch (std::exception &e) {
+            ret = -1;
+            ASCEND_LOGE("Stress detect failed. type is %d, error:%s", stressMode, e.what());
         }
 
         // Task complete, free memory
@@ -90,7 +109,7 @@ int StressDetector::transfer_result(int detectResult)
 }
 
 // Synchronous stress detection task execution
-int StressDetector::perform_stress_detect(int deviceid)
+int StressDetector::perform_stress_detect(int deviceid, int mode, int64_t comm)
 {
     // If it's the first call, start the persistent thread
     if (!thread_initialized.load()) {
@@ -132,6 +151,8 @@ int StressDetector::perform_stress_detect(int deviceid)
         StressDetector::device_id = deviceid;
         StressDetector::workspaceAddr = workspaceAddr;
         StressDetector::workspaceSize = workspaceSize;
+        StressDetector::stressMode = mode;
+        StressDetector::localHcclComm = reinterpret_cast<void*>(static_cast<intptr_t>(comm));
 
         // Mark new task submitted
         new_task_submitted.store(true);
