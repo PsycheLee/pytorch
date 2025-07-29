@@ -288,7 +288,7 @@ int GetLocalDevice()
     return local_device;
 }
 
-void NeedSetDevice()
+void LazySetDevice()
 {
     if (local_device < 0) {
         NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(0));
