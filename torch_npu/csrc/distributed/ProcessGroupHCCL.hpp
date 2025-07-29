@@ -607,8 +607,6 @@ public:
 
     int64_t getStreamId(bool p2p, int peer);
 
-    void SetHcclCommForHccsDetect();
-
 protected:
     // Helper that broadcasts HCCL Master ID to all ranks through the store
     void broadcastMasterID(

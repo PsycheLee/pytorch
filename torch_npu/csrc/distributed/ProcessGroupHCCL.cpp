@@ -52,7 +52,6 @@
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
 #include "torch_npu/csrc/logging/LogContext.h"
-#include "torch_npu/csrc/npu/Stress_detect.h"
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 
 namespace py = pybind11;
@@ -2475,14 +2474,6 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::createHCCLComm(
         }
     }
     return devHCCLCommMap_[devicesKey];
-}
-
-void ProcessGroupHCCL::SetHcclCommForHccsDetect()
-{
-    at::Device device = getDeviceForRank(rank_);
-    std::vector<at::Device> devices = {device};
-    std::shared_ptr<HCCLComm> hcclComm = getHcclCommByDevices(devices);
-    StressDetector::SetLocalHcclComm(hcclComm);
 }
 
 int64_t ProcessGroupHCCL::getStreamId(bool p2p, int peer)

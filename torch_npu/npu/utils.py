@@ -510,29 +510,34 @@ def clear_npu_overflow_flag():
 hccl_detect_group = None
 
 
-def stress_detect(detecct_type=0):
-    if detecct_type not in [0, 1]:
-        raise ValueError("Detecct_type should be 0 or 1. For details, 0 as `Online aicore detect`, 1 as `Online p2p detect`." + pta_error(ErrCode.VALUE))
+def stress_detect(mode=0):
+    if mode not in [0, 1]:
+        warnings.warn("Detecct_type should be 0 or 1. For details, 0 as `Online aicore detect`, 1 as `Online p2p detect`.")
+        return 1
     torch_npu.npu._lazy_init()
-    if detecct_type == 1:
+    comm = 0
+    if mode == 1:
         if not torch.distributed.is_initialized():
-            raise ValueError("The torch.distributed should to be initialized for hccs detection" + pta_error(ErrCode.UNAVAIL))
+            warnings.warn("The torch.distributed should to be initialized for hccs detection")
+            return 1
         global hccl_detect_group
         if hccl_detect_group is None:
             rank = int(os.getenv('RANK', -1))
             local_world_size = int(os.getenv('LOCAL_WORLD_SIZE', -1))
             if rank == -1 or local_world_size == -1:
-                raise ValueError("Environment variable 'RANK' or 'LOCAL_WORLD_SIZE' is not set." + pta_error(ErrCode.UNAVAIL))
+                warnings.warn("Environment variable 'RANK' or 'LOCAL_WORLD_SIZE' is not set.")
+                return 1
             worker_index = rank // local_world_size
+            local_rank = rank % local_world_size
             local_ranks = []
             for i in range(local_world_size):
                 local_ranks.append(local_world_size * worker_index + i)
             try:
                 hccl_detect_group = torch.distributed.new_group(ranks=local_ranks)
-                hccl_detect_group._get_backend(torch.device('npu'))._set_hccl_comm_for_hccs_detect()
+                comm = hccl_detect_group._get_backend(torch.device('npu')).get_hccl_comm(local_rank)
             except Exception as err:
                 return 1
-    return torch_npu._C._npu_stress_detect(detecct_type)
+    return torch_npu._C._npu_stress_detect(mode, comm)
 
 
 def current_blas_handle():

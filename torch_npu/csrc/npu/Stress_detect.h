@@ -13,10 +13,8 @@
 
 class StressDetector {
 public:
-    TORCH_NPU_API static int perform_stress_detect(int deviceid, int detectType);
+    TORCH_NPU_API static int perform_stress_detect(int deviceid, int mode, int64_t comm);
     TORCH_NPU_API static void stop_worker_thread();
-
-    static void SetLocalHcclComm(std::shared_ptr<c10d_npu::HCCLComm> hcclComm);
 
 private:
     static void worker_thread();
@@ -47,8 +45,8 @@ private:
     static int device_id;
     static void* workspaceAddr;
     static size_t workspaceSize;
-    static int stressDetectType;
-    static std::shared_ptr<c10d_npu::HCCLComm> localHcclComm;
+    static int stressMode;
+    static void* localHcclComm;
 
     // Flag to indicate if the thread has been initialized
     static std::atomic<bool> thread_initialized;

@@ -222,16 +222,6 @@ HcclResult HCCLComm::checkForHcclError()
 #endif
 }
 
-int HCCLComm::amlP2PDetectOnline(int32_t deviceId, const AmlP2PDetectAttr *attr)
-{
-    std::unique_lock<std::mutex> lock(mutex_);
-    int ret = -1;
-    if (hcclComm_ != nullptr) {
-        ret = c10_npu::amlapi::AmlP2PDetectOnlineFace(deviceId, hcclComm_, attr);
-    }
-    return ret;
-}
-
 void DebugInfoWriter::write(const std::string &hcclTrace)
 {
     // Open a file for writing. The ios::binary flag is used to write data as
