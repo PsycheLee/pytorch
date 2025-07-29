@@ -33,10 +33,7 @@ aclnnStatus ReselectStaticKernel()
     if (aclnnReselectStaticKernelFunc == nullptr) {
         aclnnReselectStaticKernelFunc = (AclnnApiFunc)GET_FUNC(aclnnReselectStaticKernel);
     }
-    PTA_ERROR(aclnnReselectStaticKernelFunc,
-        "Failed to find function ",
-        "aclnnReselectStaticKernel",
-        PTA_ERROR(ErrCode::NOT_FOUND));
+    TORCH_CHECK(aclnnReselectStaticKernelFunc, "Failed to find function ", "aclnnReselectStaticKernel", PTA_ERROR(ErrCode::NOT_FOUND));
     auto ret = aclnnReselectStaticKernelFunc();
     return ret;
 }
