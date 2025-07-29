@@ -81,7 +81,7 @@ int MaybeExchangeDevice(int to_device);
 
 void SetTargetDevice();
 
-void NeedSetDevice();
+void LazySetDevice();
 
 int GetLocalDevice();
 
