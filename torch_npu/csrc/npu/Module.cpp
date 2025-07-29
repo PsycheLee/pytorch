@@ -1636,7 +1636,7 @@ PyObject* THNPModule_aclnn_reselect_static_kernel(PyObject* self, PyObject* noar
 {
     HANDLE_TH_ERRORS
     NPUStatus ret = c10_npu::emptyAllNPUStream();
-    if (ret != SUCCESS) {
+    if (ret != NPU_STATUS_SUCCESS) {
         ASCEND_LOGE("Failed to empty NPU task queue, ret: %s", ret.c_str());
     }
     c10_npu::opapi::ReselectStaticKernel();
