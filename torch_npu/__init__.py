@@ -1,3 +1,5 @@
+__all__ = ["erase_stream", "matmul_checksum"]
+
 import os
 import sys
 import types
@@ -58,19 +60,21 @@ from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
 from torch_npu.distributed.checkpoint.checkpoint import _apply_dcp_patch
 from torch_npu.npu._stream_check import apply_sanitizer_patch
+from torch_npu.npu._format import _apply_npu_format_patch
+from torch_npu.multiprocessing.reductions import _add_reductions_methods
+from torch_npu.npu.utils import _erase_stream as erase_stream
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
+from torch_npu.utils._to_int import _device_wrapper, _replace_to_method_in_allowed_methods
 from torch_npu.asd.asd import _asd_patch
+from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu._C._distributed_c10d import ParallelStore
 from torch_npu.op_plugin.meta import _meta_registrations
-from .version import __version__ as __version__
-from . import _op_plugin_docs
+from torch_npu.version import __version__ as __version__
+from torch_npu import _op_plugin_docs
 del _op_plugin_docs
 
 
 _cann_package_check()
-
-
-__all__ = []
 
 
 def _wrap_torch_error_func(func):
@@ -88,6 +92,7 @@ for name in dir(torch.ops.npu):
     if name in public_npu_functions:
         __all__.append(name)
     setattr(torch, name, _wrap_torch_error_func(getattr(torch.ops.npu, name)))
+
 
 all_monkey_patches = [
     ["nn.functional", npu_functional],
@@ -150,6 +155,8 @@ def _apply_class_patches():
     _apply_clip_grad_norm_patch()
     _apply_distributed_methods_patch()
     _apply_mstx_patch()
+    _add_reductions_methods()
+    _apply_npu_format_patch()
 
 
 def _apply_distributed_methods_patch():
@@ -162,6 +169,8 @@ def _apply_distributed_methods_patch():
     torch.distributed.distributed_c10d.gather_object = torch_npu.distributed.distributed_c10d._gather_object
     torch.distributed.is_hccl_available = torch_npu.distributed.is_hccl_available
     torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
+    torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)    
+    torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
 
 
 torch.utils.rename_privateuse1_backend("npu")
@@ -243,6 +252,7 @@ def _npu_shutdown():
     torch_npu.distributed.distributed_c10d._destructor_process_group()
     torch_npu._C._npu_shutdown(success)
     _except_handler.handle_exception()
+    torch_npu.asd.asd.matmul_check._cleanup()
 
 
 # register npu shutdown hook on exit
@@ -267,3 +277,7 @@ if hasattr(sys, 'ps1'):
     os.environ["TASK_QUEUE_ENABLE"] = '0'
     warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
                      Do not set it to 1 to prevent some unknown errors")
+
+_device_wrapper(torch.Tensor, ["to"])
+_device_wrapper(torch.nn.Module, ["to", "to_empty"])
+_replace_to_method_in_allowed_methods()

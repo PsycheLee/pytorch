@@ -122,6 +122,12 @@ c10::DataPtr NPUPluggableAllocator::allocate(size_t size) const
     return data_ptr;
 }
 
+c10::DataPtr NPUPluggableAllocator::allocate_with_aligned(size_t size, size_t base_addr_aligned_kb) const
+{
+    TORCH_CHECK(false, "NPUPluggableAllocator does't has allocate_with_aligned", PTA_ERROR(ErrCode::NOT_SUPPORT));
+    return c10::DataPtr();
+}
+
 c10::DeleterFnPtr NPUPluggableAllocator::raw_deleter() const
 {
     return &custom_raw_deleter;
@@ -297,6 +303,23 @@ void NPUPluggableAllocator::FreeDeviceCachedMemory(int device)
 std::string NPUPluggableAllocator::name()
 {
     return "pluggable";
+}
+
+std::shared_ptr<void> NPUPluggableAllocator::getIpcDevPtr(std::string handle)
+{
+    TORCH_NPU_WARN(
+        "NPUPluggableAllocator does not yet support getIpcDevPtr. "
+        "If you need it, please file an issue describing your use case.");
+    auto sp = std::shared_ptr<void>();
+    return sp;
+}
+
+c10_npu::NPUCachingAllocator::ShareableHandle NPUPluggableAllocator::shareIpcHandle(void* ptr)
+{
+    TORCH_NPU_WARN(
+        "NPUPluggableAllocator does not yet support shareIPcHandle. "
+        "If you need it, please file an issue describing your use case.");
+    return c10_npu::NPUCachingAllocator::ShareableHandle{0, nullptr};
 }
 
 void NPUPluggableAllocator::recordHistory(

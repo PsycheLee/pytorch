@@ -564,7 +564,9 @@
     "ForkingPickler",
     "Union",
     "check_serializing_named_tensor",
-    "register_after_fork"
+    "register_after_fork",
+    "reduce_tensor",
+    "reduce_storage"
   ],
   "torch.multiprocessing.spawn": [
     "Optional"
@@ -2396,6 +2398,17 @@
     "SpectralOpFuzzer",
     "namedtuple"
   ],
+  "torch.utils.benchmark.examples.blas_compare": [
+    "Dict",
+    "Tuple"
+  ],
+  "torch.utils.benchmark.examples.end_to_end": [
+    "Dict",
+    "List",
+    "Measurement",
+    "Timer",
+    "Tuple"
+  ],
   "torch.utils.benchmark.op_fuzzers.binary": [
     "FuzzedParameter",
     "FuzzedTensor",
@@ -2506,24 +2519,31 @@
     "_npu_dropout",
     "copy_memory_",
     "empty_with_format",
+    "empty_with_swapped_memory",
     "npu_alloc_float_status",
     "npu_apply_adam",
     "npu_advance_step_flashattn",
     "npu_batch_gather_matmul",
+    "npu_batch_gather_matmul_",
     "npu_bert_apply_adam",
     "npu_clear_float_status",
     "npu_cross_entropy_loss",
     "npu_format_cast_",
     "npu_fusion_attention",
+    "npu_fusion_attention_v2",
     "npu_get_float_status",
     "npu_nms_rotated",
     "npu_random_choice_with_mask",
     "npu_rms_norm",
+    "npu_add_rms_norm_cast",
     "npu_moe_compute_expert_tokens",
     "npu_fused_infer_attention_score",
+    "npu_fused_infer_attention_v2",
     "npu_mla_prolog",
+    "npu_mla_prolog_v2",
     "npu_convert_weight_to_int4pack",
     "npu_ffn",
+    "npu_fused_matmul",
     "npu_geglu",
     "npu_grouped_matmul",
     "npu_moe_finalize_routing",
@@ -2537,6 +2557,7 @@
     "npu_scatter_nd_update_",
     "npu_stride_copy",
     "npu_gemma_rms_norm",
+    "npu_dtype_cast",
     "npu_swiglu",
     "npu_gelu",
     "npu_gelu_backward",
@@ -2548,7 +2569,21 @@
     "scatter_update",
     "scatter_update_",
     "npu_kronecker_quant",
-    "npu_group_norm_swish"
+    "npu_group_norm_swish",
+    "npu_mrope",
+    "npu_grouped_matmul_finalize_routing",
+    "npu_alltoallv_gmm",
+    "npu_gmm_alltoallv",
+    "npu_nsa_compress",
+    "npu_nsa_compress_infer",
+    "npu_nsa_compress_attention",
+    "npu_nsa_compress_attention_infer",
+    "npu_nsa_select_attention",
+    "npu_nsa_select_attention_infer",
+    "npu_transpose_batchmatmul",
+    "npu_gather_sparse_index",
+    "npu_moe_distribute_combine_add_rms_norm",
+    "npu_moe_eplb_update_expert"
   ],
   "torch_npu.contrib": [
     "npu_fused_attention_with_layernorm",

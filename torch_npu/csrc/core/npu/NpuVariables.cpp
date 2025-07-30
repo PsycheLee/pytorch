@@ -20,6 +20,8 @@ static std::map<std::string, SocVersion> socVersionMap = {
     {"Ascend310P2", SocVersion::Ascend310P2},
     {"Ascend310P3", SocVersion::Ascend310P3},
     {"Ascend310P4", SocVersion::Ascend310P4},
+    {"Ascend310P5", SocVersion::Ascend310P5},
+    {"Ascend310P7", SocVersion::Ascend310P7},
     {"Ascend910B1", SocVersion::Ascend910B1},
     {"Ascend910B2", SocVersion::Ascend910B2},
     {"Ascend910B2C", SocVersion::Ascend910B2C},
@@ -39,27 +41,31 @@ static std::map<std::string, SocVersion> socVersionMap = {
 
 void SetSocVersion(const char* const socVersion)
 {
-  if (socVersion == nullptr ||
-      g_curSocVersion != SocVersion::UnsupportedSocVersion) {
-    return;
-  }
+    if (socVersion == nullptr ||
+        g_curSocVersion != SocVersion::UnsupportedSocVersion) {
+        return;
+    }
 
-  SocVersion curSocVersion = SocVersion::UnsupportedSocVersion;
+    SocVersion curSocVersion = SocVersion::UnsupportedSocVersion;
 
-  auto const& iter = socVersionMap.find(socVersion);
-  if (iter != socVersionMap.end()) {
-    curSocVersion = iter->second;
-  } else {
-    std::string unsupported_soc(socVersion);
-    std::replace(std::begin(unsupported_soc), std::end(unsupported_soc), '_', ' ');
-    AT_ERROR("Unsupported soc version: ", unsupported_soc);
-  }
+    auto const& iter = socVersionMap.find(socVersion);
+    if (iter != socVersionMap.end()) {
+        curSocVersion = iter->second;
+    } else {
+        std::string unsupported_soc(socVersion);
+        std::replace(std::begin(unsupported_soc), std::end(unsupported_soc), '_', ' ');
+        AT_ERROR("Unsupported soc version: ", unsupported_soc);
+    }
 
-  g_curSocVersion = curSocVersion;
+    g_curSocVersion = curSocVersion;
 }
 
 const SocVersion& GetSocVersion()
 {
+    if (g_curSocVersion == SocVersion::UnsupportedSocVersion) {
+        auto soc_name = c10_npu::acl::AclGetSocName();
+        SetSocVersion(soc_name);
+    }
     return g_curSocVersion;
 }
 
@@ -92,6 +98,11 @@ bool IsSupportInfNan()
 bool IsBF16Supported()
 {
     return GetSocVersion() >= SocVersion::Ascend910B1;
+}
+
+bool IsAclnnOnly()
+{
+    return false;
 }
 }  // namespace c10_npu
 

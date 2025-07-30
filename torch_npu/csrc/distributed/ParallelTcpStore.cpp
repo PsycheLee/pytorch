@@ -15,10 +15,10 @@
  */
 #include <chrono>
 #include "ParallelTcpServer.hpp"
-#include "ParallelTcpStore.hpp"
 #include "ParallelStoreProxy.hpp"
 #include "StoreClient.hpp"
 #include "torch_npu/csrc/core/npu/npu_log.h"
+#include "ParallelTcpStore.hpp"
 
 namespace c10d {
 namespace torch_npu {
@@ -474,7 +474,11 @@ void ParallelTcpStore::wait(const std::vector<std::string> &keys, const std::chr
 {
     torch_npu::StoreMessage request{ torch_npu::MessageType::WAIT, 0, keys };
     torch_npu::StoreMessage response;
-    client_->SetReceiveTimeout(timeout);
+    if (proxy_) {
+        proxy_->SetReceiveTimeout(timeout);
+    } else {
+        client_->SetReceiveTimeout(timeout);
+    }
     std::lock_guard<std::mutex> lockGuard{ clientMutex_ };
     DoWait(request, response);
 }

@@ -102,6 +102,11 @@ aclDataType OpPreparation::convert_to_acl_data_type(const at::ScalarType &data_t
     return CalcuOpUtil::ConvertToAclDataType(data_type, realDataType);
 }
 
+at::ScalarType OpPreparation::convert_to_scalar_type(const aclDataType data_type)
+{
+    return CalcuOpUtil::ConvertToScalarType(data_type);
+}
+
 at::Tensor OpPreparation::copy_scalar_to_device(const c10::Scalar &cpu_scalar, at::ScalarType scalar_data_type)
 {
     return CalcuOpUtil::CopyScalarToDevice(cpu_scalar, scalar_data_type);
@@ -294,7 +299,8 @@ at::Tensor OpPreparation::apply_tensor_with_sizes(c10::IntArrayRef sizes, const 
                                                  options.layout_opt(),
                                                  options.device_opt(),
                                                  options.pinned_memory_opt(),
-                                                 format);
+                                                 format,
+                                                 c10::nullopt);
 }
 
 void OpPreparation::CheckOut(const std::initializer_list<at::Tensor> &inputs, at::Tensor &output, at::Tensor dst)
@@ -491,7 +497,8 @@ at::Tensor OpPreparation::ApplyTensorWithSizes(c10::IntArrayRef sizes, const c10
                                                  options.layout_opt(),
                                                  options.device_opt(),
                                                  options.pinned_memory_opt(),
-                                                 format);
+                                                 format,
+                                                 c10::nullopt);
 }
 
 void OpPreparation::CheckMemory(const std::initializer_list<at::Tensor> &inputs,

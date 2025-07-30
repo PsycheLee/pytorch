@@ -14,6 +14,15 @@ namespace c10_npu {
 // to CUDAGraph::capture_begin
 TORCH_NPU_API MempoolId_t graph_pool_handle();
 
+struct TORCH_NPU_API NPUTaskGroupHandle {
+    aclrtTaskGrp task_group;
+};
+
+TORCH_NPU_API void graph_task_group_begin(c10_npu::NPUStream stream);
+TORCH_NPU_API NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream);
+TORCH_NPU_API void graph_task_update_begin(c10_npu::NPUStream stream, NPUTaskGroupHandle handle);
+TORCH_NPU_API void graph_task_update_end(c10_npu::NPUStream stream);
+
 struct TORCH_NPU_API NPUGraph {
     NPUGraph();
     ~NPUGraph();
@@ -24,7 +33,7 @@ struct TORCH_NPU_API NPUGraph {
 
     void capture_begin(
         MempoolId_t pool = {0, 0},
-        aclmdlCaptureMode capture_mode = aclmdlCaptureMode::ACL_MODEL_CAPTURE_MODE_GLOBAL);
+        aclmdlRICaptureMode capture_mode = aclmdlRICaptureMode::ACL_MODEL_RI_CAPTURE_MODE_GLOBAL);
     void capture_end();
     void replay();
     void reset();
@@ -33,7 +42,7 @@ struct TORCH_NPU_API NPUGraph {
     void debug_dump();
 
 protected:
-    uint32_t model_id_ = -1;
+    aclmdlRI model_ri_ = nullptr;
 
     static std::atomic<int> pending_event_queries;
 

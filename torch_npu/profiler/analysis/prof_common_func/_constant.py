@@ -1,5 +1,5 @@
 import os
-from datetime import datetime
+import time
 from typing import Union
 
 from torch_npu.utils._error_code import ErrCode, prof_error
@@ -81,6 +81,7 @@ class Constant(object):
     GE = "GE"
     APP = "APP"
     PTA_GE = "PTA+GE"
+    WORKSPACE = "WORKSPACE"
     B_TO_KB = 1024.0
     KB_TO_MB = 1024.0
     B_TO_MB = 1024.0 ** 2
@@ -93,6 +94,8 @@ class Constant(object):
     MEMORY_MALLOC = 0
     MEMORY_FREE = 1
     MEMORY_BLOCK_FREE = 2
+    CACHING_TYPE = 0
+    WORKSPACE_TYPE = 1
 
     # profiler config
     CONFIG = "config"
@@ -106,6 +109,8 @@ class Constant(object):
     MSPROF_TX = '_msprof_tx'
     OP_ATTR = "_op_attr"
     DATA_SIMPLIFICATION = '_data_simplification'
+    SYS_IO = '_sys_io'
+    SYS_INTERCONNECTION = '_sys_interconnection'
     EXPORT_TYPE = '_export_type'
     LEVEL0 = "Level0"
     LEVEL1 = "Level1"
@@ -122,6 +127,11 @@ class Constant(object):
     AicMetricsNone = "ACL_AICORE_NONE"
     Db = "db"
     Text = "text"
+    CPU = "cpu"
+    MEM = "mem"
+    DISK = "disk"
+    NETWORK = "network"
+    OSRT = "osrt"
 
     # profiler end info
     END_INFO = "end_info"
@@ -207,20 +217,23 @@ class Constant(object):
 
 
 def print_info_msg(message: str):
-    time_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"{time_str} [INFO] [{os.getpid()}] profiler.py: {message}")
+    current_time = time.localtime()
+    time_str = time.strftime("[%Y-%m-%d %H:%M:%S]", current_time)
+    print(f"{time_str} [INFO] [{os.getpid()}] profiler.py: {message}", flush=True)
 
 
 def print_warn_msg(message: str):
     if not _should_print_warning():
         return
-    time_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"{time_str} [WARNING] [{os.getpid()}] profiler.py: {message}")
+    current_time = time.localtime()
+    time_str = time.strftime("[%Y-%m-%d %H:%M:%S]", current_time)
+    print(f"{time_str} [WARNING] [{os.getpid()}] profiler.py: {message}", flush=True)
 
 
 def print_error_msg(message: str):
-    time_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"{time_str} [ERROR] [{os.getpid()}] profiler.py: {message}")
+    current_time = time.localtime()
+    time_str = time.strftime("[%Y-%m-%d %H:%M:%S]", current_time)
+    print(f"{time_str} [ERROR] [{os.getpid()}] profiler.py: {message}", flush=True)
 
 
 def convert_ns2us_float(ns) -> float:
@@ -433,6 +446,7 @@ class TableColumnsManager():
             ("type", Constant.SQL_TEXT_TYPE)
         ],
         DbConstant.TABLE_STEP_TRACE_TIME : [
+            ("deviceId", Constant.SQL_INTEGER_TYPE),
             ("step", Constant.SQL_TEXT_TYPE),
             ("computing", Constant.SQL_NUMERIC_TYPE),
             ("communication_not_overlapped", Constant.SQL_NUMERIC_TYPE),

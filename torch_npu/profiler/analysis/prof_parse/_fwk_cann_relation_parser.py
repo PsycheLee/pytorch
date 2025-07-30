@@ -1,4 +1,7 @@
+import os
+
 from ._fwk_file_parser import FwkFileParser
+from .._profiler_config import ProfilerConfig
 from ..prof_bean._torch_op_node import TorchOpNode
 from ..prof_common_func._constant import Constant, print_error_msg
 from ..prof_common_func._log import ProfilerLogger
@@ -47,8 +50,12 @@ class FwkCANNRelationParser:
 
     def get_kernel_dict(self) -> dict:
         acl_to_npu_dict = CANNFileParser(self._profiler_path).get_acl_to_npu_data()
-        if not acl_to_npu_dict:
-            print_error_msg("Failed to get acl to npu flow events.")
+        if not acl_to_npu_dict and ProfilerConfig().get_level() != Constant.LEVEL_NONE:
+            error_msg = (
+                f"Failed to get acl to npu flow events. "
+                f"For details, please check the logs at: {os.path.join(self._profiler_path, 'logs')}"
+            )
+            print_error_msg(error_msg)
             return acl_to_npu_dict
         dequeue_data_list = FwkFileParser(self._profiler_path).get_dequeue_data()
         return self.combine_kernel_dict(acl_to_npu_dict, dequeue_data_list)
@@ -60,7 +67,7 @@ class FwkCANNRelationParser:
         # Get ProfilerStep#x node
         step_node_list = [node for node in root_node.child_node_list if node.is_profiler_step()]
         if not step_node_list:
-            self.logger.error("Get step range failed, the step node list is empty.")
+            self.logger.warning("Get step range failed, the step node list is empty.")
             return []
         
         # Gather flow events start time in each step node
@@ -73,7 +80,7 @@ class FwkCANNRelationParser:
             step_id = step_node.event.name.split("#")[-1]
             if not step_node.corr_id_total:
                 self.logger.error("There is no flow events in %s range.", step_node.event.name)
-                return []
+                continue
             corr_id_list = sorted(step_node.corr_id_total)
             min_index, max_index = 0, len(corr_id_list) - 1
             min_kernel_list, max_kernel_list = [], []

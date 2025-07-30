@@ -35,6 +35,8 @@ C10_NPU_API c10::DeviceIndex device_count_ensure_non_zero();
  */
 C10_NPU_API aclError GetDevice(int32_t *device);
 
+aclError GetDeviceWithoutSet(int32_t *device);
+
 /**
  * @ingroup torch_npu
  * @brief set device id by ACL interface: aclrtSetDevice,
@@ -46,6 +48,8 @@ C10_NPU_API aclError GetDevice(int32_t *device);
  */
 C10_NPU_API aclError SetDevice(c10::DeviceIndex device);
 
+C10_NPU_API aclError MaybeSetDevice(c10::DeviceIndex device);
+
 /**
  * @ingroup torch_npu
  * @brief reset all device id by ACL interface: aclrtResetDevice.
@@ -53,6 +57,8 @@ C10_NPU_API aclError SetDevice(c10::DeviceIndex device);
  * @retval ACL_ERROR_NONE The function is successfully executed.
  * @retval OtherValues Failure
  */
+std::vector<int8_t> GetUsedDevices();
+
 aclError ResetUsedDevices();
 
 aclError DestroyUsedStreams();
@@ -69,7 +75,17 @@ C10_NPU_API void device_synchronize();
 
 C10_NPU_API int ExchangeDevice(int device);
 
+int MaybeExchangeDevice(int to_device);
+
+void SetTargetDevice();
+
 int GetLocalDevice();
+
+aclError SetDeviceResLimit(int32_t device, int32_t type, uint32_t value);
+
+C10_NPU_API uint32_t GetDeviceResLimit(int32_t deviceId, int32_t type);
+
+aclError ResetDeviceResLimit(int32_t deviceId);
 
 enum class SyncDebugMode { L_DISABLED = 0, L_WARN, L_ERROR };
 
@@ -99,14 +115,7 @@ C10_NPU_API inline WarningState& warning_state()
 
 // this function has to be called from callers performing npu synchronizing
 // operations, to raise proper error or warning
-C10_NPU_API inline void warn_or_error_on_sync()
-{
-    if (warning_state().get_sync_debug_mode() == SyncDebugMode::L_ERROR) {
-        TORCH_CHECK(false, "called a synchronizing NPU operation", PTA_ERROR(ErrCode::ACL));
-    } else if (warning_state().get_sync_debug_mode() == SyncDebugMode::L_WARN) {
-        TORCH_NPU_WARN("called a synchronizing NPU operation");
-    }
-}
+C10_NPU_API void warn_or_error_on_sync();
 
 enum class CallStateMode { L_UNKNOW = -1, L_FORWARD = 0, L_BACKWARD };
 
@@ -147,5 +156,7 @@ C10_NPU_API inline ModelState& model_state()
 }
 
 bool IsContextInitialized();
+
+C10_NPU_API void stream_synchronize(aclrtStream stream);
 
 } // namespace c10_npu

@@ -1,3 +1,5 @@
+__all__ = ["parse_args"]
+
 from typing import List
 import json
 import time
@@ -17,8 +19,6 @@ from torch.distributed.elastic.agent.server.api import (
 from torch.distributed.elastic.utils.store import timedelta
 from torch.distributed.elastic.multiprocessing.api import SignalException
 import torch_npu
-
-__all__ = ["parse_args"]
 
 
 def parse_args(args):
@@ -228,6 +228,8 @@ def _main(args=None):
     args = parse_args(args)
     _apply_torch_npu_run_patch()
     args.rdzv_backend = 'parallel'
+    if not args.rdzv_endpoint:
+        args.rdzv_endpoint = f"{args.master_addr}:{args.master_port}"
     torch_run.run(args)
 
 

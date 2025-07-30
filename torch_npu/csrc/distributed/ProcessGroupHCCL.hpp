@@ -69,6 +69,37 @@ static std::vector<std::string> TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC = {
 static std::vector<std::string> TORCH_HCCL_COORD_CHECK_MILSEC = {
     "TORCH_HCCL_COORD_CHECK_MILSEC"};
 
+// A struct to hold the latest status of the process group.
+struct ProcessGroupStatus {
+    // the sequential number of the last collective enqueued into workMetaList_
+    // This is useful for indentifying a rank that has not join a collective
+    // initialized to be -1 to indicate no collective has been enqueued
+    int64_t lastEnqueuedSeq{-1};
+    // the sequential number of the last collective started as the kernel
+    int64_t lastStartedSeq{-1};
+    // the sequential number of the last colletive completed marked by
+    // the watchdog thread
+    // initialized to be -1 to indicate no collective has been completed
+    int64_t lastCompletedSeq{-1};
+
+    // the name of the last collective enqueued into workMetaList_
+    std::string lastEnqueuedWorkName;
+    // the name of the last collective started as the kernel
+    std::string lastStartedWorkName;
+    // the name of the last collective completed
+    std::string lastCompletedWorkName;
+
+    // the sizes of the last work enqueued
+    size_t lastEnqueuedNumelIn;
+    size_t lastEnqueuedNumelOut;
+    // the sizes of the last work completed
+    size_t lastCompletedNumelIn;
+    size_t lastCompletedNumelOut;
+    // the sizes of the last work started
+    size_t lastStartedNumelIn;
+    size_t lastStartedNumelOut;
+};
+
 struct DumpPipe {
     DumpPipe(int rank)
     {
@@ -177,7 +208,7 @@ enum class WatchdogStatus {
 //
 //   // Now continue on other work in the current stream.
 
-class ProcessGroupHCCL : public c10d::Backend {
+class C10_NPU_API ProcessGroupHCCL : public c10d::Backend {
 public:
     class WorkHCCL : public c10d::Work, public std::enable_shared_from_this<WorkHCCL> {
     public:
@@ -283,6 +314,11 @@ public:
         // This will be used by desync debug.
         bool startTraceUpdated_{false};
 
+        // Record collective sizes for debug. We only record the size on the first
+        // device as multi-device per process is deprecated
+        size_t numelIn_ = -1;
+        size_t numelOut_ = -1;
+
         // Wrapper method for the static checkForHCCLErrors which can be overridden
         // for tests.
         virtual std::exception_ptr checkForHCCLErrors(
@@ -342,13 +378,13 @@ public:
 
         // return intrusive_ptr of the object
         static c10::intrusive_ptr<Options> create(
-            bool is_high_priority_stream = false,
+            bool _is_high_priority_stream = false,
             std::chrono::milliseconds timeout = kNoTimeout)
         {
-            return c10::make_intrusive<Options>(is_high_priority_stream);
+            return c10::make_intrusive<Options>(_is_high_priority_stream);
         }
 
-        std::unordered_map<std::string, std::variant<uint32_t, std::string>> hccl_config;
+        std::unordered_map<std::string, std::variant<uint32_t, uint64_t, std::string>> hccl_config;
 
         std::chrono::milliseconds opTimeout;
         // Schedule HCCL operations on high priority CUDA streams
@@ -357,34 +393,6 @@ public:
         std::vector<uint32_t> global_ranks_in_group;
 
         std::string group_id;
-    };
-
-    // A struct to hold the latest status of the process group.
-    struct ProcessGroupStatus {
-        // the sequential number of the last collective enqueued into workMetaList_
-        // This is useful for indentifying a rank that has not join a collective
-        // initialized to be -1 to indicate no collective has been enqueued
-        int64_t lastEnqueuedSeq{-1};
-        // the sequential number of the last collective started as the kernel
-        int64_t lastStartedSeq{-1};
-        // the sequential number of the last colletive completed marked by
-        // the watchdog thread
-        // initialized to be -1 to indicate no collective has been completed
-        int64_t lastCompletedSeq{-1};
-
-        // the name of the last collective enqueued into workMetaList_
-        std::string lastEnqueuedWorkName;
-        // the name of the last collective started as the kernel
-        std::string lastStartedWorkName;
-        // the name of the last collective completed
-        std::string lastCompletedWorkName;
-
-        // the sizes of the last work enqueued
-        size_t lastEnqueuedNumelIn;
-        size_t lastEnqueuedNumelOut;
-        // the sizes of the last work completed
-        size_t lastCompletedNumelIn;
-        size_t lastCompletedNumelOut;
     };
 
     // If you wish to create multiple process groups, each with a potentially
@@ -455,7 +463,7 @@ public:
 	    std::vector<at::Tensor>& tensors,
 	    std::vector<uint32_t> remote_rank_list);
 
-    at::Tensor byte_alignment(at::Tensor& tensors);
+    at::Tensor byte_alignment(at::Tensor& tensors) const;
 
     c10::intrusive_ptr<c10d::Work> _reduce_scatter_base_uneven(
         at::Tensor& outputTensor,
@@ -563,6 +571,19 @@ public:
 
     void resumeHcclComm(int device_id);
 
+    void setNSLBCommConfig(HcclCommConfig** commConfig);
+
+    bool setCommWorkingDevNic(
+        const HcclComm& comm,
+        int nranks,
+        std::vector<uint32_t>& ranks,
+        std::vector<bool>& useBackup,
+        int rankid,
+        int hcclCommType,
+        int p2pPeer);
+
+    bool setSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup);
+
     void setWatchdogStatus(int status);
 
     void clearWorkMetaList();
@@ -579,7 +600,7 @@ public:
 
     void abortAndClearHcclComm(c10::optional<std::string> abortReason);
 
-    std::string getHcclCommNameWithoutInit(std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
+    std::string getHcclCommNameWithoutInit(std::vector<std::shared_ptr<HCCLComm>>& hcclComms) const;
 
     // Return the global ranks of a PG
     const std::vector<uint32_t>& groupRanks() const;
@@ -644,7 +665,17 @@ protected:
     {
         return pg_desc_;
     }
-    
+
+    void setP2pPeer(int newPeer)
+    {
+        peer_ = newPeer;
+    }
+
+    const int getP2pPeer() const
+    {
+        return peer_;
+    }
+
     // In the timeout case and we will dump debug info such as the NCCL flight
     // recorder to storage. Down the road, if we have more complicated or blocking
     // operations, we might need to use a side thread to do it.
@@ -668,7 +699,7 @@ protected:
         std::future<bool>& fut,
         const std::chrono::milliseconds& timeOutMilSec,
         const std::string& futDescription,
-        bool throwException = false);
+        bool throwException = false) const;
 
     static const int64_t kWatchdogThreadSleepMillis;
 
@@ -717,6 +748,8 @@ protected:
     //
     //      Note that the order of the device for the tensor list matters.
     std::unordered_map<std::string, std::vector<std::shared_ptr<HCCLComm>>> devHCCLCommMap_;
+    
+    std::unordered_map<int, std::vector<std::string>> p2pSendRecvKeys_;
 
     std::unordered_map<std::string, std::string> devHCCLCommNameMap_;
 
@@ -742,7 +775,7 @@ protected:
     int hcclTraceBufferSize_;
 
     // We gate the heartbeat monitor thread so that we can roll it out gradually.
-    std::atomic<bool> monitorThreadEnabled_;
+    static std::atomic<bool> monitorThreadEnabled_;
 
     // Monitor thread which checks the heartbeat of Watchdog thread.
     // If the monitor thread finds there is no heartbeat, it will dump debug info
@@ -848,6 +881,8 @@ protected:
     // timeout and hccl errors.
     bool dumpOnException_;
 
+    bool hasGlobalDumped = false;
+
     // the perfdump path
     static std::string perfdumppath;
 
@@ -888,9 +923,11 @@ protected:
     std::string pg_name_;
     std::string pg_desc_;
 
+    int peer_;
+
     std::exception_ptr watchDogException_ = nullptr;
 
-    ProcessGroupStatus pgStatus_;
+    std::shared_ptr<ProcessGroupStatus> pgStatus_ = std::make_shared<ProcessGroupStatus>();
 
     struct StatusStruct {
         uint64_t seq = 0;
@@ -902,7 +939,9 @@ protected:
 
     StatusStruct StatusInfo;
 
-    void refreshStatusInfo(ProcessGroupHCCL::WorkHCCL work, std::string status);
+    bool refreshStatusInfo(ProcessGroupHCCL::WorkHCCL work, std::string status);
+
+    bool is_refreshed = false;
 
     static std::unordered_map<std::string, StatusStruct> StatusOutput_;
 
@@ -917,6 +956,10 @@ protected:
     static int numRanks_;
 
     static std::string exceptionMessage_;
+
+    std::string tcpMasterAddr;
+
+    uint32_t tcpMasterPort;
 
 private:
     // Helper that encapsulates work shared across all collective communication
@@ -1057,6 +1100,13 @@ TORCH_API std::string dump_hccl_trace(
     bool includeStackTraces,
     bool onlyActive);
 
+// Dumps the HCCL comm traces and additional information about the Process
+// Group in JSON formatted string.
+// We don't include stack traces in JSON format as it is far too much data.
+TORCH_API std::string dump_hccl_trace_json(
+    bool includeCollectives,
+    bool onlyActive);
+
 // Gets a mutable reference to a global optional function.Heartbeat Monitor
 // will use this function to dump traces, if available. Inside fbcode, we
 // store a function here that uses an internal tool for process tracing
@@ -1065,7 +1115,7 @@ TORCH_API c10::optional<std::function<void(std::function<void(const std::string 
 // Similar to get_cpp_trace_dumper, this stores a function defined in
 // torch-python layer that lets us check whether the GIL can be acquired,
 // helpful for instrumenting in cases where a hang was observed.
-typedef bool (*gil_checker_t)();
+using gil_checker_t = bool (*)();
 
 TORCH_API gil_checker_t &get_gil_checker();
 } // namespace c10d_npu

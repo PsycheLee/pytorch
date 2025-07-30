@@ -1,7 +1,8 @@
 #include <filesystem>
+#include <fstream>
 
-#include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
+#include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 
 
 namespace c10d_npu {
@@ -103,7 +104,7 @@ HcclDataType getHcclDataType(at::ScalarType type)
 std::string getHcclDataTypeSerialString(HcclDataType type)
 {
     const auto& iter = kHcclDataTypeToStringMap.find(type);
-    if (iter != kHcclDataTypeToStringMap.end()) {
+    if (iter != kHcclDataTypeToStringMap.cend()) {
         return iter->second;
     } else {
         TORCH_NPU_WARN_ONCE("Can not serialize undefined hccl data type.");
@@ -116,4 +117,152 @@ bool isSupportHcclCommName()
     return at_npu::hccl::isHcclFeatureSupported(HcclCommConfigCapability::HCCL_COMM_CONFIG_COMM_NAME);
 }
 
+HCCLComm::HCCLComm(HcclComm hcclComm) : hcclComm_(hcclComm), hcclAsyncErr_(HCCL_SUCCESS) {}
+    
+HCCLComm::~HCCLComm()
+{
+    destroyHcclComm();
 }
+
+std::shared_ptr<HCCLComm> HCCLComm::create(
+    int numRanks,
+    int rank,
+    HcclRootInfo& rootInfo)
+{
+    auto comm = std::make_shared<HCCLComm>();
+    HCCL_CHECK_ERROR(HcclCommInitRootInfo(numRanks, &rootInfo, rank, &(comm->hcclComm_)));
+    c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {comm->destroyHcclComm();},
+                                                         c10_npu::ReleasePriority::PriorityMiddle);
+    return comm;
+}
+
+std::shared_ptr<HCCLComm> HCCLComm::create_config(
+    int numRanks,
+    int rank,
+    HcclRootInfo& rootInfo,
+    HcclCommConfig* config)
+{
+    auto comm = std::make_shared<HCCLComm>();
+    HCCL_CHECK_ERROR(hcclCommInitRootInfoConfig(numRanks, &rootInfo, rank, config, &(comm->hcclComm_)));
+    c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {comm->destroyHcclComm();},
+                                                         c10_npu::ReleasePriority::PriorityMiddle);
+    return comm;
+}
+
+std::shared_ptr<HCCLComm> HCCLComm::createGlobalHcclComm(
+    const char *clusterInfo,
+    uint32_t rank,
+    HcclCommConfig* config)
+{
+    auto comm = std::make_shared<HCCLComm>();
+    if (hcclCommInitClusterInfoConfig(clusterInfo, rank, config, &(comm->hcclComm_)) != HCCL_SUCCESS) {
+        return nullptr;
+    }
+    c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {comm->destroyHcclComm();},
+                                                         c10_npu::ReleasePriority::PriorityMiddle);
+    return comm;
+}
+
+std::shared_ptr<HCCLComm> HCCLComm::createSubHcclComm(
+    std::shared_ptr<HCCLComm> comm,
+    uint32_t rankNum,
+    uint32_t *rankIds,
+    uint64_t subCommId,
+    uint32_t subCommRankId,
+    HcclCommConfig* config)
+{
+    auto subComm = std::make_shared<HCCLComm>();
+    if (hcclCreateSubCommConfig(&(comm->hcclComm_), rankNum, rankIds, subCommId, subCommRankId,
+        config, &(subComm->hcclComm_)) != HCCL_SUCCESS) {
+        return nullptr;
+    }
+    c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {subComm->destroyHcclComm();},
+                                                         c10_npu::ReleasePriority::PriorityMiddle);
+    return subComm;
+}
+
+// Move constructable
+HCCLComm::HCCLComm(HCCLComm&& other)
+{
+    std::swap(hcclComm_, other.hcclComm_);
+    std::swap(hcclAsyncErr_, other.hcclAsyncErr_);
+}
+
+// Move assignable
+HCCLComm& HCCLComm::operator=(HCCLComm&& other)
+{
+    std::swap(hcclComm_, other.hcclComm_);
+    std::swap(hcclAsyncErr_, other.hcclAsyncErr_);
+    return *this;
+}
+
+void HCCLComm::destroyHcclComm()
+{
+    std::unique_lock<std::mutex> lock(mutex_);
+    if (hcclComm_) {
+        HcclCommDestroy(hcclComm_);
+        hcclComm_ = nullptr;
+    }
+}
+
+HcclResult HCCLComm::checkForHcclError()
+{
+    std::unique_lock<std::mutex> lock(mutex_);
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+    if (hcclAsyncErr_ != HCCL_SUCCESS) {
+        return hcclAsyncErr_;
+    }
+    if (hcclComm_ != nullptr) {
+        C10D_HCCL_CHECK(hcclGetCommAsyncError(hcclComm_, &hcclAsyncErr_));
+    }
+    return hcclAsyncErr_;
+#else
+    // Always return success, if error checks are disabled.
+    return HCCL_SUCCESS;
+#endif
+}
+
+void DebugInfoWriter::write(const std::string &hcclTrace)
+{
+    // Open a file for writing. The ios::binary flag is used to write data as
+    // binary.
+    std::ofstream file(filename_, std::ios::binary);
+
+    // Check if the file was opened successfully.
+    if (!file.is_open()) {
+        LOG(ERROR) << "Error opening file for writing HCCLPG debug info: "
+                   << filename_;
+        return;
+    }
+
+    file.write(hcclTrace.data(), hcclTrace.size());
+    LOG(INFO) << "Finished writing HCCLPG debug info to " << filename_;
+}
+
+DebugInfoWriter &DebugInfoWriter::getWriter(int rank)
+{
+    if (writer_ == nullptr) {
+        std::string fileNamePrefix = getCvarString(
+            {"TORCH_HCCL_DEBUG_INFO_TEMP_FILE"}, "/tmp/hccl_trace_rank_");
+        // Using std::unique_ptr here to auto-delete the writer object
+        // when the pointer itself is destroyed.
+        std::unique_ptr<DebugInfoWriter> writerPtr(
+            new DebugInfoWriter(fileNamePrefix, rank));
+        DebugInfoWriter::registerWriter(std::move(writerPtr));
+    }
+    return *writer_;
+}
+
+void DebugInfoWriter::registerWriter(std::unique_ptr<DebugInfoWriter> writer)
+{
+    TORCH_CHECK_WITH(
+        DistBackendError,
+        hasWriterRegistered_.load() == false,
+        "debugInfoWriter already registered");
+    hasWriterRegistered_.store(true);
+    writer_ = std::move(writer);
+}
+
+std::unique_ptr<DebugInfoWriter> DebugInfoWriter::writer_ = nullptr;
+std::atomic<bool> DebugInfoWriter::hasWriterRegistered_(false);
+} // namespace c10d_npu

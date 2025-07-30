@@ -14,6 +14,7 @@ __all__ = [
     "is_available",
     "device",
     "device_of",
+    "StreamContext",
     "stream",
     "set_stream",
     "current_stream",
@@ -108,7 +109,14 @@ __all__ = [
     "graph",
     "graph_pool_handle",
     "is_current_stream_capturing",
-    "make_graphed_callables"
+    "make_graphed_callables",
+    "ExternalEvent",
+    "graph_task_group_begin",
+    "graph_task_group_end",
+    "graph_task_update_begin",
+    "graph_task_update_end",
+    "set_device_limit",
+    "get_device_limit"
 ]
 
 from typing import Tuple, Union
@@ -125,12 +133,12 @@ import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error, prof_error
 from .utils import (synchronize, device_count, can_device_access_peer, set_device, current_device, get_device_name,
                     get_device_properties, get_device_capability, _get_device_index, 
-                    device, device_of, stream, set_stream, current_stream, default_stream, set_sync_debug_mode,
+                    device, device_of, StreamContext, stream, set_stream, current_stream, default_stream, set_sync_debug_mode,
                     get_sync_debug_mode, init_dump, current_blas_handle, is_bf16_supported,
                     utilization, finalize_dump, set_dump, get_npu_overflow_flag, clear_npu_overflow_flag, mem_get_info,
-                    check_uce_in_memory, stress_detect)
+                    check_uce_in_memory, stress_detect, _get_uce_addr)
 from ._recovery import restart_device, stop_device
-from .streams import Stream, Event, SyncLaunchStream
+from .streams import Stream, Event, SyncLaunchStream, ExternalEvent
 from .mstx import mstx
 from .npu_config import *  # noqa: F403
 from .autocast_utils import *  # noqa: F403
@@ -144,6 +152,10 @@ from .graphs import (
     graph_pool_handle,
     is_current_stream_capturing,
     make_graphed_callables,
+    graph_task_group_begin,
+    graph_task_group_end,
+    graph_task_update_begin,
+    graph_task_update_end,
 )
 
 # init profiler
@@ -328,6 +340,11 @@ def _lazy_new(cls, *args, **kwargs):
     # We may need to call lazy init again if we are a forked child
     # del _NPUBase.__new__
     return super(_NPUBase, cls).__new__(cls, *args, **kwargs)
+
+
+def _comm_switch_nic(ranks, useBackup):
+    torch_npu.npu.synchronize()
+    return torch_npu.distributed.distributed_c10d._comm_switch_nic(ranks, useBackup)
 
 
 class _NPUBase:

@@ -38,7 +38,13 @@ class DynamicProfilerShareMemory:
             "data_simplification": True,
             "record_op_args": False,
             "export_type": ["text"],
-            "msprof_tx": False
+            "msprof_tx": False,
+            "mstx": False,
+            "host_sys": [],
+            "mstx_domain_include": [],
+            "mstx_domain_exclude": [],
+            "sys_io": False,
+            "sys_interconnection": False
         }
     }
 
@@ -180,8 +186,9 @@ class DynamicProfilerShareMemory:
                 DynamicProfilerUtils.out_log("Rank {} unlink shm".format(
                     self._rank_id), DynamicProfilerUtils.LoggerLevelEnum.INFO)
             except Exception as ex:
-                DynamicProfilerUtils.out_log("Rank {} unlink shm failed, may be removed, {} hs occur".format(
-                    self._rank_id, str(ex)), DynamicProfilerUtils.LoggerLevelEnum.ERROR)
+                if self._rank_id != -1:
+                    DynamicProfilerUtils.out_log("Rank {} unlink shm failed, may be removed, {} hs occur".format(
+                        self._rank_id, str(ex)), DynamicProfilerUtils.LoggerLevelEnum.ERROR)
             self.shm = None
 
     def _clean_shm_py37(self):
@@ -196,8 +203,9 @@ class DynamicProfilerShareMemory:
                 DynamicProfilerUtils.out_log("Rank {} unlink shm".format(
                     self._rank_id), DynamicProfilerUtils.LoggerLevelEnum.INFO)
             except Exception as ex:
-                DynamicProfilerUtils.out_log("Rank {} unlink shm failed, may be removed, {} has occur ".format(
-                    self._rank_id, str(ex)), DynamicProfilerUtils.LoggerLevelEnum.ERROR)
+                if self._rank_id != -1:
+                    DynamicProfilerUtils.out_log("Rank {} unlink shm failed, may be removed, {} has occur ".format(
+                        self._rank_id, str(ex)), DynamicProfilerUtils.LoggerLevelEnum.ERROR)
             PathManager.remove_path_safety(os.path.dirname(self.shm_path))
             self.shm = None
 

@@ -1,10 +1,11 @@
 #include <ATen/Context.h>
 #include <torch/csrc/jit/serialization/pickler.h>
 
+#include "torch_npu/csrc/utils/LazyInit.h"
 #include "torch_npu/csrc/profiler/combined_traceback.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/npu/memory_snapshot.h"
-#include "torch_npu/csrc/utils/LazyInit.h"
 
 using torch::jit::Pickler;
 using c10_npu::NPUCachingAllocator::BlockInfo;
@@ -65,6 +66,7 @@ void _record_memory_history(c10::optional<std::string> enabled,
     }
     c10_npu::NPUCachingAllocator::recordHistory(enabled.has_value(), recorder,
                                                 max_entries, when);
+    c10_npu::NPUWorkspaceAllocator::recordHistory(enabled.has_value(), recorder, when);
 }
 
 std::string write_pickle(const c10::IValue& v)
@@ -157,6 +159,7 @@ std::string _memory_snapshot_pickled()
     c10::IValue requested_size_s = "requested_size";
     c10::IValue stream_s = "stream";
     c10::IValue segment_type_s = "segment_type";
+    c10::IValue segment_pool_id = "segment_pool_id";
     c10::IValue large_s = "large";
     c10::IValue small_s = "small";
     c10::IValue size_s = "size";
@@ -198,6 +201,8 @@ std::string _memory_snapshot_pickled()
         segmentDict.insert(stream_s, int64_t(segmentInfo.stream));
         segmentDict.insert(segment_type_s,
                            (segmentInfo.is_large ? large_s : small_s));
+        segmentDict.insert(segment_pool_id,
+                           std::tuple<int64_t, int64_t>(segmentInfo.owner_private_pool_id));
         segmentDict.insert(is_expandable_s, segmentInfo.is_expandable);
 
         add_frame_key(segmentDict, segmentInfo.context_when_allocated);
@@ -276,7 +281,7 @@ std::string _memory_snapshot_pickled()
         for (const auto& te : traceInfo) {
             auto trace_entry = new_dict();
             trace_entry.insert(action_s, action_to_str(te.action_));
-            trace_entry.insert(TraceEntry::OOM == te.action_ ? device_free_s
+            trace_entry.insert(te.action_ == TraceEntry::OOM ? device_free_s
                                                              : addr_s,
                                te.addr_);
             trace_entry.insert(size_s, (int64_t)te.size_);

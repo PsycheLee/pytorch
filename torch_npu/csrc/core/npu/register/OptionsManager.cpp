@@ -256,7 +256,7 @@ bool OptionsManager::CheckStatusSaveEnable()
     return CheckStatusSaveEnable;
 }
 
-std::string OptionsManager::GetStatusSavePath()
+std::string OptionsManager::GetStatusSavePath() noexcept
 {
     char* status_save_val = std::getenv("TORCH_HCCL_STATUS_SAVE_PATH");
     std::string status_save_path = (status_save_val != nullptr) ? std::string(status_save_val) : "/tmp";
@@ -267,11 +267,11 @@ uint32_t OptionsManager::GetStatusSaveInterval()
 {
     const static uint32_t status_save_interval = []() -> uint32_t {
         char* env_val = std::getenv("TORCH_HCCL_STATUS_SAVE_INTERVAL");
-        int64_t envFlag = 30;
+        int64_t envFlag = 2;
         if (env_val != nullptr) {
             envFlag = strtol(env_val, nullptr, 10);
             if (envFlag <= 0) {
-                envFlag = 30;
+                envFlag = 2;
                 TORCH_NPU_WARN_ONCE("Get env TORCH_HCCL_STATUS_SAVE_INTERVAL less than or equal to 0, so reset it to the default value.");
             }
         }
@@ -470,7 +470,7 @@ uint32_t OptionsManager::GetP2PBufferSize()
     const static uint32_t buf_size = []() -> uint32_t {
         char* buf_val = std::getenv("P2P_HCCL_BUFFSIZE");
         // Default 0M
-        int64_t buf_size = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 0;
+        int64_t buf_size = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 20;
         TORCH_CHECK(buf_size >= 0, "P2P_HCCL_BUFFSIZE cannot be negative.", PTA_ERROR(ErrCode::VALUE));
         return static_cast<uint32_t>(buf_size);
     }();
@@ -483,9 +483,29 @@ uint32_t OptionsManager::GetAclOpInitMode()
         char* buf_val = std::getenv("ACL_OP_INIT_MODE");
         // Default 0
         int64_t acl_op_init_mode = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 0;
+        std::unordered_map<int32_t, std::string> aclOpInitMode = getAclOpInitMode();
+        if (aclOpInitMode.find(acl_op_init_mode) == aclOpInitMode.end()) {
+            acl_op_init_mode = 0;
+            TORCH_NPU_WARN_ONCE("Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value 0.");
+        }
         return static_cast<uint32_t>(acl_op_init_mode);
     }();
     return acl_op_init_mode;
+}
+
+uint32_t OptionsManager::GetStreamsPerDevice()
+{
+    const static uint32_t streams_per_device = []() -> uint32_t {
+        char* buf_val = std::getenv("STREAMS_PER_DEVICE");
+        // Default 32
+        int64_t streams_per_device = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 32;
+        if (streams_per_device != 8 && streams_per_device != 32) {
+            streams_per_device = 32;
+            TORCH_NPU_WARN_ONCE("STREAMS_PER_DEVICE only support 8 or 32, but get other value, so reset it to the default value 32");
+        }
+        return static_cast<uint32_t>(streams_per_device);
+    }();
+    return streams_per_device;
 }
 
 char* OptionsManager::GetCpuAffinityConf()
@@ -600,6 +620,15 @@ bool OptionsManager::IsOomSnapshotEnable()
     }
 #endif
     return (envFlag != 0);
+}
+
+bool OptionsManager::IsCompactErrorOutput()
+{
+    static bool should_print = []() -> bool {
+        int32_t disabled_error = OptionsManager::GetBoolTypeOption("TORCH_NPU_COMPACT_ERROR_OUTPUT");
+        return disabled_error != 0;
+    }();
+    return should_print;
 }
 
 } // namespace option
