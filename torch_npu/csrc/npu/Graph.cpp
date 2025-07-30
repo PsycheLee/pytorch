@@ -93,6 +93,7 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
             c10_npu::subscribe_report(threadId, THNPUtils_PyObject_to_NPUStream(stream));
         })
         .def("_unsubscribe_report", [](py::object py_stream) {
+            c10_npu::unsubscribe_report(threadId, stream);
             auto stream = THNPUtils_PyObject_to_NPUStream((*py_stream).ptr());
             auto it = callbacks.find(stream);
             if (it != callbacks.end()) {
@@ -108,7 +109,6 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                 threadArgs->exitFlag = true;
                 threadId = -1;
             }
-            c10_npu::unsubscribe_report(threadId, stream);
         });
 
     shared_ptr_class_<c10_npu::NPUGraph>(torch_N_m, "_NPUGraph")
