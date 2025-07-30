@@ -94,12 +94,15 @@ PyObject* THPModule_npu_shutdown(PyObject* self, PyObject* arg)
 
 PyObject* THPModule_npu_shutdown_synchronize(PyObject* /* unused */)
 {
-    ASCEND_LOGI("NPU shutdown synchronize begin.");
+    ASCEND_LOGE("THPModule_npu_shutdown_synchronize begin.");
     if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+        ASCEND_LOGE("NPU not initialized, GetInitFlag() returned false.");
         Py_RETURN_FALSE;
     }
 
+    ASCEND_LOGE("Stopping StressDetector worker thread...");
     StressDetector::stop_worker_thread();
+    ASCEND_LOGE("StressDetector worker thread stopped.");
 
     // Return aclrtSynchronizeDevice result. If sync device fails, release host
     // resources forcibly, only record WARN logs when acl interface of stream
@@ -108,12 +111,18 @@ PyObject* THPModule_npu_shutdown_synchronize(PyObject* /* unused */)
     try {
         ASCEND_LOGI("NPU shutdown synchronize device.");
         success = c10_npu::npuSynchronizeUsedDevices(false);
+        if (success) {
+            ASCEND_LOGE("NPU devices synchronized successfully.");
+        } else {
+            ASCEND_LOGE("npuSynchronizeUsedDevices returned false, synchronization may have failed.");
+        }
     } catch (std::exception& e) {
         ASCEND_LOGE("npuSynchronizeDevice failed err=:%s", e.what());
         success = false;
     }
 
     if (success) {
+        ASCEND_LOGE("NPU shutdown synchronize device completed successfully.");
         Py_RETURN_TRUE;
     } else {
         ASCEND_LOGE("NPU shutdown synchronize device failed.");

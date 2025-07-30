@@ -513,14 +513,23 @@ bool npuSynchronizeDevice(bool check_error)
 
 bool npuSynchronizeUsedDevices(bool check_error)
 {
+    ASCEND_LOGE("npuSynchronizeUsedDevices begin, check_error: %d", check_error);
     if (c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
+        ASCEND_LOGE("Task queue is enabled, will empty all NPU streams.");
         NPUStatus ret = c10_npu::emptyAllNPUStream(check_error);
         if (ret != NPU_STATUS_SUCCESS) {
             ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
+        } else {
+            ASCEND_LOGE("MakeSureQueueEmpty completed successfully.");
         }
+    } else {
+        ASCEND_LOGE("Task queue is disabled, skipping empty all NPU streams.");
     }
 
+    ASCEND_LOGE("Calling SynchronizeUsedDevices...");
     auto acl_ret = SynchronizeUsedDevices();
+    ASCEND_LOGE("SynchronizeUsedDevices returned: %d", acl_ret);
+    
     if (check_error) {
         NPU_CHECK_ERROR(acl_ret);
     } else {
