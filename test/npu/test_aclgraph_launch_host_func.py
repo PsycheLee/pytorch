@@ -25,7 +25,7 @@ class MyModel(nn.Module):
     def forward(self, graph, x, y):
         call_params = [torch.matmul(x, y), torch.matmul(x, y), self.result]
         for _ in range(10000):
-            torch_npu.npu.launch_host_func(torch.npu.current_stream(), callback_add, call_params)
+            torch_npu.npu._launch_host_func(torch.npu.current_stream(), callback_add, call_params)
         return self.result
 
 
@@ -39,7 +39,7 @@ class TestAclgraphLaunchHostFunc(TestCase):
         self.capture_stream = torch_npu.npu.Stream()
         self.graph = torch_npu.npu.NPUGraph()
         
-        torch_npu.npu.subscribe_report(self.capture_stream)
+        torch_npu.npu._subscribe_report(self.capture_stream)
         a = torch.randn([5, 5]).npu()
         b = torch.randn([5, 5]).npu()
         model = MyModel()
@@ -53,7 +53,7 @@ class TestAclgraphLaunchHostFunc(TestCase):
                 torch.npu.synchronize()
         real = torch.matmul(a, b) + torch.matmul(a, b)
         self.assertEqual(self.res.cpu(), real.cpu())
-        torch_npu.npu.unsubscribe_report(self.capture_stream)
+        torch_npu.npu._unsubscribe_report(self.capture_stream)
 
 
 if __name__ == '__main__':
