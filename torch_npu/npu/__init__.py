@@ -116,10 +116,7 @@ __all__ = [
     "graph_task_update_begin",
     "graph_task_update_end",
     "set_device_limit",
-    "get_device_limit",
-    "launch_host_func",
-    "subscribe_report",
-    "unsubscribe_report"
+    "get_device_limit"
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -158,9 +155,6 @@ from .graphs import (
     graph_task_group_end,
     graph_task_update_begin,
     graph_task_update_end,
-    launch_host_func,
-    subscribe_report,
-    unsubscribe_report,
 )
 
 # init profiler
@@ -422,6 +416,18 @@ def device_count() -> int:
     if _initialized:
         _cached_device_count = r
     return r
+
+
+def _launch_host_func(op_stream, fn, user_data):
+    torch_npu._C._launch_host_func(op_stream, fn, user_data)
+
+
+def _subscribe_report(op_stream):
+    torch_npu._C._subscribe_report(op_stream)
+
+
+def _unsubscribe_report(op_stream):
+    torch_npu._C._unsubscribe_report(op_stream)
 
 
 def can_device_access_peer(device_id, peer_device_id):
