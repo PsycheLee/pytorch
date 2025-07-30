@@ -58,35 +58,35 @@ PyObject* THPModule_npu_shutdown(PyObject* self, PyObject* arg)
     // on the current device, while aclrtFree Free device memory immediately.
     // aclrtSynchronizeDevice should be called before aclrtFree to ensure that
     // all of op tasks completed before device memory free.
-    ASCEND_LOGI("NPU shutdown begin.");
+    ASCEND_LOGE("NPU shutdown begin.");
     if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
         Py_RETURN_NONE;
     }
 
-    ASCEND_LOGI("NPU shutdown ReleaseHcclCommList.");
+    ASCEND_LOGE("NPU shutdown ReleaseHcclCommList.");
     torch_npu::data_parallel::ReleaseHcclCommList();
-    ASCEND_LOGI("NPU shutdown ReleaseHcclCommList success.");
+    ASCEND_LOGE("NPU shutdown ReleaseHcclCommList success.");
 
     at_npu::native::CachingHostAllocator_emptyCache();
     try {
-        ASCEND_LOGI("NPU shutdown NPUCachingAllocator emptyCache.");
+        ASCEND_LOGE("NPU shutdown NPUCachingAllocator emptyCache.");
         c10_npu::NPUCachingAllocator::emptyCache(false);
     } catch (...) {
         ASCEND_LOGE("NPUCachingAllocator::emptyCache failed");
     }
     try {
-        ASCEND_LOGI("NPU shutdown NPUSwappedMemoryAllocator emptyCache.");
+        ASCEND_LOGE("NPU shutdown NPUSwappedMemoryAllocator emptyCache.");
         c10_npu::NPUSwappedMemoryAllocator::emptyCache();
     } catch (...) {
         ASCEND_LOGE("NPUSwappedMemoryAllocator::emptyCache failed");
     }
 
-    ASCEND_LOGI("NPU shutdown NpuSysCtrl Finalize.");
+    ASCEND_LOGE("NPU shutdown NpuSysCtrl Finalize.");
     c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Finalize();
     if (status != c10_npu::NpuSysCtrl::SysStatus::FINALIZE_SUCC) {
         ASCEND_LOGE("NPU shutdown failed.");
     } else {
-        ASCEND_LOGI("NPU shutdown success.");
+        ASCEND_LOGE("NPU shutdown success.");
     }
 
     Py_RETURN_NONE;
