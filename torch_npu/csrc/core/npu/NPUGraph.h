@@ -3,7 +3,10 @@
 #include <ATen/Tensor.h>
 #include <c10/core/Device.h>
 #include <c10/util/flat_hash_map.h>
+#include <torch/csrc/python_headers.h>
 
+#include "third_party/acl/inc/acl/acl_base.h"
+#include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
@@ -18,10 +21,42 @@ struct TORCH_NPU_API NPUTaskGroupHandle {
     aclrtTaskGrp task_group;
 };
 
+typedef TORCH_NPU_API void (*NPUCallbackFunc)(void *fnData);
+
 TORCH_NPU_API void graph_task_group_begin(c10_npu::NPUStream stream);
 TORCH_NPU_API NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream);
 TORCH_NPU_API void graph_task_update_begin(c10_npu::NPUStream stream, NPUTaskGroupHandle handle);
 TORCH_NPU_API void graph_task_update_end(c10_npu::NPUStream stream);
+
+struct TORCH_NPU_API ThreadArgs {
+    ThreadArgs(aclrtContext context, bool exitFlag)
+        : context(context), exitFlag(exitFlag) {}
+
+    aclrtContext context;
+    bool exitFlag;
+};
+
+struct TORCH_NPU_API PyFuncStruct {
+    PyFuncStruct(PyObject *pyFunc, PyObject *pyFuncArgs)
+        : pyFunc(pyFunc), pyFuncArgs(pyFuncArgs)
+        {
+            Py_XINCREF(pyFunc);
+            Py_XINCREF(pyFuncArgs);
+        }
+
+    ~PyFuncStruct() {
+        Py_XDECREF(pyFunc);
+        Py_XDECREF(pyFuncArgs);
+    }
+
+    PyObject* pyFunc = nullptr;
+    PyObject* pyFuncArgs = nullptr;
+};
+
+TORCH_NPU_API void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, PyFuncStruct *fnData);
+TORCH_NPU_API void subscribe_report(c10_npu::NPUStream stream);
+TORCH_NPU_API void unsubscribe_report(c10_npu::NPUStream stream);
+
 
 struct TORCH_NPU_API NPUGraph {
     NPUGraph();
@@ -75,6 +110,7 @@ protected:
     // not CUDA itself.  We can straightforwardly modify CUDAGraph to support multi-device
     // captures if needed.
     int capture_dev_;
+
 };
 
 } // namespace c10_npu
