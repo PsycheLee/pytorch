@@ -49,3 +49,4 @@ def _apply_npu_show_warning():
         _showwarnmsg_impl(msg)
 
     warnings.showwarning = npu_show_warning
+#test
