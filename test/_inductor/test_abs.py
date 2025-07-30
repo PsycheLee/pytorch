@@ -4,6 +4,7 @@ from testutils import TestUtils
 import torch_npu
 
 
+
 class TestAbs(TestUtils):
     def op_calc(self, first_element):
         result = torch.abs(first_element)
