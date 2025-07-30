@@ -419,16 +419,16 @@ def device_count() -> int:
     return r
 
 
-def _launch_host_func(stream, fn, user_data):
-    torch_npu._C._launch_host_func(stream, fn, user_data)
+def _launch_host_func(op_stream, fn, user_data):
+    torch_npu._C._launch_host_func(op_stream, fn, user_data)
 
 
-def _subscribe_report(stream):
-    torch_npu._C._subscribe_report(stream)
+def _subscribe_report(op_stream):
+    torch_npu._C._subscribe_report(op_stream)
 
 
-def _unsubscribe_report(stream):
-    torch_npu._C._unsubscribe_report(stream)
+def _unsubscribe_report(op_stream):
+    torch_npu._C._unsubscribe_report(op_stream)
 
 
 from .random import *  # noqa: F403
