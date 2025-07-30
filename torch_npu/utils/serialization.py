@@ -1,20 +1,27 @@
 import os
+import io
+import sys
 import pickle
-from typing import Any, Optional
+import tarfile
+import threading
+from typing import Dict, Any, Optional
 
 import torch
 from torch.serialization import _check_dill_version, _open_file_like, _is_zipfile, \
     _open_zipfile_reader, _is_torchscript_zip, _weights_only_unpickler, \
-    _legacy_load, _load, FILE_LIKE, MAP_LOCATION, DEFAULT_PROTOCOL
+    _legacy_load, _load, FILE_LIKE, MAP_LOCATION, DEFAULT_PROTOCOL, \
+    normalize_storage_type, location_tag, _serialization_tls, _check_seekable, closing, _should_read_directly, \
+    _open_zipfile_writer
 
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
 from .utils import _should_print_warning
 
+__all__ = ["load", "save", "save_async"]
+
 ALWAYS_WARN_LEGACY_SERIALIZATION = False
 RE_MAP_CPU = False
-
-__all__ = ["load", "save"]
+save_async_stream_map = {}
 
 
 def _get_always_warn_legacy_serialization():
@@ -187,19 +194,34 @@ def load(
                              overall_storage=overall_storage, **pickle_load_args)
         else:
             if mmap:
-                raise RuntimeError("mmap can only be used with files saved with `torch.save(_use_new_zipfile_serialization=True), ",
+                raise RuntimeError("mmap can only be used with files saved with "
+                                   "`torch.save(_use_new_zipfile_serialization=True), "
                                    "please torch.save your checkpoint with this option in order to use mmap." +
                                    pta_error(ErrCode.PARAM))
             if weights_only:
+                _check_seekable(opened_file)
+                f_should_read_directly = _should_read_directly(opened_file)
+                if f_should_read_directly and opened_file.tell() == 0:
+                    try:
+                        with closing(tarfile.open(fileobj=opened_file, mode="r:", format=tarfile.PAX_FORMAT)):
+                            raise pickle.UnpicklingError(
+                                UNSAFE_MESSAGE +
+                                "Cannot use ``weights_only=True`` with files saved in the legacy .tar format." +
+                                pta_error(ErrCode.NOT_SUPPORT)
+                            ) from None
+                    except tarfile.TarError:
+                        # ignore TarError and pass opened_file to torch._legacy_load
+                        opened_file.seek(0)
                 try:
                     return _legacy_load(opened_file, map_location, _weights_only_unpickler, **pickle_load_args)
                 except RuntimeError as e:
                     raise pickle.UnpicklingError(UNSAFE_MESSAGE + str(e) + pta_error(ErrCode.SYSCALL)) from None
 
             warn_massage = (
-                "Warning: since the loaded file is not a zipfile, only \"torch.device\" and \"str\" type parameters are currently supported for parameter types of map_location"
-                "If parameter types of map_location is \"Callable[[torch.Tensor, str], torch.Tensor]\" or \"Dict[str, str]\", which is only support for zipfile,"
-                "all tensors are currently loaded onto the CPU, which may introduce problems"
+                "Warning: since the loaded file is not a zipfile, only \"torch.device\" and \"str\" type parameters "
+                "are currently supported for parameter types of map_location. If parameter types of map_location is "
+                "\"Callable[[torch.Tensor, str], torch.Tensor]\" or \"Dict[str, str]\", which is only support for "
+                "zipfile, all tensors are currently loaded onto the CPU, which may introduce problems"
             )
             _warn_legacy_serialization(warn_massage, "load")
 
@@ -214,28 +236,103 @@ def load(
                 return _legacy_load(opened_file, "cpu", pickle_module, **pickle_load_args)
 
 
-def _get_npu_save_result(
-    obj: object,
-    f: FILE_LIKE,
-    pickle_module: Any = pickle,
-    pickle_protocol: int = DEFAULT_PROTOCOL,
-    _use_new_zipfile_serialization: bool = True,
-    _disable_byteorder_record: bool = False
-) -> None:
-    cpu_nbytes = torch.storage.UntypedStorage.nbytes
+def _npu_save(
+    obj,
+    zip_file,
+    pickle_module,
+    pickle_protocol,
+    _disable_byteorder_record,
+):
+    serialized_storages = {}
+    id_map: Dict[int, str] = {}
 
-    def npu_nbytes(self):
-        if self.device.type != 'cpu':
-            storage_tensor = torch_npu._C._tensor_construct_from_storage(self)
-            base_nbytes = storage_tensor.size().numel() * storage_tensor.element_size()
-            return base_nbytes
+    # Since loading storages that view the same data with different dtypes is
+    # not supported, we need to keep track of the dtype associated with each
+    # storage data_ptr and throw an error if the dtype is ever different.
+    storage_dtypes: Dict[int, torch.dtype] = {}
+
+    def persistent_id(obj):
+        if isinstance(obj, torch.storage.TypedStorage) or torch.is_storage(obj):
+            if isinstance(obj, torch.storage.TypedStorage):
+                storage = obj._untyped_storage
+                storage_dtype = obj.dtype
+                storage_type_str = obj._pickle_storage_type()
+                storage_type = getattr(torch, storage_type_str)
+                if storage.device.type != "cpu":
+                    storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
+                    storage_numel = storage_tensor.size().numel() * storage_tensor.element_size() // obj._element_size()
+                else:
+                    storage_numel = obj._size()
+
+            else:
+                storage = obj
+                storage_dtype = torch.uint8
+                storage_type = normalize_storage_type(type(obj))
+                if storage.device.type != "cpu":
+                    storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
+                    storage_numel = storage_tensor.size().numel() * storage_tensor.element_size()
+                else:
+                    storage_numel = storage.nbytes()
+
+            # If storage is allocated, ensure that any other saved storages
+            # pointing to the same data all have the same dtype. If storage is
+            # not allocated, don't perform this check
+            if str(storage.device) != "meta" and storage.data_ptr() != 0:
+                if storage.data_ptr() in storage_dtypes:
+                    if storage_dtype != storage_dtypes[storage.data_ptr()]:
+                        raise RuntimeError(
+                            "Cannot save multiple tensors or storages that "
+                            "view the same data as different types"
+                        )
+                else:
+                    storage_dtypes[storage.data_ptr()] = storage_dtype
+
+            storage_key = id_map.setdefault(storage._cdata, str(len(id_map)))
+            if hasattr(obj, "_fake_device") and obj._fake_device is not None:
+                location = str(obj._fake_device)
+            else:
+                location = location_tag(storage)
+            serialized_storages[storage_key] = storage
+
+            return ("storage", storage_type, storage_key, location, storage_numel)
+
+        return None
+
+    # Write the pickle data for `obj`
+    data_buf = io.BytesIO()
+    pickler = pickle_module.Pickler(data_buf, protocol=pickle_protocol)
+    pickler.persistent_id = persistent_id
+    pickler.dump(obj)
+    data_value = data_buf.getvalue()
+    zip_file.write_record("data.pkl", data_value, len(data_value))
+
+    # Write byte order marker
+    if not _disable_byteorder_record:
+        if sys.byteorder not in ["little", "big"]:
+            raise ValueError("Unknown endianness type: " + sys.byteorder)
+
+        zip_file.write_record("byteorder", sys.byteorder, len(sys.byteorder))
+
+    # Write each tensor to a file named tensor/the_tensor_key in the zip archive
+    for key in sorted(serialized_storages.keys()):
+        name = f"data/{key}"
+        storage = serialized_storages[key]
+        if storage.device.type != "cpu":
+            storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
+            num_bytes = storage_tensor.size().numel() * storage_tensor.element_size()
         else:
-            return cpu_nbytes(self)
-
-    torch.storage.UntypedStorage.nbytes = npu_nbytes
-    result = torch.serialization.save(obj, f, pickle_module, pickle_protocol, True, _disable_byteorder_record)
-    torch.storage.UntypedStorage.nbytes = cpu_nbytes
-    return result
+            num_bytes = storage.nbytes()
+        global _serialization_tls
+        if _serialization_tls.skip_data:
+            zip_file.write_record_metadata(name, num_bytes)
+        else:
+            # given that we copy things around anyway, we might use storage.cpu()
+            # this means to that to get tensors serialized, you need to implement
+            # .cpu() on the underlying Storage
+            if storage.device.type != "cpu":
+                storage = storage.cpu()
+            # Now that it is on the CPU we can directly copy it into the zip file
+            zip_file.write_record(name, storage, num_bytes)
 
 
 def save(
@@ -252,9 +349,150 @@ def save(
             "if it is necessary to use this, please convert the npu tensor to cpu tensor for saving"
         )
         _warn_legacy_serialization(warn_massage, "save")
-    return _get_npu_save_result(obj, f, pickle_module, pickle_protocol, True, _disable_byteorder_record)
+    return torch.serialization.save(obj, f, pickle_module, pickle_protocol, True, _disable_byteorder_record)
+
+
+def save_async(
+    obj: object,
+    f,
+    pickle_module: Any = pickle,
+    pickle_protocol: int = DEFAULT_PROTOCOL,
+    _use_new_zipfile_serialization: bool = True,
+    _disable_byteorder_record: bool = False,
+    model: torch.nn.Module = None
+) -> None:
+    if _use_new_zipfile_serialization is False:
+        raise RuntimeError("Error: torch_npu.save_async with \"_use_new_zipfile_serialization = False\"\
+                           is not recommended for npu tensor, which may bring unexpected errors and hopefully \
+                           set \"_use_new_zipfile_serialization = True\"",
+                           "if it is necessary to use this, please convert the npu tensor to cpu tensor for saving" +
+                           pta_error(ErrCode.PARAM))
+
+    _check_dill_version(pickle_module)
+    save_args = (obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization, _disable_byteorder_record)
+
+    device = torch.npu.current_device()
+    save_thread = threading.Thread(target=_save_data_thread, args=(save_args, device, model))
+    save_thread.start()
+
+
+def _save_data_thread(save_args,
+                     device,
+                     model: torch.nn.Module = None):
+    global save_async_stream_map
+    torch.npu.set_device(device)
+
+    def hook_fn(*args):
+        torch.npu.current_stream().wait_stream(save_async_stream_map.get(device))
+
+    if device not in save_async_stream_map:
+        save_async_stream = torch.npu.Stream()
+        save_async_stream_map[device] = save_async_stream
+        if isinstance(model, torch.nn.Module):
+            model.register_full_backward_hook(hook_fn)
+    else:
+        save_async_stream = save_async_stream_map[device]
+
+    obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization, _disable_byteorder_record = save_args
+    with torch.npu.stream(save_async_stream):
+        data_value, serialized_storages = _save(obj, pickle_module, pickle_protocol)
+        storage_value = []
+        for key in sorted(serialized_storages.keys()):
+            name = f'data/{key}'
+            storage = serialized_storages.get(key)
+            # given that we copy things around anyway, we might use storage.cpu()
+            # this means to that to get tensors serialized, you need to implement
+            # .cpu() on the underlying Storage
+            if storage.device.type != 'cpu':
+                storage = storage.cpu()
+            # Now that it is on the CPU we can directly copy it into the zip file
+            if storage.device.type != "cpu":
+                storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
+                num_bytes = storage_tensor.size().numel() * storage_tensor.element_size()
+            else:
+                num_bytes = storage.nbytes()
+            storage_value.append((name, storage, num_bytes))
+
+    with _open_zipfile_writer(f) as opened_zipfile:
+        opened_zipfile.write_record('data.pkl', data_value, len(data_value))
+
+        for name, storage, num_bytes in storage_value:
+            opened_zipfile.write_record(name, storage.data_ptr(), num_bytes)
+
+
+def _save(obj, pickle_module, pickle_protocol):
+    serialized_storages = {}
+    id_map: Dict[int, str] = {}
+
+    # Since loading storages that view the same data with different dtypes is
+    # not supported, we need to keep track of the dtype associated with each
+    # storage data_ptr and throw an error if the dtype is ever different.
+    storage_dtypes: Dict[int, torch.dtype] = {}
+
+    def persistent_id(obj):
+        if isinstance(obj, torch.storage.TypedStorage) or torch.is_storage(obj):
+
+            if isinstance(obj, torch.storage.TypedStorage):
+                storage = obj._untyped_storage
+                storage_dtype = obj.dtype
+                storage_type_str = obj._pickle_storage_type()
+                storage_type = getattr(torch, storage_type_str)
+                if storage.device.type != "cpu":
+                    storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
+                    storage_numel = storage_tensor.size().numel() * storage_tensor.element_size() // obj._element_size()
+                else:
+                    storage_numel = obj._size()
+
+            else:
+                storage = obj
+                storage_dtype = torch.uint8
+                storage_type = normalize_storage_type(type(obj))
+                if storage.device.type != "cpu":
+                    storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
+                    storage_numel = storage_tensor.size().numel() * storage_tensor.element_size()
+                else:
+                    storage_numel = storage.nbytes()
+
+            # If storage is allocated, ensure that any other saved storages
+            # pointing to the same data all have the same dtype. If storage is
+            # not allocated, don't perform this check
+            if storage.data_ptr() != 0:
+                if storage.data_ptr() in storage_dtypes:
+                    if storage_dtype != storage_dtypes[storage.data_ptr()]:
+                        raise RuntimeError(
+                            'Cannot save multiple tensors or storages that '
+                            'view the same data as different types' + pta_error(ErrCode.VALUE))
+                else:
+                    storage_dtypes[storage.data_ptr()] = storage_dtype
+
+            storage_key = id_map.setdefault(storage._cdata, str(len(id_map)))
+            location = location_tag(storage)
+            serialized_storages[storage_key] = storage
+
+            return ('storage',
+                    storage_type,
+                    storage_key,
+                    location,
+                    storage_numel)
+
+        return None
+
+    # Write the pickle data for `obj`
+    data_buf = io.BytesIO()
+    pickler = pickle_module.Pickler(data_buf, protocol=pickle_protocol)
+    pickler.persistent_id = persistent_id
+    if isinstance(obj, torch.nn.Module):
+        hook_handle = obj._backward_hooks.copy()
+        obj._backward_hooks.clear()
+        pickler.dump(obj)
+        obj._backward_hooks.update(hook_handle)
+    else:
+        pickler.dump(obj)
+    data_value = data_buf.getvalue()
+    return data_value, serialized_storages
 
 
 def _add_serialization_methods():
     torch.save = save
     torch.load = load
+    torch.serialization._save = _npu_save

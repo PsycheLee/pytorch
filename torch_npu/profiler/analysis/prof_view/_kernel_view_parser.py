@@ -17,8 +17,6 @@ class KernelViewParser(BaseParser):
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
         self.step_range = []
-        ProfilerLogger.init(self._profiler_path, "KernelViewParser")
-        self.logger = ProfilerLogger.get_instance()
 
     @classmethod
     def _project_map_for_headers(cls, input_headers: list):
@@ -35,6 +33,8 @@ class KernelViewParser(BaseParser):
         return output_headers
 
     def run(self, deps_data: dict):
+        ProfilerLogger.init(self._profiler_path, "KernelViewParser")
+        self.logger = ProfilerLogger.get_instance()
         try:
             ProfilerConfig().load_info(self._profiler_path)
             self._init_step_range(deps_data)
@@ -77,7 +77,7 @@ class KernelViewParser(BaseParser):
                 return
             step_range = FwkCANNRelationParser(self._profiler_path).get_step_range(torch_op_node[0], kernel_dict)
             if not step_range:
-                self.logger.error("Kernel view get step range failed, the step range is empty.")
+                self.logger.warning("Kernel view get step range failed, the step range is empty.")
             for step_data in step_range:
                 step_id = step_data.get(Constant.STEP_ID)
                 step_start = convert_ns2us_str(step_data.get(Constant.START_TS, 0))

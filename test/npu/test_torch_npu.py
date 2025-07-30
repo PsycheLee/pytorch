@@ -2,6 +2,9 @@ import unittest
 import contextlib
 import collections
 import multiprocessing
+import threading
+import sys
+from subprocess import check_output
 
 import torch
 import torch_npu
@@ -52,10 +55,25 @@ class TorchNPUDeviceTestCase(TestCase):
         self.assertIsInstance(res, str)
 
     def test_npu_get_device_properties(self):
-        name = torch_npu.npu.get_device_properties(0).name
-        self.assertIsInstance(name, str)
-        total_memory = torch_npu.npu.get_device_properties(0).total_memory
-        self.assertIsInstance(total_memory, int)
+        props = torch_npu.npu.get_device_properties(0)
+        self.assertIsInstance(props.name, str)
+        self.assertIsInstance(props.total_memory, int)
+        self.assertIsInstance(props.cube_core_num, int)
+        self.assertIsInstance(props.vector_core_num, int)
+        self.assertIsInstance(props.L2_cache_size, int)
+
+    def test_npu_get_unsupported_device_properties(self):
+        props = torch_npu.npu.get_device_properties(0)
+        unsupported_fields = [
+            'major', 'minor', 'is_multi_gpu_board', 'is_integrated', 'multi_processor_count',
+            'max_threads_per_multi_processor', 'warp_size', 'regs_per_multiprocessor', 'gcnArchName', 'uuid'
+        ]
+        for field in unsupported_fields:
+            try:
+                value = getattr(props, field)
+                self.assertIsNone(value, msg=f"Field '{field}' should return None for NPU, but got {value}.")
+            except Exception as e:
+                self.fail(f"Accessing unsupported field '{field}' raised unexpected exception: {type(e).__name__}")
 
     def test_npu_get_device_capability(self):
         res = torch_npu.npu.get_device_capability()
@@ -75,6 +93,12 @@ class TorchNPUDeviceTestCase(TestCase):
         torch_npu.npu.synchronize()
         after_free_memory, after_total_memory = torch_npu.npu.mem_get_info(0)
         self.assertEqual(before_total_memory, after_total_memory)
+    
+    @unittest.skip("CANN doesn't support now.")
+    def test_set_device_res_limit(self):
+        ans_dict = {'cube_core_num': 12, 'vector_core_num': 24}
+        torch.npu.set_device_limit(torch.npu.current_device(), 12, 24)
+        self.assertEqual(ans_dict, torch.npu.get_device_limit(torch.npu.current_device()))
 
 class TorchNPUMemoryApiTestCase(TestCase):
     def test_npu_memory_stats(self):
@@ -171,7 +195,27 @@ class TorchNPUApiTestCase(TestCase):
     def test_npu_stream(self):
         s = torch_npu.npu.current_stream()
         res = torch_npu.npu.stream(s)
-        self.assertIsInstance(res, contextlib._GeneratorContextManager)
+        self.assertIsInstance(res, torch_npu.npu.utils.StreamContext)
+
+    def test_npu_streamcontext(self):
+        s = torch_npu.npu.current_stream()
+
+        def thread_func():
+            res1 = torch_npu.npu.Stream()
+            res2 = torch_npu.npu.Stream()
+            with torch_npu.npu.stream(res1) as current:
+                self.assertEqual(torch_npu.npu.current_stream(), res1)
+            with torch_npu.npu.stream(res2) as current:
+                self.assertEqual(torch_npu.npu.current_stream(), res2)
+            with torch_npu.npu.stream(res1) as current:
+                self.assertEqual(torch_npu.npu.current_stream(), res1)
+            with torch_npu.npu.stream(res2) as current:
+                self.assertEqual(torch_npu.npu.current_stream(), res2)
+
+        thread = threading.Thread(target=thread_func)
+        thread.start()
+        thread.join()
+        self.assertEqual(torch_npu.npu.current_stream(), s)
 
     def test_npu_synchronize(self):
         res = torch_npu.npu.synchronize()
@@ -275,6 +319,57 @@ class TorchNPUApiTestCase(TestCase):
             p.join(timeout=100)
             if not result_queue.empty():
                 raise result_queue.get()
+
+    def test_npu_device_count_without_visible_devices(self):
+        test_script = f"import torch; import torch_npu; \
+        count1 = torch.npu.device_count(); count2 = torch_npu._C._npu_getDeviceCount(); print(count1 == count2)"
+        rc = check_output([sys.executable, '-c', test_script]).decode("ascii").strip()
+        self.assertEqual(rc, "True")
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_npu_device_count_with_visible_devices(self):
+        for var in ['', ',', ' ,', ', ', '0,', ',0', '0, ', '0, 1', '0 ,1', '0,1', '0,32,1', '0,32,0', '0,0', '0,1,1', 'npu0', '1,0']:
+            test_script = f"import os; import torch; import torch_npu; os.environ['ASCEND_RT_VISIBLE_DEVICES'] = '{var}'; \
+            count1 = torch.npu.device_count(); count2 = torch_npu._C._npu_getDeviceCount(); print(count1 == count2)"
+            rc = check_output([sys.executable, '-c', test_script]).decode("ascii").strip()
+            self.assertEqual(rc, "True")
+
+    def test_npu_lazy_init(self):
+        """ Validate that no NPU calls are made during `import torch_npu` call or `torch.npu.device_count()` call"""
+        VISIBLE_DEVICES = "ASCEND_RT_VISIBLE_DEVICES"
+        # Check that `rts` was not called during the import
+        # By using torch_npu._C._npu_getDeviceCount() because it will not change if `rts` was called
+        # torch_npu.npu.device_count() will parses ASCEND_RT_VISIBLE_DEVICES and will change along with it
+        test_script = f"import os; import torch; import torch_npu; os.environ['{VISIBLE_DEVICES}']='32';print(torch_npu._C._npu_getDeviceCount())"
+        rc = check_output([sys.executable, "-c", test_script]).decode("ascii").strip()
+        self.assertEqual(rc, "0")
+
+        test_script = f"import os; import torch; import torch_npu; torch.npu.device_count(); os.environ['{VISIBLE_DEVICES}']='32';print(torch_npu._C._npu_getDeviceCount())"
+        rc = check_output([sys.executable, "-c", test_script]).decode("ascii").strip()
+        self.assertEqual(rc, "0")
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_device_count_not_cached_pre_init(self):
+        visible_devices = "ASCEND_RT_VISIBLE_DEVICES"
+        test_script = f"""\
+import torch
+import torch_npu
+import os
+r1 = torch.npu.device_count()
+os.environ['{visible_devices}'] = '0'
+r2 = torch.npu.device_count()
+torch.empty(10, device='npu')
+print(f"{{r1}}, {{r2}}")
+"""
+
+        r = (
+            check_output([sys.executable, "-c", test_script])
+            .decode("ascii")
+            .strip()
+        )
+
+        x = torch.npu.device_count()
+        self.assertEqual(f"{x}, 1", r)
 
 
 if __name__ == "__main__":

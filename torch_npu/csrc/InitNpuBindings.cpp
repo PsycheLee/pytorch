@@ -7,7 +7,7 @@
 #include "torch_npu/csrc/npu/Event.h"
 #include "torch_npu/csrc/npu/DataParallelComm.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
-#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUSwappedMemoryAllocator.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/CachingHostAllocator.h"
@@ -15,11 +15,14 @@
 #include "torch_npu/csrc/profiler/init.h"
 #include "torch_npu/csrc/flopcount/Init.h"
 #include "torch_npu/csrc/logging/Init.h"
+#include "torch_npu/csrc/ipc/StorageSharing.h"
 #include "torch_npu/csrc/npu/Module.h"
+#include "torch_npu/csrc/custom_dtype/Init.h"
 #include "torch_npu/csrc/npu/Stress_detect.h"
 #include "torch_npu/csrc/utils/TensorType.h"
 #include "torch_npu/csrc/utils/AutocastMode.h"
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
+#include "torch_npu/csrc/profiler/python/combined_traceback.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -67,9 +70,15 @@ PyObject* THPModule_npu_shutdown(PyObject* self, PyObject* arg)
     at_npu::native::CachingHostAllocator_emptyCache();
     try {
         ASCEND_LOGI("NPU shutdown NPUCachingAllocator emptyCache.");
-        c10_npu::NPUCachingAllocator::emptyCache(check_error);
-    } catch (std::exception& e) {
-        ASCEND_LOGE("NPUCachingAllocator::emptyCache failed err=:%s", e.what());
+        c10_npu::NPUCachingAllocator::emptyCache(false);
+    } catch (...) {
+        ASCEND_LOGE("NPUCachingAllocator::emptyCache failed");
+    }
+    try {
+        ASCEND_LOGI("NPU shutdown NPUSwappedMemoryAllocator emptyCache.");
+        c10_npu::NPUSwappedMemoryAllocator::emptyCache();
+    } catch (...) {
+        ASCEND_LOGE("NPUSwappedMemoryAllocator::emptyCache failed");
     }
 
     ASCEND_LOGI("NPU shutdown NpuSysCtrl Finalize.");
@@ -161,6 +170,8 @@ PyObject* initModule()
     AddPyMethodDefs(methods, torch_npu::autocast::autocast_mode_functions());
     AddPyMethodDefs(methods, torch_npu::flopcount::flops_count_functions());
     AddPyMethodDefs(methods, torch_npu::logging::logging_functions());
+    AddPyMethodDefs(methods, torch_npu::reductions::reductions_functions());
+    AddPyMethodDefs(methods, c10_npu::custom_dtype_functions());
     static struct PyModuleDef torchnpu_module = {
         PyModuleDef_HEAD_INIT,
         "torch_npu._C",
@@ -189,6 +200,7 @@ PyObject* initModule()
 #endif
     initCommMethods();
     torch::installCapturedTracebackPython();
+    torch_npu::installCapturedTracebackPython();
     torch_npu::profiler::initMstx(module);
     return module;
 }

@@ -21,7 +21,7 @@ def check_npu_tensor_is_safe(tensor_obj):
     if isinstance(tensor_obj, torch.Tensor):
         return check_npu_storage_is_safe(tensor_obj.untyped_storage())
     else:
-        raise RuntimeError(f"param type should be Tensor, could not be {type(storage_obj)}" + pta_error(ErrCode.TYPE))
+        raise RuntimeError(f"param type should be Tensor, could not be {type(tensor_obj)}" + pta_error(ErrCode.TYPE))
 
 
 def mark_all_npu_tensor_unsafe(device: int):
@@ -39,7 +39,7 @@ def update_npu_tensor_to_safe(tensor_obj):
     if isinstance(tensor_obj, torch.Tensor):
         return update_npu_storage_to_safe(tensor_obj.untyped_storage())
     else:
-        raise RuntimeError(f"param type should be Tensor, could not be {type(storage_obj)}" + pta_error(ErrCode.TYPE))
+        raise RuntimeError(f"param type should be Tensor, could not be {type(tensor_obj)}" + pta_error(ErrCode.TYPE))
 
 
 def set_npu_tensor_unsafe_check_flag(flag: bool) -> None:
@@ -72,9 +72,10 @@ def restart_device(device_id: int, rebuild_all_resources: int = False):
 
 def stop_device(device_id):
     torch_npu.npu._lazy_init()
-    torch_npu._C._npu_stopDevice(device_id)
+    result = torch_npu._C._npu_stopDevice(device_id)
     _except_handler.set_force_stop_exception(True)
     npu_device = torch.device('npu')
     for pg in _pg_map:
         if (npu_device in pg._device_types):
             pg._get_backend(npu_device).set_watchdog_status(WATCHDOG_STATUS_STOP)
+    return result

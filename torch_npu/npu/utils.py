@@ -1,8 +1,6 @@
 import os
-from typing import Any
-from functools import lru_cache
+from typing import Any, Optional
 import warnings
-import contextlib
 from enum import Enum
 
 import torch
@@ -15,11 +13,36 @@ from torch_npu.npu._backends import get_soc_version
 
 
 __all__ = ["synchronize", "device_count", "can_device_access_peer", "set_device", "current_device", "get_device_name",
-           "get_device_properties", "mem_get_info", "get_device_capability", "utilization", "device", "device_of",
+           "get_device_properties", "mem_get_info", "get_device_capability", "utilization", "device", "device_of", "StreamContext",
            "stream", "set_stream", "current_stream", "default_stream", "set_sync_debug_mode", "get_sync_debug_mode",
            "init_dump", "set_dump", "finalize_dump", "is_support_inf_nan", "is_bf16_supported",
            "get_npu_overflow_flag", "npu_check_overflow", "clear_npu_overflow_flag", "current_blas_handle",
-           "check_uce_in_memory", "stress_detect"]
+           "check_uce_in_memory", "stress_detect", "get_cann_version"]
+
+
+def get_cann_version(module="CANN"):
+    r"""
+    Args:
+        module: can be selected from [\"CANN\", \"RUNTIME\", \"COMPILER\", \"HCCL\", \"TOOLKIT\", \"OPP\", \"OPP_KERNEL\", \"DRIVER\"]
+
+    Returns: current version.
+
+    """
+    return torch_npu._C._get_cann_version(module)
+
+
+def _is_gte_cann_version(version, module="CANN"):
+    r"""
+    compare current cann_version and version.
+    Args:
+        version: the features are supported or not from which cann version.
+        module: can be selected from [\"CANN\", \"RUNTIME\", \"COMPILER\", \"HCCL\", \"TOOLKIT\", \"OPP\", \"OPP_KERNEL\"]
+
+    Returns: If current_version >= version, return True, else return False.
+
+    """
+    result = torch_npu._C._is_gte_cann_version(version, module)
+    return True if result else False
 
 
 def synchronize(device=None):
@@ -35,9 +58,8 @@ def synchronize(device=None):
         return torch_npu._C._npu_synchronize()
 
 
-@lru_cache(maxsize=1)
-def device_count():
-    return torch_npu._C._npu_getDeviceCount()
+def device_count() -> int:
+    return torch_npu.npu.device_count()
 
 
 def can_device_access_peer(device_id, peer_device_id):
@@ -45,9 +67,9 @@ def can_device_access_peer(device_id, peer_device_id):
     """
     device_id = _get_device_index(device_id, optional=True)
     peer_device_id = _get_device_index(peer_device_id, optional=True)
-    if device_id < 0 or device_id >= device_count():
+    if device_id < 0 or device_id >= torch_npu.npu.device_count():
         raise AssertionError("Invalid devide id" + pta_error(ErrCode.VALUE))
-    if peer_device_id < 0 or peer_device_id >= device_count():
+    if peer_device_id < 0 or peer_device_id >= torch_npu.npu.device_count():
         raise AssertionError("Invalid peer devide id" + pta_error(ErrCode.VALUE))
     return torch_npu._C._npu_canDeviceAccessPeer(device_id, peer_device_id)
 
@@ -65,14 +87,14 @@ def current_device():
 
 def get_device_name(device_name=None):
     device_id = _get_device_index(device_name, optional=True)
-    if device_id < 0 or device_id >= device_count():
+    if device_id < 0 or device_id >= torch_npu.npu.device_count():
         raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     return torch_npu._C._npu_getDeviceName()
 
 
 def get_device_properties(device_name=None):
     device_id = _get_device_index(device_name, optional=True)
-    if device_id < 0 or device_id >= device_count():
+    if device_id < 0 or device_id >= torch_npu.npu.device_count():
         raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_getDeviceProperties(device_id)
@@ -82,7 +104,7 @@ def mem_get_info(device=None):
     if device is None:
         device = torch_npu.npu.current_device()
     device_id = _get_device_index(device)
-    if device_id < 0 or device_id >= device_count():
+    if device_id < 0 or device_id >= torch_npu.npu.device_count():
         raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     torch_npu.npu._lazy_init()
     device_prop = torch_npu._C._npu_getDeviceMemories(device_id)
@@ -101,7 +123,7 @@ def utilization(device=None):
     r"""Query the comprehensive utilization rate of device
     """
     device_id = _get_device_index(device, optional=True)
-    if device_id < 0 or device_id >= device_count():
+    if device_id < 0 or device_id >= torch_npu.npu.device_count():
         raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_getDeviceUtilizationRate(device_id)
@@ -122,14 +144,15 @@ class device(object):
     def __enter__(self):
         if self.idx == -1:
             return
-        self.prev_idx = torch_npu._C._npu_getDevice()
+        self.prev_idx = torch_npu._C._npu_getDeviceWithoutSet()
         if self.prev_idx != self.idx:
             torch_npu._C._npu_setDevice(self.idx)
         torch_npu.npu._lazy_init()
 
     def __exit__(self, *args):
-        if self.prev_idx != self.idx:
-            torch_npu._C._npu_setDevice(self.prev_idx)
+        if self.prev_idx == -1:
+            self.prev_idx = 0
+        self.idx = torch_npu._C._npu_maybeExchangeDevice(self.prev_idx)
         return False
 
 
@@ -180,39 +203,73 @@ class device_of(device):
         super(device_of, self).__init__(idx)
 
 
-@contextlib.contextmanager
-def stream(stream):
+class StreamContext:
     r"""Context-manager that selects a given stream.
 
     All NPU kernels queued within its context will be enqueued on a selected
     stream.
 
+    Args:
+        Stream (Stream): selected stream. This manager is a no-op if it's
+            ``None``.
+    .. note:: Streams are per-device.
+    """
+    cur_stream: Optional["torch_npu.npu.Stream"]
+
+    def __init__(self, stream_ctx: Optional["torch_npu.npu.Stream"]):
+        self.stream = stream_ctx
+        self.idx = _get_device_index(None, True)
+        if not torch.jit.is_scripting():
+            if self.idx is None:
+                self.idx = -1
+
+        self.src_prev_stream = (
+            None if not torch.jit.is_scripting() else torch.npu.default_stream()
+        )
+        self.dst_prev_stream = (
+            None if not torch.jit.is_scripting() else torch.npu.default_stream()
+        )
+
+    def __enter__(self):
+        # Local cur_stream variable for type refinement
+        cur_stream = self.stream
+        # Return if stream is None or NPU device not available
+        if cur_stream is None or self.idx == -1:
+            return
+        self.src_prev_stream = torch.npu.current_stream()
+
+        # If the stream is not on the current device, then
+        # set the current stream on the device
+        if self.src_prev_stream.device != cur_stream.device:
+            with device(cur_stream.device):
+                self.dst_prev_stream = torch.npu.current_stream(cur_stream.device)
+        torch.npu.set_stream(cur_stream)
+
+    def __exit__(self, exec_type: Any, exec_value: Any, traceback: Any):
+        # Local cur_stream variable for type refinement
+        cur_stream = self.stream
+        # If stream is None or no NPU device available, return
+        if cur_stream is None or self.idx == -1:
+            return
+
+        # Reset the stream on the original device
+        # and destination device
+        if self.src_prev_stream.device != cur_stream.device:  # type: ignore[union-attr]
+            torch.npu.set_stream(self.dst_prev_stream)  # type: ignore[arg-type]
+        torch.npu.set_stream(self.src_prev_stream)  # type: ignore[arg-type]
+
+
+def stream(stream):
+    r"""Wrap around the Context-manager StreamContext that selects a given stream.
+
     Arguments:
         stream (Stream): selected stream. This manager is a no-op if it's
             ``None``.
 
-    .. note:: Streams are per-device. If the selected stream is not on the
-        current device, this function will also change the current device to
-        match the stream.
+    ..Note:: In eager mode stream is of type Stream class while in JIT it is
+      an object of the custom class ``torch.classes.npu.Stream``.
     """
-    if stream is None:
-        yield
-        return
-    src_prev_stream = current_stream()
-
-    if src_prev_stream.device != stream.device:
-        # The given stream is on a different device; have to restore the
-        # current_stream on that device on exit as well
-        with device(stream.device):
-            dst_prev_stream = current_stream()
-
-    torch.npu.set_stream(stream)
-    try:
-        yield
-    finally:
-        if src_prev_stream.device != stream.device:
-            torch.npu.set_stream(dst_prev_stream)
-        torch.npu.set_stream(src_prev_stream)
+    return StreamContext(stream)
 
 
 def set_stream(stream):
@@ -374,9 +431,38 @@ def clear_npu_overflow_flag():
     torch_npu.npu_clear_float_status(float_status)
 
 
-def stress_detect():
+hccl_detect_group = None
+
+
+def stress_detect(mode=0):
+    if mode not in [0, 1]:
+        warnings.warn("Detecct_type should be 0 or 1. For details, 0 as `Online aicore detect`, 1 as `Online p2p detect`.")
+        return 1
     torch_npu.npu._lazy_init()
-    return torch_npu._C._npu_stress_detect()
+    comm = 0
+    if mode == 1:
+        if not torch.distributed.is_initialized():
+            warnings.warn("The torch.distributed should to be initialized for p2p detection.")
+            return 1
+        global hccl_detect_group
+        if hccl_detect_group is None:
+            rank = int(os.getenv('RANK', -1))
+            local_world_size = int(os.getenv('LOCAL_WORLD_SIZE', -1))
+            if rank == -1 or local_world_size == -1:
+                warnings.warn("Environment variable 'RANK' or 'LOCAL_WORLD_SIZE' is not set.")
+                return 1
+            worker_index = rank // local_world_size
+            local_rank = rank % local_world_size
+            local_ranks = []
+            for i in range(local_world_size):
+                local_ranks.append(local_world_size * worker_index + i)
+            try:
+                hccl_detect_group = torch.distributed.new_group(ranks=local_ranks)
+                comm = hccl_detect_group._get_backend(torch.device('npu')).get_hccl_comm(local_rank)
+            except Exception as err:
+                warnings.warn("Create local hccl group for p2p detection failed.")
+                return 1
+    return torch_npu._C._npu_stress_detect(mode, comm)
 
 
 def current_blas_handle():
@@ -387,3 +473,41 @@ def current_blas_handle():
 def check_uce_in_memory(device_id):
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_check_uce_in_memory(device_id)
+
+
+def _get_uce_addr():
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_get_uce_addr()
+
+
+def _erase_stream(tensor, stream):
+    r"""Remove the tags of the tensor that are used by this stream through the record_stream function.
+
+    The memory can be reused between multiple streams. By default, the record_stream is used to mark the memory pool
+    to prevent the reused memory from being returned to the memory pool in advance. Each time the memory pool
+    applies for memory, it queries the event on the device to determine whether the operator has been executed and
+    can be safely released. However, the combination of host and device has a side effect. When the host is dispatched
+    much faster than the device, the peak memory usage may be increased because the device is not completely executed
+    when the host is querying.
+
+    This api provides the erase_stream capability with memory pool. The memory can be returned in advance by actively
+    erasing and freeing the memory after the event wait. The subsequent operators must be executed after the event wait.
+    Therefore, the memory that is released back to the memory pool in advance will not be trampled by the subsequent operators.
+
+    Args:
+        tensor(Tensor): The tensor whose tag needs to be removed.
+        stream(Stream): The tensor is marked in the stream and the tag needs to be removed in the current operation.
+
+    Warning:
+        When the current api is in use, it must be used in conjunction with the event wait method.
+        Otherwise, memory trampling behavior may occur.
+    """
+
+    if not isinstance(tensor, torch.Tensor):
+        raise TypeError(f"tensor should be torch.Tensor, could not be {type(tensor)}" + pta_error(ErrCode.TYPE))
+    if not isinstance(stream, torch_npu.npu.Stream):
+        raise TypeError(f"stream should be torch_npu.npu.Stream, could not be {type(stream)}" + pta_error(ErrCode.TYPE))
+    torch_npu._C._npu_eraseStream(tensor=tensor,
+                                stream_id=stream.stream_id,
+                                device_index=stream.device_index,
+                                device_type=stream.device_type)

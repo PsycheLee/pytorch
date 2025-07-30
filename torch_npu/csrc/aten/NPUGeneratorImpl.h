@@ -4,7 +4,6 @@
 #include <ATen/core/Generator.h>
 #include <ATen/Tensor.h>
 #include <ATen/Context.h>
-#include <limits>
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 
 
@@ -121,7 +120,7 @@ struct PhiloxNpuState {
 struct TORCH_NPU_API NPUGeneratorImpl : public c10::GeneratorImpl {
     // Constructors
     NPUGeneratorImpl(c10::DeviceIndex device_index = -1);
-    ~NPUGeneratorImpl() = default;
+    ~NPUGeneratorImpl() override = default;
 
     // NPUGeneratorImpl methods
     std::shared_ptr<NPUGeneratorImpl> clone() const;

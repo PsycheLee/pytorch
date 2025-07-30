@@ -23,8 +23,8 @@ C10_NPU_API std::mutex* getFreeMutex();
 // block inside of already allocated area.
 class FreeMemoryCallback {
 public:
-  virtual ~FreeMemoryCallback(){};
-  virtual bool Execute() = 0;
+    virtual ~FreeMemoryCallback(){};
+    virtual bool Execute() = 0;
 };
 
 C10_DECLARE_REGISTRY(FreeNPUMemoryCallbacksRegistry, FreeMemoryCallback);
@@ -45,75 +45,75 @@ C10_DECLARE_REGISTRY(FreeNPUMemoryCallbacksRegistry, FreeMemoryCallback);
 // not counted as a word boundary, so you would otherwise have to list each
 // of these functions.
 struct Stat {
-  int64_t current = 0;
-  int64_t peak = 0;
-  int64_t allocated = 0;
-  int64_t freed = 0;
+    int64_t current = 0;
+    int64_t peak = 0;
+    int64_t allocated = 0;
+    int64_t freed = 0;
 };
 
 enum struct StatType : uint64_t {
-  AGGREGATE = 0,
-  SMALL_POOL = 1,
-  LARGE_POOL = 2,
-  NUM_TYPES = 3  // remember to update this whenever a new stat type is added
+    AGGREGATE = 0,
+    SMALL_POOL = 1,
+    LARGE_POOL = 2,
+    NUM_TYPES = 3  // remember to update this whenever a new stat type is added
 };
 
 typedef std::array<Stat, static_cast<size_t>(StatType::NUM_TYPES)> StatArray;
 // Struct containing memory allocator summary statistics for a device.
 struct DeviceStats {
-  // COUNT: allocations requested by client code
-  StatArray allocation;
-  // COUNT: number of allocated segments from npuMalloc().
-  StatArray segment;
-  // COUNT: number of active memory blocks (allocated or used by stream)
-  StatArray active;
-  // COUNT: number of inactive, split memory blocks (unallocated but can't be released via npuFree)
-  StatArray inactive_split;
+    // COUNT: allocations requested by client code
+    StatArray allocation;
+    // COUNT: number of allocated segments from npuMalloc().
+    StatArray segment;
+    // COUNT: number of active memory blocks (allocated or used by stream)
+    StatArray active;
+    // COUNT: number of inactive, split memory blocks (unallocated but can't be released via npuFree)
+    StatArray inactive_split;
 
-  // SUM: bytes requested by client code
-  StatArray allocated_bytes;
-  // SUM: bytes reserved by this memory allocator (both free and used)
-  StatArray reserved_bytes;
-  // SUM: bytes within active memory blocks
-  StatArray active_bytes;
-  // SUM: bytes within inactive, split memory blocks
-  StatArray inactive_split_bytes;
-  // SUM: bytes requested by client code
-  StatArray requested_bytes;
+    // SUM: bytes requested by client code
+    StatArray allocated_bytes;
+    // SUM: bytes reserved by this memory allocator (both free and used)
+    StatArray reserved_bytes;
+    // SUM: bytes within active memory blocks
+    StatArray active_bytes;
+    // SUM: bytes within inactive, split memory blocks
+    StatArray inactive_split_bytes;
+    // SUM: bytes requested by client code
+    StatArray requested_bytes;
 
-  // COUNT: total number of failed calls to NPU malloc necessitating cache flushes.
-  int64_t num_alloc_retries = 0;
+    // COUNT: total number of failed calls to NPU malloc necessitating cache flushes.
+    int64_t num_alloc_retries = 0;
 
-  // COUNT: total number of OOMs (i.e. failed calls to NPU after cache flush)
-  int64_t num_ooms = 0;
+    // COUNT: total number of OOMs (i.e. failed calls to NPU after cache flush)
+    int64_t num_ooms = 0;
 
-  // COUNT: total number of oversize blocks allocated from pool
-  Stat oversize_allocations;
+    // COUNT: total number of oversize blocks allocated from pool
+    Stat oversize_allocations;
 
-  // COUNT: total number of oversize blocks requiring malloc
-  Stat oversize_segments;
+    // COUNT: total number of oversize blocks requiring malloc
+    Stat oversize_segments;
 
-  // SIZE: maximum block size that is allowed to be split.
-  int64_t max_split_size = 0;
+    // SIZE: maximum block size that is allowed to be split.
+    int64_t max_split_size = 0;
 };
 
 typedef std::shared_ptr<c10::GatheredContext> (*CreateContextFn)(void);
 
 // Struct containing info of an allocation block (i.e. a fractional part of a cudaMalloc)..
 struct BlockInfo {
-  int64_t size = 0;
-  int64_t requested_size = 0;
-  int32_t gc_counter = 0;
-  bool allocated = false;
-  bool active = false;
-  std::shared_ptr<c10::GatheredContext> context_when_allocated;
+    int64_t size = 0;
+    int64_t requested_size = 0;
+    int32_t gc_counter = 0;
+    bool allocated = false;
+    bool active = false;
+    std::shared_ptr<c10::GatheredContext> context_when_allocated;
 };
 
 // Struct containing info of a memory segment (i.e. one contiguous cudaMalloc).
 struct SegmentInfo {
     int64_t device = 0;
     int64_t  address = 0;
-    aclrtStream stream = 0;
+    aclrtStream stream = nullptr;
     int64_t total_size = 0;
     int64_t requested_size = 0;
     int64_t allocated_size = 0;
@@ -145,8 +145,9 @@ struct TraceEntry {
                        // segments)
         SNAPSHOT, // a call to snapshot, used to correlate memory snapshots to
                   // trace events
-        OOM // the allocator threw an OutOfMemoryError (addr_ is the amount of
+        OOM, // the allocator threw an OutOfMemoryError (addr_ is the amount of
             // free bytes reported by cuda)
+        WORKSPACE_SNAPSHOT
     };
     TraceEntry(Action action, int device, int64_t addr, size_t size,
                aclrtStream stream,
@@ -187,8 +188,14 @@ using OutOfMemoryObserver =
     std::function<void(int64_t device, int64_t allocated, int64_t device_total,
                        int64_t device_free)>;
 
+struct ShareableHandle {
+    ptrdiff_t offset;
+    std::string handle;
+};
+
 class NPUAllocator : public c10::Allocator {
 public:
+    virtual c10::DataPtr allocate_with_aligned(size_t size, size_t aligned) const = 0;
     virtual void* raw_alloc(size_t nbytes) = 0;
     virtual void* raw_alloc_with_stream(size_t nbytes, aclrtStream stream) = 0;
     virtual void raw_delete(void* ptr) = 0;
@@ -225,6 +232,8 @@ public:
             " does not yet support checkPoolLiveAllocations. "
             "If you need it, please file an issue describing your use case.", PTA_ERROR(ErrCode::NOT_SUPPORT));
     }
+    virtual ShareableHandle shareIpcHandle(void* ptr) = 0;
+    virtual std::shared_ptr<void> getIpcDevPtr(std::string handle) = 0;
     virtual bool isHistoryEnabled()
     {
         TORCH_CHECK(
@@ -261,6 +270,11 @@ C10_NPU_API extern std::atomic<NPUAllocator*> allocator;
 inline NPUAllocator* get()
 {
     return allocator.load();
+}
+
+inline c10::DataPtr allocate_with_aligned(size_t size, size_t base_addr_aligned_kb)
+{
+    return get()->allocate_with_aligned(size, base_addr_aligned_kb);
 }
 
 // Called directly by clients.
@@ -369,6 +383,16 @@ inline void releasePool(c10::DeviceIndex device, MempoolId_t mempool_id)
     return get()->releasePool(device, mempool_id);
 }
 
+inline std::shared_ptr<void> getIpcDevPtr(std::string handle)
+{
+    return get()->getIpcDevPtr(handle);
+}
+
+inline ShareableHandle shareIpcHandle(void* ptr)
+{
+    return get()->shareIpcHandle(ptr);
+}
+
 inline void FreeDeviceCachedMemory(int device)
 {
     return get()->FreeDeviceCachedMemory(device);
@@ -435,6 +459,8 @@ inline void buildServerMemMapForHccl(int device, std::shared_ptr<c10d_npu::HCCLC
 }
 
 bool checkConfigExpandableSegments();
+
+bool isConfig1GPageSizeEnable();
 
 } // namespace NPUCachingAllocator
 } // namespace c10_npu

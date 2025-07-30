@@ -104,7 +104,7 @@ std::vector<at::Tensor> ProcessGroupLCCL::WorkLCCL::result()
     return *outputs_;
 }
 
-void ProcessGroupLCCL::WorkLCCL::checkAndThrowException()
+void ProcessGroupLCCL::WorkLCCL::checkAndThrowException() const
 {
     // Set the appropriate exception if found.
     checkAndSetException();
@@ -115,7 +115,7 @@ void ProcessGroupLCCL::WorkLCCL::checkAndThrowException()
     }
 }
 
-void ProcessGroupLCCL::WorkLCCL::checkAndSetException()
+void ProcessGroupLCCL::WorkLCCL::checkAndSetException() const
 {
     if (exception()) {
         // We already have an exception.
@@ -309,7 +309,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupLCCL::allreduce(std::vector<at::Tenso
                                                                lcclReduceOp, comm, stream.stream(false));
                 return lccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("LcclAllreduce", lccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("LcclAllreduce", lccl_call);
             return 0;
         },
         c10d::OpType::ALLREDUCE);
@@ -341,7 +341,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupLCCL::allgather(std::vector<std::vect
                                                                    stream.stream(false));
                     return lccl_result;
                 };
-                at_npu::native::OpCommand::RunOpApi("LcclAllgather", lccl_call);
+                at_npu::native::OpCommand::RunOpApiV2("LcclAllgather", lccl_call);
                 return 0;
             },
             [&](std::vector<c10_npu::NPUStream> &, c10::intrusive_ptr<ProcessGroupLCCL::WorkLCCL> &) {
@@ -385,7 +385,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupLCCL::broadcast(std::vector<at::Tenso
                     at_npu::lccl::LcclBroadcast(inputDataPtr, numel, lcclType, root, comm, stream.stream(false));
                 return lccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("LcclBroadcast", lccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("LcclBroadcast", lccl_call);
             return 0;
         },
         c10d::OpType::BROADCAST);
@@ -418,7 +418,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupLCCL::reduce_scatter(std::vector<at::
                                                                        lcclReduceOp, comm, stream.stream(false));
                     return lccl_result;
                 };
-                at_npu::native::OpCommand::RunOpApi("LcclReduceScatter", lccl_call);
+                at_npu::native::OpCommand::RunOpApiV2("LcclReduceScatter", lccl_call);
                 return 0;
             },
             [&](std::vector<c10_npu::NPUStream> &lcclStreams, c10::intrusive_ptr<ProcessGroupLCCL::WorkLCCL> &work) {

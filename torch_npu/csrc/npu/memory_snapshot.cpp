@@ -2,9 +2,11 @@
 #include <torch/csrc/profiler/combined_traceback.h>
 #include <torch/csrc/jit/serialization/pickler.h>
 
-#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
-#include "torch_npu/csrc/npu/memory_snapshot.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
+#include "torch_npu/csrc/profiler/combined_traceback.h"
+#include "torch_npu/csrc/npu/memory_snapshot.h"
 
 using torch::jit::Pickler;
 using c10_npu::NPUCachingAllocator::BlockInfo;
@@ -14,12 +16,20 @@ namespace torch_npu {
 
 std::shared_ptr<c10::GatheredContext> gather()
 {
+#if defined(__x86_64__)
     return torch::CapturedTraceback::gather(true, true, false);
+#else
+    return torch_npu::CapturedTraceback::gather(true, true, false);
+#endif
 }
 
 std::shared_ptr<c10::GatheredContext> gather_with_cpp()
 {
+#if defined(__x86_64__)
     return torch::CapturedTraceback::gather(true, true, true);
+#else
+    return torch_npu::CapturedTraceback::gather(true, true, true);
+#endif
 }
 
 static void checkOptionIn(const std::string& option,
@@ -50,7 +60,11 @@ void _record_memory_history(c10::optional<std::string> enabled,
     if (enabled && stacks == "all") {
         recorder = gather_with_cpp;
         // warm up C++ stack unwinding
+#if defined(__x86_64__)
         torch::unwind::unwind();
+#else
+        torch_npu::unwind::unwind();
+#endif
     }
     max_entries = (enabled && *enabled == "all") ? max_entries : 1;
     auto when = c10_npu::NPUCachingAllocator::RecordContext::NEVER;
@@ -65,6 +79,7 @@ void _record_memory_history(c10::optional<std::string> enabled,
     }
     c10_npu::NPUCachingAllocator::recordHistory(enabled.has_value(), recorder,
                                                 max_entries, when);
+    c10_npu::NPUWorkspaceAllocator::recordHistory(enabled.has_value(), recorder, when);
 }
 
 std::string write_pickle(const c10::IValue& v)
@@ -276,7 +291,7 @@ std::string _memory_snapshot_pickled()
         for (const auto& te : traceInfo) {
             auto trace_entry = new_dict();
             trace_entry.insert(action_s, action_to_str(te.action_));
-            trace_entry.insert(TraceEntry::OOM == te.action_ ? device_free_s
+            trace_entry.insert(te.action_ == TraceEntry::OOM ? device_free_s
                                                              : addr_s,
                                te.addr_);
             trace_entry.insert(size_s, (int64_t)te.size_);

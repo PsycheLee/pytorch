@@ -1,3 +1,5 @@
+__all__ = ["erase_stream", "matmul_checksum"]
+
 import os
 import sys
 import types
@@ -69,9 +71,11 @@ from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
     _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
-    _dynamo_register_interface_for_device, add_optim_method, _inductor_register_device_op_overrides, \
+    add_optim_method, _inductor_register_device_op_overrides, \
     _apply_npu_show_warning
+from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
 from torch_npu.npu._stream_check import apply_sanitizer_patch
+from torch_npu.npu._format import _apply_npu_format_patch
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
 import torch_npu.op_plugin
@@ -80,17 +84,18 @@ from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.utils import _cann_package_check, _add_intercept_methods
 from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
+from torch_npu.multiprocessing.reductions import _add_reductions_methods
+from torch_npu.npu.utils import _erase_stream as erase_stream
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
+from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu._C._distributed_c10d import ParallelStore
 from torch_npu.op_plugin.meta import _meta_registrations
-from .version import __version__ as __version__
-from . import _op_plugin_docs
+from torch_npu.version import __version__ as __version__
+from torch_npu import _op_plugin_docs
 del _op_plugin_docs
 
 _cann_package_check()
-
-__all__ = []
 
 
 def _wrap_torch_error_func(func):
@@ -109,6 +114,7 @@ for name in dir(torch.ops.npu):
     if name in public_npu_functions:
         __all__.append(name)
     setattr(torch, name, _wrap_torch_error_func(getattr(torch.ops.npu, name)))
+
 
 all_monkey_patches = [
     ["nn.functional", npu_functional],
@@ -168,6 +174,8 @@ def _apply_class_patches():
     add_perf_dump_patch()
     _apply_distributed_methods_patch()
     _apply_mstx_patch()
+    _add_reductions_methods()
+    _apply_npu_format_patch()
 
 
 def _apply_distributed_methods_patch():
@@ -180,6 +188,8 @@ def _apply_distributed_methods_patch():
     torch.distributed.distributed_c10d.gather_object = torch_npu.distributed.distributed_c10d._gather_object
     torch.distributed.is_hccl_available = torch_npu.distributed.is_hccl_available
     torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
+    torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)    
+    torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
 
 
 torch.utils.rename_privateuse1_backend("npu")
@@ -188,6 +198,7 @@ torch._register_device_module('npu', torch_npu.npu)
 unsupported_dtype = [torch.quint8, torch.quint4x2, torch.quint2x4, torch.qint32, torch.qint8]
 torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module=True, for_storage=True,
                                                      unsupported_dtype=unsupported_dtype)
+torch.nn.parameter.UninitializedTensorMixin._allowed_methods.append(torch.Tensor.npu)
 
 # Apply monkey-patches.
 _apply_patches(all_monkey_patches)
@@ -261,6 +272,7 @@ def _npu_shutdown():
     torch_npu.distributed.distributed_c10d._destructor_process_group()
     torch_npu._C._npu_shutdown(success)
     _except_handler.handle_exception()
+    torch_npu.asd.asd.matmul_check._cleanup()
 
 
 # register npu shutdown hook on exit

@@ -103,19 +103,44 @@ std::ostream& operator<<(std::ostream& stream, StreamIdType s)
     return stream;
 }
 
+int GetStreamsPerPoolBits()
+{
+    const static int StreamsPerPoolBits = []() -> int {
+        if (c10_npu::option::OptionsManager::GetStreamsPerDevice() == 8) {
+            return 3;
+        }
+        return kStreamsPerPoolBits;
+    }();
+    return StreamsPerPoolBits;
+}
+
+int GetStreamsPerPool()
+{
+    const static int StreamsPerPool = []() -> int {
+        if (c10_npu::option::OptionsManager::GetStreamsPerDevice() == 8) {
+            return 8;
+        }
+        return kStreamsPerPool;
+    }();
+    return StreamsPerPool;
+}
+
 static inline StreamIdType streamIdType(c10::StreamId s)
 {
-    return static_cast<StreamIdType>((uint32_t)s >> kStreamsPerPoolBits);
+    static int StreamsPerPoolBits = GetStreamsPerPoolBits();
+    return static_cast<StreamIdType>((uint32_t)s >> StreamsPerPoolBits);
 }
 
 static inline size_t streamIdIndex(c10::StreamId s)
 {
-    return static_cast<size_t>((uint32_t)s & ((1 << kStreamsPerPoolBits) - 1));
+    static int StreamsPerPoolBits = GetStreamsPerPoolBits();
+    return static_cast<size_t>((uint32_t)s & ((1 << StreamsPerPoolBits) - 1));
 }
 
 c10::StreamId makeStreamId(StreamIdType st, size_t si)
 {
-    return static_cast<c10::StreamId>((static_cast<size_t>(st) << kStreamsPerPoolBits) | si);
+    static int StreamsPerPoolBits = GetStreamsPerPoolBits();
+    return static_cast<c10::StreamId>((static_cast<size_t>(st) << StreamsPerPoolBits) | si);
 }
 
 template <typename T, typename A>
@@ -172,7 +197,7 @@ static void initGlobalStreamState()
     default_streams[device_id].device_index = device_id;
     npu_counters[device_id] = 0;
     auto& default_streamsi = default_streams[device_id];
-    NPU_CHECK_SUPPORTED_OR_ERROR(
+    NPU_CHECK_ERROR(
         acl::AclrtCreateStreamWithConfig(&default_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
     if (c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
         default_streamsi.repo->InitRepo(device_id);
@@ -180,7 +205,7 @@ static void initGlobalStreamState()
     // Initializes secondary streams
     secondary_streams[device_id].device_index = device_id;
     auto &secondary_streamsi = secondary_streams[device_id];
-    NPU_CHECK_SUPPORTED_OR_ERROR(
+    NPU_CHECK_ERROR(
         acl::AclrtCreateStreamWithConfig(&secondary_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
 }
 
@@ -189,12 +214,13 @@ static void initDeviceStreamState(c10::DeviceIndex device_index)
     // Switches to the requested device so streams are properly associated
     // with it.
     NPUGuard device_guard{device_index};
-    for (auto i = decltype(kStreamsPerPool){0}; i < kStreamsPerPool; ++i) {
+    static int StreamsPerPool = GetStreamsPerPool();
+    for (auto i = decltype(StreamsPerPool){0}; i < StreamsPerPool; ++i) {
         auto& npu_streami = npu_streams[device_index][i];
 
         npu_streami.device_index = device_index;
 
-        NPU_CHECK_SUPPORTED_OR_ERROR(
+        NPU_CHECK_ERROR(
             acl::AclrtCreateStreamWithConfig(&npu_streami.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
     }
 }
@@ -203,6 +229,8 @@ static void initNPUStreamsOnce()
 {
     // Inits default and secondary streams (once, globally)
     c10::DeviceIndex device_index = current_device();
+    // makesure on real devcie
+    SetTargetDevice();
     if (!initialize_flag[device_index]) {
         std::lock_guard<std::mutex> lock(mtx[device_index]);
         if (!initialize_flag[device_index]) {
@@ -232,7 +260,8 @@ static inline void check_npu(c10::DeviceIndex device_index)
 static uint32_t get_idx(std::atomic<uint32_t>& counter)
 {
     auto raw_idx = counter++;
-    return raw_idx % kStreamsPerPool;
+    static int StreamsPerPool = GetStreamsPerPool();
+    return raw_idx % static_cast<uint32_t>(StreamsPerPool);
 }
 
 static uint32_t get_sync_launch_stream_idx(std::atomic<uint32_t>& counter)
@@ -398,7 +427,6 @@ aclrtStream getCurrentNPUStreamNoWait(c10::DeviceIndex device_index)
 
 NPUStatus emptyAllNPUStream(bool check_error)
 {
-    initNPUStreamsOnce();
     NPUStatus ret;
     for (auto i = decltype(num_npus){0}; i < num_npus; ++i) {
         auto& default_streamsi = default_streams[i];
@@ -523,14 +551,22 @@ void setCurrentNPUStream(NPUStream stream)
     initNPUStreamsOnce();
     auto ptr = NPUStream_internals(stream);
     AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
-    ASCEND_LOGI("Exchange NPU current stream from stream = %p to stream = %p",
-        current_streams[ptr->device_index]->stream, ptr->stream);
+    if (current_streams[ptr->device_index]->stream != ptr->stream) {
+        ASCEND_LOGI("Exchange NPU current stream from stream = %p to stream = %p",
+            current_streams[ptr->device_index]->stream, ptr->stream);
+    }
+
     current_streams[ptr->device_index] = ptr;
 }
 
 std::ostream& operator<<(std::ostream& stream, const NPUStream& s)
 {
     return stream << s.unwrap();
+}
+
+NPUStream::NPUStream(c10::Stream stream) : stream_(stream)
+{
+    TORCH_CHECK(stream_.device_type() == c10::DeviceType::PrivateUse1, PTA_ERROR(ErrCode::TYPE));
 }
 
 void NPUStream::setDataPreprocessStream(bool is_data_preprocess_stream)
@@ -580,18 +616,19 @@ void recovery_all_npu_streams(c10::DeviceIndex device_index)
     NPUGuard device_guard{device_index};
     auto& default_streamsi = default_streams[device_index];
     default_streamsi.stream = nullptr;
-    NPU_CHECK_SUPPORTED_OR_ERROR(
+    NPU_CHECK_ERROR(
         acl::AclrtCreateStreamWithConfig(&default_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
     auto& secondary_streamsi = secondary_streams[device_index];
     secondary_streamsi.stream = nullptr;
-    NPU_CHECK_SUPPORTED_OR_ERROR(
+    NPU_CHECK_ERROR(
         acl::AclrtCreateStreamWithConfig(&secondary_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
-    for (auto i = decltype(kStreamsPerPool){0}; i < kStreamsPerPool; ++i) {
+    static int StreamsPerPool = GetStreamsPerPool();
+    for (auto i = decltype(StreamsPerPool){0}; i < StreamsPerPool; ++i) {
         auto& npu_streami = npu_streams[device_index][i];
         if (npu_streami.stream == nullptr) {
             continue;
         }
-        NPU_CHECK_SUPPORTED_OR_ERROR(
+        NPU_CHECK_ERROR(
             acl::AclrtCreateStreamWithConfig(&npu_streami.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
     }
 }
@@ -605,7 +642,7 @@ static void initDeviceSyncLaunchStream(c10::DeviceIndex device_index)
         sync_streami.device_index = device_index;
         sync_streami.is_sync_launch = true;
 
-        NPU_CHECK_SUPPORTED_OR_ERROR(
+        NPU_CHECK_ERROR(
             acl::AclrtCreateStreamWithConfig(&sync_streami.stream, 0, ACL_STREAM_FAST_SYNC));
     }
 }
@@ -627,4 +664,9 @@ NPUStream getNPUStreamFromSyncLaunchPool(c10::DeviceIndex device_index)
     return NPUStream_fromInternals(&sync_launch_streams[device_index][idx]);
 }
 
+bool StreamInitFlag(c10::DeviceIndex device_index)
+{
+    ASCEND_LOGI("Device %d, Npu StreamInitFlag Check is %d", device_index, initialize_flag[device_index]);
+    return initialize_flag[device_index];
+}
 } // namespace c10_npu
