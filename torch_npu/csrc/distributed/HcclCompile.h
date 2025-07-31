@@ -171,8 +171,9 @@ bool hcclAllGatherVExist()
     c10::call_once(flag, [&]() {
         auto func = GET_FUNC(HcclAllGatherV)
         if (func != nullptr &&
-            c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend310P1 &&
-            c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend310B1) {
+            ((c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend310P1 &&
+            c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend310B1) ||
+            c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_9391)) {
             exist = true;
         }
     });
