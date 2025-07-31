@@ -9,12 +9,7 @@
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 
-using aclrtHostFunc = void (*)(void *args);
-struct aclrtMemUsageInfo;
-struct aclOpExecutor;
-struct aclrtUuid;
-struct aclrtIpcEventHandle;
-struct aclrtErrorInfo;
+
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -37,28 +32,11 @@ enum aclrtStreamStatus {
 };
 using aclrtStreamStatus = enum aclrtStreamStatus;
 
-enum aclrtDevResLimitType {
+enum aclrtDevResModelType {
     ACL_RT_DEV_RES_CUBE_CORE = 0,
     ACL_RT_DEV_RES_VECTOR_CORE = 1,
 };
-using aclrtDevResLimitType = enum aclrtDevResLimitType;
-
-enum aclrtErrorType {
-    ACL_RT_NO_ERROR = 0,
-    ACL_RT_ERROR_MEMORY = 1,
-    ACL_RT_ERROR_L2 = 2,
-    ACL_RT_ERROR_AICORE = 3,
-    ACL_RT_ERROR_LINK = 4,
-    ACL_RT_ERROR_OTHERS = 0xFFFF,
-};
-using aclrtErrorType = enum aclrtErrorType;
-
-enum aclrtAicoreErrorType {
-    ACL_RT_AICORE_ERROR_UNKOWN,
-    ACL_RT_AICORE_ERROR_SW,
-    ACL_RT_AICORE_ERROR_HW_LOCAL,
-};
-using aclrtAicoreErrorType = enum aclrtAicoreErrorType;
+using aclrtDevResModelType = enum aclrtDevResModelType;
 
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
@@ -113,11 +91,6 @@ aclError AclrtSetOpWaitTimeout(uint32_t timeout);
 bool IsExistCreateEventExWithFlag();
 
 /**
- * This API is used to check whether aclrtValueWait and aclrtValueWrite exist
-*/
-bool IsExistValueWaitAndWrite();
-
-/**
  * @ingroup AscendCL
  * @brief create event instance
  *
@@ -143,12 +116,6 @@ bool IsExistQueryEventRecordedStatus();
   */
 aclError AclQueryEventRecordedStatus(aclrtEvent event, aclrtEventRecordedStatus *status);
 
-aclError AclIpcGetEventHandle(aclrtEvent event, aclrtIpcEventHandle *handle);
-
-aclError AclIpcOpenEventHandle(aclrtIpcEventHandle handle, aclrtEvent *event);
-
-bool IsSupportIpcEvent();
-
 aclError AclProfilingInit(const char *profilerResultPath, size_t length);
 aclError AclProfilingStart(const aclprofConfig *profilerConfig);
 aclError AclProfilingStop(const aclprofConfig *profilerConfig);
@@ -169,8 +136,6 @@ aclError AclrtSetStreamOverflowSwitch(aclrtStream stream, uint32_t flag);
 aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag);
 
 aclError AclrtSetOpExecuteTimeOut(uint32_t timeout);
-
-aclError AclrtSetOpExecuteTimeOutV2(uint64_t timeout);
 
 aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream);
 
@@ -208,8 +173,6 @@ aclError AclGetDeviceCapability(uint32_t deviceId, aclDeviceInfo deviceInfo, int
 
 aclError AclrtGetMemUceInfo(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, size_t arraySize, size_t *retSize);
 
-aclError AclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum);
-
 aclError AclrtDeviceTaskAbort(int32_t deviceId);
 
 aclError AclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, size_t arraySize);
@@ -221,8 +184,6 @@ aclError AclrtGetLastError(aclrtLastErrLevel flag);
 aclError AclrtPeekAtLastError(aclrtLastErrLevel flag);
 
 aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version);
-
-aclError AclsysGetVersionStr(char *pkgName, char *versionStr);
 
 aclError AclStressDetect(int32_t deviceId, void *workspace, size_t workspaceSize);
 
@@ -252,8 +213,6 @@ aclError AclmdlRICaptureTaskUpdateBegin(aclrtStream stream, aclrtTaskGrp handle)
 
 aclError AclmdlRICaptureTaskUpdateEnd(aclrtStream stream);
 
-aclError AclmdlRIDebugJsonPrint(aclmdlRI modelRI, const char* path);
-
 /**
  * @ingroup AscendCL
  * @brief register host memory
@@ -268,29 +227,12 @@ aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type,
 
 /**
  * @ingroup AscendCL
- * @brief register an existing host memory range
- *
- * @param ptr [IN]     host pointer to memory to page-lock
- * @param size [IN]    size in bytes of the address range to page-lock in bytes
- * @param flag [IN]    flag for allocation request
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-aclError AclrtHostRegisterV2(void *ptr, uint64_t size, uint32_t flag);
-
-/**
- * @ingroup AscendCL
  * @brief unregister host memory
  * @param ptr [IN]     memory pointer
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
 aclError AclrtHostUnregister(void *ptr);
-
-aclError AclrtMallocHostWithCfg(void **ptr, uint64_t size, aclrtMallocConfig *cfg);
-
-bool AclrtMallocHostWithCfgExist();
 
 aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t len, uint64_t flag);
 
@@ -309,9 +251,9 @@ aclError AclrtMemImportFromShareableHandle(uint64_t shareableHandle, int32_t dev
 
 aclError AclrtDeviceGetBareTgid(int32_t *pid);
 
-aclError AclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResLimitType type, uint32_t* value);
+aclError AclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t* value);
 
-aclError AclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResLimitType type, uint32_t value);
+aclError AclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t value);
 
 aclError AclrtResetDeviceResLimit(int32_t deviceId);
 
@@ -319,64 +261,9 @@ aclError AclrtStreamGetId(aclrtStream stream, int32_t* stream_id);
 
 aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream);
 
-aclError AclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
-
 aclError AclrtSubscribeReport(uint64_t theadId, aclrtStream stream);
 
 aclError AclrtUnSubscribeReport(uint64_t theadId, aclrtStream stream);
-
-aclError AclrtMemcpyBatchAsync(void **dsts, size_t *destMax, void **srcs, size_t *sizes,
-                               size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
-                               size_t numAttrs, size_t *failIndex, aclrtStream stream);
-
-aclError AclrtMemcpyBatch(void **dsts, size_t *destMax, void **srcs, size_t *sizes,
-                          size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
-                          size_t numAttrs, size_t *failIdx);
-
-bool IsExistMemcpyBatch();
-
-bool IsExistRtGetStreamId();
-
-bool IsExistMemcpyBatchAsync();
-
-bool AclrtMemcpyAsyncWithConditionExist();
-
-aclError AclrtMemcpyAsyncWithCondition(void *dst, size_t destMax, const void *src,
-                                       size_t count, aclrtMemcpyKind kind, aclrtStream stream);
-
-aclError AclrtSetStreamResLimit(aclrtStream stream, aclrtDevResLimitType type, uint32_t value);
-
-aclError AclrtResetStreamResLimit(aclrtStream stream);
-
-aclError AclrtGetStreamResLimit(aclrtStream stream, aclrtDevResLimitType type, uint32_t* value);
-
-aclError AclrtUseStreamResInCurrentThread(aclrtStream stream);
-
-aclError AclrtUnuseStreamResInCurrentThread(aclrtStream stream);
-
-aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value);
-
-aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes);
-
-bool AclrtPointerGetAttributesExist();
-
-aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value);
-
-bool IsExistDeviceGetUuid();
-
-aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
-
-aclError AclrtValueWait(void* event, aclrtStream stream);
-
-aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream);
-
-bool IsExistAclrtGetErrorVerbose();
-
-aclError AclrtGetErrorVerbose(int32_t deviceId, aclrtErrorInfo *errorInfo);
-
-bool IsExistAclrtRepairError();
-
-aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo);
 
 } // namespace acl
 } // namespace c10_npu
