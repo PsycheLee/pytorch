@@ -291,3 +291,4 @@ def _add_ops_combined_for_onnx():
     torch_npu.npu_silu = _NPUSiluOP.forward
     torch_npu.npu_min = _NPUMinOP.forward
     torch_npu.npu_fused_attention_layernorm_qkv_fwd = _NPUFusedAttentionLayernormQkvFwdOP.forward
+# test
