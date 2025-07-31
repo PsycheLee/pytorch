@@ -473,6 +473,11 @@ bool isConfig1GPageSizeEnable();
 
 namespace c10_npu {
 
+enum class MemoryMode {
+    Normal,
+    L2_persist
+};      
+
 // MemPool represents a pool of memory in a caching allocator. Currently,
 // it's just the ID of the pool object maintained in the NPUCachingAllocator.
 //
@@ -482,10 +487,12 @@ namespace c10_npu {
 struct C10_NPU_API MemPool {
     MemPool(
         NPUCachingAllocator::NPUAllocator* allocator = nullptr,
-        bool is_user_created = true);
+        bool is_user_created = true,
+        std::string pool_mode = "Normal");
 
     MempoolId_t id();
     NPUCachingAllocator::NPUAllocator* allocator();
+    c10_npu::MemoryMode pool_mode();
 
 private:
     static std::atomic<CaptureId_t> uid_;
@@ -493,6 +500,7 @@ private:
     NPUCachingAllocator::NPUAllocator* allocator_;
     bool is_user_created_;
     MempoolId_t id_;
+    c10_npu::MemoryMode pool_mode_;
 };
 
 // MemPoolContext holds the currently active pool and stashes the previous

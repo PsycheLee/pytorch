@@ -145,6 +145,8 @@ aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *u
 
 aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy policy);
 
+aclError aclrtMemWithAdvise(void *devPtr, uint64_t count);
+
 aclError AclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status);
 
 bool can_device_access_peer(c10::DeviceIndex device_id, c10::DeviceIndex peer_device_id);

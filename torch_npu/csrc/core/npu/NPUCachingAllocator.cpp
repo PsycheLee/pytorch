@@ -226,6 +226,7 @@ struct Block {
     // whereas context_when_allocated records the last time we handed this
     // memory out from our cache.
     std::shared_ptr<c10::GatheredContext> context_when_segment_allocated;
+    c10_npu::MemoryMode memory_mode{ c10_npu::MemoryMode::Normal };    
 
     Block(int device, aclrtStream stream, size_t size, BlockPool *pool, void *ptr)
         : device(device),
@@ -240,7 +241,25 @@ struct Block {
           next(nullptr),
           event_count(0),
           gc_count(0)
-    {}
+    {
+        memory_mode = c10_npu::MemoryMode::Normal;
+    }
+
+    Block(int device, aclrtStream stream, size_t size, BlockPool *pool, void *ptr, c10_npu::MemoryMode memory_mode)
+        : device(device),
+          stream(stream),
+          stream_uses(),
+          size(size),
+          requested_size(0),
+          pool(pool),
+          ptr(ptr),
+          allocated(0),
+          prev(nullptr),
+          next(nullptr),
+          event_count(0),
+          gc_count(0),
+          memory_mode(memory_mode)
+    {}    
 
     // constructor for search key
     Block(int device, aclrtStream stream, size_t size)
@@ -256,7 +275,25 @@ struct Block {
           next(nullptr),
           event_count(0),
           gc_count(0)
-    {}
+    {
+        memory_mode = c10_npu::MemoryMode::Normal;
+    }
+
+    Block(int device, aclrtStream stream, size_t size, c10_npu::MemoryMode memory_mode)
+        : device(device),
+          stream(stream),
+          stream_uses(),
+          size(size),
+          requested_size(0),
+          pool(nullptr),
+          ptr(nullptr),
+          allocated(0),
+          prev(nullptr),
+          next(nullptr),
+          event_count(0),
+          gc_count(0),
+          memory_mode(memory_mode)
+    {}    
 
     bool is_split() const
     {
@@ -711,6 +748,9 @@ static bool BlockComparatorSize(const Block *a, const Block *b)
     if (a->stream != b->stream) {
         return reinterpret_cast<uintptr_t>(a->stream) < reinterpret_cast<uintptr_t>(b->stream);
     }
+    if (a->memory_mode != b->memory_mode) {
+        return a->memory_mode < b->memory_mode;
+    }    
     if (a->size != b->size) {
         return a->size < b->size;
     }
@@ -722,6 +762,9 @@ static bool BlockComparatorAddress(const Block *a, const Block *b)
     if (a->stream != b->stream) {
         return reinterpret_cast<uintptr_t>(a->stream) < reinterpret_cast<uintptr_t>(b->stream);
     }
+    if (a->memory_mode != b->memory_mode) {
+        return a->memory_mode < b->memory_mode;
+    }    
     return reinterpret_cast<uintptr_t>(a->ptr) < reinterpret_cast<uintptr_t>(b->ptr);
 }
 
@@ -729,6 +772,10 @@ struct AllocParams {
     AllocParams(int device, size_t size, aclrtStream stream, BlockPool *pool, size_t alloc_size, DeviceStats &stats)
         : search_key(device, stream, size), pool(pool), alloc_size(alloc_size), block(nullptr), err(ACL_ERROR_NONE)
     {}
+
+    AllocParams(int device, size_t size, aclrtStream stream, BlockPool *pool, size_t alloc_size, DeviceStats &stats, c10_npu::MemoryMode memory_mode)
+        : search_key(device, stream, size, memory_mode), pool(pool), alloc_size(alloc_size), block(nullptr), err(ACL_ERROR_NONE)
+    {}    
 
     int device() const
     {
@@ -1351,7 +1398,14 @@ public:
         const size_t alloc_size = IsMallocPage1GMem(pool.is_small) ?
             kExtraLargeBuffer * ((size + kExtraLargeBuffer - 1) / kExtraLargeBuffer) :
             get_allocation_size(size);
-        AllocParams params(device, size, stream, &pool, alloc_size, stats);
+
+        c10_npu::MemoryMode memory_mode = c10_npu::MemoryMode::Normal;
+        auto active_pool = MemPoolContext::getActiveMemPool();
+        if (active_pool) {
+            memory_mode = active_pool->pool_mode();     
+        }
+        AllocParams params(device, size, stream, &pool, alloc_size, stats, memory_mode);
+
         params.stat_types = get_stat_types_for_pool(pool);
 
         // First, try to get a block from the existing pool.
@@ -1491,7 +1545,7 @@ public:
         if (split_remainder) {
             remaining = block;
 
-            block = new Block(device, stream, size, pool, block->ptr);
+            block = new Block(device, stream, size, pool, block->ptr, block->memory_mode);
             block->expandable_segment_ = remaining->expandable_segment_;
             block->prev = remaining->prev;
             if (block->prev) {
@@ -2695,6 +2749,7 @@ private:
             }
             return bool(p.block);
         } else {
+            bool is_persist = p.search_key.memory_mode == c10_npu::MemoryMode::L2_persist;            
             auto active_pool = MemPoolContext::getActiveMemPool();
             if (active_pool && active_pool->allocator() && p.pool->owner_PrivatePool) {
                 ptr = active_pool->allocator()->raw_alloc(size);
@@ -2709,6 +2764,10 @@ private:
             if (p.err != ACL_ERROR_NONE) {
                 return false;
             }
+            if (is_persist) {
+                ASCEND_LOGD("pta_memory aclrtMemWithAdvise: size = %zu", size);
+                c10_npu::acl::aclrtMemWithAdvise(ptr, static_cast<uint64_t>(size));
+            }            
         }
 
         ASCEND_LOGD("NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu", size);
@@ -2719,7 +2778,7 @@ private:
         }
 
         total_allocated_memory += size;
-        p.block = new Block(p.device(), p.stream(), size, p.pool, (char *)ptr);
+        p.block = new Block(p.device(), p.stream(), size, p.pool, (char *)ptr, p.search_key.memory_mode);
         for_each_selected_stat_type(p.stat_types, [&](size_t stat_type) {
             update_stat(stats.segment[stat_type], 1);
             update_stat(stats.reserved_bytes[stat_type], size);
@@ -3810,7 +3869,7 @@ std::atomic<CaptureId_t> MemPool::uid_{ 1 };
 std::atomic<CaptureId_t> MemPool::uuid_{ 1 };
 
 
-MemPool::MemPool(NPUCachingAllocator::NPUAllocator *allocator, bool is_user_created)
+MemPool::MemPool(NPUCachingAllocator::NPUAllocator *allocator, bool is_user_created, std::string pool_mode)
     : allocator_(allocator), is_user_created_(is_user_created)
 {
     if (is_user_created_) {
@@ -3818,6 +3877,11 @@ MemPool::MemPool(NPUCachingAllocator::NPUAllocator *allocator, bool is_user_crea
     } else {
         id_ = { uuid_++, 0 };
     }
+    if (pool_mode == "L2_persist") {
+        pool_mode_ = c10_npu::MemoryMode::L2_persist;
+    } else {
+        pool_mode_ = c10_npu::MemoryMode::Normal;
+    }    
 }
 
 MempoolId_t MemPool::id()
@@ -3828,6 +3892,11 @@ MempoolId_t MemPool::id()
 NPUCachingAllocator::NPUAllocator *MemPool::allocator()
 {
     return allocator_;
+}
+
+c10_npu::MemoryMode MemPool::pool_mode()
+{
+    return pool_mode_;
 }
 
 // Note that active_mempool_ is a global variable here

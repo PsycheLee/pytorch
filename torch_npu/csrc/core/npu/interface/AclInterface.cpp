@@ -475,6 +475,10 @@ aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy pol
     return ret;
 }
 
+aclError aclrtMemWithAdvise(void *devPtr, uint64_t count) {
+    return aclrtMemAdvise(devPtr, count, 0U);
+}
+
 aclError AclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status) {
     typedef aclError (*AclrtStreamQuery)(aclrtStream, aclrtStreamStatus*);
     static AclrtStreamQuery func = nullptr;

@@ -743,6 +743,10 @@ ACL_FUNC_VISIBILITY aclError aclrtMalloc(void **devPtr,
                                          size_t size,
                                          aclrtMemMallocPolicy policy);
 
+ACL_FUNC_VISIBILITY aclError aclrtMemAdvise(void *devPtr,
+                                         uint64_t count,
+                                         uint32_t advise);                                         
+
 /**
  * @ingroup AscendCL
  * @brief alloc memory on device, real alloc size is aligned to 32 bytes with no padding
