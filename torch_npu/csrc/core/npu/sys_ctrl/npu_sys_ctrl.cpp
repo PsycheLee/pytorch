@@ -223,18 +223,28 @@ NpuSysCtrl::SysStatus NpuSysCtrl::OverflowSwitchEnable()
 NpuSysCtrl::SysStatus NpuSysCtrl::Finalize()
 {
     if (!init_flag_) {
+        ASCEND_LOGE("NPU already uninitialized, init_flag_ is false, returning FINALIZE_SUCC directly.");
         return FINALIZE_SUCC;
     }
 
+    ASCEND_LOGE("Registering release functions with PriorityLast...");
     this->RegisterReleaseFn(
         [=]() -> void {
+            ASCEND_LOGE("Executing release function: Clearing NPU events...");
             c10_npu::NPUEventManager::GetInstance().ClearEvent();
+
+            ASCEND_LOGE("Calling NPU_DestroyUsedStreams...");
             NPU_CHECK_WARN(c10_npu::DestroyUsedStreams());
+
+            ASCEND_LOGE("Calling NPU_ResetUsedDevices...");
             NPU_CHECK_WARN(c10_npu::ResetUsedDevices());
             // Maintain a basic point of view, who applies for the resource, the resource is released by whom.
             // If aclInit is not a PTA call, then aclFinalize should not be a PTA call either.
             if (repeat_init_acl_flag_) {
+                ASCEND_LOGE("repeat_init_acl_flag_ is true, calling aclFinalize...");
                 NPU_CHECK_WARN(aclFinalize());
+            } else {
+                ASCEND_LOGE("repeat_init_acl_flag_ is false, skipping aclFinalize...");
             }
         },
         ReleasePriority::PriorityLast);
@@ -242,7 +252,10 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Finalize()
     init_flag_ = false;
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
+        ASCEND_LOGE("ACL dump date is enabled, calling aclmdlFinalizeDump...");
         NPU_CHECK_WARN(aclmdlFinalizeDump());
+    } else {
+        ASCEND_LOGE("ACL dump date is disabled, skipping aclmdlFinalizeDump...");
     }
 
     // call release fn by priotity

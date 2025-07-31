@@ -125,7 +125,9 @@ class _NPUExceptionHandler(object):
     def handle_exception(self):
         # exception raised by other component, such as original PyTorch, third-party library, or application code.
         if self.exception:
+            print(f"[PTA][{time.strftime('%Y-%m-%d %H:%M:%S')}]: exec function handle_exception", flush=True)
             if self.force_stop_flag:
+                print(f"[PTA][{time.strftime('%Y-%m-%d %H:%M:%S')}]: force_stop_flag function handle_exception", flush=True)
                 raise RuntimeError("FORCE STOP." + pta_error(ErrCode.ACL))
             if self._is_exception(self.npu_exception):
                 if self._is_exception(self.npu_timeout_exception) or get_env_compact_error_output():
@@ -133,6 +135,7 @@ class _NPUExceptionHandler(object):
                     time.sleep(self.npu_timeout_exit_offset)
             else:
                 print(_format_error_msg(_SubModuleID.UNKNOWN, ErrCode.EXCEPT).lstrip())
+        print(f"[PTA][{time.strftime('%Y-%m-%d %H:%M:%S')}]: Exiting function handle_exception", flush=True)
 
 
 _except_handler = _NPUExceptionHandler()

@@ -58,36 +58,36 @@ PyObject* THPModule_npu_shutdown(PyObject* self, PyObject* arg)
     // on the current device, while aclrtFree Free device memory immediately.
     // aclrtSynchronizeDevice should be called before aclrtFree to ensure that
     // all of op tasks completed before device memory free.
-    ASCEND_LOGI("NPU shutdown begin.");
+    ASCEND_LOGE("NPU shutdown begin.");
     if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
         Py_RETURN_NONE;
     }
 
-    ASCEND_LOGI("NPU shutdown ReleaseHcclCommList.");
+    ASCEND_LOGE("NPU shutdown ReleaseHcclCommList.");
     torch_npu::data_parallel::ReleaseHcclCommList();
-    ASCEND_LOGI("NPU shutdown ReleaseHcclCommList success.");
+    ASCEND_LOGE("NPU shutdown ReleaseHcclCommList success.");
 
     at_npu::native::CachingHostAllocator_emptyCache();
     try {
-        ASCEND_LOGI("NPU shutdown NPUCachingAllocator emptyCache.");
+        ASCEND_LOGE("NPU shutdown NPUCachingAllocator emptyCache.");
         c10_npu::NPUCachingAllocator::emptyCache(false);
     } catch (...) {
         ASCEND_LOGE("NPUCachingAllocator::emptyCache failed");
     }
     try {
-        ASCEND_LOGI("NPU shutdown NPUSwappedMemoryAllocator emptyCache.");
+        ASCEND_LOGE("NPU shutdown NPUSwappedMemoryAllocator emptyCache.");
         c10_npu::NPUSwappedMemoryAllocator::emptyCache();
     } catch (...) {
         ASCEND_LOGE("NPUSwappedMemoryAllocator::emptyCache failed");
     }
     c10_npu::NPUCachingAllocator::clearIpcHandles();
 
-    ASCEND_LOGI("NPU shutdown NpuSysCtrl Finalize.");
+    ASCEND_LOGE("NPU shutdown NpuSysCtrl Finalize.");
     c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Finalize();
     if (status != c10_npu::NpuSysCtrl::SysStatus::FINALIZE_SUCC) {
         ASCEND_LOGE("NPU shutdown failed.");
     } else {
-        ASCEND_LOGI("NPU shutdown success.");
+        ASCEND_LOGE("NPU shutdown success.");
     }
 
     Py_RETURN_NONE;
@@ -95,12 +95,15 @@ PyObject* THPModule_npu_shutdown(PyObject* self, PyObject* arg)
 
 PyObject* THPModule_npu_shutdown_synchronize(PyObject* /* unused */)
 {
-    ASCEND_LOGI("NPU shutdown synchronize begin.");
+    ASCEND_LOGE("THPModule_npu_shutdown_synchronize begin.");
     if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+        ASCEND_LOGE("NPU not initialized, GetInitFlag() returned false.");
         Py_RETURN_FALSE;
     }
 
+    ASCEND_LOGE("Stopping StressDetector worker thread...");
     StressDetector::stop_worker_thread();
+    ASCEND_LOGE("StressDetector worker thread stopped.");
 
     // Return aclrtSynchronizeDevice result. If sync device fails, release host
     // resources forcibly, only record WARN logs when acl interface of stream
@@ -109,12 +112,18 @@ PyObject* THPModule_npu_shutdown_synchronize(PyObject* /* unused */)
     try {
         ASCEND_LOGI("NPU shutdown synchronize device.");
         success = c10_npu::npuSynchronizeUsedDevices(false);
+        if (success) {
+            ASCEND_LOGE("NPU devices synchronized successfully.");
+        } else {
+            ASCEND_LOGE("npuSynchronizeUsedDevices returned false, synchronization may have failed.");
+        }
     } catch (std::exception& e) {
         ASCEND_LOGE("npuSynchronizeDevice failed err=:%s", e.what());
         success = false;
     }
 
     if (success) {
+        ASCEND_LOGE("NPU shutdown synchronize device completed successfully.");
         Py_RETURN_TRUE;
     } else {
         ASCEND_LOGE("NPU shutdown synchronize device failed.");

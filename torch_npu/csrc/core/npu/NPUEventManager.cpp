@@ -76,27 +76,42 @@ aclError NPUEventManager::LazyDestroy(aclrtEvent npu_event)
 
 void NPUEventManager::ClearEvent()
 {
+    ASCEND_LOGE("NPUEventManager::ClearEvent begin");
     if (thread_pool_ != nullptr) {
+        ASCEND_LOGE("Thread pool exists, waiting for all work to complete...");
         thread_pool_->waitWorkComplete();
+        ASCEND_LOGE("All work in thread pool completed.");
+    } else {
+        ASCEND_LOGE("Thread pool is nullptr, skipping waitWorkComplete.");
     }
 
     while (!npu_events_.empty()) {
         aclrtEvent event = npu_events_.front();
+        ASCEND_LOGE("Processing event: %p", event);
 #ifndef BUILD_LIBTORCH
         const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
         if (C10_UNLIKELY(trigger)) {
+            ASCEND_LOGE("Found NPU trace trigger, recording event deletion for event: %p", event);
             trigger->traceNpuEventDeletion(reinterpret_cast<uintptr_t>(event));
+        } else {
+            ASCEND_LOGE("No NPU trace trigger found for event: %p", event);
         }
 #endif
+        ASCEND_LOGE("Calling aclrtDestroyEvent for event: %p", event);
         auto err = aclrtDestroyEvent(event);
+        ASCEND_LOGE("aclrtDestroyEvent returned: %d", err);
+
         if (err != ACL_ERROR_NONE) {
+            ASCEND_LOGE("Failed to destroy event: %p, error code: %d", event, err);
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
             NPU_CHECK_WARN(err);
         } else {
             ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p", event);
         }
         npu_events_.pop_front();
+        ASCEND_LOGE("Event removed from queue, remaining events: %zu", npu_events_.size());
     }
+    ASCEND_LOGE("All events cleared, npu_events_ is now empty.");
 }
 void NPUEventManager::IncreaseUnrecordedCount(aclrtEvent event)
 {

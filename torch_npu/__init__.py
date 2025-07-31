@@ -7,6 +7,7 @@ import atexit
 import traceback
 import ctypes
 import warnings
+import time
 
 from functools import wraps
 
@@ -272,11 +273,17 @@ del DefaultDeviceType
 
 # NPU exit, need to synchronize devices
 def _npu_shutdown():
+    print(f"[PTA][{time.strftime('%Y-%m-%d %H:%M:%S')}]: Entering function _npu_shutdown_synchronize", flush=True)
     success = torch_npu._C._npu_shutdown_synchronize()
+    print(f"[PTA][{time.strftime('%Y-%m-%d %H:%M:%S')}]: Entering function _destructor_process_group", flush=True)
     torch_npu.distributed.distributed_c10d._destructor_process_group()
+    print(f"[PTA][{time.strftime('%Y-%m-%d %H:%M:%S')}]: Entering function _npu_shutdown", flush=True)
     torch_npu._C._npu_shutdown(success)
+    print(f"[PTA][{time.strftime('%Y-%m-%d %H:%M:%S')}]: Entering function handle_exception", flush=True)
     _except_handler.handle_exception()
+    print(f"[PTA][{time.strftime('%Y-%m-%d %H:%M:%S')}]: Entering function matmul_check._cleanup", flush=True)
     torch_npu.asd.asd.matmul_check._cleanup()
+    print(f"[PTA][{time.strftime('%Y-%m-%d %H:%M:%S')}]: Exiting function matmul_check._cleanup", flush=True)
 
 
 # register npu shutdown hook on exit

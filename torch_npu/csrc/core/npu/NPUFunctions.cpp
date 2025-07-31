@@ -137,33 +137,55 @@ std::vector<int8_t> GetUsedDevices()
 
 aclError ResetUsedDevices()
 {
+    ASCEND_LOGE("ResetUsedDevices begin");
     std::lock_guard<std::recursive_mutex> lock(mtx);
+
+    ASCEND_LOGE("Number of used devices to reset: %zu", used_devices.size());
     for (const auto it : used_devices) {
         aclError err = aclrtResetDevice(it.first);
+        ASCEND_LOGE("aclrtResetDevice returned: %d for device: %d", err, it.first);
         if (err != ACL_ERROR_NONE) {
+            ASCEND_LOGE("Failed to reset device: %d, error code: %d", it.first, err);
             return err;
         }
     }
+    ASCEND_LOGE("Clearing used_devices container");
     used_devices.clear();
+
+    ASCEND_LOGE("ResetUsedDevices completed successfully");
     return ACL_ERROR_NONE;
 }
 
 aclError DestroyUsedStreams()
 {
+    ASCEND_LOGE("DestroyUsedStreams begin");
     int32_t cur_device = 0;
     NPU_CHECK_ERROR_WITHOUT_UCE(GetDevice(&cur_device));
+    ASCEND_LOGE("Current device: %d", cur_device);
     std::lock_guard<std::recursive_mutex> lock(mtx);
+
+    ASCEND_LOGE("Number of used devices: %zu", used_devices.size());
     for (const auto it : used_devices) {
         if (c10_npu::StreamInitFlag(it.first)) {
             NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(it.first));
+            ASCEND_LOGE("Successfully set device to: %d", it.first);
+
             NPUStream stream = getCurrentNPUStream(it.first);
+            ASCEND_LOGE("Got current NPU stream for device: %d, stream: %p", it.first, stream.stream(false));
+
             aclError acl_ret = acl::AclrtDestroyStreamForce(stream.stream(false));
+            ASCEND_LOGE("AclrtDestroyStreamForce returned: %d", acl_ret);
+
             if (acl_ret != ACL_ERROR_NONE) {
+                ASCEND_LOGE("Failed to destroy stream for device: %d, error: %d", it.first, acl_ret);
                 return acl_ret;
             }
+        } else {
+            ASCEND_LOGE("Stream not initialized for device: %d, skipping", it.first);
         }
     }
     NPU_CHECK_ERROR_WITHOUT_UCE(MaybeSetDevice(cur_device));
+    ASCEND_LOGE("Successfully restored device to: %d", cur_device);
     return ACL_ERROR_NONE;
 }
 
@@ -174,7 +196,9 @@ aclError SynchronizeUsedDevices()
     std::lock_guard<std::recursive_mutex> lock(mtx);
     for (const auto it : used_devices) {
         NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(it.first));
+        ASCEND_LOGE("Calling AclrtSynchronizeDeviceWithTimeout for device: %d", it.first);
         aclError acl_ret = c10_npu::acl::AclrtSynchronizeDeviceWithTimeout();
+        ASCEND_LOGE("AclrtSynchronizeDeviceWithTimeout returned: %d", acl_ret);
         if (acl_ret != ACL_ERROR_NONE) {
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(acl_ret);
             return acl_ret;
