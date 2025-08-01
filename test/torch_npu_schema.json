@@ -33,7 +33,7 @@
     "signature": "(self, linear_quant_input: torch.Tensor) -> torch.Tensor"
   },
   "torch_npu.contrib.LinearWeightQuant": {
-    "signature": "(in_features, out_features, bias: bool = True, device=None, dtype=None, antiquant_offset: bool = False, quant_scale: bool = False, quant_offset: bool = False, antiquant_group_size: int = 0, inner_precise: int = 0, weight_dtype=None) -> None"
+    "signature": "(in_features, out_features, bias: bool = True, device=None, dtype=None, antiquant_offset: bool = False, quant_scale: bool = False, quant_offset: bool = False, antiquant_group_size: int = 0) -> None"
   },
   "torch_npu.contrib.LinearWeightQuant.forward": {
     "signature": "(self, x: torch.Tensor) -> torch.Tensor"
@@ -67,6 +67,15 @@
   },
   "torch_npu.contrib.MultiheadAttention.multi_attn": {
     "signature": "(self, query, key, value, key_padding_mask, bsz, tgt_len)"
+  },
+  "torch_npu.contrib.MultiheadAttention._append_prev_key_padding_mask": {
+    "signature": "(key_padding_mask: Optional[torch.Tensor], prev_key_padding_mask: Optional[torch.Tensor], batch_size: int, src_len: int, static_kv: bool) -> Optional[torch.Tensor]"
+  },
+  "torch_npu.contrib.MultiheadAttention._get_input_buffer": {
+    "signature": "(self, incremental_state: Optional[Dict[str, Dict[str, Optional[torch.Tensor]]]]) -> Dict[str, Optional[torch.Tensor]]"
+  },
+  "torch_npu.contrib.MultiheadAttention._set_input_buffer": {
+    "signature": "(self, incremental_state: Dict[str, Dict[str, Optional[torch.Tensor]]], buffer: Dict[str, Optional[torch.Tensor]])"
   },
   "torch_npu.contrib.MultiheadAttention.apply_sparse_mask": {
     "signature": "(self, attn_weights, tgt_len: int, src_len: int, bsz: int)"
@@ -276,7 +285,7 @@
     "signature": "(self, linear_quant_input: torch.Tensor) -> torch.Tensor"
   },
   "torch_npu.contrib.module.LinearWeightQuant": {
-    "signature": "(in_features, out_features, bias: bool = True, device=None, dtype=None, antiquant_offset: bool = False, quant_scale: bool = False, quant_offset: bool = False, antiquant_group_size: int = 0, inner_precise: int = 0, weight_dtype=None) -> None"
+    "signature": "(in_features, out_features, bias: bool = True, device=None, dtype=None, antiquant_offset: bool = False, quant_scale: bool = False, quant_offset: bool = False, antiquant_group_size: int = 0) -> None"
   },
   "torch_npu.contrib.module.LinearWeightQuant.forward": {
     "signature": "(self, x: torch.Tensor) -> torch.Tensor"
@@ -310,6 +319,15 @@
   },
   "torch_npu.contrib.module.MultiheadAttention.multi_attn": {
     "signature": "(self, query, key, value, key_padding_mask, bsz, tgt_len)"
+  },
+  "torch_npu.contrib.module.MultiheadAttention._append_prev_key_padding_mask": {
+    "signature": "(key_padding_mask: Optional[torch.Tensor], prev_key_padding_mask: Optional[torch.Tensor], batch_size: int, src_len: int, static_kv: bool) -> Optional[torch.Tensor]"
+  },
+  "torch_npu.contrib.module.MultiheadAttention._get_input_buffer": {
+    "signature": "(self, incremental_state: Optional[Dict[str, Dict[str, Optional[torch.Tensor]]]]) -> Dict[str, Optional[torch.Tensor]]"
+  },
+  "torch_npu.contrib.module.MultiheadAttention._set_input_buffer": {
+    "signature": "(self, incremental_state: Dict[str, Dict[str, Optional[torch.Tensor]]], buffer: Dict[str, Optional[torch.Tensor]])"
   },
   "torch_npu.contrib.module.MultiheadAttention.apply_sparse_mask": {
     "signature": "(self, attn_weights, tgt_len: int, src_len: int, bsz: int)"
@@ -483,7 +501,7 @@
     "signature": "(self, linear_quant_input: torch.Tensor) -> torch.Tensor"
   },
   "torch_npu.contrib.module.linear_weight_quant.LinearWeightQuant": {
-    "signature": "(in_features, out_features, bias: bool = True, device=None, dtype=None, antiquant_offset: bool = False, quant_scale: bool = False, quant_offset: bool = False, antiquant_group_size: int = 0, inner_precise: int = 0, weight_dtype=None) -> None"
+    "signature": "(in_features, out_features, bias: bool = True, device=None, dtype=None, antiquant_offset: bool = False, quant_scale: bool = False, quant_offset: bool = False, antiquant_group_size: int = 0) -> None"
   },
   "torch_npu.contrib.module.linear_weight_quant.LinearWeightQuant.forward": {
     "signature": "(self, x: torch.Tensor) -> torch.Tensor"
@@ -512,6 +530,15 @@
   "torch_npu.contrib.module.multihead_attention.MultiheadAttention.multi_attn": {
     "signature": "(self, query, key, value, key_padding_mask, bsz, tgt_len)"
   },
+  "torch_npu.contrib.module.multihead_attention.MultiheadAttention._append_prev_key_padding_mask": {
+    "signature": "(key_padding_mask: Optional[torch.Tensor], prev_key_padding_mask: Optional[torch.Tensor], batch_size: int, src_len: int, static_kv: bool) -> Optional[torch.Tensor]"
+  },
+  "torch_npu.contrib.module.multihead_attention.MultiheadAttention._get_input_buffer": {
+    "signature": "(self, incremental_state: Optional[Dict[str, Dict[str, Optional[torch.Tensor]]]]) -> Dict[str, Optional[torch.Tensor]]"
+  },
+  "torch_npu.contrib.module.multihead_attention.MultiheadAttention._set_input_buffer": {
+    "signature": "(self, incremental_state: Dict[str, Dict[str, Optional[torch.Tensor]]], buffer: Dict[str, Optional[torch.Tensor]])"
+  },
   "torch_npu.contrib.module.multihead_attention.MultiheadAttention.apply_sparse_mask": {
     "signature": "(self, attn_weights, tgt_len: int, src_len: int, bsz: int)"
   },
@@ -539,14 +566,8 @@
   "torch_npu.contrib.module.ps_roi_pooling.PSROIPool.forward": {
     "signature": "(self, features, rois)"
   },
-  "torch_npu.contrib.module.QuantConv2d": {
-    "signature": "(in_channels: int, out_channels: int, kernel_size: Union[int, tuple[int, int]], output_dtype: int, stride: Union[int, tuple[int, int]] = 1, padding: Union[int, tuple[int, int]] = 0, dilation: Union[int, tuple[int, int]] = 1, groups: int = 1, bias: bool = True, offset: bool = False, offset_x: int = 0, round_mode: str = 'rint', input_dtype: int = None, weight_dtype: int = None, device=None, dtype=None) -> None"
-  },
-  "torch_npu.contrib.module.QuantConv2d.forward": {
-    "signature": "(self, quant_conv2d_input: torch.Tensor) -> torch.Tensor"
-  },
   "torch_npu.contrib.module.quant_conv2d.QuantConv2d": {
-    "signature": "(in_channels: int, out_channels: int, kernel_size: Union[int, tuple[int, int]], output_dtype: int, stride: Union[int, tuple[int, int]] = 1, padding: Union[int, tuple[int, int]] = 0, dilation: Union[int, tuple[int, int]] = 1, groups: int = 1, bias: bool = True, offset: bool = False, offset_x: int = 0, round_mode: str = 'rint', input_dtype: int = None, weight_dtype: int = None, device=None, dtype=None) -> None"
+    "signature": "(in_channels: int, out_channels: int, kernel_size: Union[int, tuple[int, int]], output_dtype: torch.dtype, stride: Union[int, tuple[int, int]] = 1, padding: Union[int, tuple[int, int]] = 0, dilation: Union[int, tuple[int, int]] = 1, groups: int = 1, bias: bool = True, offset: bool = False, offset_x: int = 0, round_mode: str = 'rint', device=None, dtype=None) -> None"
   },
   "torch_npu.contrib.module.quant_conv2d.QuantConv2d.forward": {
     "signature": "(self, quant_conv2d_input: torch.Tensor) -> torch.Tensor"
@@ -580,6 +601,105 @@
   },
   "torch_npu.distributed.rpc.options.NPUTensorPipeRpcBackendOptions.set_devices": {
     "signature": "(self, devices: List[Union[int, str, torch.device]])"
+  },
+  "torch_npu.dynamo.torchair.CompilerConfig": {
+    "signature": "()"
+  },
+  "torch_npu.dynamo.torchair.dynamo_export": {
+    "signature": "(*args, model: torch.nn.modules.module.Module, export_path: str = 'export_file', export_name: str = 'export', dynamic: bool = False, config=<torchair.configs.compiler_config.CompilerConfig object>, **kwargs)"
+  },
+  "torch_npu.dynamo.torchair.get_compiler": {
+    "signature": "(compiler_config: torchair.configs.compiler_config.CompilerConfig = None)"
+  },
+  "torch_npu.dynamo.torchair.get_npu_backend": {
+    "signature": "(*, compiler_config: torchair.configs.compiler_config.CompilerConfig = None, custom_decompositions: Dict = {})"
+  },
+  "torch_npu.dynamo.torchair.ops.npu_print": {
+    "signature": "(*args, summarize_size=3)"
+  },
+  "torch_npu.dynamo.torchair.patch_for_hcom": {
+    "signature": "()"
+  },
+  "torch_npu.dynamo.torchair.register_fx_node_ge_converter": {
+    "signature": "(aten_op)"
+  },
+  "torch_npu.dynamo.torchair.use_internal_format_weight": {
+    "signature": "(model: torch.nn.modules.module.Module)"
+  },
+  "torch_npu.dynamo.torchair.configs.compiler_config.CompilerConfig": {
+    "signature": "()"
+  },
+  "torch_npu.dynamo.torchair.experimental.inference.use_internal_format_weight": {
+    "signature": "(model: torch.nn.modules.module.Module)"
+  },
+  "torch_npu.dynamo.torchair.ge.Cast": {
+    "signature": "(x: torchair.ge.TensorBase, *, dst_type: int, dependencies=[], node_name=None)"
+  },
+  "torch_npu.dynamo.torchair.ge.Const": {
+    "signature": "(v, dtype: int = None, node_name=None, readable=True)"
+  },
+  "torch_npu.dynamo.torchair.ge.DataType": {
+    "signature": "()"
+  },
+  "torch_npu.dynamo.torchair.ge.Format": {
+    "signature": "(value, names=None, *, module=None, qualname=None, type=None, start=1)"
+  },
+  "torch_npu.dynamo.torchair.ge.Format._generate_next_value_": {
+    "signature": "(name, start, count, last_values)"
+  },
+  "torch_npu.dynamo.torchair.ge.Format._member_type_": {
+    "signature": "()"
+  },
+  "torch_npu.dynamo.torchair.ge.Tensor": {
+    "signature": "()"
+  },
+  "torch_npu.dynamo.torchair.ge.Tensor.index": {
+    "signature": "(self)"
+  },
+  "torch_npu.dynamo.torchair.ge.Tensor.dtype": {
+    "signature": "(self)"
+  },
+  "torch_npu.dynamo.torchair.ge.Tensor.rank": {
+    "signature": "(self)"
+  },
+  "torch_npu.dynamo.torchair.ge.TensorSpec": {
+    "signature": "()"
+  },
+  "torch_npu.dynamo.torchair.ge.TensorSpec.dtype": {
+    "signature": "(self)"
+  },
+  "torch_npu.dynamo.torchair.ge.TensorSpec.rank": {
+    "signature": "(self)"
+  },
+  "torch_npu.dynamo.torchair.ge.TensorSpec.size": {
+    "signature": "(self)"
+  },
+  "torch_npu.dynamo.torchair.ge.custom_op": {
+    "signature": "(op_type: str, *, inputs: Optional[Dict[str, Union[ForwardRef('Tensor'), List[ForwardRef('Tensor')], NoneType]]], outputs: Optional[List[Union[str, Tuple[str, int]]]], attrs: Optional[Dict[str, ForwardRef('_Attr')]] = None, node_name: Optional[str] = None)"
+  },
+  "torch_npu.dynamo.torchair.ge.ge_custom.custom_op": {
+    "signature": "(op_type: str, *, inputs: Optional[Dict[str, Union[ForwardRef('Tensor'), List[ForwardRef('Tensor')], NoneType]]], outputs: Optional[List[Union[str, Tuple[str, int]]]], attrs: Optional[Dict[str, ForwardRef('_Attr')]] = None, node_name: Optional[str] = None)"
+  },
+  "torch_npu.dynamo.torchair.inference.cache_compile": {
+    "signature": "(func, *, config: Optional[torchair.configs.compiler_config.CompilerConfig] = None, dynamic: bool = True, cache_dir: Optional[str] = None, global_rank: Optional[int] = None, tp_rank: Optional[int] = None, pp_rank: Optional[int] = None, **kwargs) -> Callable"
+  },
+  "torch_npu.dynamo.torchair.inference.readable_cache": {
+    "signature": "(cache_bin, print_output=True, file=None)"
+  },
+  "torch_npu.dynamo.torchair.inference.set_dim_gears": {
+    "signature": "(t: torch.Tensor, dim_gears: Dict[int, List[int]])"
+  },
+  "torch_npu.dynamo.torchair.llm_datadist.create_npu_tensors": {
+    "signature": "(shape: List[int], dtype: torch.dtype, addresses: List[int]) -> List[torch.Tensor]"
+  },
+  "torch_npu.dynamo.torchair.npu_export.dynamo_export": {
+    "signature": "(*args, model: torch.nn.modules.module.Module, export_path: str = 'export_file', export_name: str = 'export', dynamic: bool = False, config=<torchair.configs.compiler_config.CompilerConfig object>, **kwargs)"
+  },
+  "torch_npu.dynamo.torchair.npu_fx_compiler.get_compiler": {
+    "signature": "(compiler_config: torchair.configs.compiler_config.CompilerConfig = None)"
+  },
+  "torch_npu.dynamo.torchair.npu_fx_compiler.get_npu_backend": {
+    "signature": "(*, compiler_config: torchair.configs.compiler_config.CompilerConfig = None, custom_decompositions: Dict = {})"
   },
   "torch_npu.jit.optimize": {
     "signature": "(jit_mod)"
@@ -617,17 +737,17 @@
   "torch_npu.npu.graphs.NPUGraph": {
     "signature": "()"
   },
-  "torch_npu.npu.utils.get_cann_version": {
-    "signature": "(module='CANN')"
+  "torch_npu.profiler.experimental_config._ExperimentalConfig._conver_export_type_to_list": {
+    "signature": "(self, export_type: Union[str, list]) -> list"
   },
-  "torch_npu.utils.get_cann_version": {
+  "torch_npu.npu.utils.get_cann_version": {
     "signature": "(module='CANN')"
   },
   "torch_npu.contrib.module.activations.Mish": {
     "signature": "()"
   },
   "torch_npu.npu.graphs.graph": {
-    "signature": "(npu_graph, pool=None, stream=None, auto_dispatch_capture=False, capture_error_mode: str = 'global')"
+    "signature": "(npu_graph, pool=None, stream=None, capture_error_mode: str = 'global')"
   },
   "torch_npu.npu.graphs.graph_task_update_end": {
     "signature": "(stream)"
@@ -667,6 +787,9 @@
   },
   "torch_npu.npu.MemPoolContext": {
     "signature": "(pool: torch_npu.npu.memory.MemPool)"
+  },
+  "torch_npu.profiler._ExperimentalConfig._conver_export_type_to_list": {
+    "signature": "(self, export_type: Union[str, list]) -> list"
   },
   "torch_npu.npu.memory.MemPool": {
     "signature": "(allocator: Optional[torch_npu._C._npu_NPUAllocator] = None)"
@@ -722,8 +845,14 @@
   "torch_npu.npu.set_device_limit": {
     "signature": "(*args, **kwargs)"
   },
+  "torch_npu.dynamo.torchair.ops.npu_record_tagged_stream": {
+    "signature": "(self: torch.Tensor, tagged_stream: str)"
+  },
   "torch_npu.profiler.HostSystem": {
     "signature": "()"
+  },
+  "torch_npu.profiler.experimental_config._ExperimentalConfig._check_host_sys_params": {
+    "signature": "(self)"
   },
   "torch_npu.profiler.experimental_config.HostSystem": {
     "signature": "()"
@@ -731,20 +860,35 @@
   "torch_npu.npu.npu_config.get_device_limit": {
     "signature": "(device)"
   },
+  "torch_npu.profiler._ExperimentalConfig._check_host_sys_params": {
+    "signature": "(self)"
+  },
   "torch_npu.npu.npu_config.set_device_limit": {
+    "signature": "(*args, **kwargs)"
+  },
+  "torch_npu.dynamo.torchair.ops.npu_tagged_event_record": {
+    "signature": "(event)"
+  },
+  "torch_npu.dynamo.torchair.ops.npu_fused_infer_attention_score_v2": {
     "signature": "(*args, **kwargs)"
   },
   "torch_npu.npu.graphs.NPUGraph.update": {
     "signature": "(self, cpu_update_input)"
   },
-  "torch_npu.npu.graphs.NPUGraph.debug_dump": {
-    "signature": "(self, debug_path)"
+  "torch_npu.dynamo.torchair.ops.npu_tagged_event_wait": {
+    "signature": "(event)"
+  },
+  "torch_npu.profiler.profile._set_step_num_offset_for_dynamic_prof": {
+    "signature": "(self, step: int)"
+  },
+  "torch_npu.profiler.profiler.profile._set_step_num_offset_for_dynamic_prof": {
+    "signature": "(self, step: int)"
+  },
+  "torch_npu.dynamo.torchair.ops.npu_create_tagged_event": {
+    "signature": "(tag: str)"
   },
   "torch_npu.npu.NPUGraph.update": {
     "signature": "(self, cpu_update_input)"
-  },
-  "torch_npu.npu.NPUGraph.debug_dump": {
-    "signature": "(self, debug_path)"
   },
   "torch_npu.utils.serialization.save_async": {
     "signature": "(obj: object, f, pickle_module: Any = <module 'pickle'>, pickle_protocol: int = 2, _use_new_zipfile_serialization: bool = True, _disable_byteorder_record: bool = False, model: torch.nn.modules.module.Module = None) -> None"
@@ -752,23 +896,8 @@
   "torch_npu.npu.get_device_limit": {
     "signature": "(device)"
   },
-  "torch_npu.npu.set_stream_limit": {
-    "signature": "(stream, cube_num=-1, vector_num=-1)"
-  },
-  "torch_npu.npu.npu_config.set_stream_limit": {
-    "signature": "(stream, cube_num=-1, vector_num=-1)"
-  },
-  "torch_npu.npu.reset_stream_limit": {
-    "signature": "(stream)"
-  },
-  "torch_npu.npu.npu_config.reset_stream_limit": {
-    "signature": "(stream)"
-  },
-  "torch_npu.npu.get_stream_limit": {
-    "signature": "(stream)"
-  },
-  "torch_npu.npu.npu_config.get_stream_limit": {
-    "signature": "(stream)"
+  "torch_npu.dynamo.torchair.ops.npu_fused_infer_attention_score": {
+    "signature": "(*args, **kwargs)"
   },
   "torch_npu.npu.NPUGraph.pool": {
     "signature": "(self)"
@@ -786,7 +915,7 @@
     "signature": "(self, pool=None, capture_error_mode='global')"
   },
   "torch_npu.npu.graph": {
-    "signature": "(npu_graph, pool=None, stream=None, auto_dispatch_capture=False, capture_error_mode: str = 'global')"
+    "signature": "(npu_graph, pool=None, stream=None, capture_error_mode: str = 'global')"
   },
   "torch_npu.npu.Event.recorded_time": {
     "signature": "(self)"
@@ -818,9 +947,6 @@
   "torch_npu.npu.Event": {
     "signature": "(enable_timing=False, blocking=False, interprocess=False)"
   },
-  "torch_npu.npu.Event.from_ipc_handle": {
-    "signature": "(device, handle)"
-  },
   "torch_npu.npu.Event.record": {
     "signature": "(self, stream=None)"
   },
@@ -834,9 +960,6 @@
     "signature": "(self, end_event)"
   },
   "torch_npu.npu.Event.synchronize": {
-    "signature": "(self)"
-  },
-  "torch_npu.npu.Event.ipc_handle": {
     "signature": "(self)"
   },
   "torch_npu.npu.ExternalEvent": {
@@ -938,9 +1061,6 @@
   "torch_npu.npu.check_uce_in_memory": {
     "signature": "(device_id)"
   },
-  "torch_npu.npu.ipc_collect": {
-    "signature": "()"
-  },
   "torch_npu.npu.clear_npu_overflow_flag": {
     "signature": "()"
   },
@@ -972,33 +1092,6 @@
     "signature": "(tensor: torch.Tensor)"
   },
   "torch_npu.npu.empty_cache": {
-    "signature": "()"
-  },
-  "torch_npu.npu.empty_virt_addr_cache": {
-    "signature": "()"
-  },
-  "torch_npu.npu.host_empty_cache": {
-    "signature": "()"
-  },
-  "torch_npu.npu.host_memory_stats": {
-    "signature": "()"
-  },
-  "torch_npu.npu.host_memory_stats_as_nested_dict": {
-    "signature": "()"
-  },
-  "torch_npu.npu.reset_accumulated_host_memory_stats": {
-    "signature": "()"
-  },
-  "torch_npu.npu.reset_peak_host_memory_stats": {
-    "signature": "()"
-  },
-  "torch_npu.npu.set_deterministic_level": {
-    "signature": "(level)"
-  },
-  "torch_npu.npu.use_compatible_impl": {
-    "signature": "(is_enable)"
-  },
-  "torch_npu.npu.are_compatible_impl_enabled": {
     "signature": "()"
   },
   "torch_npu.npu.enable_deterministic_with_backward": {
@@ -1137,7 +1230,7 @@
     "signature": "(device_id)"
   },
   "torch_npu.npu.stress_detect": {
-    "signature": "(detect_type='aic')"
+    "signature": "(mode=0)"
   },
   "torch_npu.npu.seed": {
     "signature": "()"
@@ -1190,20 +1283,8 @@
   "torch_npu.npu.synchronize": {
     "signature": "(device=None)"
   },
-  "torch_npu.npu.obfuscation_initialize": {
-    "signature": "(hidden_size, tp_rank, cmd, *, data_type=None, model_obf_seed_id=0, data_obf_seed_id=0, thread_num=4, obf_coefficient=1.0)"
-  },
-  "torch_npu.npu.obfuscation_finalize": {
-    "signature": "(fd_to_close)"
-  },
-  "torch_npu.npu.obfuscation_calculate": {
-    "signature": "(fd, x, param, *, obf_coefficient=1.0)"
-  },
   "torch_npu.npu.utilization": {
     "signature": "(device=None)"
-  },
-  "torch_npu.npu.set_op_timeout_ms": {
-    "signature": "(timeout)"
   },
   "torch_npu.npu.aclnn.backends.version": {
     "signature": "()"
@@ -1211,11 +1292,23 @@
   "torch_npu.npu.amp.GradScaler": {
     "signature": "(init_scale=65536.0, growth_factor=2.0, backoff_factor=0.5, growth_interval=2000, dynamic=True, enabled=True)"
   },
+  "torch_npu.npu.amp.GradScaler._lazy_init_scale_growth_tracker": {
+    "signature": "(self, dev)"
+  },
+  "torch_npu.npu.amp.GradScaler._lazy_init_dist_flag_and_dist_overflow_count": {
+    "signature": "(self)"
+  },
   "torch_npu.npu.amp.GradScaler.scale": {
     "signature": "(self, outputs)"
   },
+  "torch_npu.npu.amp.GradScaler._unscale_grads_": {
+    "signature": "(self, optimizer, inv_scale, found_inf, allow_fp16)"
+  },
   "torch_npu.npu.amp.GradScaler.unscale_": {
     "signature": "(self, optimizer)"
+  },
+  "torch_npu.npu.amp.GradScaler._maybe_opt_step": {
+    "signature": "(self, optimizer, optimizer_state, *args, **kwargs)"
   },
   "torch_npu.npu.amp.GradScaler.step": {
     "signature": "(self, optimizer, *args, **kwargs)"
@@ -1234,6 +1327,12 @@
   },
   "torch_npu.npu.amp.GradScaler.clear_npu_overflow_flag": {
     "signature": "()"
+  },
+  "torch_npu.npu.amp.GradScaler._sync_dist_overflow_count": {
+    "signature": "(self)"
+  },
+  "torch_npu.npu.amp.GradScaler._npu_update_scale": {
+    "signature": "(self)"
   },
   "torch_npu.npu.amp.autocast": {
     "signature": "(enabled: bool = True, dtype: torch.dtype = torch.float16, cache_enabled: bool = True)"
@@ -1259,11 +1358,23 @@
   "torch_npu.npu.amp.grad_scaler.GradScaler": {
     "signature": "(init_scale=65536.0, growth_factor=2.0, backoff_factor=0.5, growth_interval=2000, dynamic=True, enabled=True)"
   },
+  "torch_npu.npu.amp.grad_scaler.GradScaler._lazy_init_scale_growth_tracker": {
+    "signature": "(self, dev)"
+  },
+  "torch_npu.npu.amp.grad_scaler.GradScaler._lazy_init_dist_flag_and_dist_overflow_count": {
+    "signature": "(self)"
+  },
   "torch_npu.npu.amp.grad_scaler.GradScaler.scale": {
     "signature": "(self, outputs)"
   },
+  "torch_npu.npu.amp.grad_scaler.GradScaler._unscale_grads_": {
+    "signature": "(self, optimizer, inv_scale, found_inf, allow_fp16)"
+  },
   "torch_npu.npu.amp.grad_scaler.GradScaler.unscale_": {
     "signature": "(self, optimizer)"
+  },
+  "torch_npu.npu.amp.grad_scaler.GradScaler._maybe_opt_step": {
+    "signature": "(self, optimizer, optimizer_state, *args, **kwargs)"
   },
   "torch_npu.npu.amp.grad_scaler.GradScaler.step": {
     "signature": "(self, optimizer, *args, **kwargs)"
@@ -1282,6 +1393,12 @@
   },
   "torch_npu.npu.amp.grad_scaler.GradScaler.clear_npu_overflow_flag": {
     "signature": "()"
+  },
+  "torch_npu.npu.amp.grad_scaler.GradScaler._sync_dist_overflow_count": {
+    "signature": "(self)"
+  },
+  "torch_npu.npu.amp.grad_scaler.GradScaler._npu_update_scale": {
+    "signature": "(self)"
   },
   "torch_npu.npu.autocast_utils.get_amp_supported_dtype": {
     "signature": "()"
@@ -1317,24 +1434,6 @@
     "signature": "(allocator: torch_npu.npu.memory._NPUAllocator) -> None"
   },
   "torch_npu.npu.memory.empty_cache": {
-    "signature": "()"
-  },
-  "torch_npu.npu.memory.empty_virt_addr_cache": {
-    "signature": "()"
-  },
-  "torch_npu.npu.memory.host_empty_cache": {
-    "signature": "()"
-  },
-  "torch_npu.npu.memory.host_memory_stats": {
-    "signature": "()"
-  },
-  "torch_npu.npu.memory.host_memory_stats_as_nested_dict": {
-    "signature": "()"
-  },
-  "torch_npu.npu.memory.reset_accumulated_host_memory_stats": {
-    "signature": "()"
-  },
-  "torch_npu.npu.memory.reset_peak_host_memory_stats": {
     "signature": "()"
   },
   "torch_npu.npu.memory.get_allocator_backend": {
@@ -1457,9 +1556,6 @@
   "torch_npu.npu.streams.Event": {
     "signature": "(enable_timing=False, blocking=False, interprocess=False)"
   },
-  "torch_npu.npu.streams.Event.from_ipc_handle": {
-    "signature": "(device, handle)"
-  },
   "torch_npu.npu.streams.Event.record": {
     "signature": "(self, stream=None)"
   },
@@ -1473,9 +1569,6 @@
     "signature": "(self, end_event)"
   },
   "torch_npu.npu.streams.Event.synchronize": {
-    "signature": "(self)"
-  },
-  "torch_npu.npu.streams.Event.ipc_handle": {
     "signature": "(self)"
   },
   "torch_npu.npu.streams.Stream": {
@@ -1519,9 +1612,6 @@
   },
   "torch_npu.npu.streams.SyncLaunchStream.set_data_preprocess_stream": {
     "signature": "(self, is_data_preprocess_stream=False)"
-  },
-  "torch_npu.npu.utils.ipc_collect": {
-    "signature": "()"
   },
   "torch_npu.npu.utils.clear_npu_overflow_flag": {
     "signature": "()"
@@ -1589,29 +1679,71 @@
   "torch_npu.npu.utils.synchronize": {
     "signature": "(device=None)"
   },
-  "torch_npu.npu.utils.obfuscation_initialize": {
-    "signature": "(hidden_size, tp_rank, cmd, *, data_type=None, model_obf_seed_id=0, data_obf_seed_id=0, thread_num=4, obf_coefficient=1.0)"
-  },
-  "torch_npu.npu.utils.obfuscation_finalize": {
-    "signature": "(fd_to_close)"
-  },
-  "torch_npu.npu.utils.set_op_timeout_ms": {
-    "signature": "(timeout)"
-  },
-  "torch_npu.npu.utils.obfuscation_calculate": {
-    "signature": "(fd, x, param, *, obf_coefficient=1.0)"
-  },
   "torch_npu.npu.utils.stress_detect": {
-    "signature": "(detect_type='aic')"
+    "signature": "(mode=0)"
   },
   "torch_npu.optim.NpuFusedAdadelta": {
     "signature": "(params, lr=1.0, rho=0.9, eps=1e-06, weight_decay=0)"
   },
+  "torch_npu.optim.NpuFusedAdadelta._init_param_state": {
+    "signature": "(self, p)"
+  },
+  "torch_npu.optim.NpuFusedAdadelta._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedAdadelta._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedAdadelta._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.NpuFusedAdam": {
     "signature": "(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08, weight_decay=0, amsgrad=False)"
   },
+  "torch_npu.optim.NpuFusedAdam._init_param_state": {
+    "signature": "(self, p, amsgrad)"
+  },
+  "torch_npu.optim.NpuFusedAdam._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedAdam._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedAdam._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.NpuFusedAdamP": {
     "signature": "(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08, weight_decay=0, delta=0.1, wd_ratio=0.1, nesterov=False)"
+  },
+  "torch_npu.optim.NpuFusedAdamP._channel_view": {
+    "signature": "(self, x)"
+  },
+  "torch_npu.optim.NpuFusedAdamP._layer_view": {
+    "signature": "(self, x)"
+  },
+  "torch_npu.optim.NpuFusedAdamP._cosine_similarity": {
+    "signature": "(self, x, y, eps, view_func)"
+  },
+  "torch_npu.optim.NpuFusedAdamP._projection": {
+    "signature": "(self, p, grad, perturb, delta, wd_ratio, eps)"
+  },
+  "torch_npu.optim.NpuFusedAdamP._init_param_state": {
+    "signature": "(self, p)"
+  },
+  "torch_npu.optim.NpuFusedAdamP._combine_middle_vars": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedAdamP._combine_middle_vars_by_group": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedAdamP._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedAdamP._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedAdamP._group_step": {
+    "signature": "(self, group_index)"
   },
   "torch_npu.optim.NpuFusedAdamP.step": {
     "signature": "(self, closure=None)"
@@ -1619,11 +1751,56 @@
   "torch_npu.optim.NpuFusedAdamW": {
     "signature": "(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08, weight_decay=0.01, amsgrad=False)"
   },
+  "torch_npu.optim.NpuFusedAdamW._init_param_state": {
+    "signature": "(self, p, amsgrad)"
+  },
+  "torch_npu.optim.NpuFusedAdamW._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedAdamW._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedAdamW._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.NpuFusedBertAdam": {
     "signature": "(params, lr=<required parameter>, warmup=-1, t_total=-1, schedule='warmup_linear', b1=0.9, b2=0.999, e=1e-06, weight_decay=0.01, max_grad_norm=1.0)"
   },
+  "torch_npu.optim.NpuFusedBertAdam._init_param_state": {
+    "signature": "(self, p)"
+  },
+  "torch_npu.optim.NpuFusedBertAdam._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedBertAdam._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedBertAdam._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.NpuFusedLamb": {
     "signature": "(params, lr=0.001, betas=(0.9, 0.999), eps=1e-06, weight_decay=0, adam=False, use_global_grad_norm=False)"
+  },
+  "torch_npu.optim.NpuFusedLamb._init_param_state": {
+    "signature": "(self, p)"
+  },
+  "torch_npu.optim.NpuFusedLamb._combine_middle_vars": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedLamb._combine_middle_vars_by_group": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedLamb._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedLamb._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedLamb._get_global_grad_norm": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedLamb._group_step": {
+    "signature": "(self, group_index)"
   },
   "torch_npu.optim.NpuFusedLamb.step": {
     "signature": "(self, closure=None)"
@@ -1631,16 +1808,37 @@
   "torch_npu.optim.NpuFusedOptimizerBase": {
     "signature": "(params, default)"
   },
+  "torch_npu.optim.NpuFusedOptimizerBase._maybe_init_combined_params_and_grads": {
+    "signature": "(self)"
+  },
   "torch_npu.optim.NpuFusedOptimizerBase.step": {
     "signature": "(self, closure=None)"
   },
   "torch_npu.optim.NpuFusedOptimizerBase.zero_grad": {
     "signature": "(self, set_to_none=False)"
   },
+  "torch_npu.optim.NpuFusedOptimizerBase._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedOptimizerBase._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.NpuFusedOptimizerBase.get_combined_params": {
     "signature": "(self)"
   },
   "torch_npu.optim.NpuFusedOptimizerBase.get_combined_grads": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedOptimizerBase._clip_grad_norm_fused_": {
+    "signature": "(self, combined_grads, combined_grads_masks, max_norm, norm_type)"
+  },
+  "torch_npu.optim.NpuFusedOptimizerBase._combine_grads_mask": {
+    "signature": "(self, list_of_params)"
+  },
+  "torch_npu.optim.NpuFusedOptimizerBase._maybe_init_combined_grads_masks": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedOptimizerBase._get_combined_grad_masks": {
     "signature": "(self)"
   },
   "torch_npu.optim.NpuFusedOptimizerBase.clip_grad_norm_fused_": {
@@ -1649,11 +1847,47 @@
   "torch_npu.optim.NpuFusedRMSprop": {
     "signature": "(params, lr=0.01, alpha=0.99, eps=1e-08, weight_decay=0, momentum=0, centered=False)"
   },
+  "torch_npu.optim.NpuFusedRMSprop._init_param_state": {
+    "signature": "(self, p, momentum, centered)"
+  },
+  "torch_npu.optim.NpuFusedRMSprop._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedRMSprop._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedRMSprop._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.NpuFusedRMSpropTF": {
     "signature": "(params, lr=0.01, alpha=0.9, eps=1e-10, weight_decay=0, momentum=0.0, centered=False, decoupled_decay=False, lr_in_momentum=True)"
   },
+  "torch_npu.optim.NpuFusedRMSpropTF._init_param_state": {
+    "signature": "(self, p, momentum, centered)"
+  },
+  "torch_npu.optim.NpuFusedRMSpropTF._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedRMSpropTF._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedRMSpropTF._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.NpuFusedSGD": {
     "signature": "(params, lr=<required parameter>, momentum=0.0, dampening=0.0, weight_decay=0.0, nesterov=False)"
+  },
+  "torch_npu.optim.NpuFusedSGD._init_param_state": {
+    "signature": "(self, p, weight_decay)"
+  },
+  "torch_npu.optim.NpuFusedSGD._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.NpuFusedSGD._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.NpuFusedSGD._group_step": {
+    "signature": "(self, group_index)"
   },
   "torch_npu.optim.NpuFusedSGD.step": {
     "signature": "(self, closure=None)"
@@ -1661,11 +1895,65 @@
   "torch_npu.optim.npu_fused_adadelta.NpuFusedAdadelta": {
     "signature": "(params, lr=1.0, rho=0.9, eps=1e-06, weight_decay=0)"
   },
+  "torch_npu.optim.npu_fused_adadelta.NpuFusedAdadelta._init_param_state": {
+    "signature": "(self, p)"
+  },
+  "torch_npu.optim.npu_fused_adadelta.NpuFusedAdadelta._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_adadelta.NpuFusedAdadelta._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_adadelta.NpuFusedAdadelta._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.npu_fused_adam.NpuFusedAdam": {
     "signature": "(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08, weight_decay=0, amsgrad=False)"
   },
+  "torch_npu.optim.npu_fused_adam.NpuFusedAdam._init_param_state": {
+    "signature": "(self, p, amsgrad)"
+  },
+  "torch_npu.optim.npu_fused_adam.NpuFusedAdam._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_adam.NpuFusedAdam._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_adam.NpuFusedAdam._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP": {
     "signature": "(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08, weight_decay=0, delta=0.1, wd_ratio=0.1, nesterov=False)"
+  },
+  "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP._channel_view": {
+    "signature": "(self, x)"
+  },
+  "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP._layer_view": {
+    "signature": "(self, x)"
+  },
+  "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP._cosine_similarity": {
+    "signature": "(self, x, y, eps, view_func)"
+  },
+  "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP._projection": {
+    "signature": "(self, p, grad, perturb, delta, wd_ratio, eps)"
+  },
+  "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP._init_param_state": {
+    "signature": "(self, p)"
+  },
+  "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP._combine_middle_vars": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP._combine_middle_vars_by_group": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP._group_step": {
+    "signature": "(self, group_index)"
   },
   "torch_npu.optim.npu_fused_adamp.NpuFusedAdamP.step": {
     "signature": "(self, closure=None)"
@@ -1673,11 +1961,56 @@
   "torch_npu.optim.npu_fused_adamw.NpuFusedAdamW": {
     "signature": "(params, lr=0.001, betas=(0.9, 0.999), eps=1e-08, weight_decay=0.01, amsgrad=False)"
   },
+  "torch_npu.optim.npu_fused_adamw.NpuFusedAdamW._init_param_state": {
+    "signature": "(self, p, amsgrad)"
+  },
+  "torch_npu.optim.npu_fused_adamw.NpuFusedAdamW._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_adamw.NpuFusedAdamW._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_adamw.NpuFusedAdamW._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.npu_fused_bert_adam.NpuFusedBertAdam": {
     "signature": "(params, lr=<required parameter>, warmup=-1, t_total=-1, schedule='warmup_linear', b1=0.9, b2=0.999, e=1e-06, weight_decay=0.01, max_grad_norm=1.0)"
   },
+  "torch_npu.optim.npu_fused_bert_adam.NpuFusedBertAdam._init_param_state": {
+    "signature": "(self, p)"
+  },
+  "torch_npu.optim.npu_fused_bert_adam.NpuFusedBertAdam._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_bert_adam.NpuFusedBertAdam._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_bert_adam.NpuFusedBertAdam._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.npu_fused_lamb.NpuFusedLamb": {
     "signature": "(params, lr=0.001, betas=(0.9, 0.999), eps=1e-06, weight_decay=0, adam=False, use_global_grad_norm=False)"
+  },
+  "torch_npu.optim.npu_fused_lamb.NpuFusedLamb._init_param_state": {
+    "signature": "(self, p)"
+  },
+  "torch_npu.optim.npu_fused_lamb.NpuFusedLamb._combine_middle_vars": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_lamb.NpuFusedLamb._combine_middle_vars_by_group": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_lamb.NpuFusedLamb._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_lamb.NpuFusedLamb._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_lamb.NpuFusedLamb._get_global_grad_norm": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_lamb.NpuFusedLamb._group_step": {
+    "signature": "(self, group_index)"
   },
   "torch_npu.optim.npu_fused_lamb.NpuFusedLamb.step": {
     "signature": "(self, closure=None)"
@@ -1685,16 +2018,37 @@
   "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase": {
     "signature": "(params, default)"
   },
+  "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase._maybe_init_combined_params_and_grads": {
+    "signature": "(self)"
+  },
   "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase.step": {
     "signature": "(self, closure=None)"
   },
   "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase.zero_grad": {
     "signature": "(self, set_to_none=False)"
   },
+  "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase.get_combined_params": {
     "signature": "(self)"
   },
   "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase.get_combined_grads": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase._clip_grad_norm_fused_": {
+    "signature": "(self, combined_grads, combined_grads_masks, max_norm, norm_type)"
+  },
+  "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase._combine_grads_mask": {
+    "signature": "(self, list_of_params)"
+  },
+  "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase._maybe_init_combined_grads_masks": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase._get_combined_grad_masks": {
     "signature": "(self)"
   },
   "torch_npu.optim.npu_fused_optim_base.NpuFusedOptimizerBase.clip_grad_norm_fused_": {
@@ -1703,11 +2057,47 @@
   "torch_npu.optim.npu_fused_rmsprop.NpuFusedRMSprop": {
     "signature": "(params, lr=0.01, alpha=0.99, eps=1e-08, weight_decay=0, momentum=0, centered=False)"
   },
+  "torch_npu.optim.npu_fused_rmsprop.NpuFusedRMSprop._init_param_state": {
+    "signature": "(self, p, momentum, centered)"
+  },
+  "torch_npu.optim.npu_fused_rmsprop.NpuFusedRMSprop._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_rmsprop.NpuFusedRMSprop._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_rmsprop.NpuFusedRMSprop._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.npu_fused_rmsprop_tf.NpuFusedRMSpropTF": {
     "signature": "(params, lr=0.01, alpha=0.9, eps=1e-10, weight_decay=0, momentum=0.0, centered=False, decoupled_decay=False, lr_in_momentum=True)"
   },
+  "torch_npu.optim.npu_fused_rmsprop_tf.NpuFusedRMSpropTF._init_param_state": {
+    "signature": "(self, p, momentum, centered)"
+  },
+  "torch_npu.optim.npu_fused_rmsprop_tf.NpuFusedRMSpropTF._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_rmsprop_tf.NpuFusedRMSpropTF._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_rmsprop_tf.NpuFusedRMSpropTF._group_step": {
+    "signature": "(self, group_index)"
+  },
   "torch_npu.optim.npu_fused_sgd.NpuFusedSGD": {
     "signature": "(params, lr=<required parameter>, momentum=0.0, dampening=0.0, weight_decay=0.0, nesterov=False)"
+  },
+  "torch_npu.optim.npu_fused_sgd.NpuFusedSGD._init_param_state": {
+    "signature": "(self, p, weight_decay)"
+  },
+  "torch_npu.optim.npu_fused_sgd.NpuFusedSGD._combine_group_param_states": {
+    "signature": "(self, group_index)"
+  },
+  "torch_npu.optim.npu_fused_sgd.NpuFusedSGD._maybe_init_combined_states": {
+    "signature": "(self)"
+  },
+  "torch_npu.optim.npu_fused_sgd.NpuFusedSGD._group_step": {
+    "signature": "(self, group_index)"
   },
   "torch_npu.optim.npu_fused_sgd.NpuFusedSGD.step": {
     "signature": "(self, closure=None)"
@@ -1721,11 +2111,23 @@
   "torch_npu.profiler.ProfilerAction": {
     "signature": "(value, names=None, *, module=None, qualname=None, type=None, start=1)"
   },
+  "torch_npu.profiler.ProfilerAction._generate_next_value_": {
+    "signature": "(name, start, count, last_values)"
+  },
+  "torch_npu.profiler.ProfilerAction._member_type_": {
+    "signature": "()"
+  },
   "torch_npu.profiler.ProfilerLevel": {
     "signature": "()"
   },
   "torch_npu.profiler._ExperimentalConfig": {
-    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_PIPE_UTILIZATION', l2_cache: bool = False, msprof_tx: bool = False, mstx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, gc_detect_threshold: float = None, export_type: Union[str, list] = None, host_sys: list = None, sys_io: bool = False, sys_interconnection: bool = False, mstx_domain_include: list = None, mstx_domain_exclude: list = None)"
+    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_NONE', l2_cache: bool = False, msprof_tx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, gc_detect_threshold: float = None, export_type: Union[str, list] = None, host_sys: list = None, sys_io: bool = False, sys_interconnection: bool = False, mstx_domain_include: list = None, mstx_domain_exclude: list = None)"
+  },
+  "torch_npu.profiler._ExperimentalConfig._check_params": {
+    "signature": "(self)"
+  },
+  "torch_npu.profiler._ExperimentalConfig._check_mstx_domain_params": {
+    "signature": "(self)"
   },
   "torch_npu.profiler.profile": {
     "signature": "(*, activities: Optional[Iterable[torch_npu._C._profiler.ProfilerActivity]] = None, schedule: Optional[Callable[[int], torch_npu.profiler.scheduler.ProfilerAction]] = None, on_trace_ready: Optional[Callable[..., Any]] = None, record_shapes: bool = False, profile_memory: bool = False, with_stack: bool = False, with_flops: bool = False, with_modules: bool = False, experimental_config: Optional[torch_npu.profiler.experimental_config._ExperimentalConfig] = None, use_cuda: Optional[bool] = None)"
@@ -1739,14 +2141,11 @@
   "torch_npu.profiler.profile.step": {
     "signature": "(self)"
   },
-  "torch_npu.profiler.profile.enable_profiler_in_child_thread": {
-    "signature": "(record_shapes: bool = False, profile_memory: bool = False, with_stack: bool = False, with_flops: bool = False, with_modules: bool = False)"
-  },
-  "torch_npu.profiler.profile.disable_profiler_in_child_thread": {
-    "signature": "()"
-  },
   "torch_npu.profiler.schedule": {
     "signature": "(wait: int, active: int, warmup: int = 0, repeat: int = 0, skip_first: int = 0) -> None"
+  },
+  "torch_npu.profiler.schedule._check_params": {
+    "signature": "(self)"
   },
   "torch_npu.profiler.supported_activities": {
     "signature": "()"
@@ -1761,7 +2160,7 @@
     "signature": "()"
   },
   "torch_npu.profiler.tensorboard_trace_handler": {
-    "signature": "(dir_name: str = None, worker_name: str = None, analyse_flag: bool = True, async_mode: bool = False)"
+    "signature": "(dir_name: str = None, worker_name: str = None, analyse_flag: bool = True)"
   },
   "torch_npu.profiler.dynamic_profile.init": {
     "signature": "(path: str)"
@@ -1782,7 +2181,13 @@
     "signature": "()"
   },
   "torch_npu.profiler.experimental_config._ExperimentalConfig": {
-    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_PIPE_UTILIZATION', l2_cache: bool = False, msprof_tx: bool = False, mstx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, gc_detect_threshold: float = None, export_type: Union[str, list] = None, host_sys: list = None, sys_io: bool = False, sys_interconnection: bool = False, mstx_domain_include: list = None, mstx_domain_exclude: list = None)"
+    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_NONE', l2_cache: bool = False, msprof_tx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, gc_detect_threshold: float = None, export_type: Union[str, list] = None, host_sys: list = None, sys_io: bool = False, sys_interconnection: bool = False, mstx_domain_include: list = None, mstx_domain_exclude: list = None)"
+  },
+  "torch_npu.profiler.experimental_config._ExperimentalConfig._check_params": {
+    "signature": "(self)"
+  },
+  "torch_npu.profiler.experimental_config._ExperimentalConfig._check_mstx_domain_params": {
+    "signature": "(self)"
   },
   "torch_npu.profiler.experimental_config.supported_ai_core_metrics": {
     "signature": "()"
@@ -1808,17 +2213,11 @@
   "torch_npu.profiler.profiler.profile.step": {
     "signature": "(self)"
   },
-  "torch_npu.profiler.profiler.profile.enable_profiler_in_child_thread": {
-    "signature": "(record_shapes: bool = False, profile_memory: bool = False, with_stack: bool = False, with_flops: bool = False, with_modules: bool = False)"
-  },
-  "torch_npu.profiler.profiler.profile.disable_profiler_in_child_thread": {
-    "signature": "()"
-  },
   "torch_npu.profiler.profiler.supported_activities": {
     "signature": "()"
   },
   "torch_npu.profiler.profiler.tensorboard_trace_handler": {
-    "signature": "(dir_name: str = None, worker_name: str = None, analyse_flag: bool = True, async_mode: bool = False)"
+    "signature": "(dir_name: str = None, worker_name: str = None, analyse_flag: bool = True)"
   },
   "torch_npu.profiler.profiler_interface.supported_activities": {
     "signature": "()"
@@ -1826,11 +2225,29 @@
   "torch_npu.profiler.scheduler.ProfilerAction": {
     "signature": "(value, names=None, *, module=None, qualname=None, type=None, start=1)"
   },
+  "torch_npu.profiler.scheduler.ProfilerAction._generate_next_value_": {
+    "signature": "(name, start, count, last_values)"
+  },
+  "torch_npu.profiler.scheduler.ProfilerAction._member_type_": {
+    "signature": "()"
+  },
   "torch_npu.profiler.scheduler.Schedule": {
     "signature": "(wait: int, active: int, warmup: int = 0, repeat: int = 0, skip_first: int = 0) -> None"
   },
+  "torch_npu.profiler.scheduler.Schedule._check_params": {
+    "signature": "(self)"
+  },
   "torch_npu.testing.common_distributed.TestSkip": {
     "signature": "(exit_code, message)"
+  },
+  "torch_npu.testing.common_distributed.TestSkip._make": {
+    "signature": "(iterable)"
+  },
+  "torch_npu.testing.common_distributed.TestSkip._replace": {
+    "signature": "(self, /, **kwds)"
+  },
+  "torch_npu.testing.common_distributed.TestSkip._asdict": {
+    "signature": "(self)"
   },
   "torch_npu.testing.common_distributed.init_pg": {
     "signature": "(backend: str = 'hccl', world_size=1, rank=0, file_name='file://') -> None"
@@ -1901,9 +2318,6 @@
   "torch_npu.testing.common_utils.test_2args_broadcast": {
     "signature": "(fn)"
   },
-  "torch_npu.testing.common_utils.SkipIfNotGteCANNVersion": {
-    "signature": "(base_version, module='CANN')"
-  },
   "torch_npu.testing.decorator.Dtypes": {
     "signature": "(*args)"
   },
@@ -1949,6 +2363,18 @@
   "torch_npu.testing.testcase.TestCase.assertRtolEqual": {
     "signature": "(self, x, y, prec=0.0001, prec16=0.001, auto_trans_dtype=False, message=None)"
   },
+  "torch_npu.testing.testcase.TestCase._assert_tensor_equal": {
+    "signature": "(self, a, b, message, exact_dtype, allow_inf, prec)"
+  },
+  "torch_npu.testing.testcase.TestCase._assertNumberEqual": {
+    "signature": "(self, x, y, prec=None, message='', allow_inf=False, exact_dtype=None)"
+  },
+  "torch_npu.testing.testcase.TestCase._assertBoolEqual": {
+    "signature": "(self, x, y, prec=None, message='', allow_inf=False, exact_dtype=None)"
+  },
+  "torch_npu.testing.testcase.TestCase._assertTensorsEqual": {
+    "signature": "(self, x, y, prec=None, message='', allow_inf=False, exact_dtype=None)"
+  },
   "torch_npu.testing.testcase.TestCase.assertEqual": {
     "signature": "(self, x, y, prec=None, message='', allow_inf=False, exact_dtype=None)"
   },
@@ -1973,6 +2399,9 @@
   "torch_npu.testing.testcase.TestCase.maybeWarnsRegex": {
     "signature": "(self, category, regex='')"
   },
+  "torch_npu.testing.testcase.TestCase._reset_warning_registry": {
+    "signature": "(self)"
+  },
   "torch_npu.testing.testcase.TestCase.assertExpectedStripMangled": {
     "signature": "(self, s, subname=None)"
   },
@@ -1993,6 +2422,15 @@
   },
   "torch_npu.utils.collect_env.SystemEnv": {
     "signature": "(torch_version, torch_npu_version, is_debug_build, gcc_version, clang_version, cmake_version, os, libc_version, python_version, python_platform, pip_version, pip_packages, conda_packages, caching_allocator_config, is_xnnpack_available, cpu_info, cann_version)"
+  },
+  "torch_npu.utils.collect_env.SystemEnv._make": {
+    "signature": "(iterable)"
+  },
+  "torch_npu.utils.collect_env.SystemEnv._replace": {
+    "signature": "(self, /, **kwds)"
+  },
+  "torch_npu.utils.collect_env.SystemEnv._asdict": {
+    "signature": "(self)"
   },
   "torch_npu.utils.collect_env.check_directory_path_readable": {
     "signature": "(path)"
@@ -2088,7 +2526,7 @@
     "signature": "(self, x1, alpha, prob, dim)"
   },
   "torch_npu.npu_dynamic_quant": {
-    "signature": "(input_dummy, smooth_scales=None, group_index=None, dst_type=torch.int8)"
+    "signature": "(input_dummy, smooth_scales=None)"
   },
   "torch_npu.npu_dynamic_quant_asymmetric": {
     "signature": "(input_dummy, smooth_scales=None, group_index=None, dst_type=torch.int8)"
@@ -2157,7 +2595,7 @@
     "signature": "(self, rois, spatial_scale, pooled_height, pooled_width, sample_num, roi_end_mode)"
   },
   "torch_npu.npu_rotary_mul": {
-    "signature": "(input, r1, r2, rotary_mode='half')"
+    "signature": "(x, r1, r2)"
   },
   "torch_npu.npu_rotated_iou": {
     "signature": "(self, query_boxes, trans=False, mode=0, is_cross=True, v_threshold=0.0, e_threshold=0.0)"
@@ -2226,7 +2664,7 @@
     "signature": "(sorted_experts, num_experts=1)"
   },
   "torch_npu.npu_group_norm_silu": {
-    "signature": "(input, weight, bias, group, eps=1e-05)"
+    "signature": "(x, gamma, beta, group, eps=1e-05)"
   },
   "torch_npu.npu_gelu": {
     "signature": "(x, approximate='none')"
@@ -2240,65 +2678,17 @@
   "torch_npu.utils.reset_thread_affinity": {
     "signature": "()"
   },
-  "torch_npu.npu.npugraph_ex.experimental.inference.use_internal_format_weight": {
-    "signature": "(model: torch.nn.modules.module.Module)"
+  "torch_npu.dynamo.torchair.scope.npu_stream_switch": {
+    "signature": "(stream_tag: str, stream_priority: int = 0)"
   },
-  "torch_npu.npu.npugraph_ex.inference.cache_compile": {
-    "signature": "(func, *, dynamic: bool = True, cache_dir=None, global_rank=None, tp_rank=None, pp_rank=None, **kwargs)"
-  },
-  "torch_npu.npu.npugraph_ex.inference.readable_cache": {
-    "signature": "(cache_bin, print_output=True, file=None)"
-  },
-  "torch_npu.npu.npugraph_ex.ops.npu_create_tagged_event": {
-    "signature": "(tag: str)"
-  },
-  "torch_npu.npu.npugraph_ex.ops.npu_record_tagged_stream": {
-    "signature": "(input: torch.Tensor, tagged_stream: str)"
-  },
-  "torch_npu.npu.npugraph_ex.ops.npu_tagged_event_record": {
-    "signature": "(event)"
-  },
-  "torch_npu.npu.npugraph_ex.ops.npu_tagged_event_wait": {
-    "signature": "(event)"
-  },
-  "torch_npu.npu.npugraph_ex.ops.record": {
-    "signature": ""
-  },
-  "torch_npu.npu.npugraph_ex.ops.wait": {
-    "signature": "(tensors: list)"
-  },
-  "torch_npu.npu.npugraph_ex.scope.npu_stream_switch": {
-    "signature": "(stream_tag: str)"
-  },
-  "torch_npu.npu.npugraph_ex.scope.npu_wait_tensor": {
+  "torch_npu.dynamo.torchair.scope.npu_wait_tensor": {
     "signature": "(self: torch.Tensor, dependency: torch.Tensor)"
   },
-  "torch_npu.npu.npugraph_ex.scope.limit_core_num": {
+  "torch_npu.dynamo.torchair.scope.super_kernel": {
+    "signature": "(scope: str, options: str = '')"
+  },
+  "torch_npu.dynamo.torchair.scope.limit_core_num": {
     "signature": "(op_aicore_num: int, op_vectorcore_num: int)"
-  },
-  "torch_npu.npu.npugraph_ex.compile_fx": {
-    "signature": "(options: dict = None)"
-  },
-  "torch_npu.npu.npugraph_ex.register_replacement": {
-    "signature": "(search_fn, replace_fn, example_inputs, trace_fn=<function fwd_only>, extra_check=<function _return_true>, search_fn_pattern=None, scalar_workaround=None, skip_duplicates=False)"
-  },
-  "torch_npu.npu.register_npu_graph_handler": {
-    "signature": "(op_names)"
-  },
-  "torch_npu.npu.NpuGraphOpHandler": {
-    "signature": "()"
-  },
-  "torch_npu.npu.NpuGraphOpHandler.prepare_capture": {
-    "signature": "(func, args, kwargs)"
-  },
-  "torch_npu.npu.NpuGraphOpHandler.postprocess_result": {
-    "signature": "(result, kwargs)"
-  },
-  "torch_npu.npu.NpuGraphOpHandler.update_args": {
-    "signature": "(dispatch_record, update_input)"
-  },
-  "torch_npu.npu.NpuGraphOpHandler.record_wrap_kwarg": {
-    "signature": "(key, value, tensor_param_names)"
   },
   "torch_npu.distributed.run.parse_args": {
     "signature": "(args)"
@@ -2309,53 +2699,8 @@
   "torch_npu.distributed.all_gather_into_tensor_uneven": {
     "signature": "(output, input, output_split_sizes=None, group=None, async_op=False)"
   },
-  "torch_npu.multiprocessing.reductions.rebuild_npu_event": {
-    "signature": "(device, handle)"
-  },
   "torch_npu.multiprocessing.reductions.rebuild_npu_tensor": {
     "signature": "(tensor_cls, tensor_size, tensor_stride, tensor_offset, storage_cls, dtype, storage_device, storage_handle, storage_size_bytes, storage_offset_bytes, requires_grad, ref_counter_handle, ref_counter_offset, event_handle, event_sync_required)"
-  },
-  "torch_npu.HiFloat8Tensor": {
-    "signature": "(*, data: 'torch.Tensor', dtype: 'torch.dtype' = torch.float32)"
-  },
-  "torch_npu.HiFloat8Tensor.half": {
-    "signature": "(self) -> 'torch.Tensor'"
-  },
-  "torch_npu.HiFloat8Tensor.reshape": {
-    "signature": "(self, *shape: 'Tuple[int]') -> '_HiFloat8Tensor'"
-  },
-  "torch_npu.HiFloat8Tensor.from_hifloat8": {
-    "signature": "(self, dtype: 'Optional[torch.dtype]' = None) -> 'torch.Tensor'"
-  },
-  "torch_npu.HiFloat8Tensor.bfloat16": {
-    "signature": "(self) -> 'torch.Tensor'"
-  },
-  "torch_npu.HiFloat8Tensor.contiguous": {
-    "signature": "(self, *, memory_format: 'torch.memory_format' = torch.contiguous_format) -> '_HiFloat8Tensor'"
-  },
-  "torch_npu.HiFloat8Tensor.make_like": {
-    "signature": "(tensor: '_HiFloat8Tensor', *, data: 'torch.Tensor', **kwargs) -> '_HiFloat8Tensor'"
-  },
-  "torch_npu.HiFloat8Tensor.to_hifloat8": {
-    "signature": "(tensor: 'torch.Tensor')"
-  },
-  "torch_npu.HiFloat8Tensor.float": {
-    "signature": "(self) -> 'torch.Tensor'"
-  },
-  "torch_npu.HiFloat8Tensor.clone": {
-    "signature": "(self) -> '_HiFloat8Tensor'"
-  },
-  "torch_npu.HiFloat8Tensor.cpu": {
-    "signature": "(self) -> 'torch.Tensor'"
-  },
-  "torch_npu.HiFloat8Tensor.transpose": {
-    "signature": "(self, dim0, dim1)"
-  },
-  "torch_npu.HiFloat8Tensor.view": {
-    "signature": "(self, *shape: 'Tuple[int]') -> '_HiFloat8Tensor'"
-  },
-  "torch_npu.HiFloat8Tensor.to_dtype": {
-    "signature": "(self, dtype: 'torch.dtype') -> '_HiFloat8Tensor'"
   },
   "func: unsafe_empty_with_format": {
     "signature": "(int[] size, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None, int acl_format=2, bool keep_format=False) -> Tensor"
@@ -2379,16 +2724,16 @@
     "signature": "(int[] size, *, ScalarType? dtype=None, Device? device=None) -> Tensor"
   },
   "func: npu_format_cast": {
-    "signature": "(Tensor self, int acl_format, int? customize_dtype=None, *, int? input_dtype=None) -> Tensor"
+    "signature": "(Tensor self, int acl_format, int? customize_dtype=None) -> Tensor"
   },
   "func: npu_format_cast_": {
-    "signature": "(Tensor(a!) self, Tensor src, int? customize_dtype=None, *, int? input_dtype=None) -> Tensor(a!)"
+    "signature": "(Tensor(a!) self, Tensor src, int? customize_dtype=None) -> Tensor(a!)"
   },
   "func: npu_format_cast_.acl_format": {
-    "signature": "(Tensor(a!) self, int acl_format, int? customize_dtype=None, *, int? input_dtype=None) -> Tensor(a!)"
+    "signature": "(Tensor(a!) self, int acl_format, int? customize_dtype=None) -> Tensor(a!)"
   },
   "func: npu_format_cast.Tensor": {
-    "signature": "(Tensor self, Tensor dst, int? customize_dtype=None, *, int? input_dtype=None) -> Tensor"
+    "signature": "(Tensor self, Tensor dst, int? customize_dtype=None) -> Tensor"
   },
   "func: npu_change_data_ptr": {
     "signature": "(Tensor dst, Tensor src, int index) -> int"
@@ -2411,9 +2756,6 @@
   "func: _npu_format_cast.aclnn": {
     "signature": "(Tensor self, int acl_format, int customize_dtype) -> Tensor"
   },
-  "func: _npu_format_cast.input_dtype": {
-    "signature": "(Tensor self, int acl_format, int customize_dtype, int input_dtype) -> Tensor"
-  },
   "torch_npu_public_env: INF_NAN_MODE_ENABLE": {
     "mode": "std::unordered_map<int32_t, std::string> infNanMode = {{0, \"max\"}, {1, \"inf_nan\"}}"
   },
@@ -2424,7 +2766,7 @@
     "mode": "std::unordered_map<int32_t, std::string> launchBlockingMode = {{0, \"disable\"}, {1, \"enable\"}}"
   },
   "torch_npu_public_env: HCCL_ASYNC_ERROR_HANDLING": {
-    "mode": "std::unordered_map<int32_t, std::string> asyncErrorHandlingMode = {{0, \"NoHandling\"}, {1, \"TearDown\"}, {2, \"CleanUpOnly\"}, {3, \"SkipCleanUp\"}}"
+    "mode": "std::unordered_map<int32_t, std::string> asyncErrorHandlingMode = {{0, \"close\"}, {1, \"open\"}}"
   },
   "torch_npu_public_env: HCCL_DESYNC_DEBUG": {
     "mode": "std::unordered_map<int32_t, std::string> desyncDebugMode = {{0, \"close\"}, {1, \"open\"}}"
@@ -2440,9 +2782,6 @@
   },
   "torch_npu_public_env: INF_NAN_MODE_FORCE_DISABLE": {
     "mode": "std::unordered_map<int32_t, std::string> disableInfNanMode = {{0, \"enable\"}, {1, \"disable\"}}"
-  },
-  "torch_npu_public_env: TORCH_HCCL_ZERO_COPY": {
-    "mode": "std::unordered_map<int32_t, std::string> hcclZeroCopyMode = {{0, \"close\"}, {1, \"open\"}}"
   },
   "torch_c_func: torch_npu::init_npu(const c10::DeviceIndex device_index = 0)": {
     "signature": "(const c10::DeviceIndex device_index = 0) -> void",
@@ -2474,10 +2813,6 @@
   },
   "torch_c_func: c10_npu::NPUEvent::NPUEvent(unsigned int flags)": {
     "signature": "(unsigned int flags)",
-    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
-  },
-  "torch_c_func: c10_npu::NPUEvent::NPUEvent(c10::DeviceIndex device_index, const aclrtIpcEventHandle* handle)": {
-    "signature": "(c10::DeviceIndex device_index, const aclrtIpcEventHandle* handle)",
     "file": "torch_npu/csrc/core/npu/NPUEvent.h"
   },
   "torch_c_func: c10_npu::NPUEvent::~NPUEvent()": {
@@ -2536,10 +2871,6 @@
     "signature": "() -> void",
     "file": "torch_npu/csrc/core/npu/NPUEvent.h"
   },
-  "torch_c_func: c10_npu::NPUEvent::ipc_handle": {
-    "signature": "(aclrtIpcEventHandle* handle) -> void",
-    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
-  },
   "torch_c_func: at_npu::NPUGeneratorImpl::NPUGeneratorImpl": {
     "signature": "(c10::DeviceIndex device_index = -1)",
     "file": "torch_npu/csrc/aten/NPUGeneratorImpl.h"
@@ -2581,6 +2912,14 @@
     "file": "torch_npu/csrc/aten/NPUGeneratorImpl.h"
   },
   "torch_c_func: at_npu::NPUGeneratorImpl::philox_offset_per_thread": {
+    "signature": "() -> uint64_t",
+    "file": "torch_npu/csrc/aten/NPUGeneratorImpl.h"
+  },
+  "torch_c_func: at_npu::NPUGeneratorImpl::capture_prologue": {
+    "signature": "(int64_t* offset_extragraph) -> void",
+    "file": "torch_npu/csrc/aten/NPUGeneratorImpl.h"
+  },
+  "torch_c_func: at_npu::NPUGeneratorImpl::capture_epilogue": {
     "signature": "() -> uint64_t",
     "file": "torch_npu/csrc/aten/NPUGeneratorImpl.h"
   },
@@ -2844,37 +3183,5 @@
   "torch_c_func: npu_dropout_gen_mask": {
     "signature": "(const at::Tensor &self, at::IntArrayRef size, double p, int64_t seed, int64_t offset, c10::optional<bool> parallel, c10::optional<bool> sync) -> at::Tensor",
     "file": "third_party/op-plugin/op_plugin/include/ops.h"
-  },
-  "torch_c_func: c10_npu::NPUStreamGuard::current_device": {
-    "signature": "() -> c10::Device",
-    "file": "torch_npu/csrc/core/npu/NPUGuard.h"
-  },
-  "torch_c_func: c10_npu::NPUStreamGuard::current_stream": {
-    "signature": "() -> c10_npu::NPUStream",
-    "file": "torch_npu/csrc/core/npu/NPUGuard.h"
-  },
-  "torch_c_func: c10_npu::NPUStreamGuard::NPUStreamGuard": {
-    "signature": "(c10::Stream stream)",
-    "file": "torch_npu/csrc/core/npu/NPUGuard.h"
-  },
-  "torch_c_func: c10_npu::NPUStreamGuard::original_device": {
-    "signature": "() -> c10::Device",
-    "file": "torch_npu/csrc/core/npu/NPUGuard.h"
-  },
-  "torch_c_func: c10_npu::NPUStreamGuard::original_stream": {
-    "signature": "() -> c10_npu::NPUStream",
-    "file": "torch_npu/csrc/core/npu/NPUGuard.h"
-  },
-  "torch_c_func: c10_npu::NPUStreamGuard::reset_stream": {
-    "signature": "(c10::Stream stream) -> void",
-    "file": "torch_npu/csrc/core/npu/NPUGuard.h"
-  },
-  "torch_c_func: stream_synchronize": {
-    "signature": "(aclrtStream stream) -> void",
-    "file": "torch_npu/csrc/core/npu/NPUFunctions.h"
-  },
-  "torch_c_func: batch_isend_irecv": {
-    "signature": "(std::vector<std::string>& op_type, std::vector<at::Tensor>& tensors, std::vector<uint32_t> remote_rank_list) -> c10::intrusive_ptr<c10d::Work>",
-    "file": "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
   }
 }
