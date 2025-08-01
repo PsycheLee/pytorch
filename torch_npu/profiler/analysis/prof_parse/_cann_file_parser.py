@@ -8,7 +8,7 @@ from json import JSONDecodeError
 from torch_npu.utils._error_code import ErrCode, prof_error
 from ....utils._path_manager import PathManager
 from ..prof_bean._event_bean import EventBean
-from ..prof_common_func._constant import Constant, print_error_msg
+from ..prof_common_func._constant import Constant
 from ..prof_common_func._constant import convert_us2ns
 from ..prof_common_func._path_manager import ProfilerPathManager
 from ..prof_common_func._file_manager import FileManager
@@ -43,7 +43,7 @@ class CANNFileParser:
     START_FLOW = "s"
     END_FLOW = "f"
     # msprof output folder name
-    MINDSTUDIO_PROFILER_OUTPUT = Constant.MINDSTUDIO_PROFILER_OUTPUT
+    MINDSTUDIO_PROFILER_OUTPUT = "mindstudio_profiler_output"
     ANALYZE = "analyze"
     HOST_TO_DEVICE = "HostToDevice"
     CANN_DATA_MATCH = {
@@ -77,19 +77,13 @@ class CANNFileParser:
     def __init__(self, profiler_path: str):
         self._profiler_path = profiler_path
         self._cann_path = ProfilerPathManager.get_cann_path(profiler_path)
+        self._check_cann_path_valid()
         self._file_dict = {}
         self._file_dispatch()
         ProfilerLogger.init(profiler_path, "CANNFileParser")
         self.logger = ProfilerLogger.get_instance()
-        try:
-            self._check_cann_path_valid()
-        except Exception as err:
-            print_error_msg(f"Failed to parse CANN Profiling data. Error msg: {err}")
-            self.logger.error("Failed to parse CANN Profiling data, error: %s", str(err), exc_info=True)
 
     def _check_cann_path_valid(self):
-        if not self._cann_path:
-            raise RuntimeError(f"CANN path '{self._cann_path}' does not exist.")
         if not FileManager.check_file_readable(self._cann_path):
             raise PermissionError(f"Path '{self._cann_path}' owner is not readable. "
                                   f"Please execute 'chmod -R 755 '{self._cann_path}' '.")
@@ -210,15 +204,14 @@ class CANNFileParser:
         return localtime_diff
 
     def del_summary_and_timeline_data(self):
-        device_paths = ProfilerPathManager.get_device_path(self._cann_path)
-        if not device_paths:
+        device_path = ProfilerPathManager.get_device_path(self._cann_path)
+        if not device_path:
             self.logger.error("Delete summary and timeline data failed, the device path is not exist.")
             return
-        for device_path in device_paths:
-            summary_path = os.path.join(device_path, "summary")
-            timeline_path = os.path.join(device_path, "timeline")
-            PathManager.remove_path_safety(summary_path)
-            PathManager.remove_path_safety(timeline_path)
+        summary_path = os.path.join(device_path, "summary")
+        timeline_path = os.path.join(device_path, "timeline")
+        PathManager.remove_path_safety(summary_path)
+        PathManager.remove_path_safety(timeline_path)
 
     def del_output_path_data(self):
         output_path = os.path.join(self._cann_path, self.MINDSTUDIO_PROFILER_OUTPUT)

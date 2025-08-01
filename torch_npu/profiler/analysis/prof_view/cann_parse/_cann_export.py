@@ -19,7 +19,7 @@ import re
 import shutil
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 
 from torch_npu.utils._error_code import ErrCode, prof_error
 from ...prof_common_func._constant import Constant, print_warn_msg, print_error_msg, print_info_msg
@@ -48,14 +48,13 @@ class CANNExportParser(BaseParser):
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "CANNExportParser")
         self.logger = ProfilerLogger.get_instance()
-        self.logger.info("CANNExportParser start.")
         try:
             ProfilerConfig().load_info(self._profiler_path)
             if not os.path.isdir(self._cann_path):
                 return Constant.SUCCESS, None
             self._check_msprof_environment()
             self._check_prof_data_size()
-            start_time = datetime.now(tz=timezone.utc).astimezone()
+            start_time = datetime.utcnow()
 
             if Constant.Db in self._export_type:
                 analyze_cmd_list = [self.msprof_path, "--export=on", "--type=db", f"--output={self._cann_path}"]
@@ -74,9 +73,8 @@ class CANNExportParser(BaseParser):
             print_error_msg(f"Failed to export CANN Profiling data. Error msg: {err}")
             self.logger.error("Failed to export CANN Profiling data, error: %s", str(err), exc_info=True)
             return Constant.FAIL, None
-        end_time = datetime.now(tz=timezone.utc).astimezone()
+        end_time = datetime.utcnow()
         print_info_msg(f"CANN profiling data parsed in a total time of {end_time - start_time}")
-        self.logger.info("CANNExportParser finish.")
         return Constant.SUCCESS, None
 
     def _check_msprof_environment(self):
@@ -97,32 +95,26 @@ class CANNExportParser(BaseParser):
         return False
 
     def _check_msprof_path(self):
-        error_message = ""
         if not self.msprof_path:
-            error_message += "Export CANN Profiling data failed! 'msprof' command not found!" \
-                             + prof_error(ErrCode.NOT_FOUND) + "\n"
+            raise RuntimeError("Export CANN Profiling data failed! 'msprof' command not found!"
+                               + prof_error(ErrCode.NOT_FOUND))
         if not ProfilerPathManager.check_path_permission(self.msprof_path):
-            error_message += f"The '{self.msprof_path}' path and current owner have inconsistent permissions." \
-                             f"please execute 'chown -R {pwd.getpwuid(os.getuid()).pw_name} " \
-                             f"{os.path.normpath(os.path.join(self.msprof_path, '../../..'))}'" \
-                             + prof_error(ErrCode.PERMISSION) + "\n"
+            raise PermissionError(f"The '{self.msprof_path}' path and current owner have inconsistent permissions."
+                                  f"please execute 'chown -R {pwd.getpwuid(os.getuid()).pw_name} "
+                                  f"{os.path.normpath(os.path.join(self.msprof_path, '../../..'))}'"
+                                  + prof_error(ErrCode.PERMISSION))
         msprof_script_path = self._get_msprof_script_path(self._MSPROF_PY_PATH)
         if not msprof_script_path:
-            error_message += f"Failed to find msprof.py path in {self.msprof_path}. Please check the CANN environment." \
-                             + prof_error(ErrCode.NOT_FOUND) + "\n"
+            raise FileNotFoundError(
+                f"Failed to find msprof.py path in {self.msprof_path}. Please check the CANN environment."
+            )
         # The path "os.path.join(msprof_script_path, '../../../../../../..')"  represents the layer of "ascend-toolkit",
         # such as "xxx/ascend-toolkit"
         if not ProfilerPathManager.check_path_permission(msprof_script_path):
-            error_message += f"The '{msprof_script_path}' path and current owner have inconsistent permissions." \
-                             f"please execute 'chown -R {pwd.getpwuid(os.getuid()).pw_name} " \
-                             f"{os.path.normpath(os.path.join(msprof_script_path, '../../../../../../..'))}'" \
-                             + prof_error(ErrCode.PERMISSION) + "\n"
-        if ProfilerPathManager.path_is_other_writable(msprof_script_path):
-            error_message += f"Path '{msprof_script_path}' permission allow others users to write. " \
-                             f"Please execute 'chmod -R 755 '{msprof_script_path}' '" \
-                             + prof_error(ErrCode.PERMISSION)
-        if error_message:
-            raise RuntimeError(error_message)
+            raise PermissionError(f"The '{msprof_script_path}' path and current owner have inconsistent permissions."
+                                  f"please execute 'chown -R {pwd.getpwuid(os.getuid()).pw_name} "
+                                  f"{os.path.normpath(os.path.join(msprof_script_path, '../../../../../../..'))}'"
+                                  + prof_error(ErrCode.PERMISSION))
 
     def _get_msprof_script_path(self, script_path: str) -> str:
         msprof_path = os.path.realpath(self.msprof_path.strip())
@@ -133,21 +125,16 @@ class CANNExportParser(BaseParser):
     def _check_prof_data_size(self):
         if not self._cann_path:
             return
-        device_paths = ProfilerPathManager.get_device_path(self._cann_path)
-        prof_data_size = 0
+        device_data_path = os.path.join(ProfilerPathManager.get_device_path(self._cann_path), "data")
         host_data_path = os.path.join(self._cann_path, "host", "data")
-        for root, _, files in ProfilerPathManager.walk_with_depth(host_data_path):
+        prof_data_size = 0
+        for root, dirs, files in os.walk(device_data_path):
             prof_data_size += sum([os.path.getsize(os.path.join(root, name)) for name in files])
-        if not device_paths and prof_data_size < Constant.PROF_WARN_SIZE:
-            return
-        for device_path in device_paths:
-            device_data_path = os.path.join(device_path, "data")
-            for root, _, files in ProfilerPathManager.walk_with_depth(device_data_path):
-                prof_data_size += sum([os.path.getsize(os.path.join(root, name)) for name in files])
-            if prof_data_size >= Constant.PROF_WARN_SIZE:
-                print_warn_msg("The parsing time is expected to exceed 30 minutes, "
-                               "and you can choose to stop the process and use offline parsing.")
-                return
+        for root, dirs, files in os.walk(host_data_path):
+            prof_data_size += sum([os.path.getsize(os.path.join(root, name)) for name in files])
+        if prof_data_size >= Constant.PROF_WARN_SIZE:
+            print_warn_msg("The parsing time is expected to exceed 30 minutes, "
+                           "and you can choose to stop the process and use offline parsing.")
 
 
 class CANNTimelineParser(BaseParser):
@@ -157,9 +144,6 @@ class CANNTimelineParser(BaseParser):
         self._cann_path = ProfilerPathManager.get_cann_path(self._profiler_path)
 
     def run(self, deps_data: dict):
-        ProfilerLogger.init(self._profiler_path, "CANNTimelineParser")
-        self.logger = ProfilerLogger.get_instance()
-        self.logger.info("CANNTimelineParser start.")
         if not os.path.isdir(self._cann_path):
             return Constant.SUCCESS, None
         ProfilerConfig().load_info(self._profiler_path)
@@ -169,7 +153,6 @@ class CANNTimelineParser(BaseParser):
                 if os.path.exists(output_path):
                     for file_name in os.listdir(output_path):
                         if file_name.endswith('.csv'):
-                            self.logger.info("CANNTimelineParser finish.")
                             return Constant.SUCCESS, None
                 try:
                     time.sleep(Constant.SLEEP_TIME)
@@ -180,7 +163,6 @@ class CANNTimelineParser(BaseParser):
             while True:
                 for file in os.listdir(self._cann_path):
                     if re.match(patten, file) and os.path.isfile(os.path.join(self._cann_path, file)):
-                        self.logger.info("CANNTimelineParser finish.")
                         return Constant.SUCCESS, None
                 try:
                     time.sleep(Constant.SLEEP_TIME)
