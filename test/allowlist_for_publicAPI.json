@@ -2860,6 +2860,7 @@
     "npu_dtype_cast",
     "npu_gelu",
     "npu_gelu_backward",
+    "npu_gelu_quant",
     "npu_all_gather_base_mm",
     "npu_mm_reduce_scatter_base",
     "npu_prefetch",
