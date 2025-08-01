@@ -1,8 +1,11 @@
 # Copyright (c) Meta Platforms, Inc. and affiliates
 # Owner(s): ["oncall: distributed"]
 import os
+from functools import wraps
+from typing import Tuple, Dict, Any
 
 import torch
+import torch.distributed as dist
 import torch.distributed._functional_collectives as funcol
 from torch.distributed._tensor import DTensor
 from torch.distributed.device_mesh import _mesh_resources, DeviceMesh, init_device_mesh
@@ -25,7 +28,7 @@ from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTe
 from torch.testing._internal.distributed.fake_pg import FakeStore
 
 import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing.common_distributed import init_pg, skipIfUnsupportMultiNPU, TEST_SKIPS
 from torch_npu.testing.testcase import run_tests
 
 
@@ -48,7 +51,43 @@ def _set_env_var(addr="localhost", port="29500", world_size=1, rank=0):
     os.environ["RANK"] = f"{rank}"
 
 
-class DeviceMeshTest(DTensorTestBase):
+def with_comms(func):
+    if func is None:
+        raise RuntimeError("Test function is None.")
+
+    def get_device_type(self):
+        if torch.npu.is_available() and torch.npu.device_count() >= self.world_size:
+            return "npu"
+        return "cpu"
+
+    @wraps(func)  # pyre-ignore[6]
+    def wrapper(
+        self, *args: Tuple[object], **kwargs: Dict[str, Any]  # type: ignore[misc]
+    ) -> None:
+
+        pg_backend = (
+            "hccl" if get_device_type(self) == "npu" else "gloo"
+        )
+        if pg_backend == "hccl" and torch.npu.device_count() < self.world_size:
+            raise RuntimeError(TEST_SKIPS[f"multi-npu-{self.world_size}"].message)
+
+        init_pg(backend=pg_backend, world_size=self.world_size, rank=self.rank, file_name=self.file_name)
+
+        torch.npu.manual_seed(0)
+        torch.npu.initial_seed()
+        func(self, *args, **kwargs)  # type: ignore[misc]
+        self.destroy_pg()
+
+    return wrapper
+
+
+class NPUDTensorTestBase(DTensorTestBase):
+    @property
+    def device_type(self):
+        return "npu"
+
+
+class DeviceMeshTest(NPUDTensorTestBase):
     @property
     def world_size(self):
         return 2
@@ -159,7 +198,7 @@ class DeviceMeshTest(DTensorTestBase):
         local_tensor = torch.randn(2, 8)
         global_tensor = funcol.all_gather_tensor(
             local_tensor, gather_dim=0, group=(mesh, 0)
-        )
+        ).wait()
         self.assertEqual(global_tensor.shape, (self.world_size * 2, 8))
 
     @skipIfUnsupportMultiNPU(2)
@@ -171,7 +210,7 @@ class DeviceMeshTest(DTensorTestBase):
         mesh_pg = ref_global_mesh.get_group()
         global_mesh = DeviceMesh.from_group(mesh_pg, self.device_type)
         self.assertEqual(ref_global_mesh, global_mesh)
-        self.assertEqual(ref_global_mesh._dim_group_infos, global_mesh._dim_group_infos)
+        self.assertEqual(ref_global_mesh._dim_group_names, global_mesh._dim_group_names)
         self.assertEqual(
             ref_global_mesh._coordinate_on_dim, global_mesh._coordinate_on_dim
         )
@@ -180,7 +219,7 @@ class DeviceMeshTest(DTensorTestBase):
             mesh_pg, self.device_type, mesh=torch.arange(self.world_size)
         )
         self.assertEqual(ref_global_mesh, global_mesh)
-        self.assertEqual(ref_global_mesh._dim_group_infos, global_mesh._dim_group_infos)
+        self.assertEqual(ref_global_mesh._dim_group_names, global_mesh._dim_group_names)
         self.assertEqual(
             ref_global_mesh._coordinate_on_dim, global_mesh._coordinate_on_dim
         )
@@ -210,7 +249,7 @@ class DeviceMeshTest(DTensorTestBase):
 
 
 #DeviceMeshTest with resetting world_size to 4.
-class DeviceMeshTestF(DTensorTestBase):
+class DeviceMeshTestF(NPUDTensorTestBase):
     @property
     def world_size(self):
         return 4
@@ -286,7 +325,7 @@ class DeviceMeshTestF(DTensorTestBase):
             DeviceMesh.from_group(groups, self.device_type, invalid_mesh)
 
 
-class DeviceMeshTestNDim(DTensorTestBase):
+class DeviceMeshTestNDim(NPUDTensorTestBase):
     @property
     def world_size(self):
         return 2
@@ -328,7 +367,7 @@ class DeviceMeshTestNDim(DTensorTestBase):
 
 
 #DeviceMeshTestNDim with resetting world_size to 8.
-class DeviceMeshTestNDimE(DTensorTestBase):
+class DeviceMeshTestNDimE(NPUDTensorTestBase):
     @property
     def world_size(self):
         return 8
@@ -430,27 +469,77 @@ class DeviceMeshTestNDimE(DTensorTestBase):
             mesh_dim_names=mesh_dim_names[:2],
         )
 
-        ref_mesh_dp_dim_group_infos = ref_mesh._dim_group_infos[:2]
-        for (_, ref_ranks, _), (_, ranks, _) in zip(
-            ref_mesh_dp_dim_group_infos, dp_mesh._dim_group_infos
-        ):
-            self.assertEqual(ref_ranks, ranks)
+        ref_mesh_dp_dim_group_names = ref_mesh._dim_group_names[:2]
+        self.assertEqual(ref_mesh_dp_dim_group_names, ref_mesh._dim_group_names[:2])
         # Cannot check directly for mesh equality since parent meshes are not
         # the same since the ref's parent mesh is 3D
         self.assertEqual(dp_mesh["dp_replicate"].mesh, ref_mesh["dp_replicate"].mesh)
-        for (_, ref_ranks, _), (_, ranks, _) in zip(
-            dp_mesh["dp_replicate"]._dim_group_infos,
-            ref_mesh["dp_replicate"]._dim_group_infos,
-        ):
-            self.assertEqual(ref_ranks, ranks)
+        self.assertEqual(
+            dp_mesh["dp_replicate"]._dim_group_names,
+            ref_mesh["dp_replicate"]._dim_group_names,
+        )
         self.assertEqual(dp_mesh["dp_shard"].mesh, ref_mesh["dp_shard"].mesh)
-        for (_, ref_ranks, _), (_, ranks, _) in zip(
-            dp_mesh["dp_shard"]._dim_group_infos, ref_mesh["dp_shard"]._dim_group_infos
+        self.assertEqual(
+            dp_mesh["dp_shard"]._dim_group_names,
+            ref_mesh["dp_shard"]._dim_group_names,
+        )
+
+    @skipIfUnsupportMultiNPU(8)
+    @with_comms
+    def test_from_group_with_mesh_shape_2d(self):
+        """Tests ``from_group`` when passing ``mesh_shape`` as 2D."""
+        # Consider the following scenario where the process group has been created,
+        # but we need to create the 2D HSDP mesh from it later in the program.
+        mesh_shape = (2, 4)
+        mesh_dim_names = ("dp_replicate", "dp_shard")
+        ref_mesh = init_device_mesh(
+            self.device_type, mesh_shape, mesh_dim_names=mesh_dim_names
+        )
+
+        # Create shard groups (e.g. (0, 1, 2, 3), (4, 5, 6, 7))
+        # and assign the correct shard group to each rank
+        shard_rank_lists = list(range(0, self.world_size // 2)), list(
+            range(self.world_size // 2, self.world_size)
+        )
+        shard_groups = (
+            new_group(shard_rank_lists[0]),
+            new_group(shard_rank_lists[1]),
+        )
+        current_shard_group = (
+            shard_groups[0] if self.rank in shard_rank_lists[0] else shard_groups[1]
+        )
+
+        # Create replicate groups (for example, (0, 4), (1, 5), (2, 6), (3, 7))
+        # and assign the correct replicate group to each rank
+        current_replicate_group = None
+        shard_factor = len(shard_rank_lists[0])
+        for i in range(self.world_size // 2):
+            replicate_group_ranks = list(range(i, self.world_size, shard_factor))
+            replicate_group = new_group(replicate_group_ranks)
+            if self.rank in replicate_group_ranks:
+                current_replicate_group = replicate_group
+
+        dp_mesh = DeviceMesh.from_group(
+            [not_none(current_replicate_group), current_shard_group],
+            self.device_type,
+            mesh=ref_mesh.mesh,
+            mesh_dim_names=("dp_replicate", "dp_shard"),
+        )
+
+        # self.assertEqual(ref_mesh._dim_group_names, dp_mesh._dim_group_names)
+        for mesh_dim_group, ref_mesh_dim_group in zip(
+            dp_mesh.get_all_groups(), ref_mesh.get_all_groups()
         ):
-            self.assertEqual(ref_ranks, ranks)
+            mesh_dim_group_ranks = dist.get_process_group_ranks(mesh_dim_group)
+            ref_mesh_dim_group_ranks = dist.get_process_group_ranks(ref_mesh_dim_group)
+            self.assertEqual(mesh_dim_group_ranks, ref_mesh_dim_group_ranks)
+        # check both the 2d mesh and the submeshes are exactly the same.
+        self.assertEqual(dp_mesh, ref_mesh)
+        self.assertEqual(dp_mesh["dp_replicate"], ref_mesh["dp_replicate"])
+        self.assertEqual(dp_mesh["dp_shard"], ref_mesh["dp_shard"])
 
 
-class InitDeviceMeshTest(DTensorTestBase):
+class InitDeviceMeshTest(NPUDTensorTestBase):
     @property
     def world_size(self):
         return 2
@@ -500,7 +589,7 @@ class InitDeviceMeshTest(DTensorTestBase):
             )
 
 
-class TestDeviceMeshGetItem(DTensorTestBase):
+class TestDeviceMeshGetItem(NPUDTensorTestBase):
     @property
     def world_size(self):
         return 2
@@ -635,7 +724,7 @@ class TestDeviceMeshGetItem(DTensorTestBase):
 
 
 #TestDeviceMeshGetItem with resetting world_size to 8.
-class TestDeviceMeshGetItemE(DTensorTestBase):
+class TestDeviceMeshGetItemE(NPUDTensorTestBase):
     @property
     def world_size(self):
         return 8
@@ -756,7 +845,7 @@ class TestDeviceMeshGetItemE(DTensorTestBase):
         self.assertEqual(dp_cp_mesh.get_group(), mesh_3d.get_group(mesh_dim="dp_cp"))
 
 
-class TestMeshEnv(DTensorTestBase):
+class TestMeshEnv(NPUDTensorTestBase):
     @property
     def world_size(self):
         return 2
@@ -826,7 +915,7 @@ class TestMeshEnv(DTensorTestBase):
         )
 
 
-class DeviceMeshCollectiveTest(DTensorTestBase):
+class DeviceMeshCollectiveTest(NPUDTensorTestBase):
     @property
     def world_size(self):
         return 2

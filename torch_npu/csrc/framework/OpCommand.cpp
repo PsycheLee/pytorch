@@ -12,6 +12,7 @@
 #include "torch_npu/csrc/framework/LazyInitAclops.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -23,7 +24,9 @@ static std::unordered_map<at::ScalarType, std::vector<double>> floating_limits_m
     {at::ScalarType::Double, {std::numeric_limits<double>::max(), std::numeric_limits<double>::min()}},
     {at::ScalarType::Float, {std::numeric_limits<float>::max(), std::numeric_limits<float>::min()}},
     {at::ScalarType::BFloat16, {std::numeric_limits<float>::max(), std::numeric_limits<float>::min()}},
-    {at::ScalarType::Half, {65504, -65504}}};
+    {at::ScalarType::Half, {65504, -65504}},
+    {at::ScalarType::Float8_e5m2, {57345, -57345}},
+    {at::ScalarType::Float8_e4m3fn, {449, -449}}};
 static std::unordered_map<at::ScalarType, std::vector<long>> integral_limits_map{
     {at::ScalarType::Long, {std::numeric_limits<long>::max(), std::numeric_limits<long>::min()}},
     {at::ScalarType::Int, {std::numeric_limits<int>::max(), std::numeric_limits<int>::min()}},
@@ -119,7 +122,13 @@ OpCommand& OpCommand::Output(at::Tensor &output, const string &descName,
     return AddOutput(output, realType);
 }
 
-void OpCommand::Run() {
+void OpCommand::Run()
+{
+    // Check for npu graph
+    if (aclCmd->CheckCustomHandlerNull()) {
+        c10_npu::assertNotCapturingAclop(aclCmd->GetName());
+    }
+
     aclCmd->SetEnginePriority();
     const string &op_name = aclCmd->GetName();
     at_npu::aclops::LazyInitAclops();
@@ -205,6 +214,47 @@ void OpCommand::RunOpApi(const string &op_name, PROC_FUNC func, bool sync)
     }
 }
 
+void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool sync)
+{
+#ifndef BUILD_LIBTORCH
+    const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
+#endif
+    auto stream = c10_npu::getCurrentNPUStream();
+    if (!stream.isSyncLaunchStream() && c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
+        RECORD_FUNCTION(op_name, std::vector<c10::IValue>({}));
+#ifndef BUILD_LIBTORCH
+        at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, op_name);
+#endif
+        ExecuteParasOpApiV2 execParams;
+        execParams.opName = const_cast<std::string*>(&op_name);
+        execParams.customHandler = const_cast<PROC_FUNC*>(&func);
+
+        c10_npu::queue::QueueParas params(c10_npu::queue::EXECUTE_OPAPI_V2, sizeof(ExecuteParasOpApiV2), &execParams);
+        c10_npu::enCurrentNPUStream(&params);
+#ifndef BUILD_LIBTORCH
+        at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, params.correlation_id);
+#endif
+    } else {
+#ifndef BUILD_LIBTORCH
+        if (C10_UNLIKELY(trigger)) {
+            trigger->traceNpuAclStartExecution(op_name);
+        }
+#endif
+        OpCommandImpl::RunOpApi(op_name, func);
+        if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
+        }
+#ifndef BUILD_LIBTORCH
+        if (C10_UNLIKELY(trigger)) {
+            trigger->traceNpuAclFinishExecution(op_name);
+        }
+#endif
+    }
+    if (sync) {
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
+    }
+}
+
 OpCommand& OpCommand::Sync(c10::SmallVector<int64_t, N> &index)
 {
     sync_index = index;
@@ -226,7 +276,7 @@ OpCommand& OpCommand::AddTensorInput(at::Tensor &tensor, at::ScalarType forceSca
 {
     std::tuple<aclTensorDesc*, aclDataBuffer*> res;
     if (commonType.has_value() && commonType.value() != tensor.scalar_type()) {
-        tensor = custom_ops::npu_dtype_cast(tensor, commonType.value());
+        tensor = custom_ops::_npu_dtype_cast(tensor, commonType.value());
     }
     // as for dim=0, the dtype of tensor can not be `uint16` because of `TBE`
     if (torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).storage_sizes_.empty()) {
@@ -283,7 +333,7 @@ OpCommand& OpCommand::AddScalarInput(const c10::Scalar& input, at::ScalarType ty
 OpCommand& OpCommand::AddOutput(at::Tensor &output, const string &realType)
 {
     if (resultTypeDefined == false && commonType.has_value() && commonType.value() != output.scalar_type()) {
-        output = custom_ops::npu_dtype_cast(output, commonType.value());
+        output = custom_ops::_npu_dtype_cast(output, commonType.value());
     }
     auto res = OpCmdHelper::CovertToAclOutput(output, realType);
     aclCmd->AddOutput(std::get<0>(res), std::get<1>(res));

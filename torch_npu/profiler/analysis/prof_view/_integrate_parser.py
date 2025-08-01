@@ -13,6 +13,10 @@ class IntegrateParser(BaseParser):
     copy and integrate files from cann
     """
     CSV_FILENAME_MAP = {
+        CANNDataEnum.NIC: "nic.csv",
+        CANNDataEnum.ROCE: "roce.csv",
+        CANNDataEnum.PCIE: "pcie.csv",
+        CANNDataEnum.HCCS: "hccs.csv",
         CANNDataEnum.AI_CPU: "data_preprocess.csv",
         CANNDataEnum.L2_CACHE: "l2_cache.csv",
         CANNDataEnum.API_STATISTIC: "api_statistic.csv",
@@ -22,10 +26,10 @@ class IntegrateParser(BaseParser):
 
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
-        ProfilerLogger.init(self._profiler_path, "IntegrateParser")
-        self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
+        ProfilerLogger.init(self._profiler_path, "IntegrateParser")
+        self.logger = ProfilerLogger.get_instance()
         try:
             ProfilerConfig().load_info(self._profiler_path)
             self.generate_view()

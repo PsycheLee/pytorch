@@ -8,7 +8,7 @@
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 #include "torch_npu/csrc/framework/OpCmdHelper.h"
 #include "torch_npu/csrc/framework/OpParamMaker.h"
-#include "torch_npu/csrc/framework/aoe/AoeUtils.h"
+#include "torch_npu/csrc/framework/aoe/AoeDumpGraphManager.h"
 #include "torch_npu/csrc/framework/interface/HcclInterface.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
@@ -313,6 +313,16 @@ void printErrorLog(ExecuteParas *cur_paras)
     }
 }
 
+bool ContainsAny(const std::string& str, std::initializer_list<std::string> patterns)
+{
+    for (const auto& pattern : patterns) {
+        if (str.find(pattern) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<ExecuteParas *>(in->paramVal);
@@ -325,9 +335,8 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
         try {
             ret = cur_paras->customHandler();
         } catch (std::exception &e) {
-            if (std::string(e.what()).find(DEVICE_TASK_ABORT) != std::string::npos ||
-                std::string(e.what()).find(DEVICE_MEM_ERROR) != std::string::npos ||
-                std::string(e.what()).find(DEVICE_HBM_ECC_ERROR) != std::string::npos) {
+            if (ContainsAny(std::string(e.what()), {DEVICE_TASK_ABORT, DEVICE_MEM_ERROR, DEVICE_HBM_ECC_ERROR,
+                SUSPECT_DEVICE_MEM_ERROR, HCCS_LINK_ERROR, HCCL_OP_RETRY_FAILED})) {
                 ret = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
             } else {
                 ret = ACL_ERROR_INVALID_PARAM;
@@ -335,8 +344,7 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             }
             ASCEND_LOGE("Custom hand error:%s", e.what());
         }
-        if (ret != ACL_ERROR_NONE && ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR &&
-            ret != ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR) {
+        if (ret != ACL_ERROR_NONE) {
             ASCEND_LOGE("Custom hand fail! name=%s, ret=0x%#x", cur_paras->opType, ret);
         }
         return ret;
@@ -413,9 +421,8 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas *in, aclrtStream stream)
     try {
         ret = cur_paras->customHandler();
     } catch (std::exception &e) {
-        if (std::string(e.what()).find(DEVICE_TASK_ABORT) != std::string::npos ||
-            std::string(e.what()).find(DEVICE_MEM_ERROR) != std::string::npos ||
-            std::string(e.what()).find(DEVICE_HBM_ECC_ERROR) != std::string::npos) {
+        if (ContainsAny(std::string(e.what()), {DEVICE_TASK_ABORT, DEVICE_MEM_ERROR, DEVICE_HBM_ECC_ERROR,
+            SUSPECT_DEVICE_MEM_ERROR, HCCS_LINK_ERROR, HCCL_OP_RETRY_FAILED})) {
             ret = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         } else {
             ret = ACL_ERROR_INVALID_PARAM;
@@ -423,8 +430,7 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas *in, aclrtStream stream)
         }
         ASCEND_LOGE("Custom hand error:%s", e.what());
     }
-    if (ret != ACL_ERROR_NONE && ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR &&
-        ret != ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR) {
+    if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("Custom hand fail! name=%s, ret=0x%#x", cur_paras->opType, ret);
     }
     return ret;
@@ -503,7 +509,7 @@ int LazyDestroyEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
         }
         ASCEND_LOGE("LazyDestroy error! ret = %d, eventAllocatorType = %d", ret, cur_paras->eventAllocatorType);
     }
-    ASCEND_LOGI("Event: LazyDestroyEventFunc dequeue is successfully executed, event=%p", cur_paras->event);
+    ASCEND_LOGD("Event: LazyDestroyEventFunc dequeue is successfully executed, event=%p", cur_paras->event);
     return ret;
 }
 
@@ -520,13 +526,24 @@ void CopyFunc(void *dst, void *src)
         (static_cast<ExecuteParas *>(dstPtr->paramVal))->~ExecuteParas();
     }
 
+    const bool is_opapi_v2 = (srcPtr->paramType == c10_npu::queue::EXECUTE_OPAPI_V2);
     dstPtr->paramStream = srcPtr->paramStream;
-    dstPtr->paramType = srcPtr->paramType;
+    if (is_opapi_v2) {
+        dstPtr->paramType = c10_npu::queue::EXECUTE_OPAPI;
+    } else {
+        dstPtr->paramType = srcPtr->paramType;
+    }
     dstPtr->paramLen = srcPtr->paramLen;
     dstPtr->correlation_id = srcPtr->correlation_id;
     if (dstPtr->paramType == c10_npu::queue::EXECUTE_OPAPI) {
         new (dstPtr->paramVal) ExecuteParasOpApi();
-        (static_cast<ExecuteParasOpApi*>(dstPtr->paramVal))->Copy(*(static_cast<ExecuteParasOpApi*>(srcPtr->paramVal)));
+        if (is_opapi_v2) {
+            (static_cast<ExecuteParasOpApi *>(dstPtr->paramVal))
+                ->Copy(*(static_cast<ExecuteParasOpApiV2 *>(srcPtr->paramVal)));
+        } else {
+            (static_cast<ExecuteParasOpApi *>(dstPtr->paramVal))
+                ->Copy(*(static_cast<ExecuteParasOpApi *>(srcPtr->paramVal)));
+        }
     } else if (srcPtr->paramType == c10_npu::queue::COMPILE_AND_EXECUTE) {
         new (dstPtr->paramVal) ExecuteParas();
         (static_cast<ExecuteParas *>(dstPtr->paramVal))->Copy(*(static_cast<ExecuteParas *>(srcPtr->paramVal)));
@@ -558,6 +575,7 @@ void *NewFunc(int caption, int &size)
 void DeleteFunc(void *ptr)
 {
     free(ptr);
+    ptr = nullptr;
 }
 
 using Func = int (*)(c10_npu::queue::QueueParas *, aclrtStream);
@@ -586,7 +604,10 @@ void CopyReleaseParamFunc(void *dst, void *src)
     auto srcPtr = static_cast<c10_npu::queue::QueueParas *>(src);
     dstPtr->paramType = srcPtr->paramType;
     dstPtr->paramVal = static_cast<uint8_t *>(dst) + sizeof(c10_npu::queue::QueueParas);
-    if (srcPtr->paramType == c10_npu::queue::COMPILE_AND_EXECUTE) {
+    if (srcPtr->paramType == c10_npu::queue::EXECUTE_OPAPI) {
+        (static_cast<ExecuteParasOpApi *>(dstPtr->paramVal))->Copy(*(static_cast<ExecuteParasOpApi *>(srcPtr->paramVal)));
+        (static_cast<ExecuteParasOpApi *>(srcPtr->paramVal))->Release();
+    } else if (srcPtr->paramType == c10_npu::queue::COMPILE_AND_EXECUTE) {
         (static_cast<ExecuteParas *>(dstPtr->paramVal))->CopyEx(*(static_cast<ExecuteParas *>(srcPtr->paramVal)));
         (static_cast<ExecuteParas *>(srcPtr->paramVal))->hostMemory.clear();
     }

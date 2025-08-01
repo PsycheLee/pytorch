@@ -47,6 +47,9 @@ void warn_(const ::c10::Warning& warning)
 
 std::string formatErrorCode(SubModule submodule, ErrCode errorCode)
 {
+    if (c10_npu::option::OptionsManager::IsCompactErrorOutput()) {
+        return "";
+    }
     std::ostringstream oss;
     int deviceIndex = -1;
     c10_npu::GetDevice(&deviceIndex);
@@ -77,11 +80,20 @@ static std::string getCurrentTimestamp()
 
 namespace c10_npu {
 
+std::unordered_map<int, std::function<std::string(int)>> errCodeHandlerMap = {
+    {ACL_ERROR_RT_DEVICE_TASK_ABORT, std::bind(&handleDeviceTaskAbort, std::placeholders::_1)},
+    {ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR, std::bind(&handleHbmMultiBitEccError, std::placeholders::_1)},
+    {ACL_ERROR_RT_DEVICE_MEM_ERROR, std::bind(&handleDeviceMemError, std::placeholders::_1)},
+    {ACL_ERROR_RT_SUSPECT_DEVICE_MEM_ERROR, std::bind(&handleSuspectDeviceMemError, std::placeholders::_1)},
+    {ACL_ERROR_RT_LINK_ERROR, std::bind(&handleLinkError, std::placeholders::_1)},
+    {ACL_ERROR_RT_COMM_OP_RETRY_FAIL, std::bind(&handleHcclOpRetryFailed, std::placeholders::_1)}
+};
+
 MemUceInfo memUceInfo;
 
 std::mutex memUceInfoMutex;
 
-void set_mem_uce_info(MemUceInfo info)
+void set_mem_uce_info(MemUceInfo& info)
 {
     std::lock_guard<std::mutex> lock(memUceInfoMutex);
     memUceInfo = info;
@@ -99,11 +111,55 @@ void clear_mem_uce_info()
     memUceInfo.clear();
 }
 
+const std::string c10_npu_check_error_message(std::string& errmsg)
+{
+    static const std::regex errorRegex(R"(^E[1-9A-Z]9999)");
+    if (std::regex_search(errmsg, errorRegex)) {
+        return "CANN Inner Error. Please rectify the fault based on the error information in the ascend log.";
+    }
+    
+    std::regex dateRegex(R"(\d{4}-\d{2}-\d{2}-\d{2}:\d{2}:\d{2}\.\d{3}\.\d{3})");
+    std::smatch match;
+
+    if (std::regex_search(errmsg, match, dateRegex)) {
+        size_t dateEndPos = match.position(0) + match.length(0);
+        size_t tracePos = errmsg.find("TraceBack (most recent call last):\n", dateEndPos);
+        std::string content;
+        if (tracePos != std::string::npos) {
+            content = errmsg.substr(dateEndPos, tracePos - dateEndPos);
+        } else {
+            content = errmsg.substr(dateEndPos);
+        }
+
+        std::regex ws_regex("[\\s\\t\\n\\r]+");
+        content = std::regex_replace(content, ws_regex, " ");
+        if (!content.empty() && content.front() == ' ') {
+            content.erase(0, 1);
+        }
+        if (!content.empty() && content.back() == ' ') {
+            content.pop_back();
+        }
+
+        return content;
+    }
+
+    return "";
+}
+
+
 const char *c10_npu_get_error_message()
 {
     auto errmsg = c10_npu::acl::AclGetErrMsg();
-    c10_npu::setRepoErrMsg(errmsg);
-    return errmsg;
+    if (c10_npu::option::OptionsManager::IsCompactErrorOutput()) {
+        std::string log(errmsg);
+        std::string errmsg_ = c10_npu::c10_npu_check_error_message(log);
+        thread_local std::string processedErrMsg = "CANN error: " + errmsg_;
+        c10_npu::setRepoErrMsg(processedErrMsg.c_str());
+        return processedErrMsg.c_str();
+    } else {
+        c10_npu::setRepoErrMsg(errmsg);
+        return errmsg;
+    }
 }
 
 void record_mem_hbm_ecc_error()
@@ -119,7 +175,7 @@ bool checkUceErrAndRepair(bool check_error, std::string& err_msg)
     int device = 0;
     auto err = c10_npu::GetDevice(&device);
     if (err != ACL_ERROR_NONE) {
-        err_msg = "ERROR happend in GetDevice.";
+        err_msg = "ERROR happened in GetDevice.";
         if (check_error) {
             TORCH_CHECK(false, err_msg, PTA_ERROR(ErrCode::ACL));
         } else {
@@ -151,6 +207,68 @@ bool checkUceErrAndRepair(bool check_error, std::string& err_msg)
         }
     }
     return false;
+}
+
+std::string handleDeviceTaskAbort(int errorCode)
+{
+    ASCEND_LOGE("getRepoStopFlag in Run, throw FORCE STOP.");
+    return "FORCE STOP";
+}
+
+std::string handleHbmMultiBitEccError(int errorCode)
+{
+    ASCEND_LOGE("getRepoStopFlag in Run, throw ECC ERROR.");
+    std::string error_msg(c10_npu::c10_npu_get_error_message());
+    std::regex pattern(R"(time us= (\d+)\.)");
+    std::smatch match;
+    std::string time_msg = "";
+    if (std::regex_search(error_msg, match, pattern)) {
+        if (match.size() > 1) {
+            time_msg = match[1].str();
+        }
+    }
+    c10_npu::record_mem_hbm_ecc_error();
+    return "HBM MULTI BIT ECC ERROR." + error_msg + "time is " + time_msg;
+}
+
+std::string handleDeviceMemError(int errorCode)
+{
+    std::string error_msg = "";
+    if (c10_npu::checkUceErrAndRepair(true, error_msg)) {
+        ASCEND_LOGE("getRepoStopFlag in Run, throw UCE ERROR.");
+        return "UCE ERROR";
+    }
+    return "";
+}
+
+std::string handleSuspectDeviceMemError(int errorCode)
+{
+    ASCEND_LOGE("getRepoStopFlag in Run, throw SUSPECT MEM ERROR.");
+    return "SUSPECT MEM ERROR";
+}
+
+std::string handleLinkError(int errorCode)
+{
+    ASCEND_LOGE("getRepoStopFlag in Run, throw HCCS LINK ERROR.");
+    return "HCCS LINK ERROR";
+}
+
+std::string handleHcclOpRetryFailed(int errorCode)
+{
+    ASCEND_LOGE("getRepoStopFlag in Run, throw HCCL OP RETRY FAILED.");
+    return "HCCL OP RETRY FAILED";
+}
+
+std::string handleDeviceError(int errorCode)
+{
+    auto handlerIter = errCodeHandlerMap.find(errorCode);
+    if (handlerIter != errCodeHandlerMap.end()) {
+        std::function<std::string(int)> handler = handlerIter->second;
+        if (handler != nullptr) {
+            return handler(errorCode);
+        }
+    }
+    return "";
 }
 
 } // namespace c10_npu

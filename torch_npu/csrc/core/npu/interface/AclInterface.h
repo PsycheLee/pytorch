@@ -4,8 +4,10 @@
 
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "third_party/acl/inc/acl/acl_base.h"
+#include "third_party/acl/inc/acl/acl_mdl.h"
 #include "third_party/acl/inc/acl/acl_prof.h"
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
+#include "third_party/acl/inc/acl/acl.h"
 
 
 namespace c10_npu {
@@ -29,6 +31,12 @@ enum aclrtStreamStatus {
     ACL_STREAM_STATUS_RESERVED  = 0xFFFF,
 };
 using aclrtStreamStatus = enum aclrtStreamStatus;
+
+enum aclrtDevResModelType {
+    ACL_RT_DEV_RES_CUBE_CORE = 0,
+    ACL_RT_DEV_RES_VECTOR_CORE = 1,
+};
+using aclrtDevResModelType = enum aclrtDevResModelType;
 
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
@@ -175,11 +183,81 @@ aclError AclrtGetLastError(aclrtLastErrLevel flag);
 
 aclError AclrtPeekAtLastError(aclrtLastErrLevel flag);
 
+aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version);
+
 aclError AclStressDetect(int32_t deviceId, void *workspace, size_t workspaceSize);
 
 aclError AclrtSynchronizeDeviceWithTimeout(void);
 
 aclError AclrtEventGetTimestamp(aclrtEvent event, uint64_t *timestamp);
+
+aclError AclmdlRICaptureBegin(aclrtStream stream, aclmdlRICaptureMode mode);
+
+aclError AclmdlRICaptureGetInfo(aclrtStream stream, aclmdlRICaptureStatus *status, aclmdlRI *modelRI);
+
+aclError AclmdlRICaptureEnd(aclrtStream stream, aclmdlRI *modelRI);
+
+aclError AclmdlRIDebugPrint(aclmdlRI modelRI);
+
+aclError AclmdlRIExecuteAsync(aclmdlRI modelRI, aclrtStream stream);
+
+aclError AclmdlRIDestroy(aclmdlRI modelRI);
+
+bool IsCaptureSupported();
+
+aclError AclmdlRICaptureTaskGrpBegin(aclrtStream stream);
+
+aclError AclmdlRICaptureTaskGrpEnd(aclrtStream stream, aclrtTaskGrp *handle);
+
+aclError AclmdlRICaptureTaskUpdateBegin(aclrtStream stream, aclrtTaskGrp handle);
+
+aclError AclmdlRICaptureTaskUpdateEnd(aclrtStream stream);
+
+/**
+ * @ingroup AscendCL
+ * @brief register host memory
+ * @param ptr [IN]      memory pointer
+ * @param size [IN]     memory size
+ * @param type [IN]     memory register size
+ * @param devPtr [OUT]  pointer to allocated memory on device
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type, void **devPtr);
+
+/**
+ * @ingroup AscendCL
+ * @brief unregister host memory
+ * @param ptr [IN]     memory pointer
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+aclError AclrtHostUnregister(void *ptr);
+
+aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t len, uint64_t flag);
+
+aclError AclrtIpcMemSetImportPid(const char *key, int32_t *pid, size_t num);
+
+aclError AclrtIpcMemImportByKey(void **devPtr, const char *key, uint64_t flag);
+
+aclError AclrtIpcMemClose(const char *key);
+
+aclError AclrtMemExportToShareableHandle(aclrtDrvMemHandle handle, aclrtMemHandleType handleType,
+                                         uint64_t flags, uint64_t *shareableHandle);
+
+aclError AclrtMemSetPidToShareableHandle(uint64_t shareableHandle, int32_t *pid, size_t pidNum);
+
+aclError AclrtMemImportFromShareableHandle(uint64_t shareableHandle, int32_t deviceId, aclrtDrvMemHandle *handle);
+
+aclError AclrtDeviceGetBareTgid(int32_t *pid);
+
+aclError AclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t* value);
+
+aclError AclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t value);
+
+aclError AclrtResetDeviceResLimit(int32_t deviceId);
+
+aclError AclrtStreamGetId(aclrtStream stream, int32_t* stream_id);
 
 } // namespace acl
 } // namespace c10_npu

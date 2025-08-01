@@ -1,4 +1,5 @@
 #include <c10/core/DeviceGuard.h>
+#include <c10/util/llvmMathExtras.h>
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include <c10/util/Logging.h>
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
@@ -133,14 +134,16 @@ struct HostAllocator {
             c10_npu::SetCurrentDevice();
         }
 
+        // Round up the allocation to the nearest power of two to improve reuse.
+        size_t roundSize = c10::llvm::PowerOf2Ceil(size);
         // allocate a new block if no cached allocation is found
-        err = aclrtMallocHost(ptr, size);
+        err = aclrtMallocHost(ptr, roundSize);
         if (err != ACL_ERROR_NONE) {
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
             return err;
         }
 
-        blocks.insert({*ptr, Block(size, *ptr, true)});
+        blocks.insert({*ptr, Block(roundSize, *ptr, true)});
         return ACL_ERROR_NONE;
     }
 
@@ -306,23 +309,28 @@ private:
 };
 } // namespace
 
-static HostAllocator allocator;
+static HostAllocator& getHostAllocator()
+{
+    // Construct allocator inside a function to prevent initialization when import
+    static HostAllocator allocator;
+    return allocator;
+}
 
 aclError CachingHostAllocator_recordEvent(
     void *ptr,
     c10_npu::NPUStream stream)
 {
-    return allocator.recordEvent(ptr, stream);
+    return getHostAllocator().recordEvent(ptr, stream);
 }
 
 bool CachingHostAllocator_isPinned(void *ptr)
 {
-    return allocator.isPinndPtr(ptr);
+    return getHostAllocator().isPinndPtr(ptr);
 }
 
 void CachingHostAllocator_emptyCache()
 {
-    allocator.emptyCache();
+    getHostAllocator().emptyCache();
 }
 
 static void CachingHostDeleter(void *ptr)
@@ -332,13 +340,13 @@ static void CachingHostDeleter(void *ptr)
     if (PyGILState_Check()) {
         // the current thread should not hold GIL.
         Py_BEGIN_ALLOW_THREADS
-            allocator.free(ptr);
+        getHostAllocator().free(ptr);
         Py_END_ALLOW_THREADS
     } else {
-        allocator.free(ptr);
+        getHostAllocator().free(ptr);
     }
 #else
-    allocator.free(ptr);
+    getHostAllocator().free(ptr);
 #endif
 }
 
@@ -348,7 +356,7 @@ struct CachingHostAllocator final : public at::Allocator {
         AT_ASSERT(size >= 0, PTA_ERROR(ErrCode::VALUE));
         void *ptr = nullptr;
         if (size > 0) {
-            if (allocator.malloc(&ptr, size) != ACL_ERROR_NONE) {
+            if (getHostAllocator().malloc(&ptr, size) != ACL_ERROR_NONE) {
                 ASCEND_LOGE("allocate host pinned memory fail");
             }
         }

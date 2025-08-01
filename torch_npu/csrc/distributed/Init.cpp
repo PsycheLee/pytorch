@@ -21,11 +21,11 @@
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 #include "torch_npu/csrc/distributed/ProcessGroupLCCL.hpp"
 #include "torch_npu/csrc/distributed/reducer.hpp"
-#include "torch_npu/csrc/distributed/Init.h"
 #include "torch_npu/csrc/distributed/ParallelTcpStore.hpp"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
+#include "torch_npu/csrc/distributed/Init.h"
 
 
 namespace {
@@ -49,7 +49,7 @@ public:
         : impl_(c10::intrusive_ptr<T>::unsafe_steal_from_new(impl)) {}
     ~IntrusivePtrNoGilDestructor() {
         if (impl_) {
-            if (PyGILState_Check()) {
+            if (PyGILState_Check() != 0) {
                 pybind11::gil_scoped_release release;
                 impl_.reset();
             } else {
@@ -95,7 +95,7 @@ using intrusive_ptr_no_gil_destructor_class_ =
 
 class BroadcastWork {
 public:
-    inline std::vector<at::Tensor> cast_tensors(at::TensorList tensors)
+    inline std::vector<at::Tensor> cast_tensors(at::TensorList tensors) const
     {
         static auto cast_back_to_ori_format = [](const at::Tensor &t) {
             return at_npu::native::custom_ops::npu_format_cast(t, torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.origin_format_);
@@ -396,6 +396,12 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
         .def("get_hccl_comm", &::c10d_npu::ProcessGroupHCCL::getHcclComm)
         .def("_set_hccl_comm_name", &::c10d_npu::ProcessGroupHCCL::setHcclCommName)
         .def("resume_hccl_comm", &::c10d_npu::ProcessGroupHCCL::resumeHcclComm)
+        .def("_set_switch_nic_comm",
+            &::c10d_npu::ProcessGroupHCCL::setSwitchNicComm,
+             py::arg("rankid"),
+             py::arg("nRanks"),
+             py::arg("ranks") = std::vector<uint32_t>{},
+             py::arg("useBackup") = std::vector<bool>{})
         .def("abort_hccl_comm", &::c10d_npu::ProcessGroupHCCL::abortAndClearHcclComm)
         .def("_delete_tcpstore_key", &::c10d_npu::ProcessGroupHCCL::deleteTCPStoreKey)
         .def("set_watchdog_status", &::c10d_npu::ProcessGroupHCCL::setWatchdogStatus)
@@ -531,7 +537,46 @@ Example::
            py::arg("timeout") = std::chrono::milliseconds(300000),
            py::arg("wait_workers") = true,
            py::arg("multi_tenant") = false);
-  Py_RETURN_TRUE;
+
+    module.def("_dump_hccl_trace_json",
+        [](std::optional<bool> includeCollectives,
+            std::optional<bool> onlyActive) {
+            return py::bytes(::c10d_npu::dump_hccl_trace_json(
+                includeCollectives.value_or(true), onlyActive.value_or(false)));
+        },
+        py::arg("includeCollectives") = std::optional<bool>(),
+        py::arg("onlyActive") = std::optional<bool>(),
+        R"(
+        Arguments:
+                includeCollectives(bool, optional): Whether to include collective work traces. Default is True.
+                onlyActive (bool, optional): Whether to only include active collective work traces. Default is False.
+        Returns:
+                Stringified json work traces.
+                Default settings return everything - i.e. contains HCCL comm dumps and collective traces.
+        )");
+    module.def("_dump_hccl_trace",
+        [](std::optional<bool> includeCollectives,
+            std::optional<bool> includeStackTraces,
+            std::optional<bool> onlyActive) {
+            return py::bytes(::c10d_npu::dump_hccl_trace(
+                includeCollectives.value_or(true),
+                includeStackTraces.value_or(true),
+                onlyActive.value_or(false)));
+        },
+        py::arg("includeCollectives") = std::optional<bool>(),
+        py::arg("includeStackTraces") = std::optional<bool>(),
+        py::arg("onlyActive") = std::optional<bool>(),
+        R"(
+          Arguments:
+              includeCollectives(bool, optional): Whether to include collective work traces. Default is True.
+              includeStackTraces(bool, optional): Whether to include stacktraces in the collective work traces. Default is True.
+              onlyActive (bool, optional): Whether to only include active collective work traces. Default is False.
+          Returns:
+              Stringified pickle work traces.
+              Default settings return everything - i.e. contains HCCL comm dumps and collective traces.
+        )");
+
+    Py_RETURN_TRUE;
 }
 
 // c10d methods on torch._C

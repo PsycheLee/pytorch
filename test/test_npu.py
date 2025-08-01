@@ -3,6 +3,7 @@
 from itertools import product, chain
 import collections
 import contextlib
+import ctypes
 from copy import deepcopy
 import gc
 import os
@@ -454,7 +455,7 @@ class TestNpu(TestCase):
             with self.assertRaisesRegex(RuntimeError, "Invalid device string"):
                 torch.save([torch.nn.Parameter(torch.randn(10, 10))], fname,
                            _use_new_zipfile_serialization=True)
-                torch.load(fname, 'npu0')
+                torch.load(fname, 'npu0', weights_only=False)
         finally:
             if os.path.exists(fname):
                 os.remove(fname)
@@ -3399,22 +3400,42 @@ exit(2)
 
     @unittest.skipIf(TEST_MULTINPU, "Testing on one NPU is sufficient")
     def test_lazy_init(self):
-        """ Validate that no NPU calls are made during `import torch` call"""
+        """ Validate that no NPU calls are made during `import torch_npu` call"""
         def check_output(script: str) -> str:
             return subprocess.check_output([sys.executable, "-c", script]).decode("ascii").strip()
 
-        VISIBLE_DEVICES = "HIP_VISIBLE_DEVICES" if TEST_WITH_ROCM else "CUDA_VISIBLE_DEVICES"
-        test_script = f"import os; import torch;os.environ['{VISIBLE_DEVICES}']='32';print(torch.cuda.device_count())"
+        VISIBLE_DEVICES = "HIP_VISIBLE_DEVICES" if TEST_WITH_ROCM else "ASCEND_RT_VISIBLE_DEVICES"
+        # Check that `rts` was not called during the import
+        # By using torch_npu._C._npu_getDeviceCount() because it will not change if `rts` was called
+        # torch_npu.npu.device_count() will parses ASCEND_RT_VISIBLE_DEVICES and will change along with it
+        test_script = f"import os; import torch; import torch_npu; os.environ['{VISIBLE_DEVICES}']='32';print(torch_npu._C._npu_getDeviceCount())"
         rc = check_output(test_script)
         self.assertEqual(rc, "0")
-        if not TEST_WITH_ROCM:
-            # Check that `cuInit` was not called during the import
-            # By using ctypes and calling cuDeviceCountGet() and expect CUDA_ERROR_NOT_INITIALIZED == 3
-            # See pytorch issues 116276 for more details
-            libcuda_name = "libcuda.so.1" if not IS_WINDOWS else "nvcuda.dll"
-            cuda_driver_api_call = f"ctypes.CDLL('{libcuda_name}').cuDeviceGetCount(ctypes.byref(x))"
-            rc = check_output(f"import torch; import ctypes;x=ctypes.c_int(-1);print({cuda_driver_api_call})")
-            self.assertEqual(rc, "3")
+
+    @unittest.skipIf(not TEST_MULTINPU, "requires multiple devices")
+    def test_device_count_not_cached_pre_init(self):
+        visible_devices = (
+            "HIP_VISIBLE_DEVICES" if torch.version.hip else "ASCEND_RT_VISIBLE_DEVICES"
+        )
+        test_script = f"""\
+import torch
+import torch_npu
+import os
+r1 = torch.npu.device_count()
+os.environ['{visible_devices}'] = '0'
+r2 = torch.npu.device_count()
+torch.empty(10, device='npu')
+print(f"{{r1}}, {{r2}}")
+"""
+
+        r = (
+            subprocess.check_output([sys.executable, "-c", test_script])
+            .decode("ascii")
+            .strip()
+        )
+
+        x = torch.npu.device_count()
+        self.assertEqual(f"{x}, 1", r)
 
 
 class TestNpuMallocAsync(TestCase):
@@ -4218,6 +4239,70 @@ class TestBlockStateAbsorption(TestCase):
             # fail, so just set CWD to this script's directory
             cwd=os.path.dirname(os.path.realpath(__file__))).strip().decode('ascii')
         self.assertEqual(rc, "False", "Triton was imported when importing torch!")
+
+
+@unittest.skipIf(not TEST_PRIVATEUSE1, "npu not available, skipping tests")
+class TestMemPool(TestCase):
+    def test_mempool_id(self):
+        pool1 = torch_npu.npu.graph_pool_handle()
+        pool2 = torch_npu.npu.MemPool().id
+
+        # first value of id in a user created pool is always zero
+        self.assertEqual(pool1[0] == 0, pool2[0] == 0)
+
+        # each call to torch_npu.npu.graph_pool_handle() or torch_npu.npu.MemPool()
+        # increments the id
+        self.assertTrue(abs(pool2[1] - pool1[1]) > 0)
+
+    def test_mempool_context(self):
+        active_pool = torch_npu.npu.MemPoolContext.active_pool()
+
+        # there is no active pool if none was made active
+        self.assertEqual(active_pool, None)
+
+        pool = torch_npu.npu.MemPool()
+        ctx = torch_npu.npu.MemPoolContext(pool)
+        active_pool = torch_npu.npu.MemPoolContext.active_pool()
+
+        # pool was made active
+        self.assertEqual(active_pool, pool)
+
+        del ctx
+        active_pool = torch_npu.npu.MemPoolContext.active_pool()
+
+        # ctx was deleted, so active pool is the previous one
+        self.assertEqual(active_pool, None)
+
+    def test_mempool_multithread(self):
+        pool_ids = []
+        active_pool_ids = []
+
+        def create_mempool_and_make_active():
+            pool = torch_npu.npu.MemPool()
+            pool_ids.extend([pool.id])
+
+            ctx = torch_npu.npu.MemPoolContext(pool)
+            active_pool = torch_npu.npu.MemPoolContext.active_pool()
+            active_pool_ids.extend([active_pool.id])
+            del ctx
+
+        num_threads = 4
+        threads = [
+            threading.Thread(target=create_mempool_and_make_active)
+            for t in range(num_threads)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        # each thread should create a unique mempool, since
+        # mempool id creation is atomic
+        self.assertEqual(len(set(pool_ids)), 4)
+
+        # each thread should have different active mempool, since
+        # the pointer to the mempool is thread local
+        self.assertEqual(len(set(active_pool_ids)), 4)
 
 
 instantiate_parametrized_tests(TestNpu)

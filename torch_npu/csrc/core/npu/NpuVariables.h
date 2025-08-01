@@ -13,6 +13,8 @@ enum class SocVersion {
   Ascend310P2,
   Ascend310P3,
   Ascend310P4,
+  Ascend310P5,
+  Ascend310P7,
   Ascend910B1 = 220,
   Ascend910B2,
   Ascend910B2C,
@@ -38,6 +40,8 @@ const SocVersion& GetSocVersion();
 bool IsSupportInfNan();
 
 bool IsBF16Supported();
+
+bool IsAclnnOnly();
 }  // namespace c10_npu
 #endif
 

@@ -5,6 +5,7 @@
 #include <unordered_map>
 
 #include <ATen/ATen.h>
+#include <ATen/CachedTensorUtils.h>
 #include <torch/csrc/autograd/utils/wrap_outputs.h>
 #include <torch/csrc/autograd/generated/VariableType.h>
 #include <torch/csrc/autograd/generated/variable_factories.h>
@@ -26,28 +27,47 @@
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include "torch_npu/csrc/core/npu/NPUAffinityController.h"
+#include "torch_npu/csrc/core/npu/NPUPeerToPeerAccess.h"
+#include "torch_npu/csrc/core/npu/NPUIPCPidManager.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
+#include "torch_npu/csrc/npu/Module.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/npu/DataParallelComm.h"
-#include "torch_npu/csrc/npu/Module.h"
 #include "torch_npu/csrc/npu/NPUPluggableAllocator.h"
 #include "torch_npu/csrc/npu/Stream.h"
 #include "torch_npu/csrc/npu/Stress_detect.h"
 #include "torch_npu/csrc/aten/python_functions.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
 #include "third_party/acl/inc/acl/acl.h"
-#include "torch_npu/csrc/profiler/msprof_tx.h"
 #include "torch_npu/csrc/npu/memory_snapshot.h"
 #include "torch_npu/csrc/core/npu/interface/OpInterface.h"
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "op_plugin/utils/custom_functions/opapi/FFTCommonOpApi.h"
+#include "torch_npu/csrc/aten/common/from_blob.h"
+#include "torch_npu/csrc/profiler/combined_traceback.h"
+#include "torch_npu/csrc/profiler/python/combined_traceback.h"
 
 struct NPUDeviceProp {
     std::string name;
     size_t totalGlobalMem = 0;
+    int64_t cube_core_num = 0;
+    int64_t vector_core_num = 0;
+    int64_t L2_cache_size = 0;
+    std::optional<int> major;
+    std::optional<int> minor;
+    std::optional<int> is_multi_gpu_board;
+    std::optional<int> is_integrated;
+    std::optional<int> multi_processor_count;
+    std::optional<int> max_threads_per_multi_processor;
+    std::optional<int> warp_size;
+    std::optional<int> regs_per_multiprocessor;
+    std::optional<std::string> gcnArchName;
+    std::optional<std::string> uuid;
 };
 
 struct NPUDeviceMem {
@@ -61,13 +81,25 @@ void RegisterNPUDeviceProperties(PyObject* module)
     py::class_<NPUDeviceProp>(m, "_NPUDeviceProperties")
         .def_readonly("name", &NPUDeviceProp::name)
         .def_readonly("total_memory", &NPUDeviceProp::totalGlobalMem)
-        .def("__repr__", [](const NPUDeviceProp& prop) {
+        .def_readonly("cube_core_num", &NPUDeviceProp::cube_core_num)
+        .def_readonly("vector_core_num", &NPUDeviceProp::vector_core_num)
+        .def_readonly("L2_cache_size", &NPUDeviceProp::L2_cache_size)
+        .def_readonly("major", &NPUDeviceProp::major)
+        .def_readonly("minor", &NPUDeviceProp::minor)
+        .def_readonly("is_multi_gpu_board", &NPUDeviceProp::is_multi_gpu_board)
+        .def_readonly("is_integrated", &NPUDeviceProp::is_integrated)
+        .def_readonly("multi_processor_count", &NPUDeviceProp::multi_processor_count)
+        .def_readonly("max_threads_per_multi_processor", &NPUDeviceProp::max_threads_per_multi_processor)
+        .def_readonly("warp_size", &NPUDeviceProp::warp_size)
+        .def_readonly("regs_per_multiprocessor", &NPUDeviceProp::regs_per_multiprocessor)
+        .def_readonly("gcnArchName", &NPUDeviceProp::gcnArchName)
+        .def_readonly("uuid", &NPUDeviceProp::uuid)
+        .def("__repr__", [](const NPUDeviceProp &prop) {
             std::ostringstream stream;
-            stream << "_NPUDeviceProperties(name='" << prop.name
-                   << "', total_memory="
-                   << prop.totalGlobalMem /
-                          (CHANGE_UNIT_SIZE * CHANGE_UNIT_SIZE)
-                   << "MB)";
+            stream << "_NPUDeviceProperties(name='" << prop.name << "', total_memory="
+                << prop.totalGlobalMem / (CHANGE_UNIT_SIZE * CHANGE_UNIT_SIZE) << "MB, cube_core_num="
+                << prop.cube_core_num << ", vector_core_num=" << prop.vector_core_num << ", L2_cache_size="
+                << prop.L2_cache_size / (CHANGE_UNIT_SIZE * CHANGE_UNIT_SIZE) << "MB)";
             return stream.str();
         });
     m.def(
@@ -95,6 +127,10 @@ NPUDeviceProp* GetDeviceProperties(int64_t deviceid)
     const char* device_name;
     size_t device_free;
     size_t device_total;
+    int64_t cube_core_num;
+    int64_t vector_core_num;
+    int64_t L2_cache_size;
+
     device_name = c10_npu::acl::AclrtGetSocName();
     if (device_name == nullptr) {
         prop.name = " ";
@@ -104,6 +140,16 @@ NPUDeviceProp* GetDeviceProperties(int64_t deviceid)
     }
     NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
     prop.totalGlobalMem = device_total;
+
+    NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_AI_CORE_NUM, &cube_core_num));
+    prop.cube_core_num = cube_core_num;
+
+    NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_VECTOR_CORE_NUM, &vector_core_num));
+    prop.vector_core_num = vector_core_num;
+
+    NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_L2_SIZE, &L2_cache_size));
+    prop.L2_cache_size = L2_cache_size;
+
     return &prop;
 }
 
@@ -146,6 +192,48 @@ void BindGetDeviceMemories(PyObject* module)
     }, py::return_value_policy::reference);
 }
 
+// We choose to ignore certain blocks that are currently allocated
+// when we set the pool to its checkpoint. For those blocks, we need
+// to swap out the deleter function of their corresponding blocks
+// so that a deallocation is not triggered when they die.
+void removeStorageDeleterFns(
+    const std::vector<c10::StorageImpl*>& stale_live_storages,
+    std::unordered_set<void*> definitely_stale_pointers)
+{
+    for (c10::StorageImpl* stale_storage : stale_live_storages) {
+        auto ptr = stale_storage->data_ptr().get();
+        auto allocated_pointer = definitely_stale_pointers.find(ptr);
+        TORCH_CHECK(allocated_pointer != definitely_stale_pointers.end());
+        auto t = c10_npu::NPUCachingAllocator::get();
+        bool succeeded = stale_storage->mutable_data_ptr().compare_exchange_deleter(
+            t->raw_deleter(), &c10::detail::deleteNothing);
+
+        TORCH_CHECK(succeeded,
+            "Unexpected deleter function on storage, could not swap function", PTA_ERROR(ErrCode::PARAM));
+    }
+}
+
+void addStorageDeleterFns(
+    std::vector<c10::StorageImpl*>& storages_to_add_deleters_to,
+    c10_npu::NPUCachingAllocator::CheckpointDelta& delta)
+{
+    std::unordered_map<void*, c10::StorageImpl*> storages;
+    for (auto& storage : storages_to_add_deleters_to) {
+        storages[storage->data_ptr().get()] = storage;
+    }
+
+    for (auto& data_ptr : delta.dataptrs_allocd) {
+        auto storage_pair = storages.find(data_ptr.get());
+        if (storage_pair != storages.end()) {
+            auto ctx = storage_pair->second->data_ptr().get_context();
+            TORCH_CHECK(ctx == nullptr, " Not expecting deleter function", PTA_ERROR(ErrCode::PARAM));
+            storage_pair->second->set_data_ptr_noswap(std::move(data_ptr));
+        } else {
+            data_ptr.release_context();
+        }
+    }
+}
+
 void RegisterNpuPluggableAllocator(PyObject* module)
 {
     auto m = py::handle(module).cast<py::module>();
@@ -154,6 +242,11 @@ void RegisterNpuPluggableAllocator(PyObject* module)
         c10_npu::NPUCachingAllocator::NPUAllocator,
         std::shared_ptr<c10_npu::NPUCachingAllocator::NPUAllocator>>(
         m, "_npu_NPUAllocator");
+    py::class_<
+        c10_npu::NPUCachingAllocator::AllocatorState,
+        std::shared_ptr<c10_npu::NPUCachingAllocator::AllocatorState>>(
+        m, "_npu_NPUAllocator_AllocatorState");
+
     m.def("_npu_getAllocator", []() {
       return py::cast(torch::npu::NPUPluggableAllocator::getCurrentAllocator());
     });
@@ -223,30 +316,249 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             std::function<FuncType> func =
                 reinterpret_cast<FuncType*>(func_ptr);
             self.set_erase_stream_fn(func);
+        })
+        .def(
+        "set_get_device_stats_fn",
+        [](torch::npu::NPUPluggableAllocator::NPUPluggableAllocator& self,
+            uint64_t func_ptr) {
+            using FuncType=c10_npu::NPUCachingAllocator::DeviceStats(int);
+            std::function<FuncType> func =
+                reinterpret_cast<FuncType*>(func_ptr);
+            self.set_get_device_stats_fn(func);
+        })
+        .def(
+        "set_reset_peak_status_fn",
+        [](torch::npu::NPUPluggableAllocator::NPUPluggableAllocator& self,
+            uint64_t func_ptr) {
+            using FuncType = void(int);
+            std::function<FuncType> func =
+                reinterpret_cast<FuncType*>(func_ptr);
+            self.set_reset_peak_status_fn(func);
         });
-    m.def("_npu_customAllocator", [](uint64_t malloc_ptr, uint64_t free_ptr) {
-        using MallocFuncType = void*(size_t, int, aclrtStream);
-        using FreeFuncType = void(void*, size_t, int, aclrtStream);
-        std::function<MallocFuncType> malloc_fn =
-            reinterpret_cast<MallocFuncType*>(malloc_ptr);
-        std::function<FreeFuncType> free_fn =
-            reinterpret_cast<FreeFuncType*>(free_ptr);
-        return torch::npu::NPUPluggableAllocator::createCustomAllocator(
-            malloc_fn, free_fn);
-    });
-}
 
-PyObject* THNPModule_msTxMark(PyObject* self, PyObject* args)
-{
-    HANDLE_TH_ERRORS
-    const char *input_string;
-    if (!PyArg_ParseTuple(args, "s", &input_string)) {
-        return NULL;
-    }
-    torch_npu::profiler::Mark(input_string);
+    m.def(
+        "_npu_customAllocator",
+        [](uint64_t malloc_ptr, uint64_t free_ptr) {
+            using MallocFuncType = void*(size_t, int, aclrtStream);
+            using FreeFuncType = void(void*, size_t, int, aclrtStream);
+            std::function<MallocFuncType> malloc_fn =
+                reinterpret_cast<MallocFuncType*>(malloc_ptr);
+            std::function<FreeFuncType> free_fn =
+                reinterpret_cast<FreeFuncType*>(free_ptr);
+            return torch::npu::NPUPluggableAllocator::createCustomAllocator(
+                malloc_fn, free_fn);
+        });
+    m.def(
+        "_npu_beginAllocateCurrentStreamToPool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+            auto stream = c10_npu::getCurrentNPUStream(device);
+            TORCH_CHECK(stream, "Expected stream capture to be under way");
+            c10_npu::NPUCachingAllocator::beginAllocateToPool(
+                device, mempool_id, [stream](aclrtStream target) {
+                return target == stream;
+            });
+        });
+    m.def(
+        "_npu_beginAllocateToPool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+            c10_npu::NPUCachingAllocator::beginAllocateToPool(
+                device, mempool_id, [](aclrtStream) { return true; });
+        });
+    m.def(
+        "_npu_endAllocateCurrentStreamToPool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+            c10_npu::NPUCachingAllocator::endAllocateToPool(device, mempool_id);
+        });
+    m.def(
+        "_npu_releasePool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+            c10_npu::NPUCachingAllocator::releasePool(device, mempool_id);
+        });
+    m.def(
+        "_tensors_data_ptrs_at_indices_equal",
+        [](py::list& tensors, py::list& data_ptrs, py::list& indices) {
+            for (size_t i = 0, end = indices.size(); i < end; ++i) {
+            auto index = indices[i].cast<int64_t>();
+            auto t = tensors[index].cast<at::Tensor>();
+            auto data_ptr = data_ptrs[index].cast<int64_t>();
+            if (reinterpret_cast<int64_t>(t.data_ptr()) != data_ptr) {
+                return false;
+            }
+            }
+            return true;
+        });
+    m.def(
+        "_storage_Use_Count",
+        [](size_t storage_impl_ptr) {
+            // NOLINTNEXTLINE(performance-no-int-to-ptr)
+            c10::StorageImpl* storage_impl = (c10::StorageImpl*)storage_impl_ptr;
+            return c10::raw::weak_intrusive_ptr::use_count(storage_impl);
+        });
+    m.def(
+        "_npu_getCheckpointState",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t id) {
+            return c10_npu::NPUCachingAllocator::getCheckpointState(device, id);
+        });
+    m.def(
+        "_npu_setCheckpointPoolState",
+        [](c10::DeviceIndex device,
+            std::shared_ptr<c10_npu::NPUCachingAllocator::AllocatorState> pps,
+            const std::vector<size_t>& stale_storages_ptr,
+            const std::vector<size_t>& storages_to_add_deleters_to_ptr = {}) {
+            std::unordered_set<c10::StorageImpl*> ptr_set;
+            // iterate on std::vector for determinism
+            std::vector<c10::StorageImpl*> ptrs;
+            for (size_t ptr_int : stale_storages_ptr) {
+                // NOLINTNEXTLINE(performance-no-int-to-ptr)
+                c10::StorageImpl* ptr = (c10::StorageImpl*)ptr_int;
+                if (!ptr_set.count(ptr)) {
+                    ptrs.push_back(ptr);
+                    ptr_set.insert(ptr);
+                }
+            }
+            auto delta = c10_npu::NPUCachingAllocator::setCheckpointPoolState(device, std::move(pps));
+            auto& freed_pointers = delta.ptrs_freed;
+    
+            std::unordered_set<void*> allocd_set;
+            for (auto& data_ptr : delta.dataptrs_allocd) {
+                allocd_set.insert(data_ptr.get());
+            }
+            std::unordered_set<void*> freed_pointer_set;
+            size_t definite_freed_count = 0;
+            for (void* ptr : freed_pointers) {
+                if (!allocd_set.count(ptr)) {
+                    definite_freed_count += 1;
+                }
+                freed_pointer_set.insert((ptr));
+            }
+            // that block has already been freed,
+            // so even those this will error, so too will the allocator
+            // when the corresponding tensor dies because there is no
+            // live tensor corresponding to it
+            TORCH_CHECK(
+                ptr_set.size() >= definite_freed_count,
+                "Any stale tensors which are being manually freed"
+                " must be passed to set checkpoint", PTA_ERROR(ErrCode::PARAM));
+    
+            removeStorageDeleterFns(ptrs, freed_pointer_set);
+            std::vector<c10::StorageImpl*> storages_to_add_deleters_to;
+            storages_to_add_deleters_to.reserve(storages_to_add_deleters_to_ptr.size());
+            for (size_t ptr_int : storages_to_add_deleters_to_ptr) {
+                // NOLINTNEXTLINE(performance-no-int-to-ptr)
+                storages_to_add_deleters_to.push_back((c10::StorageImpl*)ptr_int);
+            }
+    
+            addStorageDeleterFns(storages_to_add_deleters_to, delta);
+            });
+    m.def(
+        "_free_And_Remove_DeleterFn",
+        [](size_t storage_impl_ptr) {
+            // NOLINTNEXTLINE(performance-no-int-to-ptr)
+            c10::StorageImpl* storage_impl = (c10::StorageImpl*)storage_impl_ptr;
+            auto alloc = c10_npu::NPUCachingAllocator::get();
+            auto data_ptr = storage_impl->data_ptr().get();
+            bool succeeded = storage_impl->mutable_data_ptr().compare_exchange_deleter(
+                alloc->raw_deleter(), c10::detail::deleteNothing);
+            TORCH_CHECK(succeeded, "Expected standard deleter", PTA_ERROR(ErrCode::PARAM));
+            c10_npu::NPUCachingAllocator::raw_delete(data_ptr);
+        });
+    m.def(
+        "_has_Standard_Deleter",
+        [](size_t storage_impl_ptr) {
+            // NOLINTNEXTLINE(performance-no-int-to-ptr)
+            c10::StorageImpl* storage_impl = (c10::StorageImpl*)storage_impl_ptr;
+            auto alloc = c10_npu::NPUCachingAllocator::get();
+            return (storage_impl->data_ptr().get_deleter() == alloc->raw_deleter());
+        });
+    m.def(
+        "_add_cached_tensor",
+        [](const at::Tensor& t) {
+            at::caching::add_cached_tensor(t);
+        });
+    m.def(
+        "_remove_cached_tensor",
+        [](const at::Tensor& t) {
+            at::caching::remove_cached_tensor(t);
+        });
+    m.def(
+        "_construct_NPU_Tensor_From_Storage_And_Metadata",
+        [](py::dict& metadata, c10::Storage s) {
+            auto dtype_arg = metadata["dtype"].ptr();
+            auto meta = c10::scalarTypeToTypeMeta(torch::toScalarType(dtype_arg));
 
-    Py_RETURN_NONE;
-    END_HANDLE_TH_ERRORS
+            constexpr c10::DispatchKeySet npu_dks(c10::DispatchKey::PrivateUse1);
+            at::Tensor tensor = at::detail::make_tensor_base<c10::TensorImpl>(
+                std::move(s), npu_dks, meta);
+
+            tensor.unsafeGetTensorImpl()->set_sizes_and_strides(
+                metadata["size"].cast<std::vector<int64_t>>(),
+                metadata["stride"].cast<std::vector<int64_t>>());
+            tensor.unsafeGetTensorImpl()->set_storage_offset(
+                metadata["storage_offset"].cast<int64_t>());
+            return tensor;
+        });
+    m.def(
+        "_npu_checkPoolLiveAllocations",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id,
+            const py::set& expected_live_allocations) {
+            std::unordered_set<void*> allocations;
+            allocations.reserve(expected_live_allocations.size());
+            for (auto& elem : expected_live_allocations) {
+                // NOLINTNEXTLINE(performance-no-int-to-ptr)
+                allocations.insert(reinterpret_cast<void*>(py::cast<size_t>(elem)));
+            }
+            return c10_npu::NPUCachingAllocator::checkPoolLiveAllocations(device, mempool_id, allocations);
+        });
+    m.def(
+        "_set_cached_tensors_enabled",
+        [](bool enabled) {
+            at::caching::set_cached_tensors_enabled(enabled);
+        });
+    m.def(
+        "_construct_storage_from_data_pointer",
+        [](int64_t data_ptr, c10::Device device, size_t size_bytes) {
+            c10::intrusive_ptr<c10::StorageImpl> storage_impl = torch_npu::make_npu_storage_impl(
+                c10::StorageImpl::use_byte_size_t(),
+                size_bytes,
+                at::DataPtr(reinterpret_cast<void*>(data_ptr), device),
+                nullptr,
+                false);
+            return c10::Storage(storage_impl);
+        });
+    m.def(
+        "_weak_ref_tensor",
+        [](const at::Tensor& t) {
+            void* data_ptr = t.data_ptr();
+            std::vector<int64_t> sizes = t.sizes().vec();
+            std::vector<int64_t> strides = t.strides().vec();
+            auto options = t.options();
+            auto new_tensor = at_npu::native::from_blob(data_ptr, sizes, strides, options);
+            return new_tensor;
+        });
+    m.def(
+        "_set_storage_access_error_msg",
+        [](const at::Tensor& t, std::string s) {
+            t.unsafeGetTensorImpl()->release_storage_and_set_meta_custom_data_ptr_error_msg_(s);
+        });
+    m.def(
+        "_set_storage_data_ptr_access_error_msg",
+        [](size_t storage_impl_ptr, std::string s) {
+            // NOLINTNEXTLINE(performance-no-int-to-ptr)
+            c10::StorageImpl* storage_impl = (c10::StorageImpl*)storage_impl_ptr;
+            storage_impl->release_data_and_set_meta_custom_data_ptr_error_msg_(s);
+        });
+    m.def(
+        "_tensors_data_ptrs_at_indices_equal",
+        [](py::list& tensors, py::list& data_ptrs, py::list& indices) {
+            for (auto index : indices) {
+                auto t = tensors[index].cast<at::Tensor>();
+                auto data_ptr = data_ptrs[index].cast<int64_t>();
+                if (reinterpret_cast<int64_t>(t.data_ptr()) != data_ptr) {
+                return false;
+                }
+            }
+            return true;
+        });
 }
 
 static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs)
@@ -324,10 +636,13 @@ PyObject* THNPModule_stopDevice_wrap(PyObject* self, PyObject* arg)
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::STOP_EXIT);
-    c10_npu::acl::AclrtDeviceTaskAbort(device);
-    ASCEND_LOGI("NPU stop device success, device is %d.", device);
-
-    Py_RETURN_NONE;
+    int ret = c10_npu::acl::AclrtDeviceTaskAbort(device);
+    ASCEND_LOGI("NPU stop device success, device is %d, ret is %d.", device, ret);
+    if (ret == 0) {
+        return PyLong_FromLong(0);
+    } else {
+        return PyLong_FromLong(1);
+    }
     END_HANDLE_TH_ERRORS
 }
 
@@ -365,6 +680,22 @@ PyObject* THNPModule_check_uce_in_memory_wrap(PyObject* self, PyObject* arg)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_get_uce_addr_wrap(PyObject* self, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    auto memUceInfo_ = c10_npu::get_mem_uce_info();
+
+    py::list result;
+    for (size_t i = 0; i < memUceInfo_.retSize; ++i) {
+        py::dict data;
+        data["ptr"] = reinterpret_cast<int64_t>(memUceInfo_.info[i].addr);
+        data["size"] = memUceInfo_.info[i].len;
+        result.append(data);
+    }
+    return result.release().ptr();
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
@@ -393,15 +724,47 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_stressDetect_wrap(PyObject* self, PyObject* noargs)
+PyObject* THNPModule_getDeviceWithoutSet_wrap(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
+    int device;
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDeviceWithoutSet(&device));
+    return PyLong_FromLong(device);
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_maybeExchangeDevice_wrap(PyObject* self, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    int64_t device = THPUtils_unpackLong(arg);
+    int current_device = c10_npu::MaybeExchangeDevice(device);
+    return PyLong_FromLong(current_device);
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_stressDetect_wrap(PyObject* self, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    PyObject* value1 = nullptr;
+    PyObject* value2 = nullptr;
+
+    if (!PyArg_ParseTuple(args, "OO",  &value1,  &value2)) {
+        ASCEND_LOGE("Stress detect failed, argument is invalid.");
+        return PyLong_FromLong(1);
+    }
+    int mode = THPUtils_unpackLong(value1);
+    int64_t comm = THPUtils_unpackLong(value2);
+
     torch_npu::utils::npu_lazy_init();
 
-    int device_id;
-    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device_id));
+    int deviceId;
+    aclError err = c10_npu::GetDevice(&deviceId);
+    if (err != ACL_ERROR_NONE) {
+        ASCEND_LOGE("Stress detect failed, error happened in GetDevice, err is %d.", err);
+        return PyLong_FromLong(1);
+    }
 
-    int ret = StressDetector::perform_stress_detect(device_id);
+    int ret = StressDetector::perform_stress_detect(deviceId, mode, comm);
     return PyLong_FromLong(ret);
     END_HANDLE_TH_ERRORS
 }
@@ -458,7 +821,7 @@ PyObject* THNPModule_getDeviceUtilizationRate_wrap(PyObject* self, PyObject* dev
     } else if (cube != DEVICE_UTILIZATION_NOT_SUPPORT && vector != DEVICE_UTILIZATION_NOT_SUPPORT) {
         util_rate = (cube + vector) / 2;
     }
-    TORCH_CHECK(util_rate <=100 && util_rate >= 0, "invalid result to util_rate", PTA_ERROR(ErrCode::VALUE));
+    TORCH_CHECK(util_rate <= 100 && util_rate >= 0, "invalid result to util_rate", PTA_ERROR(ErrCode::VALUE));
     return PyLong_FromLong(util_rate);
     END_HANDLE_TH_ERRORS
 }
@@ -555,6 +918,55 @@ PyObject* THNPModule_setStream_wrap(
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_npu_eraseStream_wrap(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+    HANDLE_TH_ERRORS
+    PyObject *tensor_obj = nullptr;
+    int64_t stream_id = 0;
+    int64_t device_index = 0;
+    int64_t device_type = 0;
+
+    constexpr const char* kwlist[] = {
+        "tensor", "stream_id", "device_index", "device_type", nullptr};
+    if (!PyArg_ParseTupleAndKeywords(
+        args,
+        kwargs,
+        "OLLL",
+        const_cast<char**>(kwlist),
+        &tensor_obj,
+        &stream_id,
+        &device_index,
+        &device_type)) {
+    }
+
+    if (!THPVariable_Check(tensor_obj)) {
+        TORCH_CHECK(false, "tensor is not torch.Tensor.", PTA_ERROR(ErrCode::TYPE));
+    }
+
+    // 获取 at::Tensor
+    at::Tensor tensor = THPVariable_Unpack(tensor_obj);
+    auto stream = c10_npu::NPUStream::unpack3(
+        stream_id, device_index, static_cast<c10::DeviceType>(device_type));
+    c10_npu::NPUCachingAllocator::eraseStream(tensor.storage().data_ptr(), stream);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_isCurrentStreamCapturing_wrap(
+    PyObject* self,
+    PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    // If there's no npu context, c10_npu::currentStreamCaptureStatus returns
+    // CaptureStatus::None without initializing a context.
+    if (c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None) {
+        Py_RETURN_FALSE;
+    } else {
+        Py_RETURN_TRUE;
+    }
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject *THNPModule_is_jit_compile_false_wrap(PyObject *self, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
@@ -564,7 +976,13 @@ PyObject *THNPModule_is_jit_compile_false_wrap(PyObject *self, PyObject *noargs)
     if (option_value.has_value() && (option_value.value() == "disable")) {
         Py_RETURN_TRUE;
     } else {
-        Py_RETURN_FALSE;
+        static const std::string jit_compile_init_option_name = "jitCompileInit";
+        auto init_option_value = c10_npu::option::GetOption(jit_compile_init_option_name);
+        if (init_option_value.has_value() && (init_option_value.value() == "disable")) {
+            Py_RETURN_TRUE;
+        } else {
+            Py_RETURN_FALSE;
+        }
     }
     END_HANDLE_TH_ERRORS
 }
@@ -645,6 +1063,7 @@ PyObject* THNPModule_memoryStats(PyObject *_unused, PyObject *arg)
     result["reserved_bytes"] = statArrayToDict(stats.reserved_bytes);
     result["active_bytes"] = statArrayToDict(stats.active_bytes);
     result["inactive_split_bytes"] = statArrayToDict(stats.inactive_split_bytes);
+    result["requested_bytes"] = statArrayToDict(stats.requested_bytes);
     result["oversize_allocations"] = statToDict(stats.oversize_allocations);
     result["oversize_segments"] = statToDict(stats.oversize_segments);
 
@@ -672,9 +1091,15 @@ PyObject* THNPModule_resetPeakMemoryStats(PyObject *_unused, PyObject *arg)
     Py_RETURN_NONE;
 }
 
-torch::CapturedTraceback* getFromContext(const std::shared_ptr<c10::GatheredContext>& x)
+#if defined(__x86_64__)
+    using CapturedTraceback = torch::CapturedTraceback;
+#elif defined(__aarch64__)
+    using CapturedTraceback = torch_npu::CapturedTraceback;
+#endif
+
+CapturedTraceback* getFromContext(const std::shared_ptr<c10::GatheredContext>& x)
 {
-    if (torch::CapturedTraceback* sc = dynamic_cast<torch::CapturedTraceback*>(x.get())) {
+    if (CapturedTraceback* sc = dynamic_cast<CapturedTraceback*>(x.get())) {
         return sc;
     }
     TORCH_CHECK(false, "attempting to gather stack context from the wrong StackContext type.", OPS_ERROR(ErrCode::NOT_FOUND));
@@ -695,6 +1120,7 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
     py::str requested_size_s = "requested_size";
     py::str stream_s = "stream";
     py::str segment_type_s = "segment_type";
+    py::str segment_pool_id = "segment_pool_id";
     py::str large_s = "large";
     py::str small_s = "small";
     py::str size_s = "size";
@@ -709,7 +1135,7 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
     py::str frames_s = "frames";
 
     py::list empty_frames;
-    std::vector<torch::CapturedTraceback*> to_gather_frames;
+    std::vector<CapturedTraceback*> to_gather_frames;
     std::vector<py::dict> to_gather_dest;
 
     auto add_frame_key = [&](const py::dict& d, const std::shared_ptr<c10::GatheredContext>& ctx) {
@@ -733,6 +1159,7 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
         // we want the python objects to pickle easily so use an int to
         // represent the stream rather than a torch.cuda.stream object
         segmentDict[stream_s] = int64_t(segmentInfo.stream);
+        segmentDict[segment_pool_id] = segmentInfo.owner_private_pool_id;
         segmentDict[segment_type_s] = (segmentInfo.is_large ? large_s : small_s);
         segmentDict[is_expandable_s] = segmentInfo.is_expandable;
         add_frame_key(segmentDict, segmentInfo.context_when_allocated);
@@ -762,6 +1189,16 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
         segments.append(segmentInfoToDict(segmentInfo));
     }
 
+    auto workspace_snapshot = c10_npu::NPUWorkspaceAllocator::snapshot();
+    for (int i = 0; i < workspace_snapshot.segments.size(); i++) {
+        segments.append(segmentInfoToDict(workspace_snapshot.segments[i]));
+    }
+
+    for (int i = 0; i < workspace_snapshot.device_traces.size(); i++) {
+        snapshot.device_traces[i].insert(snapshot.device_traces[i].begin(), workspace_snapshot.device_traces[i].begin(),
+                                         workspace_snapshot.device_traces[i].end());
+    }
+
     py::list traces;
     py::str action_s = "action";
     py::str alloc_s = "alloc";
@@ -773,6 +1210,7 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
     py::str segment_unmap_s = "segment_unmap";
 
     py::str snapshot_s = "snapshot";
+    py::str workspace_snapshot_s = "workspace_snapshot";
     py::str oom_s = "oom";
     py::str device_free_s = "device_free";
 
@@ -794,6 +1232,8 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
                 return oom_s;
             case TraceEntry::SNAPSHOT:
                 return snapshot_s;
+            case TraceEntry::WORKSPACE_SNAPSHOT:
+                return workspace_snapshot_s;
             case TraceEntry::SEGMENT_UNMAP:
                 return segment_unmap_s;
             case TraceEntry::SEGMENT_MAP:
@@ -815,7 +1255,7 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
                 to_gather_dest.emplace_back(trace_entry);
             }
             trace_entry[action_s] = action_to_str(te.action_);
-            trace_entry[TraceEntry::OOM == te.action_ ? device_free_s : addr_s] = te.addr_;
+            trace_entry[te.action_ == TraceEntry::OOM ? device_free_s : addr_s] = te.addr_;
             trace_entry[size_s] = te.size_;
             trace_entry[stream_s] = int64_t(te.stream_);
             trace.append(trace_entry);
@@ -827,7 +1267,11 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
     result["segments"] = segments;
     result["device_traces"] = traces;
 
+#if defined(__x86_64__)
     auto frames = torch::py_symbolize(to_gather_frames);
+#else
+    auto frames = torch_npu::py_symbolize(to_gather_frames);
+#endif
     for (auto i : c10::irange(frames.size())) {
         to_gather_dest.at(i)[frames_s] = frames.at(i);
     }
@@ -874,7 +1318,8 @@ PyObject* THNPModule_npuCachingAllocator_raw_alloc(PyObject *_unused, PyObject *
     END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_npuCachingAllocator_raw_delete(PyObject *_unused, PyObject *obj) {
+PyObject* THNPModule_npuCachingAllocator_raw_delete(PyObject *_unused, PyObject *obj)
+{
     HANDLE_TH_ERRORS
     void* mem_ptr = PyLong_AsVoidPtr(obj);
     c10_npu::NPUCachingAllocator::raw_delete(mem_ptr);
@@ -926,7 +1371,8 @@ PyObject* THNPModule_npuUnlockMutex(PyObject *module, PyObject *noargs)
     Py_RETURN_NONE;
 }
 
-PyObject* THNPModule_initDump(PyObject* _unused, PyObject* noargs) {
+PyObject* THNPModule_initDump(PyObject* _unused, PyObject* noargs)
+{
     HANDLE_TH_ERRORS
     pybind11::gil_scoped_release no_gil;
     NPU_CHECK_ERROR_WITHOUT_UCE(aclmdlInitDump());
@@ -1134,8 +1580,8 @@ PyObject* THNPModule_tensor_construct_from_storage(PyObject* self, PyObject* arg
     HANDLE_TH_ERRORS
     static torch::PythonArgParser parser(
         {"set_storage_with_format_(Storage source)", },
-        /* traceable= */ false
-        );
+        /* traceable= */
+        false);
 
     torch::ParsedArgs<1> parsed_args;
     auto _r = parser.parse(args, nullptr, parsed_args);
@@ -1191,27 +1637,40 @@ PyObject* THNPModule_npu_set_module_train_state(PyObject* _unused, PyObject* arg
 PyObject* THNPModule_npu_get_silent_check_version(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
-    if (c10_npu::opapi::IsExistAclnnSilentCheckV2()) {
-        // silent check v3
-        return PyLong_FromLong(3);
-    } else {
-        if (c10_npu::opapi::IsExistAclnnSilentCheck()) {
-            // silent check v2
-            return PyLong_FromLong(2);
-        }
-        // silent check v1
-        return PyLong_FromLong(1);
+    if (c10_npu::opapi::IsExistAclnnSilentCheck()) {
+        // silent check v2
+        return PyLong_FromLong(2);
     }
+    // silent check v1
+    return PyLong_FromLong(1);
     END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_npu_set_thread_affinity(PyObject* self, PyObject* noargs)
+PyObject* THNPModule_aclnn_reselect_static_kernel(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
-    int device_index;
-    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device_index));
-    c10::DeviceIndex device = static_cast<c10::DeviceIndex>(device_index);
-    c10_npu::SetThreadAffinity(device, c10_npu::ThreadType::mainThread);
+    NPUStatus ret = c10_npu::emptyAllNPUStream();
+    TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
+    c10_npu::opapi::ReselectStaticKernel();
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npu_set_thread_affinity(PyObject* self, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    int core_start;
+    int core_end;
+    if (!PyArg_ParseTuple(args, "ii", &core_start, &core_end)) {
+        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    }
+
+    if (core_start == -1) {
+        c10_npu::SetThreadAffinity(c10_npu::ThreadType::OTHER_THREAD);
+    } else {
+        c10_npu::SetThreadAffinity(core_start, core_end);
+    }
+
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
@@ -1219,10 +1678,7 @@ PyObject* THNPModule_npu_set_thread_affinity(PyObject* self, PyObject* noargs)
 PyObject* THNPModule_npu_reset_thread_affinity(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
-    int device_index;
-    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device_index));
-    c10::DeviceIndex device = static_cast<c10::DeviceIndex>(device_index);
-    c10_npu::SetThreadAffinity(device, c10_npu::ThreadType::unknownThread);
+    c10_npu::SetThreadAffinity(c10_npu::ThreadType::MAIN_THREAD);
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
@@ -1270,16 +1726,127 @@ PyObject* THNPModule_npu_clear_fft_plan_cache(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
+static PyObject* THNPModule_get_cann_version(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    TORCH_CHECK(THPUtils_checkString(args), "invalid value of module, module must be string", PTA_ERROR(ErrCode::PARAM));
+    std::string module = THPUtils_unpackString(args);
+    std::string version = GetCANNVersion(module);
+    return THPUtils_packString(version);
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_is_gte_cann_version(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    static torch::PythonArgParser parser(
+        {"_is_gte_cann_version(std::string version, std::string module)", },
+        false);
+    torch::ParsedArgs<2> parsed_args;
+    auto _r = parser.parse(args, nullptr, parsed_args);
+    string version = _r.string(0);
+    string module = _r.string(1);
+
+    bool compareResult = IsGteCANNVersion(version, module);
+    return Py_BuildValue("i", int(compareResult));
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_add_ipc_pid(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    int pid;
+    if (!PyArg_ParseTuple(args, "i", &pid)) {
+        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    }
+    torch_npu::ipc::addPid(pid);
+ 
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_get_ipc_pid(PyObject* self, PyObject *noargs)
+{
+    HANDLE_TH_ERRORS
+    int32_t pid;
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtDeviceGetBareTgid(&pid));
+    return THPUtils_packInt32(pid);
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_add_p2p_access(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    int src_dev;
+    int dst_dev;
+    if (!PyArg_ParseTuple(args, "ii", &src_dev, &dst_dev)) {
+        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    }
+    bool warning_flag = false;
+    at_npu::native::NpuP2pCtrl::get_instance().get_p2p_access(src_dev, dst_dev, warning_flag);
+ 
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_set_device_res_limit(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    PyObject* device = nullptr;
+    PyObject* type = nullptr;
+    PyObject* value = nullptr;
+
+    if (!PyArg_ParseTuple(args, "OOO",  &device,  &type, &value)) {
+        throw torch::TypeError("Pybind failed to parse parameters." +
+                               PTA_ERROR(ErrCode::TYPE));
+    }
+    int32_t device_ = THPUtils_unpackLong(device);
+    int32_t type_ = THPUtils_unpackLong(type);
+    uint32_t value_ =  static_cast<uint32_t>(THPUtils_unpackUInt32(value));
+    c10_npu::SetDeviceResLimit(device_, type_, value_);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_get_device_res_limit(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    PyObject* device = nullptr;
+    PyObject* type = nullptr;
+
+    if (!PyArg_ParseTuple(args, "OO",  &device, &type)) {
+        throw torch::TypeError("Pybind failed to parse parameters." +
+                               PTA_ERROR(ErrCode::TYPE));
+    }
+    int32_t device_ = THPUtils_unpackLong(device);
+    int32_t type_ = THPUtils_unpackLong(type);
+    uint32_t value = c10_npu::GetDeviceResLimit(device_, type_);
+    return PyLong_FromUnsignedLong(value);
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_reset_device_res_limit(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    int32_t device = THPUtils_unpackLong(args);
+    c10_npu::ResetDeviceResLimit(device);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
     {"_npu_synchronize", (PyCFunction)THNPModule_npuSynchronize, METH_NOARGS, nullptr},
     {"_npu_setDevice", (PyCFunction)THNPModule_setDevice_wrap, METH_O, nullptr},
     {"_npu_getDevice", (PyCFunction)THNPModule_getDevice_wrap, METH_NOARGS, nullptr},
+    {"_npu_getDeviceWithoutSet", (PyCFunction)THNPModule_getDeviceWithoutSet_wrap, METH_NOARGS, nullptr},
+    {"_npu_maybeExchangeDevice", (PyCFunction)THNPModule_maybeExchangeDevice_wrap, METH_O, nullptr},
     {"_npu_stopDevice", (PyCFunction)THNPModule_stopDevice_wrap, METH_O, nullptr},
     {"_npu_restart_device", (PyCFunction)THNPModule_restart_device_wrap, METH_O, nullptr},
     {"_npu_check_uce_in_memory", (PyCFunction)THNPModule_check_uce_in_memory_wrap, METH_O, nullptr},
-    {"_npu_stress_detect", (PyCFunction)THNPModule_stressDetect_wrap, METH_NOARGS, nullptr},
+    {"_npu_get_uce_addr", (PyCFunction)THNPModule_get_uce_addr_wrap, METH_NOARGS, nullptr},
+    {"_npu_stress_detect", (PyCFunction)THNPModule_stressDetect_wrap, METH_VARARGS, nullptr},
     {"_npu_getLocalDevice", (PyCFunction)THNPModule_getLocalDevice_wrap, METH_NOARGS, nullptr},
     {"_npu_getDeviceCount", (PyCFunction)THNPModule_getDeviceCount_wrap, METH_NOARGS, nullptr},
     {"_npu_canDeviceAccessPeer", (PyCFunction)THNPModule_npuCanDeviceAccessPeer_wrap, METH_VARARGS, nullptr},
@@ -1288,6 +1855,8 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_getCurrentRawStream", (PyCFunction)THNPModule_getCurrentStream_raw, METH_O, nullptr},
     {"_npu_getDefaultStream", (PyCFunction)THNPModule_getDefaultStream_wrap, METH_O, nullptr},
     {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_VARARGS | METH_KEYWORDS, nullptr},
+    {"_npu_eraseStream", (PyCFunction)THNPModule_npu_eraseStream_wrap, METH_VARARGS | METH_KEYWORDS, nullptr},
+    {"_npu_isCurrentStreamCapturing", (PyCFunction)THNPModule_isCurrentStreamCapturing_wrap, METH_NOARGS, nullptr},
     {"_npu_is_jit_compile_false", (PyCFunction)THNPModule_is_jit_compile_false_wrap, METH_NOARGS, nullptr},
     {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
@@ -1315,16 +1884,24 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_set_sync_debug_mode", (PyCFunction)THNPModule_npu_set_sync_debug_mode, METH_O, nullptr},
     {"_npu_get_sync_debug_mode", (PyCFunction)THNPModule_npu_get_sync_debug_mode, METH_NOARGS, nullptr},
     {"_tensor_construct_from_storage", (PyCFunction)THNPModule_tensor_construct_from_storage, METH_VARARGS, nullptr},
-    {"_mark", (PyCFunction)THNPModule_msTxMark, METH_VARARGS, nullptr},
     {"_npu_set_call_state", (PyCFunction)THNPModule_npu_set_call_state, METH_O, nullptr},
     {"_npu_set_module_train_state", (PyCFunction)THNPModule_npu_set_module_train_state, METH_O, nullptr},
     {"_get_silent_check_version", (PyCFunction)THNPModule_npu_get_silent_check_version, METH_NOARGS, nullptr},
-    {"_npu_set_threads_affinity", (PyCFunction)THNPModule_npu_set_thread_affinity, METH_NOARGS, nullptr},
-    {"_npu_reset_threads_affinity", (PyCFunction)THNPModule_npu_reset_thread_affinity, METH_NOARGS, nullptr},
+    {"_aclnn_reselect_static_kernel", (PyCFunction)THNPModule_aclnn_reselect_static_kernel, METH_NOARGS, nullptr},
+    {"_npu_set_thread_affinity", (PyCFunction)THNPModule_npu_set_thread_affinity, METH_VARARGS, nullptr},
+    {"_npu_reset_thread_affinity", (PyCFunction)THNPModule_npu_reset_thread_affinity, METH_NOARGS, nullptr},
     {"_npu_set_fft_plan_cache_max_size", (PyCFunction)THNPModule_npu_set_fft_plan_cache_max_size, METH_VARARGS, nullptr},
     {"_npu_get_fft_plan_cache_max_size", (PyCFunction)THNPModule_npu_get_fft_plan_cache_max_size, METH_NOARGS, nullptr},
     {"_npu_get_fft_plan_cache_size", (PyCFunction)THNPModule_npu_get_fft_plan_cache_size, METH_NOARGS, nullptr},
     {"_npu_clear_fft_plan_cache", (PyCFunction)THNPModule_npu_clear_fft_plan_cache, METH_NOARGS, nullptr},
+    {"_get_cann_version", (PyCFunction)THNPModule_get_cann_version, METH_O, nullptr},
+    {"_is_gte_cann_version", (PyCFunction)THNPModule_is_gte_cann_version, METH_VARARGS, nullptr},
+    {"_add_ipc_pid", (PyCFunction)THNPModule_add_ipc_pid, METH_VARARGS, nullptr},
+    {"_get_ipc_pid", (PyCFunction)THNPModule_get_ipc_pid, METH_NOARGS, nullptr},
+    {"_add_p2p_access", (PyCFunction)THNPModule_add_p2p_access, METH_VARARGS, nullptr},
+    {"_npu_get_device_res_limit", (PyCFunction)THNPModule_get_device_res_limit, METH_VARARGS, nullptr},
+    {"_npu_set_device_res_limit", (PyCFunction)THNPModule_set_device_res_limit, METH_VARARGS, nullptr},
+    {"_npu_reset_device_res_limit", (PyCFunction)THNPModule_reset_device_res_limit, METH_O, nullptr},
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods()

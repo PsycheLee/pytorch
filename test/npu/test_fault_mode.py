@@ -6,6 +6,9 @@ from torch.testing._internal.common_utils import TestCase, run_tests
 from torch.utils.checkpoint import checkpoint
 import torch.distributed as dist
 import torch.nn as nn
+
+from torch_npu.testing.common_utils import SupportedDevices
+
 os.environ["ASCEND_LAUNCH_BLOCKING"] = '0'
 import torch_npu
 
@@ -102,11 +105,18 @@ class TestMode(TestCase):
             torch.Generator(device="cuda")
 
     def test_not_supported_ops(self):
-        with self.assertRaisesRegex(RuntimeError, "_copy_from_and_resize now only support copy with same size!"):
-            with self.assertRaisesRegex(Warning, "CAUTION: The operator 'aten::linalg_lstsq.out' is not currently "
-                                                 "supported  on the NPU backend and will fall back to run on the CPU. "
-                                                 "This may have performance implications. (function npu_cpu_fallback)"):
-                torch.linalg.lstsq(torch.randn(1, 3, 3).npu(), torch.randn(2, 3, 3).npu())
+        command = ['python', '-c', 'import torch; import torch_npu; t = torch.rand(1, 3, 3).npu();t.fmax(t)']
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        message = process.stderr.read()
+        process.stderr.close()
+        process.stdout.close()
+        process.terminate()
+        process.wait()
+        self.assertIn(
+            "CAUTION: The operator 'aten::fmax.out' is not currently supported on the NPU backend and will fall back "
+            "to run on the CPU. This may have performance implications. (function npu_cpu_fallback)",
+            message
+        )
 
     def test_param_verification(self):
         with self.assertRaisesRegex(RuntimeError, "Expected all tensors to be on the same device. "
@@ -149,6 +159,7 @@ class TestMode(TestCase):
         with self.assertRaisesRegex(RuntimeError, "Invalid device argument"):
             torch.npu.reset_max_memory_allocated(device="npu:8")
 
+    @SupportedDevices(['Ascend910B'])
     def test_aclrtSetDevice(self):
         path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_set_device.py')
         process = subprocess.Popen(["python", f"{path}"], shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

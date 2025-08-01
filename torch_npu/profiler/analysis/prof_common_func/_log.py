@@ -34,6 +34,7 @@ class ProfilerLogger:
     BACKUP_COUNT = 3
     # logger instance
     _instance = None
+    _pid = None
 
     @classmethod
     def get_instance(cls) -> logging.Logger:
@@ -54,14 +55,17 @@ class ProfilerLogger:
             RuntimeError: If logger initialization fails
         """
         if cls._instance is not None:
-            return
+            if cls._pid == os.getpid():
+                return
 
         # Create logs directory
         log_dir = os.path.join(output_dir, cls.DEFAULT_LOG_DIR)
         PathManager.make_dir_safety(log_dir)
 
         # Create logger
-        logger = logging.getLogger(cls.DEFAULT_LOGGER_NAME)
+        logger = logging.getLogger(
+            f"{cls.DEFAULT_LOGGER_NAME}_{custom_name}" if custom_name else cls.DEFAULT_LOGGER_NAME
+        )
         logger.setLevel(cls.DEFAULT_LOG_LEVEL)
         logger.propagate = False
 
@@ -89,6 +93,7 @@ class ProfilerLogger:
         logger.addHandler(file_handler)
 
         cls._instance = logger
+        cls._pid = os.getpid()
         logger.info("Profiler logger initialized at: %s", log_file)
 
     @classmethod
@@ -106,9 +111,13 @@ class ProfilerLogger:
 
     @classmethod
     def destroy(cls) -> None:
-        """Close and cleanup the logger."""
+        """
+        Close and cleanup the logger.
+        To avoid the deadlock problem caused by directly calling close on handler in multi-process scenarios,
+        when child process updates instance, the parent process instance obtained by fork does not call this method.
+        """
         if cls._instance:
             for handler in cls._instance.handlers[:]:
-                handler.close()
                 cls._instance.removeHandler(handler)
+                handler.close()
             cls._instance = None

@@ -1,3 +1,5 @@
+__all__ = []
+
 try:
     from urllib.parse import urlparse, urlunparse
 except ImportError as e:
@@ -21,8 +23,6 @@ from torch_npu.distributed import ParallelStore
 log = logging.getLogger(__name__)
 
 _default_timeout_seconds = 600
-
-__all__ = []
 
 
 def _rendezvous_error(msg):
@@ -143,7 +143,7 @@ class _ParallelTCPRendezvous(RendezvousHandler):
                 multi_tenant=True,
             )
         store = PrefixStore(self.run_id, self._store)
-        bootstrap_store_info = RendezvousStoreInfo.build(self.rank, store)
+        bootstrap_store_info = RendezvousStoreInfo(self.master_addr, self.master_port)
         return RendezvousInfo(store, self.rank, self.world_size, bootstrap_store_info)
 
     def is_closed(self):
@@ -197,6 +197,7 @@ def _create_parallel_handler(params: RendezvousParameters) -> RendezvousHandler:
         timeout = _default_timeout_seconds
     os.environ.setdefault("ENABLE_TIERED_PARALLEL_TCPSTORE", str(origin_args.enable_tiered_parallel_tcpstore))
     os.environ.setdefault("TORCH_NPU_ELASTIC_USE_AGENT_STORE", str(True))
+    os.environ.setdefault("TORCH_NPU_USE_PARALLEL_TCPSTORE", str(True))
     enable_tiered = str(origin_args.enable_tiered_parallel_tcpstore).lower() == "true"
     agent_run = True
     agent_pid = os.getpid()
