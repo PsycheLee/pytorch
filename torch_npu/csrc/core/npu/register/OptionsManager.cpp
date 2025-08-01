@@ -530,6 +530,16 @@ uint32_t OptionsManager::GetTaskQueueEnable()
     return task_queue_enable;
 }
 
+uint32_t OptionsManager::GetWorkspaceMinSize()
+{
+    const static uint32_t workspace_min_size = []() -> uint32_t {
+        char* env_val = std::getenv("WORKSPACE_MIN_SIZE");
+        int64_t workspace_min_size = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 1;
+        return static_cast<uint32_t>(workspace_min_size);
+    }();
+    return workspace_min_size;
+}
+
 bool OptionsManager::CheckForceUncached()
 {
     const static bool force_uncached = []() -> bool {

@@ -35,6 +35,7 @@ namespace NPUWorkspaceAllocator {
 
 namespace {
 constexpr size_t kRoundLarge = 2097152; // Alloceted memory is aligned to 2 MiB.
+const size_t minSize = c10_npu::option::OptionsManager::GetWorkspaceMinSize();
 } // namespace
 
 struct WorkspaceBlock {
@@ -121,6 +122,9 @@ public:
             }
 
             block->size = kRoundLarge * ((alloc_size + kRoundLarge - 1) / kRoundLarge);
+            if (block->size < minSize) {
+                block->size = minSize;
+            }
 
             TORCH_CHECK(
                 alloc_size <= block->size,
