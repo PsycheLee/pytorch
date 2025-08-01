@@ -522,3 +522,4 @@ class TestCase(expecttest.TestCase):
 
                 if baseline is None or runtime < baseline * 0.9:
                     PerfBaseline.set_baseline(methodId, runtime)
+# test
