@@ -131,27 +131,9 @@ class PythonTraceParser:
         self._hash_map = {}
         self._param_map = {}
 
-    def get_python_trace_data(self) -> list:
-        trace_event_list = self._gen_python_trace_event_data()
-        if not trace_event_list:
-            return []
-        trace_data = [None] * len(trace_event_list)
-        for i, event in enumerate(trace_event_list):
-            trace_data[i] = TraceEventManager.create_x_event(event, "python_function")
-        return trace_data
-
-    def get_python_trace_api_data(self) -> list:
-        trace_event_list = self._gen_python_trace_event_data()
-        if not trace_event_list:
-            return []
-        trace_api_data = [None] * len(trace_event_list)
-        for i, event in enumerate(trace_event_list):
-            trace_api_data[i] = [event.ts, event.ts + event.dur, contact_2num(event.pid, event.tid), event.name]
-        return trace_api_data
-
     def get_pycall_data(self) -> list:
         self._gen_param_map()
-        return self._gen_python_trace_event_data()
+        return self.gen_python_trace_event_data()
 
     def _group_tarce_data_by_tid(self):
         trace_data_by_tid = defaultdict(lambda: [])
@@ -160,7 +142,7 @@ class PythonTraceParser:
                 trace_data_by_tid[call_bean.tid].append(call_bean)
         return trace_data_by_tid
 
-    def _gen_python_trace_event_data(self):
+    def gen_python_trace_event_data(self):
         self._gen_hash_map()
         trace_event_by_tid = self._group_tarce_data_by_tid()
         trace_event_list = []

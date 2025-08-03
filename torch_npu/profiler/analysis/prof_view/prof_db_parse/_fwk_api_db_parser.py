@@ -61,16 +61,26 @@ class FwkApiDbParser(BaseParser):
         self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
+        self.logger.info("FwkApiDbParser start.")
         try:
             self.init_db_connect()
             self.set_start_string_id()
             self.get_max_cann_id()
-            fwk_api_data = FwkFileParser(self._profiler_path).get_fwk_api()
+            torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
+            task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
+            enqueue_data = task_queue_data.get("enqueue_data", [])
+            dequeue_data = task_queue_data.get("dequeue_data", [])
+            python_trace_data = deps_data.get(Constant.PYTHON_TRACE_PRE_PARSER, [])
+            fwk_api_data = FwkFileParser(self._profiler_path).get_fwk_api(
+                torch_op_data, enqueue_data, dequeue_data, python_trace_data)
+            self.logger.info("FwkApiDbParser get fwk api data.")
             self.get_api_data_for_db(fwk_api_data)
+            self.logger.info("FwkApiDbParser get api data for db.")
             self.save_api_data_to_db()
         except Exception as error:
             self.logger.error("Failed to generate framework api table, error: %s", str(error), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("FwkApiDbParser finish.")
         return Constant.SUCCESS, None
 
     def get_api_data_for_db(self, fwk_api_data: dict):
@@ -78,21 +88,24 @@ class FwkApiDbParser(BaseParser):
             return
         task_enqueues = fwk_api_data.get("task_enqueues", [])
         task_dequeues = fwk_api_data.get("task_dequeues", [])
+        connectionId_manager = ConnectionIdManager()
+        str2Id_manager = Str2IdManager()
+        callchainId_manager = CallChainIdManager()
         for enqueue in task_enqueues:
             self._fwk_apis.append([enqueue[TaskQueueDataOri.START_NS.value],
                                    enqueue[TaskQueueDataOri.END_NS.value],
                                    enqueue[TaskQueueDataOri.GLOBAL_TID.value],
-                                   ConnectionIdManager().get_id_from_connection_ids(
+                                   connectionId_manager.get_id_from_connection_ids(
                                        [enqueue[TaskQueueDataOri.CORRELATION_ID.value] + self._max_cann_connection_id]),
-                                   Str2IdManager().get_id_from_str(enqueue[TaskQueueDataOri.NAME.value]),
+                                   str2Id_manager.get_id_from_str(enqueue[TaskQueueDataOri.NAME.value]),
                                    None, None, None, None, None, ApiType.TASK_QUEUE.value])
         for dequeue in task_dequeues:
             self._fwk_apis.append([dequeue[TaskQueueDataOri.START_NS.value],
                                    dequeue[TaskQueueDataOri.END_NS.value],
                                    dequeue[TaskQueueDataOri.GLOBAL_TID.value],
-                                   ConnectionIdManager().get_id_from_connection_ids(
+                                   connectionId_manager.get_id_from_connection_ids(
                                        [dequeue[TaskQueueDataOri.CORRELATION_ID.value] + self._max_cann_connection_id]),
-                                   Str2IdManager().get_id_from_str(dequeue[TaskQueueDataOri.NAME.value]),
+                                   str2Id_manager.get_id_from_str(dequeue[TaskQueueDataOri.NAME.value]),
                                    None, None, None, None, None, ApiType.TASK_QUEUE.value])
         python_trace_apis = fwk_api_data.get("python_trace", [])
         for python_trace_api in python_trace_apis:
@@ -100,7 +113,7 @@ class FwkApiDbParser(BaseParser):
                                    python_trace_api[PythonTraceApiDataOri.END_NS.value],
                                    python_trace_api[PythonTraceApiDataOri.GLOBAL_TID.value],
                                    None,
-                                   Str2IdManager().get_id_from_str(python_trace_api[PythonTraceApiDataOri.NAME.value]),
+                                   str2Id_manager.get_id_from_str(python_trace_api[PythonTraceApiDataOri.NAME.value]),
                                    None, None, None, None, None, ApiType.PYTHON_TRACE.value])
         torch_op_apis = fwk_api_data.get("torch_op", [])
         if not torch_op_apis:
@@ -116,13 +129,13 @@ class FwkApiDbParser(BaseParser):
             self._fwk_apis.append([torch_op_api[TorchOpDataOri.START_NS.value],
                                    torch_op_api[TorchOpDataOri.END_NS.value],
                                    torch_op_api[TorchOpDataOri.GLOBAL_TID.value],
-                                   None if not torch_op_api[TorchOpDataOri.CONNECTION_ID.value] else ConnectionIdManager().get_id_from_connection_ids(torch_op_api[TorchOpDataOri.CONNECTION_ID.value]),
-                                   Str2IdManager().get_id_from_str(torch_op_api[TorchOpDataOri.NAME.value]),
+                                   None if not torch_op_api[TorchOpDataOri.CONNECTION_ID.value] else connectionId_manager.get_id_from_connection_ids(torch_op_api[TorchOpDataOri.CONNECTION_ID.value]),
+                                   str2Id_manager.get_id_from_str(torch_op_api[TorchOpDataOri.NAME.value]),
                                    torch_op_api[TorchOpDataOri.SEQUENCE_NUM.value],
                                    torch_op_api[TorchOpDataOri.FWD_THREAD_ID.value],
-                                   None if not torch_op_api[TorchOpDataOri.INPUT_DIMS.value] else Str2IdManager().get_id_from_str(torch_op_api[TorchOpDataOri.INPUT_DIMS.value]),
-                                   None if not torch_op_api[TorchOpDataOri.INPUT_SHAPES.value] else Str2IdManager().get_id_from_str(torch_op_api[TorchOpDataOri.INPUT_SHAPES.value]),
-                                   None if not torch_op_api[TorchOpDataOri.CALL_STACK.value] else CallChainIdManager().get_callchain_id_from_callstack(torch_op_api[TorchOpDataOri.CALL_STACK.value]),
+                                   None if not torch_op_api[TorchOpDataOri.INPUT_DIMS.value] else str2Id_manager.get_id_from_str(torch_op_api[TorchOpDataOri.INPUT_DIMS.value]),
+                                   None if not torch_op_api[TorchOpDataOri.INPUT_SHAPES.value] else str2Id_manager.get_id_from_str(torch_op_api[TorchOpDataOri.INPUT_SHAPES.value]),
+                                   None if not torch_op_api[TorchOpDataOri.CALL_STACK.value] else callchainId_manager.get_callchain_id_from_callstack(torch_op_api[TorchOpDataOri.CALL_STACK.value]),
                                    ApiType.TORCH_OP.value])
         mstx_mark_apis = fwk_api_data.get("mstx_op", [])
         if not mstx_mark_apis:
@@ -130,8 +143,8 @@ class FwkApiDbParser(BaseParser):
         self.get_mstx_mark_op_connection_ids_with_cann_api(task_enqueues, task_dequeues, mstx_mark_apis)
         for mstx_mark_api in mstx_mark_apis:
             self._fwk_apis.append([mstx_mark_api[TorchOpDataOri.START_NS.value], mstx_mark_api[TorchOpDataOri.END_NS.value], mstx_mark_api[TorchOpDataOri.GLOBAL_TID.value],
-                                   None if not mstx_mark_api[TorchOpDataOri.CONNECTION_ID.value] else ConnectionIdManager().get_id_from_connection_ids(mstx_mark_api[TorchOpDataOri.CONNECTION_ID.value]),
-                                   Str2IdManager().get_id_from_str(mstx_mark_api[TorchOpDataOri.NAME.value]),
+                                   None if not mstx_mark_api[TorchOpDataOri.CONNECTION_ID.value] else connectionId_manager.get_id_from_connection_ids(mstx_mark_api[TorchOpDataOri.CONNECTION_ID.value]),
+                                   str2Id_manager.get_id_from_str(mstx_mark_api[TorchOpDataOri.NAME.value]),
                                    None, mstx_mark_api[TorchOpDataOri.FWD_THREAD_ID.value], None, None, None,
                                    ApiType.MSTX_OP.value])
 

@@ -1,6 +1,6 @@
 import os
 import sqlite3
-
+import time
 from ._constant import Constant, print_warn_msg, print_error_msg
 from ._file_manager import FileManager
 from ._singleton import Singleton
