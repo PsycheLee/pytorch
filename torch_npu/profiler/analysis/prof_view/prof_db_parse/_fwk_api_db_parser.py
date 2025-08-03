@@ -61,16 +61,26 @@ class FwkApiDbParser(BaseParser):
         self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
+        self.logger.info("FwkApiDbParser start.")
         try:
             self.init_db_connect()
             self.set_start_string_id()
             self.get_max_cann_id()
-            fwk_api_data = FwkFileParser(self._profiler_path).get_fwk_api()
+            torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
+            task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
+            enqueue_data = task_queue_data.get("enqueue_data", [])
+            dequeue_data = task_queue_data.get("dequeue_data", [])
+            python_trace_data = deps_data.get(Constant.PYTHON_TRACE_PRE_PARSER, [])
+            fwk_api_data = FwkFileParser(self._profiler_path).get_fwk_api(
+                torch_op_data, enqueue_data, dequeue_data, python_trace_data)
+            self.logger.info("FwkApiDbParser get fwk api data.")
             self.get_api_data_for_db(fwk_api_data)
+            self.logger.info("FwkApiDbParser get api data for db.")
             self.save_api_data_to_db()
         except Exception as error:
             self.logger.error("Failed to generate framework api table, error: %s", str(error), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("FwkApiDbParser finish.")
         return Constant.SUCCESS, None
 
     def get_api_data_for_db(self, fwk_api_data: dict):

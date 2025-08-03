@@ -52,9 +52,9 @@ class TraceEventManager:
                 "tid": event.tid, "ts": convert_ns2us_str(event.ts), "cat": "async_task_queue"}
 
     @classmethod
-    def create_fwd_flow(cls, event: any) -> list:
+    def create_fwd_flow(cls, fwd_dict: dict) -> list:
         fwd_list = []
-        for fwd_id, node in event.items():
+        for fwd_id, node in fwd_dict.items():
             if node.get('start') and node.get('end'):
                 if node['start']['tid'] == node['end']['tid']:
                     continue

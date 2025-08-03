@@ -9,10 +9,10 @@ __all__ = []
 MODULE_NAME_DELIMITER = "######"
 
 
-class TraceTag(Enum): 
+class TraceTag(Enum):
     kPy_Call = 0
     kPy_Return = 1
-    kC_Call = 2 
+    kC_Call = 2
     kC_Return = 3
 
 
@@ -58,7 +58,7 @@ class PyTraceEvent:
     @property
     def parent_id(self):
         return self._parent_id
-    
+
     @parent_id.setter
     def parent_id(self, parent_id):
         self._parent_id = parent_id
@@ -95,7 +95,7 @@ class PyTraceEvent:
     @property
     def dur(self):
         return self._end_time - self._start_time
-    
+
     @property
     def params(self):
         return self._params
@@ -131,27 +131,9 @@ class PythonTraceParser:
         self._hash_map = {}
         self._param_map = {}
 
-    def get_python_trace_data(self) -> list:
-        trace_event_list = self._gen_python_trace_event_data()
-        if not trace_event_list:
-            return []
-        trace_data = [None] * len(trace_event_list)
-        for i, event in enumerate(trace_event_list):
-            trace_data[i] = TraceEventManager.create_x_event(event, "python_function")
-        return trace_data
-
-    def get_python_trace_api_data(self) -> list:
-        trace_event_list = self._gen_python_trace_event_data()
-        if not trace_event_list:
-            return []
-        trace_api_data = [None] * len(trace_event_list)
-        for i, event in enumerate(trace_event_list):
-            trace_api_data[i] = [event.ts, event.ts + event.dur, contact_2num(event.pid, event.tid), event.name]
-        return trace_api_data
-
     def get_pycall_data(self) -> list:
         self._gen_param_map()
-        return self._gen_python_trace_event_data()
+        return self.gen_python_trace_event_data()
 
     def _group_tarce_data_by_tid(self):
         trace_data_by_tid = defaultdict(lambda: [])
@@ -160,7 +142,7 @@ class PythonTraceParser:
                 trace_data_by_tid[call_bean.tid].append(call_bean)
         return trace_data_by_tid
 
-    def _gen_python_trace_event_data(self):
+    def gen_python_trace_event_data(self):
         self._gen_hash_map()
         trace_event_by_tid = self._group_tarce_data_by_tid()
         trace_event_list = []
@@ -222,7 +204,7 @@ class PythonTraceParser:
 
     def _gen_hash_map(self):
         self._hash_map = {hash_bean.key: hash_bean.value for hash_bean in self._hash_data}
-    
+
     def _gen_param_map(self):
         if self._param_data is not None:
             self._param_map = {param_bean.key: param_bean.params for param_bean in self._param_data}
