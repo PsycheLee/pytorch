@@ -497,6 +497,7 @@ uint32_t OptionsManager::GetP2PBufferSize()
 uint32_t OptionsManager::GetAclOpInitMode()
 {
     const static uint32_t acl_op_init_mode = []() -> uint32_t {
+<<<<<<< HEAD
         char* buf_val = get_and_log_env("ACL_OP_INIT_MODE");
         // Default 1 for A2/A3; Default 0 for others
         static bool default_value_acl_mode = ((c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1) &&
@@ -524,6 +525,16 @@ uint32_t OptionsManager::GetAclOpInitMode()
                 TORCH_NPU_WARN_ONCE("Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value 0.");
             }
         }
+=======
+        char* buf_val = std::getenv("ACL_OP_INIT_MODE");
+        // Default 0
+        int64_t acl_op_init_mode_ = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 0;
+        std::unordered_map<int32_t, std::string> aclOpInitMode = getAclOpInitMode();
+        if (aclOpInitMode.find(acl_op_init_mode_) == aclOpInitMode.end()) {
+            acl_op_init_mode_ = 0;
+            TORCH_NPU_WARN_ONCE("Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value 0.");
+        }
+>>>>>>> d7e168ac4 (!23443 Cleancode fix)
         return static_cast<uint32_t>(acl_op_init_mode_);
     }();
     return acl_op_init_mode;

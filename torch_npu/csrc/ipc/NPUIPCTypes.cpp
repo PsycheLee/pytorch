@@ -168,6 +168,7 @@ NpuIPCSentData::NpuIPCSentData(
         counter_ptr_(counter_ptr),
         device_(device)
 {
+<<<<<<< HEAD
     // NPU have the unofficial limit on the number of recorded blocking
     // interprocess events, to prevent using of all events, we are switching to
     // StreamSync before limit reached.
@@ -190,6 +191,13 @@ NpuIPCSentData::NpuIPCSentData(
         event_ = c10_npu::NPUEvent(ACL_EVENT_IPC);
         event_.record(c10_npu::getCurrentNPUStream(device.index()));
         event_sync_required_ = true;
+=======
+    if (npu_ipc_global_entities.sync_events_used_.load() <
+        NPU_IPC_MAXIMUM_EVENTS_TO_USE) {
+        // NPU does not suppurt event_sync in IPC now.
+        event_ = nullptr;
+        event_sync_required_ = false;
+>>>>>>> d7e168ac4 (!23443 Cleancode fix)
     } else {
         auto stream = c10_npu::getCurrentNPUStream(device.index());
         c10_npu::stream_synchronize(stream);
