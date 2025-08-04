@@ -22,5 +22,6 @@ class TestAbs(TestUtils):
 
 instantiate_parametrized_tests(TestAbs)
 
+
 if __name__ == "__main__":
     run_tests()
