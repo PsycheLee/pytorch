@@ -215,7 +215,7 @@ std::string _memory_snapshot_pickled()
         segmentDict.insert(segment_type_s,
                            (segmentInfo.is_large ? large_s : small_s));
         segmentDict.insert(segment_pool_id,
-                           std::tuple<int64_t, int64_t>(segmentInfo.owner_private_pool_id));                  
+                           std::tuple<int64_t, int64_t>(segmentInfo.owner_private_pool_id));
         segmentDict.insert(is_expandable_s, segmentInfo.is_expandable);
 
         add_frame_key(segmentDict, segmentInfo.context_when_allocated);
