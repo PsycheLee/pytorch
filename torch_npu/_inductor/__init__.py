@@ -78,6 +78,7 @@ if npu_config.dump_fx_graph:
 else:
     from .lowering import _register_npu_inductor_fallbacks
 
+
 _register_npu_inductor_fallbacks()
 _register_npu_inductor_decompositons()
 
