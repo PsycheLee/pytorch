@@ -2453,6 +2453,7 @@ void ProcessGroupHCCL::setNSLBCommConfig(HcclCommConfig** commConfig)
     }
 }
 
+<<<<<<< HEAD
 c10_npu::NPUStream ProcessGroupHCCL::getHcclNPUStream(const at::Device &device)
 {
     auto it = options_->hccl_config.find("hccl_buffer_name");
@@ -2473,6 +2474,8 @@ c10_npu::NPUStream ProcessGroupHCCL::getHcclNPUStream(const at::Device &device)
     return newStream;
 }
 
+=======
+>>>>>>> 1a6c9eaf4 (!23591 fix p2p bug with ranktable)
 void ProcessGroupHCCL::createHCCLCommOrigin(
     const std::string& devicesKey,
     const std::vector<at::Device>& devices,
@@ -2626,6 +2629,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             commConfig = &config;
         }
         std::shared_ptr<HCCLComm> subComm = nullptr;
+<<<<<<< HEAD
         if (commType == HcclCommType::P2P) {
             uint32_t peer = static_cast<uint32_t>(getP2pPeer());
             uint32_t lowRank = rank_ < peer ? rank_ : peer;
@@ -2639,6 +2643,15 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             }
             hcclid = (std::hash<string>{}(devicesKey));
             std::string p2pName = "group" + options_->group_id + "_p2p_" + std::to_string(lowRank) + "_" + std::to_string(highRank);
+=======
+        if (commType == HcclCommType::P2P && options_->global_ranks_in_group.empty()) {
+            uint32_t peer = static_cast<uint32_t>(getP2pPeer());
+            uint32_t lowRank = rank_ < peer ? rank_ : peer;
+            uint32_t highRank = rank_ < peer ? peer : rank_;
+            std::vector<uint32_t> p2pRanks = {lowRank, highRank};
+            hcclid = (std::hash<string>{}(devicesKey));
+            std::string p2pName = "p2p_" + std::to_string(lowRank) + "_" + std::to_string(highRank);
+>>>>>>> 1a6c9eaf4 (!23591 fix p2p bug with ranktable)
             if (strlen(commConfig->hcclCommName) > 0) {
                 torch_npu::toolkit::profiler::Utils::safe_strcpy_s(commConfig->hcclCommName, p2pName.c_str(), COMM_NAME_MAX_LENGTH);
             }
@@ -2650,7 +2663,11 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             subComm = HCCLComm::createSubHcclComm(globalHcclComm, numRanks, options_->global_ranks_in_group.data(), hcclid, rank, commConfig);
         }
         if (subComm == nullptr) {
+<<<<<<< HEAD
             ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed, group id is %s, subCommId is %llu, devicesKey is %s, switch to original interface.",
+=======
+            ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed, group id is %s, subCommId is %llu, devicesKey is %s.",
+>>>>>>> 1a6c9eaf4 (!23591 fix p2p bug with ranktable)
                 options_->group_id.c_str(), hcclid, devicesKey.c_str());
             return false;
         }
@@ -2737,6 +2754,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::createHCCLComm(
     std::vector<c10_npu::NPUStream> streamVal;
     streamVal.reserve(devices.size());
 
+<<<<<<< HEAD
     // comms have not been initiated yet, but run HcclGroupEnd before, so end it first
     for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
         (void)i;
@@ -2749,6 +2767,10 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::createHCCLComm(
     for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
         (void)i;
         HCCL_CHECK_ERROR(hcclGroupStart());
+=======
+    if (!createHCCLCommEx(devicesKey, devices, commType, commConfig, hcclComms, streamVal, p2pRank)) {
+        createHCCLCommOrigin(devicesKey, devices, commType, commConfig, hcclComms, streamVal, p2pRank);
+>>>>>>> 1a6c9eaf4 (!23591 fix p2p bug with ranktable)
     }
 
     hcclStreams_.emplace(devicesKey, std::move(streamVal));
