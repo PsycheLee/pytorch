@@ -266,7 +266,7 @@ at::Tensor NPUNativeFunctions::empty_with_format(
     c10::optional<c10::Layout> layout_opt,
     c10::optional<c10::Device> device_opt,
     c10::optional<bool> pin_memory_opt,
-    int64_t dst_format,
+    int64_t acl_format,
     c10::optional<int64_t> base_addr_aligned_kb)
 {
 #ifndef BUILD_LIBTORCH
@@ -284,7 +284,7 @@ at::Tensor NPUNativeFunctions::empty_with_format(
     c10_npu::NPUGuard guard_(device_);
     c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
     // when the shape and format are not match, fix format here.
-    aclFormat format = InferFormat::GuessStorageFormat(size, static_cast<aclFormat>(dst_format));
+    aclFormat format = InferFormat::GuessStorageFormat(size, static_cast<aclFormat>(acl_format));
     auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
     int64_t nelements = StorageDescHelper::GetMemorySize(size, format, dtype);
     int64_t size_bytes = nelements * dtype.itemsize();

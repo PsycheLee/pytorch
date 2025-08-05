@@ -584,7 +584,7 @@ public:
         std::vector<bool>& useBackup,
         int rankid,
         int hcclCommType,
-        int p2pPeer);
+        int p2pPeer) const;
 
     bool setSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup);
 

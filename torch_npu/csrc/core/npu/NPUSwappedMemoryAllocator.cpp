@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Huawei Technologies Co., Ltd
+// Copyright (c) 2025 Huawei Technologies Co., Ltd.
 
 #include <unistd.h>
 #include <c10/util/flat_hash_map.h>
@@ -6,7 +6,6 @@
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/NPUSwappedMemoryAllocator.h"
 
 size_t kAlignSize = 4096; // The first address must be aligned to page_size

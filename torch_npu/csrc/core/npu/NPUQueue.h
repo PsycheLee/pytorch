@@ -118,7 +118,7 @@ private:
   bool WriteQueue(void* cur_paras);
   bool ReadQueue();
   void CheckDeviceError(int ret, std::string& err_msg);
-  void ThrowDeviceError(RepoStatus current_status, void* cur_paras);
+  void ThrowDeviceError(RepoStatus current_status, void* cur_paras) const;
 
 private:
   void* datas = nullptr;

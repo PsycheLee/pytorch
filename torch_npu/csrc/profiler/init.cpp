@@ -126,7 +126,7 @@ PyObject* THNPModule_markOnHost(PyObject* _unused, PyObject* args)
     HANDLE_TH_ERRORS
     const char* message;
     const char* domain;
-    if (!PyArg_ParseTuple(args, "ss", &message, &domain)) {
+    if (PyArg_ParseTuple(args, "ss", &message, &domain) == 0) {
         return nullptr;
     }
     mstxMark(message, nullptr, domain);
@@ -140,7 +140,7 @@ PyObject* THNPModule_mark(PyObject* _unused, PyObject* args)
     const char* message;
     const char* domain;
     PyObject* stream_o = nullptr;
-    if (!PyArg_ParseTuple(args, "sOs", &message, &stream_o, &domain)) {
+    if (PyArg_ParseTuple(args, "sOs", &message, &stream_o, &domain) == 0) {
         return nullptr;
     }
     aclrtStream stream = static_cast<aclrtStream>(PyLong_AsVoidPtr(stream_o));
@@ -155,7 +155,7 @@ PyObject* THNPModule_rangeStart(PyObject* _unused, PyObject* args)
     const char* message;
     const char* domain;
     PyObject* stream_o = nullptr;
-    if (!PyArg_ParseTuple(args, "sOs", &message, &stream_o, &domain)) {
+    if (PyArg_ParseTuple(args, "sOs", &message, &stream_o, &domain) == 0) {
         return nullptr;
     }
     aclrtStream stream = static_cast<aclrtStream>(PyLong_AsVoidPtr(stream_o));
@@ -169,7 +169,7 @@ PyObject* THNPModule_rangeStartOnHost(PyObject* _unused, PyObject* args)
     HANDLE_TH_ERRORS
     const char* message;
     const char* domain;
-    if (!PyArg_ParseTuple(args, "ss", &message, &domain)) {
+    if (PyArg_ParseTuple(args, "ss", &message, &domain) == 0) {
         return nullptr;
     }
     int id = mstxRangeStart(message, nullptr, domain);
@@ -182,7 +182,7 @@ PyObject* THNPModule_rangeEnd(PyObject* self, PyObject* args)
     HANDLE_TH_ERRORS
     int rangeId;
     const char* domain;
-    if (!PyArg_ParseTuple(args, "is", &rangeId, &domain)) {
+    if (PyArg_ParseTuple(args, "is", &rangeId, &domain) == 0) {
         return nullptr;
     }
     mstxRangeEnd(rangeId, domain);
@@ -191,11 +191,11 @@ PyObject* THNPModule_rangeEnd(PyObject* self, PyObject* args)
 }
 
 static std::vector<PyMethodDef> mstxMethods = {
-    {"_mark_on_host", (PyCFunction)THNPModule_markOnHost, METH_VARARGS, nullptr},
-    {"_mark", (PyCFunction)THNPModule_mark, METH_VARARGS, nullptr},
-    {"_range_start_on_host", (PyCFunction)THNPModule_rangeStartOnHost, METH_VARARGS, nullptr},
-    {"_range_start", (PyCFunction)THNPModule_rangeStart, METH_VARARGS, nullptr},
-    {"_range_end", (PyCFunction)THNPModule_rangeEnd, METH_VARARGS, nullptr},
+    {"_mark_on_host", reinterpret_cast<PyCFunction>(THNPModule_markOnHost), METH_VARARGS, nullptr},
+    {"_mark", reinterpret_cast<PyCFunction>(THNPModule_mark), METH_VARARGS, nullptr},
+    {"_range_start_on_host", reinterpret_cast<PyCFunction>(THNPModule_rangeStartOnHost), METH_VARARGS, nullptr},
+    {"_range_start", reinterpret_cast<PyCFunction>(THNPModule_rangeStart), METH_VARARGS, nullptr},
+    {"_range_end", reinterpret_cast<PyCFunction>(THNPModule_rangeEnd), METH_VARARGS, nullptr},
     {nullptr, nullptr, 0, nullptr}
 };
 

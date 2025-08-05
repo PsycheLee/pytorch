@@ -42,7 +42,6 @@
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
-#include "torch_npu/csrc/core/npu/interface/OpInterface.h"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 #include "torch_npu/csrc/distributed/HcclCompile.h"
 #include "torch_npu/csrc/distributed/TraceUtils.h"
@@ -2954,7 +2953,7 @@ bool ProcessGroupHCCL::setCommWorkingDevNic(
     std::vector<bool>& useBackup,
     int rankid,
     int hcclCommType,
-    int p2pPeer)
+    int p2pPeer)  const
 {
     HcclComm sendComm = comm;
     uint32_t sendnRank = 0;
@@ -2963,7 +2962,7 @@ bool ProcessGroupHCCL::setCommWorkingDevNic(
     if (hcclCommType == 1) {
         int p2pRank = rankid <= p2pPeer ? 0 : 1;
         bool isSendRecvSelf = rank_ == p2pPeer;
-        uint32_t p2pTargetRank = isSendRecvSelf ? 0 : 1 - p2pRank;
+        uint32_t p2pTargetRank = isSendRecvSelf ? 0 : static_cast<uint32_t>(1 - p2pRank);
         for (int i = 0; i < nranks; i++) {
             if (ranks[i] == static_cast<uint32_t>(rankid)) {
                 sendRanks.push_back(p2pRank);

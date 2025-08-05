@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Huawei Technologies Co., Ltd
+// Copyright (c) 2025 Huawei Technologies Co., Ltd.
 
 #include <ATen/MapAllocator.h>
 #include <atomic>
@@ -193,7 +193,7 @@ NpuIPCSentData::~NpuIPCSentData()
     }
 }
 
-uint64_t NpuIPCSentData::counter_value()
+uint64_t NpuIPCSentData::counter_value() const
 {
     return *counter_ptr_;
 }
@@ -207,7 +207,7 @@ at::DataPtr GetNewRefCountedSentData(void* data, at::Device device)
             std::string ref_counter_handle = at::NewProcessWideShmHandle();
 
             int flags =
-                at::ALLOCATOR_MAPPED_SHAREDMEM | at::ALLOCATOR_MAPPED_EXCLUSIVE;
+                static_cast<int>(at::ALLOCATOR_MAPPED_SHAREDMEM) | static_cast<int>(at::ALLOCATOR_MAPPED_EXCLUSIVE);
             at::DataPtr sptr = at::RefcountedMapAllocator::makeDataPtr(
                 ref_counter_handle.c_str(),
                 flags,

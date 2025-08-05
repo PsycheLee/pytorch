@@ -24,7 +24,7 @@ LOAD_FUNCTION(aclprofMarkEx)
 
 aclError AclProfilingRegisterDeviceCallback()
 {
-    typedef aclError (*AclProfRegisterDeviceCallbackFunc)();
+    using AclProfRegisterDeviceCallbackFunc = aclError (*)();
     static AclProfRegisterDeviceCallbackFunc func = nullptr;
     if (func == nullptr) {
         func = (AclProfRegisterDeviceCallbackFunc)GET_FUNC(aclprofRegisterDeviceCallback);

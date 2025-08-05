@@ -955,7 +955,7 @@ aclError AclrtHostUnregister(void *ptr)
 
 aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t len, uint64_t flag)
 {
-    typedef aclError (*AclrtIpcMemGetExportKey)(void *, size_t, char *, size_t, uint64_t);
+    using AclrtIpcMemGetExportKey = aclError (*)(void *, size_t, char *, size_t, uint64_t);
     static AclrtIpcMemGetExportKey func = nullptr;
     if (func == nullptr) {
         func = (AclrtIpcMemGetExportKey) GET_FUNC(aclrtIpcMemGetExportKey);
@@ -967,7 +967,7 @@ aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t le
 
 aclError AclrtIpcMemSetImportPid(const char *key, int32_t *pid, size_t num)
 {
-    typedef aclError (*AclrtIpcMemSetImportPid)(const char *, int32_t *, size_t);
+    using AclrtIpcMemSetImportPid = aclError (*)(const char *, int32_t *, size_t);
     static AclrtIpcMemSetImportPid func = nullptr;
     if (func == nullptr) {
         func = (AclrtIpcMemSetImportPid) GET_FUNC(aclrtIpcMemSetImportPid);
@@ -979,7 +979,7 @@ aclError AclrtIpcMemSetImportPid(const char *key, int32_t *pid, size_t num)
 
 aclError AclrtIpcMemImportByKey(void **devPtr, const char *key, uint64_t flag)
 {
-    typedef aclError (*AclrtIpcMemImportByKey)(void **, const char *, uint64_t);
+    using AclrtIpcMemImportByKey = aclError (*)(void **, const char *, uint64_t);
     static AclrtIpcMemImportByKey func = nullptr;
     if (func == nullptr) {
         func = (AclrtIpcMemImportByKey) GET_FUNC(aclrtIpcMemImportByKey);
@@ -991,7 +991,7 @@ aclError AclrtIpcMemImportByKey(void **devPtr, const char *key, uint64_t flag)
 
 aclError AclrtIpcMemClose(const char *key)
 {
-    typedef aclError (*AclrtIpcMemClose)(const char *);
+    using AclrtIpcMemClose = aclError (*)(const char *);
     static AclrtIpcMemClose func = nullptr;
     if (func == nullptr) {
         func = (AclrtIpcMemClose) GET_FUNC(aclrtIpcMemClose);
@@ -1004,7 +1004,7 @@ aclError AclrtIpcMemClose(const char *key)
 aclError AclrtMemExportToShareableHandle(aclrtDrvMemHandle handle, aclrtMemHandleType handleType,
                                          uint64_t flags, uint64_t *shareableHandle)
 {
-    typedef aclError (*AclrtMemExportToShareableHandle)(aclrtDrvMemHandle, aclrtMemHandleType, uint64_t, uint64_t *);
+    using AclrtMemExportToShareableHandle = aclError (*)(aclrtDrvMemHandle, aclrtMemHandleType, uint64_t, uint64_t *);
     static AclrtMemExportToShareableHandle func = nullptr;
     if (func == nullptr) {
         func = (AclrtMemExportToShareableHandle) GET_FUNC(aclrtMemExportToShareableHandle);
@@ -1016,7 +1016,7 @@ aclError AclrtMemExportToShareableHandle(aclrtDrvMemHandle handle, aclrtMemHandl
 
 aclError AclrtMemSetPidToShareableHandle(uint64_t shareableHandle, int32_t *pid, size_t pidNum)
 {
-    typedef aclError (*AclrtMemSetPidToShareableHandle)(uint64_t, int32_t *, size_t);
+    using AclrtMemSetPidToShareableHandle = aclError (*)(uint64_t, int32_t *, size_t);
     static AclrtMemSetPidToShareableHandle func = nullptr;
     if (func == nullptr) {
         func = (AclrtMemSetPidToShareableHandle) GET_FUNC(aclrtMemSetPidToShareableHandle);
@@ -1028,7 +1028,7 @@ aclError AclrtMemSetPidToShareableHandle(uint64_t shareableHandle, int32_t *pid,
 
 aclError AclrtMemImportFromShareableHandle(uint64_t shareableHandle, int32_t deviceId, aclrtDrvMemHandle *handle)
 {
-    typedef aclError (*AclrtMemImportFromShareableHandle)(uint64_t, int32_t, aclrtDrvMemHandle *);
+    using AclrtMemImportFromShareableHandle = aclError (*)(uint64_t, int32_t, aclrtDrvMemHandle *);
     static AclrtMemImportFromShareableHandle func = nullptr;
     if (func == nullptr) {
         func = (AclrtMemImportFromShareableHandle) GET_FUNC(aclrtMemImportFromShareableHandle);

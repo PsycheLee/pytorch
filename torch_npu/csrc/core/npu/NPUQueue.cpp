@@ -488,7 +488,7 @@ bool Repository::ReadQueue()
     return true;
 }
 
-void Repository::ThrowDeviceError(RepoStatus current_status, void* cur_paras)
+void Repository::ThrowDeviceError(RepoStatus current_status, void* cur_paras) const
 {
     auto iter = deviceErrorMap.find(current_status);
     if (iter == deviceErrorMap.end()) {

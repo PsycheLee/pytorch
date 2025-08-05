@@ -322,7 +322,7 @@ std::shared_ptr<void> NPUPluggableAllocator::getIpcDevPtr(std::string handle)
     return sp;
 }
 
-c10_npu::NPUCachingAllocator::ShareableHandle NPUPluggableAllocator::shareIpcHandle(void* ptr)
+c10_npu::NPUCachingAllocator::ShareableHandle NPUPluggableAllocator::shareIpcHandle(void*)
 {
     TORCH_NPU_WARN(
         "NPUPluggableAllocator does not yet support shareIPcHandle. "

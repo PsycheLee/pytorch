@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Huawei Technologies Co., Ltd
+// Copyright (c) 2025 Huawei Technologies Co., Ltd.
 
 #include "torch_npu/csrc/custom_dtype/Init.h"
 #ifndef BUILD_LIBTORCH

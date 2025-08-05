@@ -1,8 +1,6 @@
-// Copyright (c) 2025 Huawei Technologies Co., Ltd
+// Copyright (c) 2025 Huawei Technologies Co., Ltd.
 
 #pragma once
-
-#include "third_party/dcmi/inc/dcmi_interface_api.h"
 
 namespace c10_npu {
 namespace dcmi {

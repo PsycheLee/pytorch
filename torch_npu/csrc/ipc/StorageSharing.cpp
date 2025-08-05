@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Huawei Technologies Co., Ltd
+// Copyright (c) 2025 Huawei Technologies Co., Ltd.
 
 #ifndef BUILD_LIBTORCH
 
@@ -66,8 +66,8 @@ static PyObject* THNPStorage_shareNpu(PyObject* self, PyObject* args)
     if (storage.data()) {
         auto shandle = c10_npu::NPUCachingAllocator::shareIpcHandle(storage.mutable_data());
         _handle = PyBytes_FromStringAndSize(
-            shandle.handle.c_str(), (Py_ssize_t)shandle.handle.size());
-        _offset_bytes = PyLong_FromSsize_t((Py_ssize_t)shandle.offset);
+            shandle.handle.c_str(), static_cast<Py_ssize_t>(shandle.handle.size()));
+        _offset_bytes = PyLong_FromSsize_t(static_cast<Py_ssize_t>(shandle.offset));
 
         at::DataPtr sent_data_ptr = torch_npu::ipc::GetNewRefCountedSentData(
             storage.mutable_data(), storage.device());
@@ -86,7 +86,7 @@ static PyObject* THNPStorage_shareNpu(PyObject* self, PyObject* args)
         }
 
         _event_handle = PyBytes_FromStringAndSize(
-            (char*)&ipc_event_handle, sizeof(aclrtNotify));
+            reinterpret_cast<char*>(&ipc_event_handle), sizeof(aclrtNotify));
         _event_sync_required = PyBool_FromLong(sent_data->event_sync_required_);
     }
 
@@ -131,11 +131,11 @@ static PyObject* THNPStorage_releaseIPCCounter(PyObject* _unused, PyObject* args
     }
     std::string ref_counter_handle = PyBytes_AS_STRING(_ref_counter);
     ptrdiff_t ref_counter_offset =
-        (ptrdiff_t)THPUtils_unpackLong(_ref_counter_offset);
+        static_cast<ptrdiff_t>(THPUtils_unpackLong(_ref_counter_offset));
     // We don't want to break existing code, so resource deletion is best
     // effort basis. Exception expected if producer process terminated
     // before consumer released data.
-    int flags = at::ALLOCATOR_MAPPED_SHAREDMEM | at::ALLOCATOR_MAPPED_NOCREATE;
+    int flags = static_cast<int>(at::ALLOCATOR_MAPPED_SHAREDMEM) | static_cast<int>(at::ALLOCATOR_MAPPED_NOCREATE);
     try {
         auto sptr = at::RefcountedMapAllocator::makeDataPtr(
             ref_counter_handle.c_str(),
@@ -189,16 +189,16 @@ static PyObject* THNPStorage_newSharedNpu(PyObject* _unused, PyObject* args)
     }
 
     size_t storage_size =
-        (size_t)THPUtils_unpackLong(_size_bytes) / sizeof(uint8_t);
+        static_cast<size_t>(THPUtils_unpackLong(_size_bytes) / sizeof(uint8_t));
     ptrdiff_t storage_offset_bytes =
-        (ptrdiff_t)THPUtils_unpackLong(_offset_bytes);
+        static_cast<ptrdiff_t>(THPUtils_unpackLong(_offset_bytes));
 
     const auto device = c10::checked_convert<c10::DeviceIndex>(
         THPUtils_unpackLong(_device), "c10::DeviceIndex");
     c10_npu::NPUGuard device_guard(device);
     c10_npu::LazySetDevice(device);
 
-    if (PyObject_IsTrue(_event_sync_required)) {
+    if (PyObject_IsTrue(_event_sync_required) != 0) {
         // TO BE DONE
     }
 
@@ -216,7 +216,7 @@ static PyObject* THNPStorage_newSharedNpu(PyObject* _unused, PyObject* args)
 
     std::string ref_counter_handle = PyBytes_AS_STRING(_ref_counter);
     ptrdiff_t ref_counter_offset =
-        (ptrdiff_t)THPUtils_unpackLong(_ref_counter_offset);
+        static_cast<ptrdiff_t>(THPUtils_unpackLong(_ref_counter_offset));
 
     struct IpcDeleterContext {
         std::string ref_counter_handle;
@@ -249,7 +249,7 @@ static PyObject* THNPStorage_newSharedNpu(PyObject* _unused, PyObject* args)
             }
 
             int flags =
-                at::ALLOCATOR_MAPPED_SHAREDMEM | at::ALLOCATOR_MAPPED_NOCREATE;
+                static_cast<int>(at::ALLOCATOR_MAPPED_SHAREDMEM) | static_cast<int>(at::ALLOCATOR_MAPPED_NOCREATE);
             try {
                 auto sptr = at::RefcountedMapAllocator::makeDataPtr(
                     ctx->ref_counter_handle.c_str(),

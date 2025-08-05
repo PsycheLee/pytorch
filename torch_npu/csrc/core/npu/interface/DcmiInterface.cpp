@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Huawei Technologies Co., Ltd
+// Copyright (c) 2025 Huawei Technologies Co., Ltd.
 
 #include <string>
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"

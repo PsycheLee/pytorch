@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Huawei Technologies Co., Ltd
+// Copyright (c) 2025 Huawei Technologies Co., Ltd.
 
 #pragma once
 #include <c10/core/Allocator.h>
@@ -36,12 +36,12 @@ struct NpuIPCSentData final {
         at::Device device);
     ~NpuIPCSentData();
 
-    uint64_t counter_value();
+    uint64_t counter_value() const;
     std::string handle()
     {
         return handle_;
     }
-    uint64_t offset()
+    uint64_t offset() const
     {
         return offset_;
     }
@@ -92,17 +92,17 @@ struct NpuIPCRefCountersFile final {
         *counter_ptr() = value;
     }
 
-    bool have_offsets()
+    bool have_offsets() const
     {
         return next_offset_ < size_;
     }
 
-    bool offsets_in_use()
+    bool offsets_in_use() const
     {
         return used_slots_;
     }
 
-    uint64_t get_offset()
+    uint64_t get_offset() const
     {
         return next_offset_;
     }

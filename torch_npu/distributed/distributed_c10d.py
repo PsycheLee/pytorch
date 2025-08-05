@@ -183,7 +183,7 @@ def _gather_object(obj, object_gather_list=None, dst=0, group=None):
         )
         # Output tensors are nonoverlapping views of coalesced_output_tensor
         output_tensors = [
-            coalesced_output_tensor[max_object_size * i : max_object_size * (i + 1)]
+            coalesced_output_tensor[max_object_size * i: max_object_size * (i + 1)]
             for i in range(group_size)
         ]
     # All ranks call gather with equal-sized tensors.
