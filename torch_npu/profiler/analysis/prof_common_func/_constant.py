@@ -181,6 +181,9 @@ class Constant(object):
     FAIL = 1
 
     # parser name
+    TASK_QUEUE_PARSER = "task_queue"
+    TORCH_OP_PARSER = "torch_op"
+    PYTHON_TRACE_PRE_PARSER = "python_trace_prepare"
     TRACE_PRE_PARSER = "trace_prepare"
     TREE_BUILD_PARSER = "build_tree"
     CANN_EXPORT_PARSER = "export"
@@ -316,7 +319,7 @@ class DbConstant():
     TABLE_OPERATOR_MEMORY = "OP_MEMORY"
     TABLE_NPU_OP_MEM = "NPU_OP_MEM"
     TABLE_META_DATA = "META_DATA"
-    
+
     # rank device map table name
     TABLE_RANK_DEVICE_MAP = "RANK_DEVICE_MAP"
     # host info
