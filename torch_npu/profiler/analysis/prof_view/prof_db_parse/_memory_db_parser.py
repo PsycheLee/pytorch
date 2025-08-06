@@ -60,6 +60,7 @@ class MemoryDbParser(BaseParser):
         self._pta_record_list = []
         self._ge_record_list = []
         self._record_list = []
+        self._torch_op_data = []
         ProfilerLogger.init(self._profiler_path, "MemoryDbParser")
         self.logger = ProfilerLogger.get_instance()
 
@@ -75,20 +76,23 @@ class MemoryDbParser(BaseParser):
             pta_ge_record_list[MemoryRecordTableRow.TOTAL_ACTIVATE.value] = last_record[MemoryRecordTableRow.TOTAL_ACTIVATE.value] + cur_record[MemoryRecordTableRow.TOTAL_ACTIVATE.value]
             pta_ge_record_list[MemoryRecordTableRow.STREAM_PTR.value] = cur_record[MemoryRecordTableRow.STREAM_PTR.value] if cur_record[MemoryRecordTableRow.STREAM_PTR.value] else last_record[MemoryRecordTableRow.STREAM_PTR.value]
         return [cur_record, pta_ge_record_list]
-    
+
     def run(self, deps_data: dict):
+        self.logger.info("MemoryDbParser start.")
         try:
             self.init_db_connect()
             self.set_start_string_id()
             self._pta_op_memory_data = deps_data.get(Constant.MEMORY_PREPARE, {}).get("memory_data", {}).get(Constant.Db, [])
             self._pta_memory_bean_list = deps_data.get(Constant.MEMORY_PREPARE, {}).get("pta_record_list", [])
+            self._torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
             self.init_pta_memory_data()
             self.save_memory_data_to_db()
         except Exception as error:
             self.logger.error("Failed to generate memory_record table or op_memory table, error: %s", str(error), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("MemoryDbParser finish.")
         return Constant.SUCCESS, None
-    
+
     def init_db_connect(self):
         if not TorchDb().create_connect_db():
             raise RuntimeError(f"Failed to connect to db file: {TorchDb().get_db_path()}")
@@ -140,14 +144,16 @@ class MemoryDbParser(BaseParser):
         operator_value = namedtuple('operator_value', ['size', 'timestamp', 'total_allocate', 'total_reserve'])
         for mem_record in ge_mem_records:
             if mem_record[GeOpMemRecordsOri.SIZE.value] > 0:
-                record_key = operator_key(operator=mem_record[GeOpMemRecordsOri.NAME.value], addr=mem_record[GeOpMemRecordsOri.ADDR.value], device_id=mem_record[GeOpMemRecordsOri.DEVICE_ID.value])
+                record_key = operator_key(operator=mem_record[GeOpMemRecordsOri.NAME.value],
+                                          addr=mem_record[GeOpMemRecordsOri.ADDR.value], device_id=mem_record[GeOpMemRecordsOri.DEVICE_ID.value])
                 record_value = operator_value(size=mem_record[GeOpMemRecordsOri.SIZE.value],
                                               timestamp=mem_record[GeOpMemRecordsOri.TIME_STAMP.value],
                                               total_allocate=mem_record[GeOpMemRecordsOri.TOTAL_ALLOCATED.value],
                                               total_reserve=mem_record[GeOpMemRecordsOri.TOTAL_RESERVED.value])
                 allocated_datas[record_key] = record_value
             elif mem_record[GeOpMemRecordsOri.SIZE.value] < 0:
-                record_key = operator_key(operator=mem_record[GeOpMemRecordsOri.NAME.value], addr=mem_record[GeOpMemRecordsOri.ADDR.value], device_id=mem_record[GeOpMemRecordsOri.DEVICE_ID.value])
+                record_key = operator_key(operator=mem_record[GeOpMemRecordsOri.NAME.value],
+                                          addr=mem_record[GeOpMemRecordsOri.ADDR.value], device_id=mem_record[GeOpMemRecordsOri.DEVICE_ID.value])
                 record_value = operator_value(size=mem_record[GeOpMemRecordsOri.SIZE.value],
                                               timestamp=mem_record[GeOpMemRecordsOri.TIME_STAMP.value],
                                               total_allocate=mem_record[GeOpMemRecordsOri.TOTAL_ALLOCATED.value],
@@ -191,7 +197,7 @@ class MemoryDbParser(BaseParser):
                                           memory_bean.total_allocated_for_db, memory_bean.total_reserved_for_db,
                                           memory_bean.total_active_for_db, memory_bean.stream_ptr,
                                           memory_bean.device_index])
-    
+
     def get_pta_ge_record_list(self):
         """
         ge records are to be sorted firstly and pta records are already sorted,
@@ -238,7 +244,7 @@ class MemoryDbParser(BaseParser):
 
     def init_pta_memory_data(self):
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            torch_nop_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(only_fwk=True)
+            torch_nop_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(self._torch_op_data)
             deps_data = {Constant.TREE_BUILD_PARSER: torch_nop_node}
             _, pta_data = MemoryPrepareParser(Constant.MEMORY_PREPARE, self._param_dict).run(deps_data)
             self._pta_op_memory_data = pta_data.get("memory_data", {}).get(Constant.Db, [])
@@ -247,7 +253,7 @@ class MemoryDbParser(BaseParser):
     def save_strings_id(self):
         TorchDb().create_table_with_headers(DbConstant.TABLE_STRING_IDS, TableColumnsManager.TableColumns.get(DbConstant.TABLE_STRING_IDS))
         TorchDb().insert_data_into_table(DbConstant.TABLE_STRING_IDS, Str2IdManager().get_all_string_2_id_data())
-    
+
     def save_memory_data_to_db(self):
         self.get_ge_memory_data()
         self.save_memory_record_data_to_db()

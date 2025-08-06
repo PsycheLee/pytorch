@@ -34,6 +34,7 @@ class MemoryViewParser(BaseParser):
         self.ge_record_list = []
         self.memory_data = []
         self.component_list = []
+        self._torch_op_data = []
 
     @staticmethod
     def _get_data_from_file(file_set: set, file_type_bean: any, bean_list: bool = False) -> list:
@@ -73,13 +74,16 @@ class MemoryViewParser(BaseParser):
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "MemoryViewParser")
         self.logger = ProfilerLogger.get_instance()
+        self.logger.info("MemoryViewParser start.")
         try:
             self.memory_data = deps_data.get(Constant.MEMORY_PREPARE, {}).get("memory_data", {}).get(Constant.Text, [])
             self.pta_record_list = deps_data.get(Constant.MEMORY_PREPARE, {}).get("pta_record_list", [])
+            self._torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
             self.generate_view()
         except Exception as e:
             self.logger.error("Failed to generate operator_memory.csv or memory_record.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("MemoryViewParser finish.")
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:
@@ -151,8 +155,8 @@ class MemoryViewParser(BaseParser):
 
     def _init_pta_data(self):
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            torch_nop_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(only_fwk=True)
-            deps_data = {Constant.TREE_BUILD_PARSER: torch_nop_node}
+            torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(self._torch_op_data)
+            deps_data = {Constant.TREE_BUILD_PARSER: torch_op_node, Constant.TORCH_OP_PARSER: self._torch_op_data}
             _, pta_data = MemoryPrepareParser(Constant.MEMORY_PREPARE, self._param_dict).run(deps_data)
             self.memory_data = pta_data.get("memory_data", {}).get(Constant.Text, [])
             self.pta_record_list = pta_data.get("pta_record_list", [])
