@@ -5,7 +5,6 @@
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPUAffinityController.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
-#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
@@ -18,19 +17,6 @@ static thread_local int local_device = -1;
 static std::unordered_map<int8_t, aclrtContext> used_devices;
 std::recursive_mutex mtx;
 thread_local int targetDeviceIndex = -1;
-static uint32_t deterministic_level = 0;
-
-bool is_lazy_set_device()
-{
-    static bool is_lazy_set = []() {
-        const std::string baseCannversion = "8.3.RC1";
-        const std::string baseCannModule = "CANN";
-        bool lazy_val = IsGteCANNVersion(baseCannversion, baseCannModule);
-        ASCEND_LOGW("is_lazy_set_device %d", lazy_val);
-        return lazy_val;
-    }();
-    return is_lazy_set;
-}
 
 c10::DeviceIndex device_count() noexcept
 {
@@ -72,13 +58,9 @@ aclError GetDevice(int32_t *device)
     if (err != ACL_ERROR_NONE) {
         CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
     }
-    if (!is_lazy_set_device()) {
-        if (err == ACL_ERROR_NONE) {
-            local_device = *device;
-        }
-    }
-    // before call aclinit with defaultdevice
-    if (err == ACL_ERROR_RT_CONTEXT_NULL) {
+    if (err == ACL_ERROR_NONE) {
+        local_device = *device;
+    } else if (err == ACL_ERROR_RT_CONTEXT_NULL) {
         *device = 0;
         return ACL_ERROR_NONE;
     }
@@ -100,13 +82,9 @@ aclError GetDeviceWithoutSet(int32_t *device)
     if (err != ACL_ERROR_NONE) {
         CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
     }
-    if (!is_lazy_set_device()) {
-        if (err == ACL_ERROR_NONE) {
-            local_device = *device;
-        }
-    }
-    // before call aclinit with defaultdevice
-    if (err == ACL_ERROR_RT_CONTEXT_NULL) {
+    if (err == ACL_ERROR_NONE) {
+        local_device = *device;
+    } else if (err == ACL_ERROR_RT_CONTEXT_NULL) {
         *device = -1;
         return ACL_ERROR_NONE;
     }
@@ -139,9 +117,9 @@ aclError SetDevice(c10::DeviceIndex device)
 aclError MaybeSetDevice(c10::DeviceIndex device)
 {
     if (isDeviceCtxActive(device)) {
+        ASCEND_LOGI("MaybeSetDevice: NPU device %d has not been initialized! We will set targetDeviceIndex.", device);
         NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(device));
     } else {
-        ASCEND_LOGI("MaybeSetDevice: NPU device %d has not been initialized! We will set targetDeviceIndex.", device);
         targetDeviceIndex = device;
     }
     return ACL_ERROR_NONE;
@@ -270,9 +248,9 @@ int MaybeExchangeDevice(int to_device)
         return cur_device;
     }
     if (isDeviceCtxActive(to_device)) {
+        ASCEND_LOGI("NPU device %d has not been initialized! We will set targetDeviceIndex.", to_device);
         NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(to_device));
     } else {
-        ASCEND_LOGI("NPU device %d has not been initialized! We will set targetDeviceIndex.", to_device);
         targetDeviceIndex = to_device;
     }
     return cur_device;
@@ -291,12 +269,8 @@ bool IsContextInitialized()
         return true;
     }
 
-    if (is_lazy_set_device()) {
-        return false;
-    }
-
     int32_t device = -1;
-    aclError err = aclrtGetDevice(&device);
+    aclError err =  aclrtGetDevice(&device);
     if (err == ACL_ERROR_NONE) {
         return true;
     } else {
@@ -314,18 +288,10 @@ int GetLocalDevice()
     return local_device;
 }
 
-void LazySetDevice(c10::DeviceIndex device)
+void LazySetDevice()
 {
-    if (local_device != device) {
-        aclError err = aclrtSetDevice(device);
-        if (err == ACL_ERROR_NONE) {
-            local_device = device;
-            std::lock_guard<std::recursive_mutex> lock(mtx);
-            if (used_devices.find(local_device) == used_devices.end()) {
-                NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetCurrentContext(&used_devices[local_device]));
-            }
-        }
-        NPU_CHECK_ERROR_WITHOUT_UCE(err);
+    if (local_device < 0) {
+        NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(0));
     }
 }
 
@@ -359,7 +325,7 @@ aclError SetDeviceResLimit(int32_t device, int32_t type, uint32_t value)
         TORCH_CHECK(false, "NPU device ", device, " has not been initialized! Can not get device resource limit");
     }
     TORCH_CHECK(device >= 0, "device id must be positive!", PTA_ERROR(ErrCode::VALUE));
-    c10_npu::acl::aclrtDevResLimitType restype = static_cast<c10_npu::acl::aclrtDevResLimitType>(type);
+    c10_npu::acl::aclrtDevResModelType restype = static_cast<c10_npu::acl::aclrtDevResModelType>(type);
     aclError err = c10_npu::acl::AclrtSetDeviceResLimit(device, restype, value);
     NPU_CHECK_ERROR(err);
     return err;
@@ -372,7 +338,7 @@ uint32_t GetDeviceResLimit(int32_t device, int32_t type)
         TORCH_CHECK(false, "NPU device ", device, " has not been initialized! Can not get device resource limit");
     }
     TORCH_CHECK(device >= 0, "device id must be positive!", PTA_ERROR(ErrCode::VALUE));
-    c10_npu::acl::aclrtDevResLimitType restype = static_cast<c10_npu::acl::aclrtDevResLimitType>(type);
+    c10_npu::acl::aclrtDevResModelType restype = static_cast<c10_npu::acl::aclrtDevResModelType>(type);
     uint32_t value;
     NPU_CHECK_ERROR(c10_npu::acl::AclrtGetDeviceResLimit(device, restype, &value));
     return value;
@@ -390,59 +356,4 @@ aclError ResetDeviceResLimit(int32_t device)
     return err;
 }
 
-aclError SetStreamResLimit(NPUStream npu_stream, int32_t type, uint32_t value)
-{
-    c10_npu::acl::aclrtDevResLimitType restype = static_cast<c10_npu::acl::aclrtDevResLimitType>(type);
-    aclError err = c10_npu::acl::AclrtSetStreamResLimit(npu_stream.stream(), restype, value);
-    enable_core_control.store(true, std::memory_order_relaxed);
-    NPU_CHECK_ERROR(err);
-    return err;
-}
-
-aclError ResetStreamResLimit(NPUStream npu_stream)
-{
-    aclError err = c10_npu::acl::AclrtResetStreamResLimit(npu_stream.stream());
-    NPU_CHECK_ERROR(err);
-    return err;
-}
-
-uint32_t GetStreamResLimit(NPUStream npu_stream, int32_t type)
-{
-    c10_npu::acl::aclrtDevResLimitType restype = static_cast<c10_npu::acl::aclrtDevResLimitType>(type);
-    uint32_t value;
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtGetStreamResLimit(npu_stream.stream(false), restype, &value));
-    return value;
-}
-
-aclError UseStreamResInCurrentThread(aclrtStream stream)
-{
-    aclError err = c10_npu::acl::AclrtUseStreamResInCurrentThread(stream);
-    NPU_CHECK_ERROR(err);
-    return err;
-}
-
-aclError UnuseStreamResInCurrentThread(aclrtStream stream)
-{
-    aclError err = c10_npu::acl::AclrtUnuseStreamResInCurrentThread(stream);
-    NPU_CHECK_ERROR(err);
-    return err;
-}
-
-uint32_t GetResInCurrentThread(int32_t type)
-{
-    c10_npu::acl::aclrtDevResLimitType restype = static_cast<c10_npu::acl::aclrtDevResLimitType>(type);
-    uint32_t value;
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtGetResInCurrentThread(restype, &value));
-    return value;
-}
-
-void SetDeterministicLevel(uint32_t level)
-{
-    deterministic_level = level;
-}
-
-uint32_t GetDeterministicLevel()
-{
-    return deterministic_level;
-}
 } // namespace c10_npu
