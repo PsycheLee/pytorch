@@ -13,25 +13,11 @@ from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.npu._backends import get_soc_version
 
 
-__all__ = ["obfuscation_initialize", "obfuscation_finalize", "obfuscation_calculate",
-           "synchronize", "set_device", "current_device", "device", "device_of", "StreamContext",
+__all__ = ["synchronize", "set_device", "current_device", "device", "device_of", "StreamContext",
            "stream", "set_stream", "current_stream", "default_stream", "set_sync_debug_mode", "get_sync_debug_mode",
            "init_dump", "set_dump", "finalize_dump", "is_support_inf_nan", "is_bf16_supported",
            "get_npu_overflow_flag", "npu_check_overflow", "clear_npu_overflow_flag", "current_blas_handle",
-           "check_uce_in_memory", "stress_detect", "get_cann_version", "ipc_collect", "set_op_timeout_ms"]
-
-
-def obfuscation_initialize(hidden_size, tp_rank, cmd, *, data_type=None, model_obf_seed_id=0, data_obf_seed_id=0, thread_num=4, obf_coefficient=1.0):
-    return torch_npu.obfuscation_initialize(hidden_size, tp_rank, cmd, data_type=data_type, model_obf_seed_id=model_obf_seed_id, 
-                                            data_obf_seed_id=data_obf_seed_id, thread_num=thread_num, obf_coefficient=obf_coefficient)
-
-
-def obfuscation_finalize(fd_to_close):
-    return torch_npu.obfuscation_finalize(fd_to_close)
-
-
-def obfuscation_calculate(fd, x, param, *, obf_coefficient=1.0):
-    return torch_npu.obfuscation_calculate(fd, x, param, obf_coefficient=obf_coefficient)
+           "check_uce_in_memory", "stress_detect", "get_cann_version"]
 
 
 def get_cann_version(module="CANN"):
@@ -70,19 +56,6 @@ def synchronize(device=None):
     torch_npu.npu._lazy_init()
     with torch_npu.npu.device(device):
         return torch_npu._C._npu_synchronize()
-
-
-def ipc_collect():
-    r"""Force collects NPU memory after it has been released by NPU IPC.
-
-    .. note::
-        Checks if any sent NPU tensors could be cleaned from the memory. Force
-        closes shared memory file used for reference counting if there is no
-        active counters. Useful when the producer process stopped actively sending
-        tensors and want to release unused memory.
-    """
-    torch_npu.npu._lazy_init()
-    return torch_npu._C._npu_ipc_collect()
 
 
 def set_device(device):
@@ -401,12 +374,11 @@ def clear_npu_overflow_flag():
 hccl_detect_group = None
 
 
-def stress_detect(detect_type='aic'):
-    if detect_type not in ['aic', 'hccs']:
-        warnings.warn("Detecct_type should be `aic` or `hccs`. For details, aic as `Online aicore detect`, hccs as `Online p2p detect`.")
+def stress_detect(mode=0):
+    if mode not in [0, 1]:
+        warnings.warn("Detecct_type should be 0 or 1. For details, 0 as `Online aicore detect`, 1 as `Online p2p detect`.")
         return 1
     torch_npu.npu._lazy_init()
-    mode = 0 if detect_type == 'aic' else 1
     comm = 0
     if mode == 1:
         if not torch.distributed.is_initialized():
@@ -415,22 +387,16 @@ def stress_detect(detect_type='aic'):
         global hccl_detect_group
         rank = int(os.getenv('RANK', -1))
         local_world_size = int(os.getenv('LOCAL_WORLD_SIZE', -1))
-        world_size = int(os.getenv('WORLD_SIZE', -1))
-        if rank == -1 or local_world_size == -1 or world_size == -1:
-            warnings.warn("Environment variable 'RANK', 'LOCAL_WORLD_SIZE' or 'WORLD_SIZE' is not set.")
+        if rank == -1 or local_world_size == -1:
+            warnings.warn("Environment variable 'RANK' or 'LOCAL_WORLD_SIZE' is not set.")
             return 1
-        num_workers = world_size // local_world_size
         worker_index = rank // local_world_size
         local_rank = rank % local_world_size
         if hccl_detect_group is None:
-            for worker_id in range(num_workers):
-                start_rank = worker_id * local_world_size
-                end_rank = start_rank + local_world_size
-                rank_list = list(range(start_rank, end_rank))
-                if worker_id == worker_index:
-                    hccl_detect_group = torch.distributed.new_group(ranks=rank_list)
-                else:
-                    other_group = torch.distributed.new_group(ranks=rank_list)
+            local_ranks = []
+            for i in range(local_world_size):
+                local_ranks.append(local_world_size * worker_index + i)
+            hccl_detect_group = torch.distributed.new_group(ranks=local_ranks)
         try:
             comm = hccl_detect_group._get_backend(torch.device('npu')).get_hccl_comm(local_rank)
         except Exception as err:
@@ -485,8 +451,3 @@ def _erase_stream(tensor, stream):
                                 stream_id=stream.stream_id,
                                 device_index=stream.device_index,
                                 device_type=stream.device_type)
-
-
-def set_op_timeout_ms(timeout):
-    torch_npu.npu._lazy_init()
-    torch_npu._C._npu_set_op_timeout_ms(timeout)
