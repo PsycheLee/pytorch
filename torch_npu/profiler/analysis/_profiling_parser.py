@@ -1,13 +1,12 @@
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime
 
 from .prof_common_func._constant import Constant, print_info_msg, print_error_msg, print_warn_msg
 from .prof_common_func._cann_package_manager import CannPackageManager
 from .prof_common_func._path_manager import ProfilerPathManager
 from .prof_common_func._task_manager import ConcurrentTasksManager
 from .prof_common_func._log import ProfilerLogger
-from .prof_common_func._file_manager import FileManager
 from .prof_common_func._utils import no_exception_func
 from .prof_config._parser_config import ParserConfig
 from .prof_parse._cann_file_parser import CANNFileParser
@@ -23,7 +22,7 @@ class ProfilingParser:
         self._analysis_type = analysis_type
         self._output_path = output_path
         self._kwargs = kwargs
-        self._start_time = datetime.now(tz=timezone.utc).astimezone()
+        self._start_time = datetime.utcnow()
         if analysis_type == Constant.TENSORBOARD_TRACE_HANDLER:
             self._output_path = os.path.join(profiler_path, Constant.OUTPUT_DIR)
             PathManager.remove_path_safety(self._output_path)
@@ -89,8 +88,7 @@ class ProfilingParser:
     def analyse_profiling_data(self):
         ProfilerLogger.init(self._profiler_path, "ProfilingParser")
         self.logger = ProfilerLogger.get_instance()
-        print_info_msg(f"Start parsing profiling data in "
-                       f"{'async' if self._kwargs.get('async_mode') else 'sync'} mode at: {self._profiler_path}")
+        print_info_msg(f"Start parsing profiling data: {self._profiler_path}")
         ProfilerConfig().load_info(self._profiler_path)
         self.update_export_type()
         self.delete_previous_cann_db_files()
@@ -101,19 +99,15 @@ class ProfilingParser:
             self.logger.error("Failed to parsing profiling data, error: %s", str(err), exc_info=True)
         if self._analysis_type == Constant.TENSORBOARD_TRACE_HANDLER:
             self.simplify_data(self._profiler_path, ProfilerConfig().data_simplification)
-        end_time = datetime.now(tz=timezone.utc).astimezone()
-        self.generate_parser_done_file()
+        end_time = datetime.utcnow()
         print_info_msg(f"All profiling data parsed in a total time of {end_time - self._start_time}")
-
-    def generate_parser_done_file(self):
-        FileManager.create_empty_file(self._output_path, "analyse.done")
 
     def run_parser(self) -> list:
         param_dict = {"profiler_path": self._profiler_path, "output_path": self._output_path}
         if self._kwargs:
             param_dict.update(self._kwargs)
         param_dict[Constant.EXPORT_TYPE] = ProfilerConfig().export_type
-        param_dict[Constant.ACTIVITIES] = ProfilerConfig().activities
+
         parser_config = ParserConfig.ONLY_FWK_CONFIG
         if ProfilerPathManager.get_cann_path(self._profiler_path):
             CANNFileParser(self._profiler_path).del_summary_and_timeline_data()
@@ -126,15 +120,7 @@ class ProfilingParser:
         parser_list = []
         unique_parser_set = set()
         for export_type in set(ProfilerConfig().export_type):
-            for parser in parser_config.get(export_type, {}).get(self._analysis_type, []):
-                if parser in unique_parser_set:
-                    continue
-                unique_parser_set.add(parser)
-                parser_list.append(parser)
-
-        # when cann package support default export db, add db parser to parser list
-        if CannPackageManager.is_support_default_export_db():
-            for parser in parser_config.get(Constant.Db, {}).get(self._analysis_type, []):
+            for parser in parser_config.get(export_type).get(self._analysis_type):
                 if parser in unique_parser_set:
                     continue
                 unique_parser_set.add(parser)
