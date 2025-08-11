@@ -122,6 +122,25 @@ class HcomAllReduceTest(TestCase):
                                         HcomAllReduceTest._init_dist_hccl, expected, input1, world_size,
                                         dist.ReduceOp.AVG)
 
+    @skipIfUnsupportMultiNPU(2)
+    def test_dist_all_reduce_premul_sum(self):
+        ranks = [2]
+        dtype_list = [np.float32]
+        format_list = [0, 2, 3]
+        shape_format = [[i, j, [2, 3, 16]]
+                        for i in dtype_list
+                        for j in format_list]
+        factor_list = [2.0, torch.tensor(3.0)]
+        for world_size in ranks:
+            for shape in shape_format:
+                for factor in factor_list:
+                    exp_input, input1 = create_common_tensor(shape, -10, 10)
+                    reduce_op = dist._make_nccl_premul_sum(factor)
+                    expected = self._construct_excepted_result(exp_input, world_size, reduce_op)
+                    self._test_multiprocess(HcomAllReduceTest._test_all_reduce,
+                                            HcomAllReduceTest._init_dist_hccl, expected, input1, world_size,
+                                            reduce_op)
+
 
 if __name__ == '__main__':
     run_tests()
