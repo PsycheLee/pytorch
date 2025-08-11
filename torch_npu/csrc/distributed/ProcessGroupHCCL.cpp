@@ -139,7 +139,21 @@ HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
         // represent a bool (see hcclDataType mapping).
         return HCCL_REDUCE_MAX;
     }
-    
+
+    if (reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+        // HCCL does not support ReduceOp::PREMUL_SUM yet
+        // PTA supports it by multiplying first, then summing
+        auto supplement = dynamic_cast<c10d::NCCLPreMulSumSupplement*>(reduceOp.supplement_.get());
+        if (supplement->tensor_factor.numel() == 0) {
+            std::cout << "supplement_: " << supplement->double_factor << std::endl;
+            input = input * supplement->double_factor;
+        } else {
+            std::cout << "supplement_: " << supplement->tensor_factor << std::endl;
+            input = input * supplement->tensor_factor;
+        }
+        return HCCL_REDUCE_SUM;
+    }
+
     if (unsupportedOp.find(reduceOp) != unsupportedOp.end()) {
         TORCH_CHECK(false,
             "Cannot use ReduceOp." + unsupportedOp[reduceOp] + " with HCCL",
