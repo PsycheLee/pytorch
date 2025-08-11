@@ -61,7 +61,7 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
 1. **Clone torch-npu**
 
    ```
-   git clone https://github.com/ascend/pytorch.git -b 2.8.0 --depth 1
+   git clone https://github.com/ascend/pytorch.git -b v2.8.0 --depth 1
    ```
 
 2. **Build Docker Image**
@@ -142,6 +142,7 @@ Refer to [API of Ascend Extension for PyTorch](docs/api/torch_npu_apis.md) for m
 | PyTorch2.4.0    | Python3.8.x,Python3.9.x,Python3.10.x,Python3.11.x         |
 | PyTorch2.5.1    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 | PyTorch2.6.0    | Python3.9.x,Python3.10.x,Python3.11.x                     |
+| PyTorch2.7.1    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 | PyTorch2.8.0    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 
 ## Ascend Auxiliary Software
@@ -150,8 +151,8 @@ Refer to [API of Ascend Extension for PyTorch](docs/api/torch_npu_apis.md) for m
 
 | CANN Version          | Supported PyTorch Version | Supported Extension Version | Github Branch     |
 |-----------------------|---------------------------|-----------------------------|-------------------|
-| CANN 8.3.RC1.alpha001 | 2.8.0                     | 2.8.0rc1                    | v2.8.0            |
-| CANN 8.2.RC1          | 2.6.0                     | 2.6.0                       | v2.6.0-7.1.0      |
+| CANN 8.2.RC1          | 2.8.0                     | 2.8.0rc1                    | v2.8.0            |
+|                       | 2.6.0                     | 2.6.0                       | v2.6.0-7.1.0      |
 |                       | 2.5.1                     | 2.5.1.post1                 | v2.5.1-7.1.0      |
 |                       | 2.1.0                     | 2.1.0.post13                | v2.1.0-7.1.0      |
 | CANN 8.1.RC1          | 2.5.1                     | 2.5.1                       | v2.5.1-7.0.0      |
@@ -245,7 +246,7 @@ The version branches of AscendPyTorch have the following maintenance phases:
 
 | **PyTorch** | **Maintenance Policies** | **Status**  | **Launch Date** | **Subsequent Status**                                             | **EOL Date** |
 |-------------|--------------------------|-------------|-----------------|-------------------------------------------------------------------|--------------|
-| 2.8.0       | Regular Release          | Development | 2025/08/08      | Expected to enter maintenance status from February 8, 2026        |              |
+| 2.8.0       | Regular Release          | Development | 2025/08/11      | Expected to enter maintenance status from February 11, 2026       |              |
 | 2.6.0       | Regular Release          | Development | 2025/07/25      | Expected to enter maintenance status from January 25, 2026        |              | 
 | 2.5.1       | Regular Release          | Development | 2024/11/08      | Expected to enter maintenance status from August 8, 2025          |              |
 | 2.4.0       | Regular Release          | Maintained  | 2024/10/15      | Expected to enter maintenance free status from June 15, 2026      |              |
