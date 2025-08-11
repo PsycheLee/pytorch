@@ -131,14 +131,14 @@ direct_register_custom_op(
 )
 
 def graph_break(
-    dependency: torch.Tensor, 
-    ) -> torch.Tensor:
+    dependency: Sequence[torch.Tensor], 
+    ) -> List[torch.Tensor]:
     return dependency
 
 def graph_break_fake(
-    dependency: torch.Tensor, 
-    ) -> torch.Tensor:
-    return torch.empty_like(dependency).contiguous()
+    dependency: Sequence[torch.Tensor], 
+    ) -> List[torch.Tensor]:
+    return [torch.empty_like(d) for d in dependency]
 
 utils_lib = Library("npu_utils", "FRAGMENT")  # noqa
 

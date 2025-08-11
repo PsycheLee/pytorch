@@ -86,6 +86,7 @@ def _load_fx_graph(kernel_name: str, source_code=None, extra_env=None, kernel_me
     if source_code is not None:
         kernel.init(module=source_code, extra_env=extra_env)
     kernel.register_fx_fallback(kernel_meta)
+    os.makedirs(os.path.join(kernel_meta.get('traced_graph_cache'), str(kernel_meta.get('device_index')), kernel_meta.get('traced_graph_hash'), 'keep'), exist_ok=True)
     return kernel
 
 class MulitprocessCompileFuture(TritonFuture):

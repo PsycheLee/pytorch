@@ -119,7 +119,7 @@ class NpuMlirCompiler:
         bisheng_ir_compile_path = f"bishengir-compile"
         command = [
             bisheng_ir_compile_path,
-            "-enable-lir-compile=true",
+            "-enable-hivm-compile=true",
             "-enable-hfusion-compile=true",
             "--enable-bin-relocation=0",
             f"-block-dim={anir_config.block_dim}",
@@ -495,7 +495,7 @@ class NpuMlirCompiler:
         fx_outputs = [clone_preserve_strides(arg).to(torch.float32) if arg.dtype == torch.bfloat16 \
                       else clone_preserve_strides(arg) for arg in args[-self.num_outputs:]]
         fx_inputs = [clone_preserve_strides(arg) if isinstance(arg, torch.Tensor) else arg for arg in args[:-self.num_outputs]]
-        fx_inputs = [inp.float() if isinstance(inp, torch.Tensor) else inp if inp.dtype == torch.bfloat16 else inp for inp in fx_inputs]
+        fx_inputs = [inp.float() if isinstance(inp, torch.Tensor) and inp.dtype == torch.bfloat16 else inp for inp in fx_inputs]
         
         fx_args = fx_inputs + fx_outputs
         launcher_fx(*fx_args, **kwargs)
@@ -536,7 +536,7 @@ class NpuMlirCompiler:
             del expected
         
         if anir_config.fx_subgraph_dump_path:
-            data = fx_inputs + list(args[-self.num_outputs:])
+            data = args
             if has_acc_error:
                 data_dump_path = self.fx_subgraph_dump('acc_failed')
                 self.data_dump_fake(*data, dump_path=data_dump_path)

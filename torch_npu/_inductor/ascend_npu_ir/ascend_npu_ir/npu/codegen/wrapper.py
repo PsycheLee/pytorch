@@ -96,7 +96,7 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
             if kernel_name == 'torch.ops.npu_stream.npu_set_stream.default':
                 device_idx = V.graph.scheduler.current_device.index
                 name = f'stream{device_idx}'
-                self.writeline(f"{name} = get_raw_stram({device_idx})")
+                self.writeline(f"{name} = get_raw_stream({device_idx})")
             if (
                 self.supports_intermediate_hooks
                 and config.generate_intermediate_hooks

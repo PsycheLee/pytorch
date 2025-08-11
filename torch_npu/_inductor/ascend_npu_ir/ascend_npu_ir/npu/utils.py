@@ -289,6 +289,11 @@ def view_to_reshape(gm: torch.fx.GraphModule):
                 isinstance(nd.args[1].meta['val'], torch.Tensor)):
             nd.target = torch.ops.aten.mul.Scalar
 
+    for nd in gm.graph.find_nodes(
+        op="call_function", target=torch.ops.prims.convert_element_type.default
+    ):
+        nd.target = torch.ops.npu.npu_dtype_cast.default
+    
 def npu_cast_to_prim_cast(gm: torch.fx.GraphModule):
     """
     Replace npu.npu_dtype_cast ops in the GraphModule to prims.convert_element_type ops.
@@ -300,14 +305,6 @@ def npu_cast_to_prim_cast(gm: torch.fx.GraphModule):
         if nd.target in [torch.ops.aten.index_put_.default]:
             nd.target = torch.ops.aten.index_put.default
     return new_gm
-            
-def prim_cast_to_npu_cast(gm: torch.fx.GraphModule):
-    """
-    Replace npu.npu_dtype_cast ops in the GraphModule to prims.convert_element_type ops.
-    """
-    for nd in gm.graph.nodes:
-        if nd.target == torch.ops.prims.convert_element_type.default:
-            nd.target = torch.ops.npu.npu_dtype_cast.default
 
 def modify_gm_for_acc_comp(gm: torch.fx.GraphModule):
     """
