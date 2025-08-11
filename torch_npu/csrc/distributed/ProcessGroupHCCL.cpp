@@ -2185,7 +2185,6 @@ void ProcessGroupHCCL::setNSLBCommConfig(HcclCommConfig** commConfig)
         return;
     }
     uint32_t worldRankID = std::stoi(std::string(envPtr));
-    options_->hccl_config["hccl_world_rank_id"] = worldRankID;
     uint32_t masterPort = tcpMasterPort;
     struct sockaddr_in sa;
     std::string master_addr = tcpMasterAddr;
@@ -2194,11 +2193,6 @@ void ProcessGroupHCCL::setNSLBCommConfig(HcclCommConfig** commConfig)
     uint64_t jobID = masterPort;
     jobID = (jobID << NSLB_JOBID_OFFSET);
     jobID += masterIp;
-    options_->hccl_config["hccl_job_id"] = jobID;
-    if ((*commConfig) != nullptr) {
-        (*commConfig)->hcclWorldRankID = worldRankID;
-        (*commConfig)->hcclJobID = jobID;
-    }
 }
 
 void ProcessGroupHCCL::createHCCLCommOrigin(
