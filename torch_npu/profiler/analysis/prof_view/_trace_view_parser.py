@@ -62,7 +62,6 @@ class TraceViewParser(BaseParser):
             task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
             self._enqueue_data = task_queue_data.get("enqueue_data", [])
             self._dequeue_data = task_queue_data.get("dequeue_data", [])
-            self._python_trace_data = deps_data.get(Constant.PYTHON_TRACE_PRE_PARSER, [])
             self.generate_view()
         except Exception as e:
             self.logger.error("Failed to generate trace_view.json, error: %s", str(e), exc_info=True)

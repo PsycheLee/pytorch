@@ -5,6 +5,7 @@ from ...prof_common_func._constant import Constant, DbConstant, TableColumnsMana
 from .._base_parser import BaseParser
 from ...prof_common_func._log import ProfilerLogger
 from ...prof_parse._fwk_file_parser import FwkFileParser
+from ...prof_view.prepare_parse._fwk_pre_parser import PythonTracePreParser
 
 __all__ = []
 
@@ -70,7 +71,7 @@ class FwkApiDbParser(BaseParser):
             task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
             enqueue_data = task_queue_data.get("enqueue_data", [])
             dequeue_data = task_queue_data.get("dequeue_data", [])
-            python_trace_data = deps_data.get(Constant.PYTHON_TRACE_PRE_PARSER, [])
+            _, python_trace_data = PythonTracePreParser(Constant.PYTHON_TRACE_PRE_PARSER, self._param_dict).run(deps_data)
             fwk_api_data = FwkFileParser(self._profiler_path).get_fwk_api(
                 torch_op_data, enqueue_data, dequeue_data, python_trace_data)
             self.logger.info("FwkApiDbParser get fwk api data.")

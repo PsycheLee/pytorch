@@ -40,7 +40,7 @@ class TracePreParser(BaseParser):
             task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
             enqueue_data = task_queue_data.get("enqueue_data", [])
             dequeue_data = task_queue_data.get("dequeue_data", [])
-            python_trace_data = deps_data.get(Constant.PYTHON_TRACE_PRE_PARSER, [])
+            _, python_trace_data = PythonTracePreParser(Constant.PYTHON_TRACE_PRE_PARSER, self._param_dict).run(deps_data)
             fwk_trace_data = FwkFileParser(self._profiler_path).get_fwk_trace_data(
                 torch_op_data, enqueue_data, dequeue_data, python_trace_data)
             trace_file_path = os.path.join(self._output_path, Constant.TRACE_VIEW_TEMP) if os.path.isdir(
