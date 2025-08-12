@@ -257,6 +257,8 @@ namespace c10_npu {
 
         // bind_conf=1, bind cores averagely based on device_id
         if (bind_conf == 1) {
+            ASCEND_LOGD("Device %d set %s affinity to %d-%d success.",
+                        device_id, threadTypeToNameMap.at(current_thread_type).c_str(), ranges[device_id].start, ranges[device_id].end);
             return SetThreadAffinity(ranges[device_id], pthread_self());
         } else if (bind_conf == 2) {
             auto thread_core_map = GetCpuAffinityMap(device_id);
