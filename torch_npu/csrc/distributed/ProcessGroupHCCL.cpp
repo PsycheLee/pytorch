@@ -145,10 +145,8 @@ HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
         // PTA supports it by multiplying first, then summing
         auto supplement = dynamic_cast<c10d::NCCLPreMulSumSupplement*>(reduceOp.supplement_.get());
         if (supplement->tensor_factor.numel() == 0) {
-            std::cout << "supplement_: " << supplement->double_factor << std::endl;
             input = input * supplement->double_factor;
         } else {
-            std::cout << "supplement_: " << supplement->tensor_factor << std::endl;
             input = input * supplement->tensor_factor;
         }
         return HCCL_REDUCE_SUM;
