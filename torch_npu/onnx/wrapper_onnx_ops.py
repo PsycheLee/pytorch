@@ -3,6 +3,8 @@ from typing import Optional, List
 import torch
 from torch import Tensor
 
+from torchair.ge._ge_graph import torch_type_to_ge_type
+
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
 
@@ -748,13 +750,16 @@ class _NPUDynamicQuantOp(torch.autograd.Function):
     def symbolic(g, input_dummy: Tensor, smooth_scales: Optional[Tensor] = None,
                  group_index: Optional[Tensor] = None, dst_type: torch.dtype = torch.int8):
         if smooth_scales is None:
-            smooth_scales = g.op("Constant", value_t=torch.tensor([]).to(input_dummy.type().dtype()))
+            smooth_scales = g.op("Constant", value_t=torch.ones(input_dummy.type().sizes()).to(input_dummy.type().dtype()))
         if group_index is None:
             group_index = g.op("Constant", value_t=torch.tensor([]).to(torch.int32))
-        if dst_type == torch.int8:
-            dst_type_i = 2
+
+        dst_type_i = 2
+        if dst_type == 290:
+            dst_type_i = 34
         else:
-            dst_type_i = 3
+            dst_type_i = torch_type_to_ge_type(dst_type)
+
         return g.op("npu::NPUDynamicQuant", input_dummy, smooth_scales,
                     group_index, dst_type_i=dst_type_i, outputs=2)
 
@@ -762,23 +767,27 @@ class _NPUDynamicQuantOp(torch.autograd.Function):
 class _NPUDynamicQuantV2Op(torch.autograd.Function):
 
     @staticmethod
-    def forward(ctx, input_dummy, smooth_scales, group_index, dst_type):
+    def forward(ctx, input_dummy, smooth_scales, group_index, dst_type, quant_mode):
         return torch.ops.npu.npu_dynamic_quant_asymmetric(input_dummy, smooth_scales=smooth_scales,
-                                                            group_index=group_index, dst_type=dst_type)
+                                                          group_index=group_index, dst_type=dst_type, quant_mode=quant_mode)
 
     @staticmethod
     def symbolic(g, input_dummy: Tensor, smooth_scales: Optional[Tensor] = None,
-                 group_index: Optional[Tensor] = None, dst_type: torch.dtype = torch.int8):
+                 group_index: Optional[Tensor] = None, dst_type: torch.dtype = torch.int8,
+                 quant_mode: str = "pertoken"):
         if smooth_scales is None:
-            smooth_scales = g.op("Constant", value_t=torch.tensor([]).to(input_dummy.type().dtype()))
+            smooth_scales = g.op("Constant", value_t=torch.ones(input_dummy.type().sizes()).to(input_dummy.type().dtype()))
         if group_index is None:
             group_index = g.op("Constant", value_t=torch.tensor([]).to(torch.int32))
-        if dst_type == torch.int8:
-            dst_type_i = 2
+
+        dst_type_i = 2
+        if dst_type == 290:
+            dst_type_i = 34
         else:
-            dst_type_i = 3
+            dst_type_i = torch_type_to_ge_type(dst_type)
+
         return g.op("npu::NPUDynamicQuantV2", input_dummy, smooth_scales,
-                    group_index, dst_type_i=dst_type_i, outputs=3)
+                    group_index, dst_type_i=dst_type_i, outputs=3, quant_mode_s=quant_mode)
 
 
 class _NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
@@ -865,16 +874,38 @@ class _NPUQuantizeOP(torch.autograd.Function):
                  dtype: torch.dtype,
                  axis: int = 0,
                  div_mode: bool = True):
+        if zero_points is None:
+            zero_points = g.op("Constant", value_t=torch.zeros(inputs.type().sizes()).to(torch.int8))
         acl_dtype = 2
-        if dtype == torch.quint8:
-            acl_dtype = 4
-        elif dtype == torch.qint8:
-            acl_dtype = 2
-        elif dtype == torch.qint32:
-            acl_dtype = 3
+        if dtype == 290:
+            acl_dtype = 34
         else:
-            raise ValueError("The argument 'dtype' must be torch.quint8, torch.qint8 or torch.qint32")
+            acl_dtype = torch_type_to_ge_type(dtype)
         return g.op("npu::NPUQuantize", inputs, scales, zero_points, dtype_i=acl_dtype, axis_i=axis, div_mode_i=div_mode)
+
+
+class _NPUAscendQuantV2OP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_quantize(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g,
+                 inputs: torch.Tensor,
+                 scales: torch.Tensor,
+                 zero_points: torch.Tensor,
+                 dtype: torch.dtype,
+                 axis: int = 0,
+                 div_mode: bool = False):
+        if zero_points is None:
+            zero_points = g.op("Constant", value_t=torch.zeros(inputs.type().sizes()).to(inputs.type().dtype()))
+        acl_dtype = 2
+        if dtype == 290:
+            acl_dtype = 34
+        else:
+            acl_dtype = torch_type_to_ge_type(dtype)
+        return g.op("npu::NPUAsendQuantV2", inputs, scales, zero_points, dtype_i=acl_dtype, axis_i=axis, div_mode_i=div_mode)
 
 
 class _NPUGroupQuantOP(torch.autograd.Function):
@@ -1213,12 +1244,14 @@ def _wrapper_npu_stride_add(self, other, offset1, offset2, c1_len):
     return _NPUStrideAddOP.apply(self, other, offset1, offset2, c1_len)
 
 
-def _wrapper_npu_dynamic_quant(input_dummy, smooth_scales=None, group_index=None, dst_type=torch.int8):
-    return _NPUDynamicQuantOp.apply(input_dummy, smooth_scales, group_index, dst_type)
+def _wrapper_npu_dynamic_quant(input, smooth_scales=None, group_index=None, dst_type=torch.int8, quant_mode="pertoken"):
+    if quant_mode == "pertensor":
+        return _NPUDynamicQuantV2Op.apply(input, smooth_scales, group_index, dst_type, quant_mode)
+    return _NPUDynamicQuantOp.apply(input, smooth_scales, group_index, dst_type)
 
 
-def _wrapper_npu_dynamic_quant_asymmetric(input_dummy, smooth_scales=None, group_index=None, dst_type=torch.int8):
-    return _NPUDynamicQuantV2Op.apply(input_dummy, smooth_scales, group_index, dst_type)
+def _wrapper_npu_dynamic_quant_asymmetric(input, smooth_scales=None, group_index=None, dst_type=torch.int8, quant_mode="pertoken"):
+    return _NPUDynamicQuantV2Op.apply(input, smooth_scales, group_index, dst_type, quant_mode)
 
 
 def _wrapper_npu_gru(inputs, hx, weight_input, weight_hidden, bias_input, bias_hidden,
@@ -1275,8 +1308,10 @@ def _wrapper_npu_anti_quant(x, scale, offset=None, dst_dtype=None, src_dtype=Non
     return _NPUAntiQuantOP.apply(x, scale, offset, dst_dtype, src_dtype)
 
 
-def _wrapper_npu_quantize(inputs, scales, zero_points, dtype, axis, div_mode=True):
-    return _NPUQuantizeOP.apply(inputs, scales, zero_points, dtype, axis, div_mode)
+def _wrapper_npu_quantize(input, scales, zero_points, dtype, axis, div_mode=True):
+    if div_mode is False:
+        return _NPUAscendQuantV2OP.apply(input, scales, zero_points, dtype, axis, div_mode)
+    return _NPUQuantizeOP.apply(input, scales, zero_points, dtype, axis, div_mode)
 
 
 def _wrapper_npu_group_quant(x, scale, group_index, offset=None, dst_dtype=None):
