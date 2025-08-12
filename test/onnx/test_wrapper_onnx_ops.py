@@ -1408,6 +1408,81 @@ class TestOnnxOps(TestCase):
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
 
+    @SupportedDevices(['Ascend910_95'])
+    def test_wrapper_npu_dynamic_quant_with_pertensor(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+
+            def forward(self, input_dummy, smooth_scales_dummy):
+                output, scale = torch_npu.npu_dynamic_quant(input_dummy, smooth_scales=smooth_scales_dummy, quant_mode="pertensor")
+                return output, scale
+            
+        def export_onnx(onnx_model_name):
+            input_dummy = torch.rand(4, 1024, 512).uniform_(-3, 3).npu().to(torch.float16)
+            smooth_scales_dummy = torch.rand(512).uniform_(-3, 3).npu().to(torch.float16)
+            model = Model().to("npu")
+            model(input_dummy, smooth_scales_dummy)
+            self.onnx_export(model, (input_dummy, smooth_scales_dummy), onnx_model_name,
+                             ["input", "smooth_scale_dummy"], ["output", "scale"])
+        onnx_model_name = "model_npu_dynamic_quant_pertensor.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
+
+    @SupportedDevices(['Ascend910_95'])
+    def test_wrapper_npu_dynamic_quant_asymmetric_with_pertensor(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+
+            def forward(self, input_dummy, smooth_scales_dummy, group_index_dummy):
+                output, scale, offset = torch_npu.npu_dynamic_quant_asymmetric(input_dummy,
+                    smooth_scales=smooth_scales_dummy, group_index=group_index_dummy, quant_mode='pertensor')
+                return output, scale, offset
+
+        def export_onnx(onnx_model_name):
+            input_dummy = torch.rand(4, 1024, 512).uniform_(-3, 3).npu().to(torch.float16)
+            group_num = 10
+            smooth_scales_dummy = torch.randn((group_num, input_dummy.shape[-1])).uniform_(-3, 3).npu().to(torch.float16)
+            row_num = input_dummy.numel() // input_dummy.shape[-1]
+            group_index_list = []
+            for _ in range(group_num):
+                group_index_list.append(np.random.randint(0, row_num))
+            group_index_list = sorted(group_index_list)
+            group_index_list[-1] = row_num
+            group_index_dummy = torch.tensor(group_index_list).npu().to(torch.int32)
+            model = Model().to("npu")
+            model(input_dummy, smooth_scales_dummy, group_index_dummy)
+            self.onnx_export(model, (input_dummy, smooth_scales_dummy, group_index_dummy), onnx_model_name,
+                             ["input", "smooth_scale_dummy", "group_index_dummy"], ["output", "scale", "offset"])
+        onnx_model_name = "model_npu_dynamic_quant_asymmetric.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
+
+    @SupportedDevices(['Ascend910_95'])
+    def test_wrapper_npu_ascend_quant_v2(self):            
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, inputs, scales, zero_points):
+                dtype = torch.int8
+                axis = -1
+                return torch_npu.npu_quantize(inputs, scales, zero_points, dtype=dtype, axis=axis, div_mode=False)
+
+        def export_onnx(onnx_model_name):
+            inputs = torch.randn(5, 16, 8).npu()
+            scales = torch.tensor([0.1] * 8).npu()
+            zero_points = torch.tensor([0] * 8, dtype=torch.float32).npu()
+            model = Model().to("npu")
+            model(inputs, scales, zero_points)
+            self.onnx_export(model, (inputs, scales, zero_points), onnx_model_name)
+
+        onnx_model_name = "model_npu_ascend_quant_v2.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
+                                            onnx_model_name)))
+
     @SupportedDevices(['Ascend910B'])
     def test_wrapper_npu_group_quant(self):            
         class Model(torch.nn.Module):

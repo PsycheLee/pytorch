@@ -2511,10 +2511,10 @@
     "signature": "(self, x1, alpha, prob, dim)"
   },
   "torch_npu.npu_dynamic_quant": {
-    "signature": "(input_dummy, smooth_scales=None)"
+    "signature": "(input, smooth_scales=None, group_index=None, dst_type=torch.int8, quant_mode='pertoken')"
   },
   "torch_npu.npu_dynamic_quant_asymmetric": {
-    "signature": "(input_dummy, smooth_scales=None, group_index=None, dst_type=torch.int8)"
+    "signature": "(input, smooth_scales=None, group_index=None, dst_type=torch.int8, quant_mode='pertoken')"
   },
   "torch_npu.npu_group_quant": {
     "signature": "(x, scale, group_index, offset=None, dst_dtype=None)"
@@ -2682,7 +2682,7 @@
     "signature": "(*args, **kwargs)"
   },
   "torch_npu.npu_quantize": {
-    "signature": "(inputs, scales, zero_points, dtype, axis, div_mode=True)"
+    "signature": "(input, scales, zero_points, dtype, axis, div_mode=True)"
   },
   "torch_npu.npu_quant_scatter_": {
     "signature": "(*args, **kwargs)"
