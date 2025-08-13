@@ -73,10 +73,10 @@ def anir_build_pybind_extension():
         raise RuntimeError(f"libcpp_common.so not found at {lib_path}. Build it first.")
     
     extension = Pybind11Extension(
-        'ascend_npu_ir._C', 
-        ['ascend_npu_ir/_C/extension.cpp'], 
+        os.path.join(BASE_DIR, 'ascend_npu_ir._C'), 
+        [os.path.join(BASE_DIR, 'ascend_npu_ir/_C/extension.cpp')], 
         include_dirs=[
-            'ascend_npu_ir/_C/include',
+            os.path.join(BASE_DIR, 'ascend_npu_ir/_C/include'),
             os.path.join(asc_path, 'include')
         ],
         library_dirs=[
