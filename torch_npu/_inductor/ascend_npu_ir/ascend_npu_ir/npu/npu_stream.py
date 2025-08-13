@@ -73,7 +73,7 @@ def npu_set_stream_fake(
     dependency: Sequence[torch.Tensor], 
     stream_tag: str,
     ) -> List[torch.Tensor]:
-    return [torch.empty_like(d) for d in dependency]
+    return dependency
 
 direct_register_custom_op(
     op_name="npu_set_stream",
@@ -98,7 +98,7 @@ def npu_event_record_fake(
     event_tag: str,
     stream_tag: str
     ) -> List[torch.Tensor]:
-    return [torch.empty_like(d) for d in dependency]
+    return dependency
 
 direct_register_custom_op(
     op_name="npu_event_record",
@@ -120,7 +120,7 @@ def npu_event_wait_fake(
     dependency: Sequence[torch.Tensor], 
     event_tag: str,
     ) -> List[torch.Tensor]:
-    return [torch.empty_like(d) for d in dependency]
+    return dependency
 
 direct_register_custom_op(
     op_name="npu_event_wait",
@@ -138,7 +138,7 @@ def graph_break(
 def graph_break_fake(
     dependency: Sequence[torch.Tensor], 
     ) -> List[torch.Tensor]:
-    return [torch.empty_like(d) for d in dependency]
+    return dependency
 
 utils_lib = Library("npu_utils", "FRAGMENT")  # noqa
 
@@ -166,7 +166,7 @@ def npu_wait_stream_fake(
     stream1_tag: str,
     stream2_tag: str,
     ) -> List[torch.Tensor]:
-    return [torch.empty_like(d) for d in dependency]
+    return dependency
 
 direct_register_custom_op(
     op_name="npu_wait_stream",

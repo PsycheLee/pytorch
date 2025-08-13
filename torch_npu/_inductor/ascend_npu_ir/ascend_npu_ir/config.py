@@ -20,7 +20,7 @@ always_compile = False
 enable_graph_trace = True
 acc_comp_mode = True
 disable_any_pbr = True
-autotune_fx_fallback = True
+autotune_fx_fallback = False
 
 traced_graph_cache = os.environ.get("ANIR_TRACED_GRAPH_CACHE", None)
 torch_mlir_dump_path = os.environ.get("ANIR_TORCH_MLIR_DUMP", None)

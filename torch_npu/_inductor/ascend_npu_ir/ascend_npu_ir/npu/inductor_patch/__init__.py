@@ -1,7 +1,7 @@
 import os
+import importlib
 import inspect
 import pkgutil
-from ... import config as anir_config
 
 
 __all__ = list(module for _, module, _ in pkgutil.iter_modules([os.path.dirname(__file__)]))
@@ -35,3 +35,6 @@ lowering.needs_realized_inputs = npu_lowering.needs_realized_inputs
 lowering.foreach_ops = npu_lowering.foreach_ops
 lowering.inplace_foreach_ops = npu_lowering.inplace_foreach_ops
 lowering.inplaceable_foreach_ops = npu_lowering.inplaceable_foreach_ops
+
+from torch._inductor import graph
+importlib.reload(graph)
