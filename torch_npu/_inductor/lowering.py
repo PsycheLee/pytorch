@@ -43,8 +43,6 @@ from torch._inductor.lowering import (
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._inductor.lowering import (unsqueeze, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view, check_and_broadcast_indices, index_output_size_and_inner_fn, expand, clone, new_empty, scatter_fallback, full_like)
 from torch._inductor.virtualized import V, ops
-
-from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 from .config import inductor_indirect_memory_simt_template
@@ -110,6 +108,7 @@ lowering.make_reduction = make_reduction
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
+npu = torch.ops.npu
 
 
 def _init_set(input_list, output_set):
@@ -206,11 +205,11 @@ def _register_npu_inductor_fallbacks():
             return to_dtype(x, dtype, copy=True)
         return fallback_cumsum(x, dim=axis, dtype=dtype)
 
-    @register_lowering(npu_dtype_cast, type_promotion_kind=None)
+    @register_lowering(npu.npu_dtype_cast, type_promotion_kind=None)
     def _convert_npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
 
-    @register_lowering(_npu_dtype_cast, type_promotion_kind=None)
+    @register_lowering(npu._npu_dtype_cast, type_promotion_kind=None)
     def _convert__npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
 
