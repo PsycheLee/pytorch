@@ -1,16 +1,23 @@
 import os
 
 import torch
-from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
-from torch._inductor import lowering as inductor_lowering
-from torch._inductor.choices import InductorChoices
 from torch._inductor import config as inductor_config
-from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
-from torch._inductor.runtime import autotune_cache
 
 if inductor_config.max_autotune:
+    _has_inited = False
+    if not _has_inited:
+        _has_inited = True
+        from .ascend_npu_ir.build_ext import anir_build_pybind_extension, anir_build_libcpp_common
+        anir_build_pybind_extension()
+        anir_build_libcpp_common()
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
 else:
+    from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
+    from torch._inductor import lowering as inductor_lowering
+    from torch._inductor.choices import InductorChoices
+    from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
+    from torch._inductor.runtime import autotune_cache
+
     from torch_npu.npu import device_count
     from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
     from torch_npu.utils._inductor import NPUDeviceOpOverrides
