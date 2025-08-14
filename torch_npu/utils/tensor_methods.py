@@ -86,3 +86,7 @@ def _add_tensor_methods():
     torch.Tensor.type_raw = torch.Tensor.type
     torch.Tensor.type = _npu_type
     torch.Tensor.__reduce_ex__ = _reduce_ex
+    torch.utils.to_dlpack = torch_npu.utils.to_dlpack
+    torch.utils.from_dlpack = torch_npu.utils.from_dlpack
+    torch.utils.dlpack.to_dlpack = torch_npu.utils.to_dlpack
+    torch.utils.dlpack.from_dlpack = torch_npu.utils.from_dlpack
