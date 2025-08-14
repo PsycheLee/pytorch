@@ -2480,6 +2480,18 @@
   "torch_npu.utils.syncbatchnorm.SyncBatchNorm.backward": {
     "signature": "(self, grad_output)"
   },
+  "torch_npu.utils.dlpack.from_dlpack": {
+    "signature": "(ext_tensor) -> 'torch.Tensor'"
+  },
+  "torch_npu.utils.dlpack.to_dlpack": {
+    "signature": "(tensor)"
+  },
+  "torch_npu.utils.from_dlpack": {
+    "signature": "(ext_tensor) -> 'torch.Tensor'"
+  },
+  "torch_npu.utils.to_dlpack": {
+    "signature": "(tensor)"
+  },
   "torch_npu.fast_gelu": {
     "signature": "(self)"
   },
