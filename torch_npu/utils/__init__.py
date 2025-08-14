@@ -1,5 +1,5 @@
 __all__ = ["npu_combine_tensors", "get_part_combined_tensor", "is_combined_tensor_valid", "FlopsCounter",
-           "set_thread_affinity", "reset_thread_affinity", "save_async", "get_cann_version"]
+           "set_thread_affinity", "reset_thread_affinity", "save_async", "get_cann_version", "to_dlpack", "from_dlpack"]
 
 from torch_npu import _C
 from torch_npu.npu.utils import get_cann_version
@@ -21,6 +21,7 @@ from .flops_count import _FlopsCounter as FlopsCounter
 from .affinity import _set_thread_affinity as set_thread_affinity
 from .affinity import _reset_thread_affinity as reset_thread_affinity
 from ._graph_tree import _apply_npugraph_tree_methods
+from .dlpack import to_dlpack, from_dlpack
 
 
 # init flopcount
