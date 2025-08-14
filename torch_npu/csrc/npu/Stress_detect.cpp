@@ -98,7 +98,7 @@ int StressDetector::transfer_result(int detectResult)
         case ACLNN_STRESS_HIGH_BIT_FAIL:
             ret = kDetectFailedWithHardwareFailure;
             ASCEND_LOGW("Stress detect failed due to hardware malfunction, device id is %d, error code is %d.", device_id, detectResult);
-            TORCH_NPU_WARN("Stress detect failed due to hardware malfunction, device id is ", device_id, "error code is ", detectResult);
+            TORCH_NPU_WARN("Stress detect failed due to hardware malfunction, device id is ", device_id, ", error code is ", detectResult);
             break;
         case ACLNN_CLEAR_DEVICE_STATE_FAIL:
             ASCEND_LOGW("Stress detect error. Error code is 574007. Error message is Voltage recovery failed, device id is %d.", device_id);
@@ -107,7 +107,7 @@ int StressDetector::transfer_result(int detectResult)
         default:
             ret = kDetectFailed;
             ASCEND_LOGW("Stress detect test case execution failed, device id is %d, error code is %d.", device_id, detectResult);
-            TORCH_NPU_WARN("Stress detect test case execution failed, device id is ", device_id, "error code is ", detectResult);
+            TORCH_NPU_WARN("Stress detect test case execution failed, device id is ", device_id, ", error code is ", detectResult);
             break;
     }
     return ret;
@@ -139,7 +139,7 @@ int StressDetector::perform_stress_detect(int deviceid, int mode, int64_t comm)
             ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
             if (ret != ACL_ERROR_NONE) {
                 ASCEND_LOGW("Stress detect failed, call AclrtMallocAlign32 failed, device id is %d, ERROR : %d. Skip StressDetect.", deviceid, ret);
-                TORCH_NPU_WARN("Stress detect failed, call AclrtMallocAlign32 failed, skip StressDetect, device id is ", deviceid, "error is ", ret);
+                TORCH_NPU_WARN("Stress detect failed, call AclrtMallocAlign32 failed, skip StressDetect, device id is ", deviceid, ", error is ", ret);
                 task_in_progress.store(false); // Task ends
                 return kDetectFailed;
             }
