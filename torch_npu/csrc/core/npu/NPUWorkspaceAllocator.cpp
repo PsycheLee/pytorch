@@ -67,15 +67,15 @@ public:
 
     std::shared_ptr<c10::GatheredContext> maybeGatherContext(RecordContext level)
     {
-        // Memory snapshots have deadlock issues in some scenarios, no longer capture python stacks.
-        return nullptr;
+        if (record_context_ < level) {
+            return nullptr;
+        }
+        return context_recorder_.load()();
     }
     
     void* malloc(size_t size, aclrtStream stream)
     {
         auto context = maybeGatherContext(RecordContext::STATE);
-
-        std::lock_guard<std::recursive_mutex> lock(mutex);
 
         size_t alloc_size = size + 32;
 
@@ -196,7 +196,6 @@ public:
 
     void free()
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex);
         update_stat(stats.allocated_bytes, -allocated_size);
 #ifndef BUILD_LIBTORCH
         if (this->last_block && this->last_block->data_ptr && this->last_stream) {
@@ -226,7 +225,6 @@ public:
     {
         ASCEND_LOGD("NPUWorkspaceAllocator begin empty cache with check_error = %d", check_error);
 
-        std::lock_guard<std::recursive_mutex> lock(mutex);
         for (const auto& block_pair : blocks) {
             if (block_pair.second->data_ptr != nullptr) {
                 ASCEND_LOGI("NPUWorkspaceAllocator free by aclrtFree: size=%zu", block_pair.second->size);
@@ -269,7 +267,6 @@ public:
 
     void record_history(bool enabled, CreateContextFn context_recorder, RecordContext when)
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex);
         TORCH_CHECK(when == RecordContext::NEVER || context_recorder, PTA_ERROR(ErrCode::INTERNAL));
         record_flag = enabled;
         context_recorder_.store(record_flag ? context_recorder : nullptr);
@@ -278,7 +275,6 @@ public:
 
     std::vector<TraceEntry> get_trace()
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex);
         std::vector<TraceEntry> alloc_trace;
 #ifndef BUILD_LIBTORCH
         if (!record_flag) {
@@ -309,7 +305,6 @@ public:
 
     std::vector<SegmentInfo> get_segm()
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex);
         std::vector<SegmentInfo> result;
 #ifndef BUILD_LIBTORCH
         for (const auto& block_pair : blocks) {
@@ -366,13 +361,11 @@ public:
 
     DeviceStats getStats()
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex);
         return stats;
     }
 
     void *getStreamPtr(aclrtStream stream)
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex);
         auto it = blocks.find(stream);
         if (it == blocks.end()) {
             return nullptr;
@@ -382,8 +375,6 @@ public:
     }
 
 private:
-    // lock around all operations
-    mutable std::recursive_mutex mutex;
     ska::flat_hash_map<aclrtStream, WorkspaceBlock*> blocks;
     bool record_flag = false;
     std::atomic<CreateContextFn> context_recorder_;
@@ -434,14 +425,16 @@ public:
             size_t device_total;
             NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
 
-            auto retmsg = std::string("NPU out of memory. NPUWorkspaceAllocator tried to allocate ") +
-                format_size(size) + "(NPU " + std::to_string(device) + "; " +
-                format_size(device_total) + " total capacity; " +
-                format_size(device_free) + " free). If you want to reduce memory usage, " +
+            TORCH_CHECK(false,
+                "NPU out of memory. NPUWorkspaceAllocator tried to allocate ",
+                format_size(size),
+                "(NPU ", device, "; ",
+                format_size(device_total),
+                " total capacity; ",
+                format_size(device_free),
+                " free). If you want to reduce memory usage, ",
                 "take a try to set the environment variable TASK_QUEUE_ENABLE=1.\n" +
-                PTA_ERROR(ErrCode::MEMORY);
-            ASCEND_LOGE("%s", retmsg.c_str());
-            TORCH_CHECK_WITH(OutOfMemoryError, false, retmsg.c_str());
+                PTA_ERROR(ErrCode::MEMORY));
         }
 
         if ((*new_ptr) != src_ptr) {
