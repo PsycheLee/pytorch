@@ -86,6 +86,7 @@ class TestJitTrace(TestCase):
         output2 = script_model(x, r1, r2)
         self.assertRtolEqual(output1, output2)
 
-
+#test
 if __name__ == '__main__':
     run_tests()
+#test
