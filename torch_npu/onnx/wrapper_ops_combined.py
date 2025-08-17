@@ -1,11 +1,9 @@
-import torch
+
 
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
-
+import torch
 __all__ = []
-
-
 class _NPULinearOP(object):
 
     @staticmethod
@@ -14,9 +12,7 @@ class _NPULinearOP(object):
             return torch._C._nn.linear(input_, weight, bias)
         return torch.ops.npu.npu_linear(input_, weight, bias)
 
-
 class _NPUTransposeOP(object):
-
     @staticmethod
     def forward(self, perm, require_contiguous=True, out=None):
         if torch.onnx.is_in_onnx_export():
@@ -28,8 +24,6 @@ class _NPUTransposeOP(object):
         out = torch.ops.npu.npu_transpose(
             self, perm, require_contiguous)
         return out
-
-
 class _NPUBroadcastOP(object):
 
     @staticmethod
