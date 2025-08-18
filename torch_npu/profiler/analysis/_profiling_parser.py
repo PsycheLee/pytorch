@@ -7,6 +7,7 @@ from .prof_common_func._cann_package_manager import CannPackageManager
 from .prof_common_func._path_manager import ProfilerPathManager
 from .prof_common_func._task_manager import ConcurrentTasksManager
 from .prof_common_func._log import ProfilerLogger
+from .prof_common_func._utils import no_exception_func
 from .prof_config._parser_config import ParserConfig
 from .prof_parse._cann_file_parser import CANNFileParser
 from ._profiler_config import ProfilerConfig
@@ -31,13 +32,14 @@ class ProfilingParser:
     @staticmethod
     def simplify_data(profiler_path: str, simplify_flag: bool):
         cann_path = ProfilerPathManager.get_cann_path(profiler_path)
-        device_path = ProfilerPathManager.get_device_path(cann_path)
+        device_paths = ProfilerPathManager.get_device_path(cann_path)
         host_path = ProfilerPathManager.get_host_path(cann_path)
         rm_dirs = ['sqlite', 'summary', 'timeline'] if simplify_flag else ['sqlite']
         for rm_dir in rm_dirs:
-            if device_path:
-                target_path = os.path.join(device_path, rm_dir)
-                PathManager.remove_path_safety(target_path)
+            if device_paths:
+                for device_path in device_paths:
+                    target_path = os.path.join(device_path, rm_dir)
+                    PathManager.remove_path_safety(target_path)
             if host_path:
                 target_path = os.path.join(host_path, rm_dir)
                 PathManager.remove_path_safety(target_path)
@@ -82,6 +84,7 @@ class ProfilingParser:
                 if re.match(patten, filename) and os.path.isfile(os.path.join(cann_path, filename)):
                     PathManager.remove_file_safety(os.path.join(cann_path, filename))
 
+    @no_exception_func()
     def analyse_profiling_data(self):
         ProfilerLogger.init(self._profiler_path, "ProfilingParser")
         self.logger = ProfilerLogger.get_instance()
@@ -104,7 +107,7 @@ class ProfilingParser:
         if self._kwargs:
             param_dict.update(self._kwargs)
         param_dict[Constant.EXPORT_TYPE] = ProfilerConfig().export_type
-
+        param_dict[Constant.ACTIVITIES] = ProfilerConfig().activities
         parser_config = ParserConfig.ONLY_FWK_CONFIG
         if ProfilerPathManager.get_cann_path(self._profiler_path):
             CANNFileParser(self._profiler_path).del_summary_and_timeline_data()

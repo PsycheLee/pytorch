@@ -99,6 +99,7 @@ torch_npu支持源码编译安装，在编译时会下载依赖第三方库并�
 | 自研   | 不涉及                                                                                                                                                                                                                            | requirements.txt                       | https://download.pytorch.org/whl/cpu                                           | 下载链接，用于下载torch-cpu版本           |
 | 自研   | 不涉及                                                                                                                                                                                                                            | test\get_synchronized_files.sh         | https://github.com/pytorch/pytorch.git                                         | 下载链接，用于下载pytorch的测试用例          |
 
+| 开源引入 | https://github.com/richgel999/miniz/blob/3.0.2/miniz.h | build_libtorch_npu.py                           | https://github.com/richgel999/miniz/releases/download/3.0.2/miniz-3.0.2.zip                        | 下载链接，用于下载miniz库，miniz用于AOTInductor压缩和解压缩pt2模型文件               |
 ## 公开接口声明
 
 Ascend Extension for PyTorch是PyTorch适配插件，支持用户使用PyTorch在昇腾设备上进行训练和推理。Ascend Extension for PyTorch适配后支持用户使用PyTorch原生接口。除了原生PyTorch接口外，Ascend Extension for PyTorch提供了部分自定义接口，包括自定义算子、亲和库和其他接口，支持PyTorch接口和自定义接口连接，具体可参考[《PyTorch API参考》](https://www.hiascend.com/document/detail/zh/Pytorch/60RC2/apiref/apilist/ptaoplist_000001.html)。
@@ -312,3 +313,15 @@ Ascend Extension for PyTorch 通过以下向量评估一个漏洞的严重等级
 涉及第三方的开源组件部分漏洞说明：
 
 PyTorch 2.6.0版本存在CVE-2025-2148漏洞，该漏洞在torch.ops.profiler._call_end_callbacks_on_jit_fut接口中存在内存损坏问题。 该漏洞PyTorch社区处理中，Ascend Extension for PyTorch中的profiler功能不受该漏洞影响。如需使用相关功能，请关注社区[issue](https://github.com/pytorch/pytorch/issues/147722)进展。
+
+PyTorch 2.6.0版本存在CVE-2025-2953漏洞，该漏洞在torch.mkldnn_max_pool2d接口中存在浮点异常崩溃问题。 如需使用相关功能，建议用户使用2.7.1及以上的修复版本。
+
+PyTorch 2.6.0版本存在CVE-2025-3121漏洞，该漏洞在torch.jit.jit_module_from_flatbuffer接口中存在内存损坏问题。 该漏洞PyTorch社区处理中，如需使用相关功能，请关注社区[issue](https://github.com/pytorch/pytorch/issues/149800)进展。
+
+PyTorch 2.6.0版本存在CVE-2025-3000漏洞，该漏洞在使用torch.jit.script装饰器时存在内存损坏问题。 该漏洞PyTorch社区处理中，如需使用相关功能，请关注社区[issue](https://github.com/pytorch/pytorch/issues/149623)进展。
+
+PyTorch 2.6.0版本存在CVE-2025-3001漏洞，该漏洞在torch.lstm_cell接口中存在内存损坏问题。 该漏洞PyTorch社区处理中，如需使用相关功能，请关注社区[issue](https://github.com/pytorch/pytorch/issues/149626)进展。
+
+PyTorch 2.6.0版本存在CVE-2025-2149漏洞，该漏洞影响Quantized Sigmoid模块的nnq_Sigmoid方法，存在不正确初始化问题。 该漏洞PyTorch社区处理中，如需使用相关功能，请关注社区[issue](https://github.com/pytorch/pytorch/issues/147818)进展。
+
+PyTorch 2.6.0版本存在CVE-2025-3136漏洞，该漏洞在torch.cuda.memory.caching_allocator_detele接口中存在内存损坏问题。 该漏洞PyTorch社区处理中，Ascend Extension for PyTorch的torch_npu.npu.memory.caching_allocator_detele接口受该漏洞影响。如需使用相关功能，请关注社区[issue](https://github.com/pytorch/pytorch/issues/149626)进展，Ascend Extension for PyTorch会同步进行修复。

@@ -93,8 +93,9 @@ public:
                 update_stat(stats.reserved_bytes, -block->size);
 #ifndef BUILD_LIBTORCH
                 if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
-                    mstxDomainHandle_t msleaksDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(torch_npu::profiler::DOMAIN_MSLEAKS.c_str());
-                    torch_npu::profiler::MstxMgr::GetInstance()->memRegionsUnregister(msleaksDomain, block->data_ptr);
+                    mstxDomainHandle_t workspaceDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(torch_npu::profiler::DOMAIN_WORKSPACE.c_str());
+                    mstxMemVirtualRangeDesc_t desc{ device, block->data_ptr, stats.reserved_bytes.current };
+                    torch_npu::profiler::MstxMgr::GetInstance()->memHeapRegister(workspaceDomain, &desc);
                 }
                 record_mem_size_decrement(block->size);
                 const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
@@ -132,15 +133,15 @@ public:
                 return nullptr;
             }
             block->context_when_allocated = std::move(context);
-            block->requested_size = size;
+            block->requested_size = static_cast<int64_t>(size);
 
             ASCEND_LOGD("NPUWorkspaceAllocator malloc by AclrtMallocAlign32: size=%zu", block->size);
             update_stat(stats.reserved_bytes, block->size);
 #ifndef BUILD_LIBTORCH
             if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
-                mstxDomainHandle_t msleaksDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(torch_npu::profiler::DOMAIN_MSLEAKS.c_str());
-                mstxMemVirtualRangeDesc_t desc{device, block->data_ptr, block->size};
-                torch_npu::profiler::MstxMgr::GetInstance()->memRegionsRegister(msleaksDomain, &desc);
+                mstxDomainHandle_t workspaceDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(torch_npu::profiler::DOMAIN_WORKSPACE.c_str());
+                mstxMemVirtualRangeDesc_t desc{ device, block->data_ptr, stats.reserved_bytes.current };
+                torch_npu::profiler::MstxMgr::GetInstance()->memHeapRegister(workspaceDomain, &desc);
             }
             record_mem_size_increment(block->size);
             torch_npu::profiler::reportMemoryDataToNpuProfiler({
@@ -169,6 +170,11 @@ public:
         allocated_size = block->size;
         update_stat(stats.allocated_bytes, block->size);
 #ifndef BUILD_LIBTORCH
+        if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
+            mstxDomainHandle_t workspaceDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(torch_npu::profiler::DOMAIN_WORKSPACE.c_str());
+            mstxMemVirtualRangeDesc_t desc{ device, block->data_ptr, stats.allocated_bytes.current };
+            torch_npu::profiler::MstxMgr::GetInstance()->memRegionsRegister(workspaceDomain, &desc);
+        }
         torch_npu::profiler::reportMemoryDataToNpuProfiler({
             static_cast<int8_t>(c10::DeviceType::PrivateUse1),
             device,
@@ -193,6 +199,10 @@ public:
         update_stat(stats.allocated_bytes, -allocated_size);
 #ifndef BUILD_LIBTORCH
         if (this->last_block && this->last_block->data_ptr && this->last_stream) {
+            if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
+                mstxDomainHandle_t workspaceDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(torch_npu::profiler::DOMAIN_WORKSPACE.c_str());
+                torch_npu::profiler::MstxMgr::GetInstance()->memRegionsUnregister(workspaceDomain, this->last_block->data_ptr);
+            }
             torch_npu::profiler::reportMemoryDataToNpuProfiler({
                 static_cast<int8_t>(c10::DeviceType::PrivateUse1),
                 device,
@@ -211,21 +221,9 @@ public:
     }
 
     // return to the system allocator
-    void empty_cache(bool need_empty_queue, bool check_error)
+    void empty_cache(bool check_error)
     {
-        if (need_empty_queue) {
-            ASCEND_LOGI("NPUWorkspaceAllocator empty_cache in main_thread.");
-            c10_npu::emptyAllNPUStream(check_error);
-        } else {
-            ASCEND_LOGI("NPUWorkspaceAllocator empty_cache in acl_thread.");
-        }
-
-        auto acl_ret = c10_npu::acl::AclrtSynchronizeDeviceWithTimeout();
-        if (check_error) {
-            NPU_CHECK_ERROR(acl_ret, "AclrtSynchronizeDeviceWithTimeout");
-        } else {
-            NPU_CHECK_WARN(acl_ret);
-        }
+        ASCEND_LOGD("NPUWorkspaceAllocator begin empty cache with check_error = %d", check_error);
 
         for (const auto& block_pair : blocks) {
             if (block_pair.second->data_ptr != nullptr) {
@@ -234,8 +232,10 @@ public:
                 update_stat(stats.reserved_bytes, -block_pair.second->size);
 #ifndef BUILD_LIBTORCH
                 if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
-                    mstxDomainHandle_t msleaksDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(torch_npu::profiler::DOMAIN_MSLEAKS.c_str());
-                    torch_npu::profiler::MstxMgr::GetInstance()->memRegionsUnregister(msleaksDomain, block_pair.second->data_ptr);
+                    mstxDomainHandle_t workspaceDomain = torch_npu::profiler::MstxMgr::GetInstance()->
+                    createLeaksDomain(torch_npu::profiler::DOMAIN_WORKSPACE.c_str());
+                    mstxMemVirtualRangeDesc_t desc{ device, block_pair.second->data_ptr, stats.reserved_bytes.current };
+                    torch_npu::profiler::MstxMgr::GetInstance()->memHeapRegister(workspaceDomain, &desc);
                 }
                 record_mem_size_decrement(block_pair.second->size);
                 const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
@@ -262,6 +262,7 @@ public:
         }
 
         blocks.clear();
+        ASCEND_LOGD("NPUWorkspaceAllocator end empty cache with check_error = %d", check_error);
     }
 
     void record_history(bool enabled, CreateContextFn context_recorder, RecordContext when)
@@ -397,27 +398,6 @@ static void uncached_delete(void* ptr)
 static void local_raw_delete(void* ptr);
 
 class NpuWorkspaceAllocator : public c10::Allocator {
-private:
-    // allocated blocks by device pointer
-    ska::flat_hash_map<void *, int> allocated_ptrs;
-
-    void replace_allocated_ptr(void *new_ptr, void *src_ptr, int device)
-    {
-        auto it = allocated_ptrs.find(src_ptr);
-        if (it != allocated_ptrs.end()) {
-            allocated_ptrs.erase(it);
-        }
-        allocated_ptrs[new_ptr] = device;
-    }
-
-    int get_allocated_device(void *ptr)
-    {
-        auto it = allocated_ptrs.find(ptr);
-        if (it == allocated_ptrs.end()) {
-            return -1;
-        }
-        return it->second;
-    }
 public:
     std::vector<std::unique_ptr<DeviceWorkspaceAllocator>> device_allocator;
 
@@ -440,13 +420,6 @@ public:
         auto src_ptr = static_cast<void*>(device_allocator[device]->getStreamPtr(stream));
         *new_ptr = static_cast<void*>(device_allocator[device]->malloc(size, stream));
 
-        // Free all cached blocks and try again.
-        if ((*new_ptr) == nullptr) {
-            device_allocator[device]->empty_cache(false, true);
-            c10_npu::NPUCachingAllocator::emptyCache(true);
-            *new_ptr = static_cast<void*>(device_allocator[device]->malloc(size, stream));
-        }
-
         if ((*new_ptr) == nullptr) {
             size_t device_free;
             size_t device_total;
@@ -459,7 +432,8 @@ public:
                 format_size(device_total),
                 " total capacity; ",
                 format_size(device_free),
-                " free)",
+                " free). If you want to reduce memory usage, ",
+                "take a try to set the environment variable TASK_QUEUE_ENABLE=1.\n" +
                 PTA_ERROR(ErrCode::MEMORY));
         }
 
@@ -468,9 +442,9 @@ public:
         }
     }
 
-    void empty_cache(int device, bool need_empty_queue, bool check_error)
+    void empty_cache(int device, bool check_error)
     {
-        device_allocator[device]->empty_cache(need_empty_queue, check_error);
+        device_allocator[device]->empty_cache(check_error);
         allocated_ptrs.clear();
     }
 
@@ -562,6 +536,28 @@ public:
         assertValidDevice(device);
         return device_allocator[device]->getStats();
     }
+
+private:
+    // allocated blocks by device pointer
+    ska::flat_hash_map<void *, int> allocated_ptrs;
+
+    void replace_allocated_ptr(void *new_ptr, void *src_ptr, int device)
+    {
+        auto it = allocated_ptrs.find(src_ptr);
+        if (it != allocated_ptrs.end()) {
+            allocated_ptrs.erase(it);
+        }
+        allocated_ptrs[new_ptr] = device;
+    }
+
+    int get_allocated_device(void *ptr)
+    {
+        auto it = allocated_ptrs.find(ptr);
+        if (it == allocated_ptrs.end()) {
+            return -1;
+        }
+        return it->second;
+    }
 }; // class NpuWorkspaceAllocator
 
 NpuWorkspaceAllocator workspace_allocator;
@@ -591,9 +587,9 @@ c10::DataPtr malloc_with_stream(size_t size, aclrtStream stream)
     return workspace_allocator.allocate_with_stream(size, stream);
 }
 
-void emptyCache(int device, bool need_empty_queue, bool check_error)
+void emptyCache(int device, bool check_error)
 {
-    workspace_allocator.empty_cache(device, need_empty_queue, check_error);
+    workspace_allocator.empty_cache(device, check_error);
 }
 
 void recordHistory(bool enabled, CreateContextFn context_recorder, RecordContext when)

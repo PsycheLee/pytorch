@@ -254,6 +254,19 @@ class TestPublicApiCompatibility(TestCase):
             for key, value in base_schema0.items():
                 if not key.startswith("torch_c_func:") and not key.startswith("torch_npu_public_env:"):
                     base_schema[key] = value
+        
+        # load torchair torch_npu_schema.json
+        torchair_schema = {}
+        try:
+            air_path = 'third_party/torchair/torchair/tests/st/torch_npu_schema.json'
+            with open(get_file_path_2(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), air_path)) as fp:
+                torchair_schema = json.load(fp)
+        except Exception:
+            warnings.warn(
+                "if you are debugging UT file in clone repo, please recursively update the torchair submodule")
+        
+        if torchair_schema:
+            base_schema.update(torchair_schema)
 
         content = {}
 
@@ -281,6 +294,10 @@ class TestPublicApiCompatibility(TestCase):
                 if modname in deprecated_dict and elem in deprecated_dict[modname]:
                     return
                 elem_module = getattr(obj, '__module__', None)
+
+                # the compatibility of apis from torch._ops.npu is checked in op-plugin.
+                if elem_module == "torch._ops.npu":
+                    return
 
                 modname = allow_dict["being_migrated"].get(modname, modname)
                 elem_modname_starts_with_mod = elem_module is not None and \
@@ -327,6 +344,13 @@ class TestPublicApiCompatibility(TestCase):
         for func in deleted_apis:
             failure_list.append(f"# {func}:")
             failure_list.append(f"  - {func} has been deleted.")
+        
+        newly_apis = set(now_funcs) - set(base_funcs)
+        for func in newly_apis:
+            failure_list.append(f"# {func}:")
+            failure_list.append(f"  - {func} is new. Please add it to the torch_npu_schema.json")
+            signature = content[func]["signature"]
+            failure_list.append(f"  - it's signature is {signature}.")
 
         msg = "All the APIs below do not meet the compatibility guidelines. "
         msg += "If the change timeline has been reached, you can modify the torch_npu_schema.json to make it OK."

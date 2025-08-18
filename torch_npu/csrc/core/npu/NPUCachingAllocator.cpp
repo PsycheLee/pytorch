@@ -361,6 +361,10 @@ However, it is possible to temporarily disable (expandable_segments:False) the
 bevhavior for allocator tensors that need to be used cross-process.
 */
 
+std::mutex ipcHandleMutex;
+ska::flat_hash_map<uint64_t, aclrtDrvMemHandle> ipcShareableHandle_to_handle;
+ska::flat_hash_set<aclrtDrvMemHandle> ipcHandles;
+
 struct ExpandableSegment {
     ExpandableSegment(
         int device,
@@ -489,6 +493,7 @@ struct ExpandableSegment {
         c10::DeviceIndex device,
         std::istream& buf)
     {
+        std::lock_guard<std::mutex> lock(ipcHandleMutex);
         ShareHeader header{};
         buf.read((char*)&header, sizeof(ShareHeader));
         auto segment = std::make_unique<ExpandableSegment>(
@@ -499,11 +504,21 @@ struct ExpandableSegment {
             (void)i;
             uint64_t shareableHandle = 0;
             buf.read((char*)&shareableHandle, sizeof(uint64_t));
+
+            auto iter = ipcShareableHandle_to_handle.find(shareableHandle);
+            if (iter != ipcShareableHandle_to_handle.end()) {
+                aclrtDrvMemHandle handle = iter->second;
+                segment->handles_.emplace_back(Handle{handle, shareableHandle});
+                continue;
+            }
+
             int32_t deviceId = static_cast<int32_t>(device);
             aclrtDrvMemHandle handle;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtMemImportFromShareableHandle(
                 shareableHandle, deviceId, &handle));
-            segment->handles_.emplace_back(Handle{handle, std::nullopt});
+            segment->handles_.emplace_back(Handle{handle, shareableHandle});
+            ipcShareableHandle_to_handle.insert(iter, {shareableHandle, handle});
+            ipcHandles.insert(handle);
         }
         segment->mapAndSetAccess(0, header.num_handles);
         return segment;
@@ -573,6 +588,13 @@ private:
             Handle h = handles_.at(i).value();
             handles_.at(i) = c10::nullopt;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, getHcclComm()));
+            if (C10_UNLIKELY(h.shareableHandle)) {
+                std::lock_guard<std::mutex> lock(ipcHandleMutex);
+                auto iter = ipcHandles.find(h.handle);
+                if (iter != ipcHandles.end()) {
+                    continue;
+                }
+            }
             NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
         }
         ASCEND_LOGD("NPUCachingAllocator unmap: segment_size=%zu", segment_size_);
@@ -1366,7 +1388,7 @@ public:
                 // Make sure taskqueue is empty, then execute release_cached_blocks
                 c10_npu::npuSynchronizeDevice(true);
             }
-            c10_npu::NPUWorkspaceAllocator::emptyCache(device, true, true);
+            c10_npu::NPUWorkspaceAllocator::emptyCache(device, true);
             block_found = (release_cached_blocks(true, context) && alloc_block(params, true, context, lock));
         }
 
@@ -1540,7 +1562,7 @@ public:
 #ifndef BUILD_LIBTORCH
         if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
             mstxDomainHandle_t msleaksDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(
-                torch_npu::profiler::DOMAIN_MSLEAKS.c_str());
+                torch_npu::profiler::DOMAIN_CACHING.c_str());
             mstxMemVirtualRangeDesc_t heapDesc{ block->device, block->ptr,
                 stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current };
             torch_npu::profiler::MstxMgr::GetInstance()->memHeapRegister(msleaksDomain, &heapDesc);
@@ -1606,7 +1628,7 @@ public:
 #ifndef BUILD_LIBTORCH
         if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
             mstxDomainHandle_t msleaksDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(
-                torch_npu::profiler::DOMAIN_MSLEAKS.c_str());
+                torch_npu::profiler::DOMAIN_CACHING.c_str());
             mstxMemVirtualRangeDesc_t desc{ block->device, orig_block_ptr,
                 stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current };
             torch_npu::profiler::MstxMgr::GetInstance()->memHeapRegister(msleaksDomain, &desc);
@@ -1722,7 +1744,7 @@ public:
         // Make sure event deque from taskqueue, then synchronize Event
         c10_npu::npuSynchronizeDevice(check_error);
         std::lock_guard<std::recursive_mutex> lock(mutex);
-        c10_npu::NPUWorkspaceAllocator::emptyCache(device, true, check_error);
+        c10_npu::NPUWorkspaceAllocator::emptyCache(device, check_error);
         release_cached_blocks(check_error, context);
     }
 
@@ -3319,6 +3341,15 @@ public:
         ASCEND_LOGD("End empty cache with check_error = %d", check_error);
     }
 
+    void clearIpcHandles() override
+    {
+        std::lock_guard<std::mutex> lock(ipcHandleMutex);
+        for (auto &handle : ipcHandles) {
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(handle));
+        }
+        ipcHandles.clear();
+    }
+
     void *getBaseAllocation(void *ptr, size_t *outSize) override
     {
         Block *block = get_allocated_block(ptr);
@@ -3478,6 +3509,7 @@ public:
         }
         int device = 0;
         NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+        LazySetDevice();
         void *devPtr = nullptr;
         void (*deleteFunc)(void *) = &local_raw_delete;
 
