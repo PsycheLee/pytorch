@@ -34,6 +34,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
+#include "torch_npu/csrc/framework/LazyInitAclops.h"
 #include "torch_npu/csrc/npu/DataParallelComm.h"
 #include "torch_npu/csrc/npu/NPUPluggableAllocator.h"
 #include "torch_npu/csrc/npu/Stream.h"
@@ -946,18 +947,10 @@ PyObject *THNPModule_is_jit_compile_false_wrap(PyObject *self, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
     pybind11::gil_scoped_release no_gil;
-    static const std::string jit_compile_option_name = "jitCompile";
-    auto option_value = c10_npu::option::GetOption(jit_compile_option_name);
-    if (option_value.has_value() && (option_value.value() == "disable")) {
+    if (at_npu::aclops::IsJitCompileDisable()) {
         Py_RETURN_TRUE;
     } else {
-        static const std::string jit_compile_init_option_name = "jitCompileInit";
-        auto init_option_value = c10_npu::option::GetOption(jit_compile_init_option_name);
-        if (init_option_value.has_value() && (init_option_value.value() == "disable")) {
-            Py_RETURN_TRUE;
-        } else {
-            Py_RETURN_FALSE;
-        }
+        Py_RETURN_FALSE;
     }
     END_HANDLE_TH_ERRORS
 }

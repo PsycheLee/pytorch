@@ -42,6 +42,9 @@ bool IsSupportInfNan();
 bool IsBF16Supported();
 
 bool IsAclnnOnly();
+
+bool IsSupportAclOpLazyInit();
+
 }  // namespace c10_npu
 #endif
 
