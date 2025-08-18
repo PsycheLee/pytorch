@@ -15,6 +15,8 @@ from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
 from torch.utils._sympy.singleton_int import SingletonInt
 
 from torch_npu._inductor import config as npu_config
+from torch_npu._inductor import npu_static_kernel
+import torch_npu.npu.aclnn
 
 
 class NPUWrapperCodeGen(PythonWrapperCodegen):
@@ -246,3 +248,16 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
             call_str = f"repro_run({', '.join(V.graph.graph_inputs.keys())})"
             output.writeline(f"fn = lambda: {call_str}")
             output.writeline("return fn()")
+
+    def write_prefix(self) -> None:
+        super().write_prefix()
+        if torch_npu.npu.aclnn.use_static_aclnn_kernel == True:
+        with self.prefix.indent():
+            self.prefix.writeline('static_kernel_complier = StaticKernelCompiler()')
+            self.prefix.writeline('static_kernel_complier.enter()')
+
+    def generate_return(self, output_refs: list[str]) -> None:
+        if torch_npu.npu.aclnn.use_static_aclnn_kernel == True:
+            self.wrapper_call.writeline('exc_info=(None, None, None)')
+            self.wrapper_call.writeline('static_kernel_complier.__exit__(*exc_info)')
+        super().generate_return(output_refs)
