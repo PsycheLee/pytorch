@@ -4,6 +4,7 @@
 #include <third_party/acl/inc/acl/acl_rt.h>
 #include "torch_npu/csrc/core/npu/NPUPeerToPeerAccess.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 
 namespace at_npu {
 namespace native {
@@ -54,7 +55,9 @@ bool NpuP2pCtrl::get_p2p_access(int32_t source_dev, int32_t dest_dev, bool& flag
     }
 
     if (device_enabled_count_[source_dev] >= C10_P2P_ACCESS_MAX_NPUS ||
-        device_enabled_count_[dest_dev] >= C10_P2P_ACCESS_MAX_NPUS) {
+        device_enabled_count_[dest_dev] >= C10_P2P_ACCESS_MAX_NPUS &&
+        c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910PremiumA &&
+        c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_9391) {
         // we enable P2P in groups of 8.
         cache_s2d = P2pStatus::COPY_NOT_ALLOWED;
         cache_d2s = P2pStatus::COPY_NOT_ALLOWED;
