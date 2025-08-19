@@ -104,6 +104,7 @@ public:
     static int32_t GetHCCLExecTimeout();
     static int32_t GetHCCLEventTimeout();
     static std::string CheckDisableDynamicPath();
+    static int32_t GetOpExecuteTimeOut();
     static int32_t GetACLExecTimeout();
     static int32_t GetACLDeviceSyncTimeout();
     static uint32_t CheckUseHcclAsyncErrorHandleEnable();

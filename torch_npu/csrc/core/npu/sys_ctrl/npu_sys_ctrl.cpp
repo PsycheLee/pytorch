@@ -177,7 +177,11 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     }
 
     NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
+    int32_t timeout = c10_npu::option::OptionsManager::GetOpExecuteTimeOut();
+    if (timeout == -1) {
+        timeout = kMaxOpExecuteTimeOut;
+    }
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(timeout));
 
     // lazy call for the setoption
     for (const auto &iter: lazy_fn_) {

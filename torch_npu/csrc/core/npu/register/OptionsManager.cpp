@@ -185,6 +185,13 @@ int32_t OptionsManager::GetACLExecTimeout()
     return static_cast<int32_t>(envFlag);
 }
 
+int32_t OptionsManager::GetOpExecuteTimeOut()
+{
+    char* env_val = std::getenv("OP_EXEC_TIMEOUT");
+    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : -1;
+    return static_cast<int32_t>(envFlag);
+}
+
 int32_t OptionsManager::GetACLDeviceSyncTimeout()
 {
     char* env_val = std::getenv("ACL_DEVICE_SYNC_TIMEOUT");
