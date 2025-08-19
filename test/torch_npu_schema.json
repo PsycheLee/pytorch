@@ -2633,6 +2633,9 @@
   "torch_npu.npu_scaled_masked_softmax": {
     "signature": "(x, mask, scale=1, fixed_triu_mask=False)"
   },
+  "torch_npu.npu_fused_matmul": {
+    "signature": "(*args, **kwargs)"
+  },
   "torch_npu.npu_scatter_nd_update": {
     "signature": "(self, indices, updates)"
   },
