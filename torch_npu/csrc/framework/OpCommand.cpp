@@ -1,6 +1,5 @@
 #include <ATen/record_function.h>
 #include <string>
-#include <chrono>
 
 #include "torch_npu/csrc/framework/OpCommand.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
@@ -14,7 +13,6 @@
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
-#include "torch_npu/csrc/logging/LogContext.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -41,8 +39,6 @@ std::atomic<bool> g_used_aclop{false};
 
 namespace at_npu {
 namespace native {
-
-static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.dispatch.time");
 
 OpCommand::OpCommand()
 {
@@ -133,16 +129,12 @@ void OpCommand::Run()
     // Check for npu graph
     if (aclCmd->CheckCustomHandlerNull()) {
         g_used_aclop = true;
-        // true aclop
-        at_npu::aclops::LazyInitAclops();
-        auto val = c10_npu::option::GetOption("jitCompile");
-        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, val->c_str()));
-        at_npu::aclops::LazyAclopSet::SetCompileopt();
         c10_npu::assertNotCapturingAclop(aclCmd->GetName());
     }
 
     aclCmd->SetEnginePriority();
     const string &op_name = aclCmd->GetName();
+    at_npu::aclops::LazyInitAclops();
 #ifndef BUILD_LIBTORCH
     const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
 #endif
@@ -168,9 +160,7 @@ void OpCommand::Run()
 #endif
         aclCmd->Run(sync, sync_index, outputTensor);
         if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
-            if (c10_npu::currentStreamCaptureStatusMayInitCtx() != c10_npu::CaptureStatus::Active) {
-                Sync();
-            }
+            Sync();
         }
 #ifndef BUILD_LIBTORCH
         if (C10_UNLIKELY(trigger)) {
@@ -214,9 +204,7 @@ void OpCommand::RunOpApi(const string &op_name, PROC_FUNC func, bool sync)
 #endif
         OpCommandImpl::RunOpApi(op_name, func);
         if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
-            if (c10_npu::currentStreamCaptureStatusMayInitCtx() != c10_npu::CaptureStatus::Active) {
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
-            }
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
         }
 #ifndef BUILD_LIBTORCH
         if (C10_UNLIKELY(trigger)) {
@@ -245,17 +233,7 @@ void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool is
         execParams.customHandler = const_cast<PROC_FUNC*>(&func);
 
         c10_npu::queue::QueueParas params(c10_npu::queue::EXECUTE_OPAPI_V2, sizeof(ExecuteParasOpApiV2), &execParams);
-        
-        auto start = std::chrono::steady_clock::now();
-
         c10_npu::enCurrentNPUStream(&params);
-        
-        auto end = std::chrono::steady_clock::now();
-        auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
-        if (logger != nullptr) {
-            logger->info("enQueue duration is (ns): %d", duration);
-        }
-
 #ifndef BUILD_LIBTORCH
         at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, params.correlation_id);
 #endif
@@ -267,52 +245,7 @@ void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool is
 #endif
         OpCommandImpl::RunOpApi(op_name, func);
         if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
-            if (c10_npu::currentStreamCaptureStatusMayInitCtx() != c10_npu::CaptureStatus::Active) {
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
-            }
-        }
-#ifndef BUILD_LIBTORCH
-        if (C10_UNLIKELY(trigger)) {
-            trigger->traceNpuAclFinishExecution(op_name);
-        }
-#endif
-    }
-    if (sync) {
-        NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
-    }
-}
-
-void OpCommand::RunOpApiV3(const string &op_name, const PROC_FUNC &func, bool sync, c10_npu::NPUStream *task_stream)
-{
-#ifndef BUILD_LIBTORCH
-    const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
-#endif
-    auto stream = c10_npu::getCurrentNPUStream();
-    if (!stream.isSyncLaunchStream() && c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
-        RECORD_FUNCTION(op_name, std::vector<c10::IValue>({}));
-#ifndef BUILD_LIBTORCH
-        at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, op_name);
-#endif
-        ExecuteParasOpApiV2 execParams;
-        execParams.opName = const_cast<std::string*>(&op_name);
-        execParams.customHandler = const_cast<PROC_FUNC*>(&func);
-
-        c10_npu::queue::QueueParas params(c10_npu::queue::EXECUTE_OPAPI_V2, sizeof(ExecuteParasOpApiV2), &execParams);
-        c10_npu::enCurrentNPUStream(&params, -1, task_stream);
-#ifndef BUILD_LIBTORCH
-        at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, params.correlation_id);
-#endif
-    } else {
-#ifndef BUILD_LIBTORCH
-        if (C10_UNLIKELY(trigger)) {
-            trigger->traceNpuAclStartExecution(op_name);
-        }
-#endif
-        OpCommandImpl::RunOpApi(op_name, func);
-        if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
-            if (c10_npu::currentStreamCaptureStatusMayInitCtx() != c10_npu::CaptureStatus::Active) {
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
-            }
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
         }
 #ifndef BUILD_LIBTORCH
         if (C10_UNLIKELY(trigger)) {
