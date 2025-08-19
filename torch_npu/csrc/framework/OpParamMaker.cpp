@@ -460,7 +460,7 @@ int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
                 cur_paras->dstLen,
                 cur_paras->srcLen,
                 cur_paras->kind);
-        } esle {
+        } else {
             ASCEND_LOGE(
                 "aclrtMemcpyAsync error! ret = %d, dstLen = %zu, srcLen = %zu, kind = %d",
                 ret,

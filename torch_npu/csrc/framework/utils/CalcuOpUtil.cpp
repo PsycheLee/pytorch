@@ -122,7 +122,7 @@ aclError AclrtMemcpyAsyncParamCheck(
     if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist()) {
         auto ret = c10_npu::acl::AclrtMemcpyAsyncWithCondition(dst, destMax, src, count, kind, stream);
         return ret;
-    } esle {
+    } else {
         auto ret = aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
         return ret;
     }
