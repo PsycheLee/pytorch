@@ -15,19 +15,25 @@ class MatmulAutotune:
         self.K = K
         self.dtype = dtype
         self.L1Size = 512 * 1024
+        self.L0Size = 64 * 1024
         self.L0CSize = 128 * 1024
 
+    def next_power_of_2(self, n):
+        if n <= 0:
+            return 0
+        power = math.floor(math.log2(n))
+        return 2 ** power
 
     def get_configs(self, configs):
-        def max_power(n):
-            if n <= 0:
-                return 0
-            power = math.floor(math.log2(n))
-            return 2 ** power
+        '''
+        针对8*8分核算法的配置生成
+        :param configs: list([BLOCK_M, BLOCK_N, BLOCK_K, SUB_BLOCK_M, SUB_BLOCK_N, SUB_BLOCK_K, num_stages, num_warps])
+        :return: configs
+        '''
 
         if self.M >= 64 and self.N >= 64:
             BLOCK_M_start = min(self.M, 256)
-            BLOCK_M_start = max_power(BLOCK_M_start)
+            BLOCK_M_start = self.next_power_of_2(BLOCK_M_start)
 
             for i in [1, 2, 4]:
                 BLOCK_M = BLOCK_M_start // i
@@ -44,7 +50,9 @@ class MatmulAutotune:
                         BLOCK_K = BLOCK_K_start // k
                         if BLOCK_K < 1:
                             break
-                        configs.append(Config({'BLOCK_M':BLOCK_M, 'BLOCK_N': BLOCK_N, 'BLOCK_K': BLOCK_K}))
+                        SUB_BLOCK_K =self.L0Size // (max(BLOCK_M, BLOCK_N) * self.dtype.itemsize)
+                        SUB_BLOCK_K = min(SUB_BLOCK_K, BLOCK_K)
+                        configs.append([BLOCK_M, BLOCK_N, BLOCK_K, BLOCK_M, BLOCK_N, SUB_BLOCK_K, 1, 1])
         else:
             min_mn = min(self.M, self.N)
             max_mn = max(self.M, self.N)
@@ -53,25 +61,29 @@ class MatmulAutotune:
             BLOCK_min_mn = min_mn
             BLOCK_max_mn_start = self.L0CSize // 4 // BLOCK_min_mn
             BLOCK_max_mn_start = min(BLOCK_max_mn_start, max_mn)
-            BLOCK_max_mn_start = max_power(BLOCK_max_mn_start)
+            BLOCK_max_mn_start = self.next_power_of_2(BLOCK_max_mn_start)
             for i in [1, 2, 4]:
                 BLOCK_max_mn = BLOCK_max_mn_start // i
                 if BLOCK_max_mn < 8:
                     break
 
-                BLOCK_K_start = math.floor(self.L1Size / (BLOCK_min_mn * BLOCK_max_mn * self.dtype.itemsize))
+                BLOCK_K_start = self.L1Size // (BLOCK_min_mn * BLOCK_max_mn * self.dtype.itemsize)
                 BLOCK_K_start = min(BLOCK_K_start, self.K)
                 for k in [1, 2]:
                     BLOCK_K = BLOCK_K_start // k
                     if BLOCK_K < 1:
                         break
+                    SUB_BLOCK_K =self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize)
+                    SUB_BLOCK_K = min(SUB_BLOCK_K, BLOCK_K)
                     if self.M < self.N:
-                        configs.append(Config({'BLOCK_M':BLOCK_min_mn, 'BLOCK_N': BLOCK_max_mn, 'BLOCK_K': BLOCK_K}))
+                        configs.append([BLOCK_min_mn, BLOCK_max_mn, BLOCK_K,
+                                        BLOCK_min_mn, BLOCK_max_mn, SUB_BLOCK_K, 1, 1])
                     else:
-                        configs.append(Config({'BLOCK_M':BLOCK_max_mn, 'BLOCK_N': BLOCK_min_mn, 'BLOCK_K': BLOCK_K}))
+                        configs.append([BLOCK_max_mn, BLOCK_min_mn, BLOCK_K,
+                                        BLOCK_max_mn, BLOCK_min_mn, SUB_BLOCK_K, 1, 1])
 
             # 2) 最小轴切分: 32 16 8
-            BLOCK_min_mn_start = max_power(min_mn)
+            BLOCK_min_mn_start = self.next_power_of_2(min_mn)
             for i in [1, 2, 4]:
                 BLOCK_min_mn = BLOCK_min_mn_start // i
                 if BLOCK_min_mn < 8:
@@ -80,7 +92,7 @@ class MatmulAutotune:
                 for j in [1, 2, 4]:
                     BLOCK_max_mn = BLOCK_max_mn_start // j
                     BLOCK_max_mn = min(BLOCK_max_mn, max_mn)
-                    BLOCK_max_mn = max_power(BLOCK_max_mn)
+                    BLOCK_max_mn = self.next_power_of_2(BLOCK_max_mn)
                     if BLOCK_max_mn < 8:
                         break
                     BLOCK_K_start = self.L1Size // (BLOCK_min_mn * BLOCK_max_mn * self.dtype.itemsize)
@@ -89,7 +101,74 @@ class MatmulAutotune:
                         BLOCK_K = BLOCK_K_start // k
                         if BLOCK_K < 1:
                             break
+                        SUB_BLOCK_K =self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize)
+                        SUB_BLOCK_K = min(SUB_BLOCK_K, BLOCK_K)
                         if self.M < self.N:
-                            configs.append(Config({'BLOCK_M':BLOCK_min_mn, 'BLOCK_N': BLOCK_max_mn, 'BLOCK_K': BLOCK_K}))
+                            configs.append([BLOCK_min_mn, BLOCK_max_mn, BLOCK_K,
+                                            BLOCK_min_mn, BLOCK_max_mn, SUB_BLOCK_K, 1, 1])
                         else:
-                            configs.append(Config({'BLOCK_M':BLOCK_max_mn, 'BLOCK_N': BLOCK_min_mn, 'BLOCK_K': BLOCK_K}))
+                            configs.append([BLOCK_max_mn, BLOCK_min_mn, BLOCK_K,
+                                            BLOCK_max_mn, BLOCK_min_mn, SUB_BLOCK_K, 1, 1])
+
+    def get_configs_heuristics(self, configs):
+        '''
+        通用启发式tiling算法
+        :param configs: list([BLOCK_M, BLOCK_N, BLOCK_K, SUB_BLOCK_M, SUB_BLOCK_N, SUB_BLOCK_K, num_stages, num_warps])
+        :return: configs
+        '''
+        min_mn = min(self.M, self.N)
+        max_mn = max(self.M, self.N)
+
+        if min_mn < 128:
+            # 补充不切分的情况
+            BLOCK_min_mn = min_mn
+
+            BLOCK_max_mn_start = self.L0CSize // 4 // BLOCK_min_mn
+            BLOCK_max_mn_start = min(max_mn, BLOCK_max_mn_start)
+            BLOCK_max_mn_start = self.next_power_of_2(BLOCK_max_mn_start)
+            for j in [1, 2, 4]:
+                BLOCK_max_mn = BLOCK_max_mn_start // j
+                if BLOCK_max_mn < 8:
+                    break
+                BLOCK_K_start = self.L1Size // (BLOCK_min_mn * BLOCK_max_mn * self.dtype.itemsize)
+                BLOCK_K_start = min(BLOCK_K_start, self.K)
+                for k in [1, 2]:
+                    BLOCK_K = BLOCK_K_start // k
+                    if BLOCK_K < 1:
+                        break
+                    SUB_BLOCK_K =self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize)
+                    SUB_BLOCK_K = min(SUB_BLOCK_K, BLOCK_K)
+                    if self.M < self.N:
+                        configs.append([BLOCK_min_mn, BLOCK_max_mn, BLOCK_K,
+                                        BLOCK_min_mn, BLOCK_max_mn, SUB_BLOCK_K, 1, 1])
+                    else:
+                        configs.append([BLOCK_max_mn, BLOCK_min_mn, BLOCK_K,
+                                        BLOCK_max_mn, BLOCK_min_mn, SUB_BLOCK_K, 1, 1])
+
+        BLOCK_min_mn_start = min(min_mn, 128)
+        BLOCK_min_mn_start = self.next_power_of_2(BLOCK_min_mn_start)
+        for i in [1, 2, 4]:
+            BLOCK_min_mn = BLOCK_min_mn_start // i
+            if BLOCK_min_mn < 8:
+                break
+            BLOCK_max_mn_start = self.L0CSize // 4 // BLOCK_min_mn
+            BLOCK_max_mn_start = min(max_mn, BLOCK_max_mn_start)
+            BLOCK_max_mn_start = self.next_power_of_2(BLOCK_max_mn_start)
+            for j in [1, 2, 4]:
+                BLOCK_max_mn = BLOCK_max_mn_start // j
+                if BLOCK_max_mn < 8:
+                    break
+                BLOCK_K_start = self.L1Size // (BLOCK_min_mn * BLOCK_max_mn * self.dtype.itemsize)
+                BLOCK_K_start = min(BLOCK_K_start, self.K)
+                for k in [1, 2]:
+                    BLOCK_K = BLOCK_K_start // k
+                    if BLOCK_K < 1:
+                        break
+                    SUB_BLOCK_K =self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize)
+                    SUB_BLOCK_K = min(SUB_BLOCK_K, BLOCK_K)
+                    if self.M < self.N:
+                        configs.append([BLOCK_min_mn, BLOCK_max_mn, BLOCK_K,
+                                        BLOCK_min_mn, BLOCK_max_mn, SUB_BLOCK_K, 1, 1])
+                    else:
+                        configs.append([BLOCK_max_mn, BLOCK_min_mn, BLOCK_K,
+                                        BLOCK_max_mn, BLOCK_min_mn, SUB_BLOCK_K, 1, 1])
