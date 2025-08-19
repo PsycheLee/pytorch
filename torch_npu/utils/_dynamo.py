@@ -10,7 +10,6 @@ from torch._dynamo.variables.user_defined import UserDefinedClassVariable
 from torch._dynamo.variables.functions import SkipFunctionVariable
 from torch._dynamo.variables.constant import ConstantVariable
 
-
 from torch._dynamo.variables.tensor import TensorVariable
 from torch._dynamo.variables.lists import TupleVariable
 from torch._dynamo import optimize
