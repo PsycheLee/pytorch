@@ -13,7 +13,6 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-#include <ATen/core/CachingHostAllocator.h>
 
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUPeerToPeerAccess.h"
@@ -45,9 +44,8 @@ void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, 
         auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src, nbytes, kind);
         NPU_CHECK_ERROR(ret);
         ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
-        auto& storage = torch_npu::utils::is_npu(dst) ? src.storage() : dst.storage();
-        void* currentPtr = torch_npu::utils::is_npu(dst) ? src.data_ptr() : dst.data_ptr();
-        process_non_blocking_copy(storage, currentPtr, stream, kind);
+        void* ptr = torch_npu::utils::is_npu(dst) ? src.storage().mutable_data() : dst.storage().mutable_data();
+        NPU_CHECK_ERROR(CachingHostAllocator_recordEvent(ptr, stream), "aclrtSynchronizeStreamWithTimeout");
     } else {
         aclError error = aclrtSynchronizeStream(stream);
         auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
@@ -187,7 +185,7 @@ at::Tensor& NPUNativeOpApiFunctions::copy_(at::Tensor& self, const at::Tensor& s
             auto imag_tensor = at::imag(self).neg();
             EXEC_NPU_CMD(aclnnComplex, real_tensor, imag_tensor, self);
         }
-        if (self.is_neg() != src.is_neg()) {
+        if (src.is_neg()) {
             self.neg_();
         }
     } else {
