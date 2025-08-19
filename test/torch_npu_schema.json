@@ -2633,6 +2633,9 @@
   "torch_npu.npu_quant_matmul": {
     "signature": "(*args, **kwargs)"
   },
+  "torch_npu.npu_fused_matmul": {
+    "signature": "(*args, **kwargs)"
+  },
   "torch_npu.npu_quant_scatter": {
     "signature": "(*args, **kwargs)"
   },
