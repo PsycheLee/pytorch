@@ -184,9 +184,6 @@ struct HostAllocator {
 
         auto it = blocks.find(ptr);
         if (it == blocks.end()) {
-            if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist()) {
-                return ACL_ERROR_NONE;
-            }
             // Sync when host memory is allocated by malloc
             aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
             if (error != ACL_ERROR_NONE) {
