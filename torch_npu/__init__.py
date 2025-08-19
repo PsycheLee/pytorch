@@ -18,7 +18,6 @@ import torch
 from torch.distributed.fsdp import sharded_grad_scaler
 from torch.utils.checkpoint import DefaultDeviceType
 import torch_npu
-from torch_npu._inductor import npu_static_kernel
 
 acc = torch._C._get_accelerator()
 if acc.type != "cpu":
@@ -278,6 +277,7 @@ def _npu_shutdown():
     _except_handler.handle_exception()
     torch_npu.asd.asd.matmul_check._cleanup()
     if torch_npu.npu.aclnn.use_static_aclnn_kernel == True:
+        from torch_npu._inductor.npu_static_kernel import uninstall_static_kernel
         uninstall_static_kernel()
 
 
