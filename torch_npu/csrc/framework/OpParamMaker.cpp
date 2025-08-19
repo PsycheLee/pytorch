@@ -441,11 +441,12 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas *in, aclrtStream stream)
 int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(in->paramVal);
+    aclError ret;
     if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist()) {
-        aclError ret = c10_npu::acl::AclrtMemcpyAsyncWithCondition(cur_paras->dst,
+        ret = c10_npu::acl::AclrtMemcpyAsyncWithCondition(cur_paras->dst,
             cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
     } else {
-        aclError ret = aclrtMemcpyAsync(cur_paras->dst,
+        ret = aclrtMemcpyAsync(cur_paras->dst,
             cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
     }
     if (ret != ACL_ERROR_NONE) {
