@@ -53,7 +53,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
             )
             from torch_npu._inductor.npu_triton_heuristics import grid
             import torch_npu
-            has_initialized = True
+            has_initialized = False
             """
         if config.triton.autotune_at_compile_time:
             self.kernel_autotune_calls.splice(import_str)
@@ -248,7 +248,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
             call_str = f"repro_run({', '.join(V.graph.graph_inputs.keys())})"
             output.writeline(f"fn = lambda: {call_str}")
             output.writeline("return fn()")
-    
+
     def write_prefix(self) -> None:
         super().write_prefix()
         if torch_npu.npu.aclnn.use_static_aclnn_kernel == True:
@@ -273,3 +273,4 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
             with self.wrapper_call.indent():
                 self.wrapper_call.writeline('exc_info=(None, None, None)')
                 self.wrapper_call.writeline('static_kernel_complier.__exit__(*exc_info)')
+        super().generate_return(output_refs)

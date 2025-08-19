@@ -50,6 +50,7 @@ from torch._inductor.utils import (
     InputType,
 )
 from torch.multiprocessing.reductions import StorageWeakRef
+import torch_npu.npu.aclnn
 
 
 def npugraph_mark_step_begin():
@@ -163,7 +164,6 @@ def npugraphify_impl(
     stream = torch.npu.Stream()
     stream.wait_stream(torch.npu.current_stream())
     # copy static_inputs because it will be cleared in model
-    import torch_npu.npu.aclnn
     if torch_npu.npu.aclnn.use_static_aclnn_kernel == True:
         print("55"*20)
         from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
