@@ -1095,7 +1095,7 @@ bool AclrtMemcpyAsyncWithConditionExist()
 }
 
 aclError AclrtMemcpyAsyncWithCondition(void *dst, size_t destMax, const void *src,
-                          size_t count, aclrtMemcpyKind kind, aclrtStream stream)
+                                       size_t count, aclrtMemcpyKind kind, aclrtStream stream)
 {
     typedef aclError(*AclrtMemcpyAsyncWithConditionFunc)(void*, size_t, const void*, size_t, aclrtMemcpyKind, aclrtStream);
     static AclrtMemcpyAsyncWithConditionFunc func = nullptr;

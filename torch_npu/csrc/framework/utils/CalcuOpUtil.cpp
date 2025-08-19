@@ -120,13 +120,8 @@ static std::unordered_map<const aclDataType, const at::ScalarType>
 aclError AclrtMemcpyAsyncParamCheck(
     void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind, aclrtStream stream)
 {
-    if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist()) {
-        auto ret = c10_npu::acl::AclrtMemcpyAsyncWithCondition(dst, destMax, src, count, kind, stream);
-        return ret;
-    } esle {
-        auto ret = aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
-        return ret;
-    }
+    auto ret = aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
+    return ret;
 }
 
 aclError AclrtMemcpyParamCheck(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind)
