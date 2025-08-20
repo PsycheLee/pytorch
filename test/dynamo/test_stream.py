@@ -14,7 +14,7 @@ class StreamintoDynamoTests(torch._dynamo.test_case.TestCase):
     def test_stream(self):
         def model_1(x):
             a = x * x
-            s = torch.npu.stream()
+            s = torch.npu.Stream()
             s.wait_stream(torch.npu.current_stream())
             with torch.npu.stream(s):
                 b = x + a
