@@ -548,7 +548,7 @@ def gen_functionalization(fm: FileManager,
         grouped_native_functions,
         key_fn=key_func,
         env_callable=functionalization_env_callable,
-        num_shards=2,
+        num_shards=1,
         sharded_keys={
             "func_definitions",
             "func_registrations",
