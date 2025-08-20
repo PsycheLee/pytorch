@@ -1382,7 +1382,7 @@ public:
                 // Make sure taskqueue is empty, then execute release_cached_blocks
                 c10_npu::npuSynchronizeDevice(true);
             }
-            c10_npu::NPUWorkspaceAllocator::emptyCache(device, true, true);
+            c10_npu::NPUWorkspaceAllocator::emptyCache(device, true);
             block_found = (release_cached_blocks(true, context) && alloc_block(params, true, context, lock));
         }
 
@@ -1738,7 +1738,7 @@ public:
         // Make sure event deque from taskqueue, then synchronize Event
         c10_npu::npuSynchronizeDevice(check_error);
         std::lock_guard<std::recursive_mutex> lock(mutex);
-        c10_npu::NPUWorkspaceAllocator::emptyCache(device, true, check_error);
+        c10_npu::NPUWorkspaceAllocator::emptyCache(device, check_error);
         release_cached_blocks(check_error, context);
     }
 
@@ -3007,6 +3007,8 @@ private:
 
     void insert_events(Block *block)
     {
+        int pre_device = -1;
+        NPU_CHECK_ERROR(c10_npu::GetDevice(&pre_device));
         aclrtContext compiler_ctx = aclrtContext();
         aclError ret_ctx = aclrtGetCurrentContext(&compiler_ctx);
         NPU_CHECK_ERROR(aclrtSetCurrentContext(c10_npu::GetDeviceContext(block->device)));
@@ -3024,7 +3026,9 @@ private:
             npu_events[stream].emplace_back(std::move(event), block);
         }
         if (ret_ctx == ACL_ERROR_NONE) {
-            NPU_CHECK_ERROR(aclrtSetCurrentContext(compiler_ctx));
+            NPU_CHECK_ERROR(aclrtSetCurrentContext(compiler_ctx)); 
+            // Setting context will exchange device implicitly, so we need to reset the cached device here to ensure consistency.
+            NPU_CHECK_ERROR(c10_npu::SetDevice(pre_device));
         }
     }
 
@@ -3375,6 +3379,16 @@ public:
 
     void eraseStream(const c10::DataPtr &ptr, c10_npu::NPUStream stream)
     {
+        eraseStreamImpl(ptr, stream, false);
+    }
+
+    void eraseStreamForce(const c10::DataPtr &ptr, c10_npu::NPUStream stream)
+    {
+        eraseStreamImpl(ptr, stream, true);
+    }
+
+    void eraseStreamImpl(const c10::DataPtr &ptr, c10_npu::NPUStream stream, bool bForce)
+    {
         if (!ptr.get()) {
             return;
         }
@@ -3394,7 +3408,7 @@ public:
             AT_ERROR("invalid device pointer: ", ptr.get());
         }
 
-        if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false)) {
+        if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false) && !bForce) {
             // If the Stream applying for tensor block different from
             // the stream of submiting event wait task in HCCL synchronize()
             // method, the recordSteam can not be erased.
