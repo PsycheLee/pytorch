@@ -529,6 +529,20 @@ uint32_t OptionsManager::GetTaskQueueEnable()
     return task_queue_enable;
 }
 
+uint32_t OptionsManager::GetTaskQueueEnqueueTimeout()
+{
+    char* env_val = std::getenv("TASK_QUEUE_ENQUEUE_TIMEOUT");
+    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 50000;
+    return static_cast<uint32_t>(envFlag);
+}
+
+uint32_t OptionsManager::GetTaskQueueDequeueTimeout()
+{
+    char* env_val = std::getenv("TASK_QUEUE_DEQUEUE_TIMEOUT");
+    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 50000;
+    return static_cast<uint32_t>(envFlag);
+}
+
 bool OptionsManager::CheckForceUncached()
 {
     const static bool force_uncached = []() -> bool {
