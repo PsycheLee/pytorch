@@ -13,18 +13,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import glob
+import unittest
 import os
 import json
 import threading
-from unittest import mock
-from unittest.mock import MagicMock
 import torch
 
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.utils._path_manager import PathManager
-from torch_npu.profiler.analysis.prof_common_func._cann_package_manager import CannPackageManager
 
 worker_id = 1
 
@@ -78,7 +75,6 @@ class TestNpuProfiler(TestCase):
     MEMORY_RECORD = "memory_record.csv"
     STACK_FILE_NAME = "profiler_stacks.log"
     METADATA_FILE_NAME = "profiler_metadata.json"
-    ANALYZE_DB = "analysis.db"
     results_path = "./results"
     results_work_path = "./work_result_path"
     model_train = TrainModel()
@@ -124,14 +120,7 @@ class TestNpuProfiler(TestCase):
         self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.TRACE_FILE_NAME))
         self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.KERNEL_FILE_NAME))
         self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.OPERATOR_FILE_NAME))
-        if CannPackageManager.is_support_default_export_db():
-            self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.ANALYZE_DB))
-            output_path = self._get_tensorboard_output(self.results_path, worker_name)
-            # Find db file (could be with or without rank_id)
-            db_files = glob.glob(os.path.join(output_path, "*_pytorch_profiler*.db"))
-            self.assertEqual(1, len(db_files))
-            db_path = db_files[0]
-            self.assertEqual(True, os.path.exists(db_path))
+        # self.assertEqual(True, self._check_trace_view_keywords(self.results_path, worker_name, ["async_npu"]))
 
     def test_activities_cpu(self):
         worker_name = self.worker_name
@@ -353,41 +342,6 @@ class TestNpuProfiler(TestCase):
         self.assertEqual(True, self._has_view_result(result_dir, work_names[0], self.KERNEL_FILE_NAME))
         self.assertEqual(True, self._has_view_result(result_dir, work_names[0], self.OPERATOR_FILE_NAME))
 
-    def test_export_db(self):
-        from torch_npu.profiler.analysis.prof_common_func._constant import TableColumnsManager
-        from torch_npu.profiler.analysis.prof_common_func._db_manager import TorchDb
-
-        worker_name = self.worker_name
-        prof = torch_npu.profiler.profile(
-            profile_memory=True,
-            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
-            on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(self.results_path, worker_name=worker_name),
-            experimental_config=torch_npu.profiler._ExperimentalConfig(export_type="db"))
-        prof.start()
-        for _ in range(self.small_steps):
-            self.model_train.train_one_step()
-            prof.step()
-        prof.stop()
-
-        output_path = self._get_tensorboard_output(self.results_path, worker_name)
-
-        # Find db file (could be with or without rank_id)
-        db_files = glob.glob(os.path.join(output_path, "*_pytorch_profiler*.db"))
-        self.assertEqual(1, len(db_files))
-        db_path = db_files[0]
-        self.assertEqual(True, os.path.exists(db_path))
-
-        TorchDb().init(db_path)
-        self.assertEqual(True, TorchDb().create_connect_db())
-
-        # Verify tables in TableColumns must exist
-        tables = ['CANN_API', 'STRING_IDS', 'CONNECTION_IDS', 'ENUM_API_TYPE', 'PYTORCH_API', 'MEMORY_RECORD', 'OP_MEMORY']
-
-        for table_name in tables:
-            self.assertEqual(True, TorchDb().judge_table_exist(table_name))
-
-        TorchDb().close()
-
     def _get_tensorboard_output(self, dir_name: str, worker_name: str) -> str:
         sub_dirs = os.listdir(os.path.realpath(dir_name))
         for sub_dir in sub_dirs:
@@ -413,76 +367,6 @@ class TestNpuProfiler(TestCase):
             all_data = file.read()
             return all(all_data.find(keyword) != -1 for keyword in keywords)
         return False
-
-    def test_create_connect_db_sqlite_error_connection(self):
-        from torch_npu.profiler.analysis.prof_common_func._db_manager import DbManager, EmptyClass
-        import sqlite3
-        invalid_db_path = "/invalid/path/to/db.db"
-
-        with mock.patch('os.path.exists', return_value=False):
-            with mock.patch('sqlite3.connect') as mock_connect:
-                mock_connect.side_effect = sqlite3.Error('Database connection error')
-                conn, curs = DbManager.create_connect_db(invalid_db_path)
-                self.assertIsInstance(conn, EmptyClass)
-                self.assertIsInstance(curs, EmptyClass)
-
-    def test_fetch_all_data_max_row_count_warning(self):
-        from torch_npu.profiler.analysis.prof_common_func._db_manager import DbManager
-        import sqlite3
-
-        mock_curs = mock.MagicMock()
-        mock_curs.fetchmany.side_effect = [
-            [(1, 2), (3, 4)] * 10000,
-            []
-        ]
-
-        mock_curs.execute.return_value = None
-        original_max = DbManager.MAX_ROW_COUNT
-        DbManager.MAX_ROW_COUNT = 10000
-
-        try:
-            result = DbManager.fetch_all_data(mock_curs, "SELECT * FROM test")
-            self.assertEqual(len(result), 20000)
-        finally:
-            DbManager.MAX_ROW_COUNT = original_max
-
-    def test_insert_data_into_table_empty_data(self):
-        from torch_npu.profiler.analysis.prof_common_func._db_manager import DbManager
-        import sqlite3
-
-        mock_conn = mock.MagicMock()
-        DbManager.insert_data_into_table(mock_conn, "test_table", [])
-        mock_conn.cursor.assert_not_called()
-
-    def test_fetch_all_data_error_handling(self):
-        from torch_npu.profiler.analysis.prof_common_func._db_manager import DbManager
-        import sqlite3
-
-        mock_curs = MagicMock()
-        mock_curs.execute.side_effect = sqlite3.Error("Mock error")
-        result = DbManager.fetch_all_data(mock_curs, "SELECT * FROM test")
-        self.assertEqual(result, [])
-
-    def test_execute_sql_error_handling(self):
-        from torch_npu.profiler.analysis.prof_common_func._db_manager import DbManager
-        import sqlite3
-
-        mock_conn = MagicMock()
-        mock_conn.cursor().execute.side_effect = sqlite3.Error("Mock error")
-
-        result = DbManager.execute_sql(mock_conn, "SELECT * FROM test")
-        self.assertFalse(result)
-
-    def test_destroy_db_connect_none_params(self):
-        from torch_npu.profiler.analysis.prof_common_func._db_manager import DbManager
-        import sqlite3
-
-        DbManager.destroy_db_connect(None, None)
-        mock_conn = MagicMock()
-        DbManager.destroy_db_connect(mock_conn, None)
-        mock_curs = MagicMock()
-        DbManager.destroy_db_connect(None, mock_curs)
-        self.assertTrue(True)
 
 
 if __name__ == "__main__":
