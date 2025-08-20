@@ -276,6 +276,8 @@ public:
 
     void empty_cache(int device, bool need_empty_queue, bool check_error)
     {
+        ASCEND_LOGE("came into NPUWorkspaceAllocator but do nothing.");
+        return;
         device_allocator[device]->empty_cache(need_empty_queue, check_error);
     }
 
