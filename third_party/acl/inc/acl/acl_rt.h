@@ -965,11 +965,11 @@ ACL_FUNC_VISIBILITY aclError aclrtMemcpyAsync(void *dst,
  * @see aclrtSynchronizeStream
  */
 ACL_FUNC_VISIBILITY aclError aclrtMemcpyAsyncWithCondition(void *dst,
-                                              size_t destMax,
-                                              const void *src,
-                                              size_t count,
-                                              aclrtMemcpyKind kind,
-                                              aclrtStream stream);
+                                                           size_t destMax,
+                                                           const void *src,
+                                                           size_t count,
+                                                           aclrtMemcpyKind kind,
+                                                           aclrtStream stream);
 
 /**
  * @ingroup AscendCL
