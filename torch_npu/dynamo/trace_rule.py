@@ -7,7 +7,8 @@ torch_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu.default_stream",
         "torch.npu.stream",
         "torch.npu.set_stream",
-    ]
+    ],
+    TorchInGraphFunctionVariable,
 )
 
 def _patch_npu_trace_rules():

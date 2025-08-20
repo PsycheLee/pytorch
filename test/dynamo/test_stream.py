@@ -21,7 +21,7 @@ class StreamintoDynamoTests(torch._dynamo.test_case.TestCase):
         m = torch.compile(model_1,backend="aot_eager",fullgraph=True)
         output = m(inp)
         output1 = model_1(inp)
-        torch.allclose(output,, output1)
+        torch.allclose(output, output1)
 
 if __name__ == "__main__":
     from torch._dynamo.test_case import run_tests
