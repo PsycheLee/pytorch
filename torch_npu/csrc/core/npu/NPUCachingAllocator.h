@@ -202,16 +202,16 @@ public:
     virtual void init(int device_count) = 0;
     virtual bool initialized() = 0;
     virtual void setMemoryFraction(double fraction, int device) = 0;
-    virtual void emptyCacheImpl(bool check_error, bool free_physical) = 0;
     virtual void emptyCache(bool check_error) = 0;
-    virtual void emptyVirtAddrCache(bool check_error) = 0;
+    virtual void clearIpcHandles() = 0;
     virtual void cacheInfo(int dev_id, size_t* cachedAndFree, size_t* largestBlock) = 0;
     virtual void* getBaseAllocation(void* ptr, size_t* size) = 0;
     virtual void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) = 0;
     virtual void eraseStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) = 0;
-    virtual void eraseStreamWithBlockPtr(void* block_ptr, c10_npu::NPUStream stream, void* work_ptr) = 0;
-    virtual void* getBlockPtr(const c10::DataPtr& ptr) = 0;
-    virtual void recordHcclWorkForBlock(void* block_ptr, void* work_ptr) = 0;
+    virtual void eraseStreamForce(const c10::DataPtr& ptr, c10_npu::NPUStream stream)
+    {
+        eraseStream(ptr, stream);
+    }
     virtual DeviceStats getDeviceStats(int device) = 0;
     virtual void resetAccumulatedStats(int device) = 0;
     virtual void resetPeakStats(int device) = 0;
@@ -310,19 +310,14 @@ inline void setMemoryFraction(double fraction, int device)
     return get()->setMemoryFraction(fraction, device);
 }
 
-inline void emptyCacheImpl(bool check_error = true, bool free_physical = true)
-{
-    return get()->emptyCacheImpl(check_error, free_physical);
-}
-
 C10_NPU_API inline void emptyCache(bool check_error = true)
 {
     return get()->emptyCache(check_error);
 }
 
-C10_NPU_API inline void emptyVirtAddrCache(bool check_error = true)
+inline void clearIpcHandles()
 {
-    return get()->emptyVirtAddrCache(check_error);
+    return get()->clearIpcHandles();
 }
 
 inline void cacheInfo(int dev_id, size_t* cachedAndFree, size_t* largestBlock)
@@ -345,19 +340,9 @@ inline void eraseStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream)
     return get()->eraseStream(ptr, stream);
 }
 
-inline void eraseStreamWithBlockPtr(void* block_ptr, c10_npu::NPUStream stream, void* work_ptr)
+inline void eraseStreamForce(const c10::DataPtr& ptr, c10_npu::NPUStream stream)
 {
-    return get()->eraseStreamWithBlockPtr(block_ptr, stream, work_ptr);
-}
-
-inline void* getBlockPtr(const c10::DataPtr& ptr)
-{
-    return get()->getBlockPtr(ptr);
-}
-
-inline void recordHcclWorkForBlock(void* block_ptr, void* work_ptr)
-{
-    return get()->recordHcclWorkForBlock(block_ptr, work_ptr);
+    return get()->eraseStreamForce(ptr, stream);
 }
 
 inline DeviceStats getDeviceStats(int device)
@@ -491,10 +476,6 @@ inline void buildServerMemMapForHccl(int device, std::shared_ptr<c10d_npu::HCCLC
 bool checkConfigExpandableSegments();
 
 bool isConfig1GPageSizeEnable();
-
-C10_NPU_API void setAllocatorSettings(const std::string& settings);
-
-C10_NPU_API bool saveDevMemUsageInfo(const int& device);
 
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
