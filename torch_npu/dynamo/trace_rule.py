@@ -1,6 +1,8 @@
 import torch
 from torch._dynamo.variables import TorchInGraphFunctionVariable
 
+__all__ = []
+
 torch_c_binding_in_graph_functions_npu = dict.fromkeys(
     [
         "torch.npu.current_stream",
