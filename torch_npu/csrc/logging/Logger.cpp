@@ -10,14 +10,11 @@
 namespace npu_logging {
 static const int BASE_PRINT_LIMIT = 1024;
 static const int LONG_PRINT_LIMIT = 4096;
-
-static std::unordered_map<LoggingLevel, std::string> LoggingLevelNames = {
-    {LoggingLevel::DEBUG, "DEBUG"},
-    {LoggingLevel::INFO, "INFO"},
-    {LoggingLevel::WARNING, "WARNING"},
-    {LoggingLevel::ERROR, "ERROR"},
-    {LoggingLevel::CRITICAL, "CRITICAL"},
-};
+static const std::string LEVEL_DEBUG = "DEBUG";
+static const std::string LEVEL_INFO = "INFO";
+static const std::string LEVEL_WARNING = "WARNING";
+static const std::string LEVEL_ERROR = "ERROR";
+static const std::string LEVEL_CRITICAL = "CRITICAL";
 
 void Logger::setAllowLevel(LoggingLevel level)
 {
@@ -39,7 +36,7 @@ std::string Logger::getQName()
     return qname_;
 }
 
-void Logger::log(LoggingLevel level, const int log_buffer_size, const char* format, va_list args)
+void Logger::log(LoggingLevel level, const std::string& levelStr, const int log_buffer_size, const char* format, va_list args)
 {
     char buffer[log_buffer_size] = {0};
 
@@ -63,7 +60,7 @@ void Logger::log(LoggingLevel level, const int log_buffer_size, const char* form
         oss << "[rank:" << rank << "]:";
     }
     oss << "[" << timeBuffer << ":" << std::setfill('0') << std::setw(3) << nowMs << "] " << name_ << ": [" <<
-        LoggingLevelNames[level] << "] " << buffer << std::endl;
+        levelStr << "] " << buffer << std::endl;
     std::string s = oss.str();
     std::cerr.write(s.c_str(), s.size());
     std::cerr.flush();
@@ -76,7 +73,7 @@ void Logger::debug(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, BASE_PRINT_LIMIT, format, args);
+    log(LoggingLevel::DEBUG, LEVEL_DEBUG, BASE_PRINT_LIMIT, format, args);
     va_end(args);
 }
 
@@ -87,7 +84,7 @@ void Logger::info(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::INFO, BASE_PRINT_LIMIT, format, args);
+    log(LoggingLevel::INFO, LEVEL_INFO, BASE_PRINT_LIMIT, format, args);
     va_end(args);
 }
 
@@ -98,7 +95,7 @@ void Logger::warn(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::WARNING, BASE_PRINT_LIMIT, format, args);
+    log(LoggingLevel::WARNING, LEVEL_WARNING, BASE_PRINT_LIMIT, format, args);
     va_end(args);
 }
 
@@ -109,7 +106,7 @@ void Logger::error(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::ERROR, BASE_PRINT_LIMIT, format, args);
+    log(LoggingLevel::ERROR, LEVEL_ERROR, BASE_PRINT_LIMIT, format, args);
     va_end(args);
 }
 
@@ -120,7 +117,7 @@ void Logger::critical(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::CRITICAL, BASE_PRINT_LIMIT, format, args);
+    log(LoggingLevel::CRITICAL, LEVEL_CRITICAL, BASE_PRINT_LIMIT, format, args);
     va_end(args);
 }
 
@@ -131,7 +128,7 @@ void Logger::long_debug(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, LONG_PRINT_LIMIT, format, args);
+    log(LoggingLevel::DEBUG, LEVEL_DEBUG, LONG_PRINT_LIMIT, format, args);
     va_end(args);
 }
 
@@ -142,7 +139,7 @@ void Logger::long_info(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::INFO, LONG_PRINT_LIMIT, format, args);
+    log(LoggingLevel::INFO, LEVEL_INFO, LONG_PRINT_LIMIT, format, args);
     va_end(args);
 }
 
@@ -153,7 +150,7 @@ void Logger::long_warn(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::WARNING, LONG_PRINT_LIMIT, format, args);
+    log(LoggingLevel::WARNING, LEVEL_WARNING, LONG_PRINT_LIMIT, format, args);
     va_end(args);
 }
 
@@ -164,7 +161,7 @@ void Logger::long_error(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::ERROR, LONG_PRINT_LIMIT, format, args);
+    log(LoggingLevel::ERROR, LEVEL_ERROR, LONG_PRINT_LIMIT, format, args);
     va_end(args);
 }
 
@@ -175,7 +172,7 @@ void Logger::long_critical(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::CRITICAL, LONG_PRINT_LIMIT, format, args);
+    log(LoggingLevel::CRITICAL, LEVEL_CRITICAL, LONG_PRINT_LIMIT, format, args);
     va_end(args);
 }
 
