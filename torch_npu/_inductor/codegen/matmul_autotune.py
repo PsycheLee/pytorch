@@ -14,7 +14,7 @@ class MatmulAutotune:
         self.N = N
         self.K = K
         self.dtype = dtype
-        self.L1Size = 512 * 1024
+        self.L1Size = 512 * 1024 / 2    # 预留一半给临时变量（否则测试时报错，需要编译器捕获异常）
         self.L0Size = 64 * 1024
         self.L0CSize = 128 * 1024
 
@@ -22,7 +22,7 @@ class MatmulAutotune:
         if n <= 0:
             return 0
         power = math.floor(math.log2(n))
-        return 2 ** power
+        return int(2 ** power)
 
     def get_configs(self, configs):
         '''
@@ -39,18 +39,18 @@ class MatmulAutotune:
                 BLOCK_M = BLOCK_M_start // i
                 if BLOCK_M < 8:
                     break
-                BLOCK_N_start = self.L0CSize // 4 // BLOCK_M_start
+                BLOCK_N_start = int(self.L0CSize // 4 // BLOCK_M_start)
                 for j in [1, 2, 4]:
                     BLOCK_N = BLOCK_N_start // j
                     if BLOCK_N < 8:
                         break
-                    BLOCK_K_start = math.floor(self.L1Size / (BLOCK_M * BLOCK_N * self.dtype.itemsize))
+                    BLOCK_K_start = int(self.L1Size // ((BLOCK_M + BLOCK_N) * self.dtype.itemsize))
                     BLOCK_K_start = min(BLOCK_K_start, self.K)
-                    for k in [1, 2]:
+                    for k in [1, 2, 4]:
                         BLOCK_K = BLOCK_K_start // k
                         if BLOCK_K < 1:
                             break
-                        SUB_BLOCK_K =self.L0Size // (max(BLOCK_M, BLOCK_N) * self.dtype.itemsize)
+                        SUB_BLOCK_K = int(self.L0Size // (max(BLOCK_M, BLOCK_N) * self.dtype.itemsize))
                         SUB_BLOCK_K = min(SUB_BLOCK_K, BLOCK_K)
                         configs.append([BLOCK_M, BLOCK_N, BLOCK_K, BLOCK_M, BLOCK_N, SUB_BLOCK_K, 1, 1])
         else:
@@ -59,7 +59,7 @@ class MatmulAutotune:
 
             # 1) 最小轴不切分
             BLOCK_min_mn = min_mn
-            BLOCK_max_mn_start = self.L0CSize // 4 // BLOCK_min_mn
+            BLOCK_max_mn_start = int(self.L0CSize // 4 // BLOCK_min_mn)
             BLOCK_max_mn_start = min(BLOCK_max_mn_start, max_mn)
             BLOCK_max_mn_start = self.next_power_of_2(BLOCK_max_mn_start)
             for i in [1, 2, 4]:
@@ -67,13 +67,13 @@ class MatmulAutotune:
                 if BLOCK_max_mn < 8:
                     break
 
-                BLOCK_K_start = self.L1Size // (BLOCK_min_mn * BLOCK_max_mn * self.dtype.itemsize)
+                BLOCK_K_start = int(self.L1Size // ((BLOCK_min_mn + BLOCK_max_mn) * self.dtype.itemsize))
                 BLOCK_K_start = min(BLOCK_K_start, self.K)
-                for k in [1, 2]:
+                for k in [1, 2, 4]:
                     BLOCK_K = BLOCK_K_start // k
                     if BLOCK_K < 1:
                         break
-                    SUB_BLOCK_K =self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize)
+                    SUB_BLOCK_K = int(self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize))
                     SUB_BLOCK_K = min(SUB_BLOCK_K, BLOCK_K)
                     if self.M < self.N:
                         configs.append([BLOCK_min_mn, BLOCK_max_mn, BLOCK_K,
@@ -88,20 +88,20 @@ class MatmulAutotune:
                 BLOCK_min_mn = BLOCK_min_mn_start // i
                 if BLOCK_min_mn < 8:
                     break
-                BLOCK_max_mn_start = self.L0CSize // 4 // BLOCK_min_mn
+                BLOCK_max_mn_start = int(self.L0CSize // 4 // BLOCK_min_mn)
                 for j in [1, 2, 4]:
                     BLOCK_max_mn = BLOCK_max_mn_start // j
                     BLOCK_max_mn = min(BLOCK_max_mn, max_mn)
                     BLOCK_max_mn = self.next_power_of_2(BLOCK_max_mn)
                     if BLOCK_max_mn < 8:
                         break
-                    BLOCK_K_start = self.L1Size // (BLOCK_min_mn * BLOCK_max_mn * self.dtype.itemsize)
+                    BLOCK_K_start = int(self.L1Size // ((BLOCK_min_mn + BLOCK_max_mn) * self.dtype.itemsize))
                     BLOCK_K_start = min(BLOCK_K_start, self.K)
-                    for k in [1, 2]:
+                    for k in [1, 2, 4]:
                         BLOCK_K = BLOCK_K_start // k
                         if BLOCK_K < 1:
                             break
-                        SUB_BLOCK_K =self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize)
+                        SUB_BLOCK_K = int(self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize))
                         SUB_BLOCK_K = min(SUB_BLOCK_K, BLOCK_K)
                         if self.M < self.N:
                             configs.append([BLOCK_min_mn, BLOCK_max_mn, BLOCK_K,
@@ -123,20 +123,21 @@ class MatmulAutotune:
             # 补充不切分的情况
             BLOCK_min_mn = min_mn
 
-            BLOCK_max_mn_start = self.L0CSize // 4 // BLOCK_min_mn
+            BLOCK_max_mn_start = int(self.L0CSize // 4 // BLOCK_min_mn)
             BLOCK_max_mn_start = min(max_mn, BLOCK_max_mn_start)
             BLOCK_max_mn_start = self.next_power_of_2(BLOCK_max_mn_start)
-            for j in [1, 2, 4]:
+            for j in [1, 2, 4, 8]:
                 BLOCK_max_mn = BLOCK_max_mn_start // j
                 if BLOCK_max_mn < 8:
                     break
-                BLOCK_K_start = self.L1Size // (BLOCK_min_mn * BLOCK_max_mn * self.dtype.itemsize)
+                BLOCK_K_start = int(self.L1Size // ((BLOCK_min_mn + BLOCK_max_mn) * self.dtype.itemsize))
                 BLOCK_K_start = min(BLOCK_K_start, self.K)
-                for k in [1, 2]:
+                BLOCK_K_start = self.next_power_of_2(BLOCK_K_start)
+                for k in [1, 2, 4]:
                     BLOCK_K = BLOCK_K_start // k
                     if BLOCK_K < 1:
                         break
-                    SUB_BLOCK_K =self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize)
+                    SUB_BLOCK_K = int(self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize))
                     SUB_BLOCK_K = min(SUB_BLOCK_K, BLOCK_K)
                     if self.M < self.N:
                         configs.append([BLOCK_min_mn, BLOCK_max_mn, BLOCK_K,
@@ -147,24 +148,25 @@ class MatmulAutotune:
 
         BLOCK_min_mn_start = min(min_mn, 128)
         BLOCK_min_mn_start = self.next_power_of_2(BLOCK_min_mn_start)
-        for i in [1, 2, 4]:
+        for i in [1, 2, 4, 8]:
             BLOCK_min_mn = BLOCK_min_mn_start // i
             if BLOCK_min_mn < 8:
                 break
-            BLOCK_max_mn_start = self.L0CSize // 4 // BLOCK_min_mn
+            BLOCK_max_mn_start = int(self.L0CSize // 4 // BLOCK_min_mn)
             BLOCK_max_mn_start = min(max_mn, BLOCK_max_mn_start)
             BLOCK_max_mn_start = self.next_power_of_2(BLOCK_max_mn_start)
-            for j in [1, 2, 4]:
+            for j in [1, 2, 4, 8]:
                 BLOCK_max_mn = BLOCK_max_mn_start // j
                 if BLOCK_max_mn < 8:
                     break
-                BLOCK_K_start = self.L1Size // (BLOCK_min_mn * BLOCK_max_mn * self.dtype.itemsize)
+                BLOCK_K_start = int(self.L1Size // ((BLOCK_min_mn + BLOCK_max_mn) * self.dtype.itemsize))
                 BLOCK_K_start = min(BLOCK_K_start, self.K)
-                for k in [1, 2]:
+                BLOCK_K_start = self.next_power_of_2(BLOCK_K_start)
+                for k in [1, 2, 4]:
                     BLOCK_K = BLOCK_K_start // k
                     if BLOCK_K < 1:
                         break
-                    SUB_BLOCK_K =self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize)
+                    SUB_BLOCK_K = int(self.L0Size // (max(BLOCK_min_mn, BLOCK_max_mn) * self.dtype.itemsize))
                     SUB_BLOCK_K = min(SUB_BLOCK_K, BLOCK_K)
                     if self.M < self.N:
                         configs.append([BLOCK_min_mn, BLOCK_max_mn, BLOCK_K,
