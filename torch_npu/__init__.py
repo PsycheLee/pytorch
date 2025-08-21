@@ -1,4 +1,4 @@
-__all__ = ["erase_stream", "matmul_checksum", "HiFloat8Tensor"]
+__all__ = ["erase_stream", "matmul_checksum"]
 
 import os
 import sys
@@ -13,7 +13,6 @@ from functools import wraps
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
-os.environ["TORCH_WARM_POOL"] = "0"
 
 import torch
 from torch.distributed.fsdp import sharded_grad_scaler
@@ -66,9 +65,6 @@ import torch_npu.optim
 import torch_npu.dynamo
 import torch_npu._C
 import torch_npu._logging
-from torch_npu.utils import patch_getenv
-from torch_npu.utils.utils import _is_interactive_command_line
-import torch_npu._afd
 from torch_npu import profiler
 from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
 from torch_npu.contrib.function import npu_functional
@@ -76,10 +72,10 @@ from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
     _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
     add_optim_method, _inductor_register_device_op_overrides, \
-    _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch
+    _apply_npu_show_warning, _apply_npugraph_tree_methods
 from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
+from torch_npu.npu._stream_check import apply_sanitizer_patch
 from torch_npu.npu._format import _apply_npu_format_patch
-import torch_npu.utils._afd_ops
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
 import torch_npu.op_plugin
@@ -91,13 +87,12 @@ from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
 from torch_npu.multiprocessing.reductions import _add_reductions_methods
 from torch_npu.npu.utils import _erase_stream as erase_stream
-from torch_npu.utils.hif8_tensor import _HiFloat8Tensor as HiFloat8Tensor
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
+from torch_npu.dynamo import _patch_npu_trace_rules
 from torch_npu._C._distributed_c10d import ParallelStore
 from torch_npu.op_plugin.meta import _meta_registrations
-from torch_npu.dynamo import _patch_npu_trace_rules
 from torch_npu.version import __version__ as __version__
 from torch_npu import _op_plugin_docs
 del _op_plugin_docs
@@ -122,10 +117,6 @@ for name in dir(torch.ops.npu):
         __all__.append(name)
     setattr(torch, name, _wrap_torch_error_func(getattr(torch.ops.npu, name)))
 
-for name in dir(torch_npu._C._cd.DType):
-    if name.startswith('__') or name in ['_dir', 'name']:
-        continue
-    setattr(torch_npu, name, getattr(torch_npu._C._cd.DType, name))
 
 all_monkey_patches = [
     ["nn.functional", npu_functional],
@@ -173,7 +164,6 @@ def _apply_sharded_grad_scaler_patch():
 def _apply_class_patches():
     _apply_npu_show_warning()
     _add_storage_methods()
-    _apply_dlpack_patch()
     _apply_module_patch()
     _add_tensor_methods()
     _add_serialization_methods()
@@ -181,6 +171,7 @@ def _apply_class_patches():
     _add_collect_env_methods()
     add_dynamo_methods()
     add_optim_method()
+    apply_sanitizer_patch()
     _apply_sharded_grad_scaler_patch()
     add_perf_dump_patch()
     _apply_distributed_methods_patch()
@@ -203,11 +194,8 @@ def _apply_distributed_methods_patch():
     torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
     torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)    
     torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
-    torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
-        torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
 
 
-torch.serialization.add_safe_globals([torch_npu.npu._format.Format])
 torch.utils.rename_privateuse1_backend("npu")
 # rename device name to 'npu' and register funcs
 torch._register_device_module('npu', torch_npu.npu)
@@ -288,9 +276,6 @@ def _npu_shutdown():
     torch_npu._C._npu_shutdown(success)
     _except_handler.handle_exception()
     torch_npu.asd.asd.matmul_check._cleanup()
-    if torch_npu.npu.aclnn._use_static_aclnn_kernel:
-        from torch_npu._inductor.npu_static_kernel import uninstall_static_kernel
-        uninstall_static_kernel()
 
 
 # register npu shutdown hook on exit
@@ -317,17 +302,10 @@ _inductor_register_device_op_overrides()
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
 
-if _is_interactive_command_line():
+if hasattr(sys, 'ps1'):
     os.environ["TASK_QUEUE_ENABLE"] = '0'
     warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
                      Do not set it to 1 to prevent some unknown errors")
-
-# Enable transfer_to_npu via environment variable
-_transfer_to_npu_env = os.getenv("TORCH_TRANSFER_TO_NPU", "0")
-if _transfer_to_npu_env == "1":
-    from torch_npu.contrib import transfer_to_npu
-elif _transfer_to_npu_env != "0":
-    raise ValueError(f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported.")
 
 
 # This function is an entrypoint called by PyTorch
