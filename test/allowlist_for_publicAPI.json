@@ -2877,8 +2877,5 @@
   "torch_npu.utils.profiler": [
     "Singleton",
     "Profile"
-  ],
-  "torch_npu.dynamo.trace_rule": [
-    "TorchInGraphFunctionVariable"
   ]
 }
