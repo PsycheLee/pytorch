@@ -8,6 +8,8 @@ void InitAclops();
 void LazyInitAclops();
 void InitializeJitCompilationMode();
 
+bool IsJitCompileDisable();
+
 }  // namespace aclops
 }  // namespace at_npu
 

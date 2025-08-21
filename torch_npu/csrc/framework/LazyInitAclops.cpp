@@ -174,6 +174,22 @@ void LazyInitAclopsCore()
 #endif
 }
 
+bool IsJitCompileDisable()
+{
+    static const std::string jit_compile_option_name = "jitCompile";
+    auto option_value = c10_npu::option::GetOption(jit_compile_option_name);
+    if (option_value.has_value() && (option_value.value() == "disable")) {
+        return true;
+    } else {
+        static const std::string jit_compile_init_option_name = "jitCompileInit";
+        auto init_option_value = c10_npu::option::GetOption(jit_compile_init_option_name);
+        if (init_option_value.has_value() && (init_option_value.value() == "disable")) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void LazyInitAclops()
 {
     static auto acl_op_init_mode = c10_npu::option::OptionsManager::GetAclOpInitMode();
@@ -186,6 +202,9 @@ void LazyInitAclops()
 
     if (!encounteredAclops.exchange(true) && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
         RECORD_FUNCTION("LazyInitAclops", std::vector<c10::IValue>({}));
+        std::string val = IsJitCompileDisable() ? "disable" : "enable";
+        NPU_CHECK_ERROR(at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, val.c_str()));
+        ASCEND_LOGI("Set jitCompileInit option to %s", val.c_str());
         LazyInitAclopsCore();
         ASCEND_LOGI("Lazy init for aclops finished.")
     }
