@@ -2847,6 +2847,7 @@ private:
         }
 
         aclrtFree((void *)block->ptr);
+        ASCEND_LOGE("[IPC debug] uncached_delete free ptr=%p.", (void *)block->ptr);
         total_allocated_memory -= block->size;
 
         auto *pool = block->pool;
@@ -3133,6 +3134,7 @@ static void uncached_delete(void *ptr)
         c10_npu::npuSynchronizeDevice(false);
     }
     ASCEND_LOGD("Without NPUCachingAllocator, free by aclrtFree.");
+    ASCEND_LOGE("[IPC debug] uncached_delete free ptr=%p.", ptr);
     NPU_CHECK_ERROR(aclrtFree(ptr));
 }
 
@@ -3647,7 +3649,7 @@ public:
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemImportByKey(&npu_ipc_ptr_, handle_r.data, 0));
                 handle_s.assign(handle_r.data, ACL_IPC_HANDLE_SIZE);
                 ASCEND_LOGE("[IPC debug] getIpcDevPtr from aclrtIpcMemImportByKey, ptr=%p, handle=%s.",
-                    npu_ipc_ptr_.get(), handle_s.c_str());
+                    npu_ipc_ptr_, handle_s.c_str());
             } else if (type == SHAREABLE_NPU_EXPANDABLE_SEGMENT) {
                 expandable_segment_ =
                     ExpandableSegment::fromShared(device, ss)
@@ -3669,7 +3671,7 @@ public:
                 c10_npu::NPUGuard device_guard(device_);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(handle_s.c_str()));
                 ASCEND_LOGE("[IPC debug] receiver clear ptr=%p, handle=%s.",
-                    npu_ipc_ptr_.get(), handle_s.c_str());
+                    npu_ipc_ptr_, handle_s.c_str());
                 npu_ipc_ptr_ = nullptr;
             }
             if (expandable_segment_) {
