@@ -1678,8 +1678,12 @@ public:
                 size_t pid_num = torch_npu::ipc::getPids(&pids);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemSetImportPid(handle.data, pids, pid_num));
                 ipc_handle_map[base_ptr] = handle;
+                ASCEND_LOGE("[IPC debug] aclrtIpcMemGetExportKey from base_ptr=%p, size=%d to get handle=%s.",
+                    base_ptr, base_size, handle.data);
             } else {
                 handle = it->second;
+                ASCEND_LOGE("[IPC debug] get from ipc_handle_map, base_ptr=%p, size=%d and handle=%s.",
+                    base_ptr, base_size, handle.data);
             }
             ss.write((char*)&handle, ACL_IPC_HANDLE_SIZE);
         } else {
@@ -1688,6 +1692,8 @@ public:
                 SegmentRange(block->ptr, block->size), ss);
             offset = (char*)block->ptr - (char*)full_range.ptr;
         }
+        ASCEND_LOGE("[IPC debug] return from shareIpcHandle, handle=%s, offset=%d.",
+            ss.str().c_str(), offset);
         return ShareableHandle{offset, ss.str()};
     }
 
@@ -3640,6 +3646,8 @@ public:
                 ss.read(handle_r.data, ACL_IPC_HANDLE_SIZE);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemImportByKey(&npu_ipc_ptr_, handle_r.data, 0));
                 handle_s.assign(handle_r.data, ACL_IPC_HANDLE_SIZE);
+                ASCEND_LOGE("[IPC debug] getIpcDevPtr from aclrtIpcMemImportByKey, ptr=%p, handle=%s.",
+                    npu_ipc_ptr_.get(), handle_s.c_str());
             } else if (type == SHAREABLE_NPU_EXPANDABLE_SEGMENT) {
                 expandable_segment_ =
                     ExpandableSegment::fromShared(device, ss)
@@ -3660,6 +3668,8 @@ public:
             if (npu_ipc_ptr_) {
                 c10_npu::NPUGuard device_guard(device_);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(handle_s.c_str()));
+                ASCEND_LOGE("[IPC debug] receiver clear ptr=%p, handle=%s.",
+                    npu_ipc_ptr_.get(), handle_s.c_str());
                 npu_ipc_ptr_ = nullptr;
             }
             if (expandable_segment_) {
@@ -3691,6 +3701,7 @@ public:
         if (iter != ipcMemHandle_to_devptr.end()) {
             auto devptr = iter->second.wp_.lock();
             TORCH_INTERNAL_ASSERT(devptr, "entry in cache has missing shared_ptr");
+            ASCEND_LOGE("[IPC debug] getIpcDevPtr from ipcMemHandle_to_devptr, ptr=%p.", devptr.get());
             return devptr;
         }
         int curr_device = 0;

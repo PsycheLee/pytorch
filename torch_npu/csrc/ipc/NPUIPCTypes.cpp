@@ -98,6 +98,7 @@ bool NpuIPCSentDataLimbo::collect()
     // Need to reset blocks out of the critical section here, otherwise it
     // deadlocks.
     for (auto& sd : reset_blocks) {
+        ASCEND_LOGE("[IPC debug] sender remove ptr=%p from NpuIPCSentDataLimbo_.", sd.original_ptr_.get());
         sd.reset();
     }
     return freed_memory;
@@ -134,6 +135,7 @@ void NpuIPCSentDataDelete(void* ptr)
     }
     if (sent_data->counter_value() > 0) {
         npu_ipc_global_entities.NpuIPCSentDataLimbo_.add(std::move(sent_data));
+        ASCEND_LOGE("[IPC debug] sender add ptr=%p into NpuIPCSentDataLimbo_.", ptr);
     }
     npu_ipc_global_entities.NpuIPCSentDataLimbo_.collect();
 }
