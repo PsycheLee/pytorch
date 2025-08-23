@@ -446,6 +446,11 @@ bool Repository::ReadQueue()
         }
         ClearQueue();
         c10_npu::NPUEventManager::GetInstance().ClearUnrecordedCount();
+        if (GetStatus() == RepoStatus::STOP_EXIT) {
+            auto acl_ret = c10_npu::acl::AclrtSynchronizeDeviceWithTimeout();
+            ASCEND_LOGE("ReadQueue: SynchronizeDevice with FORCE STOP, device = %d, write_idx = %u, read_idx = %u, ret = %d, acl_ret = %d",
+                device_idx, write_idx.idx, read_idx.idx, GetStatus(), ret, acl_ret);
+        }
         return false;
     }
 
@@ -459,6 +464,11 @@ bool Repository::ReadQueue()
 
     read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
 
+    if (GetStatus() == RepoStatus::STOP_EXIT) {
+        auto acl_ret = c10_npu::acl::AclrtSynchronizeDeviceWithTimeout();
+        ASCEND_LOGE("ReadQueue: SynchronizeDevice with FORCE STOP, device = %d, write_idx = %u, read_idx = %u, ret = %d, acl_ret = %d",
+            device_idx, write_idx.idx, read_idx.idx, GetStatus(), ret, acl_ret);
+    }
     return true;
 }
 
