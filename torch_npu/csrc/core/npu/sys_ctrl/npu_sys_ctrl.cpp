@@ -18,14 +18,12 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 #include "third_party/acl/inc/acl/acl_op_compiler.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/framework/LazyInitAclops.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
-#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include  "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #ifdef SUCCESS
 #undef SUCCESS
 #endif
@@ -47,36 +45,6 @@ void SetDefaultAllowInternalFromatDisable()
 
     c10_npu::option::SetOption("ALLOW_INTERNAL_FORMAT", "disable");
     ASCEND_LOGI("Set ALLOW_INTERNAL_FORMAT default value disable.");
-}
-
-void SetDeterministicFromLevel()
-{
-    const static bool isAclStrongConsistencyExist = []() {
-        const std::string kMinRuntimeVersion = "8.5.0";
-        if (IsGteCANNVersion(kMinRuntimeVersion, "RUNTIME")) {
-            return true;
-        }
-        return false;
-    }();
-    if (!isAclStrongConsistencyExist) {
-        NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
-        return;
-    }
-
-    uint32_t level = c10_npu::GetDeterministicLevel();
-    if (level == 1) {
-        NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 1));
-        NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 0));
-        return;
-    } else if (level == 2) {
-        NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 1));
-        NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 1));
-        return;
-    } else if (level != 0) {
-        TORCH_CHECK(false, "'torch_npu.npu.set_deterministic_level' currently only supports configuring 0/1/2 !", PTA_ERROR(ErrCode::VALUE));
-    }
-    NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
-    NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 0));
 }
 
 #ifndef BUILD_LIBTORCH
@@ -113,12 +81,7 @@ std::string GetAclConfigJsonPath()
         ASCEND_LOGW("Failed to get npu path!");
         return "";
     }
-    std::string json_path = "";
-    if (c10_npu::is_lazy_set_device()) {
-        json_path = npu_path.append("torch_npu/acl_default.json");
-    } else {
-        json_path = npu_path.append("torch_npu/acl.json");
-    }
+    std::string json_path = npu_path.append("torch_npu/acl.json");
     std::string json_path_str = torch_npu::toolkit::profiler::Utils::RealPath(json_path);
     if (json_path_str == "") {
         ASCEND_LOGW("this path:%s is not exist!", json_path.c_str());
@@ -132,7 +95,7 @@ std::string GetAclConfigJsonPath()
 
 namespace c10_npu {
 
-NpuSysCtrl::NpuSysCtrl() : repeat_init_acl_flag_(true), init_flag_(false), lazy_init_flag_(false), host_finalize_flag_(false), device_id_(0) {}
+NpuSysCtrl::NpuSysCtrl() : repeat_init_acl_flag_(true), init_flag_(false), lazy_init_flag_(false), device_id_(0) {}
 
 // Get NpuSysCtrl singleton instance
 NpuSysCtrl &NpuSysCtrl::GetInstance()
@@ -176,21 +139,6 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     ASCEND_LOGD("Npu workspace allocator initialize successfully");
     c10_npu::option::OptionsManager::IsOomSnapshotEnable();
 
-    if (!c10_npu::is_lazy_set_device()) {
-        // There's no need to call c10_npu::GetDevice at the start of the process, because device 0 may not be needed
-        auto ret = aclrtGetDevice(&device_id_);
-        if (ret != ACL_ERROR_NONE) {
-            device_id_ = (device_id == -1) ? 0 : device_id;
-            NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
-        } else {
-            ASCEND_LOGW("Npu device %d has been set before global init.", device_id_);
-        }
-    } else {
-        if (device_id >= 0) {
-            NPU_CHECK_ERROR(c10_npu::SetDevice(device_id));
-        }
-    }
-
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
         const char *aclConfigPath = "acl.json";
         NPU_CHECK_ERROR(aclmdlSetDump(aclConfigPath));
@@ -200,14 +148,6 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     auto soc_name = c10_npu::acl::AclGetSocName();
     // set global soc name
     c10_npu::SetSocVersion(soc_name);
-
-    if (!c10_npu::is_lazy_set_device()) {
-        if (c10_npu::IsSupportInfNan()) {
-            c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_INFNAN);
-        } else {
-            c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_SATURATION);
-        }
-    }
 
     auto acl_op_init_mode = c10_npu::option::OptionsManager::GetAclOpInitMode();
     if (acl_op_init_mode == 0) {
@@ -221,11 +161,6 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
         SetDefaultAllowInternalFromatDisable();
     }
 
-    if (!c10_npu::is_lazy_set_device()) {
-        SetDeterministicFromLevel();
-        NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
-    }
-
     // lazy call for the setoption
     for (const auto &iter: lazy_fn_) {
         ASCEND_LOGD("start setoption for the lazy call.");
@@ -237,9 +172,6 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     lazy_fn_.clear();
 
     SetMainThread();
-    if (SetThreadAffinityInInitialize()) {
-        SetThreadAffinity(device_id_);
-    }
 
     init_flag_ = true;
     ASCEND_LOGD("Npu sys ctrl initialize successfully.");
@@ -249,10 +181,6 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
 
 NpuSysCtrl::SysStatus NpuSysCtrl::LazyInitialize(int device_id)
 {
-    if (!c10_npu::is_lazy_set_device()) {
-        return INIT_SUCC;
-    }
-
     if (lazy_init_flag_) {
         return INIT_SUCC;
     }
@@ -263,6 +191,12 @@ NpuSysCtrl::SysStatus NpuSysCtrl::LazyInitialize(int device_id)
 
     // There's no need to call c10_npu::GetDevice at the start of the process, because device 0 may not be needed
     auto ret = aclrtGetDevice(&device_id_);
+    if (ret != ACL_ERROR_NONE) {
+        device_id_ = (device_id == -1) ? 0 : device_id;
+        NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
+    } else {
+        ASCEND_LOGW("Npu device %d has been set before global init.", device_id_);
+    }
 
     if (c10_npu::IsSupportInfNan()) {
         c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_INFNAN);
@@ -270,7 +204,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::LazyInitialize(int device_id)
         c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_SATURATION);
     }
 
-    SetDeterministicFromLevel();
+    NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
 
     lazy_init_flag_ = true;
@@ -313,12 +247,6 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Finalize()
             c10_npu::NPUEventManager::GetInstance().ClearEvent();
             NPU_CHECK_WARN(c10_npu::DestroyUsedStreams());
             NPU_CHECK_WARN(c10_npu::ResetUsedDevices());
-#ifndef BUILD_LIBTORCH
-            if (c10d::symmetric_memory::Aclshmem_finalize_exist()) {
-                auto ret = c10d::symmetric_memory::Aclshmem_finalize();
-                ASCEND_LOGI("shmem_finalize emd, ret is %d", ret);
-            }
-#endif
             // Maintain a basic point of view, who applies for the resource, the resource is released by whom.
             // If aclInit is not a PTA call, then aclFinalize should not be a PTA call either.
             if (repeat_init_acl_flag_) {
@@ -354,16 +282,6 @@ bool NpuSysCtrl::GetInitFlag()
 bool NpuSysCtrl::GetLazyInitFlag()
 {
     return lazy_init_flag_;
-}
-
-void NpuSysCtrl::HostFinalize()
-{
-    host_finalize_flag_ = true;
-}
-
-bool NpuSysCtrl::GetHostFinalize()
-{
-    return host_finalize_flag_;
 }
 
 int NpuSysCtrl::InitializedDeviceID()

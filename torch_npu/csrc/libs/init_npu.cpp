@@ -23,7 +23,7 @@ void init_npu(const c10::DeviceIndex device_index)
         C10_NPU_SHOW_ERR_MSG();
         return;
     }
-    if (c10_npu::is_lazy_set_device() && !c10_npu::NpuSysCtrl::GetInstance().GetLazyInitFlag()) {
+    if (!c10_npu::NpuSysCtrl::GetInstance().GetLazyInitFlag()) {
         c10_npu::LazySetDevice(device_index);
         c10_npu::NpuSysCtrl::SysStatus lazystatus =
             c10_npu::NpuSysCtrl::GetInstance().LazyInitialize((int)device_index);
@@ -60,7 +60,6 @@ void finalize_npu()
             TORCH_CHECK(false, "NPU SynchronizeDevice failed err=:%s", e.what(), PTA_ERROR(ErrCode::ACL));
         }
 
-        c10_npu::NpuSysCtrl::GetInstance().HostFinalize();
         at_npu::native::CachingHostAllocator_emptyCache();
         try {
             c10_npu::NPUCachingAllocator::emptyCache();
