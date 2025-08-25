@@ -95,6 +95,8 @@ LOAD_FUNCTION(aclrtSetDeviceResLimit)
 LOAD_FUNCTION(aclrtResetDeviceResLimit)
 LOAD_FUNCTION(aclrtStreamGetId)
 LOAD_FUNCTION(aclrtMemcpyAsyncWithCondition)
+LOAD_FUNCTION(aclrtMemcpyBatch)
+LOAD_FUNCTION(aclrtMemcpyBatchAsync)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -1104,6 +1106,44 @@ aclError AclrtMemcpyAsyncWithCondition(void *dst, size_t destMax, const void *sr
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtMemcpyAsyncWithCondition", PROF_ERROR(ErrCode::NOT_FOUND));
     return func(dst, destMax, src, count, kind, stream);
+}
+
+aclError AclrtMemcpyBatch(void **dsts, size_t *destMax, void **srcs, size_t *sizes,
+                          size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
+                          size_t numAttrs, size_t *failIndex)
+{
+    typedef aclError(*AclrtMemcpyBatchFunc)(void **, size_t *, void **, size_t *,
+                                        size_t, aclrtMemcpyBatchAttr *, size_t *,
+                                        size_t, size_t *);
+    static AclrtMemcpyBatchFunc func = nullptr;
+    static bool support_flags = true;
+    if (func == nullptr && support_flags) {
+        func = (AclrtMemcpyBatchFunc) GET_FUNC(aclrtMemcpyBatch);
+    }
+    if (func == nullptr) {
+        support_flags = false;
+        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
+    }
+    return func(dsts, destMax, srcs, sizes, numBatches, attrs, attrsIndexes, numAttrs, failIndex);
+}
+
+aclError AclrtMemcpyBatchAsync(void **dsts, size_t *destMax, void **srcs, size_t *sizes,
+                               size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
+                               size_t numAttrs, size_t *failIndex, aclrtStream stream)
+{
+    typedef aclError(*AclrtMemcpyBatchAsyncFunc)(void **, size_t *, void **, size_t *,
+                                                 size_t, aclrtMemcpyBatchAttr *, size_t *,
+                                                 size_t, size_t *, aclrtStream);
+    static AclrtMemcpyBatchAsyncFunc func = nullptr;
+    static bool support_flags = true;
+    if (func == nullptr && support_flags) {
+        func = (AclrtMemcpyBatchAsyncFunc) GET_FUNC(aclrtMemcpyBatchAsync);
+    }
+    if (func == nullptr) {
+        support_flags = false;
+        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
+    }
+    return func(dsts, destMax, srcs, sizes, numBatches, attrs, attrsIndexes, numAttrs, failIndex, stream);
 }
 
 } // namespace acl
