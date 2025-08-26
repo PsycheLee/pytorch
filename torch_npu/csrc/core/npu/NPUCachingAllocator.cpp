@@ -102,6 +102,7 @@ const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version 
 const std::string kCannModule = "CANN";               // cann module name
 
 static char SHAREABLE_HANDLE_VERSION = 1;
+static int ipc_deleter_count = 0;
 enum ShareableHandleType : char {
     SHAREABLE_NPU_MALLOC = 'c',
     SHAREABLE_NPU_EXPANDABLE_SEGMENT = 'e'
@@ -3623,7 +3624,6 @@ public:
         this->free(ptr);
     }
 
-    static int ipc_deleter_count = 0;
     std::mutex IpcMutex;
     struct MemHandleCacheEntry {
         MemHandleCacheEntry(
