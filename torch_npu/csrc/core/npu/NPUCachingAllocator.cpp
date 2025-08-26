@@ -3623,6 +3623,7 @@ public:
         this->free(ptr);
     }
 
+    static int ipc_deleter_count = 0;
     std::mutex IpcMutex;
     struct MemHandleCacheEntry {
         MemHandleCacheEntry(
@@ -3670,6 +3671,15 @@ public:
             if (npu_ipc_ptr_) {
                 c10_npu::NPUGuard device_guard(device_);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(handle_s.c_str()));
+
+                ipc_deleter_count++;
+                if (ipc_deleter_count == c10_npu::option::OptionsManager::ErrorWhenReceiverClear()) {
+                    TORCH_CHECK(
+                        false,
+                        "Reciver deleted data!, ptr = %p", npu_ipc_ptr_,
+                        PTA_ERROR(ErrCode::NOT_SUPPORT));
+                }
+
                 ASCEND_LOGE("[IPC debug] receiver clear ptr=%p, handle=%s.",
                     npu_ipc_ptr_, handle_s.c_str());
                 npu_ipc_ptr_ = nullptr;
