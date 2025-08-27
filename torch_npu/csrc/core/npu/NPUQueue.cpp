@@ -348,7 +348,7 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
     logger->debug("MakeSureQueueEmpty: clearing successful, device = %d, write_idx = %u, read_idx = %u, status = %d",
         device_idx, write_idx.idx, read_idx.idx, GetStatus());
 
-    return SUCCESS;
+    return NPU_STATUS_SUCCESS;
 }
 
 bool Repository::WriteQueue(void *cur_paras)
