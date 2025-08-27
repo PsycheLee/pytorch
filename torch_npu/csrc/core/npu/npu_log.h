@@ -11,7 +11,7 @@
 #define INTERNEL_ERROR "INTERNEL_ERROR"
 #define PARAM_ERROR "PARAM_ERROR"
 #define ALLOC_ERROR "ALLOC_ERROR"
-#define FAILED "FAILED"
+#define NPU_STATUS_FAILED "FAILED"
 
 #define ASCEND_LOGE(fmt, ...)                                                                           \
     do {                                                                                                \
