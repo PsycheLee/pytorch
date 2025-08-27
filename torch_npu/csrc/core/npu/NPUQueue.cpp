@@ -244,7 +244,7 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
     std::string runtime_error;
     if (initialized == false) {
         ASCEND_LOGE("Task queue is not initialized, shouldn't call MakeSureQueueEmpty(). !!");
-        return NPU_STATUS_FAILED;
+        return FAILED;
     }
     ASCEND_LOGI("Begin to makesure taskqueue empty.");
     // While waiting for ACL thread to launch tasks,
