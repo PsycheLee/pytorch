@@ -232,8 +232,6 @@ static PyObject* THNPStorage_newSharedNpu(PyObject* _unused, PyObject* args)
         devPtr,
         ctx.release(),
         +[](void* ctx_) {
-            return;
-
             std::unique_ptr<IpcDeleterContext> ctx(
                 static_cast<IpcDeleterContext*>(ctx_));
 
