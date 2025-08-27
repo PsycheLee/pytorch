@@ -49,9 +49,6 @@ typedef void *aclrtStream;
 typedef void *aclrtEvent;
 typedef void *aclrtContext;
 typedef void *aclrtNotify;
-typedef void *aclrtLabel;
-typedef void *aclrtLabelList;
-typedef void *aclrtMbuf;
 typedef int aclError;
 typedef uint16_t aclFloat16;
 typedef struct aclDataBuffer aclDataBuffer;
@@ -111,6 +108,7 @@ static const int ACL_ERROR_PROF_ALREADY_RUN = 100042;
 static const int ACL_ERROR_PROF_NOT_RUN = 100043;
 static const int ACL_ERROR_DUMP_ALREADY_RUN = 100044;
 static const int ACL_ERROR_DUMP_NOT_RUN = 100045;
+static const int ACL_ERROR_RT_DEVICE_TASK_ABORT = 107022;
 static const int ACL_ERROR_PROF_REPEAT_SUBSCRIBE = 148046;
 static const int ACL_ERROR_PROF_API_CONFLICT = 148047;
 static const int ACL_ERROR_INVALID_MAX_OPQUEUE_NUM_CONFIG = 148048;
@@ -137,6 +135,12 @@ static const int ACL_ERROR_GE_FAILURE = 500002;
 static const int ACL_ERROR_RT_FAILURE = 500003;
 static const int ACL_ERROR_DRV_FAILURE = 500004;
 static const int ACL_ERROR_PROFILING_FAILURE = 500005;
+static const int ACL_ERROR_RT_DEVICE_MEM_ERROR = 507053;
+static const int ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR = 507054;
+static const int ACL_ERROR_RT_SUSPECT_DEVICE_MEM_ERROR = 507055;
+static const int ACL_ERROR_RT_LINK_ERROR = 507056;
+static const int ACL_ERROR_RT_SUSPECT_REMOTE_ERROR = 507057;
+static const int ACL_ERROR_RT_COMM_OP_RETRY_FAIL = 507904;
 
 #define ACL_TENSOR_SHAPE_RANGE_NUM 2
 #define ACL_TENSOR_VALUE_RANGE_NUM 2
@@ -163,14 +167,6 @@ typedef enum {
     ACL_INT4 = 29,
     ACL_UINT1 = 30,
     ACL_COMPLEX32 = 33,
-    ACL_HIFLOAT8 = 34,
-    ACL_FLOAT8_E5M2 = 35,
-    ACL_FLOAT8_E4M3FN = 36,
-    ACL_FLOAT8_E8M0 = 37,
-    ACL_FLOAT6_E3M2 = 38,
-    ACL_FLOAT6_E2M3 = 39,
-    ACL_FLOAT4_E2M1 = 40,
-    ACL_FLOAT4_E1M2 = 41,
 } aclDataType;
 
 typedef enum {
@@ -191,9 +187,6 @@ typedef enum {
     ACL_FORMAT_NCL = 47,
     ACL_FORMAT_FRACTAL_NZ_C0_16 = 50,
     ACL_FORMAT_FRACTAL_NZ_C0_32 = 51,
-    ACL_FORMAT_FRACTAL_NZ_C0_2 = 52,
-    ACL_FORMAT_FRACTAL_NZ_C0_4 = 53,
-    ACL_FORMAT_FRACTAL_NZ_C0_8 = 54,
 } aclFormat;
 
 typedef enum {
@@ -211,8 +204,7 @@ typedef enum {
 
 typedef enum {
     ACL_OPT_DETERMINISTIC = 0,
-    ACL_OPT_ENABLE_DEBUG_KERNEL = 1,
-    ACL_OPT_STRONG_CONSISTENCY = 2
+    ACL_OPT_ENABLE_DEBUG_KERNEL = 1
 } aclSysParamOpt;
 
 typedef enum {
