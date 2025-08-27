@@ -102,7 +102,6 @@ const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version 
 const std::string kCannModule = "CANN";               // cann module name
 
 static char SHAREABLE_HANDLE_VERSION = 1;
-static int ipc_deleter_count = 0;
 enum ShareableHandleType : char {
     SHAREABLE_NPU_MALLOC = 'c',
     SHAREABLE_NPU_EXPANDABLE_SEGMENT = 'e'
@@ -3669,20 +3668,10 @@ public:
         void clear()
         {
             if (npu_ipc_ptr_) {
-                // c10_npu::NPUGuard device_guard(device_);
-                // NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(handle_s.c_str()));
-
-                // ipc_deleter_count++;
-                // if (ipc_deleter_count == c10_npu::option::OptionsManager::ErrorWhenReceiverClear()) {
-                //     TORCH_CHECK(
-                //         false,
-                //         "Reciver deleted data!, ptr = %p", npu_ipc_ptr_,
-                //         PTA_ERROR(ErrCode::NOT_SUPPORT));
-                // }
-
-                // ASCEND_LOGE("[IPC debug] receiver clear ptr=%p, handle=%s.",
-                //     npu_ipc_ptr_, handle_s.c_str());
-                // npu_ipc_ptr_ = nullptr;
+                c10_npu::NPUGuard device_guard(device_);
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(handle_s.c_str()));
+                ASCEND_LOGE("[IPC debug] receiver clear ptr=%p, handle=%s.", npu_ipc_ptr_, handle_s.c_str());
+                npu_ipc_ptr_ = nullptr;
             }
             if (expandable_segment_) {
                 delete expandable_segment_;
