@@ -9,7 +9,7 @@ class TestAbs(TestUtils):
         result = torch.abs(first_element)
         return result
 
-    @parametrize('shape', [(1024, 32), (256, 8)])
+    @parametrize('shape', [(1024, 32), (256, 8), (512, 64)])
     @parametrize('dtype', ['float16', 'float32', 'bfloat16'])
     def test_pointwise_cases(self, shape, dtype):
         first_element = self._generate_tensor(shape, dtype)
