@@ -221,9 +221,8 @@ class SplitTiling:
     def find_longest_dimension(self, check_in_tiling=False):
         longest = None
         for axis in self.kernel.sorted_axis:
-            if (longest is None or axis.length > longest.length) and (
-                not check_in_tiling or axis not in self.kernel.tiling_axis
-            ):
+            not_tiling = not check_in_tiling or axis not in self.kernel.tiling_axis
+            if (longest is None or axis.length > longest.length) and not_tiling:
                 longest = axis
         return longest
 
