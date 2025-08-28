@@ -36,10 +36,10 @@ class LinearQuant(nn.Module):
                 If :attr:`bias` is ``True``, the values are initialized from
                 :math:`\mathcal{U}(-\sqrt{k}, \sqrt{k})` where
                 :math:`k = \frac{1}{\text{in\_features}}`
-        x1_dtype: Only support torch_npu.hifloat8, torch_npu.float4_e2m1, torch_npu.float4_e1m2, default to None.
-        x2_dtype: Only support torch_npu.hifloat8, torch_npu.float4_e2m1, torch_npu.float4_e1m2, default to None.
-        pertoken_scale_dtype: Only support torch_npu.float8_e8m0, default to None.
-        scale_dtype: Only support torch_npu.float8_e8m0, default to None.
+        x1_dtype: Only support torch_npu.hifloat8, torch_npu.float4_e2m1fn_x2, torch_npu.float4_e1m2fn_x2, default to None.
+        x2_dtype: Only support torch_npu.hifloat8, torch_npu.float4_e2m1fn_x2, torch_npu.float4_e1m2fn_x2, default to None.
+        pertoken_scale_dtype: Only support torch_npu.float8_e8m0fnu, default to None.
+        scale_dtype: Only support torch_npu.float8_e8m0fnu, default to None.
         group_sizes: a list of Int, the length of the list is 3.
                      the first element is group_size_m, means for input, group_size_m elements according to single scale in m dim,
                          default to 0.
