@@ -17,7 +17,7 @@ class TestSumAdd(TestUtils):
     @parametrize('dim', [0, 1, 2])
     @parametrize('dtype', ['float32'])
     def test_reduction_cases_shapes1(self, shape, dim, dtype):
-        a, b = [torch.randn(shape, requires_grad=False, dtype=eval('torch' + dtype), device="npu") for _ in range(2)]
+        a, b = [torch.randn(shape, requires_grad=False, dtype=eval('torch.' + dtype), device="npu") for _ in range(2)]
         r1 = self.foo(a, b, dim, shape)
         func = torch.compile(self.foo, backend="inductor")
         r = func(a, b, dim, shape)
