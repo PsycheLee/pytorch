@@ -25,6 +25,7 @@ else:
     from torch_npu.npu import device_count
     from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
     from torch_npu.utils._inductor import NPUDeviceOpOverrides
+    from torch_npu.utils._triton import patch_triton_for_inductor
 
     from . import config as npu_config
     from . import codegen
@@ -32,6 +33,7 @@ else:
     from .config import aggresive_autotune, num_vector_core, set_compile_threads, disable_comprehensive_padding
     from .config import log as npulog
     from .decomposition import _register_npu_inductor_decompositons
+    from .graph import patch_count_bytes
     from .lowering import make_reduction, npu_make_fallback
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
@@ -124,6 +126,9 @@ else:
     patch_is_gpu()
     patch_has_triton()
     disable_foreach()
+    patch_triton_for_inductor()
+    patch_count_bytes()
+    patch_device_need_guard()
 
 
 

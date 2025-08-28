@@ -48,7 +48,8 @@ from torch._inductor.runtime.triton_heuristics import (
     NoTritonConfigsError,
     TritonCompileResult,
     GridExpr,
-    config_to_dict
+    config_to_dict,
+    _pop_config_kwargs
 )
 from torch._inductor.runtime.runtime_utils import triton_hash_to_path_key
 from triton.compiler import CompiledKernel
@@ -493,7 +494,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         compile_meta["num_warps"] = cfg.num_warps
         compile_meta["num_stages"] = cfg.num_stages
         compile_meta["debug"] = (
-            os.getenv("INDUCTOR_ASCEND_DEBUG", 'false').lower() in ('true', '1') 
+            os.getenv("INDUCTOR_ASCEND_DEBUG", 'false').lower() in ('true', '1')
             and self.inductor_meta.get("assert_indirect_indexing", True)
             and not self.inductor_meta.get("is_hip", False)
         )
@@ -735,7 +736,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                     kernel_id = -1
                 if kernel_id not in fallback_id:
                     return False
-            return True        
+            return True
 
         if not should_fallback():
             return None
@@ -1201,6 +1202,31 @@ def persistent_reduction_npu_index(
         inductor_meta=inductor_meta,
         filename=filename,
         heuristic_type=HeuristicType.PERSISTENT_REDUCTION,
+    )
+
+
+def npu_user_autotune(
+        configs,
+        triton_meta,
+        filename=None,
+        inductor_meta=None,
+        custom_kernel=False
+):
+    if len(configs) == 0:
+        configs = [triton.Config({})]
+    else:
+        configs = [
+            triton.Config(c.get("kwargs", {}), **_pop_config_kwargs({**c}))
+            for c in configs
+        ]
+    return cached_autotune(
+        None,
+        configs,
+        triton_meta=triton_meta,
+        heuristic_type=HeuristicType.USER_AUTOTUNE,
+        filename=filename,
+        inductor_meta=inductor_meta,
+        custom_kernel=custom_kernel
     )
 
 

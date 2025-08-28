@@ -20,10 +20,12 @@ from torch._inductor.codegen.multi_kernel import MultiKernelCall
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg
 from torch._inductor.ir import IRNode, TensorBox, GraphPartitionSignature
 from torch._inductor.runtime.runtime_utils import dynamo_timed
-from torch._inductor.utils import DeferredLineBase, IndentedBuffer
+from torch._inductor.runtime.triton_heuristics import grid as default_grid_fn
+from torch._inductor.utils import DeferredLineBase, IndentedBuffer, cache_on_self
 from torch._inductor.virtualized import V
 from torch._inductor.utils import _align, ALIGN_BYTES
 
+from .triton_utils import write_npu_triton_header_once, define_user_defined_npu_triton_kernel
 from .. import config as npu_config
 from ..config import npu_block as NPU_ALIGN_BYTES
 
@@ -235,6 +237,7 @@ class CppWrapperNpu(CppWrapperCpu):
                 """
                 #include <torch_npu/csrc/inductor/aoti_runtime/interface.h>
                 #include <torch_npu/csrc/inductor/aoti_runtime/model.h>
+                #include <torch_npu/csrc/inductor/aoti_runtime/utils_npu.h>
                 """
             )
             with open(
@@ -279,6 +282,7 @@ class CppWrapperNpu(CppWrapperCpu):
 
                 #include <torch_npu/csrc/inductor/aoti_runtime/device_utils.h>
                 #include <torch_npu/csrc/inductor/aoti_runtime/utils.h>
+                #include <torch_npu/csrc/inductor/aoti_runtime/utils_npu.h>
                 using namespace torch::aot_inductor;
                 """
             )
@@ -337,6 +341,10 @@ class CppWrapperNpu(CppWrapperCpu):
         self.header.splice("#include <experiment/runtime/runtime/rt.h>")
         if npu_config.aot_inductor.debug_kernel:
             self.header.splice("#include <torch/torch.h>")
+
+    @cache_on_self
+    def write_triton_header_once(self) -> None:
+        write_npu_triton_header_once(self)
 
     def write_get_raw_stream(self, device_idx: int, graph=None) -> str:
         name = f"stream{device_idx}"
@@ -408,6 +416,24 @@ class CppWrapperNpu(CppWrapperCpu):
                     )
                 self.prefix.writeline("\n")
             return super().generate(is_inference)
+
+    def define_user_defined_triton_kernel(
+            self,
+            kernel,
+            configs,
+            kwargs,
+            restore_value_args,
+            reset_to_zero_args,
+    ):
+        return define_user_defined_npu_triton_kernel(
+            self,
+            kernel,
+            configs,
+            kwargs,
+            restore_value_args,
+            reset_to_zero_args,
+        )
+
 
     def generate_user_defined_triton_kernel(
         self,
@@ -845,6 +871,8 @@ class CppWrapperNpu(CppWrapperCpu):
         new_args = []
         new_args_types = []
         for arg, arg_type in zip(call_args, arg_types):
+            if npu_config.inductor_static_mode and isinstance(arg, sympy.Integer):
+                    continue
             if isinstance(arg, str):
                 if isinstance(arg_type, torch_dtype) and should_unwrap_unspec_arg(arg):
                     # dynamo wraps unspec variable as 0d CPU tensor, need convert to scalar
