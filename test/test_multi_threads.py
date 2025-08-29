@@ -12,6 +12,7 @@ import numpy as np
 import torch_npu
 import torch_npu.utils
 
+
 class TestST(MultiProcessTestCase):
     def setUp(self):
         super().setUp()
@@ -67,7 +68,7 @@ class TestST(MultiProcessTestCase):
         muldevice = True
         result = [0]
 
-        for i in range(num_threads):
+        for _ in range(num_threads):
             t = threading.Thread(target=test_func, args=(result, ))
             threads.append(t)
             t.start()
@@ -95,7 +96,7 @@ class TestST(MultiProcessTestCase):
         threads = []
         result = [0]
 
-        for i in range(num_threads):
+        for _ in range(num_threads):
             t = threading.Thread(target=test_func, args=(result,))
             threads.append(t)
             t.start()
@@ -147,7 +148,7 @@ class TestST(MultiProcessTestCase):
         threads = []
         result = [0]
 
-        for i in range(num_threads):
+        for _ in range(num_threads):
             t = threading.Thread(target=test_func, args=(result,))
             threads.append(t)
             t.start()
