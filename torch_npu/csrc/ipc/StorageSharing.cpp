@@ -16,7 +16,6 @@
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
-#include "torch_npu/csrc/core/npu/NPUStream.h"
 
 #include "torch_npu/csrc/ipc/NPUIPCTypes.h"
 #include "torch_npu/csrc/ipc/StorageSharing.h"
@@ -235,9 +234,6 @@ static PyObject* THNPStorage_newSharedNpu(PyObject* _unused, PyObject* args)
         +[](void* ctx_) {
             std::unique_ptr<IpcDeleterContext> ctx(
                 static_cast<IpcDeleterContext*>(ctx_));
-
-            c10_npu::npuSynchronizeDevice();
-            ASCEND_LOGE("[IPC debug] Succeed to npuSynchronizeDevice.");
 
             ctx->received_data.shared_ptr_.reset();
 
