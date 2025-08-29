@@ -14,6 +14,7 @@ from torch._inductor.codegen.wrapper import (
     user_defined_kernel_grid_fn_code,
     pexpr,
 )
+from torch._inductor.ir import IRNode
 from torch._inductor.runtime import triton_heuristics
 from torch._inductor.utils import (
     cache_on_self,
