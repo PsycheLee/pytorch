@@ -236,11 +236,9 @@ static PyObject* THNPStorage_newSharedNpu(PyObject* _unused, PyObject* args)
             std::unique_ptr<IpcDeleterContext> ctx(
                 static_cast<IpcDeleterContext*>(ctx_));
 
-            NPUStatus ret = c10_npu::emptyAllNPUStream();
-            if (ret != SUCCESS) {
-                ASCEND_LOGE("[IPC debug] Failed to empty NPU task queue, ret: %s", ret.c_str());
-            }
-            ASCEND_LOGE("[IPC debug] Succeed to empty NPU task queue.");
+            c10_npu::npuSynchronizeDevice();
+            ASCEND_LOGE("[IPC debug] Succeed to npuSynchronizeDevice.");
+
             ctx->received_data.shared_ptr_.reset();
 
             try {
