@@ -3668,10 +3668,10 @@ public:
         void clear()
         {
             if (npu_ipc_ptr_) {
-                c10_npu::npuSynchronizeDevice();
+                c10_npu::NPUGuard device_guard(device_);
+                c10_npu::npuSynchronizeDevice(true);
                 ASCEND_LOGE("[IPC debug] Succeed to npuSynchronizeDevice.");
 
-                c10_npu::NPUGuard device_guard(device_);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(handle_s.c_str()));
                 ASCEND_LOGE("[IPC debug] receiver clear ptr=%p, handle=%s.", npu_ipc_ptr_, handle_s.c_str());
                 npu_ipc_ptr_ = nullptr;
