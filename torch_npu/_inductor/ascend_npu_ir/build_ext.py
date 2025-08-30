@@ -1,4 +1,3 @@
-
 import os
 import shutil
 import subprocess
@@ -6,99 +5,143 @@ import torch
 import torch_npu
 import stat
 import sysconfig
+import sys
+import functools
+import threading
+from pathlib import Path
 
 from setuptools import setup
 from pybind11.setup_helpers import Pybind11Extension
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# 获取脚本绝对路径
+BASE_DIR = Path(os.path.dirname(os.path.abspath(__file__)))
 asc_path = os.getenv("ASCEND_HOME_PATH", "")
-if asc_path == "":
-    raise Exception("ASCEND_HOME_PATH is not set, source <ascend-toolkit>/set_env.sh first")
+if not asc_path:
+    raise RuntimeError("ASCEND_HOME_PATH is not set, source <ascend-toolkit>/set_env.sh first")
 
 torch_npu_path = os.path.dirname(os.path.realpath(torch_npu.__file__))
-def anir_build_libcpp_common():
-    lib_dir = os.path.join(BASE_DIR, "ascend_npu_ir/lib")
-    os.makedirs(lib_dir, exist_ok=True)
-    os.chmod(lib_dir, mode=stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP)
+
+# 创建全局安装目录
+INSTALL_DIR = BASE_DIR / "ascend_npu_ir"
+LIB_DIR = INSTALL_DIR / "lib"
+os.makedirs(LIB_DIR, exist_ok=True)
+os.chmod(LIB_DIR, stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP)
+
+def run_once(func):
+    result = None
+    has_run = False
+    lock = threading.Lock()
     
-    src_path = os.path.join(BASE_DIR, "ascend_npu_ir/cpp_common/cpp_common.cpp")
-    so_path = os.path.join(lib_dir, "libcpp_common.so")
-    if os.path.exists(so_path):
-        return
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        nonlocal result, has_run
+        
+        if has_run:
+            return result
+            
+        with lock:
+            if not has_run:
+                result = func(*args, **kwargs)
+                has_run = True
+                
+        return result
+        
+    return wrapper
+
+def get_cxx_compiler():
+    """获取C++编译器路径"""
+    cxx = os.environ.get("CXX") or os.environ.get("CC")
+    if cxx:
+        return cxx
+    for compiler in ["clang++", "g++"]:
+        if path := shutil.which(compiler):
+            return path
+    raise RuntimeError("Failed to find C++ compiler (tried clang++, g++)")
+
+@run_once
+def anir_build_libcpp_common(so_path):
+    """构建共享库（带缓存检查）"""
+    src_path = BASE_DIR / "ascend_npu_ir" / "cpp_common" / "cpp_common.cpp"
     
-    # 获取C++编译器
-    cxx = os.environ.get("CC")
-    if cxx is None:
-        clangxx = shutil.which("clang++")
-        gxx = shutil.which("g++")
-        cxx = clangxx if clangxx is not None else gxx
-        if cxx is None:
-            raise RuntimeError("Failed to find C++ compiler")
-    
-    if hasattr(sysconfig, 'get_default_scheme'):
-        scheme = sysconfig.get_default_scheme()
-    else:
-        scheme = sysconfig._get_default_scheme()
+    # 获取Python头文件路径
+    scheme = sysconfig.get_default_scheme()
     if scheme == 'posix_local':
         scheme = 'posix_prefix'
-    py_include_dir = sysconfig.get_paths(scheme=scheme)["include"]
+    py_include = sysconfig.get_paths(scheme=scheme)["include"]
     
+    # 构建编译命令
     cc_cmd = [
-        cxx,
-        src_path,
-        f"-I{py_include_dir}",
-        f"-I{os.path.join(BASE_DIR, 'ascend_npu_ir/_C/include')}",
-        f"-I{os.path.join(asc_path, 'include')}",
-        f"-L{os.path.join(asc_path, 'lib64')}",
+        get_cxx_compiler(),
+        str(src_path),
+        f"-I{py_include}",
+        f"-I{BASE_DIR / 'ascend_npu_ir' / '_C' / 'include'}",
+        f"-I{asc_path}/include",
+        f"-L{asc_path}/lib64",
         f"-I{os.path.dirname(os.path.realpath(torch.__file__))}/include",
         f"-I{os.path.join(torch_npu_path, 'include')}",
         f"-L{os.path.join(torch_npu_path, 'lib')}",
         "-lruntime", "-lascendcl", "-ltorch_npu", "-lprofapi",
         "-std=c++17", 
-        f"-D_GLIBCXX_USE_CXX11_ABI={int(0)}",
-        "-fPIC", "-shared", "-o", so_path
+        f"-D_GLIBCXX_USE_CXX11_ABI={int(torch._C._GLIBCXX_USE_CXX11_ABI)}",
+        "-fPIC", "-shared", "-o", str(so_path)
     ]
     
-    print(f"Building libcpp_common.so with command:\n{' '.join(cc_cmd)}")
-    ret = subprocess.call(cc_cmd)
-    
-    if ret == 0:
-        print(f"Successfully built: {so_path}")
-    else:
-        raise RuntimeError(f"Failed to build libcpp_common.so (exit code {ret})")
+    # 执行编译
+    print(f"Executing: {' '.join(cc_cmd)}")
+    if (ret := subprocess.call(cc_cmd)) != 0:
+        raise RuntimeError(f"Build failed with code {ret}")
+    print(f"Successfully built: {so_path}")
 
+@run_once
 def anir_build_pybind_extension():
-    lib_dir = os.path.join(BASE_DIR, "ascend_npu_ir/lib")
-    lib_path = os.path.join(lib_dir, "libcpp_common.so")
-    if os.path.exists(lib_path):
-        return
-    
-    if not os.path.exists(lib_path):
-        raise RuntimeError(f"libcpp_common.so not found at {lib_path}. Build it first.")
+    """构建Python扩展模块"""
+    # 确保扩展模块被构建到正确的目录
+    build_lib_dir = str(INSTALL_DIR)
     
     extension = Pybind11Extension(
-        os.path.join(BASE_DIR, 'ascend_npu_ir._C'), 
-        [os.path.join(BASE_DIR, 'ascend_npu_ir/_C/extension.cpp')], 
+        '_C', 
+        [str(BASE_DIR / 'ascend_npu_ir' / '_C' / 'extension.cpp')], 
         include_dirs=[
-            os.path.join(BASE_DIR, 'ascend_npu_ir/_C/include'),
-            os.path.join(asc_path, 'include')
+            str(BASE_DIR / 'ascend_npu_ir' / '_C' / 'include'),
+            f'{asc_path}/include'
         ],
         library_dirs=[
-            os.path.join(asc_path, 'lib64'),
-            lib_dir
+            f'{asc_path}/lib64',
+            str(LIB_DIR)
         ],
-        libraries=['runtime', 'cpp_common'],  # 链接 libcpp_common.so
+        libraries=['runtime', 'cpp_common'],
         extra_link_args=[
-            f'-Wl,-rpath,{os.path.join(asc_path, "lib64")}',
-            f'-Wl,-rpath,{lib_dir}'
+            f'-Wl,-rpath,{asc_path}/lib64',
+            f'-Wl,-rpath,{LIB_DIR}'
         ],
         extra_compile_args=["-std=c++17"],
-        build_lib='dist',
     )
     
-    setup(
-        name="ascend_npu_ir",
-        version="0.1",
-        ext_modules=[extension],
-        script_args=["build_ext", "--inplace"]
-    )
+    # 切换到项目根目录进行构建
+    original_cwd = os.getcwd()
+    os.chdir(BASE_DIR)
+    
+    try:
+        setup(
+            name="ascend_npu_ir",
+            version="0.1",
+            ext_modules=[extension],
+            script_args=["build_ext", f"--build-lib={build_lib_dir}"],
+        )
+    finally:
+        os.chdir(original_cwd)  # 恢复原始工作目录
+
+
+def build_ascend_npu_ir_ext():
+    try:
+        so_path = LIB_DIR / "libcpp_common.so"
+        if not so_path.exists():
+            print(f"Building libcpp_common.so at {so_path}")
+            anir_build_libcpp_common(so_path)
+            anir_build_pybind_extension()
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+if __name__ == "__main__":
+    build_ascend_npu_ir_ext()
