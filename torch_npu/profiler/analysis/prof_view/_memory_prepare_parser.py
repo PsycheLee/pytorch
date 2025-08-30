@@ -210,6 +210,9 @@ class MemoryPrepareParser(BaseParser):
         device_ids = ProfilerPathManager.get_device_id(cann_path)
         device_index = device_ids[0] if len(device_ids) == 1 else -1
         torch_ops = [torch_op for torch_op in torch_ops if torch_op.name != "empty_tensor" and torch_op.name != "malloc_workspace"]
+        torch_ops_tid_dict = defaultdict(list)
+        for torch_op in torch_ops:
+            torch_ops_tid_dict[torch_op.event.tid].append(torch_op)
         for records in ptr_records:
             combine_data = list()
             records_len = len(records)
@@ -217,9 +220,9 @@ class MemoryPrepareParser(BaseParser):
                 continue
             dequeue_record = self._find_related_dequeue_record(records[0])
             if dequeue_record is None:
-                op_name = self._find_matched_torch_op_name(records[0].time_ns, torch_ops)
+                op_name = self._find_matched_torch_op_name(records[0].time_ns, torch_ops_tid_dict[records[0].tid])
             else:
-                op_name = self._find_real_op_name_of_record(dequeue_record, torch_ops)
+                op_name = self._find_real_op_name_of_record(dequeue_record, torch_ops_tid_dict[dequeue_record.tid])
             if records_len == 1:
                 if hasattr(records[0], 'component_type') and records[0].component_type == Constant.CACHING_TYPE:
                     self._incomplete_num += 2
@@ -256,6 +259,9 @@ class MemoryPrepareParser(BaseParser):
         device_ids = ProfilerPathManager.get_device_id(cann_path)
         device_tag = "NPU:" + str(device_ids[0]) if len(device_ids) == 1 else ""
         torch_ops = [torch_op for torch_op in torch_ops if torch_op.name != "empty_tensor" and torch_op.name != "malloc_workspace"]
+        torch_ops_tid_dict = defaultdict(list)
+        for torch_op in torch_ops:
+            torch_ops_tid_dict[torch_op.event.tid].append(torch_op)
         for records in ptr_records:
             combine_data = list()
             records_len = len(records)
@@ -263,9 +269,9 @@ class MemoryPrepareParser(BaseParser):
                 continue
             dequeue_record = self._find_related_dequeue_record(records[0])
             if dequeue_record is None:
-                op_name = self._find_matched_torch_op_name(records[0].time_ns, torch_ops)
+                op_name = self._find_matched_torch_op_name(records[0].time_ns, torch_ops_tid_dict[records[0].tid])
             else:
-                op_name = self._find_real_op_name_of_record(dequeue_record, torch_ops)
+                op_name = self._find_real_op_name_of_record(dequeue_record, torch_ops_tid_dict[dequeue_record.tid])
             if records_len == 1:
                 if hasattr(records[0], 'component_type') and records[0].component_type == Constant.CACHING_TYPE:
                     self._incomplete_num += 2
