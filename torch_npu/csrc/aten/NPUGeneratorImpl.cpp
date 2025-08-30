@@ -158,9 +158,13 @@ void NPUGeneratorState::register_graph(c10_npu::NPUGraph* graph)
  */
 void NPUGeneratorState::unregister_graph(c10_npu::NPUGraph* graph)
 {
+    // Ensures that the RNG state is not currently being captured.
+    c10_npu::assertNotCapturing(
+        "Cannot unregister the state during capturing stage.");
     // Verify the graph was previously registered.
-    TORCH_CHECK(registered_graphs_.find(graph) != registered_graphs_.end(),
-                "The graph should be registered to the state");
+    TORCH_CHECK(
+        registered_graphs_.find(graph) != registered_graphs_.end(),
+        "The graph should be registered to the state");
 
     // Remove the graph from the set of registered graphs.
     registered_graphs_.erase(graph);
@@ -204,13 +208,11 @@ void NPUGeneratorState::replay_prologue(uint64_t wholegraph_increment)
     // Ensures the generator is not in capturing mode.
     c10_npu::assertNotCapturing(
         "Cannot prepare for replay during capturing stage.");
-    if (wholegraph_increment) {
-        seed_extragraph_.fill_(int64_t(seed_));
-        offset_extragraph_.fill_(int64_t(philox_offset_per_thread_));
-        // Applies the total increment achieved during previous captures to update the
-        // offset.
-        increase(wholegraph_increment);
-    }
+    seed_extragraph_.fill_(int64_t(seed_));
+    offset_extragraph_.fill_(int64_t(philox_offset_per_thread_));
+    // Applies the total increment achieved during previous captures to update the
+    // offset.
+    increase(wholegraph_increment);
 }
 
 /**
@@ -250,12 +252,9 @@ NPUGeneratorImpl::NPUGeneratorImpl(c10::DeviceIndex device_index, c10::intrusive
  */
 void NPUGeneratorImpl::set_current_seed(uint64_t seed)
 {
-    if (C10_LIKELY(c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
-        state_->seed_ = seed;
-        state_->philox_offset_per_thread_ = 0;
-    } else {
-        TORCH_CHECK(state_->seed_ == seed, "NPUGeneratorImpl::set_current_seed cann be called during stream capture only if new seed is the same as the original seed.");
-    }
+    c10_npu::assertNotCapturing("Cannot call NPUGeneratorImpl::set_current_seed while in capture mode");
+    state_->seed_ = seed;
+    state_->philox_offset_per_thread_ = 0;
 }
 
 /**
@@ -285,6 +284,9 @@ uint64_t NPUGeneratorImpl::get_offset() const
  */
 uint64_t NPUGeneratorImpl::current_seed() const
 {
+    c10_npu::assertNotCapturing("Cannot call NPUGeneratorImpl::current_seed while in capture mode");
+    // Debatable if current_seed() should be allowed in captured regions.
+    // Conservatively disallow it for now.
     return state_->seed_;
 }
 
@@ -339,6 +341,7 @@ c10::intrusive_ptr<c10::TensorImpl> NPUGeneratorImpl::get_state() const
  */
 void NPUGeneratorImpl::set_state(const c10::TensorImpl& new_state)
 {
+    c10_npu::assertNotCapturing("Please ensure to utilize the NPUGeneratorImpl::set_state_index method during capturing.");
     static const size_t seed_size = sizeof(uint64_t);
     static const size_t offset_size = sizeof(int64_t);
     static const size_t total_size = seed_size + offset_size;
@@ -423,11 +426,6 @@ void NPUGeneratorImpl::unregister_graph(c10_npu::NPUGraph* graph)
     state_->unregister_graph(graph);
 }
 
-void NPUGeneratorImpl::set_secondary_stream_capture_state(bool secondary_stream_capture_state)
-{
-    state_->secondary_stream_capture_state_ = secondary_stream_capture_state;
-}
-
 /**
  * Gets the seed and philox offset value to be used in
  * curandStatePhilox4_32_10, in an opaque PhiloxNpuState that's safe
@@ -457,8 +455,7 @@ PhiloxNpuState NPUGeneratorImpl::philox_npu_state(uint64_t increment)
         return PhiloxNpuState(
             &state_->seed_extragraph_,
             &state_->offset_extragraph_,
-            offset,
-            state_->secondary_stream_capture_state_);
+            offset);
     } else {
         uint64_t offset = state_->philox_offset_per_thread_;
         state_->increase(increment);
