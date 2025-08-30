@@ -3,13 +3,12 @@ import os
 import torch
 from torch._inductor import config as inductor_config
 
-if inductor_config.max_autotune:
+if os.getenv('TORCHINDUCTOR_MAX_AUTOTUNE', '0') == '1':
     _has_inited = False
     if not _has_inited:
         _has_inited = True
-        from .ascend_npu_ir.build_ext import anir_build_pybind_extension, anir_build_libcpp_common
-        anir_build_pybind_extension()
-        anir_build_libcpp_common()
+        from .ascend_npu_ir.build_ext import build_ascend_npu_ir_ext
+        build_ascend_npu_ir_ext()
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
 else:
     from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
