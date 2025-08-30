@@ -159,7 +159,8 @@ def patch_inductor_wrapper():
     
     def new_call(self, model_, inputs_):
         if self.config.get('max_autotune', False):
-            torch._inductor.config.max_autotune = True
+            import os
+            os.environ['TORCHINDUCTOR_MAX_AUTOTUNE'] = '1'
         register_inductor_npu()
         return src_call(self, model_, inputs_)
     _TorchCompileInductorWrapper.__call__ = new_call
