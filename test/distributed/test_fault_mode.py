@@ -78,7 +78,7 @@ class TestMode(TestCase):
     def test_diff_dtype(self):
         path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_diff_dtype.py')
         process = subprocess.Popen(["torchrun", "--nproc-per-node=2", f"{path}"], shell=False, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, errors='ignore')
+                                   stderr=subprocess.PIPE, text=True)
         message = process.stderr.read()
         process.stderr.close()
         process.stdout.close()
@@ -123,7 +123,7 @@ class TestMode(TestCase):
     def test_discontinuous_tensor(self):
         path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_discontinuous_tensor.py')
         process = subprocess.Popen(["torchrun", "--nproc-per-node=2", f"{path}"], shell=False, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, errors='ignore')
+                                   stderr=subprocess.PIPE, text=True)
         message = process.stderr.read()
         process.stderr.close()
         process.stdout.close()
@@ -145,11 +145,7 @@ class TestMode(TestCase):
         process.terminate()
         process.wait()
         self.assertIn(
-            "wait for compute device to finish failed",
-            message
-        )
-        self.assertIn(
-            "times out",
+            "The wait execution of the Notify register times out",
             message
         )
 
