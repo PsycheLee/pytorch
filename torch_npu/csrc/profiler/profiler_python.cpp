@@ -252,6 +252,7 @@ private:
 
 PythonTracer& PythonTracer::singleton()
 {
+    pybind11::gil_scoped_release release_gil;
     static PythonTracer singleton_;
     return singleton_;
 }
