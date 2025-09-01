@@ -15,6 +15,7 @@ from torch.utils import _pytree as pytree
 
 import torch_npu
 import torch_npu.testing
+from torch_npu.profiler.analysis.prof_common_func._constant import print_warn_msg
 
 profile = functools.partial(
     torch.profiler.profile, record_shapes=True, profile_memory=True, with_stack=True
@@ -1233,13 +1234,13 @@ class TestMemoryProfilerE2E(TestCase):
             aten::detach                             7 (GRADIENT)                                  -> 7 (GRADIENT)
 
             -- Optimizer --------------------------------------------------------------------------------------------
-            aten::clone                              7 (GRADIENT)                                  -> 10 (OPTIMIZER_STATE)
-            aten::detach                             10 (OPTIMIZER_STATE)                          -> 10 (OPTIMIZER_STATE)
-            aten::detach                             10 (OPTIMIZER_STATE)                          -> 10 (OPTIMIZER_STATE)
+            aten::detach                             7 (GRADIENT)                                  -> 7 (OPTIMIZER_STATE)
+            aten::detach                             7 (OPTIMIZER_STATE)                           -> 7 (OPTIMIZER_STATE)
+            aten::clone                              7 (OPTIMIZER_STATE)                           -> 10 (OPTIMIZER_STATE)
             aten::add_.Tensor                        2 (PARAMETER), 10 (OPTIMIZER_STATE)           -> 2 (PARAMETER)
-            aten::clone                              9 (GRADIENT)                                  -> 11 (OPTIMIZER_STATE)
-            aten::detach                             11 (OPTIMIZER_STATE)                          -> 11 (OPTIMIZER_STATE)
-            aten::detach                             11 (OPTIMIZER_STATE)                          -> 11 (OPTIMIZER_STATE)
+            aten::detach                             9 (GRADIENT)                                  -> 9 (OPTIMIZER_STATE)
+            aten::detach                             9 (OPTIMIZER_STATE)                           -> 9 (OPTIMIZER_STATE)
+            aten::clone                              9 (OPTIMIZER_STATE)                           -> 11 (OPTIMIZER_STATE)
             aten::add_.Tensor                        3 (PARAMETER), 11 (OPTIMIZER_STATE)           -> 3 (PARAMETER)""",
         )
 
