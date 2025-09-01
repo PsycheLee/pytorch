@@ -189,8 +189,8 @@ class TestLinearQuant(TestCase):
     def test_npu_linear_quant_mxfp8(self):
         x1 = torch.randint(-5, 5, (112, 944), dtype=torch.float8_e4m3fn).npu()
         x2 = torch.randint(-5, 5, (184, 944), dtype=torch.float8_e4m3fn).npu()
-        scale = torch.randint(-5, 5, (184, 30), dtype=torch.int8).npu()
-        pertoken_scale = torch.randint(-5, 5, (112, 30), dtype=torch.int8).npu()
+        scale = torch.randint(-5, 5, (184, 15, 2), dtype=torch.int8).npu()
+        pertoken_scale = torch.randint(-5, 5, (112, 15, 2), dtype=torch.int8).npu()
         supported_output = torch_npu.npu_quant_matmul(x1, x2.t(), scale, pertoken_scale=pertoken_scale, scale_dtype=torch_npu.float8_e8m0fnu, pertoken_scale_dtype=torch_npu.float8_e8m0fnu, output_dtype=torch.bfloat16, group_sizes=[1, 1, 32])
         in_features = 944
         out_features = 184
@@ -207,8 +207,8 @@ class TestLinearQuant(TestCase):
     def test_npu_linear_quant_mxfp4(self):
         x1 = torch.randint(-5, 5, (112, 944), dtype=torch.float8_e4m3fn).npu()
         x2 = torch.randint(-5, 5, (184, 944), dtype=torch.float8_e4m3fn).npu()
-        scale = torch.randint(-5, 5, (184, 60), dtype=torch.int8).npu()
-        pertoken_scale = torch.randint(-5, 5, (112, 60), dtype=torch.int8).npu()
+        scale = torch.randint(-5, 5, (184, 30, 2), dtype=torch.int8).npu()
+        pertoken_scale = torch.randint(-5, 5, (112, 30, 2), dtype=torch.int8).npu()
         supported_output = torch_npu.npu_quant_matmul(x1, x2.t(), scale, pertoken_scale=pertoken_scale, x1_dtype=torch_npu.float4_e1m2fn_x2, x2_dtype=torch_npu.float4_e2m1fn_x2, scale_dtype=torch_npu.float8_e8m0fnu, pertoken_scale_dtype=torch_npu.float8_e8m0fnu, output_dtype=torch.bfloat16, group_sizes=[1, 1, 32])
         in_features = 944
         out_features = 184
