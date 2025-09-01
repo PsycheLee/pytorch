@@ -81,7 +81,12 @@ std::string GetAclConfigJsonPath()
         ASCEND_LOGW("Failed to get npu path!");
         return "";
     }
-    std::string json_path = npu_path.append("torch_npu/acl.json");
+    std::string json_path = "";
+    if (c10_npu::is_lazy_set_device()) {
+        json_path = npu_path.append("torch_npu/acl_default.json");
+    } else {
+        json_path = npu_path.append("torch_npu/acl.json");
+    }
     std::string json_path_str = torch_npu::toolkit::profiler::Utils::RealPath(json_path);
     if (json_path_str == "") {
         ASCEND_LOGW("this path:%s is not exist!", json_path.c_str());
@@ -139,8 +144,19 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     ASCEND_LOGD("Npu workspace allocator initialize successfully");
     c10_npu::option::OptionsManager::IsOomSnapshotEnable();
 
-    if (device_id >= 0) {
-        NPU_CHECK_ERROR(c10_npu::SetDevice(device_id));
+    if (!c10_npu::is_lazy_set_device()) {
+        // There's no need to call c10_npu::GetDevice at the start of the process, because device 0 may not be needed
+        auto ret = aclrtGetDevice(&device_id_);
+        if (ret != ACL_ERROR_NONE) {
+            device_id_ = (device_id == -1) ? 0 : device_id;
+            NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
+        } else {
+            ASCEND_LOGW("Npu device %d has been set before global init.", device_id_);
+        }
+    } else {
+        if (device_id >= 0) {
+            NPU_CHECK_ERROR(c10_npu::SetDevice(device_id));
+        }
     }
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
@@ -153,6 +169,14 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     // set global soc name
     c10_npu::SetSocVersion(soc_name);
 
+    if (!c10_npu::is_lazy_set_device()) {
+        if (c10_npu::IsSupportInfNan()) {
+            c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_INFNAN);
+        } else {
+            c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_SATURATION);
+        }
+    }
+
     auto acl_op_init_mode = c10_npu::option::OptionsManager::GetAclOpInitMode();
     if (acl_op_init_mode == 0) {
         at_npu::aclops::InitAclops();
@@ -163,6 +187,11 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     // set default allow_internal_format value
     if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_9391) {
         SetDefaultAllowInternalFromatDisable();
+    }
+
+    if (!c10_npu::is_lazy_set_device()) {
+        NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
     }
 
     // lazy call for the setoption
@@ -188,6 +217,10 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
 
 NpuSysCtrl::SysStatus NpuSysCtrl::LazyInitialize(int device_id)
 {
+    if (!c10_npu::is_lazy_set_device()) {
+        return INIT_SUCC;
+    }
+
     if (lazy_init_flag_) {
         return INIT_SUCC;
     }
