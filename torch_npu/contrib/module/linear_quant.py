@@ -153,9 +153,15 @@ class LinearQuant(nn.Module):
                      and (isinstance(self.group_sizes, list) or isinstance(self.group_sizes, tuple))
                      and len(self.group_sizes) == 3 and (self.group_sizes[1] > 1 or self.group_sizes[2] > 1))
         if (scale_quant.dim() > 1 and has_group):
-            scale_first_last_dim = scale_quant.dim() - 1
-            scale_second_last_dim = scale_quant.dim() - 2
-            scale_quant = scale_quant.transpose(scale_second_last_dim, scale_first_last_dim)
+            if (self.pertoken_scale_dtype == torch_npu.float8_e8m0fnu and self.scale_dtype == torch_npu.float8_e8m0fnu
+                and scale_quant.dim() >= 3):
+                scale_second_last_dim = scale_quant.dim() - 2
+                scale_third_last_dim = scale_quant.dim() - 3
+                scale_quant = scale_quant.transpose(scale_third_last_dim, scale_second_last_dim)
+            else:
+                scale_first_last_dim = scale_quant.dim() - 1
+                scale_second_last_dim = scale_quant.dim() - 2
+                scale_quant = scale_quant.transpose(scale_second_last_dim, scale_first_last_dim)
 
         return torch_npu.npu_quant_matmul(linear_quant_input,
                                           self.weight.transpose(second_last_dim, first_last_dim),
