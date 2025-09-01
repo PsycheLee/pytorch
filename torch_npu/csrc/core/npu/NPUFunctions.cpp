@@ -18,6 +18,16 @@ static std::unordered_map<int8_t, aclrtContext> used_devices;
 std::recursive_mutex mtx;
 thread_local int targetDeviceIndex = -1;
 
+bool is_lazy_set_device()
+{
+    static bool is_lazy_set = []() {
+        bool lazy_val = c10_npu::option::OptionsManager::LazySetDevice();
+        ASCEND_LOGW("is_lazy_set_device %d", lazy_val);
+        return lazy_val;
+    }();
+    return is_lazy_set;
+}
+
 c10::DeviceIndex device_count() noexcept
 {
     // initialize number of devices only once
@@ -58,6 +68,11 @@ aclError GetDevice(int32_t *device)
     if (err != ACL_ERROR_NONE) {
         CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
     }
+    if (!is_lazy_set_device()) {
+        if (err == ACL_ERROR_NONE) {
+            local_device = *device;
+        }
+    }
     // before call aclinit with defaultdevice
     if (err == ACL_ERROR_RT_CONTEXT_NULL) {
         *device = 0;
@@ -80,6 +95,11 @@ aclError GetDeviceWithoutSet(int32_t *device)
     aclError err =  aclrtGetDevice(device);
     if (err != ACL_ERROR_NONE) {
         CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+    }
+    if (!is_lazy_set_device()) {
+        if (err == ACL_ERROR_NONE) {
+            local_device = *device;
+        }
     }
     // before call aclinit with defaultdevice
     if (err == ACL_ERROR_RT_CONTEXT_NULL) {
@@ -244,7 +264,22 @@ bool IsContextInitialized()
         return true;
     }
 
-    return false;
+    if (is_lazy_set_device()) {
+        return false;
+    }
+
+    int32_t device = -1;
+    aclError err = aclrtGetDevice(&device);
+    if (err == ACL_ERROR_NONE) {
+        return true;
+    } else {
+        CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+        if (err == ACL_ERROR_RT_CONTEXT_NULL) {
+            return false;
+        }
+        NPU_CHECK_ERROR_WITHOUT_UCE(err);
+        return false;
+    }
 }
 
 int MaybeExchangeDevice(int to_device)
