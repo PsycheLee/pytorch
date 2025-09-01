@@ -15,6 +15,7 @@ from torch.utils._pytree import tree_flatten
 
 import torch_npu
 import torch_npu.testing
+from torch_npu.profiler.analysis.prof_common_func._constant import print_warn_msg
 
 profile = functools.partial(
     torch.profiler.profile, record_shapes=True, profile_memory=True, with_stack=True
@@ -1205,6 +1206,7 @@ class TestMemoryProfilerE2E(TestCase):
             optimizer.step()
             optimizer.zero_grad()
 
+        print(f"result: {self._run_and_format_categories(step_fn)}")
         self.assertExpectedInline(
             self._run_and_format_categories(step_fn),
             """\
