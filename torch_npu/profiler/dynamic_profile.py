@@ -120,6 +120,9 @@ class _DynamicProfile:
         if not self._step_mstx_range_id:
             self._step_mstx_range_id = mstx.range_start(f"step {self.cur_step}", current_stream())
 
+        if not self._step_mstx_range_id:
+            self._step_mstx_range_id = mstx.range_start(f"step {self.cur_step}", current_stream())
+
     def start(self, config_path: str):
         if self.prof:
             DynamicProfilerUtils.stdout_log("Profiler already started. "
