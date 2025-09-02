@@ -14,7 +14,6 @@ enum ReuseMode {
     CLOSE = 0,
     ERASE_RECORD_STREAM = 1,
     AVOID_RECORD_STREAM = 2,
-    ERASE_RECORD_STREAM_WITH_OPTIMIZE = 3,
 };
 
 enum SilenceCheckMode {
@@ -56,7 +55,7 @@ static std::unordered_map<int32_t, std::string> getLaunchBlockingMode()
 
 static std::unordered_map<int32_t, std::string> getAsyncErrorHandlingMode()
 {
-    std::unordered_map<int32_t, std::string> asyncErrorHandlingMode = {{0, "NoHandling"}, {1, "TearDown"}, {2, "CleanUpOnly"}, {3, "SkipCleanUp"}};
+    std::unordered_map<int32_t, std::string> asyncErrorHandlingMode = {{0, "close"}, {1, "open"}};
     return asyncErrorHandlingMode;
 }
 
@@ -126,7 +125,6 @@ public:
     static uint32_t GetHcclBufferSize();
     static uint32_t GetP2PBufferSize();
     static uint32_t GetTaskQueueEnable();
-    static uint32_t GetPerStreamQueue();
     static uint32_t GetAclOpInitMode();
     static uint32_t GetStreamsPerDevice();
     static char* GetCpuAffinityConf();
@@ -135,7 +133,7 @@ public:
     static bool IsOomSnapshotEnable();
     static bool ShouldPrintWarning();
     static bool IsCompactErrorOutput();
-    static uint64_t GetShmemSymmetricSize();
+    static bool LazySetDevice();
 
 private:
     static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);
@@ -146,7 +144,6 @@ private:
 };
 
 void oom_observer(int64_t device = 0, int64_t allocated = 0, int64_t device_total = 0, int64_t device_free = 0);
-char* get_and_log_env(const char* env_str);
 
 } // namespace option
 } // namespace c10_npu
