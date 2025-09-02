@@ -29,7 +29,6 @@ static c10::Device c10_device(int32_t device_type, int32_t device_index)
 }
 } // namespace
 
-#ifdef USE_NPU
 AOTITorchError aoti_torch_create_npu_guard(int32_t device_index, NPUGuardHandle* ret_guard)
 {
     // todo: implement create npu guard logic
@@ -62,7 +61,6 @@ AOTITorchError aoti_torch_delete_npu_stream_guard(NPUStreamGuardHandle guard)
     // todo: implement delete npu stream guard logic
     return AOTI_TORCH_SUCCESS;
 }
-#endif // USE_NPU
 
 AOTITorchError aoti_torch_create_tensor_from_blob_npu(void* data, int64_t ndim, const int64_t* sizes_ptr,
                                                       const int64_t* strides_ptr, int64_t storage_offset, int32_t dtype,
