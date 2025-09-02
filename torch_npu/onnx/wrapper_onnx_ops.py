@@ -742,13 +742,17 @@ class _NPUDynamicQuantOp(torch.autograd.Function):
     @staticmethod
     def symbolic(g, input_dummy: Tensor, smooth_scales: Optional[Tensor] = None,
                  group_index: Optional[Tensor] = None, dst_type: torch.dtype = torch.int8):
+    
+        if group_index is not None and smooth_scales is None:
+            raise ValueError("If group_index is not null, smooth_scales must be not null." + pta_error(ErrCode.VALUE))
+
         if smooth_scales is None:
-            smooth_scales = g.op("Constant", value_t=torch.ones(input_dummy.type().sizes()).to(input_dummy.type().dtype()))
+            smooth_scales = g.op("Constant", value_t=torch.ones([input_dummy.type().sizes()[-1]]).to(input_dummy.type().dtype()))
         if group_index is None:
             group_index = g.op("Constant", value_t=torch.tensor([]).to(torch.int32))
 
         dst_type_i = 2
-        if dst_type == 290:
+        if dst_type == torch_npu.hifloat8:
             dst_type_i = 34
         else:
             dst_type_i = torch_type_to_ge_type(dst_type)
@@ -769,12 +773,12 @@ class _NPUDynamicQuantV2Op(torch.autograd.Function):
                  group_index: Optional[Tensor] = None, dst_type: torch.dtype = torch.int8,
                  quant_mode: str = "pertoken"):
         if smooth_scales is None:
-            smooth_scales = g.op("Constant", value_t=torch.ones(input_dummy.type().sizes()).to(input_dummy.type().dtype()))
+            smooth_scales = g.op("Constant", value_t=torch.ones([input_dummy.type().sizes()[-1]]).to(input_dummy.type().dtype()))
         if group_index is None:
             group_index = g.op("Constant", value_t=torch.tensor([]).to(torch.int32))
 
         dst_type_i = 2
-        if dst_type == 290:
+        if dst_type == torch_npu.hifloat8:
             dst_type_i = 34
         else:
             dst_type_i = torch_type_to_ge_type(dst_type)
@@ -868,9 +872,9 @@ class _NPUQuantizeOP(torch.autograd.Function):
                  axis: int = 0,
                  div_mode: bool = True):
         if zero_points is None:
-            zero_points = g.op("Constant", value_t=torch.zeros(inputs.type().sizes()).to(torch.int8))
+            zero_points = g.op("Constant", value_t=torch.zeros(scales.type().sizes()).to(torch.int8))
         acl_dtype = 2
-        if dtype == 290:
+        if dtype == torch_npu.hifloat8:
             acl_dtype = 34
         else:
             acl_dtype = torch_type_to_ge_type(dtype)
@@ -892,13 +896,13 @@ class _NPUAscendQuantV2OP(torch.autograd.Function):
                  axis: int = 0,
                  div_mode: bool = False):
         if zero_points is None:
-            zero_points = g.op("Constant", value_t=torch.zeros(inputs.type().sizes()).to(inputs.type().dtype()))
+            zero_points = g.op("Constant", value_t=torch.zeros(scales.type().sizes()).to(inputs.type().dtype()))
         acl_dtype = 2
-        if dtype == 290:
+        if dtype == torch_npu.hifloat8:
             acl_dtype = 34
         else:
             acl_dtype = torch_type_to_ge_type(dtype)
-        return g.op("npu::NPUAsendQuantV2", inputs, scales, zero_points, dtype_i=acl_dtype, axis_i=axis, div_mode_i=div_mode)
+        return g.op("npu::NPUAscendQuantV2", inputs, scales, zero_points, dtype_i=acl_dtype, axis_i=axis, div_mode_i=div_mode)
 
 
 class _NPUGroupQuantOP(torch.autograd.Function):
@@ -1285,10 +1289,10 @@ def _wrapper_npu_anti_quant(x, scale, offset=None, dst_dtype=None, src_dtype=Non
     return _NPUAntiQuantOP.apply(x, scale, offset, dst_dtype, src_dtype)
 
 
-def _wrapper_npu_quantize(input, scales, zero_points, dtype, axis, div_mode=True):
+def _wrapper_npu_quantize(input_dummy, scales, zero_points, dtype, axis, div_mode=True):
     if div_mode is False:
-        return _NPUAscendQuantV2OP.apply(input, scales, zero_points, dtype, axis, div_mode)
-    return _NPUQuantizeOP.apply(input, scales, zero_points, dtype, axis, div_mode)
+        return _NPUAscendQuantV2OP.apply(input_dummy, scales, zero_points, dtype, axis, div_mode)
+    return _NPUQuantizeOP.apply(input_dummy, scales, zero_points, dtype, axis, div_mode)
 
 
 def _wrapper_npu_group_quant(x, scale, group_index, offset=None, dst_dtype=None):
