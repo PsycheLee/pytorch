@@ -12,6 +12,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/npu/memory_snapshot.h"
 
@@ -477,19 +478,26 @@ uint32_t OptionsManager::GetP2PBufferSize()
     return buf_size;
 }
 
+static uint32_t acl_op_init_mode = []() -> uint32_t {
+    char* buf_val = std::getenv("ACL_OP_INIT_MODE");
+    int64_t default_value = c10_npu::IsSupportAclOpLazyInit() ? 1 : 0;
+    int64_t acl_op_init_mode_ = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : default_value;
+    std::unordered_map<int32_t, std::string> aclOpInitMode = getAclOpInitMode();
+    if (aclOpInitMode.find(acl_op_init_mode_) == aclOpInitMode.end()) {
+        acl_op_init_mode_ = 0;
+        TORCH_NPU_WARN_ONCE(
+            "Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value ", default_value, ".");
+    }
+    return static_cast<uint32_t>(acl_op_init_mode_);
+}();
+
+void OptionsManager::SetAclOpInitMode(uint32_t val)
+{
+    acl_op_init_mode = val;
+}
+
 uint32_t OptionsManager::GetAclOpInitMode()
 {
-    const static uint32_t acl_op_init_mode = []() -> uint32_t {
-        char* buf_val = std::getenv("ACL_OP_INIT_MODE");
-        // Default 0
-        int64_t acl_op_init_mode_ = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 0;
-        std::unordered_map<int32_t, std::string> aclOpInitMode = getAclOpInitMode();
-        if (aclOpInitMode.find(acl_op_init_mode_) == aclOpInitMode.end()) {
-            acl_op_init_mode_ = 0;
-            TORCH_NPU_WARN_ONCE("Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value 0.");
-        }
-        return static_cast<uint32_t>(acl_op_init_mode_);
-    }();
     return acl_op_init_mode;
 }
 

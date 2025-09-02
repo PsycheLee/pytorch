@@ -104,5 +104,14 @@ bool IsAclnnOnly()
 {
     return false;
 }
+
+bool IsSupportAclOpLazyInit()
+{
+    static bool default_support = ((GetSocVersion() >= SocVersion::Ascend910B1) &&
+        (GetSocVersion() < SocVersion::Ascend310B1)) ||
+        (GetSocVersion() >= SocVersion::Ascend910_9391);
+    return default_support;
+}
+
 }  // namespace c10_npu
 
