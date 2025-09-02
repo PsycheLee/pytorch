@@ -715,6 +715,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
         self.triton_meta = triton_meta
         self.gen_numel_args(signature, triton_meta_signature, argdefs)
+        self.triton_meta["configs"] = [config_of(signature)]
 
         # add in tiling args
         self.add_autotune_args(argdefs)
