@@ -32,6 +32,16 @@ bool is_lazy_set_device()
     return is_lazy_set;
 }
 
+bool is_lazy_set_device()
+{
+    static bool is_lazy_set = []() {
+        bool lazy_val = c10_npu::option::OptionsManager::LazySetDevice();
+        ASCEND_LOGW("is_lazy_set_device %d", lazy_val);
+        return lazy_val;
+    }();
+    return is_lazy_set;
+}
+
 c10::DeviceIndex device_count() noexcept
 {
     // initialize number of devices only once
