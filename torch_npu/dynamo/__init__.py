@@ -74,7 +74,8 @@ class _LazyTorchair:
 
         try:
             from . import torchair
-            os.environ["ACL_OP_INIT_MODE"] = "0"
+            import torch_npu
+            torch_npu._C._start_acl_op_init()
         except Exception as e:
             # In cpython, default import loader will suppress error when
             # find module's __spec__. So here we need to record error and
