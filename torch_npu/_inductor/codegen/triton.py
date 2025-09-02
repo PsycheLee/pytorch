@@ -47,8 +47,8 @@ from torch._inductor.codegen.triton import (
 )
 from torch._inductor.codegen.triton_utils import config_of, signature_of, signature_to_meta
 from torch._inductor.dtype_propagation import DtypePropagationOpsHandler
-from torch._inductor.runtime.hints import ReductionHint
 from torch._inductor.runtime.runtime_utils import next_power_of_2
+from torch._inductor.runtime.triton_heuristics import cooperative_reduction_grid
 from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import (
     Placeholder,
@@ -74,6 +74,7 @@ import torch_npu._inductor.config as inductor_npu_config
 from .kernel_analysis import IndexAnalysis, ReductionAnalysis
 from .npu_kernel_features import NumelList
 from ..runtime import NPUDeviceProperties
+from ..npu_triton_heuristics import grid as npu_grid_fn
 
 
 def flatten(nums):
@@ -599,7 +600,11 @@ class NPUIndexTritonKernel(TritonKernel):
             size_hints.append(numel_expr)
         return size_hints
 
-    # torch251 done
+    def _get_grid_fn(self):
+        if self.cooperative_reduction:
+            return cooperative_reduction_grid
+        return npu_grid_fn
+
     def add_numel_to_call_args_and_grid(self, name, call_args, arg_types, grid):
         for node in self.sorted_axis:
             if isinstance(node.expr, ModularIndexing):
@@ -709,6 +714,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
         self.triton_meta = triton_meta
         self.gen_numel_args(signature, triton_meta_signature, argdefs)
+        self.triton_meta["configs"] = [config_of(signature)]
 
         # add in tiling args
         self.add_autotune_args(argdefs)
