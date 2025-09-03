@@ -1827,7 +1827,7 @@ static PyObject* THNPModule_start_acl_op_init(PyObject* self, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
     c10_npu::option::OptionsManager::SetAclOpInitMode(0);
-    at_npu::aclops::InitializeJitCompilationMode();
+    at_npu::aclops::LazyInitAclops();
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
