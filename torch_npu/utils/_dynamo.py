@@ -186,6 +186,173 @@ def patch_inductor_wrapper():
     _TorchCompileInductorWrapper.__call__ = new_call
 
 
+def patch_dynamo_context():
+    import contextlib
+    from torch._dynamo.eval_frame import _TorchDynamoContext
+    from torch._dynamo.types import DynamoCallback
+    from torch._dynamo.convert_frame import CatchErrorsWrapper, ConvertFrame
+    from torch._dynamo.repro.after_dynamo import WrapBackendDebug
+    src_call = _TorchDynamoContext.__call__
+    src_init = _TorchDynamoContext.__init__
+    null_context = contextlib.nullcontext
+
+    def is_enable_dynamic_shape(callback: DynamoCallback, compiler_config=None):
+        """
+        The dynamic shape feature is only available when triton.cudagraphs is enabled,
+        enable_dynamic_shape is True, and the backend is inductor
+        """
+        if compiler_config is None or not compiler_config.get("enable_dynamic_shape", False):
+            return False
+        
+        if not isinstance(callback, CatchErrorsWrapper):
+            return False
+        
+        orig_callable = callback._torchdynamo_orig_callable
+        if not isinstance(orig_callable, ConvertFrame):
+            return False
+        
+        deep_callable = orig_callable._torchdynamo_orig_callable
+        if not isinstance(deep_callable, WrapBackendDebug):
+            return False
+        
+        if getattr(deep_callable, "_compiler_name", None) != "inductor":
+            return False
+        
+        return True
+
+    def nothing():
+        pass
+
+    def new_init(self,
+                 callback: DynamoCallback,
+                 on_enter=nothing,
+                 backend_ctx_ctor=null_context,
+                 patch_fn=nothing,
+                 first_ctx=False,
+                 *,
+                 export=False,
+                 dynamic=None,
+                 compiler_config=None,
+        ) -> None:
+        src_init(
+            self,
+            callback,
+            on_enter=on_enter,
+            backend_ctx_ctor=backend_ctx_ctor,
+            patch_fn=patch_fn,
+            first_ctx=first_ctx,
+            export=export,
+            dynamic=dynamic,
+            compiler_config=compiler_config
+        )
+        if (is_enable_dynamic_shape(callback, compiler_config=compiler_config)):
+            trans_pre_fn = None
+            trans_post_fn = None
+            re_pre_fn = None
+            re_post_fn = None
+            function_dict = compiler_config.get("dynamic_shape_dict")
+            if function_dict is not None:
+                trans_pre_fn = function_dict['trans_pre_fn']
+                trans_post_fn = function_dict['trans_post_fn']
+                re_pre_fn = function_dict['re_pre_fn']
+                re_post_fn = function_dict['re_post_fn']
+
+            if not is_inductor_npu_initialized():
+                register_inductor_npu()
+            self.dynamic_shape = torch_npu._inductor.NPUDynamicShape(
+                min_size=compiler_config.get("dynamic_shape_min_size", 1),
+                max_size=compiler_config.get("dynamic_shape_max_size", 256),
+                policy=compiler_config.get("dynamic_shape_policy", "TIMES"),
+                sizes=compiler_config.get("dynamic_shape_sizes"),
+                dim=compiler_config.get("dynamic_shape_dim"),
+                value=compiler_config.get("dynamic_shape_value"),
+                transform_pre_fn=trans_pre_fn,
+                transform_post_fn=trans_post_fn,
+                recover_pre_fn=re_pre_fn,
+                recover_post_fn=re_post_fn,
+            )
+
+    def new_call(self, fn):
+        src_fn = src_call(self, fn)
+        if isinstance(fn, torch.nn.Module) or inspect.isclass(fn):
+            return src_fn
+        
+        def new_fn(*args, **kwargs):
+            if (is_enable_dynamic_shape(self.callback, compiler_config=self.compiler_config)):
+                new_args, new_kwargs = self.dynamic_shape.transform_hook(*args, **kwargs)
+                args_is_split = len(args) != 0 and len(new_args) > 1
+                kwargs_is_split = len(kwargs) != 0 and len(new_kwargs) > 1
+                zipped_params = zip(new_args, new_kwargs)
+                res = [
+                    src_fn(*arg, **kwargs).clone() if args_is_split or kwargs_is_split
+                    else src_fn(*arg, **kwargs)
+                    for arg, kwargs in zipped_params
+                ]
+                return self.dynamic_shape.recover_hook(res)
+            return src_fn(*args, **kwargs)
+        return new_fn
+    _TorchDynamoContext.__call__ = new_call
+    _TorchDynamoContext.__init__ = new_init
+
+
+def patch_inductor_get_config_copy():
+    from torch.utils._config_module import Config, ConfigModule, _ConfigEntry
+    from typing import Any
+
+    src_get_config_copy = ConfigModule.get_config_copy
+
+    def new_get_config_copy(self) -> Dict[str, Any]:
+        ori_dict = src_get_config_copy(self)
+        if "triton.cudagraphs" not in ori_dict:
+            return ori_dict
+        if "enable_dynamic_shape" in ori_dict:
+            return ori_dict
+        
+        ori_dict["enable_dynamic_shape"] = False
+        ori_dict["dynamic_shape_min_size"] = 1
+        ori_dict["dynamic_shape_max_size"] = 256
+        ori_dict["dynamic_shape_policy"] = "TIMES"
+        ori_dict["dynamic_shape_sizes"] = None
+        ori_dict["dynamic_shape_indexs"] = None
+        ori_dict["dynamic_shape_dim"] = 0
+        ori_dict["dynamic_shape_value"] = 0
+        ori_dict["dynamic_shape_dict"] = None
+        self._config["enable_dynamic_shape"] = _ConfigEntry(
+            Config(default=False, value_type=bool)
+        )
+        self._config["dynamic_shape_min_size"] = _ConfigEntry(
+            Config(default=1, value_type=int)
+        )
+        self._config["dynamic_shape_max_size"] = _ConfigEntry(
+            Config(default=256, value_type=int)
+        )
+        self._config["dynamic_shape_policy"] = _ConfigEntry(
+            Config(default="TIMES", value_type=str)
+        )
+        self._config["dynamic_shape_sizes"] = _ConfigEntry(
+            Config(default=None, value_type=list)
+        )
+        self._config["dynamic_shape_indexs"] = _ConfigEntry(
+            Config(default=None, value_type=list)
+        )
+        self._config["dynamic_shape_dim"] = _ConfigEntry(
+            Config(default=0, value_type=int)
+        )
+        self._config["dynamic_shape_value"] = _ConfigEntry(
+            Config(default=0.0, value_type=float)
+        )
+        self._config["dynamic_shape_dict"] = _ConfigEntry(
+            Config(default=None, value_type=dict)
+        )
+        return ori_dict
+    ConfigModule.get_config_copy = new_get_config_copy
+
+
+def patch_compile_wrapper():
+    patch_dynamo_context()
+    patch_inductor_get_config_copy()
+
+
 def patch_dynamo_optimize():
     src_optimize = optimize
 
@@ -231,4 +398,5 @@ def add_dynamo_methods():
     patch__aoti_compile_and_package_inner()
     patch_inductor_wrapper()
     patch_triton_for_dynamo()
+    patch_compile_wrapper()
 
