@@ -426,7 +426,7 @@ void NPUGeneratorImpl::unregister_graph(c10_npu::NPUGraph* graph)
     state_->unregister_graph(graph);
 }
 
-void NPUGeneratorImpl::set_secondary_stream_capture(bool secondary_stream_capture_state)
+void NPUGeneratorImpl::set_secondary_stream_capture_state(bool secondary_stream_capture_state)
 {
     state_->secondary_stream_capture_state_ = secondary_stream_capture_state;
 }
