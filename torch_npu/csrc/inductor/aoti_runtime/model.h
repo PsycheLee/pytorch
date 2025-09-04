@@ -33,10 +33,6 @@
 // At codegen time, we write out a binary file called constants.bin.
 // We then turn the raw binary to an object file that exposes this
 // symbol and link it into the final .so.
-// For information on the binary format, see `man objcopy`, under
-// the "binary-architecture" flag:
-// https://man7.org/linux/man-pages/man1/objcopy.1.html
-// todo: use #embed in C++ 23 once available
 // The constants are NOT readonly because they may be mutated.
 // NOLINTNEXTLINE(*array*)
 extern uint8_t _binary_constants_bin_start[];
