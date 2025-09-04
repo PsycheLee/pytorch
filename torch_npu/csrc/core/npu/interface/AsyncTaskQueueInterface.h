@@ -6,6 +6,25 @@
 
 namespace c10_npu {
 namespace queue {
+
+struct BatchCopyParas {
+    void **dsts = nullptr;
+    size_t * dstLens = 0;
+    void **srcs = nullptr;
+    size_t *srcLens = 0;
+    // 单个copy的入参
+    aclrtMemcpyKind kind = ACL_MEMCPY_HOST_TO_HOST;
+    // 批量
+    size_t numBatches;
+    aclrtMemcpyBatchAttr *attrs;
+    size_t *attrsIdxs;
+    size_t numAttrs;
+    size_t *failIndex;
+    bool batchCopy = false;
+    void Copy(BatchCopyParas& other);
+    static std::map<int64_t, std::string> COPY_PARAS_MAP;
+};
+
 struct CopyParas {
     void *dst = nullptr;
     size_t dstLen = 0;
@@ -15,6 +34,9 @@ struct CopyParas {
     void Copy(CopyParas& other);
     static std::map<int64_t, std::string> COPY_PARAS_MAP;
 };
+//(void **dsts, size_t *destMax, void **srcs, size_t *sizes,
+//size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
+//    size_t numAttrs, size_t *failIndex)
 
 enum EventAllocatorType {
     HOST_ALLOCATOR_EVENT = 1,
@@ -54,6 +76,10 @@ struct QueueParas {
 };
 
 aclError LaunchAsyncCopyTask(void* dst, size_t dstLen, void* src, size_t srcLen, aclrtMemcpyKind kind);
+
+aclError LaunchBatchAsyncCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
+                                  size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIdxs,
+                                  size_t numAttrs, size_t *failIndex, aclrtMemcpyKind kind, bool batchCopy);
 
 aclError LaunchRecordEventTask(aclrtEvent event, c10_npu::NPUStream npuStream);
 

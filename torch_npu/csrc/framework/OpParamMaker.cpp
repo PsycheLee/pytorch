@@ -448,7 +448,10 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas *in, aclrtStream stream)
 
 int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
-    auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(in->paramVal);
+    auto cur_paras = static_cast<c10_npu::queue::BatchCopyParas *>(in->paramVal);
+    if(cur_paras->batchCopy){
+        return MemcopyBatchAsyncFunc(in, stream);
+    }
     logger->debug("MemcopyAsyncFunc Run.");
     aclError ret =
         aclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
@@ -465,6 +468,30 @@ int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             cur_paras->kind);
     }
     logger->debug("MemcopyAsyncFunc Run, ret = %d.", ret);
+    return ret;
+}
+
+int MemcopyBatchAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
+{
+    auto cur_paras = static_cast<c10_npu::queue::BatchCopyParas *>(in->paramVal);
+    logger->debug("MemcopyBatchAsyncFunc Run.");
+    aclError ret = c10_npu::acl::AclrtMemcpyBatchAsync(cur_paras->dsts, cur_paras->destMax, cur_paras->srcs,
+                                                       cur_paras->sizes, cur_paras->numBatches, cur_paras->attrs,
+                                                       cur_paras->attrsIndexes, cur_paras->numAttrs,
+                                                       cur_paras->failIndex, stream);
+    if (ret != ACL_ERROR_NONE) {
+        auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+        if (ret_temp != ACL_ERROR_NONE) {
+            ret = ret_temp;
+        }
+        ASCEND_LOGE(
+            "aclrtMemcpyBatchAsync error! ret = %d, dstLen = %zu, srcLen = %zu, kind = %d",
+            ret,
+            cur_paras->dstLen,
+            cur_paras->srcLen,
+            cur_paras->kind);
+    }
+    logger->debug("MemcopyBatchAsyncFunc Run, ret = %d.", ret);
     return ret;
 }
 
