@@ -449,6 +449,7 @@ class TestNpu(TestCase):
         stream.record_event(start_event)
         stream.record_event(event)
         event.synchronize()
+        #just test
         self.assertTrue(event.query())
         self.assertGreater(start_event.elapsed_time(event), 0)
 
