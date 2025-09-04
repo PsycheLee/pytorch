@@ -565,6 +565,7 @@ aclError AclrtMapMem(void *virPtr, size_t size, size_t offset, aclrtDrvMemHandle
     if (func == nullptr) {
         func = (AclrtMapMem)GET_FUNC(aclrtMapMem);
     }
+    ASCEND_LOGE("AclrtMapMem virPtr:%p , size: %u", virPtr, size);
     TORCH_CHECK(func, "Failed to find function ", "aclrtMapMem", PTA_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(virPtr, size, offset, handle, flags);
     if (hcclComm) {
@@ -580,6 +581,7 @@ aclError AclrtUnmapMem(void *virPtr, HcclComm hcclComm)
     if (func == nullptr) {
         func = (AclrtUnmapMem)GET_FUNC(aclrtUnmapMem);
     }
+    ASCEND_LOGE("AclrtUnmapMem virPtr:%p ", virPtr);
     TORCH_CHECK(func, "Failed to find function ", "aclrtUnmapMem", PTA_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(virPtr);
     if (hcclComm) {
