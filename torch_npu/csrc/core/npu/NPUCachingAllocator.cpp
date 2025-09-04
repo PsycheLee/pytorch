@@ -412,11 +412,13 @@ struct ExpandableSegment {
             prop.location.id = device_;
             prop.reserve = 0;
             auto status = c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
+            ASCEND_LOGE("[Mem DEBUG] Malloc in map, malloc by aclrtMallocPhysical, ptr=%p, size=%zu.", handle, segment_size_);
             if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 for (auto j : c10::irange(begin, i)) {
                     auto h = handles_.at(j).value();
                     handles_.at(j) = c10::nullopt;
                     NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
+                    ASCEND_LOGE("[Mem DEBUG] Error in map, free by aclrtFreePhysical, ptr=%p.", h);
                 }
                 trimHandles();
                 return rangeFromHandles(begin, begin);
@@ -427,6 +429,8 @@ struct ExpandableSegment {
         for (auto i : c10::irange(begin, end)) {
             NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *)ptr_ + i * segment_size_, segment_size_, 0,
                 handles_.at(i).value(), 0, getHcclComm()));
+            ASCEND_LOGE("[Mem DEBUG] In map, map by aclrtMapMem, phy_ptr=%p, v_ptr=%p.",
+                handles_.at(i).value(), (void *)((char *)ptr_ + i * segment_size_));
         }
         ASCEND_LOGD("NPUCachingAllocator map: segment_size=%zu", segment_size_);
         return rangeFromHandles(begin, end);
@@ -496,7 +500,9 @@ private:
             aclrtDrvMemHandle h = handles_.at(i).value();
             handles_.at(i) = c10::nullopt;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, getHcclComm()));
+            ASCEND_LOGE("[Mem DEBUG] In unmapHandles, unmap by aclrtUnmapMem, ptr=%p.", (void *)((char *)ptr_ + segment_size_ * i));
             NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
+            ASCEND_LOGE("[Mem DEBUG] In unmapHandles, free by aclrtFreePhysical, ptr=%p.", h);
         }
         ASCEND_LOGD("NPUCachingAllocator unmap: segment_size=%zu", segment_size_);
         trimHandles();
@@ -2553,6 +2559,7 @@ private:
                     policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE1G_ONLY;
                 }
                 p.err = c10_npu::acl::AclrtMallocAlign32(&ptr, size, policy);
+                ASCEND_LOGE("[Mem DEBUG] Malloc in alloc_block, malloc by aclrtMallocAlign32, ptr=%p, size=%zu.", ptr, size);
             }
             if (p.err != ACL_ERROR_NONE) {
                 return false;
@@ -2683,7 +2690,7 @@ private:
         record_trace(TraceEntry::SEGMENT_FREE, int64_t(block->ptr), block->size, block->stream, block->device,
             context ? context : block->context_when_segment_allocated);
 
-        ASCEND_LOGI("NPUCachingAllocator free by aclrtFree: size=%zu", block->size);
+        ASCEND_LOGE("[Mem DEBUG] NPUCachingAllocator free by aclrtFree: ptr=%p, size=%zu", block->ptr, block->size);
         aclrtFree((void *)block->ptr);
         total_allocated_memory -= block->size;
 
@@ -2970,7 +2977,7 @@ static void uncached_delete(void *ptr)
     if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
         c10_npu::npuSynchronizeDevice(false);
     }
-    ASCEND_LOGD("Without NPUCachingAllocator, free by aclrtFree.");
+    ASCEND_LOGE("[Mem DEBUG] Without NPUCachingAllocator, free by aclrtFree, ptr=%p.", ptr);
     NPU_CHECK_ERROR(aclrtFree(ptr));
 }
 
@@ -3305,9 +3312,8 @@ public:
                 size_t alloc_size = size + 32;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
                     aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
-                ASCEND_LOGD("Without NPUCachingAllocator, malloc by "
-                    "AclrtMallocAlign32: size=%zu",
-                    alloc_size);
+                ASCEND_LOGE("[Mem DEBUG] Without NPUCachingAllocator, malloc by "
+                    "AclrtMallocAlign32: ptr=%p, size=%zu", devPtr, alloc_size);
             } else {
                 const_cast<NpuCachingAllocator *>(this)->malloc(&devPtr, device, size,
                     c10_npu::getCurrentNPUStreamNoWait(device));
