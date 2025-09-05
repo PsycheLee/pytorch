@@ -1108,6 +1108,24 @@ aclError AclrtMemcpyAsyncWithCondition(void *dst, size_t destMax, const void *sr
     return func(dst, destMax, src, count, kind, stream);
 }
 
+bool IsExistMemcpyBatch()
+{
+    typedef aclError(*AclrtMemcpyBatchFunc)(void **, size_t *, void **, size_t *,
+                                            size_t, aclrtMemcpyBatchAttr *, size_t *,
+                                            size_t, size_t *);
+    static AclrtMemcpyBatchFunc func = (AclrtMemcpyBatchFunc) GET_FUNC(aclrtMemcpyBatch);
+    return func != nullptr;
+}
+
+bool IsExistMemcpyBatchAsync()
+{
+    typedef aclError(*AclrtMemcpyBatchAsyncFunc)(void **, size_t *, void **, size_t *,
+                                            size_t, aclrtMemcpyBatchAttr *, size_t *,
+                                            size_t, size_t *);
+    static AclrtMemcpyBatchAsyncFunc func = (AclrtMemcpyBatchAsyncFunc) GET_FUNC(aclrtMemcpyBatchAsync);
+    return func != nullptr;
+}
+
 aclError AclrtMemcpyBatch(void **dsts, size_t *destMax, void **srcs, size_t *sizes,
                           size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
                           size_t numAttrs, size_t *failIndex)

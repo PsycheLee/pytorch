@@ -68,7 +68,7 @@ class AsyncBatchCopyTask {
 public:
     AsyncBatchCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
                        size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIdxs,
-                       size_t numAttrs, size_t *failIndex, aclrtMemcpyKind kind,bool batchCopy);
+                       size_t numAttrs, size_t *failIndex);
     ~AsyncBatchCopyTask() = default;
     void LaunchBatchCopyTask();
 
@@ -100,7 +100,7 @@ AsyncCopyTask::AsyncCopyTask(void *dst, size_t dstLen, void *src, size_t srcLen,
 
 AsyncBatchCopyTask::AsyncBatchCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
                                        size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIdxs,
-                                       size_t numAttrs, size_t *failIndex, aclrtMemcpyKind kind, bool batchCopy)
+                                       size_t numAttrs, size_t *failIndex)
 {
     copyParam_.dsts = dsts;
     copyParam_.dstLens = dstLens;
@@ -111,8 +111,6 @@ AsyncBatchCopyTask::AsyncBatchCopyTask(void **dsts, size_t *dstLens, void **srcs
     copyParam_.attrsIdxs = attrsIdxs;
     copyParam_.numAttrs = numAttrs;
     copyParam_.failIndex = failIndex;
-    copyParam_.batchCopy = batchCopy;
-    copyParam_.kind = kind;
 }
 
 void AsyncCopyTask::LaunchCopyTask()
@@ -160,7 +158,7 @@ void AsyncBatchCopyTask::LaunchBatchCopyTask()
         NPU_CHECK_ERROR(c10_npu::acl::AclrtMemcpyBatchAsync(copyParam_.dsts, copyParam_.dstLens, copyParam_.srcs,
                                                             copyParam_.srcLens, copyParam_.numBatches, copyParam_.attrs,
                                                             copyParam_.attrsIdxs, copyParam_.numAttrs,
-                                                            copyParam_.failIndex, stream)
+                                                            copyParam_.failIndex, stream));
     }
 }
 
@@ -183,10 +181,9 @@ aclError LaunchAsyncCopyTask(void *dst, size_t dstLen, void *src, size_t srcLen,
 
 aclError LaunchBatchAsyncCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
                                   size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIdxs,
-                                  size_t numAttrs, size_t *failIndex, aclrtMemcpyKind kind, bool batchCopy)
+                                  size_t numAttrs, size_t *failIndex)
 {
-    AsyncBatchCopyTask copyTask(dsts, dstLens, srcs, srcLens, numBatches, attrs, attrsIdxs, numAttrs, failIndex, kind,
-                                batchCopy);
+    AsyncBatchCopyTask copyTask(dsts, dstLens, srcs, srcLens, numBatches, attrs, attrsIdxs, numAttrs, failIndex);
     copyTask.LaunchBatchCopyTask();
     return ACL_ERROR_NONE;
 }

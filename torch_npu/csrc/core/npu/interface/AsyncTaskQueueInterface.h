@@ -80,7 +80,7 @@ aclError LaunchAsyncCopyTask(void* dst, size_t dstLen, void* src, size_t srcLen,
 
 aclError LaunchBatchAsyncCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
                                   size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIdxs,
-                                  size_t numAttrs, size_t *failIndex, aclrtMemcpyKind kind, bool batchCopy);
+                                  size_t numAttrs, size_t *failIndex);
 
 aclError LaunchRecordEventTask(aclrtEvent event, c10_npu::NPUStream npuStream);
 
