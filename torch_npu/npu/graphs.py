@@ -124,6 +124,10 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
                 elif graph_dispatch_record.op_cache_entry.__name__ in ["npu_fused_infer_attention_score", "npu_fused_infer_attention_score.out"]:
                     for key in update_input:
                         graph_dispatch_record.kwargs[key] = update_input[key]
+                    # if this update function is called from graph tree, the update parameter in update_input is context_lens.
+                    # so we need to handle this situation by copying the value to actual_seq_lengths_kv.
+                    if "context_lens" in update_input:
+                        graph_dispatch_record.kwargs["actual_seq_lengths_kv"] = update_input["context_lens"]
                     graph_dispatch_record.op_cache_entry(*graph_dispatch_record.args, **graph_dispatch_record.kwargs)
                 graph_task_update_end(self.update_stream)
                 graph_dispatch_record.event.record(self.update_stream)
