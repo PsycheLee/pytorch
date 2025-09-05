@@ -312,6 +312,12 @@ void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas *para, uint32_t cate
         category, c10_npu::queue::CopyParas::COPY_PARAS_MAP[param_val->kind], para->correlation_id);
 }
 
+void NpuUtils::DqueueAnyncMemcpyBatch(c10_npu::queue::QueueParas *para, uint32_t category)
+{
+    torch_npu::profiler::reportMarkDataToNpuProfiler(
+        category, "acl_memcpy_batch_async", para->correlation_id);
+}
+
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, size_t offset)
 {
     if (C10_UNLIKELY(!data)) {
@@ -322,6 +328,7 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, si
             {c10_npu::queue::COMPILE_AND_EXECUTE, &DqueueCompileExcute},
             {c10_npu::queue::EXECUTE_OPAPI, &DqueueCompileExcuteOpApi},
             {c10_npu::queue::ASYNC_MEMCPY, &DqueueAnyncMemcpy},
+            {c10_npu::queue::ASYNC_MEMCPY_BATCH, &DqueueAnyncMemcpyBatch},
             {c10_npu::queue::RECORD_EVENT, &DqueueEvent},
             {c10_npu::queue::WAIT_EVENT, &DqueueEvent},
             {c10_npu::queue::LAZY_DESTROY_EVENT, &DqueueEvent},

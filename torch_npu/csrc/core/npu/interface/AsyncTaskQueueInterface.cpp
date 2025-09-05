@@ -12,7 +12,7 @@
 namespace c10_npu {
 namespace queue {
 std::atomic<uint64_t> QueueParas::g_correlation_id{ 0 };
-static std::string batch_copy_paras batch_copy_paras = "acl_memcpy_batch_async";
+static std::string  batch_copy_paras = "acl_memcpy_batch_async";
 std::map<int64_t, std::string> CopyParas::COPY_PARAS_MAP{
     { ACL_MEMCPY_HOST_TO_HOST, "acl_memcpy_host_to_host" },
     { ACL_MEMCPY_HOST_TO_DEVICE, "acl_memcpy_host_to_device" },
@@ -70,7 +70,6 @@ public:
                        size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIdxs,
                        size_t numAttrs, size_t *failIndex, aclrtMemcpyKind kind,bool batchCopy);
     ~AsyncBatchCopyTask() = default;
-    void LaunchCopyTask();
     void LaunchBatchCopyTask();
 
 private:
@@ -142,39 +141,6 @@ void AsyncCopyTask::LaunchCopyTask()
     }
 }
 
-
-
-void AsyncBatchCopyTask::LaunchCopyTask()
-{
-    bool batchCopy = copyParam_.batchCopy;
-    if(batchCopy){
-        //走批量逻辑
-        return LaunchBatchCopyTask();
-    }
-    RECORD_FUNCTION(CopyParas::COPY_PARAS_MAP[copyParam_.kind], std::vector<c10::IValue>({}));
-    auto cur_stream = c10_npu::getCurrentNPUStream();
-    if (!cur_stream.isSyncLaunchStream() && c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
-#ifndef BUILD_LIBTORCH
-        at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, CopyParas::COPY_PARAS_MAP[copyParam_.kind]);
-#endif
-        QueueParas params(ASYNC_MEMCPY, sizeof(CopyParas), &copyParam_);
-        c10_npu::enCurrentNPUStream(&params);
-#ifndef BUILD_LIBTORCH
-        at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, CopyParas::COPY_PARAS_MAP[copyParam_.kind],
-                                                                  params.correlation_id);
-#endif
-    } else {
-        c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
-        if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && copyParam_.kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtMemcpyAsyncWithCondition(copyParam_.dst, copyParam_.dstLen, copyParam_.src, copyParam_.srcLen,
-                                                                        copyParam_.kind, stream));
-        } else {
-            NPU_CHECK_ERROR(aclrtMemcpyAsync(copyParam_.dst, copyParam_.dstLen, copyParam_.src, copyParam_.srcLen,
-                                             copyParam_.kind, stream));
-        }
-    }
-}
-
 void AsyncBatchCopyTask::LaunchBatchCopyTask()
 {
     RECORD_FUNCTION(batch_copy_paras, std::vector<c10::IValue>({}));
@@ -183,33 +149,36 @@ void AsyncBatchCopyTask::LaunchBatchCopyTask()
 #ifndef BUILD_LIBTORCH
         at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, batch_copy_paras);
 #endif
-        QueueParas params(ASYNC_MEMCPY, sizeof(CopyParas), &copyParam_);
+        QueueParas params(ASYNC_MEMCPY_BATCH, sizeof(CopyParas), &copyParam_);
         c10_npu::enCurrentNPUStream(&params);
 #ifndef BUILD_LIBTORCH
         at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, batch_copy_paras,
                                                                   params.correlation_id);
 #endif
     } else {
-        //切换成兜底方案
         c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
-//        NPU_CHECK_ERROR(aclrtMemcpyAsync(copyParam_.dst, copyParam_.dstLen, copyParam_.src, copyParam_.srcLen,
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtMemcpyBatchAsync(copyParam_.dsts, copyParam_.dstLens, copyParam_.srcs,
+                                                            copyParam_.srcLens, copyParam_.numBatches, copyParam_.attrs,
+                                                            copyParam_.attrsIdxs, copyParam_.numAttrs,
+                                                            copyParam_.failIndex, stream)
     }
 }
 
 
 aclError LaunchAsyncCopyTask(void *dst, size_t dstLen, void *src, size_t srcLen, aclrtMemcpyKind kind)
 {
-//    AsyncCopyTask copyTask(dst, dstLen, src, srcLen, kind);
-//    copyTask.LaunchCopyTask();
-    void *dsts[1];
-    void *srcs[1];
-    size_t dstLens[1];
-    size_t srcLens[1];
-    dsts[0] = dst;
-    srcs[0] = src;
-    dstLens[0] = dstLen;
-    srcLens[0] = srcLen;
-    return LaunchBatchAsyncCopyTask(dsts, dstLens, srcs, srcLens, 0, nullptr, 0, 0, nullptr, kind, false);
+    AsyncCopyTask copyTask(dst, dstLen, src, srcLen, kind);
+    copyTask.LaunchCopyTask();
+    return ACL_ERROR_NONE;
+//    void *dsts[1];
+//    void *srcs[1];
+//    size_t dstLens[1];
+//    size_t srcLens[1];
+//    dsts[0] = dst;
+//    srcs[0] = src;
+//    dstLens[0] = dstLen;
+//    srcLens[0] = srcLen;
+//    return LaunchBatchAsyncCopyTask(dsts, dstLens, srcs, srcLens, 0, nullptr, 0, 0, nullptr, kind, false);
 }
 
 aclError LaunchBatchAsyncCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
@@ -218,7 +187,7 @@ aclError LaunchBatchAsyncCopyTask(void **dsts, size_t *dstLens, void **srcs, siz
 {
     AsyncBatchCopyTask copyTask(dsts, dstLens, srcs, srcLens, numBatches, attrs, attrsIdxs, numAttrs, failIndex, kind,
                                 batchCopy);
-    copyTask.LaunchCopyTask();
+    copyTask.LaunchBatchCopyTask();
     return ACL_ERROR_NONE;
 }
 

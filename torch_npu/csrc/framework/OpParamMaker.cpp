@@ -448,10 +448,10 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas *in, aclrtStream stream)
 
 int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
-    auto cur_paras = static_cast<c10_npu::queue::BatchCopyParas *>(in->paramVal);
-    if(cur_paras->batchCopy){
-        return MemcopyBatchAsyncFunc(in, stream);
-    }
+    auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(in->paramVal);
+//    if(cur_paras->batchCopy){
+//        return MemcopyBatchAsyncFunc(in, stream);
+//    }
     logger->debug("MemcopyAsyncFunc Run.");
     aclError ret =
         aclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
@@ -471,13 +471,13 @@ int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
     return ret;
 }
 
-int MemcopyBatchAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
+int MemBatchCopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::BatchCopyParas *>(in->paramVal);
-    logger->debug("MemcopyBatchAsyncFunc Run.");
-    aclError ret = c10_npu::acl::AclrtMemcpyBatchAsync(cur_paras->dsts, cur_paras->destMax, cur_paras->srcs,
-                                                       cur_paras->sizes, cur_paras->numBatches, cur_paras->attrs,
-                                                       cur_paras->attrsIndexes, cur_paras->numAttrs,
+    logger->debug("MemBatchCopyAsyncFunc Run.");
+    aclError ret = c10_npu::acl::AclrtMemcpyBatchAsync(cur_paras->dsts, cur_paras->dstLens, cur_paras->srcs,
+                                                       cur_paras->srcLens, cur_paras->numBatches, cur_paras->attrs,
+                                                       cur_paras->attrsIdxs, cur_paras->numAttrs,
                                                        cur_paras->failIndex, stream);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
@@ -485,11 +485,9 @@ int MemcopyBatchAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             ret = ret_temp;
         }
         ASCEND_LOGE(
-            "aclrtMemcpyBatchAsync error! ret = %d, dstLen = %zu, srcLen = %zu, kind = %d",
-            ret,
-            cur_paras->dstLen,
-            cur_paras->srcLen,
-            cur_paras->kind);
+            "aclrtMemcpyBatchAsync error! ret = %d, size = %zu",
+            ret, cur_paras->numBatches
+        );
     }
     logger->debug("MemcopyBatchAsyncFunc Run, ret = %d.", ret);
     return ret;
@@ -596,7 +594,12 @@ void CopyFunc(void *dst, void *src)
         new (dstPtr->paramVal) c10_npu::queue::CopyParas();
         (static_cast<c10_npu::queue::CopyParas *>(dstPtr->paramVal))
             ->Copy(*(static_cast<c10_npu::queue::CopyParas *>(srcPtr->paramVal)));
-    } else {
+    }else if ((srcPtr->paramType == c10_npu::queue::ASYNC_MEMCPY_BATCH)) {
+        new (dstPtr->paramVal) c10_npu::queue::BatchCopyParas();
+        (static_cast<c10_npu::queue::BatchCopyParas *>(dstPtr->paramVal))
+            ->Copy(*(static_cast<c10_npu::queue::BatchCopyParas *>(srcPtr->paramVal)));
+    }
+    else {
         new (dstPtr->paramVal) c10_npu::queue::EventParas();
         (static_cast<c10_npu::queue::EventParas *>(dstPtr->paramVal))
             ->Copy(*(static_cast<c10_npu::queue::EventParas *>(srcPtr->paramVal)));
@@ -629,6 +632,7 @@ AsyncFuncMap funcMap = {
     {c10_npu::queue::COMPILE_AND_EXECUTE, ExecFunc},
     {c10_npu::queue::EXECUTE_OPAPI, ExecFuncOpApi},
     {c10_npu::queue::ASYNC_MEMCPY, MemcopyAsyncFunc},
+    {c10_npu::queue::ASYNC_MEMCPY_BATCH, MemBatchCopyAsyncFunc},
     {c10_npu::queue::RECORD_EVENT, RecordEventFunc},
     {c10_npu::queue::WAIT_EVENT, WaitEventFunc},
     {c10_npu::queue::LAZY_DESTROY_EVENT, LazyDestroyEventFunc},

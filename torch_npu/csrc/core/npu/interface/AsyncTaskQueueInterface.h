@@ -63,6 +63,7 @@ enum QueueParamType {
     RESET_EVENT = 6,
     EXECUTE_OPAPI = 7,
     EXECUTE_OPAPI_V2 = 8,
+    ASYNC_MEMCPY_BATCH = 9,
 };
 
 struct QueueParas {
