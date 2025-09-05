@@ -12,7 +12,7 @@
 namespace c10_npu {
 namespace queue {
 std::atomic<uint64_t> QueueParas::g_correlation_id{ 0 };
-static batch_copy_paras = "acl_memcpy_batch_async";
+static std::string batch_copy_paras batch_copy_paras = "acl_memcpy_batch_async";
 std::map<int64_t, std::string> CopyParas::COPY_PARAS_MAP{
     { ACL_MEMCPY_HOST_TO_HOST, "acl_memcpy_host_to_host" },
     { ACL_MEMCPY_HOST_TO_DEVICE, "acl_memcpy_host_to_device" },
@@ -42,7 +42,7 @@ void BatchCopyParas::Copy(BatchCopyParas &other)
     this->kind = other.kind;
     this->numBatches = other.numBatches;
     this->attrs = other.attrs;
-    this->attrsIndexes = other.attrsIndexes;
+    this->attrsIdxs = other.attrsIdxs;
     this->numAttrs = other.numAttrs;
     this->failIndex = other.failIndex;
     this->batchCopy = other.batchCopy;
@@ -66,8 +66,8 @@ private:
 
 class AsyncBatchCopyTask {
 public:
-    AsyncBatchCopyTask(void **dsts, size_t *destMax, void **srcs, size_t *sizes,
-                       size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
+    AsyncBatchCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
+                       size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIdxs,
                        size_t numAttrs, size_t *failIndex, aclrtMemcpyKind kind,bool batchCopy);
     ~AsyncBatchCopyTask() = default;
     void LaunchCopyTask();
@@ -99,17 +99,17 @@ AsyncCopyTask::AsyncCopyTask(void *dst, size_t dstLen, void *src, size_t srcLen,
     copyParam_.kind = kind;
 }
 
-AsyncBatchCopyTask::AsyncBatchCopyTask(void **dsts, size_t *destMax, void **srcs, size_t *sizes,
-                                       size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
+AsyncBatchCopyTask::AsyncBatchCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
+                                       size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIdxs,
                                        size_t numAttrs, size_t *failIndex, aclrtMemcpyKind kind, bool batchCopy)
 {
     copyParam_.dsts = dsts;
-    copyParam_.destMax = destMax;
+    copyParam_.dstLens = dstLens;
     copyParam_.srcs = srcs;
-    copyParam_.sizes = sizes;
+    copyParam_.srcLens = srcLens;
     copyParam_.numBatches = numBatches;
     copyParam_.attrs = attrs;
-    copyParam_.attrsIndexes = attrsIndexes;
+    copyParam_.attrsIdxs = attrsIdxs;
     copyParam_.numAttrs = numAttrs;
     copyParam_.failIndex = failIndex;
     copyParam_.batchCopy = batchCopy;
