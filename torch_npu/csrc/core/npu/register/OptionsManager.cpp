@@ -149,17 +149,16 @@ uint32_t OptionsManager::GetHCCLConnectTimeout()
 int32_t OptionsManager::GetHCCLExecTimeout()
 {
     char* env_val = std::getenv("HCCL_EXEC_TIMEOUT");
-    int64_t envFlag;
     if (env_val != nullptr) {
-        envFlag = strtol(env_val, nullptr, 10);
-        if (envFlag < 0) {
-            envFlag = -1;
-            TORCH_NPU_WARN_ONCE("Get env HCCL_EXEC_TIMEOUT less than 0, so reset it to the default value.");
-        }
-    } else {
-        envFlag = -1;
+        return -1;
     }
-    return static_cast<int32_t>(envFlag);
+    // support for decimal
+    double value = strtod(env_val, nullptr);
+    if (value < 0) {
+        TORCH_NPU_WARN_ONCE("Get env HCCL_EXEC_TIMEOUT less than 0, so reset it to the default value.");
+        return -1;
+    }
+    return static_cast<int32_t>(std::lround(value));
 }
 
 int32_t OptionsManager::GetHCCLEventTimeout()
@@ -638,6 +637,13 @@ bool OptionsManager::LazySetDevice()
         return env_val != 0;
     }();
     return lazy_set;
+}
+
+uint32_t OptionsManager::GetNpuOpTimeoutMs()
+{
+    char* env_val = std::getenv("NPU_OP_TIMEOUT_MS");
+    uint32_t envFlag = (env_val != nullptr) ? strtoul(env_val, nullptr, 10) : 0;
+    return envFlag;
 }
 
 } // namespace option

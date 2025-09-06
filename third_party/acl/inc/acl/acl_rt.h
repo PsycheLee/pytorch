@@ -1610,6 +1610,9 @@ ACL_FUNC_VISIBILITY aclError aclrtSetDeviceResLimit(int32_t deviceId, aclrtDevRe
  */
 ACL_FUNC_VISIBILITY aclError aclrtResetDeviceResLimit(int32_t deviceId);
 
+ACL_FUNC_VISIBILITY aclError aclrtGetOpTimeoutInterval(uint64_t *interval);
+ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOutV2(uint64_t timeout, uint64_t *actualTimeout);
+
 #ifdef __cplusplus
 }
 #endif

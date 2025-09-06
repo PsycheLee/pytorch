@@ -135,6 +135,7 @@ public:
     static bool ShouldPrintWarning();
     static bool IsCompactErrorOutput();
     static bool LazySetDevice();
+    static uint32_t GetNpuOpTimeoutMs();
 
 private:
     static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);
