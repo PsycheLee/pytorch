@@ -1,70 +1,33 @@
-import logging
-import os  # noqa: C101
-from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
+import os
+import sys
+import time
+
 import torch
-from torch._inductor import config
-from triton.runtime.driver import driver
+from os.path import abspath, dirname
+from typing import (
+    Any, Callable, Dict, Optional, List,
+    Set, Type, TYPE_CHECKING, Union,
+    )
 
-enable_npu_indexing = True
+from torch._inductor import config, inductor_prims
 
-config.triton.unique_kernel_names = True
-# avoid test_opensora_cases_model_16_forward  reinterpre_tensor issue
-config.allow_buffer_reuse = False
-# inductor debug switch
-config.trace.enabled = True
+aten = torch.ops.aten
+tr_c10d = torch.ops.tr_c10d
+prims = torch.ops.prims
+npu = torch.ops.npu
 
-# npu hardware params from trion
-target = driver.active.get_current_target()
-device = driver.active.get_current_device()
-prop = driver.active.utils.get_device_properties(device)
+always_compile = False
+enable_graph_trace = True
+acc_comp_mode = True
+disable_any_pbr = True
+autotune_fx_fallback = False
 
-num_cube_core = prop["num_aicore"]
-num_vector_core = prop["num_aicore"]
+traced_graph_cache = os.environ.get("ANIR_TRACED_GRAPH_CACHE", None)
+torch_mlir_dump_path = os.environ.get("ANIR_TORCH_MLIR_DUMP", None)
 
-# unit byte 
-npu_block = 32
-
-
-# For debug
-class aot_inductor:
-    # If debug_kernel is set, codegen in python wrapper (output_code.py) and cpp wrapper (model.pt2)
-    # will be modified to dump fx graph and weights. Meanwhile, generate repro func in output_code.py. 
-    # Then, run aoti and output_code.py will dump tensor args before and after each triton kernel,
-    # which can be used to detect which kernel is incorrect.
-    debug_kernel = os.environ.get("AOTI_ASCEND_DEBUG_KERNEL", False)
-
-    # No need to set debug_kernel_in_run manually. It will be set in output_code.py
-    # by codegen if debug_kernel is set.
-    debug_kernel_in_run = False
-
-    # Path that to be used for dump weights in aoti to reproduce when debug_kernel is set.
-    repro_tensor_path = os.environ.get("AOTI_ASCEND_REPRO_TENSOR_PATH", "aoti_repro_tensors")
-
-    # Path that to be used for dump tensor args before and after triton kernel in aoti execute
-    # when debug_kernel is set.
-    dump_path_cpp = os.environ.get("AOTI_ASCEND_DUMP_PATH_CPP", "aoti_dump_cpp")
-
-    # Path that to be used for dump tensor args before and after triton kernel in output_code.py
-    # when debug_kernel_in_run is set.
-    dump_path_py = os.environ.get("AOTI_DUMP_PATH_PY", "aoti_dump_py")
-
-
-traced_fx_graph_cache = os.environ.get("INDUCTOR_ASCEND_FX_GRAPH_CACHE", None)
-check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
-auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
-fallback_warning = os.environ.get("INDUCTOR_ASCEND_FALLBACK_WARNING", False)
-
-# Trace fx graph when lowering and dump.
-dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
-                or check_accuracy \
-                or aot_inductor.debug_kernel
-# Specify kernel ids that to be force fallback to fx graph call.
-# Usage: `torch_npu._inductor.config.force_fallback_kernel_id = 'all' `
-#    or  `torch_npu._inductor.config.force_fallback_kernel_id = [1, 2, 10] `
-# (1) 'all' means try to fallback all kernel to fx graph call.
-# (2) [1, 2, 10] means try to fallback kernel like triton_xxx_1, triton_xxx_2 and triton_xxx_10
-force_fallback_kernel_id = []
-
+online_acc_comp = os.environ.get("ANIR_ONLINE_ACC_COMP", "0") == "1"
+runtime_error_dump = os.environ.get("ANIR_RUNTIME_ERROR_DUMP", "0") == "1"
+fallback_dump = os.environ.get("ANIR_FALLBACK_DUMP", "0") == "1"
 acc_comp_tol = {
     torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},
     torch.float16: {'rtol': 1e-3, 'atol': 1e-5},
@@ -72,40 +35,220 @@ acc_comp_tol = {
     "default": {'rtol': 1.3e-6, 'atol': 1e-5},
 }
 
-if ("Ascend910B" in target.arch):
-    num_vector_core = num_cube_core * 2
+autotune = os.environ.get("AUTOTUNE", "1") == "1"
+multiprocess_compile = autotune and os.environ.get("DISABLE_MP_COMPILE", "0") == "0"
 
-log_level_env = os.getenv('INDUCTOR_ASCEND_LOG_LEVEL', 'WARNING').upper()
-log_level_mapping = {
-    'DEBUG': logging.DEBUG,
-    'INFO': logging.INFO,
-    'WARNING': logging.WARNING,
-    'ERROR': logging.ERROR,
-    'CRITICAL': logging.CRITICAL
-}
-log_level = log_level_mapping.get(log_level_env.upper(), logging.INFO)
-logging.basicConfig(
-    level=log_level,
-    format='%(asctime)s - %(levelname)s - %(message)s'
-)
-log = logging.getLogger(__name__)
+mode = os.getenv('ANIR_MODE', 'O1')
+if mode not in ["O0", "O1"]:
+    raise ValueError(f"Invalid MODE value: {mode}. Allowed values are 'O0' and 'O1'.")
 
-aggresive_autotune = os.getenv("INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE", '0').lower() in ('1', 'true')
-inductor_static_mode = os.environ.get('INDUCTOR_STATIC_MODE', '0').lower() in ('1', 'yes', 'true')
-profile_path = "./profile_result/"
+'''
+Add extra command for bisheng compile. Some useful commands:
+"-mlir-print-ir-before-all": print the entire IR before each pass.
+"-mlir-print-ir-after-all": print the entire IR after each pass.
+Add extra commands before model excute, code like:
+
+from ascend_npu_ir import config as anir_config
+anir_config.extra_command += [
+      "-mlir-print-ir-before-all",
+      "-mlir-print-ir-after-all"
+]
+'''
+extra_command = []
+
+debug = os.environ.get("ANIR_DEBUG", "0") == "1"
+fallback_warning = os.environ.get("ANIR_FALLBACK_WARNING", "0") == "1"
+
+'''
+set force_fallback_kernel_names while your faces runtime errors, and want to skip the kernel by kernel name.
+set force_fallback_kernel_paths while your faces runtime errors, and want to skip the kernel by kernel cache paths.
+examples:
+force_fallback_kernel_names = {'mlir_fused_add_1', 'mlir_fused_add_2'}
+force_fallback_kernel_paths = {'/path/to/mlir_fused_add_1_0_True_True.o', '/path/to/mlir_fused_add_2_0_True_True.o'}
+'''
+force_fallback_kernel_names = {}
+force_fallback_kernel_paths = {}
 
 
-def set_compile_threads():
-    if "TORCHINDUCTOR_COMPILE_THREADS" in os.environ:
-        torchinductor_compile_threads = int(os.environ["TORCHINDUCTOR_COMPILE_THREADS"])
-        if torchinductor_compile_threads == 1:
-            return
-        log.warning(f"TORCHINDUCTOR_COMPILE_THREADS is set to {torchinductor_compile_threads}, "
-                    "but currently only support 1. It will be modified to 1.")
+if debug:
+    debug_dir = os.environ.get("ANIR_DEBUG_DIR", f"{os.environ['PWD']}/anir_debug")
+    os.makedirs(debug_dir, exist_ok=True)
 
-    os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
-    torch._inductor.config.compile_threads = 1
+fx_graph_dump_path: str = None
 
-    def get_env_num_workers():
-        return 1
-    torch._inductor.select_algorithm.get_env_num_workers = get_env_num_workers
+# dump fx subgraph for debugging
+fx_subgraph_dump_path: str = os.environ.get("FX_SUBGRAPH_DUMP_PATH", None)
+"""
+compile_mode introductions:
+"default" refers to the mode of fully compiling with MLIR. Currently, it is not fully supported, but it will be set as the default once the capability matures.
+"complete_fallback" refers to completely falling back to the eager execution mode of the FX graph, without performing any MLIR compilation. It is primarily used for debugging.
+"auto_fallback" refers to automatically falling back to the fx_graph_backend when compilation fails. 
+auto_fallback mechanism is designed to provide a fallback strategy when the primary compilation process encounters an issue. It works in conjunction with the fx_graph_backend configuration, allowing for the fallback approach:
+Fallback to fx_graph_backend: If the first fallback attempt fails, the system falls back to the fx_graph_backend.
+If you need further clarification or have other questions, please let me know!
+"""
+compile_mode: str = 'auto_fallback'
+def _get_compile_mode():
+    m = sys.modules[__name__]
+    if isinstance(m.compile_mode, str):
+        mode = m.compile_mode
+        if mode not in ['default', 'complete_fallback', 'auto_fallback']:
+            raise ValueError(f"Invalid mode {mode=}")
+    else:
+        raise ValueError(f"Please use the *str* type to set the compile mode, current type is {type(compile_mode)=}")
+
+    return mode
+
+block_dim = 48
+
+"""
+support {"off", "include", "exclude"}, to 
+"off": No fallback at all.
+"include": At compile-time, Aten IR included in FALLBACK_LIST will fall back to aten.
+"exclude": At compile-time, Aten IR excluded from GENERATE_LIST will fall back to aten.
+"""
+fallback_to_aten_mode: str = "exclude"
+
+REDUCTION_OPS = [
+    aten.sum, 
+    prims.sum,
+    aten.prod,
+    aten.any,
+    aten.max,
+    aten.min,
+    prims.xor_sum,
+    aten.amax,
+    aten.amin,
+    aten.argmax,
+    aten.argmin,
+    aten.mean,
+    aten.var, 
+    prims.var,
+    aten.var_mean,
+]
+
+# fall back to aten exclude GENERATE_LIST, all aten IR except 
+GENERATE_LIST = [
+    aten.mul,
+    aten.add,
+    aten.sub,
+    aten.div,
+    aten.exp,
+    aten.pow,
+    aten.rsqrt,
+    aten.neg,
+    aten.lt,
+    aten.gt,
+    aten.ge,
+    aten.le,
+    aten.eq,
+    aten.sigmoid,
+    prims.convert_element_type,
+    torch.ops.npu.npu_dtype_cast,
+    torch.ops.npu.npu_dtype_cast_backward,
+    torch.ops.npu._npu_dtype_cast,
+    torch.ops.npu._npu_dtype_cast_backward,
+
+    aten.squeeze,
+    aten.unsqueeze,
+    aten.expand,
+    aten.repeat,
+    aten.clone,
+    aten.reshape,
+    aten.sin,
+	aten.cos,
+    aten.var_mean,
+    aten.sum, 
+    aten.mean,
+    aten.full,
+    aten.slice,
+    aten.split,
+    aten.split_with_sizes,
+    aten.reciprocal,
+    aten.select,
+    # prims.iota,
+    aten.relu,
+    aten.copy_,
+    aten.where,
+    aten.log,
+    aten.scalar_tensor,
+    aten.permute,
+    aten.cat,
+    aten.constant_pad_nd,
+    aten.amax,
+    aten.slice_scatter,
+    aten.sqrt,
+    aten.copy,
+    aten.clamp_min,
+    aten.clamp_max,
+    aten.bitwise_not,
+    aten.tanh,
+    aten.unbind,
+    aten.lift_fresh_copy,
+]
+
+
+FALLBACK_LIST = [
+    aten.mm,
+    aten.bmm,
+    aten.addmm,
+    aten.convolution,
+    aten.convolution_backward,
+    aten._adaptive_avg_pool2d,
+    aten.max_pool2d_with_indices,
+    aten.max_pool2d_with_indices_backward,
+    aten.avg_pool2d,
+    aten.avg_pool2d_backward,
+    inductor_prims.lookup_seed,
+    inductor_prims.random,
+    prims.device_put,
+    aten.upsample_nearest2d,
+    aten.upsample_nearest2d_backward,
+    aten.embedding,
+    # aten.cat,
+    # aten.permute,
+    aten.constant_pad_nd,
+    aten.abs,
+    aten.max,
+    aten.amax,
+    aten.amin,
+    aten.slice_scatter,
+    aten.select_scatter,
+    aten.gather,
+    aten.scatter,
+    npu._npu_dropout,
+    aten.empty,
+    aten.index,
+    aten.copy_
+]
+
+
+decomps_to_exclude_npu = [
+    aten.gelu.default,
+    aten.gelu_backward.default,
+    aten.embedding,
+    aten.embedding_backward,
+    aten.embedding_dense_backward,
+    aten.upsample_nearest2d,
+    aten.upsample_nearest2d_backward,
+    aten.upsample_nearest1d,
+    aten.upsample_nearest1d_backward,
+    aten.upsample_nearest3d,
+    aten.upsample_nearest3d_backward,
+    aten.upsample_bilinear2d,
+    aten.upsample_bilinear2d_backward,
+    aten.nll_loss2d_forward,
+    aten.nll_loss2d_backward,
+    aten.nll_loss_backward,
+    aten.nll_loss_forward,
+    aten.triu,
+    aten.convolution_backward,
+    aten._softmax_backward_data.default,
+    aten.max_pool2d_with_indices,
+    aten.max_pool2d_with_indices_backward,
+    aten.slice.Tensor,
+    aten.reflection_pad2d_backward,
+    aten.reflection_pad2d,
+    aten.grid_sampler_2d,
+    aten.grid_sampler_2d_backward,
+]
