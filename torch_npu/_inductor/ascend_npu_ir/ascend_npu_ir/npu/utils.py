@@ -300,7 +300,7 @@ def npu_cast_to_prim_cast(gm: torch.fx.GraphModule):
     """
     new_gm = copy.deepcopy(gm)
     for nd in new_gm.graph.nodes:
-        if nd.target in [torch.ops.npu.npu_dtype_cast.default, torch.ops.npu.npu_dtype_cast_backward.default]:
+        if nd.target in [torch.ops.npu.npu_dtype_cast.default, torch.ops.npu.npu_dtype_cast_backward.default, torch.ops.npu._npu_dtype_cast.default, torch.ops.npu._npu_dtype_cast_backward.default]:
             nd.target = torch.ops.prims.convert_element_type.default
         if nd.target in [torch.ops.aten.index_put_.default]:
             nd.target = torch.ops.aten.index_put.default
@@ -311,7 +311,7 @@ def modify_gm_for_acc_comp(gm: torch.fx.GraphModule):
     In precision comparison mode, if the second argument of npu_dtype_cast is torch.bfloat16, change it to torch.float32.
     """
     for nd in gm.graph.nodes:
-        if nd.target in [torch.ops.npu.npu_dtype_cast.default, torch.ops.npu.npu_dtype_cast_backward.default]:
+        if nd.target in [torch.ops.npu.npu_dtype_cast.default, torch.ops.npu.npu_dtype_cast_backward.default, torch.ops.npu._npu_dtype_cast.default, torch.ops.npu._npu_dtype_cast_backward.default]:
             if nd.args[1] == torch.bfloat16:
                 new_args = list(nd.args)
                 new_args[1] = torch.float32
@@ -667,12 +667,15 @@ def get_anir_mode():
 
 def is_fx_dynamic(graph):
     for node in graph.graph.nodes:
-        if node.op != "placeholder":
-            continue
-        if 'tensor_meta' in node.meta:
-            shape = node.meta['tensor_meta'].shape
-            if any(isinstance(dim, torch.SymInt) for dim in shape):
-                return True
+        if node.op == "placeholder":
+            if 'tensor_meta' in node.meta:
+                shape = node.meta['tensor_meta'].shape
+                if any(isinstance(dim, torch.SymInt) for dim in shape):
+                    return True
+        elif node.op == "call_function":
+            if isinstance(node.meta['val'], torch.Tensor):
+                if any(isinstance(dim, torch.SymInt) for dim in node.meta['val'].shape):
+                    return True
     return False
 
 def replace_placeholders(file_path: str, replacements: dict, placeholder_format: str = r'\{\{(\w+)\}\}') -> None:
@@ -680,7 +683,7 @@ def replace_placeholders(file_path: str, replacements: dict, placeholder_format:
     替换文件中的占位符
     
     :param file_path: 文件路径
-    :param replacements: 替换字典，如 {'function_body': 'your_code'}
+    :param replacements: 替换字典，如 {'function_body': 'your _code'}
     :param placeholder_format: 占位符正则表达式（默认匹配{{xxx}}）
     """
     with open(file_path, 'r', encoding='utf-8') as f:
