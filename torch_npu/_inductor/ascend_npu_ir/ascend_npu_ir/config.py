@@ -146,6 +146,8 @@ GENERATE_LIST = [
     prims.convert_element_type,
     torch.ops.npu.npu_dtype_cast,
     torch.ops.npu.npu_dtype_cast_backward,
+    torch.ops.npu._npu_dtype_cast,
+    torch.ops.npu._npu_dtype_cast_backward,
 
     aten.squeeze,
     aten.unsqueeze,
@@ -181,7 +183,8 @@ GENERATE_LIST = [
     aten.clamp_max,
     aten.bitwise_not,
     aten.tanh,
-    aten.unbind
+    aten.unbind,
+    aten.lift_fresh_copy,
 ]
 
 
