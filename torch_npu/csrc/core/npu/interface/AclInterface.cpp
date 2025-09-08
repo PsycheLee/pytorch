@@ -1138,10 +1138,7 @@ aclError AclrtMemcpyBatch(void **dsts, size_t *destMax, void **srcs, size_t *siz
     if (func == nullptr && support_flags) {
         func = (AclrtMemcpyBatchFunc) GET_FUNC(aclrtMemcpyBatch);
     }
-    if (func == nullptr) {
-        support_flags = false;
-        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
-    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtMemcpyBatch", PROF_ERROR(ErrCode::NOT_FOUND));
     return func(dsts, destMax, srcs, sizes, numBatches, attrs, attrsIndexes, numAttrs, failIndex);
 }
 
@@ -1157,10 +1154,7 @@ aclError AclrtMemcpyBatchAsync(void **dsts, size_t *destMax, void **srcs, size_t
     if (func == nullptr && support_flags) {
         func = (AclrtMemcpyBatchAsyncFunc) GET_FUNC(aclrtMemcpyBatchAsync);
     }
-    if (func == nullptr) {
-        support_flags = false;
-        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
-    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtMemcpyBatchAsync", PROF_ERROR(ErrCode::NOT_FOUND));
     return func(dsts, destMax, srcs, sizes, numBatches, attrs, attrsIndexes, numAttrs, failIndex, stream);
 }
 

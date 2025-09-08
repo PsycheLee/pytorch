@@ -147,7 +147,7 @@ void AsyncBatchCopyTask::LaunchBatchCopyTask()
 #ifndef BUILD_LIBTORCH
         at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, batch_copy_paras);
 #endif
-        QueueParas params(ASYNC_MEMCPY_BATCH, sizeof(CopyParas), &copyParam_);
+        QueueParas params(ASYNC_MEMCPY_BATCH, sizeof(BatchCopyParas), &copyParam_);
         c10_npu::enCurrentNPUStream(&params);
 #ifndef BUILD_LIBTORCH
         at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, batch_copy_paras,
