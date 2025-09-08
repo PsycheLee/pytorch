@@ -20,6 +20,19 @@ class TestCat(TestUtils):
         inductor_cat = compiled_op_calc(input_element, dim)
         self.assertEqual(std_cat, inductor_cat, atol=1e-1, rtol=1e-1, equal_nan=True)
 
+    def op_calc_non_contiguous(self, input_element, dim):
+        return torch.cat([input_element, input_element], dim)
+
+    @parametrize('shape', [(8, 16, 32, 64)])
+    @parametrize('dim', [1])
+    @parametrize('dtype', ['bfloat16'])
+    def test_cat_non_contiguous(self, shape, dim, dtype):
+        input_element = self._generate_tensor(shape, dtype)
+        input_element = input_element.transpose(-1, -2)
+        std_cat = self.op_calc_non_contiguous(input_element, dim)
+        compiled_op_calc = torch.compile(self.op_calc_non_contiguous, backend="inductor")
+        inductor_cat = compiled_op_calc(input_element, dim)
+        self.assertEqual(std_cat, inductor_cat, atol=1e-4, rtol=1e-4, equal_nan=True)
 
 instantiate_parametrized_tests(TestCat)
 
