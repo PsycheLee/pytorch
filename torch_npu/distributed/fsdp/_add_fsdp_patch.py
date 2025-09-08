@@ -274,7 +274,8 @@ def _root_pre_forward(
     self._state_ctx.iter_forward_root = self
     with torch.profiler.record_function("FSDP::root_pre_forward"):
         # Wait for optimizer before implicitly prefetched all-gathers
-        if (event := self._state_ctx.post_optim_event) is not None:
+        event = self._state_ctx.post_optim_event
+        if event is not None:
             self._comm_ctx.all_gather_copy_in_stream.wait_event(event)
             self._comm_ctx.all_gather_stream.wait_event(event)
             self._state_ctx.post_optim_event = None
