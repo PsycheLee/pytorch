@@ -24,7 +24,6 @@
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
-#include "torch_npu/csrc/core/npu/NPUIPCPidManager.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
@@ -477,10 +476,7 @@ struct ExpandableSegment {
             if (!handle.shareableHandle) {
                 uint64_t shareableHandle = 0;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMemExportToShareableHandle(
-                    handle.handle, ACL_MEM_HANDLE_TYPE_NONE, 0, &shareableHandle));
-                int32_t* pids = nullptr;
-                int pid_num = torch_npu::ipc::getPids(&pids);
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtMemSetPidToShareableHandle(shareableHandle, pids, pid_num));
+                    handle.handle, ACL_MEM_HANDLE_TYPE_NONE, ACL_RT_VMM_FLAG_DISABLE_PID_VALIDATION, &shareableHandle));
                 handle.shareableHandle = shareableHandle;
             }
             uint64_t shandle = *handle.shareableHandle;
@@ -572,9 +568,7 @@ private:
         // cannot call c10::npu::stream_synchronize because
         // it might grab the GIL which can lead to a deadlock
         // Locking order must be GIL -> Allocator Lock
-        if (stream_) {
-            NPU_CHECK_ERROR(aclrtSynchronizeStream(*stream_));
-        } else {
+        {
             c10_npu::NPUGuard device_guard(device_);
             c10_npu::npuSynchronizeDevice(true);
         }
@@ -1679,10 +1673,7 @@ public:
             auto it = ipc_handle_map.find(base_ptr);
             if (it == ipc_handle_map.end()) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemGetExportKey(
-                    base_ptr, base_size, handle.data, ACL_IPC_HANDLE_SIZE, 0));
-                int32_t* pids = nullptr;
-                size_t pid_num = torch_npu::ipc::getPids(&pids);
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemSetImportPid(handle.data, pids, pid_num));
+                    base_ptr, base_size, handle.data, ACL_IPC_HANDLE_SIZE, ACL_RT_IPC_MEM_FLAG_DISABLE_PID_VALIDATION));
                 ipc_handle_map[base_ptr] = handle;
             } else {
                 handle = it->second;
@@ -3345,15 +3336,6 @@ public:
         ASCEND_LOGD("End empty cache with check_error = %d", check_error);
     }
 
-    void clearIpcHandles() override
-    {
-        std::lock_guard<std::mutex> lock(ipcHandleMutex);
-        for (auto &handle : ipcHandles) {
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(handle));
-        }
-        ipcHandles.clear();
-    }
-
     void *getBaseAllocation(void *ptr, size_t *outSize) override
     {
         Block *block = get_allocated_block(ptr);
@@ -3653,7 +3635,8 @@ public:
             if (type == SHAREABLE_NPU_MALLOC) {
                 handle_str handle_r;
                 ss.read(handle_r.data, ACL_IPC_HANDLE_SIZE);
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemImportByKey(&npu_ipc_ptr_, handle_r.data, 0));
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemImportByKey(
+                    &npu_ipc_ptr_, handle_r.data, ACL_RT_IPC_MEM_FLAG_ENABLE_PEER_ACCESS));
                 handle_s.assign(handle_r.data, ACL_IPC_HANDLE_SIZE);
             } else if (type == SHAREABLE_NPU_EXPANDABLE_SEGMENT) {
                 expandable_segment_ =
@@ -3673,7 +3656,10 @@ public:
         void clear()
         {
             if (npu_ipc_ptr_) {
-                c10_npu::NPUGuard device_guard(device_);
+                {
+                    c10_npu::NPUGuard device_guard(device_);
+                    c10_npu::npuSynchronizeDevice(true);
+                }
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(handle_s.c_str()));
                 npu_ipc_ptr_ = nullptr;
             }
