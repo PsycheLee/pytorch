@@ -16,7 +16,6 @@ class TestBroadcast(TestUtils):
         y = a + b
         return y
 
-
     @parametrize('shape', [(8, 8, 256)])
     @parametrize('dtype', ['float32', 'int32', 'float16', 'bfloat16'])
     def test_view_cases(self, shape, dtype):
@@ -31,6 +30,19 @@ class TestBroadcast(TestUtils):
             inductor_broadcast = compiled_op_calc(a, b, dim, new_shape)
 
             self.assertEqual(std_broadcast.float(), inductor_broadcast.float(), atol=1e-3, rtol=1e-3)
+
+
+    def bar(self, a, b):
+        return a + b
+
+    def test_add_cases(self):
+        a = torch.randn((16, 1), device='npu', dtype=torch.float16)
+        b = torch.randn((1, 16), device='npu', dtype=torch.float16)
+
+        ret = self.bar(a, b)
+        compiled_bar = torch.compile(self.bar, backend="inductor")
+        inductor_ret = compiled_bar(a, b)
+        self.assertEqual(ret, inductor_ret, rtol=1e-3, atol=1e-3)
 
 
 instantiate_parametrized_tests(TestBroadcast)
