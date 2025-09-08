@@ -41,11 +41,6 @@ __all__ = [
     "MemPool",
     "MemPoolContext",
     "use_mem_pool",
-    "host_empty_cache",
-    "host_memory_stats",
-    "host_memory_stats_as_nested_dict",
-    "reset_accumulated_host_memory_stats",
-    "reset_peak_host_memory_stats"
 ]
 
 if not hasattr(torch_npu._C, "_npu_NPUAllocator"):
@@ -162,91 +157,6 @@ def empty_cache():
     """
     if is_initialized():
         torch_npu._C._npu_emptyCache()
-
-
-def host_empty_cache():
-    r"""
-    Releases all unoccupied cached memory currently held by the caching
-    allocator so that those can be used in other NPU application.
-    """
-    torch_npu._C._npu_hostEmptyCache()
-
-
-def host_memory_stats():
-    r"""Return a dictionary of pinned (host) allocator statistics.
-
-    Core statistics (host pinned allocator):
-
-    - ``"allocation.{current,peak,allocated,freed}"``:
-      pinned blocks owned by the allocator (active + cached). Grows when a new
-      block is created via NPU and shrinks when cached blocks are returned.
-    - ``"reserved_bytes.{current,peak,allocated,freed}"``:
-      bytes of pinned blocks owned by the allocator (active + cached), using
-      the rounded block size requested from NPU.
-    - ``"segment.{current,peak,allocated,freed}"``:
-      blocks currently checked out to callers (increments on handout, decrements
-      when the block becomes reusable after stream deps finish).
-    - ``"allocated_bytes.{current,peak,allocated,freed}"``:
-      bytes corresponding to active blocks.
-
-    Metric type:
-
-    - ``current``: current value.
-    - ``peak``: maximum value.
-    - ``allocated``: historical total increase.
-    - ``freed``: historical total decrease.
-
-    Event/timing counters:
-
-    - ``"num_host_alloc"`` / ``"num_host_free"``: blocks created to grow the
-      pool / cached blocks returned to NPU (matches allocations allocated/freed).
-    - ``"host_alloc_time.{total,max,min,count,avg}"``: time in host alloc calls
-      when growing the pool (microseconds).
-    - ``"host_free_time.{total,max,min,count,avg}"``: time in host free calls
-      when cached blocks are returned (microseconds).
-
-    Block sizes are rounded up to the next power of two before calling NPU, so
-    byte stats reflect the rounded size. Peak values are aggregated per bucket
-    and are a best-effort approximation of the true peak.
-    """
-    result = []
-
-    def _recurse_add_to_result(prefix, obj):
-        if isinstance(obj, dict):
-            if len(prefix) > 0:
-                prefix += "."
-            for k, v in obj.items():
-                _recurse_add_to_result(prefix + k, v)
-        else:
-            result.append((prefix, obj))
-
-    stats = host_memory_stats_as_nested_dict()
-    _recurse_add_to_result("", stats)
-    result.sort()
-    return collections.OrderedDict(result)
-
-
-def host_memory_stats_as_nested_dict():
-    r"""Return the result of :func:`~torch_npu.npu.host_memory_stats` as a nested dictionary."""
-    return torch_npu._C._npu_hostMemoryStats()
-
-
-def reset_accumulated_host_memory_stats():
-    r"""Reset the "accumulated" (historical) stats tracked by the host memory allocator.
-
-    See :func:`~torch_npu.npu.host_memory_stats` for details. Accumulated stats correspond to
-    the `"allocated"` and `"freed"` keys in each individual stat dict.
-    """
-    return torch_npu._C._npu_resetAccumulatedHostMemoryStats()
-
-
-def reset_peak_host_memory_stats():
-    r"""Reset the "peak" stats tracked by the host memory allocator.
-
-    See :func:`~torch_npu.npu.host_memory_stats` for details. Peak stats correspond to the
-    `"peak"` key in each individual stat dict.
-    """
-    return torch_npu._C._npu_resetPeakHostMemoryStats()
 
 
 def empty_virt_addr_cache():
@@ -676,12 +586,6 @@ def get_allocator_backend() -> str:
     return torch_npu._C._npu_getAllocatorBackend()
 
 
-def _set_allocator_settings(settings) -> None:
-    r"""Sets the allocator settings. Only support expandable_segments:True or False.
-    """
-    return torch_npu._C._npu_npuCachingAllocator_set_allocator_settings(settings)
-
-
 class _NPUAllocator:
     r"""Wrapper over internal NPU memory allocators."""
 
@@ -960,19 +864,15 @@ def _dump_snapshot(filename="dump_snapshot.pickle"):
     with os.fdopen(os.open(filename, os.O_WRONLY | os.O_CREAT, stat.S_IWUSR), "wb") as f:
         pickle.dump(s, f)
 
-    device = torch_npu.npu.current_device()
-    save_success = torch_npu._C._npu_saveDevMemUsageInfo(device)
-    if not save_success:
-        # If save csv file failed, use the profiler to dump the memory usage information.
-        prof_path = os.path.dirname(os.path.abspath(filename))
-        activities = {torch_npu.profiler.ProfilerActivity.CPU, torch_npu.profiler.ProfilerActivity.NPU}
-        torch_npu._C._profiler._init_profiler(prof_path, activities)
-        prof_config = [prof_path, False, True, False, False, False, torch_npu._C._profiler._ExperimentalConfig()]
-        npu_prof_config = torch_npu._C._profiler.NpuProfilerConfig(*tuple(prof_config))
-        torch_npu._C._profiler._start_profiler(npu_prof_config, activities)
+    prof_path = os.path.dirname(os.path.abspath(filename))
+    activities = {torch_npu.profiler.ProfilerActivity.CPU, torch_npu.profiler.ProfilerActivity.NPU}
+    torch_npu._C._profiler._init_profiler(prof_path, activities)
+    prof_config = [prof_path, False, True, False, False, False, torch_npu._C._profiler._ExperimentalConfig()]
+    npu_prof_config = torch_npu._C._profiler.NpuProfilerConfig(*tuple(prof_config))
+    torch_npu._C._profiler._start_profiler(npu_prof_config, activities)
 
-        torch_npu._C._profiler._stop_profiler()
-        torch_npu._C._profiler._finalize_profiler()
+    torch_npu._C._profiler._stop_profiler()
+    torch_npu._C._profiler._finalize_profiler()
 
 
 def _save_segment_usage(filename="output.svg", snapshot=None):

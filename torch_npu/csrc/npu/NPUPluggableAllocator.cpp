@@ -201,6 +201,12 @@ void NPUPluggableAllocator::emptyVirtAddrCache(bool check_error)
                    "If you need it, please file an issue describing your use case.");
 }
 
+void NPUPluggableAllocator::clearIpcHandles()
+{
+    TORCH_NPU_WARN("NPUPluggableAllocator does not yet support clearIpcHandles. "
+                   "If you need it, please file an issue describing your use case.");
+}
+
 void NPUPluggableAllocator::cacheInfo(int dev_id, size_t* cachedAndFree, size_t* largestBlock)
 {
     TORCH_NPU_WARN("NPUPluggableAllocator does not yet support cacheInfo. "
@@ -232,25 +238,6 @@ void NPUPluggableAllocator::eraseStream(
     if (erase_stream_fn_) {
         erase_stream_fn_(ptr.get(), stream);
     }
-}
-
-void NPUPluggableAllocator::eraseStreamWithBlockPtr(void* block_ptr, c10_npu::NPUStream stream, void* work_ptr)
-{
-    TORCH_NPU_WARN("NPUPluggableAllocator does not yet support eraseStreamWithBlockPtr. "
-                  "If you need it, please file an issue describing your use case.");
-}
-
-void* NPUPluggableAllocator::getBlockPtr(const c10::DataPtr& ptr)
-{
-    TORCH_NPU_WARN("NPUPluggableAllocator does not yet support getBlockPtr. "
-                  "If you need it, please file an issue describing your use case.");
-    return nullptr;
-}
-
-void NPUPluggableAllocator::recordHcclWorkForBlock(void* block_ptr, void* work_ptr)
-{
-    TORCH_NPU_WARN("NPUPluggableAllocator does not yet support recordHcclWorkForBlock. "
-                  "If you need it, please file an issue describing your use case.");
 }
 
 c10_npu::NPUCachingAllocator::DeviceStats NPUPluggableAllocator::getDeviceStats(int device)
