@@ -114,7 +114,6 @@ public:
 private:
     c10::Stream stream_;
 };
-NPUStream getStreamFromPool(const int priority, c10::DeviceIndex device = -1);
 
 C10_NPU_API NPUStream getNPUStreamFromPool(c10::DeviceIndex device = -1);
 
@@ -138,7 +137,7 @@ void setDefaultStreamsStatus(c10::DeviceIndex device_index, RepoStatus status);
 
 C10_NPU_API bool npuSynchronizeDevice(bool check_error = true);
 
-void enCurrentNPUStream(void* cur_paras, c10::DeviceIndex device_index = -1, NPUStream *task_stream = nullptr);
+void enCurrentNPUStream(void* cur_paras, c10::DeviceIndex device_index = -1);
 
 C10_NPU_EXPORT bool npuSynchronizeUsedDevices(bool check_error = true);
 
@@ -155,10 +154,6 @@ bool StreamInitFlag(c10::DeviceIndex device_index);
 C10_NPU_API bool check_enqueue_need_use(aclrtStream stream);
 
 C10_NPU_API bool check_dequeue_need_use(aclrtStream stream);
-
-C10_NPU_API bool is_core_control_enabled();
-
-bool IsTaskQueueEmpty();
 } // namespace c10_npu
 
 namespace std {
