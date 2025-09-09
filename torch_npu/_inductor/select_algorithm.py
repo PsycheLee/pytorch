@@ -416,8 +416,6 @@ def patch_algorithm_selector():
 
                 timings[choice] = timing
 
-            # TODO: remove when the bug of closing DLL after a kernel's bench has fixed
-            # close DLLs after all choices' bench finished
             for choice in choices:
                 if not isinstance(choice, ExternKernelCaller):
                     choice.bmreq.cleanup_run_fn()
@@ -432,7 +430,6 @@ def patch_algorithm_selector():
 
             # only benchmark triton kernel in sub process for now.
             # ATen/Extern/Catlass kernel are still benchmarked in the current process.
-            # FIXME: Catlass kernel benchmark in sub process will trigger runtime error
             extern = [
                 c
                 for c in choices

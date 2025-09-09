@@ -168,19 +168,17 @@ class GemmAutotune:
 
         tile_cfgs = self._get_tile_configs(op_kind, dtype_size, shape_desc)
         blk_swizzle_cfgs = self._get_default_block_swizzle_configs(op_kind)
-        if config.npu.catlass_use_cost_model:
-            pass
-        else:
-            cfgs = []
-            if blk_swizzle_cfgs is not None:
-                for tile_desc in tile_cfgs:
-                    for blk_swizzle in blk_swizzle_cfgs:
-                        cfgs.append(Config(tile_desc, blk_swizzle))
-            else:
-                cfgs = [Config(tile_desc, None) for tile_desc in tile_cfgs]
 
-            self.caches[key] = cfgs
-            return cfgs
+        cfgs = []
+        if blk_swizzle_cfgs is not None:
+            for tile_desc in tile_cfgs:
+                for blk_swizzle in blk_swizzle_cfgs:
+                    cfgs.append(Config(tile_desc, blk_swizzle))
+        else:
+            cfgs = [Config(tile_desc, None) for tile_desc in tile_cfgs]
+
+        self.caches[key] = cfgs
+        return cfgs
 
     def _get_tile_configs(self, op_kind, dtype_size, shape_desc):
         if self.tile_autotune is not None and shape_desc is not None:

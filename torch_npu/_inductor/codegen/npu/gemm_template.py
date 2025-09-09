@@ -853,11 +853,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                 // kernel headers
             """
         )
-        if (
-            inductor_npu_config.catlass_force_gemm_template
-            or not self._is_standard_matmul()
-            or self.use_gemm_addmm
-        ):
+        if not self._is_standard_matmul() or self.use_gemm_addmm:
             res.splice(
                 """
                     #include "catlass/gemm/kernel/gemm.hpp"
@@ -880,11 +876,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
 
     def globals(self) -> IndentedBuffer:
         res = super().globals()
-        if (
-            inductor_npu_config.catlass_force_gemm_template
-            or not self._is_standard_matmul()
-            or self.use_gemm_addmm
-        ):
+        if not self._is_standard_matmul() or self.use_gemm_addmm:
             res.splice(
                 """
                     // Workspace util funcs
@@ -1227,25 +1219,19 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         if self.is_batchmm:
             return op_kind == catlass_lib.GemmKind.BatchedMatmul
 
-        if inductor_npu_config.catlass_force_gemm_template:
-            return op_kind == catlass_lib.GemmKind.Gemm
-
         if self.has_bias:
             supported_kinds = {catlass_lib.GemmKind.MatmulBias}
             if not inductor_npu_config.catlass_ignore_gemm_in_standard_mm:
                 supported_kinds.add(catlass_lib.GemmKind.Gemm)
             return op_kind in supported_kinds
 
-        if inductor_npu_config.catlass_force_use_optimized_mm:
-            return op_kind == catlass_lib.GemmKind.OptimizedMatmul
-        else:
-            supported_kinds = {
-                catlass_lib.GemmKind.BasicMatmul,
-                catlass_lib.GemmKind.OptimizedMatmul,
-            }
-            if not inductor_npu_config.catlass_ignore_gemm_in_standard_mm:
-                supported_kinds.add(catlass_lib.GemmKind.Gemm)
-            return op_kind in supported_kinds
+        supported_kinds = {
+            catlass_lib.GemmKind.BasicMatmul,
+            catlass_lib.GemmKind.OptimizedMatmul,
+        }
+        if not inductor_npu_config.catlass_ignore_gemm_in_standard_mm:
+            supported_kinds.add(catlass_lib.GemmKind.Gemm)
+        return op_kind in supported_kinds
 
     def _get_extra_inputs_and_names(
         self,

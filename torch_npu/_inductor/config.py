@@ -71,20 +71,11 @@ class npu:
 
     catlass_backend_min_gemm_size: int = 1
 
-    # Whether to force using GEMM template for standard matmul
-    catlass_force_gemm_template: bool = False
-
-    # Whether to only use OptimizedMatmul template for standard matmul
-    catlass_force_use_optimized_mm: bool = False
-
     # Wheter to ignore GEMM template for standard matmul
     catlass_ignore_gemm_in_standard_mm: bool = True
 
     # Whether to use catlass matmul autotune to generate tile config
     catlass_use_gemm_autotune: bool = True
-
-    # Whether to use catlass cost model to accelerate autotune process
-    catlass_use_cost_model: bool = False
 
     # enable generation of inline standalone runner in CATLASS CPP generated code
     # which allows to compile the generated code into a standalone executable.

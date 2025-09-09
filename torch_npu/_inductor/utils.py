@@ -74,7 +74,7 @@ def use_catlass_template(layout, m, n, k):
     if torch.version.hip:
         return False
 
-    layout_dtypes = [torch.float16, torch.bfloat16, torch.float32, torch.int32]
+    layout_dtypes = [torch.float16, torch.bfloat16, torch.float32]
     res = (
         _use_template_for_npu(layout, layout_dtypes)
         and use_max_autotune()
