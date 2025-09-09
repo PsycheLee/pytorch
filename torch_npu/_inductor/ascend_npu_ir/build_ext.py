@@ -1,8 +1,6 @@
 import os
 import shutil
 import subprocess
-import torch
-import torch_npu
 import stat
 import sysconfig
 import sys
@@ -12,6 +10,10 @@ from pathlib import Path
 
 from setuptools import setup
 from pybind11.setup_helpers import Pybind11Extension
+
+import torch
+import torch_npu
+import torch.distributed as dist
 
 # 获取脚本绝对路径
 BASE_DIR = Path(os.path.dirname(os.path.abspath(__file__)))
@@ -131,7 +133,26 @@ def anir_build_pybind_extension():
     finally:
         os.chdir(original_cwd)  # 恢复原始工作目录
 
+def main_process_only(func):
+    """
+    装饰器：仅 rank 0 执行函数，其他进程等待。
+    适用于无返回值或无需返回值的函数（如 mkdir, print, download 等）
+    """
+    def wrapper(*args, **kwargs):
+        if dist.is_initialized():
+            if dist.get_rank() == 0:
+                result = func(*args, **kwargs)
+            else:
+                result = None  # 非主进程不执行
+            dist.barrier()  # 同步：等待 rank 0 完成
+            return result
+        else:
+            # 非分布式环境直接执行
+            return func(*args, **kwargs)
+    return wrapper
 
+
+@main_process_only
 def build_ascend_npu_ir_ext():
     try:
         so_path = LIB_DIR / "libcpp_common.so"
@@ -142,6 +163,7 @@ def build_ascend_npu_ir_ext():
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
+        
 
 if __name__ == "__main__":
     build_ascend_npu_ir_ext()
