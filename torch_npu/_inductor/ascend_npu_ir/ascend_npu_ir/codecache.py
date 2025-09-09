@@ -18,6 +18,10 @@ from torch._inductor.utils import developer_warning
 from torch._inductor.async_compile import (
     AsyncCompile,
     _compile_start,
+    SubprocPool,
+    get_compile_threads,
+    _pool_set,
+    log
 )
 
 from torch._dynamo.device_interface import get_interface_for_device
@@ -187,6 +191,20 @@ class NPUTritonFuture(TritonFuture):
 
 
 class CustomAsyncCompile(AsyncCompile):
+    @staticmethod
+    @functools.lru_cache(1)
+    def process_pool() -> SubprocPool:
+        assert get_compile_threads() > 1
+        # Wrapper around ProcessPoolExecutor forks in a new process we control
+        log.info("Creating subprocess pool with %d workers", get_compile_threads())
+        os.environ['TORCHINDUCTOR_MAX_AUTOTUNE'] = '1'
+        pool = SubprocPool(get_compile_threads())
+
+        # Set an attribute we can check to see if the pool is ready.
+        pool.ready_future = pool.submit(AsyncCompile._get_ready)  # type: ignore[attr-defined]
+        _pool_set.add(pool)
+        return pool
+    
     def mlir(
         self, kernel_name: str, source_code: str, device_str: str = "npu"
     ) -> Union[NPUTritonFuture, ModuleType]:
