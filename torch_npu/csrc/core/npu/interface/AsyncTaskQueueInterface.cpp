@@ -39,13 +39,11 @@ void BatchCopyParas::Copy(BatchCopyParas &other)
     this->dstLens = other.dstLens;
     this->srcs = other.srcs;
     this->srcLens = other.srcLens;
-    this->kind = other.kind;
     this->numBatches = other.numBatches;
     this->attrs = other.attrs;
     this->attrsIdxs = other.attrsIdxs;
     this->numAttrs = other.numAttrs;
     this->failIndex = other.failIndex;
-    this->batchCopy = other.batchCopy;
 }
 
 void EventParas::Copy(EventParas &other)

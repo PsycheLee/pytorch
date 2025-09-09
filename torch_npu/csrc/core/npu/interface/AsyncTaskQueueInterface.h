@@ -12,15 +12,12 @@ struct BatchCopyParas {
     size_t * dstLens = 0;
     void **srcs = nullptr;
     size_t *srcLens = 0;
-    // 单个copy的入参
-    aclrtMemcpyKind kind = ACL_MEMCPY_HOST_TO_HOST;
     // 批量
     size_t numBatches;
     aclrtMemcpyBatchAttr *attrs;
     size_t *attrsIdxs;
     size_t numAttrs;
     size_t *failIndex;
-    bool batchCopy = false;
     void Copy(BatchCopyParas& other);
     static std::map<int64_t, std::string> COPY_PARAS_MAP;
 };
