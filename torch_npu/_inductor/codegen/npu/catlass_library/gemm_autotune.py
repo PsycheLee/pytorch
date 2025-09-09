@@ -105,7 +105,7 @@ class TileAutotune:
 
     def gen_tile_configs(self, op_kind, dtype_size, shape_desc):
         if not _is_support_tile_autotune(op_kind):
-            # TODO: currently autotune does not support MatmulBias & Gemm
+            # currently autotune does not support MatmulBias & Gemm
             return []
 
         configs = []

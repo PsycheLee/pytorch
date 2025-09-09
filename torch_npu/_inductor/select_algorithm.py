@@ -435,7 +435,7 @@ def patch_algorithm_selector():
                 for c in choices
                 if isinstance(c, ExternKernelCaller) or isinstance(c, NPUTemplateCaller)
             ]
-            triton = [c for c in choices if not c in extern]
+            triton = [c for c in choices if c not in extern]
 
             timings = benchmark_in_current_process(extern)
             timings.update(autotune_process.benchmark_in_sub_process(triton))  # type: ignore[arg-type]

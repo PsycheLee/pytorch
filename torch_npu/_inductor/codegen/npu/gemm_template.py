@@ -2,36 +2,26 @@ import copy
 import enum
 import logging
 import re
-import sympy
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional, Tuple, Union
 
+import sympy
 from torch._inductor import ir
-
-from torch._inductor.ir import (
-    Buffer,
-    ChoiceCaller,
-    FixedLayout,
-    IRNode,
-    Layout,
-    ReinterpretView,
-)
+from torch._inductor.codegen.common import IndentedBuffer
+from torch._inductor.ir import (Buffer, ChoiceCaller, FixedLayout, IRNode,
+                                Layout, ReinterpretView)
 from torch._inductor.utils import is_dynamic
 from torch._inductor.virtualized import V
-from torch._inductor.codegen.common import IndentedBuffer
 
 from ...config import npu as inductor_npu_config
-
-from .npu_template import CATLASSTemplate
-from .npu_kernel import NPUTemplateKernel, NPUTemplateBuffer
 from . import catlass_utils
 from .catlass_library import library as catlass_lib
 from .catlass_library.gemm_operation import GemmOperation
-
+from .npu_kernel import NPUTemplateBuffer, NPUTemplateKernel
+from .npu_template import CATLASSTemplate
 
 log = logging.getLogger("torch._inductor")
 
-# -------------- catlass master branch --------------
 
 # Optimized Matmul template
 OPT_MM_TEMPLATE_CATLASS_1X = r"""
@@ -142,7 +132,6 @@ PT_EXPORT {{kernel_call_signature}} {
     LayoutA layoutA = LayoutA::template MakeLayout<ElementA>(m, k);
     LayoutB layoutB = LayoutB::template MakeLayout<ElementB>(k, n);
     LayoutC layoutC = LayoutC::template MakeLayout<ElementC>(m, n);
-    // LayoutBias layoutBias{n};    // TODO(px): can bias has any other layout?
 
     uint8_t* deviceA = {{template.catlass_type_cast(X, kernel.ptr(X))}};
     uint8_t* deviceB = {{template.catlass_type_cast(W, kernel.ptr(W))}};
@@ -212,8 +201,6 @@ OPT_MM_ARGS_CATLASS_1X = r"""
     using LayoutA = {{op_instance.layoutA_typename()}};
     using LayoutB = {{op_instance.layoutB_typename()}};
     using LayoutC = {{op_instance.layoutC_typename()}};
-    // using LayoutBias = {{op_instance.layoutD_typename()}};
-    // TODO(px): hack here
     using LayoutBias = Catlass::layout::VectorLayout;
 
     using AType = Gemm::GemmType<ElementA, LayoutA>;
@@ -341,8 +328,6 @@ MM_ARGS_CATLASS_1X = r"""
     using LayoutA = {{op_instance.layoutA_typename()}};
     using LayoutB = {{op_instance.layoutB_typename()}};
     using LayoutC = {{op_instance.layoutC_typename()}};
-    // using LayoutBias = {{op_instance.layoutD_typename()}};
-    // TODO(px): hack here
     using LayoutBias = Catlass::layout::VectorLayout;
 
     using DispatchPolicy = {{op_instance.dispatch_policy_typename()}};
@@ -390,7 +375,7 @@ BMM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
 """
 
 
-MMADD_KERNEL_ARGUMENTS_CATLASS_1X = r"""
+MMBIAS_KERNEL_ARGUMENTS_CATLASS_1X = r"""
     typename GemmKernel::Arguments arguments{problemShape, deviceA, deviceB, deviceC, deviceBias};
 """
 
@@ -576,7 +561,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         if self.has_bias:
             bias = input_nodes[2]
             bias_first_stride = bias.get_stride()[-2]
-            # TODO: for N = 1, cannot distinguish bias shape is (M, 1) or (1,)
+            # For N = 1, cannot distinguish bias shape is (M, 1) or (1,)
             # currently use matmulBias for this case
             self.use_gemm_addmm = bias_first_stride != 0 and not (
                 self.shape_desc[1] == 1
@@ -1256,7 +1241,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         if op_kind == catlass_lib.GemmKind.BatchedMatmul:
             KERNEL_ARGUMENTS = BMM_KERNEL_ARGUMENTS_CATLASS_1X
         if op_kind == catlass_lib.GemmKind.MatmulBias:
-            KERNEL_ARGUMENTS = MMADD_KERNEL_ARGUMENTS_CATLASS_1X
+            KERNEL_ARGUMENTS = MMBIAS_KERNEL_ARGUMENTS_CATLASS_1X
         if op_kind == catlass_lib.GemmKind.Gemm:
             KERNEL_ARGUMENTS = GEMM_KERNEL_ARGUMENTS_CATLASS_1X
 
@@ -1352,10 +1337,19 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         Render the Catlass C++ code required for rendering Gemm operation.
 
         Args:
-            xxx
+            op (GemmOperation): GemmOperation instance.
+            argument_template (str): Template for the GEMM operation arguments.
+            epilogue_template (str): Template for the epilogue arguments.
+            X (IRNode): The X input tensor.
+            W (IRNode): The W input tensor.
+            Bias (IRNode): The Bias input tensor.
+            Y (IRNode): The output tensor.
+            alpha (float): Scaling factor for the product of the inputs
+            beta (float): Scaling factor for the output tensor.
+            kernel (NPUTemplateKernel): NPU Template kernel for the operation.
 
         Returns:
-            xxx
+            str: A block of Catlass C++ code as a string, ready to be used as arguments for the GEMM operation.
         """
         options = dict(
             op_instance=op,

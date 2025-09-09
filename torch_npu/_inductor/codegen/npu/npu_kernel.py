@@ -2,6 +2,7 @@ import copy
 import logging
 from dataclasses import dataclass
 from typing import (
+    TYPE_CHECKING,
     Any,
     Callable,
     Dict,
@@ -9,27 +10,12 @@ from typing import (
     Literal,
     Optional,
     Tuple,
-    TYPE_CHECKING,
     Union,
 )
 
-from sympy import Expr, symbols
-
 import torch
+from sympy import Expr, symbols
 from torch import dtype as torch_dtype
-from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
-
-from torch._inductor.ir import (
-    Buffer,
-    ChoiceCaller,
-    TemplateBuffer,
-    IRNode,
-    Layout,
-    PrimitiveInfoType,
-    TensorBox,
-)
-from torch._inductor.utils import sympy_product
-from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import (
     IndentedBuffer,
     Kernel,
@@ -38,14 +24,24 @@ from torch._inductor.codegen.common import (
     WorkspaceArg,
     WorkspaceZeroMode,
 )
-from torch._inductor.codegen.cpp_utils import CppPrinter, DTYPE_TO_CPP
-
+from torch._inductor.codegen.cpp_utils import DTYPE_TO_CPP, CppPrinter
+from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
+from torch._inductor.ir import (
+    Buffer,
+    ChoiceCaller,
+    IRNode,
+    Layout,
+    PrimitiveInfoType,
+    TemplateBuffer,
+    TensorBox,
+)
+from torch._inductor.utils import sympy_product
+from torch._inductor.virtualized import V
 
 if TYPE_CHECKING:
     from .npu_template import NPUTemplate, ArgInfo
 
 from ...autotune_process import NPUBenchmarkRequest
-
 
 log = logging.getLogger("torch._inductor")
 
@@ -327,7 +323,6 @@ class NPUTemplateKernel(NPUKernel):
         """
         wrapper = V.graph.wrapper_code
 
-        # arg_types: List[Any]
         if V.graph.cpp_wrapper:
             # Make sure we initialize these kernels since they're exported as
             # C-style symbol names.
@@ -561,7 +556,6 @@ class NPUTemplateCaller(ChoiceCaller):
                 "op_conf_name": str(op.configuration_name()),
                 "op_arch": str(op.arch_typename()),
                 "tile_shape": str(op.tile_description.procedural_name()),
-                # "epilogue_schedule": str(op.epilogue_schedule),
                 "dispatch_policy": str(op.dispatch_policy_typename()),
                 "swizzling": str(op.swizzle_typename()),
                 "element_accumulator": str(op.accumulator_type()),

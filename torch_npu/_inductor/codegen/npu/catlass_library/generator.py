@@ -156,8 +156,6 @@ def Generate910B_GEMM(manifest, shape_desc):
     data_types = [
         (DataType.f16, DataType.f16, DataType.f32, DataType.f32),
         (DataType.f16, DataType.f16, DataType.f16, DataType.f32),
-        # (DataType.bf16, DataType.bf16, DataType.f32, DataType.f32),
-        # (DataType.bf16, DataType.bf16, DataType.bf16, DataType.f32),
         (DataType.f32, DataType.f32, DataType.f32, DataType.f32),
     ]
 

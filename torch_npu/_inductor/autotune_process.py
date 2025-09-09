@@ -57,7 +57,6 @@ def patch_tuning_process_pool():
             devices = [int(d) for d in os.environ[ASCEND_VISIBLE_DEVICES].split(",")]
             if len(devices) > count:
                 raise ValueError(f"Specified visible devices exceed the number of total devices: {devices}")
-            assert len(devices) <= count
             return devices
 
         return list(range(count))
