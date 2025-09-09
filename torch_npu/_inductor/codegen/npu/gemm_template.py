@@ -548,33 +548,6 @@ GEMM_ARGS_CATLASS_1X_EPILOGUE = r"""
 """
 
 
-# Additional includes which are neccessary if the standalone test / debug runner is generated as wel
-GEMM_STANDALONE_RUNNER_ADDITIONAL_INCLUDES = r"""
-#ifdef GENERATE_STANDALONE_RUNNER
-#include "gloden.hpp"
-#include <iostream>
-#include <vector>
-#endif
-"""
-
-
-# Jinja template for the standalone runner that may be generated as part of the code.
-GEMM_STANDALONE_RUNNER_TEMPLATE = r"""
-#ifdef GENERATE_STANDALONE_RUNNER
-extern "C" int run_standalone(uint64_t seed, int repetitions) {
-    std::cout << "Starting GEMM Standalone test run with seed " << seed << std::endl;
-
-    size_t lenA = static_cast<size_t>
-    size_t workspace_size = 0;
-    size_t* workspace_size_ptr = &workspace_size;
-
-    // Get the number of cube cores of the current hardware
-    auto aicCoreNum = platform_ascendc::PlatformAscendCManager::GetInstance()->GetCoreNumAic();
-}
-#endif
-"""
-
-
 class CATLASSGemmTemplate(CATLASSTemplate, ABC):
     """
     CATLASS GEMM Template, which is used to generate CATLASS GEMM kernels
@@ -868,10 +841,6 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                     #include "catlass/gemm/kernel/matmul_bias.hpp"
                 """
             )
-        if inductor_npu_config.generate_test_runner and not is_dynamic(
-            *self.input_nodes, self.output_node
-        ):
-            res.splice(GEMM_STANDALONE_RUNNER_ADDITIONAL_INCLUDES)
         return res
 
     def globals(self) -> IndentedBuffer:
@@ -1095,11 +1064,6 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         res = self._template_from_string(self._get_template(op.gemm_kind)).render(
             **options
         )
-        if inductor_npu_config.generate_test_runner and not is_dynamic(X, W, Y, Bias):
-            test_runner_code = self._template_from_string(
-                GEMM_STANDALONE_RUNNER_TEMPLATE
-            ).render(**options)
-            res += "\n\n" + test_runner_code
 
         return res
 
