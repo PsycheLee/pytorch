@@ -263,7 +263,7 @@ def _get_param_all_gather_inputs(
     return param_all_gather_inputs
 
 
-def _root_pre_forward(
+def _patched_root_pre_forward(
         self, module: nn.Module, args: Tuple[Any, ...], kwargs: Dict[str, Any]
 ) -> Tuple[Tuple[Any, ...], Dict[str, Any]]:
     self._lazy_init()
@@ -283,7 +283,8 @@ def _root_pre_forward(
             current_stream = self._device_handle.current_stream()
             self._comm_ctx.all_gather_copy_in_stream.wait_stream(current_stream)
             self._comm_ctx.all_gather_stream.wait_stream(current_stream)
-        if self._device.type in ["cuda", "hpu"]:
+        # add patch for supporting self._device.type="npu"
+        if self._device.type in ["cuda", "hpu", "npu"]:
             with torch.profiler.record_function("FSDP::inputs_to_device"):
                 args_tuple, kwargs_tuple = _to_kwargs(
                     args, kwargs, self._device, False
