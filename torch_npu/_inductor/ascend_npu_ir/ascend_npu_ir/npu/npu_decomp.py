@@ -182,12 +182,12 @@ def gelu_backward(grad: Tensor, self: Tensor, approximate: str = "none"):
     tanh_inner = torch.tanh(inner)
 
     left = 0.5 * self
-    right = 1 + tanh_inner
+    right = 1.0 + tanh_inner
 
     left_derivative = 0.5 * right
 
-    tanh_derivative = 1 - tanh_inner * tanh_inner
-    inner_derivative = kBeta * (1 + 3 * kKappa * x_sq)
+    tanh_derivative = (tanh_inner * tanh_inner) * -1.0 + 1.0
+    inner_derivative = kBeta * (1.0 + 3.0 * kKappa * x_sq)
     right_derivative = left * tanh_derivative * inner_derivative
 
     return grad * (left_derivative + right_derivative)
@@ -200,5 +200,5 @@ inductor_decomp.register_decomposition(torch.ops.aten.gelu_backward.default)(gel
 # inductor_decomp.register_decomposition(torch.ops.npu.npu_rms_norm_backward.default)(npu_rms_norm_backward)
 # inductor_decomp.register_decomposition(torch.ops.npu.npu_swiglu.default)(npu_swiglu)
 # inductor_decomp.register_decomposition(torch.ops.npu.npu_swiglu_backward.default)(npu_swiglu_backward)
-inductor_decomp.register_decomposition(torch.ops.npu.npu_rotary_mul.default)(npu_rotary_mul)
-inductor_decomp.register_decomposition(torch.ops.npu.npu_rotary_mul_backward.default)(npu_rotary_mul_backward)
+# inductor_decomp.register_decomposition(torch.ops.npu.npu_rotary_mul.default)(npu_rotary_mul)
+# inductor_decomp.register_decomposition(torch.ops.npu.npu_rotary_mul_backward.default)(npu_rotary_mul_backward)

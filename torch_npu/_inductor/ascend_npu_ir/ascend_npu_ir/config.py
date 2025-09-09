@@ -21,6 +21,7 @@ enable_graph_trace = True
 acc_comp_mode = True
 disable_any_pbr = True
 autotune_fx_fallback = False
+cache_named_op = False
 
 traced_graph_cache = os.environ.get("ANIR_TRACED_GRAPH_CACHE", None)
 torch_mlir_dump_path = os.environ.get("ANIR_TORCH_MLIR_DUMP", None)
@@ -48,7 +49,7 @@ Add extra command for bisheng compile. Some useful commands:
 "-mlir-print-ir-after-all": print the entire IR after each pass.
 Add extra commands before model excute, code like:
 
-from ascend_npu_ir import config as anir_config
+from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
 anir_config.extra_command += [
       "-mlir-print-ir-before-all",
       "-mlir-print-ir-after-all"
@@ -173,7 +174,7 @@ GENERATE_LIST = [
     aten.log,
     aten.scalar_tensor,
     aten.permute,
-    aten.cat,
+    # aten.cat,
     aten.constant_pad_nd,
     aten.amax,
     aten.slice_scatter,

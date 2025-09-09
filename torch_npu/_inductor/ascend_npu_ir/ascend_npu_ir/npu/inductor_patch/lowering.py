@@ -6030,15 +6030,6 @@ def mul(a, b):
         return make_pointwise(fn)(a, b)
 
 
-@register_lowering([aten.neg])
-def neg(a):
-    if a.get_dtype() in (torch.int32, torch.int64):
-        return mul(a, -1)
-    fn = ops_wrapper(aten.mul.__name__)
-    fn = register_fn_to_aten_fn(fn, aten.neg)
-    return make_pointwise(fn)(a)
-
-
 def get_constant_value(x: ir.IRNode) -> Optional[ir.Constant]:
     """Try convert an arbitrary IR node into an ir.Constant value"""
 
@@ -6427,6 +6418,14 @@ def register_pointwise_numeric_ldf64(op):
         type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.INT_TO_FLOAT,
         use_libdevice_for_f64=True,
     )
+    
+@register_lowering([aten.neg])
+def neg(a):
+    if a.get_dtype() in (torch.int32, torch.int64):
+        return mul(a, -1)
+    fn = ops_wrapper(aten.neg.__name__)
+    fn = register_fn_to_aten_fn(fn, aten.neg)
+    return make_pointwise(fn)(a)
 
 
 exp = register_pointwise_numeric_ldf64(aten.exp)
@@ -6698,7 +6697,6 @@ def sym_size(a, dim):
     # constant propagate the integer as is.)
     assert isinstance(val, torch.SymInt)
     return val.node.expr
-
 
 @register_lowering(aten.sym_stride.int)
 def sym_stride(a, dim):

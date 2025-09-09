@@ -1,33 +1,24 @@
 import os
+os.environ['TORCHINDUCTOR_MAX_AUTOTUNE'] = '1'
 import sys
-import re
-import copy
-import time
 import functools
-import hashlib
 from typing import Callable, Dict, Any, Union, List, Tuple, Iterator
 from itertools import count
 import importlib
-from pathlib import Path
 import tempfile
 import subprocess
-import sysconfig
 import shutil
 
 import torch
+import torch_npu
 from torch._inductor.compile_fx import clone_preserve_strides
 from torch._inductor.runtime.cache_dir_utils import triton_cache_dir
-from torch._dynamo.device_interface import get_interface_for_device
-import torch_npu
 
 from .utils import (
-    _get_ascend_path,
     _build_npu_ext,
-    mlir_match_and_replace_unsupported_dtypes,
     replace_placeholders,
     do_bench,
     logger,
-    MLIR_DTYPE_MAPPING,
 )
 from .. import config as anir_config
 from ..cache import get_cache_manager
@@ -192,6 +183,7 @@ class NpuMlirCompiler:
         named_op_name = f"{self.kernel_name}_named_op.mlir"
         cache_mlir_path = self.cache.get_file(named_op_name)
         if cache_mlir_path is None or (anir_config.always_compile and cache_mlir_path not in global_cache):
+            #if anir_config.cache_named_op:
             cache_mlir_path = self.cache.put(self.mlir_text, named_op_name)
             global_cache.add(cache_mlir_path)
         if anir_config.fx_subgraph_dump_path:
@@ -528,7 +520,6 @@ class NpuMlirCompiler:
                 abs_diff = abs(actual - expected)
                 rel_diff = abs_diff / abs(expected)
                 rel_diff.masked_fill_(matches, 0)
-                
                 number_of_elements = matches.numel()
                 total_mismatches = number_of_elements - int(torch.sum(matches))
                 extra = (

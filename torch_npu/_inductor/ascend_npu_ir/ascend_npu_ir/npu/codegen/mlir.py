@@ -44,10 +44,9 @@ from torch._inductor.utils import (
     get_fused_kernel_name,
 )
 from torch._inductor import config, ir, scheduler
-from torch._inductor.virtualized import V
-
 from ... import config as anir_config
-from ..utils import (
+from torch._inductor.virtualized import V
+from ...npu.utils import (
     MLIRProcessor,
     parse_fx_example_inputs,
     fx_graph_op_types,
@@ -162,7 +161,7 @@ class NpuMlirKernel(Kernel):
             )
 
     def codegen_debug_performance(self, fd):
-        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.utils import generate_compiler_repro_string, generate_fake_inputs
+        from ...npu.utils import generate_compiler_repro_string, generate_fake_inputs
         name_to_example_inputs = parse_fx_example_inputs(self._gm)
         call_args_str = ", ".join(list(name_to_example_inputs.keys()))
         fd.write(

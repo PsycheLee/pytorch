@@ -26,11 +26,10 @@ from torch._inductor.async_compile import shutdown_compile_workers
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
 from torch._inductor.virtualized import V
 from torch._inductor import decomposition as inductor_decomp
-
-from .codegen.mlir import NpuMlirScheduling
-from .codegen.wrapper import NpuMlirWrapperCodeGen
-from .npu_lowering import _register_npu_inductor_fallbacks
-from .utils import (
+from ..npu.codegen.mlir import NpuMlirScheduling
+from ..npu.codegen.wrapper import NpuMlirWrapperCodeGen
+from ..npu.npu_lowering import _register_npu_inductor_fallbacks
+from ..npu.utils import (
     npu_optimize_fx_graph,
     run_once
 )
@@ -82,7 +81,10 @@ _inductor_register_device_op_overrides()
 
 ## Override original dynamo device interface in torch_npu
 from torch_npu.utils._dynamo_device import NpuInterface
-from torch_npu.npu import device_count
+try:
+    from torch_npu.npu import device_count
+except:
+    from torch_npu.npu.utils import device_count
 from torch._dynamo.device_interface import register_interface_for_device
 
 class NewNpuInterface(NpuInterface):
@@ -99,6 +101,16 @@ class NewNpuInterface(NpuInterface):
 register_interface_for_device("npu", NewNpuInterface)
 
 register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
+
+# recover from torch_npu._inductor patches to source code
+def src_call(self, model_, inputs_):
+    from torch._inductor.compile_fx import compile_fx
+
+    return compile_fx(model_, inputs_, config_patches=self.config)
+
+from torch import _TorchCompileInductorWrapper
+
+_TorchCompileInductorWrapper.__call__ = src_call
 
 ## npu patch
 from ..npu import npu_decomp
@@ -127,7 +139,7 @@ def disable_implicit_decomposition():
 def wrap__dynamo_optimize(fn):
     @functools.wraps(fn)
     def npu__dynamo_optimize(*args, **kwargs):
-        import ascend_npu_ir.npu.inductor_patch
+        from ..npu import inductor_patch
         disable_implicit_decomposition()
         return fn(*args, **kwargs)
     return npu__dynamo_optimize
@@ -365,3 +377,53 @@ def wrap_avg_pool2d(fn):
     return dynamo_avg_pool2d
 
 F.avg_pool2d = wrap_avg_pool2d(F.avg_pool2d)
+
+# patches for transfer_to_npu
+try:
+    import torch
+    import torch_npu
+    from torch_npu.contrib import transfer_to_npu
+    from torch_npu.contrib.transfer_to_npu import (
+        _replace_cuda_to_npu_in_list,
+        device_kwargs_list,
+        _replace_cuda_to_npu_in_kwargs,
+    )
+
+    def new_wrapper_cuda(module, method):    
+        src_method = f"_src_{method}"
+        if hasattr(getattr(module, method), '__wrapped__'):
+            src_func = getattr(module, method).__wrapped__
+        else:
+            src_func = getattr(module, method)
+
+        setattr(module, src_method, src_func)
+        fn = getattr(module, src_method)
+        
+        def decorated(*args, **kwargs):
+            replace_int = fn.__name__ in ['to', 'to_empty']
+            if args:
+                args_new = list(args)
+                args = _replace_cuda_to_npu_in_list(args_new, replace_int)
+            if kwargs:
+                for device_arg in device_kwargs_list:
+                    device = kwargs.get(device_arg, None)
+                    if device is not None:
+                        _replace_cuda_to_npu_in_kwargs(kwargs, device_arg, device)
+                device_ids = kwargs.get('device_ids', None)
+                if type(device_ids) == list:
+                    device_ids = _replace_cuda_to_npu_in_list(device_ids, replace_int)
+            return fn(*args, **kwargs)
+
+        setattr(module, method, decorated)
+        return decorated
+
+    def new_device_wrapper(enter_fn, white_list):
+        for fn_name in white_list:
+            fn = getattr(enter_fn, fn_name, None)
+            if fn:
+                new_wrapper_cuda(enter_fn, fn_name)
+
+    transfer_to_npu._device_wrapper = new_device_wrapper
+    transfer_to_npu._init()
+except:
+    pass

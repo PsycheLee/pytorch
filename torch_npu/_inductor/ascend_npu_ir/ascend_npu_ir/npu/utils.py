@@ -225,7 +225,6 @@ from torch._dynamo.testing import rand_strided
 from torch import device
 
 import torch_npu
-import ascend_npu_ir
 from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as npu_config 
 {kernel_header}
 file_path = os.path.abspath(__file__) 
