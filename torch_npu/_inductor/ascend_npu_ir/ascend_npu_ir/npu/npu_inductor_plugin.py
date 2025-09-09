@@ -379,51 +379,52 @@ def wrap_avg_pool2d(fn):
 F.avg_pool2d = wrap_avg_pool2d(F.avg_pool2d)
 
 # patches for transfer_to_npu
-try:
-    import torch
-    import torch_npu
-    from torch_npu.contrib import transfer_to_npu
-    from torch_npu.contrib.transfer_to_npu import (
-        _replace_cuda_to_npu_in_list,
-        device_kwargs_list,
-        _replace_cuda_to_npu_in_kwargs,
-    )
+def patch_transfer_to_npu():
+    try:
+        import torch
+        import torch_npu
+        from torch_npu.contrib import transfer_to_npu
+        from torch_npu.contrib.transfer_to_npu import (
+            _replace_cuda_to_npu_in_list,
+            device_kwargs_list,
+            _replace_cuda_to_npu_in_kwargs,
+        )
 
-    def new_wrapper_cuda(module, method):    
-        src_method = f"_src_{method}"
-        if hasattr(getattr(module, method), '__wrapped__'):
-            src_func = getattr(module, method).__wrapped__
-        else:
-            src_func = getattr(module, method)
+        def new_wrapper_cuda(module, method):    
+            src_method = f"_src_{method}"
+            if hasattr(getattr(module, method), '__wrapped__'):
+                src_func = getattr(module, method).__wrapped__
+            else:
+                src_func = getattr(module, method)
 
-        setattr(module, src_method, src_func)
-        fn = getattr(module, src_method)
-        
-        def decorated(*args, **kwargs):
-            replace_int = fn.__name__ in ['to', 'to_empty']
-            if args:
-                args_new = list(args)
-                args = _replace_cuda_to_npu_in_list(args_new, replace_int)
-            if kwargs:
-                for device_arg in device_kwargs_list:
-                    device = kwargs.get(device_arg, None)
-                    if device is not None:
-                        _replace_cuda_to_npu_in_kwargs(kwargs, device_arg, device)
-                device_ids = kwargs.get('device_ids', None)
-                if type(device_ids) == list:
-                    device_ids = _replace_cuda_to_npu_in_list(device_ids, replace_int)
-            return fn(*args, **kwargs)
+            setattr(module, src_method, src_func)
+            fn = getattr(module, src_method)
+            
+            def decorated(*args, **kwargs):
+                replace_int = fn.__name__ in ['to', 'to_empty']
+                if args:
+                    args_new = list(args)
+                    args = _replace_cuda_to_npu_in_list(args_new, replace_int)
+                if kwargs:
+                    for device_arg in device_kwargs_list:
+                        device = kwargs.get(device_arg, None)
+                        if device is not None:
+                            _replace_cuda_to_npu_in_kwargs(kwargs, device_arg, device)
+                    device_ids = kwargs.get('device_ids', None)
+                    if type(device_ids) == list:
+                        device_ids = _replace_cuda_to_npu_in_list(device_ids, replace_int)
+                return fn(*args, **kwargs)
 
-        setattr(module, method, decorated)
-        return decorated
+            setattr(module, method, decorated)
+            return decorated
 
-    def new_device_wrapper(enter_fn, white_list):
-        for fn_name in white_list:
-            fn = getattr(enter_fn, fn_name, None)
-            if fn:
-                new_wrapper_cuda(enter_fn, fn_name)
+        def new_device_wrapper(enter_fn, white_list):
+            for fn_name in white_list:
+                fn = getattr(enter_fn, fn_name, None)
+                if fn:
+                    new_wrapper_cuda(enter_fn, fn_name)
 
-    transfer_to_npu._device_wrapper = new_device_wrapper
-    transfer_to_npu._init()
-except:
-    pass
+        transfer_to_npu._device_wrapper = new_device_wrapper
+        transfer_to_npu._init()
+    except:
+        pass
