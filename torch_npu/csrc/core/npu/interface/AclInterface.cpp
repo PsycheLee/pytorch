@@ -1193,16 +1193,6 @@ aclError AclrtMemcpyBatchAsync(void **dsts, size_t *destMax, void **srcs, size_t
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtMemcpyBatchAsync", PROF_ERROR(ErrCode::NOT_FOUND));
     return func(dsts, destMax, srcs, sizes, numBatches, attrs, attrsIndexes, numAttrs, failIndex, stream);
-    static const bool is_support_batch = (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 &&
-                                          c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend310B1) ||
-                                         (c10_npu::GetSocVersion() > c10_npu::SocVersion::Ascend910_9391);
-    if (!is_support_nd_out || !at::native::can_use_fast_route(self, src) || !check_tensor_dtype_support_base(src)) {
-        if (is_support_batch && ((non_blocking && c10_npu::acl::IsExistMemcpyBatchAsync()) ||
-                                 (!non_blocking && c10_npu::acl::IsExistMemcpyBatch()))) {
-            return memcpyBatch(self, src, non_blocking);
-        }
-        return at::native::foreach_tensor_copy_list_kernel_slow_(self, src, non_blocking);
-    }
 }
 
 } // namespace acl
