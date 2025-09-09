@@ -119,7 +119,6 @@ class NpuMlirCompiler:
         bisheng_ir_compile_path = f"bishengir-compile"
         command = [
             bisheng_ir_compile_path,
-            "-enable-hivm-compile=true",
             "-enable-hfusion-compile=true",
             "--enable-bin-relocation=0",
             f"-block-dim={anir_config.block_dim}",
@@ -142,6 +141,7 @@ class NpuMlirCompiler:
 
         if self.dynamic:
             command.append("--enable-static-bare-ptr=false")
+            command.append("--enable-symbol-analysis=true")
 
         if isinstance(extra_command, list) and extra_command:
             command += extra_command
@@ -151,7 +151,7 @@ class NpuMlirCompiler:
         ]
         logger.info(f"Start to compile, command is: [{' '.join(command)}]")
         try:
-            subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=60)
+            subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=600)
             logger.info(f"[bisheng-compile success]")
         except subprocess.CalledProcessError as e:
             logger.info(f"[bisheng-compile failed]")
@@ -488,6 +488,7 @@ class NpuMlirCompiler:
         return failed_subgraph_dump_path
         
     def acc_compare_and_dump(self, *args, **kwargs):
+        from torch.testing._comparison import _make_mismatch_msg
         self.register_fx_fallback(self.kernel_meta)
         launcher_fx = self.launchers[1]
         launcher = self.launchers[0]
@@ -527,7 +528,25 @@ class NpuMlirCompiler:
                 abs_diff = abs(actual - expected)
                 rel_diff = abs_diff / abs(expected)
                 rel_diff.masked_fill_(matches, 0)
-                print(f"Greatest Relative Difference: {rel_diff.max().item()}, " f"Kernel Name: {self.kernel_name}", flush=True)
+                
+                number_of_elements = matches.numel()
+                total_mismatches = number_of_elements - int(torch.sum(matches))
+                extra = (
+                    f"Mismatched elements: {total_mismatches} / {number_of_elements} "
+                    f"({total_mismatches / number_of_elements:.1%})"
+                )
+                msg = _make_mismatch_msg(
+                    default_identifier="Tensor-likes",
+                    identifier=None,
+                    extra=extra,
+                    abs_diff=abs_diff.max().item(),
+                    abs_diff_idx=None,
+                    atol=atol,
+                    rel_diff=rel_diff.max().item(),
+                    rel_diff_idx=None,
+                    rtol=rtol,
+                )
+                print(f"Kernel Name: {self.kernel_name}\n{msg}", flush=True)
                 has_acc_error = True
                 args[idx + num_inputs].copy_(expected)
                 del abs_diff
@@ -585,7 +604,7 @@ class NpuMlirCompiler:
                         arg.shape, 
                         dtype=arg.dtype, 
                         device=arg.device)
-                    arg_idx = idx + num_inputs
+                    arg_idx = idx - self.num_outputs
                     original_outputs.append(arg)
                     args[arg_idx] = contiguous_output
                     self.non_contiguous_outputs.append(arg_idx)

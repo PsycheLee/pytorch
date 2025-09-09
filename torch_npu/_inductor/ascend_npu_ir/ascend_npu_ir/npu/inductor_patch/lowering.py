@@ -962,6 +962,8 @@ def to_dtype(x: TensorBox, dtype: torch.dtype, copy=False):
 
 @register_lowering(torch.ops.npu.npu_dtype_cast_backward, type_promotion_kind=None)
 @register_lowering(torch.ops.npu.npu_dtype_cast, type_promotion_kind=None)
+@register_lowering(torch.ops.npu._npu_dtype_cast_backward, type_promotion_kind=None)
+@register_lowering(torch.ops.npu._npu_dtype_cast, type_promotion_kind=None)
 @register_lowering(prims.convert_element_type, type_promotion_kind=None)
 def _convert_element_type(x: TensorBox, dtype: torch.dtype):
     if dtype.is_complex or x.get_dtype().is_complex:
@@ -6028,6 +6030,15 @@ def mul(a, b):
         return make_pointwise(fn)(a, b)
 
 
+@register_lowering([aten.neg])
+def neg(a):
+    if a.get_dtype() in (torch.int32, torch.int64):
+        return mul(a, -1)
+    fn = ops_wrapper(aten.mul.__name__)
+    fn = register_fn_to_aten_fn(fn, aten.neg)
+    return make_pointwise(fn)(a)
+
+
 def get_constant_value(x: ir.IRNode) -> Optional[ir.Constant]:
     """Try convert an arbitrary IR node into an ir.Constant value"""
 
@@ -6477,7 +6488,6 @@ clamp_min = register_pointwise(aten.clamp_min, name='maximum')
 clamp_max = register_pointwise(aten.clamp_max, name='minimum')
 register_lowering(aten.clamp_min)(clamp_min)
 register_lowering(aten.clamp_max)(clamp_max)
-neg = register_pointwise(aten.neg)
 abs = register_pointwise(aten.abs)
 # reciprocal = register_pointwise_numeric(aten.reciprocal)
 register_pointwise(aten.remainder)
