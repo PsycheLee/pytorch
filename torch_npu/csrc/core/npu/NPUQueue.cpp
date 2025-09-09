@@ -200,6 +200,9 @@ std::string get_func_error_msg(void *error_paras)
         auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(queueParam->paramVal);
         result << "the current copy params are srclen=" << cur_paras->srcLen << ", dstlen=" << cur_paras->dstLen <<
             ", kind=" << cur_paras->kind;
+    } else if (type == c10_npu::queue::ASYNC_MEMCPY_BATCH) {
+        auto cur_paras = static_cast<c10_npu::queue::BatchCopyParas *>(queueParam->paramVal);
+        result << "the current batch copy params are numBatches=" << cur_paras->numBatches;
     } else {
         auto cur_paras = static_cast<c10_npu::queue::EventParas *>(queueParam->paramVal);
         result << "the current working event is " << cur_paras->event;
@@ -566,7 +569,11 @@ void Repository::Enqueue(void *cur_paras)
             auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(queueParam->paramVal);
             ASCEND_LOGW("Task queue thread is exit, can't call Enqueue() for copy, srclen=%zu, dstlen is %zu, kind=%d",
                 cur_paras->srcLen, cur_paras->dstLen, cur_paras->kind);
-        } else {
+        } else if (type == c10_npu::queue::ASYNC_MEMCPY_BATCH) {
+            auto cur_paras = static_cast<c10_npu::queue::BatchCopyParas *>(queueParam->paramVal);
+            ASCEND_LOGW("Task queue thread is exit, can't call Enqueue() for copy, sizes=%zu",cur_paras->numBatches);
+        }
+        else {
             auto cur_paras = static_cast<c10_npu::queue::EventParas *>(queueParam->paramVal);
             ASCEND_LOGW("Task queue thread is exit, can't call Enqueue() for event, event is=%p", cur_paras->event);
         }
