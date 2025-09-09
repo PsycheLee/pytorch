@@ -1,14 +1,10 @@
-from typing import Optional, List
+from typing import List, Optional
 
 import torch
-from torch._inductor import utils, graph, scheduler
+from torch._inductor import graph, scheduler, utils
+from torch._inductor.utils import _use_autotune_backend, use_max_autotune
 
 import torch_npu
-
-from torch._inductor.utils import (
-    use_max_autotune,
-    _use_autotune_backend,
-)
 
 NPU_TYPES = ["npu"]
 
@@ -67,6 +63,7 @@ def _use_template_for_npu(layout, allowed_layout_dtypes: List[torch.dtype]) -> b
 
 def use_catlass_template(layout, m, n, k):
     from torch._inductor.virtualized import V
+
     from . import config as npu_config
 
     gemm_size = V.graph.sizevars.size_hint(m * n * k, fallback=-1)

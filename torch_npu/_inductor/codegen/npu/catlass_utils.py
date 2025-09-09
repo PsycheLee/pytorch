@@ -1,4 +1,3 @@
-# mypy: allow-untyped-defs
 import functools
 import logging
 import os
@@ -7,14 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, List, Optional, Tuple, Union
 
-import sympy
-
 import torch
 
-from torch._inductor import config
-
-# from ... import config  # TOOD(px): make sure this is right
-from torch._inductor.ir import Layout
 from torch._inductor.runtime.runtime_utils import cache_dir
 from torch._inductor.virtualized import V
 

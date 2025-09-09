@@ -38,7 +38,6 @@ set_compile_threads()
 
 
 def _inductor_register_backend_for_device():
-    # from .codegen.scheduling import NPUTritonScheduling
     from .codegen.npu_combined_scheduling import NPUCombinedScheduling
     from .codegen.wrapper import NPUWrapperCodeGen
     from .codegen.cpp_wrapper import CppWrapperNpu

@@ -1,4 +1,3 @@
-# mypy: allow-untyped-defs
 from typing import Sequence, Union
 
 from torch._inductor.scheduler import (

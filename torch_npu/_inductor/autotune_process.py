@@ -1,4 +1,3 @@
-# mypy: allow-untyped-defs
 from __future__ import annotations
 
 import contextlib
@@ -11,47 +10,19 @@ import queue
 import time
 import warnings
 from concurrent.futures import ThreadPoolExecutor
-from ctypes import byref, c_size_t, c_void_p, CDLL
-from typing import (
-    Any,
-    Callable,
-    Dict,
-    Iterable,
-    List,
-    Optional,
-    Sequence,
-    TYPE_CHECKING,
-    Union,
-)
+from ctypes import CDLL, byref, c_size_t, c_void_p
+from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List,
+                    Optional, Sequence, Union)
 
 import torch
 import torch._inductor.async_compile  # noqa: F401 required to warm up AsyncCompile pools
 from torch import multiprocessing
 from torch._dynamo.testing import rand_strided
-from torch._inductor import ir, config
-from torch._inductor.codecache import (
-    CppCodeCache,
-    DLLWrapper,
-    get_hash,
-    PyCodeCache,
-)
+from torch._inductor import config, ir
 from torch._inductor.autotune_process import (
-    Ping,
-    Pong,
-    BenchmarkRequest,
-    TensorMeta,
-    NonzeroWorkspaceNotSupportedError,
-)
+    BenchmarkRequest, NonzeroWorkspaceNotSupportedError, TensorMeta)
+from torch._inductor.codecache import DLLWrapper
 from torch._inductor.runtime.benchmarking import benchmarker
-
-
-if TYPE_CHECKING:
-    from multiprocessing.process import BaseProcess
-    from multiprocessing.queues import Queue
-    from types import ModuleType
-
-    from torch._inductor.select_algorithm import TritonTemplateCaller
-    from .codegen.common import WorkspaceArg
 
 from .codecache import NPUCodeCache
 
@@ -59,7 +30,7 @@ from .codecache import NPUCodeCache
 ASCEND_VISIBLE_DEVICES = "ASCEND_RT_VISIBLE_DEVICES"
 EXIT_HANDLER_REGISTERED = False
 
-log = torch._inductor.autotune_process.log
+log = logging.getLogger("torch._inductor")
 
 
 def patch_tuning_process():
@@ -84,6 +55,8 @@ def patch_tuning_process_pool():
         # If the user specified the visible devices in the env, use those.
         if ASCEND_VISIBLE_DEVICES in os.environ:
             devices = [int(d) for d in os.environ[ASCEND_VISIBLE_DEVICES].split(",")]
+            if len(devices) > count:
+                raise ValueError(f"Specified visible devices exceed the number of total devices: {devices}")
             assert len(devices) <= count
             return devices
 
@@ -106,16 +79,14 @@ class NPUDeviceBenchmarkMixin:
             and tensor.is_npu
             and tensor.device.index is not None
         }
-        assert len(device_idx_set) <= 1, f"Can not mix devices {device_idx_set}"
+        if len(device_idx_set) > 1:
+            raise ValueError(f"Can not mix devices: {device_idx_set}")
         if len(device_idx_set) == 1:
             device_idx = next(iter(device_idx_set))
         else:
             device_idx = torch.npu.current_device()
 
         with torch.npu.device(device_idx):
-            # NB: requires triton-ascend to benchmark
-            # FIXME: currenly triton-ascend's do_bench has bug sometimes
-            # out = benchmarker.benchmark_gpu(fn)
             out = self._bench(fn)
             torch.npu.synchronize()  # shake out any NPU errors
 
@@ -186,7 +157,6 @@ class NPUBenchmarkRequest(NPUDeviceBenchmarkMixin, BenchmarkRequest):
     ) -> float:
         # create args and out tensor
         if output_tensor is None:
-            assert len(input_tensors) == 0
             input_tensors = tuple(x.to_tensor() for x in self.input_tensor_meta)
             output_tensor = self.output_tensor_meta.to_tensor()
 
@@ -197,10 +167,6 @@ class NPUBenchmarkRequest(NPUDeviceBenchmarkMixin, BenchmarkRequest):
             return float("inf")
 
         out = self.do_bench(fn, *input_tensors, output_tensor)
-
-        # FIXME: Some situations close DLL intermediatally after a bench will trigger runtime error.
-        # So we close the DLL after all kernels' bench finished.
-        # self.cleanup_run_fn()
         return out
 
     def precompile(self):

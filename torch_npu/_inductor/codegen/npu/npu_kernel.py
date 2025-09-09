@@ -1,4 +1,3 @@
-# mypy: allow-untyped-defs
 import copy
 import logging
 from dataclasses import dataclass
@@ -61,8 +60,6 @@ def _normalize_idx(index: int, total_length: int) -> int:
     return index if index >= 0 else index + total_length
 
 
-# ValidLayoutSymbols = Literal["M", "N", "K", "lda", "ldb", "ldc", "ldd"]
-# ValidLayoutAttrs = Literal["size", "stride"]
 ValidLayoutSymbols = Literal["M", "N", "K"]
 ValidLayoutAttrs = Literal["size"]
 

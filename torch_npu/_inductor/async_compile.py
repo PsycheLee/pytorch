@@ -1,5 +1,6 @@
-# mypy: allow-untyped-defs
 from __future__ import annotations
+
+import logging
 
 import torch
 
@@ -7,10 +8,10 @@ import torch
 def patch_async_compile():
     from .codecache import NPUCodeCache
 
-    kernel_code_log = torch._inductor.async_compile.kernel_code_log
+    log = logging.getLogger("torch._inductor")
 
     def npu(self, source_code, dst_file_ext, aot_compile=False):
-        kernel_code_log.info("NPU Kernel:\n%s", source_code)
+        log.info("NPU Kernel:\n%s", source_code)
 
         def task():
             if aot_compile:

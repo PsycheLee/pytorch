@@ -186,7 +186,6 @@ def _ascend_lib_options() -> List[str]:
     lpaths = library_paths(npu=True) + [sysconfig.get_config_var("LIBDIR")]
     extra_ldflags: List[str] = []
     if is_linux():
-        # _transform_cuda_paths(lpaths)
         for path in lpaths:
             # -rpath ensures the DLL can find its dependencies when loaded, even
             # if the library path is non-standard.

@@ -1,4 +1,3 @@
-# mypy: allow-untyped-defs
 import builtins
 import contextlib
 import dataclasses
@@ -80,9 +79,6 @@ def patch_algorithm_selector():
         if input_gen_fns is not None or layout.device.type == "cpu":
             return_multi_template = False
 
-        # TODO - assert that we have not mutating kernels here
-
-        # TODO(nmacchioni): remove once CI tests are fixed
         choices = [choice for choice in choices if choice is not None]
 
         if mm_file_name := get_mm_log_filename():
@@ -129,7 +125,6 @@ def patch_algorithm_selector():
             if num_workers <= 0:
                 return no_op
 
-            # https://github.com/python/cpython/issues/106905
             if (
                 sys.version_info.major == 3
                 and sys.version_info.minor == 11
@@ -288,7 +283,6 @@ def patch_algorithm_selector():
                 )
             )
 
-        # TODO - dont want to precompile if we have a cache hit
         timings = do_autotuning(precompile_fn)
         if timings == {} or choices[0] not in timings:
             return choices[0].output_node()
@@ -406,8 +400,8 @@ def patch_algorithm_selector():
                     timing = float("inf")
                 except AssertionError as e:
                     raise AssertionError(  # noqa: B904
-                        f"Incorrect result from choice {choice}\n\n{e}"
-                    )
+                        f"Incorrect result from choice {choice}\n"
+                    ) from e
                 except Exception as e:
                     try:
                         from triton.runtime.autotuner import OutOfResources

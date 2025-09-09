@@ -1,19 +1,15 @@
 # Owner(s): ["module: inductor"]
 import math
 import os
-from typing import List, Callable, Optional
+from typing import Callable, List, Optional
 
 import torch
-import torch_npu
+from testutils import TestUtils
 from torch._inductor import config
 from torch.testing._internal.common_utils import (
-    run_tests,
-    parametrize,
-    instantiate_parametrized_tests,
-)
+    instantiate_parametrized_tests, parametrize, run_tests)
 
-from testutils import TestUtils
-
+import torch_npu
 
 _CATLASS_DIR = os.path.join(os.path.dirname(__file__), "../../third_party/catlass")
 

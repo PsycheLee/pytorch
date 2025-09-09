@@ -1,4 +1,3 @@
-# mypy: allow-untyped-defs
 import copy
 import enum
 import logging
@@ -9,7 +8,6 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from torch._inductor import ir
 
-# from torch._inductor.config import cuda as inductor_cuda_config
 from torch._inductor.ir import (
     Buffer,
     ChoiceCaller,
