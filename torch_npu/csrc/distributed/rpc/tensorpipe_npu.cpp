@@ -60,6 +60,7 @@ public:
         // stream.
         c10_npu::NPUStreamGuard guard(stream);
         at::DataPtr dataPtr = c10_npu::NPUCachingAllocator::get()->allocate(length);
+        TORCH_CHECK(dataPtr, "Get dataPtr failed");
 
         tensorpipe_npu::NPUBuffer buffer;
         buffer.ptr = dataPtr.get();
