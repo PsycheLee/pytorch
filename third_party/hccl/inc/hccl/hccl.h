@@ -214,6 +214,7 @@ inline void HcclCommConfigInit(HcclCommConfig *config)
     config->hcclOpExpansionMode = HCCL_COMM_DEFAULT_OP_EXPANSION_MODE;
     config->hcclWorldRankID = 0;
     config->hcclJobID = 0;
+    config->hcclBufferName[0] = '\0';
 }
 
 /**
