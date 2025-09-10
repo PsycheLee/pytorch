@@ -416,6 +416,8 @@ def patch_algorithm_selector():
 
                 timings[choice] = timing
 
+            # NB: We close the DLL after all catlass choices have been benchmarked
+            # to avoid runtime error.
             for choice in choices:
                 if not isinstance(choice, ExternKernelCaller):
                     choice.bmreq.cleanup_run_fn()

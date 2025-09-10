@@ -46,6 +46,7 @@ from torch_npu.utils._error_code import ErrCode, pta_error
 
 from .cpp_builder import library_paths
 from . import config as npu_config
+from .codegen.npu.catlass_utils import get_npu_arch, _normalize_npu_arch
 
 empty_json = "{}"
 
@@ -217,7 +218,11 @@ def _bisheng_host_compiler_options() -> List[str]:
 
 
 def _bisheng_compiler_options() -> List[str]:
-    arch = "dav-c220"  # TODO(px): where to get this arch?
+    npu_arch = _normalize_npu_arch(get_npu_arch())
+    if npu_arch == "910B":
+        arch = "dav-c220"
+    else:
+        raise ValueError(f"Unrecognized NPU arch: {npu_arch}")
     options = [
         f"--cce-aicore-arch={arch}",
         "-O2",
