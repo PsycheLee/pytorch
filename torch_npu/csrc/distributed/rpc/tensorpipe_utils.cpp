@@ -81,7 +81,7 @@ public:
     {
         at::DataPtr dataPtr = at::getCPUAllocator()->allocate(length);
         if (length > 0) {
-            TORCH_CHECK(dataPtr, "Get dataPtr failed");
+            TORCH_CHECK(dataPtr, "Get dataPtr failed", PTA_ERROR(ErrCode::PARAM));
         }
 
         tensorpipe_npu::CpuBuffer buffer;
