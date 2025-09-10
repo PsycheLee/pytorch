@@ -80,7 +80,9 @@ public:
                                            tensorpipe_npu::Allocation &allocation) const override
     {
         at::DataPtr dataPtr = at::getCPUAllocator()->allocate(length);
-        TORCH_CHECK(dataPtr, "Get dataPtr failed");
+        if (length > 0) {
+            TORCH_CHECK(dataPtr, "Get dataPtr failed");
+        }
 
         tensorpipe_npu::CpuBuffer buffer;
         buffer.ptr = dataPtr.get();
