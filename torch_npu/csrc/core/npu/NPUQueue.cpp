@@ -5,8 +5,10 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/framework/OpParamMaker.h"
+#include "torch_npu/csrc/framework/OpCommand.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
+#include "torch_npu/csrc/logging/LogContext.h"
 
 #ifndef BUILD_LIBTORCH
 #include <Python.h>
@@ -169,13 +171,15 @@ static constexpr size_t kQueueCapacity = 4096;
 static std::string repo_error;
 static std::string acl_error;
 
+static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.dispatch");
 std::unordered_map<RepoStatus, std::string> deviceErrorMap = {
     {RepoStatus::UCE_EXIT, "UCE ERROR"},
     {RepoStatus::HBM_ECC_EXIT, "HBM MULTI BIT ECC ERROR"},
     {RepoStatus::STOP_EXIT, "FORCE STOP"},
     {RepoStatus::SUSPECT_MEM_EXIT, "SUSPECT MEM ERROR"},
     {RepoStatus::HCCS_LINK_EXIT, "HCCS LINK ERROR"},
-    {RepoStatus::HCCL_OP_RETRY_EXIT, "HCCL OP RETRY FAILED"}
+    {RepoStatus::HCCL_OP_RETRY_EXIT, "HCCL OP RETRY FAILED"},
+    {RepoStatus::SUSPECT_REMOTE_EXIT, "SUSPECT REMOTE ERROR"}
 };
 
 std::string get_func_error_msg(void *error_paras)
@@ -234,6 +238,8 @@ void Repository::ChangeStatus(RepoStatus expected, RepoStatus desired)
 
 NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
 {
+    logger->debug("MakeSureQueueEmpty: start, device = %d, write_idx = %u, read_idx = %u, status = %d",
+        device_idx, write_idx.idx, read_idx.idx, GetStatus());
     std::string error_msg;
     std::string runtime_error;
     if (initialized == false) {
@@ -249,7 +255,7 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
     // occur.
 #ifndef BUILD_LIBTORCH
     PyThreadState *gilState = nullptr;
-    if (PyGILState_Check() != 0) {
+    if (PyGILState_Check() != 0 && g_used_aclop) {
         gilState = PyEval_SaveThread();
     }
 #endif
@@ -262,7 +268,11 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
             need_empty = true;
             __sync_synchronize();
             if (!IsEmptyQueue()) { // double-check, very important idea
+                logger->info("MakeSureQueueEmpty: wait for efd_empty, device = %d, write_idx = %u, read_idx = %u, status = %d",
+                    device_idx, write_idx.idx, read_idx.idx, GetStatus());
                 s = eventfd_read(efd_empty, &u);
+                logger->info("MakeSureQueueEmpty: wait for efd_empty end, device = %d, write_idx = %u, read_idx = %u, status = %d, s = %d",
+                    device_idx, write_idx.idx, read_idx.idx, GetStatus(), s);
                 if (s != 0) {
                     if (errno == EINTR) {
                         continue;
@@ -335,6 +345,8 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
     if (check_error && !runtime_error.empty()) {
         throw std::runtime_error(runtime_error);
     }
+    logger->debug("MakeSureQueueEmpty: clearing successful, device = %d, write_idx = %u, read_idx = %u, status = %d",
+        device_idx, write_idx.idx, read_idx.idx, GetStatus());
 
     return NPU_STATUS_SUCCESS;
 }
@@ -347,6 +359,8 @@ bool Repository::WriteQueue(void *cur_paras)
     ThrowDeviceError(current_status, cur_paras);
 
     if (IsFullQueue()) {
+        logger->info("WriteQueue: taskqueue is full, device = %d, write_idx = %u, read_idx = %u, status = %d",
+            device_idx, write_idx.idx, read_idx.idx, GetStatus());
         return false;
     }
 
@@ -354,6 +368,10 @@ bool Repository::WriteQueue(void *cur_paras)
     manager().Copy(datas, write_idx.idx, cur_paras);
     __sync_synchronize();
 
+    if (logger->getAllowLevel() == npu_logging::LoggingLevel::DEBUG) {
+        logger->debug("WriteQueue: write success, %s, device = %d, write_idx = %u, read_idx = %u, status = %d",
+            get_func_error_msg(cur_paras).c_str(), device_idx, write_idx.idx, read_idx.idx, GetStatus());
+    }
     write_idx.idx = (write_idx.idx + 1) & (kQueueCapacity - 1);
     return true;
 }
@@ -380,6 +398,9 @@ void Repository::CheckDeviceError(int ret, std::string& err_msg)
     } else if (ret == ACL_ERROR_RT_COMM_OP_RETRY_FAIL || acl_error.find(HCCL_OP_RETRY_FAILED) != std::string::npos) {
         ASCEND_LOGE("HCCL OP RETRY FAILED happened, set task queue status to HCCL_OP_RETRY_EXIT");
         SetStatus(HCCL_OP_RETRY_EXIT);
+    } else if (ret == ACL_ERROR_RT_SUSPECT_REMOTE_ERROR || acl_error.find(SUSPECT_REMOTE_ERROR) != std::string::npos) {
+        ASCEND_LOGE("SUSPECT REMOTE ERROR happened, set task queue status to SUSPECT_REMOTE_EXIT");
+        SetStatus(SUSPECT_REMOTE_EXIT);
     } else if (GetStatus() != STOP_EXIT) {
         SetStatus(ERROR_EXIT);
     }
@@ -416,6 +437,8 @@ bool Repository::ReadQueue()
         repo_error = get_func_error_msg(manager().getCurrentParams(datas, read_idx.idx));
         ASCEND_LOGE("---Thread---%llu: device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d",
             std::this_thread::get_id(), device_idx, write_idx.idx, read_idx.idx, GetStatus(), ret);
+        logger->info("ReadQueue: read failed, %s, device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d",
+            repo_error.c_str(), device_idx, write_idx.idx, read_idx.idx, GetStatus(), ret);
         while (!IsEmptyQueue()) { // ignore other tasks
             manager().Release(datas, read_idx.idx, releaseQueue);
             read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
@@ -427,14 +450,41 @@ bool Repository::ReadQueue()
         }
         ClearQueue();
         c10_npu::NPUEventManager::GetInstance().ClearUnrecordedCount();
+        if (GetStatus() == RepoStatus::STOP_EXIT) {
+            // The "stop_device" function will first set the "FORCE STOP" state, and then call the "devicetaskabort" interface.
+            // In a theoretical scenario, it is possible that before setting the FORCE STOP state,
+            // the dequeue thread had already got a task and was preparing to dispatch it.
+            // After calling the "devicetaskabort" interface, the task was finally ready to be dispatched.
+            // At this point, if the execution of this task fails, there will be an error state in the device,
+            // and it needs to be handled through the synchronization interface.
+            auto acl_ret = c10_npu::acl::AclrtSynchronizeDeviceWithTimeout();
+            ASCEND_LOGI("ReadQueue: SynchronizeDevice with FORCE STOP, device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d, acl_ret = %d",
+                device_idx, write_idx.idx, read_idx.idx, GetStatus(), ret, acl_ret);
+        }
         return false;
     }
 
     manager().Release(datas, read_idx.idx, releaseQueue);
     __sync_synchronize();
 
+    if (logger->getAllowLevel() == npu_logging::LoggingLevel::DEBUG) {
+        logger->debug("ReadQueue: read success, %s, device = %d, write_idx = %u, read_idx = %u, status = %d",
+            get_func_error_msg(manager().getCurrentParams(datas, read_idx.idx)).c_str(), device_idx, write_idx.idx, read_idx.idx, GetStatus());
+    }
+
     read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
 
+    if (GetStatus() == RepoStatus::STOP_EXIT) {
+        // The "stop_device" function will first set the "FORCE STOP" state, and then call the "devicetaskabort" interface.
+        // In a theoretical scenario, it is possible that before setting the FORCE STOP state,
+        // the dequeue thread had already got a task and was preparing to dispatch it.
+        // After calling the "devicetaskabort" interface, the task was finally ready to be dispatched.
+        // At this point, if the execution of this task fails, there will be an error state in the device,
+        // and it needs to be handled through the synchronization interface.
+        auto acl_ret = c10_npu::acl::AclrtSynchronizeDeviceWithTimeout();
+        ASCEND_LOGI("ReadQueue: SynchronizeDevice with FORCE STOP, device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d, acl_ret = %d",
+            device_idx, write_idx.idx, read_idx.idx, GetStatus(), ret, acl_ret);
+    }
     return true;
 }
 
@@ -452,11 +502,11 @@ void Repository::ThrowDeviceError(RepoStatus current_status, void* cur_paras)
         return;
     }
     ASCEND_LOGE("getUceErrorFlag in Enqueue, throw %s.", throwError.c_str());
-    std::string error_msg;
+    std::string device_error_msg;
     if (current_status != RepoStatus::STOP_EXIT && current_status != RepoStatus::UCE_EXIT) {
-        error_msg = c10_npu::c10_npu_get_error_message();
+        device_error_msg = c10_npu::c10_npu_get_error_message();
     }
-    throw std::runtime_error(throwError + ", " + error_msg + PTA_ERROR(ErrCode::ACL));
+    throw std::runtime_error(throwError + ", " + device_error_msg + PTA_ERROR(ErrCode::ACL));
 }
 
 void Repository::Enqueue(void *cur_paras)
@@ -464,6 +514,10 @@ void Repository::Enqueue(void *cur_paras)
     if (initialized == false) {
         ASCEND_LOGE("Task queue is not initialized, shouldn't call Enqueue(). !!");
         return;
+    }
+    if (logger->getAllowLevel() == npu_logging::LoggingLevel::DEBUG) {
+        logger->debug("Enqueue: start, %s, device = %d, write_idx = %u, read_idx = %u, status = %d",
+            get_func_error_msg(cur_paras).c_str(), device_idx, write_idx.idx, read_idx.idx, GetStatus());
     }
 
     const RepoStatus current_status = GetStatus();
@@ -529,9 +583,18 @@ void Repository::Enqueue(void *cur_paras)
             SetWriteWorking(false);
             __sync_synchronize();
             if (IsFullQueue()) {
+                logger->info("Enqueue: taskqueue is full, wait for efd_write, device = %d, write_idx = %u, read_idx = %u, status = %d",
+                    device_idx, write_idx.idx, read_idx.idx, GetStatus());
 #ifndef BUILD_LIBTORCH
                 // double check the current thread hold a Gil lock
-                if (PyGILState_Check() != 0) {
+                // and release the GIL to TE op compiler in case the acl thread deadlock.
+                // However, this operator could produce another form of deadlock. 
+                // When thread A deconstract a tensor, it will hold the mutex of deviceCachingAllocator and insert an event into the taskqueue.
+                // If the taskqueue is full, thead A will run into here and release the GIL.
+                // Once another thread B get GIL and trigger GC, it may deconstract another tensor
+                // and try to get deviceCachingAllocator's mutex, which would cause another form of deadlock.
+                // Since the aclop will be deprecated soon, we just add a using-aclop check here to aviod the second case of deadlock.
+                if (PyGILState_Check() != 0 && g_used_aclop) {
                     Py_BEGIN_ALLOW_THREADS s = eventfd_read(efd_write, &u);
                     Py_END_ALLOW_THREADS
                 } else {
@@ -540,6 +603,8 @@ void Repository::Enqueue(void *cur_paras)
 #else
                 s = eventfd_read(efd_write, &u);
 #endif
+                logger->info("Enqueue: taskqueue is full, wait for efd_write end, device = %d, write_idx = %u, read_idx = %u, status = %d, s = %d",
+                    device_idx, write_idx.idx, read_idx.idx, GetStatus(), s);
                 if (s != 0) {
                     if (errno == EINTR) {
                         continue;
@@ -605,7 +670,11 @@ void Repository::Dequeue()
             SetReadWorking(false);
             __sync_synchronize();
             if (IsEmptyQueue()) {
+                logger->info("Dequeue: taskqueue is empty, wait for efd_read, device = %d, write_idx = %u, read_idx = %u, status = %d",
+                    device_idx, write_idx.idx, read_idx.idx, GetStatus());
                 s = eventfd_read(efd_read, &u);
+                logger->info("Dequeue: taskqueue is empty, wait for efd_read end, device = %d, write_idx = %u, read_idx = %u, status = %d, s = %d",
+                    device_idx, write_idx.idx, read_idx.idx, GetStatus(), s);
                 if (s != 0) {
                     if (errno == EINTR) {
                         continue;

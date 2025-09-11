@@ -29,6 +29,7 @@ class MemoryViewParser(BaseParser):
 
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
+        self._activities = param_dict.get(Constant.ACTIVITIES, [])
         self.size_record_list = []
         self.pta_record_list = []
         self.ge_record_list = []
@@ -57,12 +58,13 @@ class MemoryViewParser(BaseParser):
                                cur_record.stream_ptr, cur_record.device_tag]
             return [cur_record_list]
         cur_record_list = cur_record.row
-        if last_record:
+        if last_record.get(cur_record.device_tag):
+            last_record_data = last_record[cur_record.device_tag]
             pta_ge_record_list = [Constant.PTA_GE, convert_ns2us_str(cur_record.time_ns, tail="\t"),
-                                  cur_record.total_allocated + last_record.total_allocated,
-                                  cur_record.total_reserved + last_record.total_reserved,
-                                  cur_record.total_active + last_record.total_active,
-                                  cur_record.stream_ptr if cur_record.stream_ptr else last_record.stream_ptr,
+                                  cur_record.total_allocated + last_record_data.total_allocated,
+                                  cur_record.total_reserved + last_record_data.total_reserved,
+                                  cur_record.total_active + last_record_data.total_active,
+                                  cur_record.stream_ptr if cur_record.stream_ptr else last_record_data.stream_ptr,
                                   cur_record.device_tag]
         else:
             pta_ge_record_list = [Constant.PTA_GE, convert_ns2us_str(cur_record.time_ns, tail="\t"),
@@ -73,17 +75,21 @@ class MemoryViewParser(BaseParser):
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "MemoryViewParser")
         self.logger = ProfilerLogger.get_instance()
+        self.logger.info("MemoryViewParser start.")
         try:
             self.memory_data = deps_data.get(Constant.MEMORY_PREPARE, {}).get("memory_data", {}).get(Constant.Text, [])
             self.pta_record_list = deps_data.get(Constant.MEMORY_PREPARE, {}).get("pta_record_list", [])
+            cann_path = ProfilerPathManager.get_cann_path(self._profiler_path)
+            device_ids = ProfilerPathManager.get_device_id(cann_path)
+            self.device_index = device_ids[0] if len(device_ids) == 1 else -1
             self.generate_view()
         except Exception as e:
             self.logger.error("Failed to generate operator_memory.csv or memory_record.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
+        self.logger.info("MemoryViewParser finish.")
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:
-        self._init_pta_data()
         self._add_memory_from_cann()
         self._add_pta_ge_record_data()
         FileManager.create_csv_file(self._output_path, self.memory_data, self.OPERATOR_MEMORY, self.HEADERS_OPERATOR)
@@ -101,26 +107,28 @@ class MemoryViewParser(BaseParser):
             raise RuntimeError(f"Can't sort records for cann memory record" + prof_error(ErrCode.INTERNAL)) from e
         ge_ptr = 0
         pta_ptr = 0
-        last_ge_record = None
-        last_pta_record = None
+        last_ge_record = {}
+        last_pta_record = {}
         while ge_ptr < len(self.ge_record_list) and pta_ptr < len(self.pta_record_list):
             ge_record = self.ge_record_list[ge_ptr]
             pta_record = self.pta_record_list[pta_ptr]
+            pta_record.device_index = self.device_index
             if ge_record.time_ns >= pta_record.time_ns:
                 self.size_record_list.extend(self._combine_record(last_ge_record, pta_record))
                 pta_ptr += 1
                 if hasattr(pta_record, 'component_type') and pta_record.component_type != Constant.WORKSPACE_TYPE:
-                    last_pta_record = pta_record
+                    last_pta_record[pta_record.device_tag] = pta_record
             else:
                 self.size_record_list.extend(self._combine_record(last_pta_record, ge_record))
                 ge_ptr += 1
-                last_ge_record = ge_record
+                last_ge_record[ge_record.device_tag] = ge_record
         while ge_ptr < len(self.ge_record_list):
             ge_record = self.ge_record_list[ge_ptr]
             self.size_record_list.extend(self._combine_record(last_pta_record, ge_record))
             ge_ptr += 1
         while pta_ptr < len(self.pta_record_list):
             pta_record = self.pta_record_list[pta_ptr]
+            pta_record.device_index = self.device_index
             self.size_record_list.extend(self._combine_record(last_ge_record, pta_record))
             pta_ptr += 1
 
@@ -140,19 +148,14 @@ class MemoryViewParser(BaseParser):
         """
         add ge memory and app memory from cann files
         """
-        npu_app_memory_file_set = CANNFileParser(self._profiler_path).get_file_list_by_type(CANNDataEnum.NPU_MEMORY)
+        npu_app_memory_file_set = CANNFileParser(self._profiler_path).get_file_list_by_type(CANNDataEnum.NPU_MEMORY) \
+            if Constant.NPU_ACTIVITIES in self._activities else set()
         app_record_data = self._get_data_from_file(npu_app_memory_file_set, NpuMemoryBean)
         self.size_record_list.extend(app_record_data)
         self._add_device_type_for_npu()
-        ge_memory_record_file = CANNFileParser(self._profiler_path).get_file_list_by_type(CANNDataEnum.GE_MEMORY_RECORD)
+        ge_memory_record_file = CANNFileParser(self._profiler_path).get_file_list_by_type(CANNDataEnum.GE_MEMORY_RECORD) \
+            if Constant.NPU_ACTIVITIES in self._activities else set()
         self.split_component_ge(self._get_data_from_file(ge_memory_record_file, GeMemoryRecordBean, bean_list=True))
-        ge_op_memory_file = CANNFileParser(self._profiler_path).get_file_list_by_type(CANNDataEnum.GE_OPERATOR_MEMORY)
+        ge_op_memory_file = CANNFileParser(self._profiler_path).get_file_list_by_type(CANNDataEnum.GE_OPERATOR_MEMORY) \
+            if Constant.NPU_ACTIVITIES in self._activities else set()
         self.memory_data.extend(self._get_data_from_file(ge_op_memory_file, GeOpMemoryBean))
-
-    def _init_pta_data(self):
-        if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            torch_nop_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(only_fwk=True)
-            deps_data = {Constant.TREE_BUILD_PARSER: torch_nop_node}
-            _, pta_data = MemoryPrepareParser(Constant.MEMORY_PREPARE, self._param_dict).run(deps_data)
-            self.memory_data = pta_data.get("memory_data", {}).get(Constant.Text, [])
-            self.pta_record_list = pta_data.get("pta_record_list", [])

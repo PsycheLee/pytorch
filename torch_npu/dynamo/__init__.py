@@ -10,6 +10,7 @@ from torch.library import Library, impl
 
 from torch_npu.utils._error_code import ErrCode, pta_error
 from torch_npu.utils.utils import _should_print_warning
+from .trace_rule import _patch_npu_trace_rules
 
 _global_npu_backend = None
 __all__ = []
@@ -74,6 +75,7 @@ class _LazyTorchair:
 
         try:
             from . import torchair
+            os.environ["LAZY_SET_DEVICE"] = "0"
         except Exception as e:
             # In cpython, default import loader will suppress error when
             # find module's __spec__. So here we need to record error and

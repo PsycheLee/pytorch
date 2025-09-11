@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -47,6 +48,7 @@ class CANNExportParser(BaseParser):
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "CANNExportParser")
         self.logger = ProfilerLogger.get_instance()
+        self.logger.info("CANNExportParser start.")
         try:
             ProfilerConfig().load_info(self._profiler_path)
             if not os.path.isdir(self._cann_path):
@@ -74,13 +76,12 @@ class CANNExportParser(BaseParser):
             return Constant.FAIL, None
         end_time = datetime.utcnow()
         print_info_msg(f"CANN profiling data parsed in a total time of {end_time - start_time}")
+        self.logger.info("CANNExportParser finish.")
         return Constant.SUCCESS, None
 
     def _check_msprof_environment(self):
         self._check_msprof_profile_path_is_valid()
-        self._check_msprof_cmd_path_exist()
-        self._check_msprof_cmd_path_permission()
-        self._check_msprof_py_path_permission()
+        self._check_msprof_path()
 
     def _check_msprof_profile_path_is_valid(self):
         self._check_profiler_path_parent_dir_invalid(ProfilerPathManager.get_all_subdir(self._cann_path))
@@ -95,21 +96,27 @@ class CANNExportParser(BaseParser):
                                    f"Please execute 'chmod -R 755 '{self._cann_path}' '.")
         return False
 
-    def _check_msprof_cmd_path_exist(self):
+    def _check_msprof_path(self):
         if not self.msprof_path:
             raise RuntimeError("Export CANN Profiling data failed! 'msprof' command not found!"
                                + prof_error(ErrCode.NOT_FOUND))
-
-    def _check_msprof_cmd_path_permission(self):
-        ProfilerPathManager.check_path_permission(self.msprof_path)
-
-    def _check_msprof_py_path_permission(self):
+        if not ProfilerPathManager.check_path_permission(self.msprof_path):
+            raise PermissionError(f"The '{self.msprof_path}' path and current owner have inconsistent permissions."
+                                  f"please execute 'chown -R {pwd.getpwuid(os.getuid()).pw_name} "
+                                  f"{os.path.normpath(os.path.join(self.msprof_path, '../../..'))}'"
+                                  + prof_error(ErrCode.PERMISSION))
         msprof_script_path = self._get_msprof_script_path(self._MSPROF_PY_PATH)
         if not msprof_script_path:
             raise FileNotFoundError(
-                "Failed to find msprof.py path. Please check the CANN environment."
+                f"Failed to find msprof.py path in {self.msprof_path}. Please check the CANN environment."
             )
-        ProfilerPathManager.check_path_permission(msprof_script_path)
+        # The path "os.path.join(msprof_script_path, '../../../../../../..')"  represents the layer of "ascend-toolkit",
+        # such as "xxx/ascend-toolkit"
+        if not ProfilerPathManager.check_path_permission(msprof_script_path):
+            raise PermissionError(f"The '{msprof_script_path}' path and current owner have inconsistent permissions."
+                                  f"please execute 'chown -R {pwd.getpwuid(os.getuid()).pw_name} "
+                                  f"{os.path.normpath(os.path.join(msprof_script_path, '../../../../../../..'))}'"
+                                  + prof_error(ErrCode.PERMISSION))
 
     def _get_msprof_script_path(self, script_path: str) -> str:
         msprof_path = os.path.realpath(self.msprof_path.strip())
@@ -120,16 +127,21 @@ class CANNExportParser(BaseParser):
     def _check_prof_data_size(self):
         if not self._cann_path:
             return
-        device_data_path = os.path.join(ProfilerPathManager.get_device_path(self._cann_path), "data")
-        host_data_path = os.path.join(self._cann_path, "host", "data")
+        device_paths = ProfilerPathManager.get_device_path(self._cann_path)
         prof_data_size = 0
-        for root, dirs, files in os.walk(device_data_path):
+        host_data_path = os.path.join(self._cann_path, "host", "data")
+        for root, _, files in ProfilerPathManager.walk_with_depth(host_data_path):
             prof_data_size += sum([os.path.getsize(os.path.join(root, name)) for name in files])
-        for root, dirs, files in os.walk(host_data_path):
-            prof_data_size += sum([os.path.getsize(os.path.join(root, name)) for name in files])
-        if prof_data_size >= Constant.PROF_WARN_SIZE:
-            print_warn_msg("The parsing time is expected to exceed 30 minutes, "
-                           "and you can choose to stop the process and use offline parsing.")
+        if not device_paths and prof_data_size < Constant.PROF_WARN_SIZE:
+            return
+        for device_path in device_paths:
+            device_data_path = os.path.join(device_path, "data")
+            for root, _, files in ProfilerPathManager.walk_with_depth(device_data_path):
+                prof_data_size += sum([os.path.getsize(os.path.join(root, name)) for name in files])
+            if prof_data_size >= Constant.PROF_WARN_SIZE:
+                print_warn_msg("The parsing time is expected to exceed 30 minutes, "
+                               "and you can choose to stop the process and use offline parsing.")
+                return
 
 
 class CANNTimelineParser(BaseParser):
@@ -139,6 +151,9 @@ class CANNTimelineParser(BaseParser):
         self._cann_path = ProfilerPathManager.get_cann_path(self._profiler_path)
 
     def run(self, deps_data: dict):
+        ProfilerLogger.init(self._profiler_path, "CANNTimelineParser")
+        self.logger = ProfilerLogger.get_instance()
+        self.logger.info("CANNTimelineParser start.")
         if not os.path.isdir(self._cann_path):
             return Constant.SUCCESS, None
         ProfilerConfig().load_info(self._profiler_path)
@@ -148,6 +163,7 @@ class CANNTimelineParser(BaseParser):
                 if os.path.exists(output_path):
                     for file_name in os.listdir(output_path):
                         if file_name.endswith('.csv'):
+                            self.logger.info("CANNTimelineParser finish.")
                             return Constant.SUCCESS, None
                 try:
                     time.sleep(Constant.SLEEP_TIME)
@@ -158,6 +174,7 @@ class CANNTimelineParser(BaseParser):
             while True:
                 for file in os.listdir(self._cann_path):
                     if re.match(patten, file) and os.path.isfile(os.path.join(self._cann_path, file)):
+                        self.logger.info("CANNTimelineParser finish.")
                         return Constant.SUCCESS, None
                 try:
                     time.sleep(Constant.SLEEP_TIME)

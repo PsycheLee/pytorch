@@ -51,6 +51,7 @@
 #include "torch_npu/csrc/aten/common/from_blob.h"
 #include "torch_npu/csrc/profiler/combined_traceback.h"
 #include "torch_npu/csrc/profiler/python/combined_traceback.h"
+#include "torch_npu/csrc/framework/interface/AclInterface.h"
 
 struct NPUDeviceProp {
     std::string name;
@@ -635,9 +636,10 @@ PyObject* THNPModule_stopDevice_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
+    ASCEND_LOGI("NPU stop device start, device is %d.", device);
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::STOP_EXIT);
     int ret = c10_npu::acl::AclrtDeviceTaskAbort(device);
-    ASCEND_LOGI("NPU stop device success, device is %d, ret is %d.", device, ret);
+    ASCEND_LOGI("NPU stop device end, device is %d, ret is %d.", device, ret);
     if (ret == 0) {
         return PyLong_FromLong(0);
     } else {
@@ -1017,6 +1019,14 @@ PyObject* THNPModule_emptyCache(PyObject *_unused, PyObject *noargs)
     Py_RETURN_NONE;
 }
 
+PyObject* THNPModule_emptyVirtAddrCache(PyObject *_unused, PyObject *noargs)
+{
+    HANDLE_TH_ERRORS
+    c10_npu::NPUCachingAllocator::emptyVirtAddrCache();
+    END_HANDLE_TH_ERRORS
+    Py_RETURN_NONE;
+}
+
 PyObject* THNPModule_memoryStats(PyObject *_unused, PyObject *arg)
 {
     HANDLE_TH_ERRORS
@@ -1190,11 +1200,11 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
     }
 
     auto workspace_snapshot = c10_npu::NPUWorkspaceAllocator::snapshot();
-    for (int i = 0; i < workspace_snapshot.segments.size(); i++) {
+    for (size_t i = 0; i < workspace_snapshot.segments.size(); i++) {
         segments.append(segmentInfoToDict(workspace_snapshot.segments[i]));
     }
 
-    for (int i = 0; i < workspace_snapshot.device_traces.size(); i++) {
+    for (size_t i = 0; i < workspace_snapshot.device_traces.size(); i++) {
         snapshot.device_traces[i].insert(snapshot.device_traces[i].begin(), workspace_snapshot.device_traces[i].begin(),
                                          workspace_snapshot.device_traces[i].end());
     }
@@ -1651,7 +1661,20 @@ PyObject* THNPModule_aclnn_reselect_static_kernel(PyObject* self, PyObject* noar
     HANDLE_TH_ERRORS
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
-    c10_npu::opapi::ReselectStaticKernel();
+
+    static const auto task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
+    if (task_queue_enable == 2) {
+        auto acl_call = []()->int {
+            c10_npu::opapi::ReselectStaticKernel();
+            return 0;
+        };
+        at_npu::native::OpCommand::RunOpApiV2("reselect_static_kernel", acl_call);
+        NPUStatus ret = c10_npu::emptyAllNPUStream();
+        TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
+    } else {
+        c10_npu::opapi::ReselectStaticKernel();
+    }
+
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
@@ -1834,6 +1857,118 @@ static PyObject* THNPModule_reset_device_res_limit(PyObject* self, PyObject *arg
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_aclop_start_dump(PyObject* self, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    uint32_t dump_type = 0x00000001U;
+    std::string dump_path = THPUtils_unpackString(args);
+    at_npu::native::AclopStartDumpArgs(dump_type, dump_path.c_str());
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_aclop_stop_dump(PyObject* self, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    uint32_t dump_type = 0x00000001U;
+    at_npu::native::AclopStopDumpArgs(dump_type);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_set_stream_res_limit(PyObject* self, PyObject *args, PyObject* kwargs)
+{
+    HANDLE_TH_ERRORS
+    int64_t stream_id = 0;
+    int64_t device_index = 0;
+    int64_t device_type = 0;
+    PyObject* type = nullptr;
+    PyObject* value = nullptr;
+
+    constexpr const char* kwlist[] = {
+        "stream_id", "device_index", "device_type", "type", "value", nullptr
+    };
+    if (!PyArg_ParseTupleAndKeywords(
+        args,
+        kwargs,
+        "LLLOO",
+        const_cast<char**>(kwlist),
+        &stream_id,
+        &device_index,
+        &device_type,
+        &type,
+        &value)) {
+        throw torch::TypeError("Pybind failed to parse parameters." +
+                               PTA_ERROR(ErrCode::TYPE));
+    }
+    auto stream = c10_npu::NPUStream::unpack3(
+        stream_id, device_index, static_cast<c10::DeviceType>(device_type));
+    int32_t type_ = THPUtils_unpackLong(type);
+    uint32_t value_ =  static_cast<uint32_t>(THPUtils_unpackUInt32(value));
+    c10_npu::SetStreamResLimit(stream, type_, value_);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_reset_stream_res_limit(PyObject* self, PyObject *args, PyObject* kwargs)
+{
+    HANDLE_TH_ERRORS
+    int64_t stream_id = 0;
+    int64_t device_index = 0;
+    int64_t device_type = 0;
+
+    constexpr const char* kwlist[] = {
+        "stream_id", "device_index", "device_type", nullptr
+    };
+    if (!PyArg_ParseTupleAndKeywords(
+        args,
+        kwargs,
+        "LLL",
+        const_cast<char**>(kwlist),
+        &stream_id,
+        &device_index,
+        &device_type)) {
+        throw torch::TypeError("Pybind failed to parse parameters." +
+                               PTA_ERROR(ErrCode::TYPE));
+    }
+    auto stream = c10_npu::NPUStream::unpack3(
+        stream_id, device_index, static_cast<c10::DeviceType>(device_type));
+    c10_npu::ResetStreamResLimit(stream);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_get_stream_res_limit(PyObject* self, PyObject *args, PyObject* kwargs)
+{
+    HANDLE_TH_ERRORS
+    int64_t stream_id = 0;
+    int64_t device_index = 0;
+    int64_t device_type = 0;
+    PyObject* type = nullptr;
+
+    constexpr const char* kwlist[] = {
+        "stream_id", "device_index", "device_type", "type", nullptr
+    };
+    if (!PyArg_ParseTupleAndKeywords(
+        args,
+        kwargs,
+        "LLLO",
+        const_cast<char**>(kwlist),
+        &stream_id,
+        &device_index,
+        &device_type,
+        &type)) {
+        throw torch::TypeError("Pybind failed to parse parameters." +
+                               PTA_ERROR(ErrCode::TYPE));
+    }
+    auto stream = c10_npu::NPUStream::unpack3(
+        stream_id, device_index, static_cast<c10::DeviceType>(device_type));
+    int32_t type_ = THPUtils_unpackLong(type);
+    uint32_t value = c10_npu::GetStreamResLimit(stream, type_);
+    return PyLong_FromUnsignedLong(value);
+    END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -1860,6 +1995,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_is_jit_compile_false", (PyCFunction)THNPModule_is_jit_compile_false_wrap, METH_NOARGS, nullptr},
     {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
+    {"_npu_emptyVirtAddrCache", (PyCFunction) THNPModule_emptyVirtAddrCache, METH_NOARGS, nullptr},
     {"_npu_memoryStats", (PyCFunction) THNPModule_memoryStats, METH_O, nullptr},
     {"_npu_resetAccumulatedMemoryStats", (PyCFunction) THNPModule_resetAccumulatedMemoryStats, METH_O, nullptr},
     {"_npu_resetPeakMemoryStats", (PyCFunction) THNPModule_resetPeakMemoryStats, METH_O,  nullptr},
@@ -1902,6 +2038,11 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_get_device_res_limit", (PyCFunction)THNPModule_get_device_res_limit, METH_VARARGS, nullptr},
     {"_npu_set_device_res_limit", (PyCFunction)THNPModule_set_device_res_limit, METH_VARARGS, nullptr},
     {"_npu_reset_device_res_limit", (PyCFunction)THNPModule_reset_device_res_limit, METH_O, nullptr},
+    {"_aclop_start_dump", (PyCFunction)THNPModule_aclop_start_dump, METH_O, nullptr},
+    {"_aclop_stop_dump", (PyCFunction)THNPModule_aclop_stop_dump, METH_NOARGS, nullptr},
+    {"_npu_set_stream_res_limit", (PyCFunction)THNPModule_set_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
+    {"_npu_reset_stream_res_limit", (PyCFunction)THNPModule_reset_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
+    {"_npu_get_stream_res_limit", (PyCFunction)THNPModule_get_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods()

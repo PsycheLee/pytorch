@@ -21,6 +21,12 @@ aclError aclrtDeviceTaskAbort(int32_t deviceId, uint32_t timeout){return 0;}
 aclError aclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t* value){return 0;}
 aclError aclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t value){return 0;}
 aclError aclrtResetDeviceResLimit(int32_t deviceId){return 0;}
+aclError aclrtSetStreamResLimit(aclrtStream stream, aclrtDevResModelType type, uint32_t value){return 0;}
+aclError aclrtResetStreamResLimit(aclrtStream stream){return 0;}
+aclError aclrtGetStreamResLimit(aclrtStream stream, aclrtDevResModelType type, uint32_t* value){return 0;}
+aclError aclrtUseStreamResInCurrentThread(aclrtStream stream){return 0;}
+aclError aclrtUnuseStreamResInCurrentThread(){return 0;}
+aclError aclrtGetResInCurrentThread(aclrtDevResModelType type, uint32_t* value){return 0;}
 
 // Stream
 aclError aclrtCreateStream(aclrtStream *stream) { return 0; }
@@ -48,6 +54,8 @@ aclError aclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy pol
 aclError aclrtMemcpy(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind){return 0;}
 aclError aclrtMemcpyAsync(void *dst, size_t destMax, const void *src,
                           size_t count, aclrtMemcpyKind kind, aclrtStream stream){return 0;}
+aclError aclrtMemcpyAsyncWithCondition(void *dst, size_t destMax, const void *src,
+                                       size_t count, aclrtMemcpyKind kind, aclrtStream stream){return 0;}
 aclError aclrtMallocHost(void **hostPtr, size_t size){return 0;}
 aclError aclrtFreeHost(void *hostPtr){return 0;}
 aclError aclrtGetMemInfo(aclrtMemAttr attr, size_t *free, size_t *total){return 0;}

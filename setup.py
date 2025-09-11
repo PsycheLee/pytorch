@@ -104,7 +104,36 @@ def check_submodules():
             sys.exit(1)
 
 
+def download_miniz():
+    # 设置基础路径
+    miniz_url = "https://gitee.com/mirrors/pytorch/raw/v2.6.0/third_party/miniz-3.0.2/miniz.h"
+    miniz_dir = os.path.join(BASE_DIR, "third_party/miniz-3.0.2")
+    
+    if os.path.exists(miniz_dir):  # 检查目录是否存在
+        try:
+            shutil.rmtree(miniz_dir)  # 递归删除整个目录及内容
+            print(f"has cleaned {miniz_dir}")
+        except Exception as e:
+            print(f"clean {miniz_dir} failed, error: {str(e)}")
+            raise RuntimeError(f"clean {miniz_dir} failed") from e
+    
+    os.makedirs(miniz_dir, exist_ok=True)  # 重建空目录
+
+    # 获取wget绝对路径
+    wget_path = shutil.which("wget")
+    if not wget_path:
+        raise RuntimeError("wget not found, please install wget")
+
+    # 使用绝对路径下载文件
+    subprocess.check_call([
+        wget_path, 
+        miniz_url,
+        "-O", os.path.join(miniz_dir, "miniz.h")
+    ])
+
+
 check_submodules()
+download_miniz()
 
 
 def get_sha(pytorch_root: Union[str, Path]) -> str:
@@ -437,7 +466,7 @@ def get_src_py_and_dst():
         recursive=True) + glob.glob(
         os.path.join(BASE_DIR, "torch_npu", '**/*.yaml'),
         recursive=True) + glob.glob(
-        os.path.join(BASE_DIR, "torch_npu", 'acl.json'),
+        os.path.join(BASE_DIR, "torch_npu", 'acl*.json'),
         recursive=True) + glob.glob(
         os.path.join(BASE_DIR, "torch_npu", 'contrib/apis_config.json'),
         recursive=True)

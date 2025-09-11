@@ -35,6 +35,8 @@ static std::unordered_map<at::ScalarType, std::vector<long>> integral_limits_map
     {at::ScalarType::Short, {std::numeric_limits<int16_t>::max(), std::numeric_limits<int16_t>::min()}}};
 } // namespace
 
+std::atomic<bool> g_used_aclop{false};
+
 namespace at_npu {
 namespace native {
 
@@ -126,6 +128,7 @@ void OpCommand::Run()
 {
     // Check for npu graph
     if (aclCmd->CheckCustomHandlerNull()) {
+        g_used_aclop = true;
         c10_npu::assertNotCapturingAclop(aclCmd->GetName());
     }
 
@@ -214,7 +217,7 @@ void OpCommand::RunOpApi(const string &op_name, PROC_FUNC func, bool sync)
     }
 }
 
-void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool sync)
+void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool is_sync)
 {
 #ifndef BUILD_LIBTORCH
     const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
@@ -250,7 +253,7 @@ void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool sy
         }
 #endif
     }
-    if (sync) {
+    if (is_sync) {
         NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
     }
 }

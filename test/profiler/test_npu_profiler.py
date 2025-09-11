@@ -13,15 +13,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import unittest
+import glob
 import os
 import json
-
+import threading
 import torch
 
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.utils._path_manager import PathManager
+from torch_npu.profiler.analysis.prof_common_func._cann_package_manager import CannPackageManager
 
 worker_id = 1
 
@@ -49,15 +50,22 @@ class TrainModel:
         self.criterion = torch.nn.MSELoss()
         self.optimizer = torch.optim.SGD(self.model.parameters(), lr=0.0001)
 
-    def train_one_step(self):
-        inputs = torch.rand(self.input_shape, requires_grad=True).to(self.device)
+    def train_one_step(self, device_id: int = 0, chiled_thread: bool = False):
+        device = self.device
+        if chiled_thread:
+            device = torch.device(f"npu:{device_id}")
+            torch.npu.set_device(device_id)
+            torch_npu.profiler.profile.enable_profiler_in_child_thread()
+        inputs = torch.rand(self.input_shape, requires_grad=True).to(device)
         inputs.register_hook(lambda grad: print("tersor backward hook"))
-        target = torch.rand(self.out_shape).reshape(self.out_shape[0], -1).to(self.device)
+        target = torch.rand(self.out_shape).reshape(self.out_shape[0], -1).to(device)
         output = self.model(inputs)
         loss = self.criterion(output, target)
         self.optimizer.zero_grad()
         loss.backward()
         self.optimizer.step()
+        if chiled_thread:
+            torch_npu.profiler.profile.disable_profiler_in_child_thread()
 
 
 class TestNpuProfiler(TestCase):
@@ -68,6 +76,7 @@ class TestNpuProfiler(TestCase):
     MEMORY_RECORD = "memory_record.csv"
     STACK_FILE_NAME = "profiler_stacks.log"
     METADATA_FILE_NAME = "profiler_metadata.json"
+    ANALYZE_DB = "analysis.db"
     results_path = "./results"
     results_work_path = "./work_result_path"
     model_train = TrainModel()
@@ -113,7 +122,14 @@ class TestNpuProfiler(TestCase):
         self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.TRACE_FILE_NAME))
         self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.KERNEL_FILE_NAME))
         self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.OPERATOR_FILE_NAME))
-        # self.assertEqual(True, self._check_trace_view_keywords(self.results_path, worker_name, ["async_npu"]))
+        if CannPackageManager.is_support_default_export_db():
+            self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.ANALYZE_DB))
+            output_path = self._get_tensorboard_output(self.results_path, worker_name)
+            # Find db file (could be with or without rank_id)
+            db_files = glob.glob(os.path.join(output_path, "*_pytorch_profiler*.db"))
+            self.assertEqual(1, len(db_files))
+            db_path = db_files[0]
+            self.assertEqual(True, os.path.exists(db_path))
 
     def test_activities_cpu(self):
         worker_name = self.worker_name
@@ -219,6 +235,20 @@ class TestNpuProfiler(TestCase):
         else:
             os.environ["TASK_QUEUE_ENABLE"] = original_value
 
+    def test_single_process_multiple_devices_with_child_thread(self):
+        worker_name = self.worker_name
+        with torch_npu.profiler.profile(
+                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(self.results_path, worker_name=worker_name)
+        ) as prof:
+            t = threading.Thread(target=self.model_train.train_one_step, args=(1, True))
+            t.start()
+            for _ in range(self.small_steps):
+                self.model_train.train_one_step()
+            t.join()
+        self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.TRACE_FILE_NAME))
+        self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.KERNEL_FILE_NAME))
+        self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.OPERATOR_FILE_NAME))
+
     def test_ascend_work_path(self):
         PathManager.remove_path_safety(self.results_work_path)
         os.environ["ASCEND_WORK_PATH"] = self.results_work_path
@@ -320,6 +350,41 @@ class TestNpuProfiler(TestCase):
         self.assertEqual(True, self._has_view_result(result_dir, work_names[0], self.TRACE_FILE_NAME))
         self.assertEqual(True, self._has_view_result(result_dir, work_names[0], self.KERNEL_FILE_NAME))
         self.assertEqual(True, self._has_view_result(result_dir, work_names[0], self.OPERATOR_FILE_NAME))
+
+    def test_export_db(self):
+        from torch_npu.profiler.analysis.prof_common_func._constant import TableColumnsManager
+        from torch_npu.profiler.analysis.prof_common_func._db_manager import TorchDb
+
+        worker_name = self.worker_name
+        prof = torch_npu.profiler.profile(
+            profile_memory=True,
+            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
+            on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(self.results_path, worker_name=worker_name),
+            experimental_config=torch_npu.profiler._ExperimentalConfig(export_type="db"))
+        prof.start()
+        for _ in range(self.small_steps):
+            self.model_train.train_one_step()
+            prof.step()
+        prof.stop()
+
+        output_path = self._get_tensorboard_output(self.results_path, worker_name)
+
+        # Find db file (could be with or without rank_id)
+        db_files = glob.glob(os.path.join(output_path, "*_pytorch_profiler*.db"))
+        self.assertEqual(1, len(db_files))
+        db_path = db_files[0]
+        self.assertEqual(True, os.path.exists(db_path))
+
+        TorchDb().init(db_path)
+        self.assertEqual(True, TorchDb().create_connect_db())
+
+        # Verify tables in TableColumns must exist
+        tables = ['CANN_API', 'STRING_IDS', 'CONNECTION_IDS', 'ENUM_API_TYPE', 'PYTORCH_API', 'MEMORY_RECORD', 'OP_MEMORY']
+
+        for table_name in tables:
+            self.assertEqual(True, TorchDb().judge_table_exist(table_name))
+
+        TorchDb().close()
 
     def _get_tensorboard_output(self, dir_name: str, worker_name: str) -> str:
         sub_dirs = os.listdir(os.path.realpath(dir_name))

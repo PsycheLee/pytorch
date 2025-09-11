@@ -8,6 +8,7 @@ from .profiler import tensorboard_trace_handler, profile
 from .scheduler import Schedule as schedule
 
 from .analysis.prof_common_func._singleton import Singleton
+from .analysis.prof_common_func._constant import print_warn_msg
 from ..utils._path_manager import PathManager
 from .analysis.prof_common_func._utils import no_exception_func
 from .analysis.prof_common_func._file_manager import FileManager
@@ -79,21 +80,31 @@ class _DynamicProfile:
         elif self.cur_step - self.RECORD_TIME_STEP == 1:
             self._step_time = max(self._min_poll_interval, int(time.time() - self._step_record_time))
             self._dynamic_monitor.modify_step_time(self._step_time)
+        if self._step_mstx_range_id:
+            mstx.range_end(self._step_mstx_range_id)
+            self._step_mstx_range_id = mstx.range_start(f"step {self.cur_step}", current_stream())
         if self.prof:
-            if self._step_mstx_range_id:
-                mstx.range_end(self._step_mstx_range_id)
-                self._step_mstx_range_id = mstx.range_start(f"step {self.cur_step}", current_stream())
             self.prof.step()
+            self._dynamic_monitor.update_profiler_status(int(not self.prof.stopped))
             self.step_num -= 1
             if 0 == self.step_num:
                 self.prof.stop()
+                self._dynamic_monitor.update_profiler_status(int(not self.prof.stopped))
                 self.prof = None
                 DynamicProfilerUtils.out_log("Stop Dynamic Profiler at {} step.".format(
                     self.cur_step), DynamicProfilerUtils.LoggerLevelEnum.INFO)
-        elif self.prof is None and self.cfg_ctx is not None and self.cur_step == self.cfg_ctx.start_step():
-            self.step_num = self.cfg_ctx.active() + self.cfg_ctx.warmup()
-            self.enable_prof()
-            self.cfg_ctx = None
+        elif self.prof is None and self.cfg_ctx is not None:
+            if self.cur_step > self.cfg_ctx.start_step() and not self.cfg_ctx.start():
+                print_warn_msg(f"Dynamic Profiler config is not effective. The start_step={self.cfg_ctx.start_step()}, "
+                               f"current_step={self.cur_step}")
+            if self.cur_step == self.cfg_ctx.start_step() or self.cfg_ctx.start():
+                self.step_num = self.cfg_ctx.active() + self.cfg_ctx.warmup()
+                self.enable_prof()
+                self._dynamic_monitor.update_profiler_status(int(not self.prof.stopped))
+                self.cfg_ctx = None
+
+        if not self._step_mstx_range_id:
+            self._step_mstx_range_id = mstx.range_start(f"step {self.cur_step}", current_stream())
 
     def start(self, config_path: str):
         if self.prof:
@@ -129,6 +140,7 @@ class _DynamicProfile:
         self.step_num = self.cfg_ctx.active() + self.cfg_ctx.warmup()
         self.enable_prof()
         self.cfg_ctx = None
+        self._step_mstx_range_id = mstx.range_start(f"step {self.cur_step}", current_stream())
 
     def enable_prof(self):
         self.prof = profile(
@@ -145,7 +157,6 @@ class _DynamicProfile:
         )
         self.prof._set_step_num_offset_for_dynamic_prof(self.cur_step)
         self.prof.start()
-        self._step_mstx_range_id = mstx.range_start(f"step {self.cur_step}", current_stream())
         for key, value in self.cfg_ctx.meta_data().items():
             self.prof.add_metadata_json(str(key), json.dumps(value))
         DynamicProfilerUtils.out_log("Start Dynamic Profiler at {} step.".format(

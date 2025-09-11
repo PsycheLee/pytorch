@@ -65,6 +65,7 @@ import torch_npu.optim
 import torch_npu.dynamo
 import torch_npu._C
 import torch_npu._logging
+import torch_npu._afd
 from torch_npu import profiler
 from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
 from torch_npu.contrib.function import npu_functional
@@ -92,6 +93,7 @@ from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu._C._distributed_c10d import ParallelStore
 from torch_npu.op_plugin.meta import _meta_registrations
+from torch_npu.dynamo import _patch_npu_trace_rules
 from torch_npu.version import __version__ as __version__
 from torch_npu import _op_plugin_docs
 del _op_plugin_docs
@@ -193,6 +195,8 @@ def _apply_distributed_methods_patch():
     torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
     torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)    
     torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
+    torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
+        torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
 
 
 torch.utils.rename_privateuse1_backend("npu")
@@ -276,6 +280,9 @@ def _npu_shutdown():
     torch_npu._C._npu_shutdown(success)
     _except_handler.handle_exception()
     torch_npu.asd.asd.matmul_check._cleanup()
+    if torch_npu.npu.aclnn._use_static_aclnn_kernel:
+        from torch_npu._inductor.npu_static_kernel import uninstall_static_kernel
+        uninstall_static_kernel()
 
 
 # register npu shutdown hook on exit
@@ -298,6 +305,9 @@ if 'TORCH_NPU_SANITIZER' in os.environ:
 
 # register npu device op overrides for inductor
 _inductor_register_device_op_overrides()
+
+# Support stream into Dynamo charts
+_patch_npu_trace_rules()
 
 if hasattr(sys, 'ps1'):
     os.environ["TASK_QUEUE_ENABLE"] = '0'

@@ -24,6 +24,7 @@ class BasicDbParser(BaseParser):
         self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
+        self.logger.info("BasicDbParser start.")
         try:
             cann_db_path = self.get_cann_db_path()
             if cann_db_path:
@@ -36,6 +37,7 @@ class BasicDbParser(BaseParser):
         except Exception as error:
             self.logger.error("Failed to generate basic db file. Error: %s", str(error), exc_info=True)
             return Constant.FAIL, ""
+        self.logger.info("BasicDbParser finish.")
         return Constant.SUCCESS, ""
 
     def get_cann_db_path(self):
@@ -51,6 +53,18 @@ class BasicDbParser(BaseParser):
                     self.logger.warning("Invalid cann db file. file name is: %s", cann_file)
                     continue
                 return file_path
+        # when cann package support default export db, use mindstudio_profiler_output path to get db file
+        mindstudio_profiler_output_path = os.path.join(self._cann_path, Constant.MINDSTUDIO_PROFILER_OUTPUT)
+        if os.path.exists(mindstudio_profiler_output_path):
+            for file_name in os.listdir(mindstudio_profiler_output_path):
+                file_path = os.path.join(mindstudio_profiler_output_path, file_name)
+                if re.match(db_patten, file_name):
+                    try:
+                        FileManager.check_db_file_vaild(file_path)
+                    except RuntimeError:
+                        self.logger.warning("Invalid cann db file. file name is: %s", file_name)
+                        continue
+                    return file_path
         return ""
     
     def create_ascend_db(self):
@@ -60,10 +74,16 @@ class BasicDbParser(BaseParser):
     def save_rank_info_to_db(self):
         if ProfilerConfig().rank_id == -1:
             return
+        device_ids = ProfilerPathManager.get_device_id(self._cann_path)
+        device_id = None
+        if len(device_ids) != 1:
+            device_id = Constant.INVALID_VALUE
+        else:
+            device_id = device_ids[0]
         TorchDb().create_table_with_headers(DbConstant.TABLE_RANK_DEVICE_MAP,
                                             TableColumnsManager.TableColumns.get(DbConstant.TABLE_RANK_DEVICE_MAP))
         TorchDb().insert_data_into_table(DbConstant.TABLE_RANK_DEVICE_MAP,
-                                         [[ProfilerConfig().rank_id, ProfilerPathManager.get_device_id(self._cann_path)]])
+                                         [[ProfilerConfig().rank_id, device_id]])
     
     def save_host_info_to_db(self):
         if TorchDb().judge_table_exist(DbConstant.TABLE_HOST_INFO):

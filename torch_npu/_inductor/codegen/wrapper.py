@@ -1,11 +1,20 @@
 import os
 import copy
 import hashlib
+from typing import List, Any
+
 import sympy
 
 import torch
 from torch._inductor import config
-from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg, SubgraphPythonWrapperCodegen
+from torch._inductor.codegen.wrapper import (
+    PythonWrapperCodegen,
+    SymbolicCallArg,
+    SubgraphPythonWrapperCodegen,
+    user_defined_kernel_grid_fn_code,
+    pexpr,
+)
+from torch._inductor.ir import IRNode
 from torch._inductor.runtime import triton_heuristics
 from torch._inductor.utils import (
     cache_on_self,
@@ -14,7 +23,9 @@ from torch._inductor.virtualized import V
 from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
 from torch.utils._sympy.singleton_int import SingletonInt
 
+import torch_npu.npu.aclnn
 from torch_npu._inductor import config as npu_config
+from torch_npu._inductor.codegen.triton_utils import define_user_defined_npu_triton_kernel
 
 
 class NPUWrapperCodeGen(PythonWrapperCodegen):
@@ -52,6 +63,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
             )
             from torch_npu._inductor.npu_triton_heuristics import grid
             import torch_npu
+            has_initialized = False
             """
         if config.triton.autotune_at_compile_time:
             self.kernel_autotune_calls.splice(import_str)
@@ -67,14 +79,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
     # generate numel expr for range_tree_node
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
         expr = f"{kernel_name}_{node.name}_numel"
-        if (expr, V.graph) not in self.kernel_numel_expr:
-            # declare expr once in each graph (scope)
-            self.kernel_numel_expr.add((expr, V.graph))
-            self.writeline(
-                f"{self.declare}{expr} = {self.expr_printer(numel_expr)}{self.ending}"
-            )
-        else:
-            self.writeline(f"{expr} = {self.expr_printer(numel_expr)}{self.ending}")
+        self.writeline(f"{expr} = {pexpr(numel_expr)}")
         # We can get symbolic expressions here, like s0*64
         # It is fine to have them here, but we need to handle them correctly as their own type
         # This is tricky to do, so we wrap in a custom type, distinct from scalars, but also from sympy*
@@ -84,9 +89,61 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         # it suffices as a type hint for the purposes of producing the correct code for this type.
         return SymbolicCallArg(expr, numel_expr)
 
-    # don't free anything
-    def make_buffer_free(self, buffer):
-        return ""
+
+    def define_user_defined_triton_kernel(
+            self,
+            kernel,
+            configs,
+            kwargs,
+            restore_value_args,
+            reset_to_zero_args,
+    ):
+        return define_user_defined_npu_triton_kernel(
+            self,
+            kernel,
+            configs,
+            kwargs,
+            restore_value_args,
+            reset_to_zero_args,
+        )
+
+
+    def generate_user_defined_triton_kernel(
+            self,
+            kernel_name: str,
+            raw_args: List[Any],
+            grid: List[Any],
+            configs,
+            triton_meta,
+            constexprs,
+    ):
+        grid_fn, code = user_defined_kernel_grid_fn_code(
+            kernel_name, configs, grid, wrapper=self
+        )
+        if not (config.triton.autotune_at_compile_time and V.graph.cpp_wrapper):
+            # When codegen the autotune block only, do no insert Triton kernel
+            # code into the main block
+            #
+            # Must happen after free symbols are already codegened
+            # Emit the grid wrapper function right before the call
+            for line in code.split("\n"):
+                self.writeline(line)
+
+        # Explicitly call the Python version of val_to_arg_str
+        args = [PythonWrapperCodegen.val_to_arg_str(self, v) for v in raw_args]
+        arg_types = [
+            arg.get_dtype() if isinstance(arg, IRNode) else type(arg)
+            for arg in raw_args
+        ]
+
+        # call self.generate_kernel_call here
+        self.generate_kernel_call(
+            kernel_name,
+            args,
+            grid_fn=grid_fn,
+            arg_types=arg_types,
+            raw_args=raw_args,
+        )
 
     # don't assert
     def codegen_input_size_asserts(self) -> None:
@@ -246,3 +303,28 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
             call_str = f"repro_run({', '.join(V.graph.graph_inputs.keys())})"
             output.writeline(f"fn = lambda: {call_str}")
             output.writeline("return fn()")
+
+    def write_prefix(self) -> None:
+        super().write_prefix()
+        if torch_npu.npu.aclnn._use_static_aclnn_kernel:
+            with self.prefix.indent():
+                self.prefix.writeline('global has_initialized')
+                self.prefix.writeline('if not has_initialized:')
+            self.prefix.do_indent()
+            with self.prefix.indent():
+                self.prefix.writeline('from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler')
+                self.prefix.writeline('static_kernel_complier = StaticKernelCompiler()')
+                self.prefix.writeline('static_kernel_complier.__enter__()')
+                self.prefix.writeline('has_initialized = True')
+            self.prefix.do_unindent()
+
+    def generate_return(self, output_refs: list[str]) -> None:
+        if torch_npu.npu.aclnn._use_static_aclnn_kernel:
+            self.wrapper_call.do_unindent()
+            with self.wrapper_call.indent():
+                self.wrapper_call.writeline('if not has_initialized:')
+            self.wrapper_call.do_indent()
+            with self.wrapper_call.indent():
+                self.wrapper_call.writeline('exc_info=(None, None, None)')
+                self.wrapper_call.writeline('static_kernel_complier.__exit__(*exc_info)')
+        super().generate_return(output_refs)

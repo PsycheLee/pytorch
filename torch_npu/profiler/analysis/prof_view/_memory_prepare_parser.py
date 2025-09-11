@@ -27,6 +27,7 @@ from ..prof_common_func._constant import Constant, print_warn_msg
 from ..prof_common_func._constant import convert_ns2us_float, convert_ns2us_str
 from ..prof_common_func._log import ProfilerLogger
 from .._profiler_config import ProfilerConfig
+from ..prof_common_func._cann_package_manager import CannPackageManager
 
 __all__ = []
 TASK_QUEUE_ENABLE = 'TASK_QUEUE_ENABLE'
@@ -39,9 +40,12 @@ class MemoryPrepareParser(BaseParser):
         super().__init__(name, param_dict)
         self.pta_record_list = []
         self.memory_data = dict()
+        self._torch_op_data = []
         self._torch_op_node = []
         self._incomplete_num = 0
         self._is_malloc_workspace_in_dequeue_enabled = False
+        self._enqueue_data = []
+        self._dequeue_data = []
         self._dequeue_record_dict = defaultdict(list)  # {(pid, tid): [dequeue_records]}
         self._enqueue_record_dict = {}  # {corrid: enqueue}
         self._dequeue_pids = set()
@@ -62,19 +66,26 @@ class MemoryPrepareParser(BaseParser):
         return left
 
     def run(self, deps_data: dict):
+        self.logger.info("MemoryPrepareParser start.")
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
+            self._torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
+            task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
+            self._enqueue_data = task_queue_data.get(Constant.ENQUEUE_DATA, [])
+            self._dequeue_data = task_queue_data.get(Constant.DEQUEUE_DATA, [])
             self.generate_view()
         except Exception as e:
             self.logger.error("Failed to generate pytorch memory data, error: %s", str(e), exc_info=True)
             return Constant.FAIL, {}
         if self._incomplete_num > 0:
             print_warn_msg(f"{self._incomplete_num} memory record(s) are incomplete.")
+        self.logger.info("MemoryPrepareParser finish.")
         return Constant.SUCCESS, {"pta_record_list": self.pta_record_list, "memory_data": self.memory_data}
 
     def generate_view(self) -> None:
         ProfilerConfig().load_info(self._profiler_path)
         self._init_torch_op()
+        self._init_queue_info()
         self._add_pta_memory_data()
 
     def _find_matched_torch_op_name(self, mem_start_ts: int, torch_ops: list) -> str:
@@ -88,35 +99,30 @@ class MemoryPrepareParser(BaseParser):
         return matched_torch_op.name
 
     def _init_queue_info(self):
-        enqueue_records = FwkFileParser(self._profiler_path).get_enqueue_data()
-        for enqueue_record in enqueue_records:
-            self._enqueue_record_dict[enqueue_record.corr_id] = enqueue_record
-        dequeue_records = FwkFileParser(self._profiler_path).get_dequeue_data()
-        for dequeue_record in dequeue_records:
-            self._dequeue_pids.add(dequeue_record.pid)
-            self._dequeue_tids.add(dequeue_record.tid)
-            key = (dequeue_record.pid, dequeue_record.tid)
-            self._dequeue_record_dict.setdefault(key, []).append(dequeue_record)
+        self._enqueue_record_dict = {record.corr_id: record for record in self._enqueue_data}
+        for record in self._dequeue_data:
+            self._dequeue_pids.add(record.pid)
+            self._dequeue_tids.add(record.tid)
+            self._dequeue_record_dict[(record.pid, record.tid)].append(record)
 
     def _add_pta_memory_data(self):
-        self._init_queue_info()
         pta_memory_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.MEMORY)
-        npu_memory_dict = {}
-        torch_op_dict = {}
-        pta_memory_data = sorted(pta_memory_data, key=lambda x: x.time_ns)
+        npu_memory_dict = defaultdict(list)
+        torch_op_dict = defaultdict(list)
+        pta_memory_data.sort(key=lambda x: x.time_ns)
         for record in pta_memory_data:
             if record.is_npu():
                 if record.is_inner_allocator():
-                    npu_memory_dict.setdefault(record.pid, []).append(record)
+                    npu_memory_dict[record.pid].append(record)
                 self.pta_record_list.append(record)
         for torch_op in self._torch_op_node:
-            torch_op_dict.setdefault(torch_op.pid, []).append(torch_op)
+            torch_op_dict[torch_op.pid].append(torch_op)
         for pid_key, memory_records in npu_memory_dict.items():
             torch_ops = torch_op_dict.get(pid_key, [])
             if not torch_ops:
                 warn(f"Lack of torch ops to connect memory record, whose process id is {pid_key}")
                 continue
-            torch_ops = sorted(torch_ops, key=lambda x: x.start_time)
+            torch_ops.sort(key=lambda x: x.start_time)
             memory_dict = defaultdict(list)
             for record in memory_records:
                 memory_dict[record.ptr].append(record)
@@ -128,6 +134,9 @@ class MemoryPrepareParser(BaseParser):
             pid_mem_buf.sort(key=lambda x: x[0].time_ns)
             if Constant.Text in self._export_type:
                 self.memory_data.setdefault(Constant.Text, self._complete_record_entry(pid_mem_buf, torch_ops))
+                if CannPackageManager.is_support_default_export_db():
+                    self.memory_data.setdefault(Constant.Db, self._complete_record_entry_for_db(pid_mem_buf, torch_ops))
+                    return
             if Constant.Db in self._export_type:
                 self.memory_data.setdefault(Constant.Db, self._complete_record_entry_for_db(pid_mem_buf, torch_ops))
 
@@ -198,6 +207,9 @@ class MemoryPrepareParser(BaseParser):
 
     def _complete_record_entry(self, ptr_records: list, torch_ops: list) -> list:
         ret_list = list()
+        cann_path = ProfilerPathManager.get_cann_path(self._profiler_path)
+        device_ids = ProfilerPathManager.get_device_id(cann_path)
+        device_tag = "NPU:" + str(device_ids[0]) if len(device_ids) == 1 else ""
         torch_ops = [torch_op for torch_op in torch_ops if torch_op.name != "empty_tensor" and torch_op.name != "malloc_workspace"]
         for records in ptr_records:
             combine_data = list()
@@ -215,7 +227,7 @@ class MemoryPrepareParser(BaseParser):
                 combine_data = [op_name, records[0].alloc_size, convert_ns2us_str(records[0].time_ns, "\t"), None, None, None, None,
                                 records[0].total_allocated, records[0].total_reserved, records[0].total_active,
                                 None, None, None,
-                                records[0].stream_ptr, records[0].device_tag]
+                                records[0].stream_ptr, device_tag or records[0].device_tag]
             elif records_len == 2:
                 if hasattr(records[0], 'component_type') and records[0].component_type == Constant.CACHING_TYPE:
                     self._incomplete_num += 1
@@ -226,7 +238,7 @@ class MemoryPrepareParser(BaseParser):
                 combine_data = [op_name, records[0].alloc_size, convert_ns2us_str(records[0].time_ns, "\t"), release_time, active_release_time, duration_time,
                                 active_duration_time, records[0].total_allocated, records[0].total_reserved, records[0].total_active,
                                 records[1].total_allocated, records[1].total_reserved, records[1].total_active,
-                                records[0].stream_ptr, records[0].device_tag]
+                                records[0].stream_ptr, device_tag or records[0].device_tag]
             elif records_len == 3:
                 free_idx = 1 if records[1].data_type == Constant.MEMORY_FREE else 2
                 active_idx = 1 if free_idx == 2 else 2
@@ -237,12 +249,15 @@ class MemoryPrepareParser(BaseParser):
                 combine_data = [op_name, records[0].alloc_size, convert_ns2us_str(records[0].time_ns, "\t"), release_time, active_release_time, duration_time,
                                 active_duration_time, records[0].total_allocated, records[0].total_reserved, records[0].total_active,
                                 records[free_idx].total_allocated, records[free_idx].total_reserved, records[free_idx].total_active,
-                                records[0].stream_ptr, records[0].device_tag]
-            ret_list.append(combine_data[:])
+                                records[0].stream_ptr, device_tag or records[0].device_tag]
+            ret_list.append(combine_data)
         return ret_list
 
     def _complete_record_entry_for_db(self, ptr_records: list, torch_ops: list) -> list:
         ret_list = list()
+        cann_path = ProfilerPathManager.get_cann_path(self._profiler_path)
+        device_ids = ProfilerPathManager.get_device_id(cann_path)
+        device_index = device_ids[0] if len(device_ids) == 1 else -1
         torch_ops = [torch_op for torch_op in torch_ops if torch_op.name != "empty_tensor" and torch_op.name != "malloc_workspace"]
         for records in ptr_records:
             combine_data = list()
@@ -260,7 +275,7 @@ class MemoryPrepareParser(BaseParser):
                 combine_data = [op_name, records[0].alloc_size_for_db, records[0].time_ns, None, None, None, None,
                                 records[0].total_allocated_for_db, records[0].total_reserved_for_db, records[0].total_active_for_db,
                                 None, None, None,
-                                records[0].stream_ptr, records[0].device_index]
+                                records[0].stream_ptr, device_index if device_index != -1 else records[0].device_index]
             elif records_len == 2:
                 if hasattr(records[0], 'component_type') and records[0].component_type == Constant.CACHING_TYPE:
                     self._incomplete_num += 1
@@ -271,7 +286,7 @@ class MemoryPrepareParser(BaseParser):
                 combine_data = [op_name, records[0].alloc_size_for_db, records[0].time_ns, release_time, active_release_time, duration_time,
                                 active_duration_time, records[0].total_allocated_for_db, records[0].total_reserved_for_db, records[0].total_active_for_db,
                                 records[1].total_allocated_for_db, records[1].total_reserved_for_db, records[1].total_active_for_db,
-                                records[0].stream_ptr, records[0].device_index]
+                                records[0].stream_ptr, device_index if device_index != -1 else records[0].device_index]
             elif records_len == 3:
                 free_idx = 1 if records[1].data_type == Constant.MEMORY_FREE else 2
                 active_idx = 1 if free_idx == 2 else 2
@@ -280,12 +295,12 @@ class MemoryPrepareParser(BaseParser):
                 combine_data = [op_name, records[0].alloc_size_for_db, records[0].time_ns, records[free_idx].time_ns, records[active_idx].time_ns, duration_time,
                                 active_duration_time, records[0].total_allocated_for_db, records[0].total_reserved_for_db, records[0].total_active_for_db,
                                 records[free_idx].total_allocated_for_db, records[free_idx].total_reserved_for_db, records[free_idx].total_active_for_db,
-                                records[0].stream_ptr, records[0].device_index]
-            ret_list.append(combine_data[:])
+                                records[0].stream_ptr, device_index if device_index != -1 else records[0].device_index]
+            ret_list.append(combine_data)
         return ret_list
 
     def _init_torch_op(self):
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
-            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(only_fwk=True)
+            self._torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node(self._torch_op_data)
         if self._torch_op_node:
             self._torch_op_node = self._torch_op_node[1:]

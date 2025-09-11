@@ -24,6 +24,7 @@ from .utils import NPU_AUTOGRAD_FUNCTION
 GRADIENT_IMPLEMENTED_FOR_COMPLEX.update((
     "stft",
     "npu_dtype_cast",
+    "_npu_dtype_cast",
 ))
 
 NPU_NATIVEFUNCTIONS = {'npu_format_cast', '_npu_format_cast'}
@@ -122,6 +123,7 @@ def gen_variable_type_func(
                 type_definition = re.sub(r'at::redispatch::(\w+)_outf', r'at_npu::redispatch::\1_out', type_definition)
             else:
                 type_definition = type_definition.replace('at::redispatch', 'at_npu::redispatch')
+            type_definition = type_definition.replace('_symint', '')
 
         wrapper_registration = gen_wrapper_registration(f, "Default")
         result[f"type_derived_method_definitions"] = [type_definition]

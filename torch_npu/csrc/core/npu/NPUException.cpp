@@ -86,7 +86,8 @@ std::unordered_map<int, std::function<std::string(int)>> errCodeHandlerMap = {
     {ACL_ERROR_RT_DEVICE_MEM_ERROR, std::bind(&handleDeviceMemError, std::placeholders::_1)},
     {ACL_ERROR_RT_SUSPECT_DEVICE_MEM_ERROR, std::bind(&handleSuspectDeviceMemError, std::placeholders::_1)},
     {ACL_ERROR_RT_LINK_ERROR, std::bind(&handleLinkError, std::placeholders::_1)},
-    {ACL_ERROR_RT_COMM_OP_RETRY_FAIL, std::bind(&handleHcclOpRetryFailed, std::placeholders::_1)}
+    {ACL_ERROR_RT_COMM_OP_RETRY_FAIL, std::bind(&handleHcclOpRetryFailed, std::placeholders::_1)},
+    {ACL_ERROR_RT_SUSPECT_REMOTE_ERROR, std::bind(&handleSuspectRemoteError, std::placeholders::_1)}
 };
 
 MemUceInfo memUceInfo;
@@ -122,7 +123,7 @@ const std::string c10_npu_check_error_message(std::string& errmsg)
     std::smatch match;
 
     if (std::regex_search(errmsg, match, dateRegex)) {
-        size_t dateEndPos = match.position(0) + match.length(0);
+        size_t dateEndPos = static_cast<size_t>(match.position(0) + match.length(0));
         size_t tracePos = errmsg.find("TraceBack (most recent call last):\n", dateEndPos);
         std::string content;
         if (tracePos != std::string::npos) {
@@ -152,6 +153,9 @@ const char *c10_npu_get_error_message()
     if (c10_npu::option::OptionsManager::IsCompactErrorOutput()) {
         std::string log(errmsg);
         std::string errmsg_ = c10_npu::c10_npu_check_error_message(log);
+        if (errmsg_ == "") {
+            return errmsg;
+        }
         thread_local std::string processedErrMsg = "CANN error: " + errmsg_;
         c10_npu::setRepoErrMsg(processedErrMsg.c_str());
         return processedErrMsg.c_str();
@@ -256,6 +260,12 @@ std::string handleHcclOpRetryFailed(int errorCode)
 {
     ASCEND_LOGE("getRepoStopFlag in Run, throw HCCL OP RETRY FAILED.");
     return "HCCL OP RETRY FAILED";
+}
+
+std::string handleSuspectRemoteError(int errorCode)
+{
+    ASCEND_LOGE("getRepoStopFlag in Run, throw SUSPECT REMOTE ERROR.");
+    return "SUSPECT REMOTE ERROR";
 }
 
 std::string handleDeviceError(int errorCode)
