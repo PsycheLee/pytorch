@@ -5,6 +5,7 @@ aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
 
+
 GENERATE_LIST = [
     prims.iota,
     aten.full,
