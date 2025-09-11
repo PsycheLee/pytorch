@@ -225,7 +225,6 @@ class CATLASSTemplate(NPUTemplate):
         return res
 
     _DTYPE_TO_CATLASS = {
-        # TODO(px): make sure this type conversion is right
         torch.float32: "float",
         torch.float64: "double",
         torch.float16: "half",
