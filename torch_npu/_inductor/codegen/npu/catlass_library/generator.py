@@ -17,8 +17,6 @@ def CreateGemmOperator(
 
     element_a, element_b, element_c, element_epilogue = data_type
 
-    operations = []
-
     for layout in layouts:
         for dispatch_policy in dispatch_policies:
             A = TensorDescription(element_a, layout[0])
@@ -37,9 +35,6 @@ def CreateGemmOperator(
                 block_swizzle,
             )
             manifest.append(new_operation, shape_desc)
-            operations.append(new_operation)
-
-    return operations
 
 
 def Generate910B(manifest, shape_desc=None):

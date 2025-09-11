@@ -113,9 +113,7 @@ class NPUKernel(Kernel):
     def find_layout_arg(
         self, node: IRNode, attr: ValidLayoutAttrs, dim: int
     ) -> Optional[LayoutArg]:
-        matches = [
-            arg for arg in self.layout_args.values() if arg.matches(node, attr, dim)
-        ]
+        matches = [arg for arg in self.layout_args.values() if arg.matches(node, attr, dim)]
         if len(matches) >= 1:
             # Verify all matches have the same node, attribute, and dimension
             # And if they come from the same node, whichever symbol we use is fine.
