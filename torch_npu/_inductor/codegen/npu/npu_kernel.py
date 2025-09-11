@@ -1,47 +1,27 @@
 import copy
 import logging
 from dataclasses import dataclass
-from typing import (
-    TYPE_CHECKING,
-    Any,
-    Callable,
-    Dict,
-    List,
-    Literal,
-    Optional,
-    Tuple,
-    Union,
-)
+from typing import (TYPE_CHECKING, Any, Callable, Dict, List, Literal,
+                    Optional, Tuple, Union)
 
 import torch
 from sympy import Expr, symbols
 from torch import dtype as torch_dtype
-from torch._inductor.codegen.common import (
-    IndentedBuffer,
-    Kernel,
-    KernelArgs,
-    OpOverrides,
-    WorkspaceArg,
-    WorkspaceZeroMode,
-)
+from torch._inductor.codegen.common import (IndentedBuffer, Kernel, KernelArgs,
+                                            OpOverrides, WorkspaceArg,
+                                            WorkspaceZeroMode)
 from torch._inductor.codegen.cpp_utils import DTYPE_TO_CPP, CppPrinter
 from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
-from torch._inductor.ir import (
-    Buffer,
-    ChoiceCaller,
-    IRNode,
-    Layout,
-    PrimitiveInfoType,
-    TemplateBuffer,
-    TensorBox,
-)
+from torch._inductor.ir import (Buffer, ChoiceCaller, IRNode, Layout,
+                                PrimitiveInfoType, TemplateBuffer, TensorBox)
 from torch._inductor.utils import sympy_product
 from torch._inductor.virtualized import V
 
-if TYPE_CHECKING:
-    from .npu_template import NPUTemplate, ArgInfo
-
 from ...autotune_process import NPUBenchmarkRequest
+
+if TYPE_CHECKING:
+    from .npu_template import ArgInfo, NPUTemplate
+
 
 log = logging.getLogger("torch._inductor")
 
