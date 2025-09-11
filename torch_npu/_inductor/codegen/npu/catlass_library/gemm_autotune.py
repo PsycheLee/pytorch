@@ -1,3 +1,5 @@
+import warnings
+
 from torch_npu._inductor import config
 from .library import *
 
@@ -84,8 +86,8 @@ class TileAutotune:
 
     def init_l1_l0_size(self, arch_type):
         if arch_type != ArchType.A2:
-            print(
-                f"[Warning] Unknown arch type to get specific tile size: {arch_type}."
+            warnings.warn(
+                f"Unknown arch type to get specific tile size: {arch_type}."
                 f"Will use the default tile size to generate tile configs."
             )
             arch_type = ArchType.A2

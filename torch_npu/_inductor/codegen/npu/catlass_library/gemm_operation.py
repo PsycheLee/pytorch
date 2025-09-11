@@ -35,7 +35,6 @@ class GemmOperation:
         self.block_swizzle = block_swizzle
         self.block_epilogue = block_epilogue
 
-    #
     def accumulator_type(self):
         return self.element_epilogue
 
