@@ -512,11 +512,9 @@ def get_src_py_and_dst():
         ret.append((src, dst))
         
     anir_files = [
-        "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/_C.cpython-311-x86_64-linux-gnu.so",
         "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/_C/*.cpp",
-        "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/_C/include/hacl_rt.h",
+        "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/_C/include/*.h",
         "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/cpp_common/*",
-        "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/lib/*",
     ]
     glob_anir_files = []
     for regex_pattern in anir_files:

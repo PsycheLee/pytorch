@@ -15,13 +15,11 @@ if os.getenv('TORCHINDUCTOR_MAX_AUTOTUNE', '0') == '1':
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
 else:
     import torch
-    from torch._inductor import config as inductor_config
     from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
     from torch._inductor import lowering as inductor_lowering
     from torch._inductor.choices import InductorChoices
     from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
     from torch._inductor.runtime import autotune_cache
-
     from torch_npu.npu import device_count
     from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
     from torch_npu.utils._inductor import NPUDeviceOpOverrides
@@ -34,11 +32,12 @@ else:
     from .config import aggresive_autotune, num_vector_core, set_compile_threads
     from .config import log as npulog
     from .decomposition import _register_npu_inductor_decompositons
+    from .graph import patch_count_bytes
     from .lowering import make_reduction, npu_make_fallback
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
     from .runtime import _load_cached_autotuning
-    from .utils import get_current_raw_stream
+    from .utils import get_current_raw_stream, patch_device_need_guard
 
     set_compile_threads()
 
@@ -120,3 +119,5 @@ else:
 
     patch_cache_base_get_system()
     patch_triton_for_inductor()
+    patch_count_bytes()
+    patch_device_need_guard()

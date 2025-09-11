@@ -164,6 +164,39 @@ def build_ascend_npu_ir_ext():
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
         
+def set_torch_npu_library_path():
+    try:
+        # 尝试导入 torch_npu 模块
+        import torch_npu
+        
+        # 获取 torch_npu 模块的安装路径
+        torch_npu_path = os.path.dirname(torch_npu.__file__)
+        
+        # 构建库路径
+        lib_path = os.path.join(torch_npu_path, '_inductor', 'ascend_npu_ir', 'ascend_npu_ir', 'lib')
+        
+        # 检查路径是否存在
+        if os.path.exists(lib_path):
+            # 获取当前的 LD_LIBRARY_PATH
+            current_ld_path = os.environ.get('LD_LIBRARY_PATH', '')
+            
+            # 添加新的库路径到开头
+            new_ld_path = f"{lib_path}:{current_ld_path}"
+            
+            # 设置环境变量
+            os.environ['LD_LIBRARY_PATH'] = new_ld_path
+            return True
+        else:
+            print(f"Library path does not exist: {lib_path}")
+            return False
+            
+    except ImportError:
+        print("torch_npu module not found")
+        return False
+    except Exception as e:
+        print(f"Error setting library path: {e}")
+        return False
+
 
 if __name__ == "__main__":
     build_ascend_npu_ir_ext()
