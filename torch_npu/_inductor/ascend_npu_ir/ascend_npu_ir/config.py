@@ -174,7 +174,7 @@ GENERATE_LIST = [
     aten.log,
     aten.scalar_tensor,
     aten.permute,
-    # aten.cat,
+    aten.cat,
     aten.constant_pad_nd,
     aten.amax,
     aten.slice_scatter,
