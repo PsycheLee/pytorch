@@ -717,10 +717,10 @@
     "signature": "(self)"
   },
   "torch_npu.dynamo.torchair.ge.custom_op": {
-    "signature": "(op_type: str, *, inputs: Optional[Dict[str, Union[ForwardRef('Tensor'), List[ForwardRef('Tensor')], NoneType]]], outputs: Optional[List[Union[str, Tuple[str, int]]]], attrs: Optional[Dict[str, ForwardRef('_Attr')]] = None, node_name: Optional[str] = None)"
+    "signature": "(op_type: str, *args, inputs: Optional[Dict[str, Union[ForwardRef('Tensor'), List[ForwardRef('Tensor')], NoneType]]] = None, outputs: Optional[List[Union[str, Tuple[str, int]]]] = None, attrs: Optional[Dict[str, ForwardRef('_Attr')]] = None, node_name: Optional[str] = None)"
   },
   "torch_npu.dynamo.torchair.ge.ge_custom.custom_op": {
-    "signature": "(op_type: str, *, inputs: Optional[Dict[str, Union[ForwardRef('Tensor'), List[ForwardRef('Tensor')], NoneType]]], outputs: Optional[List[Union[str, Tuple[str, int]]]], attrs: Optional[Dict[str, ForwardRef('_Attr')]] = None, node_name: Optional[str] = None)"
+    "signature": "(op_type: str, *args, inputs: Optional[Dict[str, Union[ForwardRef('Tensor'), List[ForwardRef('Tensor')], NoneType]]] = None, outputs: Optional[List[Union[str, Tuple[str, int]]]] = None, attrs: Optional[Dict[str, ForwardRef('_Attr')]] = None, node_name: Optional[str] = None)"
   },
   "torch_npu.dynamo.torchair.inference.cache_compile": {
     "signature": "(func, *, config: Optional[torchair.configs.compiler_config.CompilerConfig] = None, dynamic: bool = True, cache_dir: Optional[str] = None, global_rank: Optional[int] = None, tp_rank: Optional[int] = None, pp_rank: Optional[int] = None, **kwargs) -> Callable"
@@ -2690,6 +2690,24 @@
   "torch_npu.npu.npu_config.get_device_limit": {
     "signature": "(device)"
   },
+  "torch_npu.npu.set_stream_limit": {
+    "signature": "(stream, cube_num=-1, vector_num=-1)"
+  },
+  "torch_npu.npu.npu_config.set_stream_limit": {
+    "signature": "(stream, cube_num=-1, vector_num=-1)"
+  },
+  "torch_npu.npu.reset_stream_limit": {
+    "signature": "(stream)"
+  },
+  "torch_npu.npu.npu_config.reset_stream_limit": {
+    "signature": "(stream)"
+  },
+  "torch_npu.npu.get_stream_limit": {
+    "signature": "(stream)"
+  },
+  "torch_npu.npu.npu_config.get_stream_limit": {
+    "signature": "(stream)"
+  },
   "torch_npu.dynamo.torchair.scope.npu_stream_switch": {
     "signature": "(stream_tag: str, stream_priority: int = 0)"
   },
@@ -2697,7 +2715,7 @@
     "signature": "(self: torch.Tensor, dependency: torch.Tensor)"
   },
    "torch_npu.dynamo.torchair.ops.npu_record_tagged_stream":{
-    "signature": "(self: torch.Tensor, tagged_stream: str)"
+    "signature": "(input: torch.Tensor, tagged_stream: str)"
   },
   "torch_npu.dynamo.torchair.ops.npu_create_tagged_event": {
     "signature": "(tag: str)"
