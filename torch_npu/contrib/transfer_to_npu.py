@@ -1,14 +1,17 @@
 import os
 import warnings
 import json
+import collections
 import importlib.metadata
 import logging as logger
 import functools
 from functools import wraps
+from typing import Callable, cast, Optional
 import torch
 from torch.utils._device import _device_constructors
 from torch.utils._triton import has_triton
 from torch.nn.parameter import UninitializedTensorMixin
+from torch._utils import _get_device_module
 from torch.utils import cpp_extension
 from torch.autograd.profiler_util import Kernel
 import torch_npu
@@ -265,6 +268,32 @@ def _patch_has_triton():
     return False
 
 
+def _patch_get_available_device_type():
+    if torch.npu.is_available():
+        return 'npu'
+    return None
+
+
+def _patch_OverlappingCpuLoader_init_(self, resolve_fun: Callable, stream: Optional[torch.Stream] = None,
+                                      inflight_threshhold: int = 1_000_000) -> None:
+    self.resolve_fun = resolve_fun
+    self.items: list[tuple[int, object]] = []
+    self.inflight_threshhold = inflight_threshhold
+    self.in_flight_data = 0
+    self.current_items: collections.deque = collections.deque()
+    self.idx = 0
+    self.started = False
+    self.device_type = (
+        stream.device_type if stream else _patch_get_available_device_type()
+    )
+    self.device_module = _get_device_module(self.device_type)
+    self.stream = cast(
+        torch.cuda.Stream, stream or self.device_module.current_stream()
+    )
+    if self.stream != self.device_module.current_stream():
+        self.stream.wait_stream(self.device_module.current_stream())
+
+
 def _patch_cuda():
     patchs = [
         ['cuda', torch_npu.npu], ['cuda.amp', torch_npu.npu.amp],
@@ -399,7 +428,7 @@ def _init():
     # torch.distributed.pipelining.*
     if hasattr(torch.distributed, 'pipelining'):
         _device_wrapper(torch.distributed.pipelining.stage, ['PipelineStage', 'build_stage'])
-    
+
     # CUDAGraph
     torch.cuda.CUDAGraph = torch.npu.NPUGraph
 
@@ -415,6 +444,10 @@ def _init():
     _do_wrapper_libraries_func(_load_json_file(config_path))
 
     setattr(torch.utils._triton, 'has_triton', _patch_has_triton)
+
+    setattr(torch._utils, '_get_available_device_type', _patch_get_available_device_type)
+    setattr(torch.distributed.checkpoint.filesystem._OverlappingCpuLoader, '__init__',
+            _patch_OverlappingCpuLoader_init_)
 
     _replace_to_method_in_allowed_methods()
 
