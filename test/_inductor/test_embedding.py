@@ -6,9 +6,12 @@ import torch_npu
 
 
 class TestEmbeddingDense(TestUtils):
+    def __init__(self, methodName='runTest'):
+        super().__init__(methodName)
+        self.embedding = nn.Embedding(16, 128).npu()
+
     def op_calc(self, input):
-        embedding = nn.Embedding(16, 128).npu()
-        output = embedding(input)
+        output = self.embedding(input)
         return output
 
     # UT skip, reason: precision fail

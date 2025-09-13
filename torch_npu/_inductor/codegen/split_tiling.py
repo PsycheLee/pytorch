@@ -3,12 +3,9 @@ import sympy as sympy
 from torch._inductor.codegen.simd import EnableReduction, DisableReduction
 from torch._inductor.codegen.triton import TritonKernel
 from torch._inductor.loop_body import MemoryUsageType
-from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.utils import ModularIndexing, sympy_subs
 from torch._inductor.virtualized import V
 
-from .kernel_analysis import IndexAnalysis
-from .triton_utils import get_aligned_numel
 from ..config import num_vector_core, log
 
 
