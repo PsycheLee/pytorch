@@ -101,7 +101,32 @@ class TestDevice(TestCase):
         assert (hash(torch.device) == hash(origin_device))
         assert (f'{torch.device}' == f'{origin_device}')
 
-    def test_multithread_device(self):
+    def test_multithread_device_with_set_device(self):
+        import threading
+
+        def _worker(result):
+            try:
+                torch.npu.set_device("npu:0")
+                cur = torch_npu.npu.current_device()
+                self.assertEqual(cur, 0)
+            except Exception:
+                result[0] = 1
+
+        result = [0, 0]
+
+        try:
+            torch.npu.set_device("npu:0")
+            cur = torch_npu.npu.current_device()
+            self.assertEqual(cur, 0)
+        except Exception:
+            result[1] = 1
+        thread = threading.Thread(target=_worker, args=(result,))
+        thread.start()
+        thread.join()
+        self.assertEqual(result[0], 0)
+        self.assertEqual(result[1], 0)
+
+    def test_multithread_device_with_no_device(self):
         import threading
 
         def _worker(result):
@@ -111,12 +136,18 @@ class TestDevice(TestCase):
             except Exception:
                 result[0] = 1
 
-        result = [0]
-        torch.npu.set_device("npu:0")
+        result = [0, 0]
+
+        try:
+            cur = torch_npu.npu.current_device()
+            self.assertEqual(cur, 0)
+        except Exception:
+            result[1] = 1
         thread = threading.Thread(target=_worker, args=(result,))
         thread.start()
         thread.join()
         self.assertEqual(result[0], 0)
+        self.assertEqual(result[1], 0)
 
 
 if __name__ == '__main__':
