@@ -481,8 +481,15 @@ uint32_t OptionsManager::GetAclOpInitMode()
 {
     const static uint32_t acl_op_init_mode = []() -> uint32_t {
         char* buf_val = std::getenv("ACL_OP_INIT_MODE");
-        // Default 0
-        int64_t acl_op_init_mode = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 0;
+        // Default 1 for A2/A3; Default 0 for others
+        static bool default_value_acl_mode = ((GetSocVersion() >= SocVersion::Ascend910B1) &&
+            (GetSocVersion() < SocVersion::Ascend310B1)) ||
+            ((GetSocVersion() >= SocVersion::Ascend910_9391));
+        if (default_value_acl_mode) {
+            int64_t acl_op_init_mode_ = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 1;
+        } else {
+            int64_t acl_op_init_mode_ = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 0;
+        }
         std::unordered_map<int32_t, std::string> aclOpInitMode = getAclOpInitMode();
         if (aclOpInitMode.find(acl_op_init_mode) == aclOpInitMode.end()) {
             acl_op_init_mode = 0;
