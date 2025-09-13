@@ -42,6 +42,8 @@ AmlStatus AmlAicoreDetectOnline(int32_t deviceId, const AmlAicoreDetectAttr *att
 
 AmlStatus AmlP2PDetectOnline(int32_t devId, void *comm, const AmlP2PDetectAttr *attr);
 
+AmlStatus AmlStressRestore(int32_t deviceId);
+
 #ifdef __cplusplus
 }
 #endif

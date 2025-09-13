@@ -56,6 +56,11 @@ void StressDetector::worker_thread()
                     ASCEND_LOGI("Stress detect with StressDetect start, device id is %d.", device_id);
                     ret = c10_npu::acl::AclStressDetect(device_id, workspaceAddr, workspaceSize);
                     ASCEND_LOGI("Stress detect with StressDetect end, device id is %d, result is %d.", device_id, ret);
+                    if (c10_npu::amlapi::IsExistAmlStressRestore()) {
+                        ASCEND_LOGI("Stress detect with AmlStressRestore start, device id is %d.", device_id);
+                        ret = c10_npu::amlapi::AmlStressRestore(device_id);
+                        ASCEND_LOGI("Stress detect with AmlStressRestore end, device id is %d, result is %d.", device_id, ret);
+                    }
                 }
             } else {
                 if (c10_npu::amlapi::IsExistAmlP2PDetectOnline()) {

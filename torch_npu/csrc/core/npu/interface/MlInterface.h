@@ -14,6 +14,11 @@ bool IsExistAmlAicoreDetectOnline();
 bool IsExistAmlP2PDetectOnline();
 
 /**
+ * This API is used to check whether AmlStressRestore exist.
+*/
+bool IsExistAmlStressRestore();
+
+/**
  * This API is used to call AmlAicoreDetectOnline.
 */
 AmlStatus AmlAicoreDetectOnlineFace(int32_t deviceId, const AmlAicoreDetectAttr *attr);
@@ -22,6 +27,11 @@ AmlStatus AmlAicoreDetectOnlineFace(int32_t deviceId, const AmlAicoreDetectAttr 
  * This API is used to call AmlP2PDetectOnline.
 */
 AmlStatus AmlP2PDetectOnlineFace(int32_t deviceId, void *comm, const AmlP2PDetectAttr *attr);
+
+/**
+ * This API is used to call AmlStressRestore.
+*/
+AmlStatus AmlStressRestore(int32_t deviceId);
 
 } // namespace amlapi
 } // namespace c10_npu

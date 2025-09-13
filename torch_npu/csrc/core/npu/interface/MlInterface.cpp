@@ -34,6 +34,15 @@ bool IsExistAmlP2PDetectOnline()
     return isExist;
 }
 
+bool IsExistAmlStressRestore()
+{
+    const static bool isExist = []() -> bool {
+        static auto func = GET_FUNC(AmlStressRestore);
+        return func != nullptr;
+    }();
+    return isExist;
+}
+
 AmlStatus AmlAicoreDetectOnlineFace(int32_t deviceId, const AmlAicoreDetectAttr *attr)
 {
     typedef AmlStatus (*amlAicoreDetectOnline)(int32_t, const AmlAicoreDetectAttr *);
@@ -54,6 +63,17 @@ AmlStatus AmlP2PDetectOnlineFace(int32_t deviceId, void *comm, const AmlP2PDetec
     }
     TORCH_CHECK(func, "Failed to find function ", "AmlP2PDetectOnline", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(deviceId, comm, attr);
+}
+
+AmlStatus AmlStressRestore(int32_t deviceId)
+{
+    typedef AmlStatus (*amlStressRestore)(int32_t);
+    static amlStressRestore func = nullptr;
+    if (func == nullptr) {
+        func = (amlStressRestore) GET_FUNC(AmlStressRestore);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "AmlStressRestore", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceId);
 }
 
 } // namespace amlapi
