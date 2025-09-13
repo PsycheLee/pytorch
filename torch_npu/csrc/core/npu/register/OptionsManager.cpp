@@ -500,7 +500,7 @@ uint32_t OptionsManager::GetAclOpInitMode()
             } else {
                 acl_op_init_mode_ = 0;
                 TORCH_NPU_WARN_ONCE("Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value 0.");
-            }  
+            }
         }
         return static_cast<uint32_t>(acl_op_init_mode_);
     }();
