@@ -76,6 +76,7 @@ def UserDefinedClassVariable__new__(cls, value, **kwargs):
     return cls.__new__raw(cls)
 
 
+
 def SkipFunctionVariable__new__(cls, value, reason=None, **kwargs):
     if value in [
         torch.npu.stream,
