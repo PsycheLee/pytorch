@@ -3,6 +3,7 @@ import os
 os.environ["TASK_QUEUE_ENABLE"] = "1"
 os.environ["ASCEND_LAUNCH_BLOCKING"] = "0"
 os.environ["ASCEND_SLOG_PRINT_TO_STDOUT"] = "1"
+os.environ["ASCEND_GLOBAL_LOG_LEVEL"] = "1"
 os.environ["HCCL_EXEC_TIMEOUT"] = "160"
 
 import torch
