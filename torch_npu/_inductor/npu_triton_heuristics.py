@@ -334,7 +334,7 @@ class TritonCompileResultNpu(TritonCompileResult):
             f"    log.debug(",
             f"        f'[Runtime] Launch KERNEL {fn.fn.__name__} with ' ",
             f"        f'grid {{grid_0, grid_1, grid_2}} and cfg {{grid_meta}}]'",
-            f"    )"
+            f"    )",
             f"    runner({', '.join(runner_args)})",
         ]
         exec("\n".join(lines), scope)
