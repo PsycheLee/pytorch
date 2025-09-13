@@ -456,7 +456,11 @@ class GradScaler(BaseGradScaler):
                                "from a disabled instance of GradScaler." + pta_error(ErrCode.VALUE))
 
         super(GradScaler, self).load_state_dict(state_dict)
-        self._dynamic = state_dict["dynamic"]
+        
+        if 'dynamic' in state_dict:
+            self._dynamic = state_dict["dynamic"]
+        else:
+            warnings.warn("`dynamic` variable not found in loss_scaler's state_dict, default value will be used")
 
     @staticmethod
     def get_npu_overflow_flag():
