@@ -1423,7 +1423,6 @@ def _add_onnx_ops():
     torch_npu.npu_rotary_mul = _wrapper_npu_rotary_mul
     torch_npu.npu_prompt_flash_attention = _wrapper_npu_prompt_flash_attention
     torch_npu.npu_incre_flash_attention = _wrapper_npu_incre_flash_attention
-    torch_npu.npu_fused_infer_attention_score = _wrapper_npu_fused_infer_attention_score
     torch_npu.npu_masked_softmax_with_rel_pos_bias = _wrapper_npu_masked_softmax_with_rel_pos_bias
     torch_npu.npu_mm_all_reduce_base = _wrapper_npu_mm_all_reduce_base
     torch_npu.npu_weight_quant_batchmatmul = _wrapper_npu_weight_quant_batchmatmul
