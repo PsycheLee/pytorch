@@ -494,8 +494,13 @@ uint32_t OptionsManager::GetAclOpInitMode()
         
         std::unordered_map<int32_t, std::string> aclOpInitMode = getAclOpInitMode();
         if (aclOpInitMode.find(acl_op_init_mode_) == aclOpInitMode.end()) {
-            acl_op_init_mode_ = 1;
-            TORCH_NPU_WARN_ONCE("Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value 1.");
+           if (default_value_acl_mode) {
+                acl_op_init_mode_ = 1;
+                TORCH_NPU_WARN_ONCE("Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value 1.");
+            } else {
+                acl_op_init_mode_ = 0;
+                TORCH_NPU_WARN_ONCE("Get env ACL_OP_INIT_MODE not in [0, 1, 2], so reset it to the default value 0.");
+            }  
         }
         return static_cast<uint32_t>(acl_op_init_mode_);
     }();
