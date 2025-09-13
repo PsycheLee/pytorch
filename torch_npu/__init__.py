@@ -258,10 +258,6 @@ def _npu_shutdown():
     torch_npu.asd.asd.matmul_check._cleanup()
 
 
-# register npu shutdown hook on exit
-atexit.register(_npu_shutdown)
-
-
 # init and register rpc npu backend
 _rpc_backend_registry()
 
