@@ -56,6 +56,7 @@ void Logger::log(LoggingLevel level, const std::string& levelStr, const int log_
     if (rank != -1) {
         oss << "[rank:" << rank << "]:";
     }
+    // Keep 3 decimal places for milliseconds.
     oss << "[" << getpid() << "] [" << timeBuffer << ":" << std::setfill('0') << std::setw(3) << nowMs << "] "
         << name_ << ": [" << levelStr << "] [" << syscall(SYS_gettid) << "] " << buffer << std::endl;
     std::string s = oss.str();
