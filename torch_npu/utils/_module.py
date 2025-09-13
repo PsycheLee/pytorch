@@ -1,5 +1,5 @@
 from itertools import chain
-from typing import Any, Dict, List, Optional, Sequence, Union, cast
+from typing import Any, Dict, List, Optional, Sequence, Union, Tuple, cast
 from statistics import mode
 import threading
 import warnings
@@ -140,7 +140,7 @@ def cast_weight(self, device):
             sub_module.cast_weight(device)
 
 
-def _lstm_forward(self, input1, hx=None):
+def _lstm_forward(self, input1, hx: Optional[Tuple[torch.Tensor, torch.Tensor]] = None):
     orig_input = input1
     if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
         input1, batch_sizes, sorted_indices, unsorted_indices = input1
