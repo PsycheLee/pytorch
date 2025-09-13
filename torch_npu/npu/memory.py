@@ -657,8 +657,8 @@ class MemPool(torch_npu._C._MemPool):
 
     """
 
-    def __init__(self, allocator: Optional[torch_npu._C._npu_NPUAllocator] = None):
-        super().__init__(allocator, True)
+    def __init__(self, allocator: Optional[torch_npu._C._npu_NPUAllocator] = None, pool_mode: str = "Normal"):
+        super().__init__(allocator, True, pool_mode)
 
     @property
     def id(self) -> Tuple[int, int]:
@@ -669,6 +669,10 @@ class MemPool(torch_npu._C._MemPool):
     def allocator(self) -> Optional[torch_npu._C._npu_NPUAllocator]:
         r"""Returns the allocator this MemPool routes allocations to"""
         return super().allocator
+    
+    @property
+    def pool_mode(self) -> str:
+        return super().pool_mode     
 
 
 class MemPoolContext(torch_npu._C._MemPoolContext):
