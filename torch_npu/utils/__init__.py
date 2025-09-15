@@ -2,6 +2,7 @@ __all__ = ["save_async", "npu_combine_tensors", "get_part_combined_tensor", "is_
            "set_thread_affinity", "reset_thread_affinity", "get_cann_version"]
 
 from torch_npu import _C
+from torch_npu.npu.utils import get_cann_version
 from ._module import _apply_module_patch
 from .tensor_methods import _add_tensor_methods
 from .storage import _add_storage_methods
@@ -20,7 +21,6 @@ from ._step import add_perf_dump_patch
 from .flops_count import _FlopsCounter as FlopsCounter
 from .affinity import _set_thread_affinity as set_thread_affinity
 from .affinity import _reset_thread_affinity as reset_thread_affinity
-from torch_npu.npu.utils import get_cann_version
 
 
 # init flopcount
