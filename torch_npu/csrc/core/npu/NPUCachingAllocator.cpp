@@ -24,7 +24,6 @@
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
-#include "torch_npu/csrc/core/npu/NPUIPCPidManager.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
@@ -361,10 +360,6 @@ However, it is possible to temporarily disable (expandable_segments:False) the
 bevhavior for allocator tensors that need to be used cross-process.
 */
 
-std::mutex ipcHandleMutex;
-ska::flat_hash_map<uint64_t, aclrtDrvMemHandle> ipcShareableHandle_to_handle;
-ska::flat_hash_set<aclrtDrvMemHandle> ipcHandles;
-
 struct ExpandableSegment {
     ExpandableSegment(
         int device,
@@ -480,10 +475,7 @@ struct ExpandableSegment {
             if (!handle.shareableHandle) {
                 uint64_t shareableHandle = 0;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMemExportToShareableHandle(
-                    handle.handle, ACL_MEM_HANDLE_TYPE_NONE, 0, &shareableHandle));
-                int32_t* pids = nullptr;
-                int pid_num = torch_npu::ipc::getPids(&pids);
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtMemSetPidToShareableHandle(shareableHandle, pids, pid_num));
+                    handle.handle, ACL_MEM_HANDLE_TYPE_NONE, ACL_RT_VMM_FLAG_DISABLE_PID_VALIDATION, &shareableHandle));
                 handle.shareableHandle = shareableHandle;
             }
             uint64_t shandle = *handle.shareableHandle;
@@ -496,7 +488,6 @@ struct ExpandableSegment {
         c10::DeviceIndex device,
         std::istream& buf)
     {
-        std::lock_guard<std::mutex> lock(ipcHandleMutex);
         ShareHeader header{};
         buf.read((char*)&header, sizeof(ShareHeader));
         auto segment = std::make_unique<ExpandableSegment>(
@@ -509,20 +500,11 @@ struct ExpandableSegment {
             uint64_t shareableHandle = 0;
             buf.read((char*)&shareableHandle, sizeof(uint64_t));
 
-            auto iter = ipcShareableHandle_to_handle.find(shareableHandle);
-            if (iter != ipcShareableHandle_to_handle.end()) {
-                aclrtDrvMemHandle handle = iter->second;
-                segment->handles_.emplace_back(Handle{handle, shareableHandle});
-                continue;
-            }
-
             int32_t deviceId = static_cast<int32_t>(device);
             aclrtDrvMemHandle handle;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtMemImportFromShareableHandle(
                 shareableHandle, deviceId, &handle));
             segment->handles_.emplace_back(Handle{handle, shareableHandle});
-            ipcShareableHandle_to_handle.insert(iter, {shareableHandle, handle});
-            ipcHandles.insert(handle);
         }
         segment->mapAndSetAccess(0, header.num_handles);
         return segment;
@@ -590,13 +572,6 @@ private:
             Handle h = handles_.at(i).value();
             handles_.at(i) = c10::nullopt;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, getHcclComm()));
-            if (C10_UNLIKELY(h.shareableHandle)) {
-                std::lock_guard<std::mutex> lock(ipcHandleMutex);
-                auto iter = ipcHandles.find(h.handle);
-                if (iter != ipcHandles.end()) {
-                    continue;
-                }
-            }
             NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
         }
         ASCEND_LOGD("NPUCachingAllocator unmap: segment_size=%zu", segment_size_);
@@ -1120,7 +1095,7 @@ private:
 };
 
 struct handle_str {
-    char data[ACL_IPC_HANDLE_SIZE];
+    char data[ACL_IPC_HANDLE_SIZE] = {0};
 };
 
 // handle for ptr
@@ -1675,10 +1650,7 @@ public:
             auto it = ipc_handle_map.find(base_ptr);
             if (it == ipc_handle_map.end()) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemGetExportKey(
-                    base_ptr, base_size, handle.data, ACL_IPC_HANDLE_SIZE, 0));
-                int32_t* pids = nullptr;
-                size_t pid_num = torch_npu::ipc::getPids(&pids);
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemSetImportPid(handle.data, pids, pid_num));
+                    base_ptr, base_size, handle.data, ACL_IPC_HANDLE_SIZE, ACL_RT_IPC_MEM_FLAG_DISABLE_PID_VALIDATION));
                 ipc_handle_map[base_ptr] = handle;
             } else {
                 handle = it->second;
@@ -3619,10 +3591,9 @@ public:
             // otherwise this is coming from an old pytorch where it has to be a raw
             // SHAREABLE_NPU_MALLOC
             if (type == SHAREABLE_NPU_MALLOC) {
-                handle_str handle_r;
                 ss.read(handle_r.data, ACL_IPC_HANDLE_SIZE);
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemImportByKey(&npu_ipc_ptr_, handle_r.data, 0));
-                handle_s.assign(handle_r.data, ACL_IPC_HANDLE_SIZE);
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemImportByKey(
+                    &npu_ipc_ptr_, handle_r.data, ACL_RT_IPC_MEM_FLAG_ENABLE_PEER_ACCESS));
             } else if (type == SHAREABLE_NPU_EXPANDABLE_SEGMENT) {
                 expandable_segment_ =
                     ExpandableSegment::fromShared(device, ss)
@@ -3645,7 +3616,7 @@ public:
                     c10_npu::NPUGuard device_guard(device_);
                     c10_npu::npuSynchronizeDevice(true);
                 }
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(handle_s.c_str()));
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(handle_r.data));
                 npu_ipc_ptr_ = nullptr;
             }
             if (expandable_segment_) {
@@ -3665,9 +3636,9 @@ public:
         ExpandableSegment* expandable_segment_{nullptr};
         void* npu_ipc_ptr_{nullptr}; // nullptr if expandable_segment_ is not null
         std::weak_ptr<void> wp_;
-        std::string handle_s;
+        handle_str handle_r;
     };
-    ska::flat_hash_map<std::string, MemHandleCacheEntry> ipcMemHandle_to_devptr;
+    ska::flat_hash_map<std::string, std::shared_ptr<MemHandleCacheEntry>> ipcMemHandle_to_devptr;
 
     std::shared_ptr<void> getIpcDevPtr(std::string handle) override
     {
@@ -3675,7 +3646,7 @@ public:
 
         auto iter = ipcMemHandle_to_devptr.find(handle);
         if (iter != ipcMemHandle_to_devptr.end()) {
-            auto devptr = iter->second.wp_.lock();
+            auto devptr = iter->second->wp_.lock();
             TORCH_INTERNAL_ASSERT(devptr, "entry in cache has missing shared_ptr");
             return devptr;
         }
@@ -3684,23 +3655,23 @@ public:
         auto inserted = ipcMemHandle_to_devptr.insert(
             iter,
             {handle,
-            MemHandleCacheEntry(
+            std::make_shared<MemHandleCacheEntry>(
                 static_cast<c10::DeviceIndex>(curr_device), handle, *device_allocator[curr_device])});
         auto sp = std::shared_ptr<void>(
-            inserted->second.ptr(), [handle, this](void* ptr) {
+            inserted->second->ptr(), [handle, this](void* ptr) {
                 std::unique_lock<std::mutex> deleter_lock(IpcMutex);
 
                 auto it = ipcMemHandle_to_devptr.find(handle);
                 TORCH_INTERNAL_ASSERT(it != ipcMemHandle_to_devptr.end());
-                auto entry = std::move(it->second);
+                auto entry = it->second;
                 ipcMemHandle_to_devptr.erase(it);
 
                 // ExpandableSegment synchronizes on destruction in unmapHandles, so
                 // we need to release the lock first to minimize the performance hit.
                 deleter_lock.unlock();
-                entry.clear();
+                entry->clear();
             });
-        inserted->second.wp_ = sp;
+        inserted->second->wp_ = sp;
         return sp;
     }
 
