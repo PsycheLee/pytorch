@@ -239,7 +239,20 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
         self.directions = ["None"] * len(tiling_axis)
         if len(tiling_axis) != len(rev_orders):
             raise RuntimeError(f"assert tiling len={len(tiling_axis)}, not equal to golden varlist len ={len(rev_orders)}")
-        var_orders = list(reversed(rev_orders))
+
+        if hasattr(V.kernel.find_reduction_node(), "reduced_idx"):
+            index_list = V.kernel.find_reduction_node().reduced_idx
+            reduce_dim_length = len(index_list)
+            for idx, reduce_dim in enumerate(index_list):
+                dim1 = reduce_dim
+                dim2 = len(tiling_axis) - reduce_dim + idx
+                if dim1 == dim2:
+                    continue
+                else:
+                    tiling_axis[dim1], tiling_axis[dim2] = tiling_axis[dim2], tiling_axis[dim1]
+
+        #var_orders = list(reversed(rev_orders))
+
         index = var_orders.index(self.symbol())
         self.directions[index] = ":"
         return f"[{','.join(self.directions)}]"
@@ -1151,9 +1164,23 @@ class NPUIndexTritonKernel(TritonKernel):
         reduction_range_prefix = self.range_trees[-1].prefix
         if not self.reduce_analysis:
             self.reduce_analysis = ReductionAnalysis(self)
+
         dense_size_str = self.dense_size_str()
+        axis_list = []
+        for index in self.load_store_indexing:
+            for axis in V.kernel.range_tree_nodes.keys():
+                if str(axis) in str(index) and (axis not in axis_list):
+                    axis_list.append(axis)
+
 
         if len(dense_size_str) > 2:
+            value = self._map_tuple_or_scalar(
+                lambda v: self.cse.generate(
+                    self.compute, f"tl.broadcast_to({v}, {dense_size_str})", dtype=v.dtype,
+                ),
+                value,
+
+            )
             value = self._map_tuple_or_scalar(
                 lambda v: self.cse.generate(
                     self.compute, f"tl.reshape({v}, {dense_size_str})", dtype=v.dtype,
@@ -1379,7 +1406,7 @@ class NPUIndexTritonKernel(TritonKernel):
         result_var.mask_vars = indexing.mask_vars  # type: ignore[assignment]
 
         if append_broadcast and append_broadcast != '[]':
-            line = f"tl.broadcast_to({result_var}, {append_broadcast})"
+            line = f"tl.reshape({result_var}, {append_broadcast})"
             result_var = self.cse.generate(load_buffer, line, dtype=dtype)
         # triton can handle broadcast
         elif index_analyze.need_permute:

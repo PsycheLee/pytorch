@@ -261,6 +261,9 @@ class ReductionAnalysis:
             if x.name[0] == 'r':
                 dim = i
                 break
+        id_list = V.kernel.find_reduction_node().reduced_idx
+        assert len(id_list) == 1
+        dim = id_list[0]
         return dim
 
     def analyze_reduction_dim1(self):
