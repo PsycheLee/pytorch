@@ -54,7 +54,7 @@ void SetHF32DefaultValue()
         conv_hf32 = "0";
     }
 
-    std::string allow_hf32 = conv_hf32 + mm_hf32;   
+    std::string allow_hf32 = conv_hf32 + mm_hf32;
     auto ret = at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_ALLOW_HF32, allow_hf32.c_str());
     if (ret == ACL_SUCCESS) {
         ASCEND_LOGI("Set ACL option ACL_ALLOW_HF32 default value to %s.", allow_hf32.c_str());
