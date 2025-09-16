@@ -240,18 +240,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
         if len(tiling_axis) != len(rev_orders):
             raise RuntimeError(f"assert tiling len={len(tiling_axis)}, not equal to golden varlist len ={len(rev_orders)}")
 
-        if hasattr(V.kernel.find_reduction_node(), "reduced_idx"):
-            index_list = V.kernel.find_reduction_node().reduced_idx
-            reduce_dim_length = len(index_list)
-            for idx, reduce_dim in enumerate(index_list):
-                dim1 = reduce_dim
-                dim2 = len(tiling_axis) - reduce_dim + idx
-                if dim1 == dim2:
-                    continue
-                else:
-                    tiling_axis[dim1], tiling_axis[dim2] = tiling_axis[dim2], tiling_axis[dim1]
-
-        #var_orders = list(reversed(rev_orders))
+        var_orders = list(reversed(rev_orders))
 
         index = var_orders.index(self.symbol())
         self.directions[index] = ":"
