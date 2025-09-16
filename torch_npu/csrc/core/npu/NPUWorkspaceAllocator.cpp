@@ -67,6 +67,7 @@ public:
 
     std::shared_ptr<c10::GatheredContext> maybeGatherContext(RecordContext level)
     {
+        // Memory snapshots have deadlock issues in some scenarios, no longer capture python stacks.
         return nullptr;
     }
     
