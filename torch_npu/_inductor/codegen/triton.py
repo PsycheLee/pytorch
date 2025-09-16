@@ -1049,6 +1049,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 return reduction
 
         return None
+
     def parse_golden_from_load_store_index(self):
         sybol_stride_map = {}
         for node in self.node_schedule:
@@ -1058,7 +1059,7 @@ class NPUIndexTritonKernel(TritonKernel):
             for index in indexing_list.values():
                 for var, stride in index.as_coefficients_dict().items():
                     if var.is_Symbol and var not in sybol_stride_map:
-                        sybol_stride_map[var]= stride
+                        sybol_stride_map[var] = stride
         sorted_items = sorted(sybol_stride_map.items(), key=lambda x: x[1], reverse=False)
         sorted_keys = [key for key, _ in sorted_items]
         return sorted_keys
