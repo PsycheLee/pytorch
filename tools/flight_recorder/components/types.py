@@ -232,7 +232,7 @@ class EntryState:
             self.errors = errors
             if len(errors) > 2:
                 error_msg = ", ".join(f"Culprit rank {error[0]}; {str(error[1])}" for error in errors)
-                logger.info("error msg: %r", error_msg)
+                logger.info("Error message: %r", error_msg)
         logger.info("collective stack trace: \n %r", frame_formatter(self.collective_frames))
 
     def to_collective(
