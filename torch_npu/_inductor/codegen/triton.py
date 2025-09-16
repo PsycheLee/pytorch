@@ -1096,7 +1096,6 @@ class NPUIndexTritonKernel(TritonKernel):
                 self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis]) if self.tiling_axis else []
         else:
             self.golden_var_list = tuple([x for x in longest if x in self.tiling_axis]) if self.tiling_axis else []
-        #breakpoint()
         if self.golden_var_list is None:
             raise RuntimeError("assert self.golden_var_list is None")
 
