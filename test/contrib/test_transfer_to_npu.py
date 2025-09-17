@@ -319,7 +319,7 @@ class TestTransferToNpu(TestCase):
 
     def test_torch_autograd_profiler_util_Kernel(self):
         kernel = torch.autograd.profiler_util.Kernel("model_inference", 'cuda', 11)
-        self.assertEqual(kernel.device, 'npu:0')
+        self.assertEqual(kernel.device, 'npu')
 
     def test_torch_sparse_compressed_tensor(self):
         # 定义压缩的索引
