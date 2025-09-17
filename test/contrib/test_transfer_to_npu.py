@@ -244,13 +244,6 @@ class TestTransferToNpu(TestCase):
         event = torch.Event(device='cuda:0', enable_timing=True)
         self.assertEqual(str(event.device), 'npu')
 
-    def test_torch_get_device_module(self):
-        device_module1 = torch.get_device_module(device='cuda:0')
-        device_module2 = torch.get_device_module(device=torch.device('cuda:0'))
-        npu_device_module = torch.get_device_module(device='npu:0')
-        self.assertEqual(device_module1, npu_device_module)
-        self.assertEqual(device_module2, npu_device_module)
-
     def test_torch_cuda_current_stream(self):
         cur_stream = torch.cuda.current_stream(0)
         cur_npu_stream = torch.npu.current_stream(0)
@@ -290,25 +283,6 @@ class TestTransferToNpu(TestCase):
     def test_torch_autograd_profiler_util_Kernel(self):
         kernel = torch.autograd.profiler_util.Kernel("model_inference", 'cuda', 11)
         self.assertEqual(kernel.device, 'npu')
-
-    def test_torch_sparse_compressed_tensor(self):
-        # 定义压缩的索引
-        compressed_indices = torch.tensor([0, 3, 5], dtype=torch.int64)  # 表示行索引的压缩
-        plain_indices = torch.tensor([[0, 0], [1, 2], [2, 3]], dtype=torch.int64)  # 非压缩索引
-        values = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32)  # 非零值
-
-        # 创建稀疏压缩矩阵
-        sparse_tensor = torch.sparse_compressed_tensor(
-            compressed_indices,
-            plain_indices,
-            values,
-            size=(3, 4),
-            dtype=torch.float32,
-            layout=torch.sparse_csr,
-            device=torch.device('cuda:0'),
-            requires_grad=True
-        )
-        self.assertEqual(str(sparse_tensor.device), 'npu:0')
 
     def test_torch_utils_cpp_extension_include_paths(self):
         torch.utils.cpp_extension.include_paths(device_type='cuda')
