@@ -9,7 +9,6 @@ import torch
 from torch.utils._device import _device_constructors
 from torch.utils._triton import has_triton
 from torch.nn.parameter import UninitializedTensorMixin
-from torch.utils import cpp_extension
 from torch.autograd.profiler_util import Kernel
 import torch_npu
 
@@ -424,9 +423,6 @@ def _init():
     setattr(torch._utils, '_get_available_device_type', _patch_get_available_device_type)
 
     _replace_to_method_in_allowed_methods()
-
-    setattr(torch.utils, 'cpp_extension', cpp_extension)
-    _device_wrapper(torch.utils.cpp_extension, ['include_paths'])
 
     _patch_nametuple(Kernel)
 
