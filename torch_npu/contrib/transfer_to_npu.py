@@ -393,7 +393,6 @@ def _init():
         _wrapper_cuda(torch.distributed.fsdp.fully_sharded_data_parallel.FullyShardedDataParallel.__init__)
     torch.distributed.distributed_c10d._new_group_with_tag = _wrapper_hccl(
         torch.distributed.distributed_c10d._new_group_with_tag)
-    torch.distributed.device_mesh.DeviceMesh = _wrapper_cuda(torch.distributed.device_mesh.DeviceMesh)
 
     # torch.distributed.pipelining.*
     if hasattr(torch.distributed, 'pipelining'):
