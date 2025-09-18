@@ -82,6 +82,9 @@ class MemoryPrepareParser(BaseParser):
 
     def _find_matched_torch_op_name(self, mem_start_ts: int, tid: int) -> str:
         matched_torch_op_idx = self._find_last_torch_op_before_timestamp(mem_start_ts, tid)
+        if matched_torch_op_idx == -1:
+            warn(f"Can't find matched torch ops for a memory record!")
+            return ""
         torch_ops = self.torch_ops_tid_dict.get(tid, [])
         matched_torch_op = torch_ops[matched_torch_op_idx]
         while matched_torch_op.end_time < mem_start_ts:
@@ -185,6 +188,9 @@ class MemoryPrepareParser(BaseParser):
         if not (record.pid in self._dequeue_pids and record.tid in self._dequeue_tids):
             return None
         index = self._find_last_dequeue_record_before_timestamp(record.time_ns, record)
+        if index == -1:
+            warn("Cannot find dequeue record matched memory record")
+            return None
         dequeue_records = self._dequeue_record_dict[(record.pid, record.tid)]
         if not (dequeue_records[index].ts <= record.time_ns < dequeue_records[index].ts +
                 dequeue_records[index].dur):
@@ -195,8 +201,9 @@ class MemoryPrepareParser(BaseParser):
     def _find_related_enqueue_record(self, dequeue_record: OpMarkBean) -> OpMarkBean:
         return self._enqueue_record_dict.get(dequeue_record.corr_id)
 
-    def _get_aten_op_name_by_enqueue_record(self, enqueue_record: OpMarkBean, torch_ops: list) -> str:
-        index = self._find_last_torch_op_before_timestamp(enqueue_record.time_ns, torch_ops)
+    def _get_aten_op_name_by_enqueue_record(self, enqueue_record: OpMarkBean) -> str:
+        torch_ops = self.torch_ops_tid_dict.get(enqueue_record.tid, [])
+        index = self._find_last_torch_op_before_timestamp(enqueue_record.time_ns, enqueue_record.tid)
         while index >= 0 and (not torch_ops[index].name.startswith(ATEN_OP_NAME_PREFIX)):
             index = index - 1
         if index == -1:
@@ -204,12 +211,12 @@ class MemoryPrepareParser(BaseParser):
             return ""
         return torch_ops[index].name
 
-    def _find_real_op_name_of_record(self, dequeue_record: OpMarkBean, torch_ops: list) -> str:
+    def _find_real_op_name_of_record(self, dequeue_record: OpMarkBean) -> str:
         enqueue_record = self._find_related_enqueue_record(dequeue_record)
         if enqueue_record is None:
             warn("Unable to find enqueue record according to dequeue record.")
             return ""
-        return self._get_aten_op_name_by_enqueue_record(enqueue_record, torch_ops)
+        return self._get_aten_op_name_by_enqueue_record(enqueue_record)
 
     def _get_op_name_of_record(self, record: MemoryUseBean) -> str:
         op_name = self._record_to_name.get(record)
@@ -219,7 +226,7 @@ class MemoryPrepareParser(BaseParser):
         if dequeue_record is None:
             op_name = self._find_matched_torch_op_name(record.time_ns, record.tid)
         else:
-            op_name = self._find_real_op_name_of_record(dequeue_record, self.torch_ops_tid_dict.get(dequeue_record.tid, []))
+            op_name = self._find_real_op_name_of_record(dequeue_record)
         self._record_to_name[record] = op_name
         return op_name
 
