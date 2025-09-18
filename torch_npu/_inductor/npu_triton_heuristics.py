@@ -288,6 +288,7 @@ class TritonCompileResultNpu(TritonCompileResult):
             ),
             "function": get_first_attr(binary, "function", "cu_function"),
             "runner": get_first_attr(binary, "run", "c_wrapper"),
+            "log": log,
         }
 
         if not hasattr(binary, "launch_metadata"):
@@ -341,6 +342,10 @@ class TritonCompileResultNpu(TritonCompileResult):
             f"    grid_0 = {grid.x_grid}",
             f"    grid_1 = {grid.y_grid}",
             f"    grid_2 = {grid.z_grid}",
+            f"    log.debug(",
+            f"        f'[Runtime] Launch KERNEL {fn.fn.__name__} with ' ",
+            f"        f'grid {{grid_0, grid_1, grid_2}} and cfg {{grid_meta}}]'",
+            f"    )",
             f"    runner({', '.join(runner_args)})",
         ]
         exec("\n".join(lines), scope)
@@ -430,6 +435,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         self,
         warm_cache_only=False,
         reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
+        static_triton_bundle_key: Optional[str] = None,
     ):
         if warm_cache_only:
             self._precompile_worker()
