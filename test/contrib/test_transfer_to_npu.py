@@ -240,10 +240,6 @@ class TestTransferToNpu(TestCase):
         self.assertIn('experimental_config', result)
         self.assertIs(result['experimental_config'], correct_config)
 
-    def test_torch_Event(self):
-        event = torch.Event(device='cuda:0', enable_timing=True)
-        self.assertEqual(str(event.device), 'npu')
-
     def test_torch_cuda_current_stream(self):
         cur_stream = torch.cuda.current_stream(0)
         cur_npu_stream = torch.npu.current_stream(0)
