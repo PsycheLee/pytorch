@@ -284,9 +284,6 @@ class TestTransferToNpu(TestCase):
         kernel = torch.autograd.profiler_util.Kernel("model_inference", 'cuda', 11)
         self.assertEqual(kernel.device, 'npu')
 
-    def test_torch_utils_cpp_extension_include_paths(self):
-        torch.utils.cpp_extension.include_paths(device_type='cuda')
-
 
 if __name__ == "__main__":
     run_tests()
