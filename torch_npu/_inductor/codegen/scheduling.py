@@ -5,12 +5,13 @@ import functools
 import os
 from typing import Dict, Sequence, List, Iterable, Any, Union
 import sympy
+import torch
 from torch._dynamo.utils import counters
 from torch._inductor import scheduler, metrics
 from torch._inductor.codecache import code_hash
 from torch._inductor.codegen.multi_kernel import MultiKernel
 from torch._inductor.codegen.simd import DisableReduction, EnableReduction, SIMDKernelFeatures, SIMDKernel
-from torch._inductor.codegen.simd import schedule_log, scheduler, WhyNoFuse, TritonTemplateBuffer
+from torch._inductor.codegen.simd import schedule_log, scheduler, WhyNoFuse
 from torch._inductor.codegen.triton import (TritonScheduling, log, config)
 from torch._inductor.codegen.triton import (
     TritonScheduling,
@@ -130,7 +131,7 @@ class NPUTritonScheduling(TritonScheduling):
                 if traced_graph is None:
                     log.warning(f"For nodes {nodes}, could not gen fx graph while dump-graph.")
                 else:
-                    traced_graph_hash = code_hash(traced_graph.print_readable(print_output=False))
+                    traced_graph_hash = code_hash(traced_graph.print_readable(print_output=False) + torch.__version__)
 
             kernel_name, src_code = self.define_kernel(src_code, node_schedule, kernel, traced_graph_hash)
 
@@ -346,16 +347,9 @@ class NPUTritonScheduling(TritonScheduling):
                             )
                             return False
 
-            for n, node_name in zip((node1, node2), ("node1", "node2")):
+            for n in (node1, node2):
                 if n.is_template():
-                    # Only allow fusion for TritonTemplates for now.
-                    # Fusion for CUDATemplates are not supported.
-                    is_triton_template = isinstance(
-                        n.get_template_node(), TritonTemplateBuffer
-                    )
-                    if not is_triton_template:
-                        why(f"{node_name} is not TritonTemplateBuffer")
-                    return is_triton_template
+                    return True
 
             # check for a bad combined tiling
             tiling1 = self.select_tiling(node1.get_nodes(), numel1, rnumel1)

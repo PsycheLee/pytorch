@@ -1,6 +1,7 @@
 import functools
 import itertools
 import os
+import math
 import textwrap
 from typing import (
     Any,
@@ -1962,6 +1963,14 @@ def _register_npu_inductor_fallbacks():
 
         if is_integral:
             return truncdiv(a, b)
+
+        if (divisor := lowering.get_constant_value(b)) is not None:
+            # Replace divide by constant with multiply by reciprocal
+            if divisor.value == 0:
+                reciprocal = math.copysign(float("inf"), divisor.value)
+            else:
+                reciprocal = 1.0 / divisor.value
+            return mul(a, reciprocal)
 
         def fn(*args):
             return ops.truediv(*args)
