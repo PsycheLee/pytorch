@@ -4,6 +4,7 @@ from torch._inductor.virtualized import ops, OpsValue, V
 from torch._inductor.ir import log, Layout
 from torch._inductor import config
 
+
 def patch_fallback_kernel_codegen():
     def codegen_npu(self, wrapper) -> None:  # type: ignore[no-untyped-def]
         kernel = self.op_overload
