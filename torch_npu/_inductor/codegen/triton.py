@@ -1536,6 +1536,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 # var is one of xN, yN or rN
                 mask_vars.add(f"{var.name}_mask")
 
+        expand_shape = None
         expand_str = None
         index_str = self.index_to_str(index)
 
@@ -1545,14 +1546,28 @@ class NPUIndexTritonKernel(TritonKernel):
                 index_str = f"tl.full({expand_str}, {index_str}, tl.int32)"
             else:
                 index_str = f"tl.arange(0,1)"
-            return IndexingOptions(index_str, OrderedSet(), expand_str, has_rindex, index)
+            return IndexingOptions(
+                index_str,
+                OrderedSet(),
+                expand_str,
+                has_rindex,
+                index,
+                expand_shape=expand_shape,
+            )
 
         if override_mask:
             mask_vars = {override_mask}
         if self._load_mask:
             mask_vars.add(self._load_mask)
         self.filter_masks(mask_vars)
-        return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index)  # type: ignore[arg-type]
+        return IndexingOptions(
+            index_str,
+            mask_vars,
+            expand_str,
+            has_rindex,
+            index,
+            expand_shape=expand_shape,
+        )  # type: ignore[arg-type]
 
     def codegen_indexing(self, expr: sympy.Expr):
         expr = V.graph.sizevars.simplify_with_ranges(expr, self.var_ranges())
