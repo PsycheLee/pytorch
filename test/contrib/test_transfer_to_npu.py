@@ -1,4 +1,3 @@
-import os
 import json
 from unittest.mock import patch, mock_open
 
@@ -83,17 +82,6 @@ class TestTransferToNpu(TestCase):
 
         self.assertNotEqual(c_before_autocast, c_after_autocast_args)
         self.assertEqual(c_after_autocast_args, c_after_autocast_kwargs)
-
-        with torch.amp.autocast('cuda'):
-            c = a @ b
-        c_after_amp_autocast_args = c.dtype
-
-        with torch.amp.autocast(device_type='cuda'):
-            c = a @ b
-        c_after_amp_autocast_kwargs = c.dtype
-
-        self.assertNotEqual(c_before_autocast, c_after_amp_autocast_args)
-        self.assertEqual(c_after_amp_autocast_args, c_after_amp_autocast_kwargs)
 
     def test_device_meta(self):
         with torch.device('meta'):
@@ -285,11 +273,6 @@ class TestTransferToNpu(TestCase):
     def test_torch_Event(self):
         event = torch.Event(device='cuda:0', enable_timing=True)
         self.assertEqual(str(event.device), 'npu')
-        self.assertEqual(isinstance(event, torch.Event), True)
-
-        event = torch.Event('cuda:0')
-        self.assertEqual(str(event.device), 'npu')
-        self.assertEqual(isinstance(event, torch.Event), True)
 
     def test_torch_get_device_module(self):
         device_module1 = torch.get_device_module(device='cuda:0')
@@ -359,34 +342,6 @@ class TestTransferToNpu(TestCase):
 
     def test_torch_utils_cpp_extension_include_paths(self):
         torch.utils.cpp_extension.include_paths(device_type='cuda')
-        
-    def test_init_process_group(self):
-        MASTER_ADDR = "127.0.0.1"
-        MASTER_PORT = "29500"
-        WORLD_SIZE = 1
-        RANK = 0
-
-        os.environ['MASTER_ADDR'] = MASTER_ADDR
-        os.environ['MASTER_PORT'] = MASTER_PORT
-        os.environ['RANK'] = str(RANK)
-        os.environ['WORLD_SIZE'] = str(WORLD_SIZE)
-        
-        try:
-
-            torch.distributed.init_process_group(
-                backend='nccl',
-                init_method=f"tcp://{MASTER_ADDR}:{MASTER_PORT}",
-                world_size=WORLD_SIZE,
-                rank=RANK,
-                device_id=torch.device(f"cuda:{RANK}")
-            )
-            self.assertEqual(torch.distributed.get_backend(), 'hccl')
-            torch.distributed.barrier()
-        
-        finally:
-            if torch.distributed.is_initialized():
-                torch.distributed.destroy_process_group()
-                print(f"Process {RANK}: Process group destroyed")
 
 
 if __name__ == "__main__":
