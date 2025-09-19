@@ -84,6 +84,29 @@ class DynamicProfilerShareMemory:
                 str(ex)), DynamicProfilerUtils.LoggerLevelEnum.ERROR)
             return None
 
+    def _is_torchrun_process(self):
+        if os.environ.get("RANK") is not None:
+            return False
+        cmdline_path = f"/proc/{os.getpid()}/cmdline"
+        try:
+            with open(cmdline_path, "rb") as f:
+                content = f.read().split(b'\x00')
+            args = [arg.decode("utf-8", errors="ignore") for arg in content if arg]
+            if len(args) < 2:
+                return False
+            if "python" not in args[0].lower():
+                return False
+            if args[1].endswith("torchrun"):
+                return True  # torchrun方式启动
+            if (len(args) >= 3 and args[1] == "-m" and args[2] in
+                    ["torch.distributed.run", "torch.distributed.launch"]):
+                return True  # -m torch.distributed.run或者torch.distributed.launch方式启动
+            return False
+        except Exception as ex:
+            DynamicProfilerUtils.out_log("Failed to read the cmdline of current process: {}".format(
+                str(ex)), DynamicProfilerUtils.LoggerLevelEnum.WARNING)
+            return False
+
     def _clean_shm_for_killed(self):
         if sys.version_info >= (3, 8):
             shm_path = os.path.join("/dev/shm", self.shm_path)
@@ -119,6 +142,8 @@ class DynamicProfilerShareMemory:
         self.cur_mtime = int(file_stat.st_mtime)
 
     def _create_shm(self):
+        if self._is_torchrun_process():
+            return
         if sys.version_info >= (3, 8):
             PathManager.check_input_directory_path(self.shm_path)
             self._create_shm_over_py38()
