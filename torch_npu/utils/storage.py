@@ -26,10 +26,12 @@ def _rebuild_npu_tensor(storage, storage_offset, size, stride, requires_grad, ba
     tensor.requires_grad = requires_grad
     tensor._backward_hooks = backward_hooks
     if not se.RE_MAP_CPU:
-        if isinstance(npu_storage_info, bool):
+        if tensor.device.type == "cpu":
             tensor = tensor.npu()
+        if isinstance(npu_storage_info, bool):
+            tensor = tensor
         else:
-            tensor = torch_npu.npu_format_cast(tensor.npu(), npu_storage_info)
+            tensor = torch_npu.npu_format_cast(tensor, npu_storage_info)
     return tensor
 
 
