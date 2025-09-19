@@ -57,6 +57,15 @@ TORCH_LIBRARY_IMPL(npu, PrivateUse1, m) {
 
 } // anonymous namespace
 
+namespace {
+
+TORCH_LIBRARY_IMPL(npu, AutogradPrivateUse1, m) {
+
+  ${custom_autograd_impl_registrations}
+}
+
+} // anonymous namespace
+
 } // namespace native
 
 } // namespace at_npu

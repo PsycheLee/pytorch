@@ -43,10 +43,12 @@ from codegen.utils import (get_torchgen_dir, rename_privateuse1_dispatch_key, ge
                            get_grouped_native_functions_optional_out, parse_npu_yaml, get_opplugin_wrap_name,
                            get_target_functions, merge_custom_yaml, field_tag, gen_custom_yaml_path,
                            update_opapi_info, is_opapi, update_internal_format_opapi_info, PathManager, filt_exposed_api, get_target_native_registration,
-                           NativeFunctionsGroupOptionalOut, gen_device_check, DEVICE_NOCHECK_SET)
+                           NativeFunctionsGroupOptionalOut, gen_device_check, filt_compositeimplicitautograd_api,
+                           DEVICE_NOCHECK_SET)
 from codegen.custom_functions import (parse_custom_yaml, gen_custom_trace, gen_custom_ops_patch,
                                       gen_custom_functions_dispatch)
-
+import torchgen
+torchgen.model.dispatch_keys.append(torchgen.model.DispatchKey.AutogradPrivateUse1)
 
 # Create backend_indices map for func retrieval with the key of each func we supported.
 def create_backend_index(backend_ops: List[str],
@@ -178,14 +180,6 @@ def parse_native_and_custom_yaml(path: str, tag_path: str, custom_path: str) -> 
     return _GLOBAL_PARSE_NATIVE_YAML_CACHE[path]
 
 
-# Different implements of ops from origin torch.
-# Native ops with dispatchkey CompositeImplicitAutograd but implemented as a kernel op in pta
-COMPOSITEIMPLICITAUTOGRAD_INCLUDE_LIST = [
-    'to.device',
-    'to.dtype',
-]
-
-
 # Parses the external backend's yaml, and adds a new BackendIndex for the backend's dispatch key.
 # Returns a Tuple of (true_backend, backend_key, autograd_key, cpp_namespace, updated BackendIndex mapping)
 ParsedExternalYaml = namedtuple('ParsedExternalYaml', [
@@ -193,6 +187,7 @@ ParsedExternalYaml = namedtuple('ParsedExternalYaml', [
 
 
 def parse_backend_yaml(
+        native_yaml_path:str,
         backend_yaml_path: str,
         grouped_native_functions: Sequence[Union[NativeFunction, NativeFunctionsGroup]],
         backend_indices: Dict[DispatchKey, BackendIndex]
@@ -212,7 +207,7 @@ def parse_backend_yaml(
     if not isinstance(yaml_values, dict):
         raise TypeError("yaml_values is not dict")
 
-    valid_keys = ['backend', 'cpp_namespace', 'supported', 'autograd', 'custom', 'custom_autograd', 'symint']
+    valid_keys = ['backend', 'cpp_namespace', 'supported', 'autograd', 'custom', 'custom_autograd', 'symint', 'quant']
 
     yaml_backend = yaml_values.pop('backend', None)
     true_backend = 'PrivateUse1' if yaml_backend == 'NPU' else yaml_backend
@@ -253,7 +248,7 @@ def parse_backend_yaml(
     supported = supported_list
 
     supported_autograd = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in supported_autograd]
-    supported_autograd += COMPOSITEIMPLICITAUTOGRAD_INCLUDE_LIST
+    supported_autograd += filt_compositeimplicitautograd_api(native_yaml_path, supported)
 
     custom = yaml_values.pop('custom', [])
     if not isinstance(custom, list):
@@ -270,6 +265,11 @@ def parse_backend_yaml(
         raise TypeError(f'expected "autograd" to be a list, but got: {custom_autograd}')
     for item in custom_autograd:
         supported_autograd.append(item['func'][:item['func'].index('(')])
+
+    quant = yaml_values.pop('quant', [])
+    if not isinstance(quant, list):
+        raise TypeError(f'expected "quant" to be a list, but got: {quant}')
+    quant = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in quant]
 
     # custom_supported is only supported for filt expose api, and is not useful here.
     yaml_values.pop('custom_supported', [])
@@ -301,11 +301,18 @@ the behavior of autograd for some operators on your backend. However "Autograd{b
                                             autograd_key, native_functions_map, cpp_namespace)
         opapi_autograd_idx = create_backend_index([op for op in supported_autograd if is_opapi(op)],
                                                   symint_set, autograd_key, native_functions_map, cpp_namespace)
-        if autograd_key in backend_indices:
-            raise KeyError("autograd_key should not be in backend_indices.")
+
         backend_indices[autograd_key] = autograd_idx
         backend_indices[str(autograd_key) + opapi_key] = opapi_autograd_idx
 
+    quant_key = "Quantize"
+    if len(quant) > 0:
+        quant_idx = create_backend_index(quant, symint_set, backend_key, native_functions_map, cpp_namespace)
+        if quant_key in backend_indices:
+            raise KeyError("quant_key should not be in backend_indices.")
+        backend_indices[str(backend_key) + quant_key] = quant_idx
+
+    # check_grouped_native_functions(backend_key, autograd_key, backend_indices, grouped_native_functions)
     return ParsedExternalYaml(true_backend, backend_key, autograd_key, cpp_namespace, backend_indices)
 
 
@@ -526,6 +533,63 @@ m.impl("${schema}", TORCH_FN(at::native::${kernel}));"""
     })
 
 
+def gen_quantize_register(
+    fm: FileManager,
+    backend_indices: BackendIndex,
+):
+    ns_helper = NamespaceHelper(namespace_str="at")
+
+    quantize_dict: Dict[str, str] = {}
+    for op_name, metadata in backend_indices.index.items():
+        quantize_dict[op_name] = metadata.kernel
+
+    native_func_header = """\
+#include <ATen/ops/quantize_per_tensor.h>
+#include "op_plugin/OpInterface.h"
+"""
+    static_template = CodeTemplate(
+        """\
+TORCH_LIBRARY_IMPL(aten, $dispatch_key, m) {
+$dispatch_registrations_body
+m.impl("q_scale", TORCH_FN(at::native::q_scale_quant));
+m.impl("q_per_channel_scales", TORCH_FN(at::native::q_per_channel_scales));
+m.impl("q_zero_point", TORCH_FN(at::native::q_zero_point_quant));
+m.impl("q_per_channel_zero_points", TORCH_FN(at::native::q_per_channel_zero_points));
+m.impl("q_per_channel_axis", TORCH_FN(at::native::q_per_channel_axis));
+m.impl("qscheme", TORCH_FN(at::native::qscheme_quant));
+};"""
+    )
+    kernel_template = CodeTemplate(
+        """\
+m.impl("${schema}", TORCH_FN(op_plugin::${kernel}));"""
+    )
+    static_init_dispatch_registrations = static_template.substitute(
+        dispatch_key="QuantizedPrivateUse1",
+        dispatch_registrations_body=[kernel_template.substitute(schema=kv[0], kernel=kv[1]) for kv in quantize_dict.items()]
+    )
+    fm.write_with_template(f'QuantizedRegister.cpp', 'RegisterDispatchKey.cpp', lambda: {
+        'extra_cuda_headers': '',
+        'external_backend_headers': native_func_header,
+        'namespaced_headers': '',
+        'DispatchKey': 'NPU',
+        'dispatch_headers': '',
+        'ops_headers': '',
+        'dispatch_definitions': fm.substitute_with_template(
+            'RegisterDispatchDefinitions.ini',
+            lambda: {
+                'ns_prologue': ns_helper.prologue,
+                'ns_epilogue': ns_helper.epilogue,
+                'static_init_dispatch_registrations': static_init_dispatch_registrations,
+                'deferred_dispatch_registrations': '',
+                'dispatch_helpers': '',
+                'dispatch_namespace': '',
+                'dispatch_namespaced_definitions': '',
+                'dispatch_anonymous_definitions': '',
+            },
+        ).split('\n'),
+    })
+
+
 def gen_functionalization(fm: FileManager,
         selector: "SelectiveBuilder",
         grouped_native_functions: Sequence[Union[NativeFunction, NativeFunctionsGroupOptionalOut]],
@@ -622,19 +686,17 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
     get_target_functions(op_plugin_yaml_path)
     native_functions, backend_indices = parsed_yaml.native_functions, parsed_yaml.backend_indices
     grouped_native_functions = get_grouped_native_functions(native_functions)
-    parsed_backend_yaml = parse_backend_yaml(source_yaml, grouped_native_functions, backend_indices)
+    parsed_backend_yaml = parse_backend_yaml(native_yaml_path, source_yaml, grouped_native_functions, backend_indices)
     true_backend = parsed_backend_yaml.true_backend
     backend_key = parsed_backend_yaml.backend_key
     autograd_key = parsed_backend_yaml.autograd_key
     cpp_namespace = parsed_backend_yaml.cpp_namespace
     backend_indices = parsed_backend_yaml.backend_indices
-
     selector = SelectiveBuilder.get_nop_selector()
     if backend_key is not None:
         backend_dispatch_key: DispatchKey = backend_key
         autograd_dispatch_key: DispatchKey = autograd_key
         class_name = backend_indices[backend_dispatch_key].native_function_class_name()
-
         gen_dispatchkey_nativefunc_headers(
             fm,
             class_name,
@@ -670,13 +732,15 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
                 register_dispatch_key_func=dest.RegisterDispatchKey,
             )
 
-        custom_functions = parse_custom_yaml(source_yaml, tags_yaml_path).native_functions
+        gen_quantize_register(fm, backend_indices=backend_indices["NPUQuantize"])
+
         pta_template_dir = os.path.join(pathlib.Path(__file__).parent.absolute(), "templates")
         fm = FileManager(install_dir=output_dir, template_dir=pta_template_dir, dry_run=dry_run)
-
+        
+        custom_functions, custom_backend_indices = parse_custom_yaml(source_yaml, tags_yaml_path)
         grouped_custom_functions = get_grouped_native_functions_optional_out(custom_functions)
         gen_functionalization(fm, selector, grouped_custom_functions)
-        gen_custom_trace(fm, custom_functions)
+        gen_custom_trace(fm, custom_functions, custom_backend_indices)
         gen_custom_functions_dispatch(fm, custom_functions)
 
         gen_foreach_register(fm,
@@ -699,6 +763,17 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
         gen_target_registration(
             "sparse",
             DispatchKey.SparsePrivateUse1,
+            backend_indices,
+            grouped_native_functions,
+            op_plugin_yaml_path,
+            fm,
+            selector,
+            native_functions
+        )
+
+        gen_target_registration(
+            "sparse_csr",
+            DispatchKey.SparseCsrPrivateUse1,
             backend_indices,
             grouped_native_functions,
             op_plugin_yaml_path,
