@@ -52,7 +52,7 @@ def _reduce_ex(self, proto):
         backward_hooks: Dict[Any, Any] = OrderedDict()
         if self.device.type == "npu":
             npu_storage_format = torch_npu.get_npu_format(self)
-            tmp_tensor = self.cpu()
+            tmp_tensor = self
             arg_npu = (
                 tmp_tensor.storage() if has_torch_function_unary(tmp_tensor) else tmp_tensor._typed_storage(),
                 tmp_tensor.storage_offset(),
