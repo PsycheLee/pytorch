@@ -21,17 +21,17 @@ def _rebuild_npu_tensor(storage, storage_offset, size, stride, requires_grad, ba
         "please use newer torch to re-store the weight file."
     )
     se._warn_legacy_serialization(warn_massages, "oldfile")
+    device = storage._untyped_storage.device
+    storage = storage.cpu()
     tensor = torch.tensor([], dtype=storage.dtype, device=storage._untyped_storage.device)
     tensor.set_(storage, storage_offset, size, stride)
     tensor.requires_grad = requires_grad
     tensor._backward_hooks = backward_hooks
     if not se.RE_MAP_CPU:
-        if tensor.device.type == "cpu":
-            tensor = tensor.npu()
         if isinstance(npu_storage_info, bool):
-            tensor = tensor
+            tensor = tensor.to(device)
         else:
-            tensor = torch_npu.npu_format_cast(tensor, npu_storage_info)
+            tensor = torch_npu.npu_format_cast(tensor.to(device), npu_storage_info)
     return tensor
 
 
