@@ -34,6 +34,10 @@ byte_per_numel = {
     torch.complex128: 16  # torch.complex128
 }
 
+def get_byte_per_numel(dtype):
+    if dtype is None:
+        return 1
+    return byte_per_numel[dtype]
 
 def get_aligned_numel(dtype):
     if dtype in byte_per_numel:
