@@ -35,7 +35,9 @@ bool is_lazy_set_device()
 bool is_lazy_set_device()
 {
     static bool is_lazy_set = []() {
-        bool lazy_val = c10_npu::option::OptionsManager::LazySetDevice();
+        const std::string baseCannversion = "8.3.RC1";
+        const std::string baseCannModule = "CANN";
+        bool lazy_val = IsGteCANNVersion(baseCannversion, baseCannModule);
         ASCEND_LOGW("is_lazy_set_device %d", lazy_val);
         return lazy_val;
     }();
