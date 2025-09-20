@@ -264,6 +264,65 @@ class TestCatlassBackend(TestUtils):
 
         self._test_max_autotune_catlass_gemm_autotune(fp16=fp16, mm=bmm, batch_size=10)
 
+    def _test_max_autotune_catlass_backend_epilogue_fusion(
+        self,
+        dynamic: bool = False,
+        max_autotune_gemm_backends: str = "CATLASS",
+        fp16: bool = True,
+        mm: Optional[Callable[[torch.Tensor, torch.Tensor], torch.Tensor]] = None,
+        batch_size: Optional[int] = None,
+    ):
+        if batch_size is None:
+            a = torch.randn(256, 32).npu()
+            b = torch.randn(32, 256).npu()
+        else:
+            a = torch.randn(batch_size, 256, 32).npu()
+            b = torch.randn(batch_size, 32, 256).npu()
+        if fp16:
+            a = a.half()
+            b = b.half()
+        
+        patch_npu_cfgs = {
+            "npu.catlass_dir": _CATLASS_DIR,
+            "npu.catlass_max_profiling_configs": 4,
+            "npu.catlass_use_gemm_autotune": False,
+        }
+
+        with config.patch(
+            {
+                "max_autotune": True,
+                "autotune_in_subproc": False,
+                "max_autotune_gemm_backends": max_autotune_gemm_backends,
+                "compile_threads": 1,  # triton compilation works only with 1 compile thread
+            }
+        ), NpuConfigPatch.patch_npu_config(patch_npu_cfgs):
+            Y_compiled = torch.compile(mm, dynamic=dynamic)(a, b)
+            Y = mm(a, b)
+            self.mm_assert_close(Y_compiled, Y)
+
+    def test_max_autotune_catlass_backend_simple_fusion_fp16(self):
+        def mm(a, b):
+            return (a @ b) * 3.0
+        
+        self._test_max_autotune_catlass_backend_epilogue_fusion(
+            fp16=True, mm=mm
+        )
+
+    def test_max_autotune_catlass_backend_chained_fusion_fp16(self):
+        def mm(a, b):
+            return (a @ b) * 3.3 - 1.234
+        
+        self._test_max_autotune_catlass_backend_epilogue_fusion(
+            fp16=True, mm=mm
+        )
+    
+    def test_max_autotune_catlass_backend_relu_fusion_fp16(self):
+        def mm(a, b):
+            return torch.nn.functional.relu((a @ b) * 3.3 - 1.234)
+        
+        self._test_max_autotune_catlass_backend_epilogue_fusion(
+            fp16=True, mm=mm
+        )
 
 instantiate_parametrized_tests(TestCatlassBackend)
 
