@@ -29,9 +29,8 @@ from torch._dynamo.device_interface import get_interface_for_device
 from torch._inductor.codecache import (
     config,
     Union,
-    TritonFuture,
+    CodeCacheFuture,
     ModuleType,
-    TritonCodeCache
     )
 
 from .npu.mlir_compiler import NpuMlirCompiler
@@ -93,7 +92,7 @@ def _load_fx_graph(kernel_name: str, source_code=None, extra_env=None, kernel_me
     os.makedirs(os.path.join(kernel_meta.get('traced_graph_cache'), str(kernel_meta.get('device_index')), kernel_meta.get('traced_graph_hash'), 'keep'), exist_ok=True)
     return kernel
 
-class MulitprocessCompileFuture(TritonFuture):
+class MulitprocessCompileFuture(CodeCacheFuture):
     kernel: ModuleType
 
     def __init__(
@@ -147,7 +146,7 @@ class MulitprocessCompileFuture(TritonFuture):
         return kernel
 
 
-class NPUTritonFuture(TritonFuture):
+class NPUTritonFuture(CodeCacheFuture):
     kernel: ModuleType
 
     def __init__(

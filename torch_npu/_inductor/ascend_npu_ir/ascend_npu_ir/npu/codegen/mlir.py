@@ -151,7 +151,7 @@ class NpuMlirKernel(Kernel):
         wrapper = V.graph.wrapper_code
         call_args = self.get_call_args()
         for call_arg in call_args:
-            if call_arg.startswith('_'):
+            if call_arg.startswith('_uwu_'):
                 expression = map_strings_to_operators(call_arg)
                 wrapper.writeline(f'{call_arg} = {expression}')
         if len(call_args) > 0:
@@ -205,7 +205,7 @@ class NpuTritonKernel(TritonKernel):
     def call_kernel(self, call_args, name: str):
         wrapper = V.graph.wrapper_code
         for call_arg in call_args:
-            if call_arg.startswith('_'):
+            if call_arg.startswith('_uwu_'):
                 expression = map_strings_to_operators(call_arg)
                 wrapper.writeline(f'{call_arg} = {expression}')
         if len(call_args) > 0:
@@ -299,14 +299,16 @@ class NpuMlirScheduling(SIMDScheduling):
 
             if num_call_functions <= 1 or kernel_name in anir_config.force_fallback_kernel_names:
                 mode = "complete_fallback"
+            
+            kernel_info = {}
+
             wrapper.src_to_kernel[kernel_key] = kernel_name
+            current_device = V.graph.get_current_device_or_throw()
 
             if mode in ["auto_fallback", "default"]:
                 src_code = src_code.replace("MODEL_NAME", kernel_name)
-            
-            mlir_processor = MLIRProcessor()
-            src_code, kernel_info = mlir_processor.get_named_op_str(src_code, kernel_name, dynamic=mlir_kernel._is_dynamic)
-            current_device = V.graph.get_current_device_or_throw()
+                mlir_processor = MLIRProcessor()
+                src_code, kernel_info = mlir_processor.get_named_op_str(src_code, kernel_name, dynamic=mlir_kernel._is_dynamic)
             
             kernel_meta = {
                 'device_str': current_device.type,
