@@ -499,10 +499,13 @@ class NPUIndexTritonKernel(TritonKernel):
         pass
 
     def initialize_range_tree(self, pid_cache):
+        self.total_numels = 0
         for k, x in self.numels.items():
             if not isinstance(x, sympy.Integer):
                 x = x.subs(V.graph.sizevars.var_to_val)
                 self.numels[k] = x
+            if x > 1:
+                self.total_numels += 1
 
         no_r_dim = not self.inside_reduction or self.numels["r"] == 1
         prefixes = "wvtzyxr"
@@ -804,7 +807,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 val = int(simplified_tree_numel)
             else:
                 continue
-
+            val = next_power_of_2(val)
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
 
     def lowest_axis_variable(self):
@@ -1171,10 +1174,7 @@ class NPUIndexTritonKernel(TritonKernel):
     ) -> Union[CSEVariable, Tuple[CSEVariable, ...]]:
         if not self.inside_reduction:
             raise RuntimeError("assert self.inside_reduction")
-        if self.persistent_reduction and self.numof_reduction_axis() == 1:
-            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis if node.name[0] != "r"}
-        else:
-            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}
+        masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}
         self.filter_masks(masks)
         masks = sorted(masks)
         if self._load_mask:
@@ -1536,6 +1536,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 # var is one of xN, yN or rN
                 mask_vars.add(f"{var.name}_mask")
 
+        expand_shape = None
         expand_str = None
         index_str = self.index_to_str(index)
 
@@ -1545,14 +1546,28 @@ class NPUIndexTritonKernel(TritonKernel):
                 index_str = f"tl.full({expand_str}, {index_str}, tl.int32)"
             else:
                 index_str = f"tl.arange(0,1)"
-            return IndexingOptions(index_str, OrderedSet(), expand_str, has_rindex, index)
+            return IndexingOptions(
+                index_str,
+                OrderedSet(),
+                expand_str,
+                has_rindex,
+                index,
+                expand_shape=expand_shape,
+            )
 
         if override_mask:
             mask_vars = {override_mask}
         if self._load_mask:
             mask_vars.add(self._load_mask)
         self.filter_masks(mask_vars)
-        return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index)  # type: ignore[arg-type]
+        return IndexingOptions(
+            index_str,
+            mask_vars,
+            expand_str,
+            has_rindex,
+            index,
+            expand_shape=expand_shape,
+        )  # type: ignore[arg-type]
 
     def codegen_indexing(self, expr: sympy.Expr):
         expr = V.graph.sizevars.simplify_with_ranges(expr, self.var_ranges())

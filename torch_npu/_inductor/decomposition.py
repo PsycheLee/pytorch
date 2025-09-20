@@ -1,7 +1,6 @@
 import torch._ops
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 from torch._inductor.decomposition import register_decomposition
-from torch._prims_common.wrappers import out_wrapper
 
 from .lowering import _init_set
 
@@ -16,9 +15,7 @@ DECOMPOSITION_OVERLOAD_OP = [
     aten._log_softmax_backward_data,
     aten.embedding_dense_backward,
     aten.addmm,
-    aten.gelu,
-    aten.native_dropout,
-    aten.native_dropout_backward
+    aten.gelu
 ]
 
 
@@ -30,6 +27,17 @@ def _register_npu_inductor_decompositons():
         if (op in decompositions):
             del decompositions[op]
 
+    @register_decomposition([aten.scatter.src])
+    @pw_cast_for_opmath
+    def scatter_src(self, input_tensor, dim, index_tensor, source_tensor):
+        (XNUMEL, YS) = input_tensor.shape
+        index_rblock = torch.arange(YS).npu().reshape((1, YS)).repeat((XNUMEL, 1))
+
+        index_tensor_brd = index_tensor.to(torch.int32).broadcast_to(XNUMEL, YS)
+        source_tensor_brd = source_tensor.broadcast_to(XNUMEL, YS).to(torch.float32)
+        scatter1 = torch.where(index_rblock == index_tensor_brd, 1.0, 0.0) * source_tensor_brd
+        return scatter1
+
     @register_decomposition([aten.expm1])
     def expm1(x):
         tensor = torch.exp(x) - torch.ones_like(x)
@@ -39,25 +47,3 @@ def _register_npu_inductor_decompositons():
     def erfc(x):
         tensor = torch.ones_like(x) - torch.exp(x)
         return tensor
-
-    @register_decomposition(aten.native_dropout)
-    @out_wrapper("out0", "out1")
-    def native_dropout(tensor_input, p, train):
-        if torch._inductor.config.fallback_random:
-            if train and p != 0:
-                return torch.ops.npu._npu_dropout(tensor_input, p)
-            return (tensor_input, torch.ones_like(tensor_input, dtype=torch.bool))
-        else:
-            from torch._decomp.decompositions import native_dropout
-            return native_dropout(tensor_input, p, train)
-
-    @register_decomposition(aten.native_dropout_backward)
-    @out_wrapper()
-    def native_dropout_backward(grad_output, mask, scale):
-        if torch._inductor.config.fallback_random:
-            p = 1 if scale == 0 else (1 - 1 / scale)
-            r = torch.ops.npu.npu_dropout_backward(grad_output, mask, p)
-            return r
-        else:
-            from torch._decomp.decompositions import native_dropout_backward
-            return native_dropout_backward(grad_output, mask, scale)
