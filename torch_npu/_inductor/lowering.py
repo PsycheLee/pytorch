@@ -5,12 +5,13 @@ from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper
 from torch._inductor.ir import Reduction
-from torch._inductor.lowering import sum_
+from torch._inductor.lowering import sum_, clone
 from torch._inductor.utils import sympy_product
 from torch._prims_common import (
     is_boolean_dtype,
     is_integer_dtype,
     get_computation_dtype,
+    ELEMENTWISE_TYPE_PROMOTION_KIND,
 )
 from torch._inductor.lowering import (
     lowerings,
@@ -30,10 +31,13 @@ from torch._inductor.lowering import (
     _make_reduction_inner,
     _validate_reduction_axis,
     add_needs_realized_inputs,
-    add_layout_constraint
+    add_layout_constraint,
+    require_channels_last,
+    _validate_dim,
+    get_promoted_dtype,
 )
 import torch_npu
-from torch_npu import npu_dtype_cast
+from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 
 
@@ -143,7 +147,6 @@ def _register_npu_inductor_fallbacks():
         make_reduction("argmin", override_return_dtype=torch.int64)
     )
 
-
     @register_lowering(aten.max, type_promotion_kind=None)
     def reduce_max(x, dim=None, keepdim=False):
         if dim is not None:
@@ -196,6 +199,10 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(npu_dtype_cast, type_promotion_kind=None)
     def _convert_npu_type(x: TensorBox, dtype: torch.dtype):
+        return to_dtype(x, dtype, copy=True)
+
+    @register_lowering(_npu_dtype_cast, type_promotion_kind=None)
+    def _convert__npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
 
     def var_mean_sum_(x, axis, correction, keepdim, return_mean):
@@ -258,7 +265,16 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        return fallback_handler(aten.cat.default)(inputs, dim)
+        if len(inputs) == 1:
+            return clone(inputs[0])
+        dim = _validate_dim(inputs[0], dim, 0)
+        dtype = get_promoted_dtype(
+            *inputs,
+            type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
+
+        )
+        inputs = [to_dtype(inp, dtype) for inp in inputs]
+        return TensorBox(ir.ConcatKernel.create(inputs, dim))
 
     make_fallback(aten._log_softmax)
     make_fallback(aten.gather)

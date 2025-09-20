@@ -32,7 +32,13 @@ def patch_is_same_tensor():
 
 def patch_is_gpu():
     from torch._inductor.utils import GPU_TYPES
+
     GPU_TYPES.append('npu')
+
+    def _return_false(device_interface):
+        return False
+
+    torch._inductor.scheduler.device_need_guard = _return_false
 
 
 def patch_has_triton():
@@ -74,3 +80,12 @@ def patch_has_triton():
 
     torch.utils._triton.has_triton = has_triton
     torch._inductor.scheduler.has_triton = has_triton
+
+
+def disable_foreach():
+    from torch._inductor.scheduler import Scheduler
+
+    def create_foreach_nodes(self):
+        return
+
+    Scheduler.create_foreach_nodes = create_foreach_nodes

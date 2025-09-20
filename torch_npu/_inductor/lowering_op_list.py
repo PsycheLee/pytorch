@@ -1,5 +1,5 @@
 import torch
-from torch_npu import npu_dtype_cast
+from torch_npu import npu_dtype_cast, _npu_dtype_cast
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
@@ -56,6 +56,7 @@ GENERATE_LIST = [
     aten.clamp_max,
     aten.mean,
     npu_dtype_cast,
+    _npu_dtype_cast,
     aten.select_scatter,
     aten.slice_scatter,
     prims.broadcast_in_dim,
@@ -73,7 +74,7 @@ GENERATE_LIST = [
     aten.bitwise_and,
     aten.squeeze,
     aten.copy,
-    aten.reciprocal
+    aten.reciprocal,
 ]
 
 GENERATE_LIST2 = [
@@ -93,7 +94,6 @@ LOWERING_OVERLOAD_OP = [
     aten.amax,
     aten.argmax,
     aten.argmin,
-    aten.sum,
 
     aten.var_mean,
     aten.var,

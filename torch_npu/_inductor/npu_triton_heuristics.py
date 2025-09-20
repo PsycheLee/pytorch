@@ -1,6 +1,7 @@
 # This file is based on triton_heuristics with heuristics designed for NPU
 import copy
 import functools
+from functools import lru_cache
 import hashlib
 import importlib
 import json
@@ -10,8 +11,13 @@ import os
 import re
 import sys
 import time
+import shutil
+import hashlib
+import csv
+import uuid
 from itertools import count
 from typing import Any, Callable, Literal, Optional, TYPE_CHECKING, Union, List
+from contextlib import contextmanager
 import torch
 from torch._logging import warning_once
 import triton
@@ -57,6 +63,7 @@ except ImportError:
     OutOfResources = None
     autograd_profiler = None
 
+import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
 
 from .codegen.split_tiling import SplitTiling
@@ -70,23 +77,109 @@ from . import config as npu_config
 kernel_idx = count()
 
 
+@contextmanager
+def create_profiler(torch_path):
+    experimental_config = torch_npu.profiler._ExperimentalConfig(
+        aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization,
+        profiler_level=torch_npu.profiler.ProfilerLevel.Level0, )
+    profile_path = torch_path
+    with torch_npu.profiler.profile(
+        activities=[torch_npu.profiler.ProfilerActivity.NPU],
+        record_shapes=False,
+        profile_memory=False,
+        with_stack=False,
+        schedule=torch_npu.profiler.schedule(wait=0, warmup=1, active=1, repeat=1, skip_first=1),
+        on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profile_path),
+        experimental_config=experimental_config) as prof:
+        yield prof
+
+
+def delete_file_base(base_path):
+    if os.path.exists(base_path):
+        shutil.rmtree(base_path)
+
+
+def read_device_time(torch_path, triton_only=True, return_list=True):
+    for root, _, files in os.walk(torch_path):
+        for file in files:
+            if file != 'kernel_details.csv':
+                continue
+            target_file = os.path.join(root, file)
+            with open(target_file, newline='') as csvfile:
+                durations = []
+                reader = csv.DictReader(csvfile)
+                for row_read in reader:
+                    durations.append(float(row_read['Duration(us)']))
+            if return_list:
+                return durations
+            ret = sum(durations)
+            return ret
+    raise RuntimeError(f"Could not find kernel_details.csv from dir {torch_path}")
+
+
+def _summarize_statistics(times, quantiles, return_mode):
+    if quantiles is not None:
+        ret = torch.quantile(times, torch.tensor(quantiles, dtype=torch.float)).tolist()
+        if len(ret) == 1:
+            ret = ret[0]
+        return ret
+    if return_mode == "all":
+        return times.tolist()
+    return getattr(torch, return_mode)(times).item()
+
+
+def do_bench_using_profiling_npu(fn, warmup=2, rep=10, grad_to_none=None, quantiles=None, return_mode="mean"):
+    if return_mode not in ["min", "max", "mean", "median", "all"]:
+        raise RuntimeError("return_mode must be one of 'min', 'max', 'mean', 'median', 'all'")
+
+    stream = torch.npu.current_stream()
+    stream.synchronize()
+
+    # Warm-up
+    for _ in range(warmup):
+        fn()
+    stream.synchronize()
+
+    random_uuid = uuid.uuid4().hex
+    md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
+    torch_path = os.path.join(os.getcwd(), "profile_result", f"triton_{md5_hash}")
+    with create_profiler(torch_path) as prof:
+        stream.synchronize()
+        for _ in range(rep + 10):
+            fn()
+            prof.step()
+        stream.synchronize()
+    times = read_device_time(torch_path, triton_only=False, return_list=True)
+    delete_file_base(torch_path)
+    return _summarize_statistics(torch.tensor(times), quantiles, return_mode)
+
+
 @dataclasses.dataclass
 class GridNpu(GridExpr):
     numels: List[str] = None
+    mode: Literal["python", "cpp"] = "python"
 
     def generate(self, meta: dict[str, int]) -> None:
         numel_args = []
         split_axis = meta.get("split_axis", None)
         split_blocks = meta.get("split_blocks", None)
         if split_axis is None or split_blocks is None:
-            raise RuntimeError(f"Could not get split_axis or split_blocks from meta {meta}.")
+            raise RuntimeError(
+                f"Could not get split_axis or split_blocks from meta {meta}."
+            )
 
         def grid_fn(i):
             if i >= len(split_axis):
                 return "1"
             axis = split_axis[i]
             block = split_blocks[i]
-            return f"({self.numels[axis]} + {block} - 1) // {block}"
+            if block is None or block == 1:
+                return self.numels[axis]
+            if self.mode == "python":
+                return f"({self.numels[axis]} + {block} - 1) // {block}"
+            else:
+                return f"(({self.numels[axis]} + ({block} - 1)) / ({block}))"
+
         self.x_grid = grid_fn(0)
         self.y_grid = grid_fn(1)
         self.z_grid = grid_fn(2)
@@ -102,8 +195,10 @@ class GridExprNpu(GridExpr):
     ) -> GridExpr:
         grid_cls = globals()[inductor_meta["grid_type"]]
         if not issubclass(grid_cls, GridNpu):
-            raise AssertionError(f"grid_type in inductor_meta must be subclass of GridNpu"
-                                 f"but got {inductor_meta['grid_type']}")
+            raise AssertionError(
+                f"grid_type in inductor_meta must be subclass of GridNpu"
+                f"but got {inductor_meta['grid_type']}"
+            )
         grid = grid_cls(inductor_meta=inductor_meta, mode=mode, numels=numels)
         if isinstance(cfg, Config):
             cfg = config_to_dict(cfg)
@@ -502,6 +597,11 @@ class NPUCachingAutotuner(CachingAutotuner):
             "stream": input_stream,
             # User defined triton kernels will have arbitrary kwarg names
             "meta": input_launcher.config.kwargs,
+            "config": config_to_dict(input_launcher.config),
+            "inductor_meta": self.inductor_meta,
+            "triton_meta": self.triton_meta,
+            "def_args": input_launcher.def_args,
+            "call_args": input_launcher.call_args,
         }
         from torch._inductor.codecache import CudaKernelParamCache
 
@@ -531,13 +631,11 @@ class NPUCachingAutotuner(CachingAutotuner):
                 stream=stream,
             )
 
-        if with_profiler:
-            from torch._inductor.utils import do_bench_using_profiling
-            ret = do_bench_using_profiling(kernel_call, warmup=10, rep=1)
+        if self.inductor_meta.get("profile_bandwidth_with_do_bench_using_profiling", False):
+            return do_bench_using_profiling_npu(kernel_call, rep=1)
 
-        # remove fast_flush=True for high version triton
-        ret = benchmarker.benchmark_gpu(kernel_call, rep=1)
-        return ret
+        return benchmarker.benchmark_gpu(kernel_call, rep=1)
+
 
     def autotune_to_one_config(self, *args, **kwargs):
         """Do the actual autotuning"""
@@ -550,6 +648,15 @@ class NPUCachingAutotuner(CachingAutotuner):
         )
         if self.save_cache_hook:
             self.save_cache_hook(self.launchers[0].config, self.autotune_time_taken_ns)
+
+    @lru_cache(None)
+    def get_fx_graph_dump_path(self):
+        traced_graph_hash = self.inductor_meta.get("traced_graph_hash")
+        dump_dir = self.inductor_meta.get("traced_graph_dir", "")
+        dump_path = os.path.join(dump_dir, traced_graph_hash)
+        if dump_dir == "" or not os.path.exists(dump_path):
+            return None
+        return dump_path
 
     def get_fx_graph_call(self, auto_fallback=False):
         kernel_name = self.inductor_meta.get("kernel_name", "triton_")
@@ -593,8 +700,13 @@ class NPUCachingAutotuner(CachingAutotuner):
         return fx_graph_call, kernel_name, dump_path, fx_module
 
     def data_dump(self, *args, dump_path=None):
+        dump_path = self.get_fx_graph_dump_path() if dump_path is None else dump_path
+        if dump_path is None:
+            log.warning(f"data dump for kernel {self.get_fn_name()} failed, no valid dump_path is supplied.")
+            return False
         data_dump_path = os.path.join(dump_path, 'data.pth')
         torch.save(args, data_dump_path)
+        return True
 
     def get_fn_name(self):
         if self.fn_name is not None:
@@ -651,12 +763,11 @@ class NPUCachingAutotuner(CachingAutotuner):
         return True
         
 
-    def check_accuracy(self, *args, launcher, stream, **kwargs):
+    def check_accuracy(self, *args, launcher, grid, stream, **kwargs):
         fx_graph_call, kernel_name, dump_path, fx_module = self.get_fx_graph_call()
         if not fx_graph_call:
             return None
         call_outputs_indices = fx_module.call_args_mapping[fx_module.num_inputs:]
-        self.data_dump(*args, dump_path=dump_path)
 
         fx_args = []
         for idx in fx_module.call_args_mapping:
@@ -668,10 +779,9 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         fx_graph_call(*fx_args)
 
-        ret = launcher(
+        launcher(
             *args,
             **kwargs,
-            grid=grid,
             stream=stream,
         )
 
@@ -730,16 +840,42 @@ class NPUCachingAutotuner(CachingAutotuner):
         torch.save(dump_args, f"{dump_path}/{idx}_{fn_name}_after.pt")
         return result
 
+    def maybe_run_debug(self, *args, grid_, stream, launcher, **kwargs):
+        kernel_name = self.get_fn_name()
+        log.info(f"Try to run debug mode for kernel {kernel_name}.")
+        if npu_config.dump_fx_graph:
+            _ = self.data_dump(*args)
+
+        if npu_config.check_accuracy:
+            if self.check_accuracy(*args, launcher=launcher, grid=grid_, stream=stream, **kwargs):
+                return "check_accuracy"
+        elif npu_config.force_fallback_kernel_id:
+            fallback_result = self.fallback_to_fx(*args, launcher=launcher, grid_=grid_, stream=stream, **kwargs)
+            if fallback_result is not None:
+                log.debug(f"fallback kernel {self.get_fn_name()} to fx graph call.")
+                return "force_fallback_kernel_id"
+            else:
+                log.warning(f"kernel {self.get_fn_name()} could not fallback to fx.")
+        elif npu_config.aot_inductor.debug_kernel_in_run:
+            _ = self.debug_kernel_in_run(*args, launcher=launcher, grid_=grid_, stream=stream, **kwargs)
+            return "debug_kernel_in_run"
+
+        log.info(f"No debug mode is activated for kernel {kernel_name}.")
+        return None
 
     def run(
         self, *args, stream, benchmark_run=False, **kwargs
     ):  # type:ignore[override]
         if self.triton_interpret:
             args, grid = self._interpret_args_grid(args, self.configs[0])
+            copied_kwargs = copy.copy(self.configs[0].kwargs)
+            copied_kwargs.pop('split_axis', None)
+            copied_kwargs.pop('split_blocks', None)
+
             return self.fn[grid](
                 *args,
                 **kwargs,
-                **self.configs[0].kwargs,
+                **copied_kwargs,
             )
 
         if hasattr(self.launchers[0], "fallback"):
@@ -772,26 +908,11 @@ class NPUCachingAutotuner(CachingAutotuner):
         if self.dump_launch_params:
             _dump_launch_params(args, kwargs, launcher, self.fn.__name__)
 
-        if npu_config.check_accuracy:
-            if self.check_accuracy(*args, launcher=launcher, stream=stream, **kwargs):
-                return
-
-        elif npu_config.dump_fx_graph:
-            fx_graph_call, kernel_name, dump_path, _ = self.get_fx_graph_call()
-            if not fx_graph_call:
-                log.warning(f"data dump for kernel {kernel_name} failed!")
-            else:
-                self.data_dump(*args, dump_path=dump_path)
-
-        elif npu_config.force_fallback_kernel_id:
-            fallback_result = self.fallback_to_fx(*args, launcher=launcher, stream=stream, **kwargs)
-            if fallback_result is not None:
-                log.debug(f"fallback kernel {self.get_fn_name()} to fx graph call.")
-                return
-            else:
-                log.warning(f"kernel {self.get_fn_name()} could not fallback to fx.")
-        elif npu_config.aot_inductor.debug_kernel_in_run:
-            return self.debug_kernel_in_run(*args, launcher=launcher, stream=stream, **kwargs)
+        _, grid = self._interpret_args_grid(args, launcher.config)
+        debug_mode = self.maybe_run_debug(*args, grid_=grid, stream=stream, launcher=launcher, **kwargs)
+        if debug_mode:
+            log.info(f"Kernel {self.get_fn_name()} goes into {debug_mode} and return.")
+            return
 
         # it is faster than entering and exiting a context manager, even if the context
         # manager is a nullcontext.
@@ -817,6 +938,30 @@ class NPUCachingAutotuner(CachingAutotuner):
                 **kwargs,
                 stream=stream,
             )
+
+    def _interpret_args_grid(
+            self, args: tuple[Any, ...], cfg: Config
+    ) -> tuple[tuple[Any, ...], tuple[int, int, int]]:
+
+        numels = [
+            arg
+            for arg in self.fn.arg_names
+            if "_numel" in arg
+        ]
+        grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels).eval_slow(
+            dict(
+                zip(
+                    [
+                        *self.fn.arg_names,
+                        *self.inductor_meta.get("extra_launcher_args", ()),
+                    ],
+                    args,
+                )
+            )
+        )
+        if self.inductor_meta.get("extra_launcher_args"):
+            args = args[: -len(self.inductor_meta["extra_launcher_args"])]
+        return args, grid
 
 
 class NPUDebugAutotuner(NPUCachingAutotuner):
@@ -1107,11 +1252,8 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
     def do_batch_benchmark(tilling_kernel_list):
 
         def delete_file(base_path):
-            import shutil
             if os.path.exists(base_path):
                 shutil.rmtree(base_path)
-
-        import torch_npu
 
         stream = torch.npu.current_stream()
         experimental_config = torch_npu.profiler._ExperimentalConfig(
@@ -1121,7 +1263,6 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
             data_simplification=False
         )
 
-        import uuid
         random_uuid = uuid.uuid4().hex
         md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
 
