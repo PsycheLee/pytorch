@@ -12,7 +12,7 @@ from .. import config
 # generate tiling configs
 class TileGenerator:
 
-    def __init__(self, numels, axis_names, tiling_axis, split_axis, low_dims, persistent_reduction,
+    def __init__(self, numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
                  configs, dtype, dual_reduction=False):
         self.numels = numels.copy()
 
@@ -21,6 +21,7 @@ class TileGenerator:
         self.sub_blocks = self.blocks.copy()
         self.axis_name = axis_names
         self.tiling_axis = tiling_axis
+        self.no_loop_axis = no_loop_axis
         self.split_axis = split_axis
         self.low_dims = low_dims
         self.configs = configs
@@ -191,6 +192,9 @@ class TileGenerator:
             for axis in self.low_dims:
                 if self.axis_name[axis][0] == "r" and self.persistent_reduction:
                     continue
+                if axis in self.no_loop_axis:
+                    continue
+
                 numel = self.sub_blocks[axis]
                 if numel == 1:
                     continue
@@ -235,6 +239,9 @@ class TileGenerator:
             for axis in tiling_not_low_dims:
                 if self.axis_name[axis][0] == "r" and self.persistent_reduction:
                     continue
+                if axis in self.no_loop_axis:
+                    continue
+
                 if self.descend_one_axis(axis):
                     return True
             total = self.calculate_total_numel()

@@ -201,9 +201,45 @@ class SplitTiling:
         for i, x in enumerate(self.kernel.tiling_axis):
             x.tiling_order = i
 
+    # no_loop_axis 原则1：优先从low_dims tiling轴中选择小numel的轴
+    # no_loop_axis 原则2：low_dims 轴仍未超过阈值，从tiling轴中选择其他轴
+    # no_loop_axis 原则3：所有轴的所占空间预估小于等于2k时，无需loop
+    def select_no_loop_axis(self):
+        sorted_low_dims = [self.kernel.sorted_axis[dim] for dim in self.kernel.low_dims]
+        sorted_low_dims = sorted(sorted_low_dims, key=lambda x: x.length)
+        total_numels = 1
+
+        def stop_loop(axis, current_numels):
+            is_reduce_or_split_axis = (axis.prefix == 'r' or axis.is_split_axis)
+            if (is_reduce_or_split_axis or
+                not axis.is_tiling_axis or
+                axis.is_no_loop_axis):
+                return False, current_numels
+            current_numels *= axis.length
+            over_flow = current_numels > 2 * 1024
+            if not over_flow:
+                axis.is_no_loop_axis = True
+            return over_flow, current_numels
+
+        if self.kernel.persistent_reduction:
+            for axis in self.kernel.sorted_axis:
+                if axis.prefix == 'r':
+                    total_numels *= axis.length
+
+        for axis in sorted_low_dims:
+            overflow, total_numels = stop_loop(axis, total_numels)
+            if overflow:
+                return
+
+        for axis in reversed(self.kernel.sorted_axis):
+            overflow, total_numels = stop_loop(axis, total_numels)
+            if overflow:
+                return
+
     def select_split_tiling_axis(self):
         self.select_split_axis()
         self.select_tiling_axis()
+        self.select_no_loop_axis()
 
     # the below logic doesn't work when there're two reduction axis, but only one need outer reduction
     def should_outer_reduce_me(self, x):
