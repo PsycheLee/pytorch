@@ -221,14 +221,14 @@ def set_last_usage(
 
 def wrap_scheduler_codegen(fn):
     @functools.wraps(fn)
-    def npu_sheduler_codegen(self):
+    def npu_sheduler_codegen(self, *args, **kwargs):
         future_used_buffers = set()
         for node_name in V.graph.get_output_names():
             future_used_buffers.add(node_name)
         for node in reversed(self.nodes):
             set_last_usage(node, future_used_buffers, self.mutation_real_name)
             future_used_buffers.update(node.last_usage)
-        return fn(self)
+        return fn(self, *args, **kwargs)
     return npu_sheduler_codegen
 
 def npu_compute_ancestors(self) -> None:
