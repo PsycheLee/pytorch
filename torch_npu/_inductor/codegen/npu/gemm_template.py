@@ -211,16 +211,16 @@ OPT_MM_ARGS_CATLASS_1X = r"""
     static const uint32_t COMPUTE_LENGTH_A = 96 * 1024 / sizeof(ElementA);
     static const uint32_t COMPUTE_LENGTH_B = 96 * 1024 / sizeof(ElementB);
     using PaddingTag = Catlass::Gemm::Kernel::PaddingTag;
-    constexpr PaddingTag paddingTagA = (std::is_same_v<LayoutA, layout::zN> || std::is_same_v<LayoutA, layout::nZ> ?
-        PaddingTag::NO_PADDING : PaddingTag::PADDING_BLOCK_ND);
-    constexpr PaddingTag paddingTagB = (std::is_same_v<LayoutB, layout::zN> || std::is_same_v<LayoutB, layout::nZ> ?
-        PaddingTag::NO_PADDING : PaddingTag::PADDING_BLOCK_ND);
+    constexpr PaddingTag paddingTagA = (std::is_same_v<LayoutA, layout::zN> || std::is_same_v<LayoutA, layout::nZ>) ?
+        PaddingTag::NO_PADDING : PaddingTag::PADDING_BLOCK_ND;
+    constexpr PaddingTag paddingTagB = (std::is_same_v<LayoutB, layout::zN> || std::is_same_v<LayoutB, layout::nZ>) ?
+        PaddingTag::NO_PADDING : PaddingTag::PADDING_BLOCK_ND;
     using PaddingBuilderA = Catlass::Gemm::Kernel::PaddingBuilder<
         ArchTag, ElementA, LayoutA, COMPUTE_LENGTH_A, paddingTagA>;
     using GlobalPaddingA = PaddingBuilderA::Padding;
     using PaddingBuilderB = Catlass::Gemm::Kernel::PaddingBuilder<
         ArchTag, ElementB, LayoutB, COMPUTE_LENGTH_B, paddingTagB>;
-    using GlobalPaddingB = PaddingBuilderA::Padding;
+    using GlobalPaddingB = PaddingBuilderB::Padding;
 
     using LayoutMmadA = typename PaddingBuilderA::LayoutAfterPadding;
     using LayoutMmadB = typename PaddingBuilderB::LayoutAfterPadding;
