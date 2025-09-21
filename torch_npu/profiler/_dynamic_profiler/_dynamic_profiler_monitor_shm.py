@@ -95,9 +95,10 @@ class DynamicProfilerShareMemory:
         if os.environ.get("RANK") is not None:
             return False
         cmdline_path = f"/proc/{os.getpid()}/cmdline"
+        max_size = 1024
         try:
             with open(cmdline_path, "rb") as f:
-                content = f.read().split(b'\x00')
+                content = f.read(max_size).split(b'\x00')
             args = [arg.decode("utf-8", errors="ignore") for arg in content if arg]
             if len(args) < 2:
                 return False
