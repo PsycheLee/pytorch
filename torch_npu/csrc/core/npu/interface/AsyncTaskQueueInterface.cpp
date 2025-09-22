@@ -56,6 +56,7 @@ public:
     void LaunchBatchCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
                                        size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIdxs,
                                        size_t numAttrs, size_t *failIndex,aclrtStream stream);
+    void LaunchBatchCopyTaskEnQueue(const string &op_name, const PROC_FUNC &acl_call);
 };
 
 class EventTask {
@@ -110,7 +111,7 @@ void AsyncBatchCopyTask::LaunchBatchCopyTaskEnQueue(const string &op_name, const
     at_npu::native::ExecuteParasOpApiV2 execParams;
     execParams.opName =  const_cast<std::string*>(&op_name);
     execParams.customHandler = const_cast<PROC_FUNC*>(&acl_call);
-//    TORCH_NPU_WARN("LaunchBatchCopyTask::LaunchBatchCopyTask==========>:",sizeof(at_npu::native::ExecuteParasOpApiV2));
+    ASCEND_LOGD("LaunchBatchCopyTask::dsts_size==前========%zu:", sizeof(at_npu::native::ExecuteParasOpApiV2));
     c10_npu::queue::QueueParas params(c10_npu::queue::EXECUTE_OPAPI_V2, sizeof(at_npu::native::ExecuteParasOpApiV2), &execParams);
     c10_npu::enCurrentNPUStream(&params);
 }
@@ -146,7 +147,7 @@ void AsyncBatchCopyTask::LaunchBatchCopyTask(void **dsts, size_t *dstLens, void 
                 srcLens[i]=shared_srcLens->at(i);
                 attrsIndexes[i]=shared_attrsIdxs->at(i);
                 attrs[i]=shared_attrs->at(i);
-                TORCH_NPU_WARN("LaunchBatchCopyTask::dsts_size==后========:i====>",i,"，dstLens=>",dstLens[i],"，dsts=:",static_cast<float *>(dsts[i]),"，attrsIdxs=>",attrsIndexes[i]);
+                ASCEND_LOGD("LaunchBatchCopyTask::dsts_size==后========:i====>%zu,dstLens=%zu,dsts=%zu,attrsIdxs=%zu",i,dstLens[i],static_cast<float *>(dsts[i]),attrsIndexes[i]);
             }
             auto ret = c10_npu::acl::AclrtMemcpyBatchAsync(dsts,dstLens,srcs, srcLens,numBatches,attrs,attrsIndexes,numAttrs,failIndex,stream);
                                             std::get<6>(t),std::get<7>(t),std::get<8>(t),std::get<9>(t));
@@ -158,10 +159,8 @@ void AsyncBatchCopyTask::LaunchBatchCopyTask(void **dsts, size_t *dstLens, void 
                                                                   params.correlation_id);
 #endif
     } else {
-        NPU_CHECK_ERROR(c10_npu::acl::AclrtMemcpyBatchAsync(dsts, dstLens, srcs,
-                                                            srcLens, numBatches, attrs,
-                                                            attrsIdxs, numAttrs,
-                                                            failIndex, stream));
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtMemcpyBatchAsync(dsts, dstLens, srcs, srcLens, numBatches, attrs, attrsIdxs,
+                                                            numAttrs, failIndex, stream));
     }
 }
 
