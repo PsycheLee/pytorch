@@ -32,8 +32,14 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
         partition_signatures: Optional[ir.GraphPartitionSignature] = None
     ):
         if is_subgraph:
-            assert subgraph_name is not None
-            assert parent_wrapper is not None
+            if subgraph_name is None:
+                raise ValueError(
+                    "subgraph_name must be provided for python wrapper"
+                )
+            if parent_wrapper is None:
+                raise ValueError(
+                    "parent_wrapper must be provided for python wrapper"
+                )
             return SubgraphPythonWrapperCodegen(
                 subgraph_name, parent_wrapper, partition_signatures
             )

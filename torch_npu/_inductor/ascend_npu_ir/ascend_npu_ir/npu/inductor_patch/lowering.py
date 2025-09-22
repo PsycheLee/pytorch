@@ -106,7 +106,6 @@ _T = TypeVar("_T")
 _P = ParamSpec("_P")
 
 # TODO(jansel): we should implement decomps or lowerings for these
-# https://github.com/pytorch/torchdynamo/issues/327
 FALLBACK_ALLOW_LIST = OrderedSet(
     [
         "torchvision::roi_align",
@@ -505,7 +504,6 @@ add_needs_realized_inputs(
 )
 
 # TODO(jansel): ezyang says we won't need this in the future, try removing it
-# based on https://github.com/pytorch/pytorch/blob/9e3eb329df8f701/c10/core/ScalarType.h#L28
 DTYPE_ID_LOOKUP = {
     0: torch.uint8,
     1: torch.int8,
@@ -2821,7 +2819,6 @@ def sdpa_constraint(fx_node, *args, **kwargs):
             # The 0 and 5th arguments for aten._scaled_dot_product_efficient_attention_backward.default
             # are for out and gradient_out. They have to be in
             # (3, 1, 2, 0) stride order. Otherwise the kernel will crash.
-            # Check https://github.com/pytorch/pytorch/issues/138772
             stride_order = (3, 1, 2, 0)
 
         if not meta_val.is_cuda:
@@ -2952,8 +2949,6 @@ make_fallback(aten._trilinear)
 
 # 3) Difficult
 # Scans
-# See the discussion at
-# https://dev-discuss.pytorch.org/t/pytorch-sparse-gnn-compiler-rfc/1644/19
 make_fallback(aten.segment_reduce.default)
 make_fallback(aten._segment_reduce_backward.default)
 
@@ -3010,7 +3005,6 @@ make_fallback(aten.mode)
 make_fallback(aten.median)
 make_fallback(aten.nanmedian)
 make_fallback(aten.randperm)
-# see: https://github.com/pytorch/pytorch/pull/121354
 make_fallback(aten.resize_)
 make_fallback(aten.resize_as_)
 
@@ -3538,7 +3532,6 @@ def tensor_constructor(fill_value):
         dtype = dtype or torch.get_default_dtype()
         if len(size) == 1 and isinstance(size[0], (list, tuple, torch.Size)):
             size = tuple(size[0])
-        # See https://github.com/pytorch/pytorch/issues/118102
         # All sizes at lowering time should be sympy.Symbol, not SymInt!
         for s in size:
             assert not isinstance(s, torch.SymInt)
@@ -3937,10 +3930,7 @@ def _unsafe_index(x, indices):
 # We cannot have this lowering as a decomposition as it introduces
 # mutation in the graph, which is bad for Aot Autograd. Aot Autograd runs dead
 # code elimination and common subexpression elimination optimizations, which
-# assume graphs to be side-effect free. More details at
-# https://github.com/pytorch/torchdynamo/issues/1235
-# and
-# https://github.com/pytorch/torchdynamo/issues/1863
+# assume graphs to be side-effect free. 
 @register_lowering(aten.index_put)
 def index_put(x, indices, values, accumulate=False):
     return index_put_impl_(
@@ -4006,7 +3996,6 @@ def index_put_impl_(self, indices, values, accumulate, check, may_realize=False)
             return x.get_name() if isinstance(x, ir.Buffer) else None
 
         def indice_slice_from_randperm(indice):
-            # Refer to: https://github.com/pytorch/pytorch/pull/139366#discussion_r1825424660
             # For this specific pattern, indices is unique as coming from torch.randperm.
             # However, as the content of the indices is unknown, we have to check this specific pattern.
             if isinstance(indice, TensorBox) and isinstance(indice.data, ir.BaseView):
@@ -4022,7 +4011,6 @@ def index_put_impl_(self, indices, values, accumulate, check, may_realize=False)
         if try_get_name(self) in values.get_read_names() and not all(
             indice_slice_from_randperm(indice) for indice in indices
         ):
-            # Fix issue: https://github.com/pytorch/pytorch/issues/138908
             # When self and values have memory overlapping, indices may
             # contain duplicate values, potentially causing incorrect results since
             # the load of `values` might contain modified value from the store of `self`.
@@ -6482,7 +6470,6 @@ def div_mode(a, b, rounding_mode=None):
     both_boolean = is_boolean_type(a) and is_boolean_type(b)
 
     # floordiv and truncdiv need special handling for integer tensors on Triton,
-    # see the discussion at https://github.com/openai/triton/issues/605
     if rounding_mode == "floor":
         assert not both_boolean, "floordiv operands can not be boolean at the same time"
         return fallback_handler(aten.div.Tensor_mode)(a, b, rounding_mode=rounding_mode)
