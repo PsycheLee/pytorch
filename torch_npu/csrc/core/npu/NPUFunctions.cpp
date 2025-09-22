@@ -22,9 +22,12 @@ thread_local int targetDeviceIndex = -1;
 bool is_lazy_set_device()
 {
     static bool is_lazy_set = []() {
-        const std::string baseCannversion = "8.3.RC1";
-        const std::string baseCannModule = "CANN";
-        bool lazy_val = IsGteCANNVersion(baseCannversion, baseCannModule);
+        bool lazy_val = c10_npu::option::OptionsManager::LazySetDevice();
+        if (lazy_val) {
+            const std::string baseCannversion = "8.3.RC1";
+            const std::string baseCannModule = "CANN";
+            lazy_val = IsGteCANNVersion(baseCannversion, baseCannModule);
+        }
         ASCEND_LOGW("is_lazy_set_device %d", lazy_val);
         return lazy_val;
     }();
