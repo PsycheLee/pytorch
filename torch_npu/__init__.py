@@ -75,7 +75,6 @@ from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_colle
     add_optim_method, _inductor_register_device_op_overrides, \
     _apply_npu_show_warning, _apply_npugraph_tree_methods
 from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
-from torch_npu.npu._stream_check import apply_sanitizer_patch
 from torch_npu.npu._format import _apply_npu_format_patch
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
@@ -300,7 +299,6 @@ _dynamo_register_interface_for_device()
 if 'TORCH_NPU_SANITIZER' in os.environ:
     import torch_npu.npu._sanitizer as csan
 
-    apply_sanitizer_patch()
     csan.enable_npu_sanitizer()
 
 # register npu device op overrides for inductor
