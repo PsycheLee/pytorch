@@ -12,6 +12,7 @@ import platform
 import time
 from pathlib import Path
 from typing import Union
+import hashlib
 
 import distutils.ccompiler
 import distutils.command.clean
