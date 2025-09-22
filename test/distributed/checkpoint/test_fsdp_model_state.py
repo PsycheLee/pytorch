@@ -61,8 +61,8 @@ class FsdpModelStateCheckpoint(NPUDTensorTestBase):
                 self.assertEqual(model.weight, model_2.weight)
                 self.assertEqual(model.bias, model_2.bias)
 
-    @with_comms
     @skipIfUnsupportMultiNPU(4)
+    @with_comms
     @with_temp_dir
     def test_fsdp_model_state_no_resharding(self):
         self._test_fsdp_model_state(process_group=None)
@@ -82,8 +82,8 @@ class FsdpModelStateCheckpoint(NPUDTensorTestBase):
 
         return my_fsdp
 
-    @with_comms
     @skipIfUnsupportMultiNPU(4)
+    @with_comms
     @with_temp_dir
     def test_fsdp_model_state_with_resharding(self):
         self._test_fsdp_model_state(process_group=self._create_new_dist_group())

@@ -36,8 +36,8 @@ class DTensorAPITest(NPUDTensorTestBase):
         # at least with 2d mesh
         return 4
 
-    @with_comms
     @skipIfUnsupportMultiNPU(4)
+    @with_comms
     def test_distribute_tensor(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
         shard_spec = [Shard(0)]
@@ -54,8 +54,8 @@ class DTensorAPITest(NPUDTensorTestBase):
                 self.assertTrue(dist_tensor.requires_grad)
                 self.assertTrue(dist_tensor.is_leaf)
 
-    @with_comms
     @skipIfUnsupportMultiNPU(4)
+    @with_comms
     def test_distribute_tensor_uneven_sharding(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
         input_sizes_and_shard_dims = [
@@ -77,8 +77,8 @@ class DTensorAPITest(NPUDTensorTestBase):
             local_tensor = dist_tensor.to_local()
             self.assertEqual(local_tensor, splitted_tensor_list[self.rank])
 
-    @with_comms
     @skipIfUnsupportMultiNPU(4)
+    @with_comms
     def test_distribute_module(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
         # fully shard all linear modules on dim 0
@@ -141,8 +141,8 @@ class DTensorAPITest(NPUDTensorTestBase):
             else:
                 self.assertEqual(param.placements, replica_spec)
 
-    @with_comms
     @skipIfUnsupportMultiNPU(4)
+    @with_comms
     def test_distribute_module_input_fn_output_fn(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
 
@@ -186,8 +186,8 @@ class DTensorAPITest(NPUDTensorTestBase):
         self.assertTrue(isinstance(param_grad, DTensor))
         self.assertTrue(isinstance(param_grad.placements[0], Replicate))
 
-    @with_comms
     @skipIfUnsupportMultiNPU(4)
+    @with_comms
     def test_distribute_module_meta(self):
         # If  the model is too big, the user may first the create entire model on the meta device and then initialize
         # it on the device in the partition function.

@@ -7,8 +7,8 @@ import torch.utils._pytree as pytree
 from torch import Tensor
 
 from torch.distributed._tensor import DeviceMesh, distribute_tensor, DTensor
-from torch.distributed._tensor.placement_types import (
-    _Partial,
+from torch.distributed.tensor.placement_types import (
+    Partial,
     Placement,
     Replicate,
     Shard,
@@ -136,8 +136,8 @@ class DistElementwiseOpsTest(NPUDTensorTestBase):
     @with_comms
     def test_partial_add(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
-        d_1 = DTensor.from_local(torch.rand(2, 2), device_mesh, [_Partial()])
-        d_2 = DTensor.from_local(torch.rand(2, 2), device_mesh, [_Partial()])
+        d_1 = DTensor.from_local(torch.rand(2, 2), device_mesh, [Partial()])
+        d_2 = DTensor.from_local(torch.rand(2, 2), device_mesh, [Partial()])
         d_3 = d_1 + d_2
         self.assertEqual(d_3._spec.placements[0].is_partial(), True)
 
@@ -217,7 +217,7 @@ class DistElementwiseOpsTest(NPUDTensorTestBase):
         with self.assertRaisesRegex(RuntimeError, "supported"):
             self._run_sharded_elementwise_ops(
                 device_mesh=device_mesh,
-                placements=[_Partial(ReduceOp.SUM)],
+                placements=[Partial(ReduceOp.SUM)],
                 input_size=(8, 5),
                 op=torch.nn.functional.dropout,
             )
