@@ -11,8 +11,8 @@ import os
 from contextlib import contextmanager
 import torch
 import torch.distributed as dist
+from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 import torch_npu
-
 
 TestSkip = namedtuple('TestSkip', 'exit_code, message')
 TEST_SKIPS = {
@@ -40,22 +40,28 @@ def skipIfUnsupportMultiNPU(npu_number_needed):
     return skip_dec
 
 
+class NPUDTensorTestBase(DTensorTestBase):
+    @property
+    def device_type(self):
+        return "npu"
+
+
 def with_comms(func):
     if func is None:
         raise RuntimeError("Test function is None.")
 
+    def get_device_type(self):
+        if torch.npu.is_available() and torch.npu.device_count() >= self.world_size:
+            return "npu"
+        return "cpu"
+
     @wraps(func)  # pyre-ignore[6]
     def wrapper(
-        self, *args: Tuple[object], **kwargs: Dict[str, Any]  # type: ignore[misc]
+            self, *args: Tuple[object], **kwargs: Dict[str, Any]  # type: ignore[misc]
     ) -> None:
-        # if backend not specified, and npu available, then use hccl, else gloo
-        if torch.npu.is_available() and torch.npu.device_count() >= self.world_size:
-            self.device_type = "npu"
-        else:
-            self.device_type = "cpu"
 
         pg_backend = (
-            "hccl" if self.device_type == "npu" else "gloo"
+            "hccl" if get_device_type(self) == "npu" else "gloo"
         )
         if pg_backend == "hccl" and torch.npu.device_count() < self.world_size:
             raise RuntimeError(TEST_SKIPS[f"multi-npu-{self.world_size}"].message)

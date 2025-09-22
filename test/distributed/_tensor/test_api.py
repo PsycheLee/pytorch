@@ -9,11 +9,9 @@ from torch.distributed._tensor import (
     Shard,
 )
 from torch.testing._internal.common_utils import run_tests
-from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
-
 
 import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU, NPUDTensorTestBase
 
 
 class MyModel(nn.Module):
@@ -31,7 +29,7 @@ class MyModel(nn.Module):
             m.reset_parameters()
 
 
-class DTensorAPITest(DTensorTestBase):
+class DTensorAPITest(NPUDTensorTestBase):
     @property
     def world_size(self) -> int:
         # hard code world size to 4 as we need to test

@@ -9,18 +9,14 @@ from torch.distributed.checkpoint.default_planner import (
     DefaultSavePlanner,
     DefaultLoadPlanner,
 )
-
-from torch.testing._internal.distributed._tensor.common_dtensor import (
-    DTensorTestBase,
-)
 from torch.testing._internal.distributed.checkpoint_utils import with_temp_dir
 
 import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU, NPUDTensorTestBase
 from torch_npu.testing.testcase import run_tests
 
 
-class FsdpModelStateCheckpoint(DTensorTestBase):
+class FsdpModelStateCheckpoint(NPUDTensorTestBase):
     def _test_fsdp_model_state(self, process_group) -> None:
         CHECKPOINT_DIR = self.temp_dir
 
