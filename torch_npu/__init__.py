@@ -172,7 +172,6 @@ def _apply_class_patches():
     _add_collect_env_methods()
     add_dynamo_methods()
     add_optim_method()
-    apply_sanitizer_patch()
     _apply_sharded_grad_scaler_patch()
     add_perf_dump_patch()
     _apply_distributed_methods_patch()
@@ -301,6 +300,7 @@ _dynamo_register_interface_for_device()
 if 'TORCH_NPU_SANITIZER' in os.environ:
     import torch_npu.npu._sanitizer as csan
 
+    apply_sanitizer_patch()
     csan.enable_npu_sanitizer()
 
 # register npu device op overrides for inductor
