@@ -26,21 +26,32 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
 
     @staticmethod
     def create(
-        is_subgraph: bool, subgraph_name: str, parent_wrapper: PythonWrapperCodegen
+        is_subgraph: bool, 
+        subgraph_name: str, 
+        parent_wrapper: PythonWrapperCodegen, 
+        partition_signatures: Optional[ir.GraphPartitionSignature] = None
     ):
         if is_subgraph:
-            return SubgraphPythonWrapperCodegen(subgraph_name, parent_wrapper)
+            assert subgraph_name is not None
+            assert parent_wrapper is not None
+            return SubgraphPythonWrapperCodegen(
+                subgraph_name, parent_wrapper, partition_signatures
+            )
         return NpuMlirWrapperCodeGen()
 
     @cache_on_self
     def write_triton_header_once(self) -> None:
-        self.header.splice(
-            """
-            {}
-            """.format(
+        import_str = ""
+        if config.triton.autotune_at_compile_time:
+            self.kernel_autotune_calls.splice(import_str)
+            self.kernel_autotune_calls.writeline(
                 V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
             )
-        )
+        if not V.graph.cpp_wrapper:
+            self.imports.splice(import_str, strip=True)
+            self.imports.writeline(
+                V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
+            )
 
     def write_header(self) -> None:
         self.header.splice(
