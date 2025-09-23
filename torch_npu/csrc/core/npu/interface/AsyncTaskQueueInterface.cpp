@@ -117,7 +117,7 @@ QueueParas AsyncBatchCopyTask::LaunchBatchCopyTaskEnQueue(const string &op_name,
 
 void AsyncBatchCopyTask::LaunchBatchCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
                                              size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
-                                             size_t numAttrs, size_t *failIndex, aclrtStream stream)
+                                             size_t numAttrs, aclrtStream stream)
 {
     RECORD_FUNCTION(batch_copy_paras, std::vector<c10::IValue>({}));
     auto cur_stream = c10_npu::getCurrentNPUStream();
@@ -132,9 +132,12 @@ void AsyncBatchCopyTask::LaunchBatchCopyTask(void **dsts, size_t *dstLens, void 
         auto shared_srcLens = std::make_shared<std::vector<size_t>> (srcLens, srcLens + numBatches);
         auto shared_attrs = std::make_shared<std::vector<aclrtMemcpyBatchAttr>> (attrs, attrs + numBatches);
         auto shared_attrsIndexes = std::make_shared<std::vector<size_t>> (attrsIndexes, attrsIndexes + numBatches);
-        size_t acl_failIndex = *failIndex;
+        for (size_t i = 0; i < numBatches; ++i) {
+            ASCEND_LOGD("LaunchBatchCopyTask::dsts_size==前========:i====>%zu,dstLens=%zu,dsts=%zu,attrsIndexes=%zu,failIndex=%zu"
+            i, dstLens[i], static_cast<float *>(dsts[i]), attrsIndexes[i],acl_failIndex);
+        }
         auto acl_call = [shared_dsts, shared_dstLens, shared_srcs, shared_srcLens, numBatches, shared_attrs,
-                              shared_attrsIndexes, numAttrs, acl_failIndex, stream]() -> int {
+                              shared_attrsIndexes, numAttrs, failIndex, stream]() -> int {
             void *dsts[numBatches];
             void *srcs[numBatches];
             size_t dstLens[numBatches];
@@ -148,9 +151,13 @@ void AsyncBatchCopyTask::LaunchBatchCopyTask(void **dsts, size_t *dstLens, void 
                 srcLens[i] = shared_srcLens->at(i);
                 attrsIndexes[i] = shared_attrsIndexes->at(i);
                 attrs[i] = shared_attrs->at(i);
+                ASCEND_LOGD("LaunchBatchCopyTask::dsts_size==后========:i====>%zu,dstLens=%zu,dsts=%zu,attrsIndexes=%zu,failIndex=%zu"
+                i, dstLens[i], static_cast<float *>(dsts[i]), attrsIndexes[i],acl_failIndex);
             }
+
+            size_t failIdx = SIZE_MAX;
             return c10_npu::acl::AclrtMemcpyBatchAsync(dsts, dstLens, srcs, srcLens, numBatches, attrs, attrsIndexes,
-                                                       numAttrs, &acl_failIndex, stream);
+                                                       numAttrs, &failIdx, stream);
         };
         QueueParas params = LaunchBatchCopyTaskEnQueue("AclrtMemcpyBatchAsyncTask", acl_call);
 #ifndef BUILD_LIBTORCH
@@ -171,12 +178,11 @@ aclError LaunchAsyncCopyTask(void *dst, size_t dstLen, void *src, size_t srcLen,
 }
 
 aclError LaunchBatchAsyncCopyTask(void **dsts, size_t *dstLens, void **srcs, size_t *srcLens,
-                                  size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
-                                  size_t numAttrs, size_t *failIndex, aclrtStream stream)
+                                  size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes, size_t numAttrs,
+                                  aclrtStream stream)
 {
     AsyncBatchCopyTask copyTask;
-    copyTask.LaunchBatchCopyTask(dsts, dstLens, srcs, srcLens, numBatches, attrs, attrsIndexes, numAttrs, failIndex,
-                                 stream);
+    copyTask.LaunchBatchCopyTask(dsts, dstLens, srcs, srcLens, numBatches, attrs, attrsIndexes, numAttrs, stream);
     return ACL_ERROR_NONE;
 }
 
