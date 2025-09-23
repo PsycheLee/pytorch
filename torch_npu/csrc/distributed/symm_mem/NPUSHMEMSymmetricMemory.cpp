@@ -7,6 +7,7 @@ namespace symmetric_memory {
 
 /* Start of NPUSHMEMSymmetricMemory implementation */
 
+constexpr size_t npu_signal_pad_size = 2048;
 std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
 
 NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
@@ -54,17 +55,17 @@ size_t NPUSHMEMSymmetricMemory::get_buffer_size()
 
 size_t NPUSHMEMSymmetricMemory::get_signal_pad_size()
 {
-        return signal_pad_size;
+    return npu_signal_pad_size;
 }
 
 bool NPUSHMEMSymmetricMemory::has_multicast_support()
 {
-    return mc_addr_ != nullptr;
+    return false;
 }
 
 void* NPUSHMEMSymmetricMemory::get_multicast_ptr()
 {
-    return mc_addr_;
+    return nullptr;
 }
 
 at::Tensor NPUSHMEMSymmetricMemory::get_buffer(

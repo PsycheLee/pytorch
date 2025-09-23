@@ -24,7 +24,8 @@ struct NPUSHMEMAllocation {
         if (is_finalizing()) {
         return;
         }
-        at::DeviceGuard device_guard(device_idx);
+        auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx);
+        at::DeviceGuard device_guard(device);
         // to be done: shmem_free(ptr);  // shmem_free has no return value
     }
 };
