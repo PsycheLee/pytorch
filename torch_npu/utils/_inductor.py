@@ -16,4 +16,6 @@ class NPUDeviceOpOverrides(DeviceOpOverrides):
 
 
 def _inductor_register_device_op_overrides():
+    # We should register op_overrides for both cpu and npu here.
+    from torch._inductor.codegen import cpu_device_op_overrides
     register_device_op_overrides('npu', NPUDeviceOpOverrides())
