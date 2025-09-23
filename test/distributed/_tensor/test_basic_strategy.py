@@ -1,6 +1,6 @@
 import torch
 from torch.distributed._tensor import DeviceMesh
-from torch.distributed._tensor.ops._einsum_strategy import (
+from torch.distributed.tensor._ops._einsum_strategy import (
     EinsumDims,
     gen_einsum_strategies,
 )
