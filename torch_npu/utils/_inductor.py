@@ -3,7 +3,7 @@ from torch._inductor.codegen.common import DeviceOpOverrides, register_device_op
 
 class NPUDeviceOpOverrides(DeviceOpOverrides):
     def import_get_raw_stream_as(self, name):
-        return f"from torch_npu._C import _npu_getCurrentRawStream as {name}"
+        return f"from torch._C import _npu_getCurrentRawStream as {name}"
 
     def set_device(self, device_idx):
         return f"torch_npu.npu.set_device({device_idx})"
@@ -16,4 +16,6 @@ class NPUDeviceOpOverrides(DeviceOpOverrides):
 
 
 def _inductor_register_device_op_overrides():
+    # We should register op_overrides for both cpu and npu here.
+    from torch._inductor.codegen import cpu_device_op_overrides
     register_device_op_overrides('npu', NPUDeviceOpOverrides())
