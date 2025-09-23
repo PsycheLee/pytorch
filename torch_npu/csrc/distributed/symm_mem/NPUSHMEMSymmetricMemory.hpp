@@ -3,10 +3,8 @@
 #include <unordered_map>
 #include <map>
 #include <memory>
-#include <ATen/ATen.h>
-#include <torch/csrc/distributed/c10d/Store.hpp>
 #include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
-#include <c10/core/DeviceGuard.h>
+// #include <c10/core/DeviceGuard.h>
 
 namespace c10d {
 namespace symmetric_memory {
@@ -21,11 +19,11 @@ struct NPUSHMEMAllocation {
 
     ~NPUSHMEMAllocation() {
         // Avoid calling NPU functions after driver shutting down
-        if (is_finalizing()) {
-        return;
-        }
-        auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx);
-        at::DeviceGuard device_guard(device);
+        // if (is_finalizing()) {
+        //     return;
+        // }
+        // auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx);
+        // at::DeviceGuard device_guard(device);
         // to be done: shmem_free(ptr);  // shmem_free has no return value
     }
 };
