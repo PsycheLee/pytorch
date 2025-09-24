@@ -127,7 +127,7 @@ private:
   int efd_write;
   int efd_empty;
   c10::DeviceIndex device_idx;
-  std::stringerror_msg;
+  std::string error_msg;
 
 private:
   sring_idx read_idx;
