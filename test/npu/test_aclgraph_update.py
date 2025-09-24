@@ -148,7 +148,7 @@ class TestAclgraphUpdate(TestCase):
 
         with torch.npu.graph(g):
             stream = torch.npu.current_stream()
-            output = torch.empty(0, 32, 1, 128, dtype=torch.float16, device="npu")
+            output = torch.empty(1, 32, 1, 128, dtype=torch.float16, device="npu")
             softmax_lse = torch.empty(0, dtype=torch.float16, device="npu")
             event.wait(stream)
             event.reset(stream)
