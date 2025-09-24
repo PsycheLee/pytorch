@@ -90,7 +90,7 @@ def get_torch_npu_version():
     torch_npu_version_str = 'N/A'
     if TORCH_NPU_AVAILABLE:
         torch_npu_version_str = torch_npu.__version__
-    return torch_npu_version_str
+    return torch_npu_version_str or 'N/A'
 
 
 def get_env_info():
