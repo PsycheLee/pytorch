@@ -1,7 +1,6 @@
 #include <torch/csrc/python_headers.h>
 #include <torch/csrc/utils/pybind.h>
 #include <torch/csrc/utils/pythoncapi_compat.h>
-
 #include "combined_traceback.h"
 
 namespace py = pybind11;
@@ -165,6 +164,14 @@ void freeDeadCapturedTracebackFrames()
     to_free_frames.clear();
 }
 
-void installCapturedTracebackPython() { CapturedTraceback::addPythonUnwinder(new PythonTraceback()); }
+void installCapturedTracebackPython()
+{
+    CapturedTraceback::Python* unwinder = new(std::nothrow) PythonTraceback();
+    if (unwinder != nullptr) {
+        CapturedTraceback::addPythonUnwinder(unwinder);
+    } else {
+        throw std::runtime_error("Failed to create PythonTraceback unwinder" + PROF_ERROR(ErrCode::PTR));
+    }
+}
 
 } // namespace torch_npu
