@@ -37,7 +37,10 @@ public:
     {
         try_growup();
         if (std::is_trivially_destructible<T>::value && std::is_trivially_destructible<array_t>::value) {
-            ::new ((void*)next_) T{std::forward<Args>(args)...};
+            T* result = ::new ((void*)next_, std::nothrow) T{std::forward<Args>(args)...};
+            if (result == nullptr) {
+                return nullptr; // 构造失败，返回空指针
+            }
         } else {
             *next_ = T{std::forward<Args>(args)...};
         }

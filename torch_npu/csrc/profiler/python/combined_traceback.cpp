@@ -165,6 +165,13 @@ void freeDeadCapturedTracebackFrames()
     to_free_frames.clear();
 }
 
-void installCapturedTracebackPython() { CapturedTraceback::addPythonUnwinder(new PythonTraceback()); }
+void installCapturedTracebackPython() {
+    CapturedTraceback::Python* unwinder = new(std::nothrow) PythonTraceback();
+    if (unwinder != nullptr) {
+        CapturedTraceback::addPythonUnwinder(unwinder);
+    } else {
+        TORCH_NPU_WARN("Failed to install CapturedTracebackPython unwinder");
+    }
+}
 
 } // namespace torch_npu
