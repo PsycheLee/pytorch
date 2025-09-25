@@ -1,5 +1,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/logging/LogContext.h"
+#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp"
 
 namespace c10d {
@@ -8,6 +10,7 @@ namespace symmetric_memory {
 /* Start of NPUSHMEMSymmetricMemory implementation */
 
 constexpr size_t npu_signal_pad_size = 2048;
+constexpr uint64_t local_mem_size = 1024UL * 1024UL * 1024UL;
 std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
 
 NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
@@ -129,13 +132,65 @@ int* NPUSHMEMSymmetricMemory::get_rank_to_global_rank_dev()
     return rank_to_global_rank_dev_;
 }
 
+void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
+    size_t size,
+    int device_idx,
+    const std::optional<std::string>& group_name)
+{
+    static bool is_initialized = false;
+    if (is_initialized) {
+        return;
+    }
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem start, device is %d.", device_idx);
+    c10_npu::LazySetDevice(device_idx);
+
+    auto group_info = get_group_info("0");
+    auto store = group_info.store;
+    int rank = group_info.rank;
+    int world_size = group_info.world_size;
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, rank is %d, world_size is %d.", rank, world_size);
+
+    uint32_t status = Shmem_set_conf_store_tls(false, nullptr, 0);
+    TORCH_CHECK(status == 0, "shmem_set_conf_store_tls failed, status is ", status, PTA_ERROR(ErrCode::INTERNAL));
+
+    auto address = std::getenv("SHMEM_MASTER_ADDR");
+    auto port = std::getenv("SHMEM_MASTER_PORT");
+    TORCH_CHECK(address != nullptr && port != nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_ADDR is nullptr ", PTA_ERROR(ErrCode::PARAM));
+    auto env_val = std::getenv("SHMEM_INIT_SIZE");
+    int64_t init_size = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : local_mem_size;
+    std::string ipport = std::string("tcp://").append(address).append(":").append(port);
+    shmem_init_attr_t* attributes;
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, start shmem_set_attr rank is %d, world_size is %d, size is %d, ipport is %s.",
+        rank, world_size, init_size, ipport.c_str());
+    status = Shmem_set_attr(rank, world_size, init_size, ipport.c_str(), &attributes);
+    TORCH_CHECK(status == 0, "shmem_set_attr failed, status is ", status, PTA_ERROR(ErrCode::INTERNAL));
+
+    status = Shmem_init_attr(attributes);
+    TORCH_CHECK(status == 0, "shmem_init_attr failed, status is ", status, PTA_ERROR(ErrCode::INTERNAL));
+    is_initialized = true;
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem success, device is %d", device_idx);
+}
+
 void* NPUSHMEMSymmetricMemoryAllocator::alloc(
     size_t size,
     int device_idx,
     const std::optional<std::string>& group_name)
 {
-    // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemoryAllocator does not support alloc" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    // TORCH_CHECK(
+    //     group_name == std::nullopt,
+    //     "NPUSHMEMSymmetricMemoryAllocator::alloc "
+    //     "must not be called with a group_name", DIST_ERROR(ErrCode::PARAM));
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator alloc start, size is %d, device is %d, group_name is %s",
+        size, device_idx, group_name == std::nullopt ? "" : (*group_name).c_str());
+    initialize_npushmem(size, device_idx, group_name);
+    auto ptr = Shmem_malloc(size);
+    auto allocation =
+        std::make_shared<NPUSHMEMAllocation>(ptr, size, device_idx);
+    // to be done: thread safety
+    allocations_.try_emplace(ptr, std::move(allocation));
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator alloc end, size is %d, device is %d, group_name is %s, ptr is %p",
+        size, device_idx, group_name == std::nullopt ? "" : (*group_name).c_str(), ptr);
+    return ptr;
 }
 
 void NPUSHMEMSymmetricMemoryAllocator::free(void* ptr)
@@ -153,7 +208,7 @@ c10::intrusive_ptr<SymmetricMemory> NPUSHMEMSymmetricMemoryAllocator::rendezvous
     void* ptr,
     const std::optional<std::string>& group_name)
 {    
-    TORCH_CHECK(group_name.has_value());
+    TORCH_CHECK(group_name.has_value(), DIST_ERROR(ErrCode::PARAM));
     {
         auto it = symm_mems_.find(std::make_tuple(ptr, *group_name));
         if (it != symm_mems_.end()) {
@@ -161,7 +216,7 @@ c10::intrusive_ptr<SymmetricMemory> NPUSHMEMSymmetricMemoryAllocator::rendezvous
         }
     }
     auto it = allocations_.find(ptr);
-    TORCH_CHECK(it != allocations_.end());
+    TORCH_CHECK(it != allocations_.end(), DIST_ERROR(ErrCode::INTERNAL));
     auto symm_mem =
         c10::make_intrusive<NPUSHMEMSymmetricMemory>(it->second, *group_name);
 
