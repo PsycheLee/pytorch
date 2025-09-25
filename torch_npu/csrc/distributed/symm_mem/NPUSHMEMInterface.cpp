@@ -46,7 +46,7 @@ int32_t Shmem_init_attr(shmem_init_attr_t *attributes)
         shmem_init_attr_func = (ShmemApiFunc)GET_FUNC(shmem_init_attr);
     }
     TORCH_CHECK(shmem_init_attr_func, "Failed to find function ", "shmem_init_attr", PTA_ERROR(ErrCode::NOT_FOUND));
-    return shmem_init_attr_func(ip_port, attributes);
+    return shmem_init_attr_func(attributes);
 }
 
 void *Shmem_malloc(size_t size)

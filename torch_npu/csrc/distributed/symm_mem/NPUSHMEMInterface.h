@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include "third_party/shmem/include/shmem_host_def.h"
 

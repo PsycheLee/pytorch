@@ -179,6 +179,8 @@ void* NPUSHMEMSymmetricMemoryAllocator::alloc(
         std::make_shared<NVSHMEMAllocation>(ptr, size, device_idx);
     // to be done: thread safety
     allocations_.try_emplace(ptr, std::move(allocation));
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator alloc end, size is %d, device is %d, group_name is %s, ptr is %p",
+        size, device_idx, group_name == std::nullopt ? "" : (*group_name).c_str(), ptr);
     return ptr;
 }
 
