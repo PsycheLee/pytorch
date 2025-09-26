@@ -1,7 +1,6 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/logging/LogContext.h"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp"
 
 namespace c10d {
@@ -196,6 +195,7 @@ void* NPUSHMEMSymmetricMemoryAllocator::alloc(
 void NPUSHMEMSymmetricMemoryAllocator::free(void* ptr)
 {
     // to be done
+    allocations_.erase(ptr);
 }
 
 size_t NPUSHMEMSymmetricMemoryAllocator::get_alloc_size(void* ptr)

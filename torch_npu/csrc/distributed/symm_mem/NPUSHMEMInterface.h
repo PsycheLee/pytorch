@@ -16,5 +16,6 @@ int32_t Shmem_init_attr(shmem_init_attr_t *attributes);
 
 void *Shmem_malloc(size_t size);
 
+void Shmem_free(void *ptr);
 } // namespace symmetric_memory
 } // namespace c10d
