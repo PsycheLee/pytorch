@@ -153,7 +153,7 @@ void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
     TORCH_CHECK(status == 0, "shmem_set_conf_store_tls failed, status is ", status, PTA_ERROR(ErrCode::INTERNAL));
 
     auto address = std::getenv("SHMEM_MASTER_ADDR");
-    auto port = std::getenv("SHMEM_MASTER_ADDR");
+    auto port = std::getenv("SHMEM_MASTER_PORT");
     TORCH_CHECK(address != nullptr && port != nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_ADDR is nullptr ", PTA_ERROR(ErrCode::PARAM));
     std::string ipport = std::string("tcp://").append(address).append(":").append(port);
     shmem_init_attr_t* attributes;
