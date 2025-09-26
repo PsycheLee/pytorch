@@ -6,7 +6,8 @@ from torch.distributed.tensor.placement_types import Partial, Replicate, Shard
 from torch.testing._internal.common_utils import run_tests
 
 import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU, NPUDTensorTestBase
+from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 
 
 class RedistributeTest(NPUDTensorTestBase):

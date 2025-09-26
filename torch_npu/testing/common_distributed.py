@@ -11,7 +11,6 @@ import os
 from contextlib import contextmanager
 import torch
 import torch.distributed as dist
-from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 import torch_npu
 
 TestSkip = namedtuple('TestSkip', 'exit_code, message')
@@ -38,12 +37,6 @@ def skipIfUnsupportMultiNPU(npu_number_needed):
             return func(self)
         return wrapper
     return skip_dec
-
-
-class NPUDTensorTestBase(DTensorTestBase):
-    @property
-    def device_type(self):
-        return "npu"
 
 
 def with_comms(func):

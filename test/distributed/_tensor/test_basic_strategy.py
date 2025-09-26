@@ -8,7 +8,8 @@ from torch.distributed.tensor._ops._einsum_strategy import (
 from torch.testing._internal.common_utils import run_tests, TestCase
 
 import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU, NPUDTensorTestBase
+from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 
 
 class TestEinsumDims(TestCase):

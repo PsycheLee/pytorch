@@ -14,7 +14,8 @@ from torch.distributed.tensor._random import is_rng_supported_mesh, manual_seed
 from torch.distributed.distributed_c10d import broadcast_object_list
 
 import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU, NPUDTensorTestBase
+from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 from torch_npu.testing.testcase import run_tests
 
 

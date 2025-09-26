@@ -3,7 +3,8 @@ from torch.distributed._tensor import distribute_tensor, Replicate, Shard
 
 import torch_npu
 from torch_npu.testing.testcase import run_tests
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU, NPUDTensorTestBase
+from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 
 
 class TestMathOps(NPUDTensorTestBase):
