@@ -285,6 +285,17 @@ class TestNpu(TestCase):
         for i in range(len(cpu_tensors)):
             self.assertEqual(cpu_tensors[i].npu(), npu_tensors[i])
 
+    def test_foreach_copy_h2d_diff_device(self):
+        cpu_tensors = []
+        npu_tensors = []
+        cpu_tensors.append(torch.zeros([2, 3]).pin_memory())
+        cpu_tensors.append(torch.zeros([2, 3]).pin_memory())
+        npu_tensors.append(torch.randn([2, 3], device="npu:2"))
+        npu_tensors.append(torch.randn([2, 3], device="npu:1"))
+        torch._foreach_copy_(npu_tensors, cpu_tensors, non_blocking=True)
+        for i in range(len(cpu_tensors)):
+            self.assertEqual(cpu_tensors[i].npu(), npu_tensors[i])
+
     def test_serialization_array_with_storage(self):
         x = torch.randn(5, 5).npu()
         y = torch.IntTensor(2, 5).fill_(0).npu()
