@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
+#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 // #include <c10/core/DeviceGuard.h>
 
 namespace c10d {
@@ -19,12 +20,12 @@ struct NPUSHMEMAllocation {
 
     ~NPUSHMEMAllocation() {
         // Avoid calling NPU functions after driver shutting down
-        // if (is_finalizing()) {
-        //     return;
-        // }
-        // auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx);
-        // at::DeviceGuard device_guard(device);
-        // to be done: shmem_free(ptr);  // shmem_free has no return value
+        if (is_finalizing()) {
+            return;
+        }
+        auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx);
+        at::DeviceGuard device_guard(device);
+        Shmem_free(ptr);  // shmem_free has no return value
     }
 };
 
