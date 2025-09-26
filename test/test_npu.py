@@ -326,7 +326,18 @@ class TestNpu(TestCase):
         torch._foreach_copy_(npu_tensors, cpu_tensors, non_blocking=False)
         for i in range(len(cpu_tensors)):
             self.assertEqual(cpu_tensors[i].npu(), npu_tensors[i])
-            
+
+    def test_foreach_copy_h2d_diff_device(self):
+        cpu_tensors = []
+        npu_tensors = []
+        cpu_tensors.append(torch.zeros([2, 3]).pin_memory())
+        cpu_tensors.append(torch.zeros([2, 3]).pin_memory())
+        npu_tensors.append(torch.randn([2, 3], device="npu:2"))
+        npu_tensors.append(torch.randn([2, 3], device="npu:1"))
+        torch._foreach_copy_(npu_tensors, cpu_tensors, non_blocking=True)
+        for cpu_tensor, npu_tensor in zip(cpu_tensors, npu_tensors):
+            self.assertEqual(cpu_tensor.npu(), npu_tensor)
+
     @unittest.skipIf(TEST_NPUMALLOCASYNC or TEST_WITH_ROCM, "temporarily disabled for async")
     def test_cublas_workspace_explicit_allocation(self):
         a = torch.randn(7, 7, device='npu', requires_grad=False)
