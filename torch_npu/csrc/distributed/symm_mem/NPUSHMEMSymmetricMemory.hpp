@@ -102,7 +102,7 @@ public:
     bool has_multicast_support(int device_idx) override;
 
 private:
-    void initialize_npushmem(int device_idx);
+    void initialize_npushmem(size_t size, int device_idx, const std::optional<std::string>& group_name);
     
     std::unordered_map<void*, std::shared_ptr<NPUSHMEMAllocation>> allocations_;
     std::map<std::tuple<void*, std::string>, c10::intrusive_ptr<SymmetricMemory>>

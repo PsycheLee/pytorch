@@ -131,7 +131,10 @@ int* NPUSHMEMSymmetricMemory::get_rank_to_global_rank_dev()
     return rank_to_global_rank_dev_;
 }
 
-void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(int device_idx)
+void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
+    size_t size,
+    int device_idx,
+    const std::optional<std::string>& group_name)
 {
     static bool is_initialized = false;
     if (is_initialized) {
@@ -173,7 +176,7 @@ void* NPUSHMEMSymmetricMemoryAllocator::alloc(
     //     "must not be called with a group_name", DIST_ERROR(ErrCode::PARAM));
     logger->debug("NPUSHMEMSymmetricMemoryAllocator alloc start, size is %d, device is %d, group_name is %s",
         size, device_idx, group_name == std::nullopt ? "" : (*group_name).c_str());
-    initialize_npushmem(device_idx);
+    initialize_npushmem(size, device_idx, group_name);
     auto ptr = Shmem_malloc(size);
     auto allocation =
         std::make_shared<NPUSHMEMAllocation>(ptr, size, device_idx);
