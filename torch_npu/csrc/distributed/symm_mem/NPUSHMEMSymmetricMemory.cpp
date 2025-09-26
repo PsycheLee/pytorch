@@ -176,7 +176,7 @@ void* NPUSHMEMSymmetricMemoryAllocator::alloc(
     initialize_npushmem(device_idx);
     auto ptr = Shmem_malloc(size);
     auto allocation =
-        std::make_shared<NVSHMEMAllocation>(ptr, size, device_idx);
+        std::make_shared<NPUSHMEMAllocation>(ptr, size, device_idx);
     // to be done: thread safety
     allocations_.try_emplace(ptr, std::move(allocation));
     logger->debug("NPUSHMEMSymmetricMemoryAllocator alloc end, size is %d, device is %d, group_name is %s, ptr is %p",
