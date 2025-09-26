@@ -688,13 +688,14 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
     int device = THPUtils_unpackLong(arg);
     auto memUceInfo_ = c10_npu::get_mem_uce_info();
     if (memUceInfo_.retSize > 0) {
+        ASCEND_LOGE("exec AclrtMemUceRepair, device is %d, retSize is %d.", memUceInfo_.device, memUceInfo_.retSize);
         NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtMemUceRepair(memUceInfo_.device, memUceInfo_.info, memUceInfo_.retSize));
     }
 
     c10_npu::clear_mem_uce_info();
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::INIT);
     c10_npu::NPUCachingAllocator::cleanEvent();
-    ASCEND_LOGI("NPU restart device success, device is %d.", device);
+    ASCEND_LOGE("NPU restart device success, device is %d.", device);
 
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
