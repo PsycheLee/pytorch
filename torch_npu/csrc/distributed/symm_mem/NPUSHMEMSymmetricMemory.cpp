@@ -140,20 +140,21 @@ void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
     if (is_initialized) {
         return;
     }
-    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem start, device is %d", device_idx);
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem start, device is %d.", device_idx);
     c10_npu::LazySetDevice(device_idx);
 
     auto group_info = get_group_info("0");
     auto store = group_info.store;
     int rank = group_info.rank;
     int world_size = group_info.world_size;
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, rank is %d, world_size is %d.", rank, world_size);
 
     uint32_t status = Shmem_set_conf_store_tls(false, nullptr, 0);
     TORCH_CHECK(status == 0, "shmem_set_conf_store_tls failed, status is ", status, PTA_ERROR(ErrCode::INTERNAL));
 
     auto address = std::getenv("SHMEM_MASTER_ADDR");
     auto port = std::getenv("SHMEM_MASTER_ADDR");
-    TORCH_CHECK(address == nullptr || port == nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_ADDR is nullptr ", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(address != nullptr && port != nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_ADDR is nullptr ", PTA_ERROR(ErrCode::PARAM));
     std::string ipport = std::string("tcp://").append(address).append(":").append(port);
     shmem_init_attr_t* attributes;
     status = Shmem_set_attr(rank, world_size, size, ipport.c_str(), &attributes);
