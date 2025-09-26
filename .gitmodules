@@ -17,3 +17,6 @@
 [submodule "third_party/nlohmann"]
 	path = third_party/nlohmann
 	url = https://gitee.com/mirrors/nlohmann-json.git
+[submodule "third_party/catlass"]
+	path = third_party/catlass
+	url = https://gitee.com/ascend/catlass.git
