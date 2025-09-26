@@ -3,6 +3,7 @@ import enum
 import logging
 import re
 from abc import ABC, abstractmethod
+from enum import auto as enum_auto
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import sympy
@@ -353,18 +354,6 @@ MM_ARGS_CATLASS_1X_VOID_EPILOGUE = r"""
 """
 
 
-MM_ARGS_CATLASS_1X_EPILOGUE = r"""
-    using EpilogueDispatchPolicy = Epilogue::EpilogueAtlasA2ElemWiseOneSource;
-    using DType = BiasType;
-    using ComputeType = CType;
-    constexpr uint32_t computeLength = 16384;
-    using TileElemWiseEpilogue = Epilogue::Tile::TileElemWiseAdd<ArchTag, ComputeType, computeLength>;
-    using EpilogueTileCopy = Epilogue::Tile::TileCopy<ArchTag, CType, BiasType, DType>;
-    using BlockEpilogue = Epilogue::Block::BlockEpilogue<EpilogueDispatchPolicy, CType, BiasType, DType,
-        TileElemWiseEpilogue, EpilogueTileCopy>;
-"""
-
-
 MM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
     typename GemmKernel::Arguments arguments{problemShape, deviceA, deviceB, deviceC};
 """
@@ -533,6 +522,12 @@ GEMM_ARGS_CATLASS_1X_EPILOGUE = r"""
 """
 
 
+class BiasShape(enum.Enum):
+    NO_BIAS = enum_auto()
+    N_BIAS = enum_auto()   # bias shape is (N,)
+    MN_BIAS = enum_auto()  # bias shape is (M, N)
+
+
 class CATLASSGemmTemplate(CATLASSTemplate, ABC):
     """
     CATLASS GEMM Template, which is used to generate CATLASS GEMM kernels
@@ -555,17 +550,16 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             [node.get_layout() for node in input_nodes]
         )
         self.is_batchmm = any(len(node.get_size()) == 3 for node in input_nodes)
-        self.has_bias = len(input_nodes) == 3
-        self.use_gemm_addmm = False
         self.shape_desc = self.get_shape_desc(input_nodes)
-        if self.has_bias:
-            bias = input_nodes[2]
-            bias_first_stride = bias.get_stride()[-2]
-            # For N = 1, cannot distinguish bias shape is (M, 1) or (1,)
-            # currently use matmulBias for this case
-            self.use_gemm_addmm = bias_first_stride != 0 and not (
-                self.shape_desc[1] == 1
+        self.bias_shape = BiasShape.NO_BIAS
+        if len(input_nodes) == 3:
+            bias_first_stride = input_nodes[2].get_stride()[-2]
+            self.bias_shape = (
+                BiasShape.MN_BIAS
+                if bias_first_stride != 0 and not (self.shape_desc[1] == 1)
+                else BiasShape.N_BIAS
             )
+        self.init_templates_map()
 
     @staticmethod
     def get_shape_desc(input_nodes) -> Tuple[int, int, int]:
@@ -595,6 +589,10 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         input_reorder: Optional[List[int]] = None,
         **extra_kwargs,
     ) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def init_templates_map(self) -> None:
         raise NotImplementedError
 
     @abstractmethod
@@ -811,7 +809,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                 // kernel headers
             """
         )
-        if not self._is_standard_matmul() or self.use_gemm_addmm:
+        if not self._is_standard_matmul() or self.bias_shape == BiasShape.MN_BIAS:
             res.splice(
                 """
                     #include "catlass/gemm/kernel/gemm.hpp"
@@ -830,7 +828,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
 
     def globals(self) -> IndentedBuffer:
         res = super().globals()
-        if not self._is_standard_matmul() or self.use_gemm_addmm:
+        if not self._is_standard_matmul() or self.bias_shape == BiasShape.MN_BIAS:
             res.splice(
                 """
                     // Workspace util funcs
@@ -1151,29 +1149,75 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             choices, layout, input_nodes, alpha, beta, input_reorder, **extra_kwargs
         )
 
+    def init_templates_map(self) -> None:
+        """
+        Init the specific template, template args, kernel arguments, and kernel calls.
+        If there is no specific process for a gemm kind, it will use the default template.
+        """
+        self.template_map = {}  # main body template
+        self.template_args_map = {}  # template arguments & epilogue
+        self.kernel_args_map = {}  # kernel arguments
+        self.kernel_calls_map = {}  # kernel calls
+
+        # Gemm template
+        self.template_map[catlass_lib.GemmKind.Gemm] = GEMM_TEMPLATE_CATLASS_1X
+        self.template_args_map[catlass_lib.GemmKind.Gemm] = (
+            GEMM_ARGS_CATLASS_1X,
+            GEMM_ARGS_CATLASS_1X_EPILOGUE,
+        )
+
+        # Optimized Matmul template
+        self.template_map[catlass_lib.GemmKind.OptimizedMatmul] = (
+            OPT_MM_TEMPLATE_CATLASS_1X
+        )
+        self.template_args_map[catlass_lib.GemmKind.OptimizedMatmul] = (
+            OPT_MM_ARGS_CATLASS_1X,
+            MM_ARGS_CATLASS_1X_VOID_EPILOGUE,
+        )
+
+        # Kernel arguments & calls
+        self.kernel_args_map[catlass_lib.GemmKind.BasicMatmul] = (
+            MM_KERNEL_ARGUMENTS_CATLASS_1X
+        )
+        self.kernel_args_map[catlass_lib.GemmKind.BatchedMatmul] = (
+            BMM_KERNEL_ARGUMENTS_CATLASS_1X
+        )
+        self.kernel_args_map[catlass_lib.GemmKind.MatmulBias] = (
+            MMBIAS_KERNEL_ARGUMENTS_CATLASS_1X
+        )
+        self.kernel_args_map[catlass_lib.GemmKind.Gemm] = (
+            GEMM_KERNEL_ARGUMENTS_CATLASS_1X
+        )
+        # only Gemm and OptimizedMatmul need ffts
+        gemm_kinds = [
+            catlass_lib.GemmKind.Gemm,
+            catlass_lib.GemmKind.OptimizedMatmul,
+        ]
+        kernel_calls_val = (FFTS_ADDR_PREPARE, MM_FFTS_KERNEL_CALL_CATLASS_1X)
+        self.kernel_calls_map.update({kind: kernel_calls_val for kind in gemm_kinds})
+
     def _is_op_kind_supported(
         self,
         op_kind: "catlass_lib.GemmKind",  # type: ignore[name-defined]  # noqa: F821
     ) -> bool:
-        if not self._is_standard_matmul() or self.use_gemm_addmm:
-            if self.is_batchmm:
-                # GEMM template limitation
-                return False
-            else:
-                return op_kind == catlass_lib.GemmKind.Gemm
-
-        if self.is_batchmm and self.has_bias:
+        # not support D = (A @ B) * alpha + beta * C, where C's shape is (M, N)
+        if not self._is_standard_matmul() and self.bias_shape == BiasShape.MN_BIAS:
             return False
+
+        # not support D = (A @ B) + C, where A @ B is a bmm
+        if self.is_batchmm and self.bias_shape != BiasShape.NO_BIAS:
+            return False
+
+        if not self._is_standard_matmul() or self.bias_shape == BiasShape.MN_BIAS:
+            return op_kind == catlass_lib.GemmKind.Gemm
 
         if self.is_batchmm:
             return op_kind == catlass_lib.GemmKind.BatchedMatmul
 
-        if self.has_bias:
-            supported_kinds = {catlass_lib.GemmKind.MatmulBias}
-            if not inductor_npu_config.catlass_ignore_gemm_in_standard_mm:
-                supported_kinds.add(catlass_lib.GemmKind.Gemm)
-            return op_kind in supported_kinds
+        if self.bias_shape == BiasShape.N_BIAS:
+            return op_kind == catlass_lib.GemmKind.MatmulBias
 
+        # simple matmul: A @ B
         supported_kinds = {
             catlass_lib.GemmKind.BasicMatmul,
             catlass_lib.GemmKind.OptimizedMatmul,
@@ -1215,42 +1259,23 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         return True
 
     def _get_template(self, op_kind: "catlass_lib.GemmKind") -> str:
-        if op_kind == catlass_lib.GemmKind.Gemm:
-            return GEMM_TEMPLATE_CATLASS_1X
-        elif op_kind == catlass_lib.GemmKind.OptimizedMatmul:
-            return OPT_MM_TEMPLATE_CATLASS_1X
-        else:
-            return MM_TEMPLATE_CATLASS_1X
+        return self.template_map.get(op_kind, MM_TEMPLATE_CATLASS_1X)
 
     def _get_template_args(self, op_kind: "catlass_lib.GemmKind") -> Tuple[str, str]:
-        if op_kind == catlass_lib.GemmKind.Gemm:
-            return GEMM_ARGS_CATLASS_1X, GEMM_ARGS_CATLASS_1X_EPILOGUE
-
-        # No kernel need epilogue currently
-        MM_EPILOGUE = MM_ARGS_CATLASS_1X_VOID_EPILOGUE
-
-        if op_kind == catlass_lib.GemmKind.OptimizedMatmul:
-            return OPT_MM_ARGS_CATLASS_1X, MM_EPILOGUE
-        else:
-            return MM_ARGS_CATLASS_1X, MM_EPILOGUE
+        return self.template_args_map.get(
+            op_kind, (MM_ARGS_CATLASS_1X, MM_ARGS_CATLASS_1X_VOID_EPILOGUE)
+        )
 
     def _get_kernel_arguments_and_call(
         self, op_kind: "catlass_lib.GemmKind"
     ) -> Tuple[str, str, str]:
-        KERNEL_ARGUMENTS = MM_KERNEL_ARGUMENTS_CATLASS_1X
-        if op_kind == catlass_lib.GemmKind.BatchedMatmul:
-            KERNEL_ARGUMENTS = BMM_KERNEL_ARGUMENTS_CATLASS_1X
-        if op_kind == catlass_lib.GemmKind.MatmulBias:
-            KERNEL_ARGUMENTS = MMBIAS_KERNEL_ARGUMENTS_CATLASS_1X
-        if op_kind == catlass_lib.GemmKind.Gemm:
-            KERNEL_ARGUMENTS = GEMM_KERNEL_ARGUMENTS_CATLASS_1X
-
-        if (
-            op_kind == catlass_lib.GemmKind.Gemm
-            or op_kind == catlass_lib.GemmKind.OptimizedMatmul
-        ):
-            return KERNEL_ARGUMENTS, FFTS_ADDR_PREPARE, MM_FFTS_KERNEL_CALL_CATLASS_1X
-        return KERNEL_ARGUMENTS, "", MM_KERNEL_CALL_CATLASS_1X
+        KERNEL_ARGUMENTS = self.kernel_args_map.get(
+            op_kind, MM_KERNEL_ARGUMENTS_CATLASS_1X
+        )
+        KERNEL_CALLS = self.kernel_calls_map.get(
+            op_kind, ("", MM_KERNEL_CALL_CATLASS_1X)
+        )
+        return (KERNEL_ARGUMENTS, *KERNEL_CALLS)
 
     def _are_inputs_layout_compatible(self, layouts: List[Layout]) -> bool:
         """
