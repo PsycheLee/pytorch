@@ -2321,9 +2321,6 @@
   "torch_npu.testing.common_distributed.with_comms": {
     "signature": "(func)"
   },
-  "torch_npu.testing.common_distributed.NPUDTensorTestBase": {
-    "signature": "(method_name: str = 'runTest', methodName: str = 'runTest') -> None"
-  },
   "torch_npu.testing.common_methods_invocations.sample_inputs_median_custom": {
     "signature": "(self, device, dtype, requires_grad, **kwargs)"
   },
