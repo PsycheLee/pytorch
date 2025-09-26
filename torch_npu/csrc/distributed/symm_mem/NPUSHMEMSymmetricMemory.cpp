@@ -10,6 +10,7 @@ namespace symmetric_memory {
 /* Start of NPUSHMEMSymmetricMemory implementation */
 
 constexpr size_t npu_signal_pad_size = 2048;
+constexpr uint64_t local_mem_size = 1024UL * 1024UL * 1024UL;
 std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
 
 NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
@@ -155,11 +156,13 @@ void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
     auto address = std::getenv("SHMEM_MASTER_ADDR");
     auto port = std::getenv("SHMEM_MASTER_PORT");
     TORCH_CHECK(address != nullptr && port != nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_ADDR is nullptr ", PTA_ERROR(ErrCode::PARAM));
+    auto env_val = std::getenv("SHMEM_INIT_SIZE");
+    int64_t init_size = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : local_mem_size;
     std::string ipport = std::string("tcp://").append(address).append(":").append(port);
     shmem_init_attr_t* attributes;
     logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, start shmem_set_attr rank is %d, world_size is %d, size is %d, ipport is %s.",
-        rank, world_size, size, ipport.c_str());
-    status = Shmem_set_attr(rank, world_size, size, ipport.c_str(), &attributes);
+        rank, world_size, init_size, ipport.c_str());
+    status = Shmem_set_attr(rank, world_size, init_size, ipport.c_str(), &attributes);
     TORCH_CHECK(status == 0, "shmem_set_attr failed, status is ", status, PTA_ERROR(ErrCode::INTERNAL));
 
     status = Shmem_init_attr(attributes);
