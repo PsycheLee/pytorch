@@ -157,6 +157,8 @@ void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
     TORCH_CHECK(address != nullptr && port != nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_ADDR is nullptr ", PTA_ERROR(ErrCode::PARAM));
     std::string ipport = std::string("tcp://").append(address).append(":").append(port);
     shmem_init_attr_t* attributes;
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, start shmem_set_attr rank is %d, world_size is %d, size is %d, ipport is %s.",
+        rank, world_size, size, ipport.c_str());
     status = Shmem_set_attr(rank, world_size, size, ipport.c_str(), &attributes);
     TORCH_CHECK(status == 0, "shmem_set_attr failed, status is ", status, PTA_ERROR(ErrCode::INTERNAL));
 
