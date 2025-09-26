@@ -51,7 +51,7 @@ int32_t Shmem_init_attr(shmem_init_attr_t *attributes)
 
 void *Shmem_malloc(size_t size)
 {
-    typedef int32_t (*ShmemApiFunc)(size_t);
+    typedef void* (*ShmemApiFunc)(size_t);
     static ShmemApiFunc shmem_malloc_func = nullptr;
     if (shmem_malloc_func == nullptr) {
         shmem_malloc_func = (ShmemApiFunc)GET_FUNC(shmem_malloc);
