@@ -14,6 +14,9 @@ namespace symmetric_memory {
 
 REGISTER_LIBRARY(libshmem)
 LOAD_FUNCTION(shmem_set_conf_store_tls)
+LOAD_FUNCTION(shmem_set_attr)
+LOAD_FUNCTION(shmem_init_attr)
+LOAD_FUNCTION(shmem_malloc)
 
 int32_t Shmem_set_conf_store_tls(bool enable, const char *tls_info, const uint32_t tls_info_len)
 {
