@@ -1549,8 +1549,6 @@ class NPUIndexTritonKernel(TritonKernel):
 
         if override_mask:
             mask_vars = {override_mask}
-        # if self._load_mask:
-        #     mask_vars.add(self._load_mask)
         self.filter_masks(mask_vars)
         return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index)  # type: ignore[arg-type]
 
