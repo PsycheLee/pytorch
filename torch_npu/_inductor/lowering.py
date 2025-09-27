@@ -37,7 +37,6 @@ from torch._inductor.lowering import (
     get_promoted_dtype,
 )
 import torch_npu
-# from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 
 
