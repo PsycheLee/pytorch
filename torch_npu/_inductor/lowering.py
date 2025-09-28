@@ -4,8 +4,8 @@ from torch._inductor import ir
 from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper
-from torch._inductor.ir import Reduction
-from torch._inductor.lowering import sum_, clone
+from torch._inductor.ir import Reduction, Pointwise
+from torch._inductor.lowering import sum_
 from torch._inductor.utils import sympy_product
 from torch._prims_common import (
     is_boolean_dtype,
@@ -37,7 +37,6 @@ from torch._inductor.lowering import (
     get_promoted_dtype,
 )
 import torch_npu
-from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 
 
@@ -101,6 +100,7 @@ lowering.make_reduction = make_reduction
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
+npu = torch.ops.npu
 
 
 def _init_set(input_list, output_set):
@@ -197,11 +197,11 @@ def _register_npu_inductor_fallbacks():
             return to_dtype(x, dtype, copy=True)
         return fallback_cumsum(x, dim=axis, dtype=dtype)
 
-    @register_lowering(npu_dtype_cast, type_promotion_kind=None)
+    @register_lowering(npu.npu_dtype_cast, type_promotion_kind=None)
     def _convert_npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
 
-    @register_lowering(_npu_dtype_cast, type_promotion_kind=None)
+    @register_lowering(npu._npu_dtype_cast, type_promotion_kind=None)
     def _convert__npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
 
@@ -265,16 +265,66 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        if len(inputs) == 1:
-            return clone(inputs[0])
-        dim = _validate_dim(inputs[0], dim, 0)
-        dtype = get_promoted_dtype(
-            *inputs,
-            type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
+        output = lowering.cat(inputs, dim=dim)
 
-        )
-        inputs = [to_dtype(inp, dtype) for inp in inputs]
-        return TensorBox(ir.ConcatKernel.create(inputs, dim))
+        def is_pointwise_ir(x) -> bool:
+            if isinstance(x, (TensorBox, ir.StorageBox)):
+                return is_pointwise_ir(x.data)
+
+            if isinstance(x, ir.Pointwise):
+                return True
+            return False
+
+        if not is_pointwise_ir(output):
+            return output
+
+        inputs_ranges: list[sympy.Expr] = [0]
+        prev_end = 0
+        for inp in inputs:
+            inputs_ranges.append((prev_end + inp.get_size()[dim]))
+            prev_end = inputs_ranges[-1]
+
+        inputs_loaders = [inp.make_loader() for inp in inputs]
+
+        def inner_fn(idx):
+            from torch._inductor.virtualized import ops
+            from torch.utils._sympy.functions import Identity
+
+            idx_dim = ops.index_expr(idx[dim], torch.int64)
+
+            masks = []
+            masked_loads = []
+            for i in range(len(inputs)):
+                end = ops.index_expr(inputs_ranges[i + 1], torch.int64)
+                end_cond = ops.lt(idx_dim, end)
+                mask = end_cond
+
+                masks.append(mask)
+                idx_load = list(idx)
+
+                idx_load[dim] = Identity(idx_load[dim] - inputs_ranges[i])
+
+                masked_loads.append(
+                    ops.masked(
+                        mask,
+                        lambda: inputs_loaders[i](idx_load),
+                        0.0,  # this value should be unused
+                    ),
+                )
+
+            next_val = masked_loads[-1]
+            for i in range((len(inputs)) - 2, -1, -1):
+                next_val = ops.where(
+                    masks[i],
+                    masked_loads[i],
+                    next_val,
+                )
+            return next_val
+        new_size = list(inputs[0].get_size())
+        new_size[dim] = inputs_ranges[-1]
+
+        return Pointwise.create(device=inputs[0].get_device(), dtype=inputs[0].get_dtype(), inner_fn=inner_fn,
+                                ranges=new_size, )
 
     make_fallback(aten._log_softmax)
     make_fallback(aten.gather)
