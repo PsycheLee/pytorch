@@ -50,6 +50,164 @@
 #include "op_plugin/utils/custom_functions/opapi/FFTCommonOpApi.h"
 #include "torch_npu/csrc/aten/common/from_blob.h"
 
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <unistd.h>
+
+#include <execinfo.h>   // backtrace, backtrace_symbols
+#include <dlfcn.h>      // dladdr
+#include <cxxabi.h>     // abi::__cxa_demangle
+
+// ---- Python C-API ----
+#include <Python.h>
+
+namespace {
+
+// ---- C++/native stack ----
+void PrintCppStack(int max_frames) {
+    fprintf(stderr, "========== [C++] Native Stack ==========\n");
+
+    if (max_frames <= 0) max_frames = 64;
+    void** addrs = (void**)malloc(sizeof(void*) * max_frames);
+    if (!addrs) {
+        fprintf(stderr, "[C++] alloc failed\n");
+        return;
+    }
+
+    int n = backtrace(addrs, max_frames);
+    if (n <= 0) {
+        fprintf(stderr, "[C++] backtrace() returned %d\n", n);
+        free(addrs);
+        return;
+    }
+
+    char** syms = backtrace_symbols(addrs, n);
+    // 逐帧解析符号并尽量做 demangle
+    for (int i = 0; i < n; ++i) {
+        Dl_info info;
+        if (dladdr(addrs[i], &info) && info.dli_sname) {
+            int status = 0;
+            const char* mangled = info.dli_sname;
+            char* demangled = abi::__cxa_demangle(mangled, nullptr, nullptr, &status);
+            const char* pretty = (status == 0 && demangled) ? demangled : mangled;
+
+            // 偏移（地址减去符号起点），有助于 addr2line 调试
+            ptrdiff_t offset = (char*)addrs[i] - (char*)info.dli_saddr;
+
+            fprintf(stderr,
+                    "#%-2d %p  %s (+0x%tx)  [%s]\n",
+                    i, addrs[i], pretty, offset, info.dli_fname ? info.dli_fname : "?");
+
+            free(demangled);
+        } else {
+            // 退化路径
+            fprintf(stderr, "#%-2d %p  %s\n", i, addrs[i], syms ? syms[i] : "?");
+        }
+    }
+
+    if (syms) free(syms);
+    free(addrs);
+
+    fprintf(stderr,
+            "[C++] Hint: compile with -g -O0 -rdynamic for better symbols; "
+            "you can post-process addresses with addr2line.\n");
+}
+
+// ---- Python stack ----
+// 兼容 Python 3.11+ 的新 API，同时对 3.10 及以下使用旧字段。
+void PrintPythonStack() {
+    fprintf(stderr, "========== [Python] Interpreter Stack ==========\n");
+
+    // 确保拿到 GIL（即使当前已经在持有 GIL 的扩展函数里，也没问题）
+    PyGILState_STATE gstate = PyGILState_Ensure();
+
+    PyThreadState* tstate = PyThreadState_Get();
+    if (!tstate) {
+        fprintf(stderr, "[Python] PyThreadState_Get() returned null.\n");
+        PyGILState_Release(gstate);
+        return;
+    }
+
+    // 获取当前帧（各版本兼容）
+    PyFrameObject* frame = nullptr;
+#if PY_VERSION_HEX >= 0x030B0000
+    // 3.11+: 使用官方 API 获取栈帧（新引用）
+    frame = PyThreadState_GetFrame(tstate);
+    // 可能返回 nullptr（比如没有 Python 层调用）
+#else
+    // 3.10 及以下：直接访问 tstate->frame（borrowed），手动 INCREF 保持一致的释放语义
+    frame = tstate->frame;
+    Py_XINCREF(frame);
+#endif
+
+    if (!frame) {
+        fprintf(stderr, "[Python] <no Python frame available>\n");
+        PyGILState_Release(gstate);
+        return;
+    }
+
+    int depth = 0;
+    while (frame) {
+        // 获取 code 对象（新引用）
+        PyCodeObject* code = PyFrame_GetCode(frame);
+        const char* filename_c = "?";
+        const char* funcname_c = "?";
+        long lineno = PyFrame_GetLineNumber(frame);
+
+        if (code) {
+            // filename & co_name
+            PyObject* filename = PyObject_GetAttrString((PyObject*)code, "co_filename");
+            PyObject* funcname = PyObject_GetAttrString((PyObject*)code, "co_name");
+            if (filename && PyUnicode_Check(filename)) {
+                filename_c = PyUnicode_AsUTF8(filename);
+            }
+            if (funcname && PyUnicode_Check(funcname)) {
+                funcname_c = PyUnicode_AsUTF8(funcname);
+            }
+
+            fprintf(stderr, "#%-2d File \"%s\", line %ld, in %s\n",
+                    depth, filename_c ? filename_c : "?", lineno, funcname_c ? funcname_c : "?");
+
+            Py_XDECREF(funcname);
+            Py_XDECREF(filename);
+            Py_DECREF(code);
+        } else {
+            fprintf(stderr, "#%-2d <no code object>\n", depth);
+        }
+
+        // 下一个帧（3.11+ 使用 PyFrame_GetBack；老版本用 f_back）
+        PyFrameObject* next = nullptr;
+#if PY_VERSION_HEX >= 0x030B0000
+        next = PyFrame_GetBack(frame);  // 新引用
+        Py_DECREF(frame);
+#else
+        next = frame->f_back;           // borrowed
+        Py_DECREF(frame);               // 与上面 INCREF 对应
+        Py_XINCREF(next);               // 统一释放语义
+#endif
+        frame = next;
+        ++depth;
+    }
+
+    PyGILState_Release(gstate);
+}
+
+} // namespace
+
+void PrintPythonAndCppStacks(const char* tag, int cpp_max_frames) {
+    if (tag && *tag) {
+        fprintf(stderr, "\n================= [Stack Dump] %s =================\n", tag);
+    } else {
+        fprintf(stderr, "\n================= [Stack Dump] =================\n");
+    }
+    // 先打 Python（更贴近你从 Python 调过来的语义）
+    PrintPythonStack();
+    // 再打 C++/native
+    // PrintCppStack(cpp_max_frames);
+    fprintf(stderr, "====================================================\n\n");
+}
+
 struct NPUDeviceProp {
     std::string name;
     size_t totalGlobalMem = 0;

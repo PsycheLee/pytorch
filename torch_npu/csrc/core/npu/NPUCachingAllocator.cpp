@@ -25,6 +25,7 @@
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/npu/Module.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -144,6 +145,33 @@ void update_stat_array(StatArray &stat_array, int64_t amount, const StatTypes &s
 {
     for_each_selected_stat_type(stat_types,
         [&stat_array, amount](size_t stat_type) { update_stat(stat_array[stat_type], amount); });
+}
+
+#include <iostream>
+#include <string>
+#include <cstdint>
+#include <sstream>
+
+// 判断void*指针是否与字符串表示的地址相等
+bool isPointerEqualToString(void* ptr, const std::string& addrStr) {
+    // 检查字符串是否以"0x"开头，符合十六进制地址格式
+    if (addrStr.substr(0, 2) != "0x") {
+        return false;
+    }
+    
+    // 解析字符串为十六进制整数
+    uintptr_t addrValue;
+    std::stringstream ss;
+    ss << std::hex << addrStr;  // 以十六进制方式读取字符串
+    ss >> addrValue;            // 转换为无符号整数
+    
+    // 检查转换是否成功
+    if (ss.fail()) {
+        return false;
+    }
+    
+    // 将指针转换为uintptr_t后比较
+    return reinterpret_cast<uintptr_t>(ptr) == addrValue;
 }
 
 bool IsMallocPage1GMem(bool is_small_pool)
@@ -397,8 +425,8 @@ struct ExpandableSegment {
 
         NPU_CHECK_ERROR(
             c10_npu::acl::AclrtReserveMemAddress(&ptr_, segment_size_ * max_handles_, 0, nullptr, 1, getHcclComm()));
-        ASCEND_LOGD("NPUCachingAllocator malloc by AclrtReserveMemAddress: size=%zu, segment_size=%zu",
-            segment_size_ * max_handles_, segment_size_);
+        ASCEND_LOGE("[Mem DEBUG] NPUCachingAllocator malloc by aclrtReserveMemAddress v_ptr=%p, size=%zu, segment_size=%zu.",   
+            ptr_, segment_size_ * max_handles_, segment_size_);
     }
     // begin must be aligned to segment_size_.
     // returns the actual range mapped, which may be
@@ -434,11 +462,13 @@ struct ExpandableSegment {
             prop.reserve = 0;
             ASCEND_LOGD("Alloc memory from physical device for block %zu", i);
             auto status = c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
+            ASCEND_LOGE("[Mem DEBUG] Malloc in map, malloc by aclrtMallocPhysical, ptr=%p, size=%zu.", handle, segment_size_);
             if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 for (auto j : c10::irange(begin, i)) {
                     auto h = handles_.at(j).value();
                     handles_.at(j) = std::nullopt;
                     NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
+                    ASCEND_LOGE("[Mem DEBUG] Error in map, free by aclrtFreePhysical, ptr=%p.", h);
                 }
                 trimHandles();
                 return rangeFromHandles(begin, begin);
@@ -449,6 +479,8 @@ struct ExpandableSegment {
         for (auto i : c10::irange(begin, end)) {
             NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *)ptr_ + i * segment_size_, segment_size_, 0,
                 handles_.at(i).value().handle, 0, getHcclComm()));
+            ASCEND_LOGE("[Mem DEBUG] In map, map by aclrtMapMem, phy_ptr=%p, v_ptr=%p, segment_size=%zu.",
+                handles_.at(i).value(), (void *)((char *)ptr_ + i * segment_size_), segment_size_);
         }
         ASCEND_LOGD("NPUCachingAllocator map: segment_size=%zu", segment_size_);
         return rangeFromHandles(begin, end);
@@ -545,8 +577,9 @@ struct ExpandableSegment {
     ~ExpandableSegment()
     {
         forEachAllocatedRange([&](size_t begin, size_t end) { unmapHandles(begin, end); });
+        ASCEND_LOGE("[Mem DEBUG] NPUCachingAllocator free by AclrtReleaseMemAddress, ptr=%p.", ptr_);
         NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr_, getHcclComm()));
-        ASCEND_LOGD("NPUCachingAllocator free by AclrtReleaseMemAddress");
+        // ASCEND_LOGD("NPUCachingAllocator free by AclrtReleaseMemAddress");
     }
 
 private:
@@ -555,6 +588,8 @@ private:
         for (auto i : c10::irange(begin, end)) {
             NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *)ptr_ + i * segment_size_, segment_size_, 0,
                 handles_.at(i).value().handle, 0, getHcclComm()));
+            ASCEND_LOGE("[Mem DEBUG] In map, map by aclrtMapMem, phy_ptr=%p, v_ptr=%p, segment_size=%zu.",handles_.at(i).value(),
+                (void *)((char *)ptr_ + i * segment_size_), segment_size_);
         }
         ASCEND_LOGD("NPUCachingAllocator mapAndSetAccess: segment_size=%zu", segment_size_);
     }
@@ -582,8 +617,10 @@ private:
             Handle h = handles_.at(i).value();
             handles_.at(i) = std::nullopt;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, getHcclComm()));
+            ASCEND_LOGE("[Mem DEBUG] In unmapHandles, unmap by aclrtUnmapMem, v_ptr=%p.", (void *)((char *)ptr_ + segment_size_ * i));
             if (!pool) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
+                ASCEND_LOGE("[Mem DEBUG] In unmapHandles, free by aclrtFreePhysical, ptr=%p.", h);
             } else {
                 pool->free_physical_handles_.push_back(h.handle);
             }
@@ -981,7 +1018,9 @@ size_t CachingAllocatorConfig::parseExpandableSegments(const std::vector<std::st
         if (m_expandable_segments) {
             void *ptr = nullptr;
             auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
+            ASCEND_LOGE("[Mem DEBUG] In CachingAllocatorConfig, reserve by aclrtReserveMemAddress v_ptr=%p.", ptr);
             if (status == ACL_ERROR_NONE && ptr != nullptr) {
+                ASCEND_LOGE("[Mem DEBUG] In CachingAllocatorConfig, reserve by AclrtReleaseMemAddress v_ptr=%p.", ptr);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
             } else {
                 NPU_CHECK_ERROR(status, "aclrtReserveMemAddress");
@@ -1462,7 +1501,18 @@ public:
         }
 
         bool split_remainder = should_split(params.block, params.size());
-        return alloc_found_block(std::move(params), orig_size, std::move(context), split_remainder, allocator_type);
+        Block *block_m = alloc_found_block(std::move(params), orig_size, std::move(context), split_remainder, allocator_type);
+        std::vector<std::string> targetAddr = {"0x12d37c4d4000", "0x12d30e078000", "0x12c1c32e7200", "0x12c1404da870", "0x12e50401c000", "0x12e50401c400","0x12c1404da830", "0x12c100011000"};   // 目标地址字符串
+        // 打印cpp和python的调用堆栈
+        for (size_t i = 0; i < targetAddr.size(); ++i) {
+            if (isPointerEqualToString(block_m->ptr, targetAddr[i])) {
+                std::string tag = "DeviceCachingAllocator Block malloc targetAddr：" + targetAddr[i];
+                PrintStacksSerialized(tag.c_str());
+            }
+        }
+        ASCEND_LOGE("[Mem DEBUG] DeviceCachingAllocator Block malloc aligned address, ptr=%p, size=%zu.", block_m->ptr, block_m->size);
+        return block_m;
+        // return alloc_found_block(std::move(params), orig_size, std::move(context), split_remainder, allocator_type);
     }
 
     Block *alloc_found_block(AllocParams params, size_t orig_size, std::shared_ptr<c10::GatheredContext> context,
@@ -2700,13 +2750,15 @@ private:
                     policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE1G_ONLY;
                 }
                 p.err = c10_npu::acl::AclrtMallocAlign32(&ptr, size, policy);
+                ASCEND_LOGE("[Mem DEBUG] Malloc in alloc_block, malloc by aclrtMallocAlign32, ptr=%p, size=%zu.", ptr, size);
             }
             if (p.err != ACL_ERROR_NONE) {
                 return false;
             }
         }
 
-        ASCEND_LOGD("NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu", size);
+        // ASCEND_LOGD("NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu", size);
+        ASCEND_LOGE("[Mem DEBUG] NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu", size);
 
         if (p.pool->owner_PrivatePool) {
             // The block is for a NPU graph's PrivatePool.
@@ -2829,7 +2881,7 @@ private:
         record_trace(TraceEntry::SEGMENT_FREE, int64_t(block->ptr), block->size, block->stream, block->device,
             context ? context : block->context_when_segment_allocated);
 
-        ASCEND_LOGI("NPUCachingAllocator free by aclrtFree: size=%zu", block->size);
+        ASCEND_LOGE("[Mem DEBUG] NPUCachingAllocator free by aclrtFree: ptr=%p, size=%zu", block->ptr, block->size);
         auto it = ipc_handle_map.find(block->ptr);
         if (it != ipc_handle_map.end()) {
             NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(it->second.data));
@@ -3129,7 +3181,7 @@ static void uncached_delete(void *ptr)
     if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
         c10_npu::npuSynchronizeDevice(false);
     }
-    ASCEND_LOGD("Without NPUCachingAllocator, free by aclrtFree.");
+    ASCEND_LOGE("[Mem DEBUG] Without NPUCachingAllocator, free by aclrtFree, ptr=%p.", ptr);
     NPU_CHECK_ERROR(aclrtFree(ptr));
 }
 
@@ -3505,9 +3557,8 @@ public:
                 size_t alloc_size = size + 32;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
                     aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
-                ASCEND_LOGD("Without NPUCachingAllocator, malloc by "
-                    "AclrtMallocAlign32: size=%zu",
-                    alloc_size);
+                ASCEND_LOGE("[Mem DEBUG] Without NPUCachingAllocator, malloc by "
+                    "AclrtMallocAlign32: ptr=%p, size=%zu", devPtr, alloc_size);
             } else {
                 const_cast<NpuCachingAllocator *>(this)->malloc(&devPtr, device, size,
                     c10_npu::getCurrentNPUStreamNoWait(device));
@@ -3534,8 +3585,8 @@ public:
                 size_t alloc_size = size + 32 + aligned;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&realPtr, alloc_size,
                                                                  aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
-                ASCEND_LOGD("Without NPUCachingAllocator, malloc by "
-                            "AclrtMallocAlign32: size=%zu", alloc_size);
+                ASCEND_LOGE("[Mem DEBUG] Without NPUCachingAllocator, malloc by "
+                    "AclrtMallocAlign32: ptr=%p, size=%zu", realPtr, alloc_size);
             } else {
                 const_cast<NpuCachingAllocator *>(this)->malloc(&realPtr, device, size + aligned,
                                                                 c10_npu::getCurrentNPUStreamNoWait(device));

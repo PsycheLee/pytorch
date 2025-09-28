@@ -134,7 +134,7 @@ public:
             block->context_when_allocated = std::move(context);
             block->requested_size = static_cast<int64_t>(size);
 
-            ASCEND_LOGD("NPUWorkspaceAllocator malloc by AclrtMallocAlign32: size=%zu", block->size);
+            ASCEND_LOGE("[Mem DEBUG] NPUWorkspaceAllocator malloc by aclrtMallocAlign32, ptr=%p, size=%zu.", block->data_ptr, block->size);
             update_stat(stats.reserved_bytes, block->size);
 #ifndef BUILD_LIBTORCH
             if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
@@ -190,6 +190,7 @@ public:
         this->last_block = block;
         this->last_stream = stream;
 #endif
+        ASCEND_LOGE("[Mem DEBUG] DeviceWorkspaceAllocator WorkspaceBlock malloc address, ptr=%p, size=%zu.", block->data_ptr, block->size);
         return block->data_ptr;
     }
 
@@ -487,6 +488,8 @@ public:
                 size_t alloc_size = size + 32;
                 NPU_CHECK_ERROR(
                     c10_npu::acl::AclrtMallocAlign32(&dev_ptr, alloc_size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_ONLY));
+                ASCEND_LOGE("[Mem DEBUG] NPUWorkspaceAllocator in allocate_with_stream malloc by aclrtMallocAlign32, ptr=%p, size=%zu.", 
+                    dev_ptr, alloc_size);
             }
         } else {
             if (size != 0) {
