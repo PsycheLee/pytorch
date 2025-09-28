@@ -121,16 +121,6 @@ int NPUSHMEMSymmetricMemory::get_world_size()
     return world_size_;
 }
 
-const std::vector<int>& NPUSHMEMSymmetricMemory::get_rank_to_global_rank()
-{
-    return rank_to_global_rank_;
-}
-
-int* NPUSHMEMSymmetricMemory::get_rank_to_global_rank_dev()
-{
-    return rank_to_global_rank_dev_;
-}
-
 void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
     size_t size,
     int device_idx,
