@@ -433,6 +433,7 @@ bool Repository::ReadQueue()
 #else
     auto ret = manager().Call(datas, read_idx.idx);
 #endif
+    ASCEND_LOGE("============= Dequeue -> ReadQueue Thread---%llu: device = %d .================", std::this_thread::get_id(), device_idx);
     if (ret != 0) {
         repo_error = get_func_error_msg(manager().getCurrentParams(datas, read_idx.idx));
         ASCEND_LOGE("---Thread---%llu: device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d",
