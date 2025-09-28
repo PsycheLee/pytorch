@@ -18,15 +18,7 @@ struct NPUSHMEMAllocation {
     NPUSHMEMAllocation(void* ptr, size_t buffer_size, int device_idx)
         : ptr(ptr), buffer_size(buffer_size), device_idx(device_idx) {}
 
-    ~NPUSHMEMAllocation() {
-        // Avoid calling NPU functions after driver shutting down
-        if (is_finalizing()) {
-            return;
-        }
-        auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx);
-        at::DeviceGuard device_guard(device);
-        Shmem_free(ptr);  // shmem_free has no return value
-    }
+    ~NPUSHMEMAllocation();
 };
 
 class NPUSHMEMSymmetricMemory : public SymmetricMemory {
