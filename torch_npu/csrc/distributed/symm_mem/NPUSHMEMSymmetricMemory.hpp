@@ -3,7 +3,7 @@
 #include <unordered_map>
 #include <map>
 #include <memory>
-#include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
+#include <torch/csrc/distributed/c10d/SymmetricMemory.hpp>
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 // #include <c10/core/DeviceGuard.h>
 
