@@ -1352,6 +1352,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
         advance_block_ptr = None
         append_broadcast = None
+        directions = None
         dtype = V.graph.get_dtype(name)
 
         if V.graph.is_unspec_arg(name):
@@ -1367,6 +1368,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     line, indexing.block_shape, indexing.reshape_suffix
                 )
             elif isinstance(original_index, sympy.Integer):
+                directions = ["None"] * (len(self.tiling_axis) - 1) + [":"]
                 line = f"tl.load({var} + tl.arange(0,1) +  ({original_index}))"
                 full_list = ["1"] * (len(self.tiling_axis) if self.tiling_axis else 1)
                 append_broadcast = f"[{', '.join(full_list)} ]"
@@ -1402,7 +1404,10 @@ class NPUIndexTritonKernel(TritonKernel):
         result_var.mask_vars = indexing.mask_vars  # type: ignore[assignment]
 
         if append_broadcast and append_broadcast != '[]':
-            line = f"tl.broadcast_to({result_var}, {append_broadcast})"
+            if directions:
+                line = f"tl.broadcast_to({result_var}[{','.join(directions)}], {append_broadcast})"
+            else:
+                line = f"tl.broadcast_to({result_var}, {append_broadcast})"
             result_var = self.cse.generate(load_buffer, line, dtype=dtype)
         # triton can handle broadcast
         elif index_analyze.need_permute:
@@ -1541,8 +1546,6 @@ class NPUIndexTritonKernel(TritonKernel):
 
         if override_mask:
             mask_vars = {override_mask}
-        if self._load_mask:
-            mask_vars.add(self._load_mask)
         self.filter_masks(mask_vars)
         return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index)  # type: ignore[arg-type]
 
