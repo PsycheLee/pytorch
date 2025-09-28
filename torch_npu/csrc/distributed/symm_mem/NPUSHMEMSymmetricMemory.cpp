@@ -10,7 +10,19 @@ namespace symmetric_memory {
 
 constexpr size_t npu_signal_pad_size = 2048;
 constexpr uint64_t local_mem_size = 1024UL * 1024UL * 1024UL;
-std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
+static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
+
+NPUSHMEMAllocation::~NPUSHMEMAllocation() {
+    // Avoid calling NPU functions after driver shutting down
+    if (is_finalizing()) {
+        return;
+    }
+    auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx);
+    at::DeviceGuard device_guard(device);
+    logger->debug("~NPUSHMEMAllocation, start Shmem_free, ptr is %p.", ptr);
+    Shmem_free(ptr);  // shmem_free has no return value
+    logger->debug("~NPUSHMEMAllocation, end Shmem_free, ptr is %p.", ptr);
+}
 
 NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
     std::shared_ptr<NPUSHMEMAllocation> allocation,
@@ -184,8 +196,10 @@ void* NPUSHMEMSymmetricMemoryAllocator::alloc(
 
 void NPUSHMEMSymmetricMemoryAllocator::free(void* ptr)
 {
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator free start, ptr is %p", ptr);
     // to be done
     allocations_.erase(ptr);
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator free end, ptr is %p", ptr);
 }
 
 size_t NPUSHMEMSymmetricMemoryAllocator::get_alloc_size(void* ptr)
