@@ -144,7 +144,7 @@ void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
 
     auto address = std::getenv("SHMEM_MASTER_ADDR");
     auto port = std::getenv("SHMEM_MASTER_PORT");
-    TORCH_CHECK(address != nullptr && port != nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_ADDR is nullptr ", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(address != nullptr && port != nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_PORT is nullptr ", PTA_ERROR(ErrCode::PARAM));
     auto env_val = std::getenv("SHMEM_INIT_SIZE");
     int64_t init_size = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : local_mem_size;
     std::string ipport = std::string("tcp://").append(address).append(":").append(port);
