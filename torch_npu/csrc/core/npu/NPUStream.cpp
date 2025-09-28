@@ -384,6 +384,7 @@ NPUStream getStreamFromPool(const int priority, c10::DeviceIndex device_index)
         device_index = current_device();
     }
     check_npu(device_index);
+    return getDefaultNPUStream(device_index);
 
     // Initializes the stream pools (once)
     std::call_once(
@@ -431,6 +432,7 @@ NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index)
         device_index = current_device();
     }
     check_npu(device_index);
+    return getDefaultNPUStream(device_index);
     return NPUStream_fromInternals(&secondary_streams[device_index]);
 }
 
@@ -677,6 +679,7 @@ NPUStream getNPUStreamFromSyncLaunchPool(c10::DeviceIndex device_index)
         device_index = current_device();
     }
     check_npu(device_index);
+    return getDefaultNPUStream(device_index);
 
     // Initializes the stream pools once
     std::call_once(
