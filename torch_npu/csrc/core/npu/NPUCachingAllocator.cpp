@@ -49,6 +49,32 @@ std::string format_size(uint64_t size)
     return os.str();
 }
 
+// Adapted from https://github.com/UofT-EcoSystem/Grape-MICRO56-Artifact/tree/pytorch
+/// @brief Get the current Python frame.
+/// @return A pair, of which the first element if the current Python code object
+/// and the second element is the current line number.
+inline std::pair<PyCodeObject *, int> getCurrentPyFrame()
+{
+    py::gil_scoped_acquire acquire;
+
+    PyFrameObject *py_frame_obj = PyEval_GetFrame();
+    if (py_frame_obj == nullptr) {
+        return std::make_pair(nullptr, 0);
+    }
+
+    PyCodeObject * f_code = PyFrame_GetCode(py_frame_obj);
+
+#if PY_MAJOR_VERSION >= 3 && PY_MINOR_VERSION >= 11
+    int f_lasti = PyFrame_GetLasti(py_frame_obj);
+#else
+    int f_lasti = py_frame_obj->f_lasti;
+#endif
+
+    py::call_guard<py::gil_scoped_release>();
+
+    return std::make_pair(f_code, f_lasti);
+}
+
 namespace c10_npu {
 namespace NPUCachingAllocator {
 C10_DEFINE_REGISTRY(FreeNPUMemoryCallbacksRegistry, FreeMemoryCallback);
@@ -2229,6 +2255,25 @@ public:
     }
 
 private:
+    bool allocating_npu_graph_placeholders = false;
+
+public:
+    void notifyDeviceNPUGraphPlaceholdersBegin()
+    {
+        allocating_npu_graph_placeholders = true;
+    }
+
+    void notifyDeviceNPUGraphPlaceholdersEnd()
+    {
+        allocating_npu_graph_placeholders = false;
+    }
+
+    bool isAllocatingNPUGraphPlaceholders() const
+    {
+        return allocating_npu_graph_placeholders;
+    }
+
+private:
     // All private methods do not acquire the allocator mutex.
 
     std::vector<const Block *> get_all_blocks() const
@@ -3771,7 +3816,270 @@ public:
     }
 };
 
-NpuCachingAllocator caching_allocator;
+// Adapted from https://github.com/UofT-EcoSystem/Grape-MICRO56-Artifact/tree/pytorch
+static bool s_enable_alias_prediction = false;
+static bool s_verbose_alias_prediction = false;
+
+/// @brief A "deleter" that does not delete. This is used by the alias
+/// prediction since each preemptive allocation references a CUDAGraph
+/// placeholder and hence cannot be freed.
+/// @param dptr
+static void null_delete(void *dptr)
+{}
+
+struct AllocationContextHasher {
+    std::hash<void *> ptr_hasher;
+    std::hash<int> int_hasher;
+    std::hash<size_t> size_t_hasher;
+    std::hash<c10::DeviceIndex> device_index_hasher;
+    size_t operator()(const AllocationContext &alloc_ctx) const
+    {
+        size_t hash_val = ptr_hasher(alloc_ctx.f_code);
+        // https://stackoverflow.com/a/2595226/6320608
+#define ALLOC_CTX_HASH_COMBINE(hasher, member) \
+    hash_val ^= hasher(alloc_ctx.member) + 0x9e3779b9 + (hash_val << 6) + (hash_val >> 2)
+        ALLOC_CTX_HASH_COMBINE(int_hasher, f_lasti);
+        ALLOC_CTX_HASH_COMBINE(size_t_hasher, request_id);
+        ALLOC_CTX_HASH_COMBINE(device_index_hasher, device_id);
+#undef ALLOC_CTX_HASH_COMBINE
+        return hash_val;
+    }
+};
+
+struct AllocationContextComparator {
+    bool operator()(const AllocationContext &lhs, const AllocationContext &rhs) const
+    {
+        return lhs.f_code == rhs.f_code && lhs.f_lasti == rhs.f_lasti && lhs.request_id == rhs.request_id &&
+               lhs.device_id == rhs.device_id;
+    }
+};
+
+static std::unordered_map<AllocationContext, size_t, AllocationContextHasher,
+    AllocationContextComparator>
+    s_alloc_ctx_to_npu_graph_ph;
+
+struct NPUGraphPlaceholderMetadata {
+    void *devPtr = nullptr;
+    void *realPtr = nullptr;
+    size_t size = 0;
+    bool has_been_preemptively_allocated = false;
+    NPUGraphPlaceholderMetadata() = default;
+    NPUGraphPlaceholderMetadata(void *const devPtr, void *const realPtr, const size_t size)
+        : devPtr(devPtr), realPtr(realPtr), size(size)
+    {}
+};
+
+static std::vector<NPUGraphPlaceholderMetadata> s_npu_graph_placeholders;
+
+struct DataPtrWrapperHasher {
+    std::hash<void *> ptr_hasher;
+    std::hash<int8_t> device_hasher;
+    size_t operator()(const DataPtrWrapper &data_ptr) const
+    {
+        int8_t device_type = static_cast<int8_t>(data_ptr.device_type);
+        size_t hash_val = ptr_hasher(data_ptr.data);
+        hash_val ^= device_hasher(device_type) + 0x9e3779b9 + (hash_val << 6) + (hash_val >> 2);
+        hash_val ^= device_hasher(data_ptr.device_index) + 0x9e3779b9 + (hash_val << 6) + (hash_val >> 2);
+
+        return hash_val;
+    }
+};
+
+static std::unordered_map<DataPtrWrapper, DataPtrMetaData, DataPtrWrapperHasher> s_dptr_wrapper_dptr_metadata;
+
+const DataPtrMetaData &getDataPtrMetaData(const DataPtrWrapper &dptr_wrapper)
+{
+    try {
+        DataPtrMetaData &dptr_metadata = s_dptr_wrapper_dptr_metadata.at(dptr_wrapper);
+        return dptr_metadata;
+    } catch (std::out_of_range &err) {
+        std::cerr << "DataPtr{ addr=" << (long long)dptr_wrapper.data << 
+            ", device_id=" << static<int>(dptr_wrapper.device_index) << "} not found." << std::endl;
+    }
+}
+
+static PyCodeObject *s_last_py_code_obj = nullptr;
+static int s_last_py_frame_last_instr = 0;
+static size_t s_alloc_ctx_counting_cnt = 0;
+
+void checkPreemptiveAllocation(const size_t &npu_graph_placeholder_id)
+{
+    try {
+        NPUGraphPlaceholderMetadata &npu_graph_placeholder_metadata =
+            s_npu_graph_placeholders.at(npu_graph_placeholder_id);
+        if (npu_graph_placeholder_metadata.has_been_preemptively_allocated) {
+            throw std::runtime_error("Preemptively allocated");
+        }
+    } catch (std::runtime_error &err) {
+        std::cerr << "NPU Graph Placeholder{id=" << npu_graph_placeholder_id << "} has been preemptively allocated." << std::endl;
+    } catch (std::out_of_range &err) {
+        std::cerr << "NPU Graph Placeholder{id=" << npu_graph_placeholder_id << "} does not exist." << std::endl;
+    }
+}
+
+void clearPreemptiveAllocation(const size_t &npu_graph_placeholder_id)
+{
+    try {
+        NPUGraphPlaceholderMetadata &npu_graph_placeholder_metadata =
+            s_npu_graph_placeholders.at(npu_graph_placeholder_id);
+        npu_graph_placeholder_metadata.has_been_preemptively_allocated = false;
+    } catch (std::out_of_range &err) {
+        std::cerr << "NPU Graph Placeholder{id=" << npu_graph_placeholder_id << "} does not exist." << std::endl;
+    }
+}
+
+class NpuCachingAllocatorWithAliasPrediction : public NpuCachingAllocator {
+private:
+    void getCurrentAllocationContext(AllocationContext& alloc_ctx) const
+    {
+        std::pair<PyCodeObject *, int> current_py_frame = getCurrentPyFrame();
+        PyCodeObject *py_code_obj = current_py_frame.first;
+        int py_frame_last_instr = current_py_frame.second;
+        // If the Python frame is the same as the previous one that issues a
+        // memory request, increment the contiguous counter by 1. Otherwise, reset
+        // it to 0.
+        if (py_code_obj == s_last_py_code_obj && py_frame_last_instr == s_last_py_frame_last_instr) {
+            s_alloc_ctx_counting_cnt += 1;
+        } else {
+            s_alloc_ctx_counting_cnt = 0;
+            s_last_py_code_obj = py_code_obj;
+            s_last_py_frame_last_instr = py_frame_last_instr;
+        }
+
+        alloc_ctx.f_code = py_code_obj;
+        alloc_ctx.f_lasti = py_frame_last_instr;
+        alloc_ctx.request_id = s_alloc_ctx_counting_cnt;
+    }
+
+    void linkDataPtrToAllocationContext(void *devPtr, void *realPtr, size_t size, const AllocationContext& alloc_ctx) const
+    {
+        const bool is_npu_graph_placeholder = device_allocator[alloc_ctx.device_id]->isAllocatingNPUGraphPlaceholders();
+        size_t npu_graph_placeholer_id = 0;
+        if (is_npu_graph_placeholder) {
+            npu_graph_placeholer_id = s_npu_graph_placeholders.size();
+            s_npu_graph_placeholders.emplace_back(devPtr, realPtr, size);
+        }
+        DataPtrWrapper dptr_wrapper(devPtr, c10::DeviceType::PrivateUse1, alloc_ctx.device_id);
+        DataPtrMetaData dptr_metadata(
+            alloc_ctx, is_npu_graph_placeholder, npu_graph_placeholer_id);
+        s_dptr_wrapper_dptr_metadata[dptr_wrapper] = dptr_metadata;
+        if (s_verbose_alias_prediction && is_npu_graph_placeholder) {
+            std::cout << "Mapping Address{addr=" << (long long)devPtr << "} to -> " << alloc_ctx
+                        << " with " << "Placeholder{id=" << npu_graph_placeholer_id << "}" << std::endl;
+        }
+    }
+
+public:
+    c10::DataPtr allocate(size_t size) override
+    {
+        // Get allocation context
+        int device = 0;
+        NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+        AllocationContext alloc_ctx(nullptr, 0, 0, device);
+
+        // When a Placeholder matching the Allocation Context is identified,
+        // return the address of the Placeholder. 
+        if (s_enable_alias_prediction) {
+            getCurrentAllocationContext(alloc_ctx);
+
+            auto alloc_ctx_to_npu_graph_ph_iter = s_alloc_ctx_to_npu_graph_ph.find(alloc_ctx);
+            if (alloc_ctx_to_npu_graph_ph_iter != s_alloc_ctx_to_npu_graph_ph.end()) {
+                const size_t &npu_graph_placeholer_id = alloc_ctx_to_npu_graph_ph_iter->second;
+                try {
+                    NPUGraphPlaceholderMetadata &npu_graph_placeholder_metadata =
+                        s_npu_graph_placeholders.at(npu_graph_placeholer_id);
+                    if (size > npu_graph_placeholder_metadata.size) {
+                        std::string err_str = "The requested size = " + std::to_string(size) + 
+                            " > the NPUGraph placeholder size = " + std::to_string(npu_graph_placeholder_metadata.size);
+                        throw std::invalid_argument(err_str);
+                    }
+                    npu_graph_placeholder_metadata.has_been_preemptively_allocated = true;
+                    if (s_verbose_alias_prediction) {
+                        std::cout << "Debug: Return Preemptively allocating devPtr{addr="
+                                    << (long long)npu_graph_placeholder_metadata.devPtr << "} of "
+                                    << npu_graph_placeholer_id << " @ " << alloc_ctx << std::endl;
+                    }
+                    return c10::DataPtr(npu_graph_placeholder_metadata.devPtr,
+                        npu_graph_placeholder_metadata.realPtr,
+                        &null_delete,
+                        c10::Device(c10::DeviceType::PrivateUse1, device));
+                } catch (std::out_of_range &err) {
+                    std::cout << "Placeholder{id=" << npu_graph_placeholer_id << "} do not exist." << std::endl;
+                } catch (std::invalid_argument &err) {
+                    std::cerr << "Error: " << err.what() << std::endl;
+                }
+            }
+        }
+
+        // Allocate a new memory.
+        c10::DataPtr dataPtr = NpuCachingAllocator::allocate(size);
+
+        // Record the correspondence between DataPtr, Placeholder and Allocation Context. 
+        if (s_enable_alias_prediction) {
+            void *devPtr = const_cast<void*>(dataPtr.get());
+            void *realPtr = const_cast<void*>(dataPtr.get_context());
+            linkDataPtrToAllocationContext(devPtr, realPtr, size, alloc_ctx);
+        }
+
+        return dataPtr;
+    }
+
+    c10::DataPtr allocate_with_aligned(size_t size, size_t base_addr_aligned_kb) const override
+    {
+        // Get allocation context
+        int device = 0;
+        NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+        AllocationContext alloc_ctx(nullptr, 0, 0, device);
+
+        // When a Placeholder matching the Allocation Context is identified,
+        // return the address of the Placeholder. 
+        if (s_enable_alias_prediction) {
+            getCurrentAllocationContext(alloc_ctx);
+            
+            auto alloc_ctx_to_npu_graph_ph_iter = s_alloc_ctx_to_npu_graph_ph.find(alloc_ctx);
+            if (alloc_ctx_to_npu_graph_ph_iter != s_alloc_ctx_to_npu_graph_ph.end()) {
+                const size_t &npu_graph_placeholer_id = alloc_ctx_to_npu_graph_ph_iter->second;
+                try {
+                    NPUGraphPlaceholderMetadata &npu_graph_placeholder_metadata =
+                        s_npu_graph_placeholders.at(npu_graph_placeholer_id);
+                    if (size > npu_graph_placeholder_metadata.size) {
+                        std::string err_str = "The requested size = " + std::to_string(size) + 
+                            " > the NPUGraph placeholder size = " + std::to_string(npu_graph_placeholder_metadata.size);
+                        throw std::invalid_argument(err_str);
+                    }
+                    npu_graph_placeholder_metadata.has_been_preemptively_allocated = true;
+                    if (s_verbose_alias_prediction) {
+                        std::cout << "Debug: Return Preemptively allocating devPtr{addr="
+                                    << (long long)npu_graph_placeholder_metadata.devPtr << "} of "
+                                    << npu_graph_placeholer_id << " @ " << alloc_ctx << std::endl;
+                    }
+                    return c10::DataPtr(npu_graph_placeholder_metadata.devPtr,
+                        npu_graph_placeholder_metadata.realPtr,
+                        &null_delete,
+                        c10::Device(c10::DeviceType::PrivateUse1, device));
+                } catch (std::out_of_range &err) {
+                    std::cout << "Placeholder{id=" << npu_graph_placeholer_id << "} do not exist." << std::endl;
+                } catch (std::invalid_argument &err) {
+                    std::cerr << "Error: " << err.what() << std::endl;
+                }
+            }
+        }
+
+        // Allocate a new memory.
+        c10::DataPtr dataPtr = NpuCachingAllocator::allocate_with_aligned(size, base_addr_aligned_kb);
+
+        // Record the correspondence between DataPtr, Placeholder and Allocation Context. 
+        if (s_enable_alias_prediction) {
+            void *devPtr = const_cast<void*>(dataPtr.get());
+            void *realPtr = const_cast<void*>(dataPtr.get_context());
+            linkDataPtrToAllocationContext(devPtr, realPtr, size, alloc_ctx);
+        }
+
+        return dataPtr;
+    }
+};
+
+NpuCachingAllocatorWithAliasPrediction caching_allocator;
 
 REGISTER_ALLOCATOR(c10::DeviceType::PrivateUse1, &caching_allocator);
 
@@ -3837,6 +4145,56 @@ std::mutex *getFreeMutex()
 {
     static std::mutex npu_free_mutex;
     return &npu_free_mutex;
+}
+
+// C APIs for Alias Prediction
+// Adapted from https://github.com/UofT-EcoSystem/Grape-MICRO56-Artifact/tree/pytorch
+void notifyNPUGraphPlaceholdersBegin(const int device)
+{
+    if (s_verbose_alias_prediction)
+        std::cout << "NPU Graph Placeholders Allocation Begin." << std::endl;
+    caching_allocator.assertValidDevice(device);
+    caching_allocator.device_allocator[device]->notifyDeviceNPUGraphPlaceholdersBegin();
+}
+
+void notifyNPUGraphPlaceholdersEnd(const int device)
+{
+    if (s_verbose_alias_prediction)
+        std::cout << "NPU Graph Placeholders Allocation End." << std::endl;
+    caching_allocator.assertValidDevice(device);
+    caching_allocator.device_allocator[device]->notifyDeviceNPUGraphPlaceholdersEnd();
+}
+
+void enableAliasPrediction(const bool verbose)
+{
+    s_enable_alias_prediction = true;
+    s_verbose_alias_prediction = verbose;
+    std::cout << std::boolalpha;
+    std::cout << "Enable alias prediction globally with verbosity = " << verbose << std::endl;
+    std::cout << std::noboolalpha;
+}
+
+void disableAliasPrediction()
+{
+    s_enable_alias_prediction = false;
+    std::cout << "Disable alias prediction globally." << std::endl;
+}
+
+void resetAllocationContextCountingCnt()
+{
+    s_alloc_ctx_counting_cnt = 0;
+}
+
+void linkAllocationCtxToNPUGraphPlaceholder(
+    const AllocationContext &alloc_ctx, const size_t &npu_graph_placeholder_id)
+{
+    if (alloc_ctx.f_code == nullptr) {
+        return;
+    }
+    if (s_verbose_alias_prediction) {
+        std::cout << "Linking " << alloc_ctx << " to " << npu_graph_placeholder_id << std::endl;
+    }
+    s_alloc_ctx_to_npu_graph_ph[alloc_ctx] = npu_graph_placeholder_id;
 }
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
