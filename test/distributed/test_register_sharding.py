@@ -6,6 +6,7 @@ import torch_npu
 from torch_npu.testing.common_distributed import with_comms
 from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 
+
 class TestRegisterSharding(NPUDTensorTestBase):
     def _run_matmul(self, shape1, shape2, device_mesh):
         x = torch.rand(shape1, device=self.device_type)
