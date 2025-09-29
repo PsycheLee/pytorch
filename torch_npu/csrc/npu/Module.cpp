@@ -490,6 +490,10 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             at::Tensor tensor = at::detail::make_tensor_base<c10::TensorImpl>(
                 std::move(s), npu_dks, meta);
 
+            at_npu::native::StorageDescHelper::SetDesc(
+                tensor,
+                metadata["size"].cast<std::vector<int64_t>>(),
+                metadata["stride"].cast<std::vector<int64_t>>());
             tensor.unsafeGetTensorImpl()->set_sizes_and_strides(
                 metadata["size"].cast<std::vector<int64_t>>(),
                 metadata["stride"].cast<std::vector<int64_t>>());
@@ -703,6 +707,7 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
     int device = THPUtils_unpackLong(arg);
     auto memUceInfo_ = c10_npu::get_mem_uce_info();
     if (memUceInfo_.retSize > 0) {
+        ASCEND_LOGI("exec AclrtMemUceRepair, device is %d, retSize is %d.", memUceInfo_.device, memUceInfo_.retSize);
         NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtMemUceRepair(memUceInfo_.device, memUceInfo_.info, memUceInfo_.retSize));
     }
 
