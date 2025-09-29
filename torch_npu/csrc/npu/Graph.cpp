@@ -3,6 +3,7 @@
 
 #include "torch_npu/csrc/core/npu/NPUGraph.h"
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/npu/Stream.h"
 #include "torch_npu/csrc/npu/Graph.h"
 
@@ -47,6 +48,43 @@ void LaunchCallFunc(void *userData)
         Py_XDECREF(result);
     }
     PyGILState_Release(state);
+}
+
+void copyTensorArgs(py::object dst_py_obj, py::object src_py_obj)
+{
+    torch::jit::InferredType arg_type_info = torch::jit::tryToInferType(src_py_obj);
+    TORCH_CHECK(arg_type_info.success() && arg_type_info.type()->isSubtypeOf(*::c10::TensorType::get()));
+    at::Tensor src_tensor = torch::jit::toIValue(src_py_obj, arg_type_info.type()).toTensor();
+
+    arg_type_info = torch::jit::tryToInferType(dst_py_obj);
+    TORCH_CHECK(arg_type_info.success() && arg_type_info.type()->isSubtypeOf(*::c10::TensorType::get()));
+    at::Tensor dst_tensor = torch::jit::toIValue(dst_py_obj, arg_type_info.type()).toTensor();
+
+    using namespace ::c10_npu::NPUCachingAllocator;
+    if (src_tensor.data_ptr() != dst_tensor.data_ptr()) {
+        const at::DataPtr &src_dptr = src_tensor.unsafeGetTensorImpl()->unsafe_storage().data_ptr();
+        const at::DataPtr &dst_dptr = dst_tensor.unsafeGetTensorImpl()->unsafe_storage().data_ptr();
+        DataPtrWrapper src_wrapper(src_dptr.get(), src_dptr.device().type(), src_dptr.device().index());
+        DataPtrMetaData src_metadata = getDataPtrMetaData(src_wrapper);
+        DataPtrWrapper dst_wrapper(dst_dptr.get(), dst_dptr.device().type(), dst_dptr.device().index());
+        DataPtrMetaData dst_metadata = getDataPtrMetaData(dst_wrapper);
+        if (dst_metadata.is_npu_graph_placeholder) {
+            // Do not perform alias prediction when the source tensor is a view
+            if (!src_tensor.is_view()) {
+                checkPreemptiveAllocation(dst_metadata.npu_graph_placeholder_id);
+                linkAllocationCtxToNPUGraphPlaceholder(
+                    src_metadata.alloc_ctx, dst_metadata.npu_graph_placeholder_id);
+            }
+        }
+        dst_tensor.copy_(src_tensor, true);
+    } else {  // if (src_tensor.data_ptr() == dst_tensor.data_ptr())
+        const at::DataPtr &dst_dptr = dst_tensor.unsafeGetTensorImpl()->unsafe_storage().data_ptr();
+        DataPtrWrapper dst_wrapper(dst_dptr.get(), dst_dptr.device().type(), dst_dptr.device().index());
+        DataPtrMetaData dst_metadata = getDataPtrMetaData(dst_wrapper);
+        if (dst_metadata.is_npu_graph_placeholder) {
+            clearPreemptiveAllocation(dst_metadata.npu_graph_placeholder_id);
+        }
+    }  // if (src_tensor.data_ptr() != dst_tensor.data_ptr())
 }
 
 void TORCH_NPU_API THNPGraph_init(PyObject* module) {
@@ -166,4 +204,12 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
         .def(
             "enable_debug_mode",
             torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::enable_debug_mode));
+
+    // Python APIs for Alias Prediction
+    torch_N_m.def("_notifyNPUGraphPlaceholdersBegin", &c10_npu::NPUCachingAllocator::notifyNPUGraphPlaceholdersBegin);
+    torch_N_m.def("_notifyNPUGraphPlaceholdersEnd", &c10_npu::NPUCachingAllocator::notifyNPUGraphPlaceholdersEnd);
+    torch_N_m.def(
+        "enableAliasPredictionWithVerbosity", &c10_npu::NPUCachingAllocator::enableAliasPredictionWithVerbosity);
+    torch_N_m.def("disableAliasPrediction", &c10_npu::NPUCachingAllocator::disableAliasPrediction);
+    torch_N_m.def("copyTensorArgs", &copyTensorArgs);
 }
