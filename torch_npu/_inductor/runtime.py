@@ -68,3 +68,4 @@ class NPUDeviceProperties(DeviceProperties):
             ),
             warp_size=getattr(props, "warp_size", 32 if device_type != "cpu" else None),
         )
+# ci test
