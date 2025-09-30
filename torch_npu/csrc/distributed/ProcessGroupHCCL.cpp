@@ -3007,6 +3007,7 @@ void ProcessGroupHCCL::setWatchdogStatus(int status)
     watchdogStatus = WatchdogStatus(status);
     if (watchdogStatus == WatchdogStatus::RUN) {
         device_error_msg = "";
+        force_stop_error_flag = false;
     }
 }
 
