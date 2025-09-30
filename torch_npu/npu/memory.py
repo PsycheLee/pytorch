@@ -585,6 +585,7 @@ def get_allocator_backend() -> str:
     """
     return torch_npu._C._npu_getAllocatorBackend()
 
+
 def _set_allocator_settings(settings) -> None:
     r"""Sets the allocator settings. Only support expandable_segments setting.
     """
@@ -592,9 +593,7 @@ def _set_allocator_settings(settings) -> None:
         torch_npu._C._npu_setAllocatorSettings(settings)
     else:
         raise RuntimeError("Invalid allocator setting: " + settings)
-    
     return
-    
 
 
 class _NPUAllocator:
