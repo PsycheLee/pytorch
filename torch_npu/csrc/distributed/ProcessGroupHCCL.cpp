@@ -3005,6 +3005,9 @@ void ProcessGroupHCCL::clearWorkMetaList()
 void ProcessGroupHCCL::setWatchdogStatus(int status)
 {
     watchdogStatus = WatchdogStatus(status);
+    if (watchdogStatus == WatchdogStatus::RUN) {
+        device_error_msg = "";
+    }
 }
 
 void ProcessGroupHCCL::setHcclCommName(const std::string& hccl_comm_name)
