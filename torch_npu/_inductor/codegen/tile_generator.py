@@ -109,8 +109,19 @@ class TileGenerator:
         newcfg = {}
         self.fill_config(newcfg, candi_block)
         total_numel = self.calculate_config_numel(newcfg)
-        if self.valid_tile_numel(total_numel) and not self.find_config(newcfg):
+        stop_numel_threshold = 0 if len(self.configs) < 10 else self.stop_numel + 100
+        if self.valid_tile_numel(total_numel) and not self.find_config(newcfg) and total_numel >= stop_numel_threshold:
             self.configs.append(Config(newcfg, num_warps=1, num_stages=1))
+            return True
+        return False
+
+    def desecnd_all_low_dims_with_all_blocks(self):
+        restore_sub_blocks = {}
+        for x in self.low_dims:
+            restore_sub_blocks[x] = self.sub_blocks[x]
+        self.descend_all_low_dims()
+        for x in self.low_dims:
+            self.sub_blocks[x] = restore_sub_blocks[x]
 
     def descend_one_axis(self, axis, is_split=False):
         def calc_total_programs():
@@ -130,18 +141,21 @@ class TileGenerator:
         while True:
             total_numel = self.stop_numel + 100
             for candi_block in self.candidate_blocks:
-                self.add_to_configs(candi_block)
+                if self.add_to_configs(candi_block):
+                    self.desecnd_all_low_dims_with_all_blocks()
 
             # tile numel reached threshold
             total_numel = self.calculate_total_numel()
             if total_numel <= self.stop_numel:
-                self.add_to_configs(self.blocks)
+                if self.add_to_configs(self.blocks):
+                    self.desecnd_all_low_dims_with_all_blocks()
                 reached_stop_numel = True
                 break
 
             numel = self.blocks[axis] if is_split else self.sub_blocks[axis]
             if numel == 1:
-                self.add_to_configs(self.blocks)
+                if self.add_to_configs(self.blocks):
+                    self.desecnd_all_low_dims_with_all_blocks()
                 break
 
             if is_split:
