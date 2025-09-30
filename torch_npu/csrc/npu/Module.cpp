@@ -1923,9 +1923,6 @@ static PyObject* THNPModule_get_stream_res_limit(PyObject* self, PyObject *args,
 PyObject* THNPModule_setAllocatorSettings(PyObject *_unused, PyObject *arg)
 {
     HANDLE_TH_ERRORS
-    if (!THPUtils_checkString(arg)) {
-        THPUtils_setError("npu set allocator error, settings must be a string");
-    }
     std::string settings = THPUtils_unpackString(arg);
     c10_npu::NPUCachingAllocator::setAllocatorSettings(settings);
     END_HANDLE_TH_ERRORS
