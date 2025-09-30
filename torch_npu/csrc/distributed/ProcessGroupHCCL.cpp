@@ -499,7 +499,8 @@ std::ostream& operator<<(std::ostream& output, const ProcessGroupHCCL::WorkHCCL&
     return output << workInfo;
 }
 
-std::string get_device_error(const std::string& error_msg) {
+std::string get_device_error(const std::string& error_msg)
+{
     static const std::vector<std::string> device_errors = {
         "UCE ERROR",
         "HBM MULTI BIT ECC ERROR",
