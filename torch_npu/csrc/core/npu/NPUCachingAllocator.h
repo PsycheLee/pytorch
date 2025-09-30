@@ -3,6 +3,8 @@
 #include <c10/core/Allocator.h>
 #include <c10/util/Registry.h>
 #include <c10/util/SmallVector.h>
+#include <Python.h>
+#include <frameobject.h>
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
@@ -12,10 +14,92 @@
 #include <mutex>
 #include <atomic>
 
+
 std::string format_size(uint64_t size);
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
+// Adapted from github/UofT-EcoSystem/Grape-MICRO56-Artifact/tree/pytorch
+struct AllocationContext {
+    /// The top Python code object in which this data pointer is created.
+    PyCodeObject *f_code = nullptr;
+    /// The last instruction executed. Think of this as the line number in the
+    /// source code.
+    int f_lasti = 0;
+    /// The index of the contiguous memory requests made at the same Python
+    /// statement (i.e., same @c f_code and @c f_lasti ).
+    size_t request_id = 0;
+    c10::DeviceIndex device_id = 0;
+    AllocationContext() = default;
+    AllocationContext(
+        PyCodeObject *const f_code, const int f_lasti, const size_t request_id, const c10::DeviceIndex device_id)
+        : f_code(f_code), f_lasti(f_lasti), request_id(request_id), device_id(device_id)
+    {}
+};
+
+struct DataPtrWrapper {
+    void *data;
+    c10::DeviceType device_type;
+    c10::DeviceIndex device_index;
+
+    DataPtrWrapper() : data(nullptr), device_type(c10::DeviceType::CPU), device_index(-1)
+    {}
+    DataPtrWrapper(void *data, c10::DeviceType device_type, c10::DeviceIndex device_index)
+        : data(data), device_type(device_type), device_index(device_index)
+    {}
+
+    bool operator==(const DataPtrWrapper &dptr_wrapper) const
+    {
+        return (this->data == dptr_wrapper.data && this->device_type == dptr_wrapper.device_type &&
+                this->device_index == dptr_wrapper.device_index);
+    }
+};
+
+struct DataPtrMetaData {
+    AllocationContext alloc_ctx;
+    bool is_npu_graph_placeholder = false;
+    size_t npu_graph_placeholder_id;
+
+    DataPtrMetaData() = default;
+    DataPtrMetaData(const AllocationContext &alloc_ctx, bool is_npu_ph, const size_t &npu_graph_ph_id)
+        : alloc_ctx(alloc_ctx), is_npu_graph_placeholder(is_npu_ph), npu_graph_placeholder_id(npu_graph_ph_id)
+    {}
+};
+
+inline std::ostream &operator<<(std::ostream &out, const AllocationContext &alloc_ctx)
+{
+    if (alloc_ctx.f_code == nullptr) {
+        out << "AllocationContext{<null>}";
+        return out;
+    }
+    const int py_line = PyCode_Addr2Line(alloc_ctx.f_code, alloc_ctx.f_lasti);
+    const char *const py_file = PyUnicode_AsUTF8(alloc_ctx.f_code->co_filename);
+    const char *const py_func = PyUnicode_AsUTF8(alloc_ctx.f_code->co_name);
+    out << "AllocationContext{ " << py_file << ":" << py_line << " (" << py_func << ") #"
+        << alloc_ctx.request_id
+        // printing the device index directly will cause it to be printed as char
+        // instead.
+        << ", device_id=" << static_cast<int>(alloc_ctx.device_id) << "}";
+    return out;
+}
+
+inline std::ostream &operator<<(std::ostream &out, const DataPtrWrapper &data_ptr_wrapper)
+{
+    out << "dataPtr{addr=" << (long long)data_ptr_wrapper.data << ", device_id=" << data_ptr_wrapper.device_index << "}";
+    return out;
+}
+
+// Alias Predictor API
+C10_NPU_API void notifyNPUGraphPlaceholdersBegin(const int device);
+C10_NPU_API void notifyNPUGraphPlaceholdersEnd(const int device);
+C10_NPU_API void enableAliasPredictionWithVerbosity(const bool verbose);
+C10_NPU_API void disableAliasPrediction();
+C10_NPU_API void resetAllocationContextCountingCnt();
+C10_NPU_API void linkAllocationCtxToNPUGraphPlaceholder(
+    const AllocationContext &alloc_ctx, const size_t &npu_graph_placeholder_id);
+C10_NPU_API void checkPreemptiveAllocation(const size_t &npu_graph_placeholder_id);
+C10_NPU_API void clearPreemptiveAllocation(const size_t &npu_graph_placeholder_id);
+C10_NPU_API const DataPtrMetaData &getDataPtrMetaData(const DataPtrWrapper &dptr_wrapper);
 
 C10_NPU_API std::mutex* getFreeMutex();
 
