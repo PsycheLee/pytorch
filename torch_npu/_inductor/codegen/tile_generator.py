@@ -195,6 +195,8 @@ class TileGenerator:
             return
 
         def descent_all_axis(min_numel):
+            # Warning: low_dims tiling is regularly,
+            # Codegen will remove mask in some case, ref to "triton.py filter_masks function"
             for axis in self.low_dims:
                 if self.axis_name[axis][0] == "r" and self.persistent_reduction:
                     continue
