@@ -1223,7 +1223,7 @@ def foreach(triton_meta, num_warps, filename=None, inductor_meta=None):
 
 def benchmark_all_configs(self, *args, **kwargs):
     with dynamo_timed("benchmark_all_configs"):
-        return self._benchmark_all_configs(args, kwargs)
+        return self._benchmark_all_configs(*args, **kwargs)
 
 
 def _benchmark_all_configs(self, *args, **kwargs):
