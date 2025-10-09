@@ -1001,7 +1001,11 @@ class NPUGraphNode:
             srcs[idx] = None  # type: ignore[call-overload]
         # Fails on empty lists
         if dst_tensors:
-            torch._foreach_copy_(dst_tensors, src_tensors)
+            if "Ascend910_95" in torch_npu.npu.get_device_name():
+                for i in range(len(dst_tensors)):
+                    dst_tensors[i].copy_(src_tensors[i])
+            else:
+                torch._foreach_copy_(dst_tensors, src_tensors)
 
     def check_static_inputs_are_stable(self, new_inputs: List[InputType]) -> None:
         # avoid checking managed tensor static points since we already checked those in check_invariants
