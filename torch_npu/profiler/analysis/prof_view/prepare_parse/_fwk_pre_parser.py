@@ -14,6 +14,8 @@
 # limitations under the License.
 
 import os
+import tracemalloc
+
 
 from ...prof_common_func._constant import Constant
 from ...prof_common_func._file_manager import FileManager
@@ -34,6 +36,7 @@ class TracePreParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "TracePreParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("TracePreParser start.")
+        tracemalloc.start()
         try:
             torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
             task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
@@ -48,6 +51,9 @@ class TracePreParser(BaseParser):
             self.logger.error("Failed to create prepare trace json, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("TracePreParser finish.")
+        current, peak = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Peak memory usage: %s", current, peak)
+        tracemalloc.stop()
         return Constant.SUCCESS, None
 
 
@@ -80,12 +86,16 @@ class TaskQueueParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "TaskQueueParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("TaskQueueParser start.")
+        tracemalloc.start()
         try:
             enqueue_data, dequeue_data = FwkFileParser(self._profiler_path).get_task_queue_data()
         except Exception as e:
             self.logger.error("Failed to get task queue data, error: %s", str(e), exc_info=True)
             return Constant.FAIL, {}
         self.logger.info("TaskQueueParser finish.")
+        current, peak = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Peak memory usage: %s", current, peak)
+        tracemalloc.stop()
         return Constant.SUCCESS, {Constant.ENQUEUE_DATA: enqueue_data, Constant.DEQUEUE_DATA: dequeue_data}
 
 
@@ -98,12 +108,16 @@ class TorchOpParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "TorchOpParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("TorchOpParser start.")
+        tracemalloc.start()
         try:
             torch_op_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.TORCH_OP)
         except Exception as e:
             self.logger.error("Failed to get torch op tree, error: %s", str(e), exc_info=True)
             return Constant.FAIL, []
         self.logger.info("TorchOpParser finish.")
+        current, peak = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Peak memory usage: %s", current, peak)
+        tracemalloc.stop()
         return Constant.SUCCESS, torch_op_data
 
 
@@ -116,6 +130,7 @@ class DbPreParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "DbPreParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("DbPreParser start.")
+        tracemalloc.start()
         try:
             torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
             task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
@@ -127,4 +142,7 @@ class DbPreParser(BaseParser):
             self.logger.error("Failed to create prepare db data, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("DbPreParser finish.")
+        current, peak = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Peak memory usage: %s", current, peak)
+        tracemalloc.stop()
         return Constant.SUCCESS, fwk_db_data

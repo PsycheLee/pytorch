@@ -16,6 +16,7 @@
 import os
 import shutil
 import subprocess
+import tracemalloc
 
 from torch_npu.utils._error_code import ErrCode, prof_error
 from ...prof_common_func._constant import print_warn_msg, Constant, print_error_msg
@@ -39,6 +40,7 @@ class CANNAnalyzeParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "CANNAnalyzeParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("CANNAnalyzeParser start.")
+        tracemalloc.start()
         try:
             ProfilerConfig().load_info(self._profiler_path)
             if not os.path.isdir(self._cann_path):
@@ -65,4 +67,7 @@ class CANNAnalyzeParser(BaseParser):
             self.logger.error("Failed to analyze CANN Profiling data, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("CANNAnalyzeParser finish.")
+        current, peak = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Peak memory usage: %s", current, peak)
+        tracemalloc.stop()
         return Constant.SUCCESS, None

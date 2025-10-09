@@ -1,3 +1,5 @@
+import tracemalloc
+
 from ._base_parser import BaseParser
 from ..prof_common_func._constant import Constant
 from ..prof_common_func._file_manager import FileManager
@@ -31,6 +33,7 @@ class IntegrateParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "IntegrateParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("IntegrateParser start.")
+        tracemalloc.start()
         try:
             ProfilerConfig().load_info(self._profiler_path)
             self.generate_view()
@@ -38,6 +41,9 @@ class IntegrateParser(BaseParser):
             self.logger.error("Failed to generate data_preprocess.csv or l2_cache.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("IntegrateParser finish.")
+        current, peak = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Peak memory usage: %s", current, peak)
+        tracemalloc.stop()
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:
