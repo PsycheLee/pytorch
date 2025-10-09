@@ -1,4 +1,6 @@
 from warnings import warn
+import tracemalloc
+
 
 from torch_npu.utils._error_code import ErrCode, prof_error
 from ._base_parser import BaseParser
@@ -76,6 +78,7 @@ class MemoryViewParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "MemoryViewParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("MemoryViewParser start.")
+        tracemalloc.start()
         try:
             self.memory_data = deps_data.get(Constant.MEMORY_PREPARE, {}).get("memory_data", {}).get(Constant.Text, [])
             self.pta_record_list = deps_data.get(Constant.MEMORY_PREPARE, {}).get("pta_record_list", [])
@@ -87,6 +90,9 @@ class MemoryViewParser(BaseParser):
             self.logger.error("Failed to generate operator_memory.csv or memory_record.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("MemoryViewParser finish.")
+        current, pea_k = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Pea.k memory usage: %s", current, pea_k)
+        tracemalloc.stop()
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:
