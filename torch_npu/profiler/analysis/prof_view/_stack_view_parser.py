@@ -1,4 +1,5 @@
 import os
+import tracemalloc
 
 from ..prof_common_func._constant import convert_ns2us_float
 from ._base_parser import BaseParser
@@ -30,6 +31,7 @@ class StackViewParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "StackViewParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("StackViewParser start.")
+        tracemalloc.start()
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self._torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
@@ -39,6 +41,9 @@ class StackViewParser(BaseParser):
             self.logger.error("Failed to export stack, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("StackViewParser finish.")
+        current, pea_k = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Pea.k memory usage: %s", current, pea_k)
+        tracemalloc.stop()
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

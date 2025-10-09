@@ -20,6 +20,8 @@ import shutil
 import subprocess
 import time
 from datetime import datetime, timezone
+import tracemalloc
+
 
 from torch_npu.utils._error_code import ErrCode, prof_error
 from ...prof_common_func._constant import Constant, print_warn_msg, print_error_msg, print_info_msg
@@ -49,6 +51,7 @@ class CANNExportParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "CANNExportParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("CANNExportParser start.")
+        tracemalloc.start()
         try:
             ProfilerConfig().load_info(self._profiler_path)
             if not os.path.isdir(self._cann_path):
@@ -77,6 +80,9 @@ class CANNExportParser(BaseParser):
         end_time = datetime.now(tz=timezone.utc).astimezone()
         print_info_msg(f"CANN profiling data parsed in a total time of {end_time - start_time}")
         self.logger.info("CANNExportParser finish.")
+        current, pea_k = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Pea.k memory usage: %s", current, pea_k)
+        tracemalloc.stop()
         return Constant.SUCCESS, None
 
     def _check_msprof_environment(self):
@@ -160,6 +166,7 @@ class CANNTimelineParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "CANNTimelineParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("CANNTimelineParser start.")
+        tracemalloc.start()
         if not os.path.isdir(self._cann_path):
             return Constant.SUCCESS, None
         ProfilerConfig().load_info(self._profiler_path)
@@ -170,6 +177,9 @@ class CANNTimelineParser(BaseParser):
                     for file_name in os.listdir(output_path):
                         if file_name.endswith('.csv'):
                             self.logger.info("CANNTimelineParser finish.")
+                            current, pea_k = tracemalloc.get_traced_memory()
+                            self.logger.info("Current memory usage: %s, Pea.k memory usage: %s", current, pea_k)
+                            tracemalloc.stop()
                             return Constant.SUCCESS, None
                 try:
                     time.sleep(Constant.SLEEP_TIME)
@@ -181,6 +191,9 @@ class CANNTimelineParser(BaseParser):
                 for file in os.listdir(self._cann_path):
                     if re.match(patten, file) and os.path.isfile(os.path.join(self._cann_path, file)):
                         self.logger.info("CANNTimelineParser finish.")
+                        current, pea_k = tracemalloc.get_traced_memory()
+                        self.logger.info("Current memory usage: %s, Pea.k memory usage: %s", current, pea_k)
+                        tracemalloc.stop()
                         return Constant.SUCCESS, None
                 try:
                     time.sleep(Constant.SLEEP_TIME)

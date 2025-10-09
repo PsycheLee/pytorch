@@ -1,6 +1,7 @@
 import os
 import re
 from datetime import datetime, timezone
+import tracemalloc
 
 from .prof_common_func._constant import Constant, print_info_msg, print_error_msg, print_warn_msg
 from .prof_common_func._cann_package_manager import CannPackageManager
@@ -88,6 +89,7 @@ class ProfilingParser:
     def analyse_profiling_data(self):
         ProfilerLogger.init(self._profiler_path, "ProfilingParser")
         self.logger = ProfilerLogger.get_instance()
+        tracemalloc.start()
         print_info_msg(f"Start parsing profiling data: {self._profiler_path}")
         ProfilerConfig().load_info(self._profiler_path)
         self.update_export_type()
