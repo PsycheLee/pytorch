@@ -1,3 +1,5 @@
+import tracemalloc
+
 from ._base_parser import BaseParser
 from ..prof_common_func._constant import Constant
 from ..prof_common_func._file_manager import FileManager
@@ -28,6 +30,7 @@ class OperatorViewParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "OperatorViewParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("OperatorViewParser start.")
+        tracemalloc.start()
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self._kernel_dict = deps_data.get(Constant.RELATION_PARSER, {})
@@ -37,6 +40,9 @@ class OperatorViewParser(BaseParser):
             self.logger.error("Failed to generate operator_details.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("OperatorViewParser finish.")
+        current, peak = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Pea.k memory usage: %s", current, peak)
+        tracemalloc.stop()
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

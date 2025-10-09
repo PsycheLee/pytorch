@@ -1,4 +1,5 @@
 import copy
+import tracemalloc
 from collections import defaultdict
 from enum import Enum
 from ._base_parser import BaseParser
@@ -167,6 +168,7 @@ class TraceStepTimeParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "TraceStepTimeParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("TraceStepTimeParser start.")
+        tracemalloc.start()
         try:
             self._init_step_range(deps_data)
             self.torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
@@ -175,6 +177,9 @@ class TraceStepTimeParser(BaseParser):
             self.logger.error("Failed to generate step_trace_time.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("TraceStepTimeParser finish.")
+        current, peak = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Pea.k memory usage: %s", current, peak)
+        tracemalloc.stop()
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

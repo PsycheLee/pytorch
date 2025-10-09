@@ -12,6 +12,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import tracemalloc
+
 from ...prof_common_func._constant import Constant
 from ...prof_common_func._log import ProfilerLogger
 from ...prof_parse._fwk_cann_relation_parser import FwkCANNRelationParser
@@ -29,6 +31,7 @@ class RelationParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "RelationParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("RelationParser start.")
+        tracemalloc.start()
         try:
             self._dequeue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {}).get(Constant.DEQUEUE_DATA, [])
             kernel_dict = FwkCANNRelationParser(self._profiler_path).get_kernel_dict(self._dequeue_data)
@@ -36,4 +39,7 @@ class RelationParser(BaseParser):
             self.logger.error("Failed to get acl to npu flow dict, error: %s", str(e), exc_info=True)
             return Constant.FAIL, {}
         self.logger.info("RelationParser finish.")
+        current, peak = tracemalloc.get_traced_memory()
+        self.logger.info("Current memory usage: %s, Pea.k memory usage: %s", current, peak)
+        tracemalloc.stop()
         return Constant.SUCCESS, kernel_dict
