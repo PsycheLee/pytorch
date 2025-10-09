@@ -50,7 +50,7 @@ from torch._inductor.codegen.triton import (
 from torch._inductor.codegen.triton_utils import config_of, signature_of, signature_to_meta
 from torch._inductor.dtype_propagation import DtypePropagationOpsHandler
 from torch._inductor.runtime.hints import ReductionHint
-from torch._inductor.runtime.runtime_utils import next_power_of_2
+from torch._inductor.runtime.runtime_utils import next_power_of_2, is_power_of_2
 from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import (
     Placeholder,
@@ -1168,11 +1168,22 @@ class NPUIndexTritonKernel(TritonKernel):
                 if mask_var.startswith(node_name):
                     mask_vars.discard(mask_var)
 
+        # 当前对low_dims的tiling策略：非切分tiling轴按照2的幂次(numel >= 128)，或者2的倍数寻找tiling(其他情况)
+        # 在轴的长度与low_dims的tiling策略对齐时，可以去掉对应mask
+        def is_aligned_axis(node):
+            length_expr = node.length
+            if ((node.sorted_order not in self.low_dims)
+                or (not isinstance(length_expr, sympy.Integer))
+                or node.is_split_axis):
+                return False
+            return length_expr >= 128 and is_power_of_2(length_expr)
+
         for node in self.sorted_axis:
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
+            no_load_mask_axis = node.is_no_loop_axis or is_aligned_axis(node)
             if ((not node.is_tiling_axis) or
                 is_persistent_reduction_axis or
-                node.is_no_loop_axis):
+                no_load_mask_axis):
                 remove_mask_from_node(node.name)
 
     def numof_reduction_axis(self):
