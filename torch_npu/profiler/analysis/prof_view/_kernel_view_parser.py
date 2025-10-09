@@ -1,3 +1,5 @@
+import tracemalloc
+
 from ._base_parser import BaseParser
 from ..prof_common_func._constant import Constant, convert_ns2us_str
 from ..prof_common_func._csv_headers import CsvHeaders
@@ -36,6 +38,7 @@ class KernelViewParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "KernelViewParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("KernelViewParser start.")
+        tracemalloc.start()
         try:
             ProfilerConfig().load_info(self._profiler_path)
             self._init_step_range(deps_data)
@@ -44,6 +47,9 @@ class KernelViewParser(BaseParser):
             self.logger.error("Failed to generate kernel_details.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("KernelViewParser finish.")
+        current, pea_k = tracemalloc.get_traced_memory()
+        self.logger.info(f"Current memory usage is {current / 1024 ** 2:.2f}MB; Pea.k was {pea_k / 1024 ** 2:.2f}MB")
+        tracemalloc.stop()
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

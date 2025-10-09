@@ -10,6 +10,7 @@ import signal
 import stat
 from enum import Enum
 from abc import ABC, abstractmethod
+import tracemalloc
 
 from torch_npu.utils._error_code import ErrCode, prof_error
 from ._constant import print_error_msg, Constant
@@ -114,6 +115,8 @@ class TaskInfo:
         self.start_time = None
         self.end_time = None
         self.execution_time = None
+        self.current_memory_usage = None
+        self.peak_memory_usage = None
 
 
 class ConcurrentTasksManager:
@@ -267,6 +270,7 @@ class ConcurrentTasksManager:
     def __on_task_done(self, task_info, ret_code, output):
         """ be called when task.run is finish(listening thread receives ret_code) """
         task_info.end_time = time.time()
+        task_info.current_memory_usage, task_info.peak_memory_usage = tracemalloc.get_traced_memory()
         task_info.execution_time = task_info.end_time - task_info.start_time
 
         if ret_code == 0:
@@ -461,7 +465,9 @@ class ConcurrentTasksManager:
                     'execution_time': task_info.execution_time,
                     'start_time': task_info.start_time,
                     'end_time': task_info.end_time,
-                    'deps': deps_str
+                    'deps': deps_str,
+                    'current_memory_usage': task_info.current_memory_usage,
+                    'peak_memory_usage': task_info.peak_memory_usage
                 })
 
         return summary
@@ -479,6 +485,10 @@ class ConcurrentTasksManager:
                 f"{task['task_name']:<25} | "
                 f"{task['mode']:<15} | "
                 f"{task['status']:<10} | "
+                f"{task['start_time']:<25} | "
+                f"{task['end_time']:<25} | "
                 f"{task['execution_time']:.3f}s | "
-                f"deps: {task['deps']}"
+                f"deps: {task['deps']} | "
+                f"current memory: {task['current_memory_usage']} | "
+                f"peak memory: {task['peak_memory_usage']}"
             )
