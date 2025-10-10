@@ -143,11 +143,11 @@ void AsyncBatchCopyTask::LaunchBatchCopyTask(void **dsts, size_t *dstLens, void 
             aclrtMemcpyBatchAttr attrs[numBatches];
             for (size_t i = 0; i < numBatches; ++i) {
                 dsts[i] = dsts_vec.at(i);
-                srcs[i] = srcs_vec->at(i);
-                dstLens[i] = dstLens_vec->at(i);
-                srcLens[i] = srcLens_vec->at(i);
-                attrsIndexes[i] = attrsIndexes_vec->at(i);
-                attrs[i] = attrs_vec->at(i);
+                srcs[i] = srcs_vec.at(i);
+                dstLens[i] = dstLens_vec.at(i);
+                srcLens[i] = srcLens_vec.at(i);
+                attrsIndexes[i] = attrsIndexes_vec.at(i);
+                attrs[i] = attrs_vec.at(i);
             }
             size_t failIdx = SIZE_MAX;
             return c10_npu::acl::AclrtMemcpyBatchAsync(dsts, dstLens, srcs, srcLens, numBatches, attrs, attrsIndexes,
