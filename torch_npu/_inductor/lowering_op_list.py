@@ -75,6 +75,9 @@ GENERATE_LIST = [
     aten.squeeze,
     aten.copy,
     aten.reciprocal,
+    aten.mm,
+    aten.bmm,
+    # aten.addmm,
 ]
 
 GENERATE_LIST2 = [
@@ -104,4 +107,7 @@ LOWERING_OVERLOAD_OP = [
     aten.nll_loss_forward,
     aten.gather,
     aten.cat,
+    aten.mm,
+    aten.bmm,
+    # aten.addmm,
 ]

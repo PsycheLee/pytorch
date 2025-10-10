@@ -1,0 +1,237 @@
+from .library import *
+from .gemm_operation import GemmOperation
+from .gemm_autotune import generate_configs
+
+
+def CreateGemmOperator(
+    manifest,
+    arch,
+    gemm_kinds,
+    layouts,
+    dispatch_policies,
+    data_types,
+    shape_desc=None,
+):
+    operations = []
+    for data_type in data_types:
+        element_a, element_b, element_c, element_epilogue = data_type
+        for gemm_kind in gemm_kinds:
+            for dispatch_policy in dispatch_policies:
+                # TODO: tile config is related to dispatch policy
+                # since l1/l0A/l0B/l0C can have different number of stages
+                configs = generate_configs(arch, gemm_kind, dispatch_policy, data_type[0], shape_desc)
+                for cfg in configs:
+                    for layout in layouts:
+                        A = TensorDescription(element_a, layout[0])
+                        B = TensorDescription(element_b, layout[1])
+                        C = TensorDescription(element_c, layout[2])
+
+                        new_operation = GemmOperation(
+                            gemm_kind,
+                            arch,
+                            dispatch_policy,
+                            cfg.tile_desc,
+                            A,
+                            B,
+                            C,
+                            element_epilogue,
+                            cfg.block_swizzle,
+                        )
+                        manifest.append(new_operation, shape_desc)
+                        operations.append(new_operation)
+    return operations
+
+
+def Generate910B(manifest, shape_desc=None):
+    if manifest.get_ops(shape_desc) is not None:
+        # use cached ops
+        return
+
+    Generate910B_MM(manifest, shape_desc)
+    Generate910B_GEMM(manifest, shape_desc)
+
+
+def Generate910B_MM(manifest, shape_desc):
+    layouts = [
+        (LayoutType.ColumnMajor, LayoutType.RowMajor, LayoutType.RowMajor),
+        (LayoutType.RowMajor, LayoutType.ColumnMajor, LayoutType.RowMajor),
+        (LayoutType.RowMajor, LayoutType.RowMajor, LayoutType.RowMajor),
+        (LayoutType.ColumnMajor, LayoutType.ColumnMajor, LayoutType.RowMajor),
+    ]
+
+    dispatch_policies = [
+        DispatchPolicyType.MmadA2PingPongEUnitFlag,  # only for BasicMatmul
+    ]
+
+    # dtype of A, B, C and epilogue
+    data_types = [
+        (DataType.f16, DataType.f16, DataType.f32, DataType.f32),
+        (DataType.f16, DataType.f16, DataType.f16, DataType.f32),
+        (DataType.bf16, DataType.bf16, DataType.f32, DataType.f32),
+        (DataType.bf16, DataType.bf16, DataType.bf16, DataType.f32),
+        (DataType.f32, DataType.f32, DataType.f32, DataType.f32),
+    ]
+
+    gemm_kinds = [
+        GemmKind.BasicMatmul,
+        GemmKind.BatchedMatmul,
+        GemmKind.BasicMatmulTla,
+    ]
+
+    arch = ArchType.A2
+    CreateGemmOperator(
+        manifest,
+        arch,
+        gemm_kinds,
+        layouts,
+        dispatch_policies,
+        data_types,
+        shape_desc,
+    )
+
+    # MatmulBias op
+    gemm_kinds = [
+        GemmKind.MatmulBias,
+    ]
+    dispatch_policies = [
+        DispatchPolicyType.MmadA2PingPongBiasEUnitFlag,  # only for MatmulBias
+    ]
+    CreateGemmOperator(
+        manifest,
+        arch,
+        gemm_kinds,
+        layouts,
+        dispatch_policies,
+        data_types,
+        shape_desc,
+    )
+
+    # Optimized Matmul
+    gemm_kinds = [
+        GemmKind.OptimizedMatmul,
+    ]
+    dispatch_policies = [
+        DispatchPolicyType.MmadA2PreloadEUnitFlagESuffleK,  # only for OptimizedMatmul
+    ]
+    CreateGemmOperator(
+        manifest,
+        arch,
+        gemm_kinds,
+        layouts,
+        dispatch_policies,
+        data_types,
+        shape_desc,
+    )
+
+
+def Generate910B_GEMM(manifest, shape_desc):
+    layouts = [
+        (LayoutType.ColumnMajor, LayoutType.RowMajor, LayoutType.RowMajor),
+        (LayoutType.RowMajor, LayoutType.ColumnMajor, LayoutType.RowMajor),
+        (LayoutType.RowMajor, LayoutType.RowMajor, LayoutType.RowMajor),
+        (LayoutType.ColumnMajor, LayoutType.ColumnMajor, LayoutType.RowMajor),
+    ]
+
+    dispatch_policies = [
+        DispatchPolicyType.GemmA2EUnitFlagEShuffleKEABBA,
+    ]
+
+    # dtype of A, B, C and epilogue
+    # GEMM does not support bfloat16
+    data_types = [
+        (DataType.f16, DataType.f16, DataType.f32, DataType.f32),
+        (DataType.f16, DataType.f16, DataType.f16, DataType.f32),
+        (DataType.f32, DataType.f32, DataType.f32, DataType.f32),
+    ]
+
+    arch = ArchType.A2
+    CreateGemmOperator(
+        manifest,
+        arch,
+        [GemmKind.Gemm],
+        layouts,
+        dispatch_policies,
+        data_types,
+        shape_desc,
+    )
+
+
+def Generate910D(manifest, shape_desc=None):
+    if manifest.get_ops(shape_desc) is not None:
+        # use cached ops
+        return
+
+    Generate910D_MM(manifest, shape_desc)
+
+
+def Generate910D_MM(manifest, shape_desc):
+    layouts = [
+        (LayoutType.ColumnMajor, LayoutType.RowMajor, LayoutType.RowMajor),
+        (LayoutType.RowMajor, LayoutType.ColumnMajor, LayoutType.RowMajor),
+        (LayoutType.RowMajor, LayoutType.RowMajor, LayoutType.RowMajor),
+        (LayoutType.ColumnMajor, LayoutType.ColumnMajor, LayoutType.RowMajor),
+    ]
+
+    dispatch_policies = [
+        # DispatchPolicyType.MmadPingpongDUnitFlag,
+        # DispatchPolicyType.MmadPingpongEUnitFlag,
+        # PreloadAsync usually gains better performance
+        DispatchPolicyType.MmadPreloadAsyncWithCallback_12221EUnitFlagDShuffleK,
+    ]
+
+    data_types = [
+        (DataType.f16, DataType.f16, DataType.f32, DataType.f32),
+        (DataType.f16, DataType.f16, DataType.f16, DataType.f32),
+        (DataType.bf16, DataType.bf16, DataType.f32, DataType.f32),
+        (DataType.bf16, DataType.bf16, DataType.bf16, DataType.f32),
+        (DataType.f32, DataType.f32, DataType.f32, DataType.f32),
+    ]
+
+    gemm_kinds = [
+        GemmKind.BasicMatmulTla,
+    ]
+
+    arch = ArchType.A5
+    # MatmulTla
+    CreateGemmOperator(
+        manifest,
+        arch,
+        gemm_kinds,
+        layouts,
+        dispatch_policies,
+        data_types,
+        shape_desc,
+    )
+
+    # BatchedMatmulTla
+    gemm_kinds = [
+        GemmKind.BatchedMatmulTla,
+    ]
+    dispatch_policies = [
+        DispatchPolicyType.MmadMultiBatch,
+    ]
+    operations = CreateGemmOperator(
+        manifest,
+        arch,
+        gemm_kinds,
+        layouts,
+        dispatch_policies,
+        data_types,
+        shape_desc,
+    )
+    if len(operations) > 0:
+        # when MmadMultiBatch has tile configs, we ignore MmadPingpong policy
+        return
+
+    dispatch_policies = [
+        DispatchPolicyType.MmadPingpongEUnitFlag,
+    ]
+    CreateGemmOperator(
+        manifest,
+        arch,
+        gemm_kinds,
+        layouts,
+        dispatch_policies,
+        data_types,
+        shape_desc,
+    )
