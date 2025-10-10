@@ -127,14 +127,14 @@ void AsyncBatchCopyTask::LaunchBatchCopyTask(void **dsts, size_t *dstLens, void 
         at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, batch_copy_paras);
 #endif
         // 构造一个方法，直接下发
-        auto shared_dsts = std::make_shared<std::vector<void* >>(dsts, dsts + numBatches);
-        auto shared_dstLens = std::make_shared<std::vector<size_t>>(dstLens, dstLens + numBatches);
-        auto shared_srcs = std::make_shared<std::vector<void* >>(srcs, srcs + numBatches);
-        auto shared_srcLens = std::make_shared<std::vector<size_t>>(srcLens, srcLens + numBatches);
-        auto shared_attrs = std::make_shared<std::vector<aclrtMemcpyBatchAttr>>(attrs, attrs + numBatches);
-        auto shared_attrsIndexes = std::make_shared<std::vector<size_t>>(attrsIndexes, attrsIndexes + numBatches);
-        auto acl_call = [shared_dsts, shared_dstLens, shared_srcs, shared_srcLens, numBatches, shared_attrs,
-                              shared_attrsIndexes, numAttrs, stream]() -> int {
+        auto dsts_vec = std::vector<void *>(dsts, dsts + numBatches);
+        auto dstLens_vec = std::vector<size_t>(dstLens, dstLens + numBatches);
+        auto srcs_vec = std::vector<void *>(srcs, srcs + numBatches);
+        auto srcLens_vec = std::vector<size_t>(srcLens, srcLens + numBatches);
+        auto attrs_vec = std::vector<aclrtMemcpyBatchAttr>(attrs, attrs + numBatches);
+        auto attrsIndexes_vec = std::vector<size_t>(attrsIndexes, attrsIndexes + numBatches);
+        auto acl_call = [dsts_vec, dstLens_vec, srcs_vec, srcLens_vec, numBatches, attrs_vec,
+                              attrsIndexes_vec, numAttrs, stream]() -> int {
             void *dsts[numBatches];
             void *srcs[numBatches];
             size_t dstLens[numBatches];
@@ -142,12 +142,12 @@ void AsyncBatchCopyTask::LaunchBatchCopyTask(void **dsts, size_t *dstLens, void 
             size_t attrsIndexes[numBatches];
             aclrtMemcpyBatchAttr attrs[numBatches];
             for (size_t i = 0; i < numBatches; ++i) {
-                dsts[i] = shared_dsts->at(i);
-                srcs[i] = shared_srcs->at(i);
-                dstLens[i] = shared_dstLens->at(i);
-                srcLens[i] = shared_srcLens->at(i);
-                attrsIndexes[i] = shared_attrsIndexes->at(i);
-                attrs[i] = shared_attrs->at(i);
+                dsts[i] = dsts_vec.at(i);
+                srcs[i] = srcs_vec->at(i);
+                dstLens[i] = dstLens_vec->at(i);
+                srcLens[i] = srcLens_vec->at(i);
+                attrsIndexes[i] = attrsIndexes_vec->at(i);
+                attrs[i] = attrs_vec->at(i);
             }
             size_t failIdx = SIZE_MAX;
             return c10_npu::acl::AclrtMemcpyBatchAsync(dsts, dstLens, srcs, srcLens, numBatches, attrs, attrsIndexes,
