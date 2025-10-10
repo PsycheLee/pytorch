@@ -586,6 +586,19 @@ def get_allocator_backend() -> str:
     return torch_npu._C._npu_getAllocatorBackend()
 
 
+def _set_allocator_settings(settings) -> None:
+    r"""Sets the allocator settings. Only support expandable_segments:True or False.
+    """
+    if settings == "expandable_segments:True" or settings == "expandable_segments:False":
+        torch_npu._C._npu_setAllocatorSettings(settings)
+    else:
+        raise RuntimeError(
+            "Invalid allocator setting: " + settings + 
+            ". Only 'expandable_segments:True' and 'expandable_segments:False' are supported."
+        )
+    return
+
+
 class _NPUAllocator:
     r"""Wrapper over internal NPU memory allocators."""
 
