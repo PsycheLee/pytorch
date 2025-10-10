@@ -850,6 +850,15 @@ bool IsCaptureSupported()
 {
     static bool is_support = false;
     static bool have_load_func = false;
+    const static bool isAclgraphEnable = []() -> bool {
+        char* env_val = std::getenv("ENABLE_ACLGRAPH");
+        int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
+        return (envFlag != 0) ? true : false;
+    }();
+    if (isAclgraphEnable) {
+        return true;
+    }
+    
     static bool default_support_capture = ((GetSocVersion() >= SocVersion::Ascend910B1) &&
         (GetSocVersion() < SocVersion::Ascend310B1)) ||
         ((GetSocVersion() >= SocVersion::Ascend910_9391) &&
