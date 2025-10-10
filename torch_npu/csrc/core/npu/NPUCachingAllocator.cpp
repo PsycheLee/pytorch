@@ -1090,6 +1090,12 @@ bool isConfig1GPageSizeEnable()
     return CachingAllocatorConfig::page_size_1g_enable();
 }
 
+void setAllocatorSettings(const std::string& settings)
+{
+    ASCEND_LOGI("setAllocatorSettings: %s.", settings.c_str());
+    CachingAllocatorConfig::instance().parseArgs(settings.c_str());
+}
+
 // To prevent the deadlock situation, temporarily release the lock.
 //
 // Deadlock Scenario Description:
