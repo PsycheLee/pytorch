@@ -1344,6 +1344,15 @@ PyObject* THNPModule_npuCachingAllocator_raw_delete(PyObject *_unused, PyObject 
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_npuCachingAllocator_setAllocatorSettings(PyObject *_unused, PyObject *arg)
+{
+    HANDLE_TH_ERRORS
+    std::string settings = THPUtils_unpackString(arg);
+    c10_npu::NPUCachingAllocator::setAllocatorSettings(settings);
+    END_HANDLE_TH_ERRORS
+    Py_RETURN_NONE;
+}
+
 PyObject* THNPModule_getAllocatorBackend(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
@@ -1920,15 +1929,6 @@ static PyObject* THNPModule_get_stream_res_limit(PyObject* self, PyObject *args,
     END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_setAllocatorSettings(PyObject *_unused, PyObject *arg)
-{
-    HANDLE_TH_ERRORS
-    std::string settings = THPUtils_unpackString(arg);
-    c10_npu::NPUCachingAllocator::setAllocatorSettings(settings);
-    END_HANDLE_TH_ERRORS
-    Py_RETURN_NONE;
-}
-
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -1964,6 +1964,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_attach_out_of_memory_observer", THNPModule_attachOutOfMemoryObserver, METH_O, nullptr},
     {"_npu_npuCachingAllocator_raw_alloc", (PyCFunction)THNPModule_npuCachingAllocator_raw_alloc, METH_VARARGS, nullptr},
     {"_npu_npuCachingAllocator_raw_delete", (PyCFunction)THNPModule_npuCachingAllocator_raw_delete, METH_O, nullptr},
+    {"_npu_npuCachingAllocator_set_allocator_settings", (PyCFunction)THNPModule_npuCachingAllocator_setAllocatorSettings, METH_O, nullptr},
     {"_npu_getAllocatorBackend", (PyCFunction)THNPModule_getAllocatorBackend, METH_NOARGS, nullptr},
     {"_npu_lock_mutex",   (PyCFunction)THNPModule_npuLockMutex,   METH_NOARGS,  nullptr},
     {"_npu_unlock_mutex", (PyCFunction)THNPModule_npuUnlockMutex, METH_NOARGS,  nullptr},
@@ -1999,7 +2000,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_set_stream_res_limit", (PyCFunction)THNPModule_set_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_reset_stream_res_limit", (PyCFunction)THNPModule_reset_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_get_stream_res_limit", (PyCFunction)THNPModule_get_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
-    {"_npu_setAllocatorSettings", (PyCFunction)THNPModule_setAllocatorSettings, METH_O, nullptr},
+    
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods()

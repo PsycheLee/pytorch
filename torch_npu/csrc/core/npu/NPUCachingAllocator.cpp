@@ -891,7 +891,7 @@ public:
         return *s_instance;
     }
 
-    void parseArgs(const char *env);
+    void parseArgs(const char *env, std::set<std::string> supported_settings = {});
 
 private:
     size_t m_max_split_size;
@@ -1032,7 +1032,7 @@ size_t CachingAllocatorConfig::parsePageSize(const std::vector<std::string> &con
     return i + 2; // 返回最后处理的索引位置
 }
 
-void CachingAllocatorConfig::parseArgs(const char *env)
+void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> supported_settings)
 {
     // If empty, set the default values
     m_max_split_size = std::numeric_limits<size_t>::max();
@@ -1046,6 +1046,9 @@ void CachingAllocatorConfig::parseArgs(const char *env)
     lexArgs(env, config);
 
     for (size_t i = 0; i < config.size(); i++) {
+        if (supported_settings.size() > 0 && supported_settings.find(config[i]) == supported_settings.end()) {
+            TORCH_CHECK(false, "Unsupported setting: ", config[i], OPS_ERROR(ErrCode::VALUE));
+        }
         if (config[i].compare("max_split_size_mb") == 0) {
             i = parseMaxSplitSize(config, i);
         } else if (config[i].compare("garbage_collection_threshold") == 0) {
@@ -1093,7 +1096,7 @@ bool isConfig1GPageSizeEnable()
 void setAllocatorSettings(const std::string& settings)
 {
     ASCEND_LOGI("setAllocatorSettings: %s.", settings.c_str());
-    CachingAllocatorConfig::instance().parseArgs(settings.c_str());
+    CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
 }
 
 // To prevent the deadlock situation, temporarily release the lock.
