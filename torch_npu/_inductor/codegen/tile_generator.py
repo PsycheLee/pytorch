@@ -2,6 +2,7 @@ import copy
 import functools
 import math
 import sys
+import os
 from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.runtime.triton_heuristics import Config
 
@@ -26,11 +27,13 @@ class TileGenerator:
         self.low_dims = low_dims
         self.configs = configs
         self.dtype_bytes = get_byte_per_numel(dtype)
-        self.stop_numel = 1024 // self.dtype_bytes
         self.block_name = {}
         self.sub_block_name = {}
         self.persistent_reduction = persistent_reduction
         self.dual_reduction = dual_reduction
+        self.max_total_numel = functools.reduce(lambda x, y: x * y, self.blocks) if self.blocks else 1
+        self.tiny_kernel = self.max_total_numel < 128 * 1024 if os.getenv("INDUCTOR_TINY_KERNEL", False) else False
+        self.stop_numel = min(1024 // self.dtype_bytes, self.max_total_numel // (config.num_vector_core * 2)) if os.getenv("INDUCTOR_TINY_KERNEL", False) else 1024 // self.dtype_bytes
         for axis, name in enumerate(self.axis_name):
             if axis not in tiling_axis and axis not in split_axis:
                 self.blocks[axis] = 1
@@ -104,7 +107,7 @@ class TileGenerator:
         newcfg = {}
         self.fill_config(newcfg, candi_block)
         total_numel = self.calculate_config_numel(newcfg)
-        stop_numel_threshold = 0 if len(self.configs) < 10 else self.stop_numel + 100
+        stop_numel_threshold = 0 if len(self.configs) < 10 or self.tiny_kernel else self.stop_numel + 100
         if self.valid_tile_numel(total_numel) and not self.find_config(newcfg) and total_numel >= stop_numel_threshold:
             self.configs.append(Config(newcfg, num_warps=1, num_stages=1))
             return True
@@ -164,10 +167,13 @@ class TileGenerator:
                         self.blocks[axis] = last_blocks
                         self.candidate_blocks.append(tuple(self.blocks))
                     break
-                if total_programs > config.num_vector_core // 2 or self.dual_reduction:
+                program_threshold = config.num_vector_core // 8 if self.tiny_kernel else config.num_vector_core // 2
+                if total_programs > program_threshold or self.dual_reduction:
                     if len(self.candidate_blocks) > 2:
                         self.candidate_blocks.pop(0)
                     self.candidate_blocks.append(tuple(self.blocks))
+                    if self.tiny_kernel:
+                        self.add_to_configs(list(tuple(self.blocks)))
                     slow_decend_split = (total_programs > config.num_vector_core // 2)
 
                 if not slow_decend_split:
@@ -178,7 +184,7 @@ class TileGenerator:
                     self.blocks[axis] = numel - step
                     self.sub_blocks[axis] = self.blocks[axis]
                 total_programs = calc_total_programs()
-                if self.blocks[axis] == 1 and (total_programs > config.num_vector_core // 2 or self.dual_reduction):
+                if self.blocks[axis] == 1 and (total_programs > program_threshold or self.dual_reduction):
                     self.candidate_blocks.append(tuple(self.blocks))
             else:
                 if numel >= 32:

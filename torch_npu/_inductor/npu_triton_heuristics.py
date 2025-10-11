@@ -1275,7 +1275,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
         torch_path = os.path.join(os.getcwd(), "profile_result", f"triton_{md5_hash}")
         WAIT = 1
         WARMUP = 1
-        ACTIVE = 1
+        ACTIVE = 10
         REPEAT = 1
         SKIP_FIRST = 1
         TOTAL_STEP = (WAIT + WARMUP + ACTIVE + SKIP_FIRST) * REPEAT
