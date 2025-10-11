@@ -1048,7 +1048,7 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
     for (size_t i = 0; i < config.size(); i++) {
         // If supported_settings is not empty,
         // check if the setting is supported by torch_npu.npu.memory._set_allocator_settings().
-        if (supported_settings.size() > 0 && supported_settings.find(config[i]) == supported_settings.end()) {
+        if (!supported_settings.empty() && supported_settings.count(config[i]) == 0) {
             TORCH_CHECK(false, "torch_npu.npu.memory._set_allocator_settings() unsupported setting: ", config[i],
                 OPS_ERROR(ErrCode::VALUE));
         }
