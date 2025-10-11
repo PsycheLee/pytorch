@@ -1046,9 +1046,11 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
     lexArgs(env, config);
 
     for (size_t i = 0; i < config.size(); i++) {
-        // If supported_settings is not empty, check if the setting is supported.
+        // If supported_settings is not empty,
+        // check if the setting is supported by torch_npu.npu.memory._set_allocator_settings().
         if (supported_settings.size() > 0 && supported_settings.find(config[i]) == supported_settings.end()) {
-            TORCH_CHECK(false, "Unsupported setting: ", config[i], OPS_ERROR(ErrCode::VALUE));
+            TORCH_CHECK(false, "torch_npu.npu.memory._set_allocator_settings() unsupported setting: ", config[i],
+                OPS_ERROR(ErrCode::VALUE));
         }
         if (config[i].compare("max_split_size_mb") == 0) {
             i = parseMaxSplitSize(config, i);
