@@ -8,6 +8,7 @@ npu = torch.ops.npu
 
 GENERATE_LIST = [
     triton_kernel_wrapper_mutation,
+    aten.copy_,
     prims.iota,
     aten.full,
     aten.mul,
