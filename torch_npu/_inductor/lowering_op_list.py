@@ -6,6 +6,7 @@ prims = torch.ops.prims
 npu = torch.ops.npu
 
 GENERATE_LIST = [
+    aten.copy_,
     prims.iota,
     aten.full,
     aten.mul,
