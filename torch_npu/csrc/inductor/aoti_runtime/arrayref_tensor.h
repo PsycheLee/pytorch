@@ -212,7 +212,7 @@ public:
             aoti_torch_dtype<std::remove_const_t<T>>(), device_type_, device_idx_, &result));
         void *dataPtr = nullptr;
         AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_data_ptr(result, &dataPtr));
-        std::memcpy(dataPtr, data(), numel() * sizeof(T));
+        memcpy_s(dataPtr, data(), numel() * sizeof(T));
         return result;
     }
 
