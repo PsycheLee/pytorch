@@ -156,7 +156,7 @@ int Client::LocalConnect() noexcept
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
     servAddr.sun_path[0] = '\0';
-    strncpy(servAddr.sun_path + 1, localSocketPath_.c_str(), sizeof(servAddr.sun_path) - 2);
+    strncpy_s(servAddr.sun_path + 1, localSocketPath_.c_str(), sizeof(servAddr.sun_path) - 2);
     servAddr.sun_path[sizeof(servAddr.sun_path) - 1] = '\0';
 
     int lastError = 0;
