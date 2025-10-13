@@ -789,7 +789,8 @@ class MemoryProfile:
 
         candidate_parameters: Set[TensorKeyAndVersion] = set()
         candidate_fwd_tensors: Set[TensorKeyAndVersion] = {
-            i for i, category in snapshot.items()
+            i
+            for i, category in snapshot.items()
             if category == Category.INPUT
         }
         for node in self._data_flow_graph.flow_nodes:
