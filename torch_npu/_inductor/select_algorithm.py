@@ -429,6 +429,100 @@ def patch_algorithm_selector():
                 torch.npu.synchronize()  # shake out any NPU errors
             return result
 
+        def profiling_choices_in_current_process(
+            choices: Union[List[ExternKernelCaller], List[TritonTemplateCaller]],
+        ) -> Dict[Union[ExternKernelCaller, TritonTemplateCaller], float]:
+            inputs = get_inputs(choices)
+            funcs = []
+            for choice in choices:
+                is_extern = isinstance(choice, ExternKernelCaller)
+                benchmark_tensors = inputs.get_benchmark_tensors(is_extern)
+                inpts, output = benchmark_tensors.unpack()
+                output.zero_()
+                if is_extern:
+                    algo = choice.to_callable()
+                    fn = lambda: algo(*inpts, out=output)
+                else:
+                    # catlass & triton
+                    fn = choice.bmreq.make_run_fn(*inpts, output_tensor=output)
+                funcs.append(fn)
+            
+            # profiling
+            func_times = do_batch_profiling(funcs)
+            return {choice: func_times[i] for i, choice in enumerate(choices)}
+        
+        def do_batch_profiling(funcs: List[Callable], key: Optional[str] = None) -> List[Optional[float]]:
+            import torch_npu
+            import shutil
+            import uuid
+            import hashlib
+
+            def delete_file(base_path):
+                if os.path.exists(base_path):
+                    shutil.rmtree(base_path)
+
+            stream = torch.npu.current_stream()
+            experimental_config = torch_npu.profiler._ExperimentalConfig(
+                aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization,
+                profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
+                l2_cache=False,
+                data_simplification=False
+            )
+
+            random_uuid = uuid.uuid4().hex
+            md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
+
+            num_funcs = len(funcs)
+            torch_path = os.path.join(os.getcwd(), "profile_results", md5_hash)
+            WAIT = 1
+            WARMUP = 5
+            ACTIVE = 50
+            REPEAT = 1
+            SKIP_FIRST = 1
+            TOTAL_STEP = (WAIT + WARMUP + ACTIVE + SKIP_FIRST) * REPEAT
+            with torch_npu.profiler.profile(
+                    activities=[
+                        torch_npu.profiler.ProfilerActivity.NPU
+                    ],
+                    schedule=torch_npu.profiler.schedule(wait=WAIT, warmup=WARMUP, active=ACTIVE, repeat=REPEAT, skip_first=SKIP_FIRST),
+                    on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(torch_path),
+                    record_shapes=False,
+                    profile_memory=False,
+                    with_stack=False,
+                    with_flops=False,
+                    with_modules=False,
+                    experimental_config=experimental_config) as prof:
+                stream.synchronize()
+                for _ in range(TOTAL_STEP):
+                    for fn in funcs:
+                        fn()
+                    torch.npu.synchronize()
+                    prof.step()
+                stream.synchronize()
+
+            import pandas as pd
+            for root, _, files in os.walk(torch_path):
+                for file in files:
+                    if file != 'kernel_details.csv':
+                        continue
+                    target_file = os.path.join(root, file)
+                    df = pd.read_csv(target_file)
+                    if key is not None:
+                        key_rows = df[df['Name'].str.contains(key, na=False)]
+                    else:
+                        key_rows = df
+                    time_cost = [0] * num_funcs
+                    for tiling_index in range(num_funcs):
+                        for active_index in range(ACTIVE):
+                            row_index = tiling_index + num_funcs * active_index
+                            time_cost[tiling_index] += key_rows.iloc[row_index]['Duration(us)']
+                    time_cost = [x / ACTIVE / 1e3 for x in time_cost]
+                    delete_file(torch_path)
+                    return time_cost
+
+            delete_file(torch_path)
+            return []
+            
         def benchmark_in_current_process(
             choices: Union[List[ExternKernelCaller], List[TritonTemplateCaller]],
         ) -> Dict[Union[ExternKernelCaller, TritonTemplateCaller], float]:
@@ -505,11 +599,16 @@ def patch_algorithm_selector():
             timings.update(autotune_process.benchmark_in_sub_process(triton))  # type: ignore[arg-type]
             return timings
 
-        benchmark = (
-            benchmark_in_sub_process
-            if config.autotune_in_subproc
-            else benchmark_in_current_process
-        )
+        from .config import npu as npu_config
+
+        if npu_config.catlass_bench_use_profiling:
+            benchmark = profiling_choices_in_current_process
+        else:
+            benchmark = (
+                benchmark_in_sub_process
+                if config.autotune_in_subproc
+                else benchmark_in_current_process
+            )
 
         return benchmark
 

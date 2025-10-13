@@ -77,6 +77,10 @@ class npu:
     # Whether to use catlass matmul autotune to generate tile config
     catlass_use_gemm_autotune: bool = True
 
+    catlass_bench_use_profiling: bool = (
+        os.environ.get("INDUCTOR_NPU_CATLASS_BENCH_USE_PROFILING", "0") == "1"
+    )
+
     # enable generation of inline standalone runner in CATLASS CPP generated code
     # which allows to compile the generated code into a standalone executable.
     generate_test_runner: bool = (
