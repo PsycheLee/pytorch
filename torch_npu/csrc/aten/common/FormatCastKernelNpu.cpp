@@ -163,7 +163,7 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(at::Tensor& self, const at::Ten
     }
 
     auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, dst_desc.npu_format_, customize_dtype);
-    if (useAclnn == true) {
+    if (useAclnn) {
         at::Tensor dst = format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape);
         self.set_(dst.storage(), dst.storage_offset(), dst.sizes(), dst.strides());
         return self;
@@ -223,7 +223,7 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(
     }
 
     auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, customize_dtype);
-    if (useAclnn == true) {
+    if (useAclnn) {
         at::Tensor dst = format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape);
         self.set_(dst.storage(), dst.storage_offset(), dst.sizes(), dst.strides());
         return self;
@@ -262,7 +262,7 @@ at::Tensor NPUNativeFunctions::_npu_format_cast(const at::Tensor& self, int64_t 
         return self;
     }
     auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, c10::nullopt);
-    if (useAclnn == false) {
+    if (!useAclnn) {
         return npu_format_cast_impl(self, acl_format);
     }
     return format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape);
@@ -282,7 +282,7 @@ at::Tensor NPUNativeFunctions::_npu_format_cast(const at::Tensor& self, int64_t 
         return self;
     }
     auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, customize_dtype);
-    if (useAclnn == false) {
+    if (!useAclnn) {
         return npu_format_cast_impl(self, acl_format);
     }
     return format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape);
