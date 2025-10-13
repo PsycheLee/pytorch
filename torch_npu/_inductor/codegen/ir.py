@@ -5,9 +5,8 @@ from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv
 from torch._inductor.utils import sympy_subs, sympy_index_symbol
 from torch._inductor.virtualized import V
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
-
+from .triton_utils import get_indirect_var
 from ..config import log
-
 
 # NPU doesn't need to support ReductionHint.OUTER, and persistent reduction
 def num_splits(
@@ -180,6 +179,8 @@ def generate_body_indexing(body, indices):
         name: sympy_subs(expr, replacements)
         for name, expr in body.indexing_exprs.items()
     }
+    setattr(body, 'indirect_replacements', {})
+    body.generate_indirect_replacements()
 
 
 def transform_dims_in_indexing(self, indices):
@@ -189,6 +190,41 @@ def transform_dims_in_indexing(self, indices):
     if V.kernel is not None and isinstance(V.kernel, NPUIndexTritonKernel):
         rebuild_flattened_dims(self.indexing)
 
+# subsititude indirct var with real axis var 
+def substitube_indirect_index(self, index) :
+    indirect_index = False 
+    
+    for symbol in index.free_symbols :
+        indirect_var = get_indirect_var(str(symbol))
+        if indirect_var is not None :
+            indirect_index = True 
+            break
+
+    if indirect_index :
+        return sympy_subs(index, self.indirect_replacements )
+    return None 
+
+
+def generate_indirect_replacements(self ) :
+    node_map = {}
+    for node in self.root_block.graph.nodes :
+        node_map[node] = node.args  
+        #set_indirect_0 = set_indirect_0(load)
+        indirect_var = get_indirect_var(node.name)
+        if indirect_var is None :
+            continue
+        indirect_var_symbol = sympy_index_symbol(indirect_var)
+        assert node.args[0] in node_map 
+        load_args = node_map[node.args[0]]
+        #load = load(ops, 'arg1_1', get_index_0 )
+        assert len(load_args) >= 2
+        load_index = load_args[2]
+        assert load_index in node_map
+        #get_index_0 = get_index( 'index0')
+        load_index_key = node_map[load_index]
+        assert load_index_key[0] in self.indexing
+        orig_index = self.indexing[load_index_key[0]]
+        self.indirect_replacements[indirect_var_symbol] = orig_index 
 
 # select tiling axis, recover missing dimensions,
 def loopbody__call__(self, *indices):

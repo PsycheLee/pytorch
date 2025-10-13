@@ -10,7 +10,7 @@ from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.ir import Reduction, LoopBody
 from torch_npu._inductor.codegen._sizevars import simplify
 from torch_npu._inductor.codegen.ir import (num_splits, loopbody__call__, transform_dims_in_indexing,
-                                            substituted_dims_in_indexing)
+                                            substituted_dims_in_indexing, generate_indirect_replacements, substitube_indirect_index)
 from torch_npu._inductor.codegen.scheduling import create_tiling
 from torch_npu._inductor.codegen.triton import group_fn, select_index_dtype
 from torch_npu._inductor.codegen.triton import is_compatible
@@ -21,6 +21,8 @@ from ..config import log as npulog
 Reduction.num_splits = num_splits
 setattr(LoopBody, 'transform_dims_in_indexing', transform_dims_in_indexing)
 setattr(LoopBody, 'substituted_dims_in_indexing', substituted_dims_in_indexing)
+setattr(LoopBody, 'generate_indirect_replacements', generate_indirect_replacements)
+setattr(LoopBody, 'substitube_indirect_index', substitube_indirect_index)
 
 LoopBody.__call__ = loopbody__call__
 # need to enable this to speedup attn_cp_test
