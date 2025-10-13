@@ -1819,7 +1819,7 @@ void ProcessGroupHCCL::workCleanupLoop()
                 } catch (const std::exception &e) {
                     LOG(ERROR) << logPrefix()
                                << "Failed to set exec timeout dump signal in tcpstore. "
-                               << "Error: " << exceptionMsg;
+                               << "Error: " << e.what();
                 }
             }
             bool timedOut = work.checkTimeout();
@@ -1848,7 +1848,7 @@ void ProcessGroupHCCL::workCleanupLoop()
                     } catch (const std::exception &e) {
                         LOG(ERROR) << logPrefix()
                                    << "Failed to set dump signal in tcpstore. "
-                                   << "Error: " << exceptionMsg;
+                                   << "Error: " << e.what();
                     }
                 }
 
@@ -1859,7 +1859,7 @@ void ProcessGroupHCCL::workCleanupLoop()
                         LOG(ERROR) << desyncMsg;
                     } catch (const std::exception& e) {
                         LOG(ERROR) << "Failed to retrieve HCCL_DESYNC_DEBUG report. "
-                                   << " Please file an issue. Error: " << exceptionMsg;
+                                   << " Please file an issue. Error: " << e.what();
                     } catch (...) {
                         LOG(ERROR) << "Failed to rerieve HCCL_DESYNC_DEBUG report with unknown error."
                                    << " Please file an issue.";
