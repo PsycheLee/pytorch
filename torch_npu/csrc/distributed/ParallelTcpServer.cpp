@@ -302,7 +302,7 @@ int ParallelTcpServer::CreateLocalSocket(const std::string &localSocketPath) noe
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
     servAddr.sun_path[0] = '\0';
-    strncpy_s(servAddr.sun_path + 1, localSocketPath.c_str(), sizeof(servAddr.sun_path) - 2);
+    strncpy(servAddr.sun_path + 1, localSocketPath.c_str(), sizeof(servAddr.sun_path) - 2);
     servAddr.sun_path[sizeof(servAddr.sun_path) - 1] = '\0';
     auto sockFd = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (sockFd < 0) {

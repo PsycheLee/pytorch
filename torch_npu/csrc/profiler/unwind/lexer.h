@@ -11,7 +11,7 @@ struct Lexer {
     template <typename T> T read()
     {
         T result;
-        memcpy_s(&result, next_, sizeof(T));
+        memcpy(&result, next_, sizeof(T));
         next_ += sizeof(T);
         return result;
     }
