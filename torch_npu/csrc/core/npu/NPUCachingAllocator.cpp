@@ -1285,7 +1285,7 @@ public:
             }
         }
 
-        memcpy_s(memUceInfo_.info, temp_info, temp_retsize * sizeof(aclrtMemUceInfo));
+        std::memcpy(memUceInfo_.info, temp_info, temp_retsize * sizeof(aclrtMemUceInfo));
         memUceInfo_.retSize = temp_retsize;
 
         c10_npu::set_mem_uce_info(memUceInfo_);

@@ -609,7 +609,7 @@ void *NewFunc(int caption, int &size)
     size = static_cast<int>(sizeof(c10_npu::queue::QueueParas) + MAX_PARAS_BYTE_SIZE);
     void *ptr = malloc(size * caption);
     TORCH_CHECK(ptr != nullptr, "OpCommand new buffer must be not NULL", PTA_ERROR(ErrCode::PTR));
-    memset_s(ptr, 0, size * caption);
+    memset(ptr, 0, size * caption);
     return ptr;
 }
 
