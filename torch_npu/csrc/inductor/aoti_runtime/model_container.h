@@ -338,7 +338,7 @@ public:
             AOTI_RUNTIME_DEVICE_CHECK(aclrtMemcpy(internal_constants_ptr, constant_size, user_constant_ptr,
                                                   constant_size, ACL_MEMCPY_HOST_TO_DEVICE));
 #else
-            memcpy_s(internal_constants_ptr, user_constant_ptr, constant_size);
+            memcpy(internal_constants_ptr, user_constant_ptr, constant_size);
 #endif
             // Generate Tensor from container handled blob.
             // We extract stride and offset from provided Tensor since we do not

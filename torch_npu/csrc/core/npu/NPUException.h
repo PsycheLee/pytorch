@@ -254,13 +254,13 @@ struct MemUceInfo {
 
     MemUceInfo() : device(-1), retSize(0), mem_type(0), is_hbm_ecc_error(false)
     {
-        memset_s(info, 0, sizeof(info));
+        std::memset(info, 0, sizeof(info));
     }
 
     void clear()
     {
         device = -1;
-        memset_s(info, 0, sizeof(info));
+        std::memset(info, 0, sizeof(info));
         retSize = 0;
         mem_type = 0;
         is_hbm_ecc_error = false;
