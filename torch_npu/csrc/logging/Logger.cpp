@@ -37,7 +37,7 @@ void Logger::log(LoggingLevel level, const std::string& levelStr, const int log_
 {
     char buffer[log_buffer_size] = {0};
 
-    int ret = vsnprintf(buffer, log_buffer_size, format, args);
+    int ret = vsnprintf_s(buffer, log_buffer_size, format, args);
     if (ret < 0) {
         return;
     }

@@ -381,7 +381,7 @@ at::Tensor& OpCommand::CreateHostTensor(
 {
     at::ScalarType dtype = options.dtype().toScalarType();
     auto cpuTensor = at::empty(size, options);
-    std::memcpy(cpuTensor.data_ptr(), data, elementSize(dtype) * cpuTensor.numel());
+    memcpy_s(cpuTensor.data_ptr(), data, elementSize(dtype) * cpuTensor.numel());
     if (toType != dtype) {
         cpuTensor = cpuTensor.to(toType);
     }

@@ -268,7 +268,7 @@ c10::intrusive_ptr<Message> tensorpipeDeserialize(tensorpipe_npu::Descriptor &&t
             return 0;
         }
         size_t toCopy = std::min(picklePos + n, pickleLen) - picklePos;
-        memcpy(buf, pickleData + picklePos, toCopy);
+        memcpy_s(buf, pickleData + picklePos, toCopy);
         picklePos += toCopy;
         return toCopy;
     };
