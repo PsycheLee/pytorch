@@ -372,7 +372,7 @@ NPUAOTIModelPackageLoader::NPUAOTIModelPackageLoader(
 {
     // Extract all files within the zipfile to a temporary directory
     mz_zip_archive zip_archive;
-    memset(&zip_archive, 0, sizeof(zip_archive));
+    memset_s(&zip_archive, 0, sizeof(zip_archive));
 
     if (!mz_zip_reader_init_file(&zip_archive, model_package_path.c_str(), 0)) {
         throw std::runtime_error(

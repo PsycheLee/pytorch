@@ -1519,7 +1519,7 @@ void ProcessGroupHCCL::heartbeatMonitor()
                             DistBackendError,
                             vec.size() == sizeof(int),
                             "Invalid size for the timeout rank ID");
-                        std::memcpy(&timeOutRank, vec.data(), vec.size());
+                        memcpy_s(&timeOutRank, vec.data(), vec.size());
                     } catch (const std::exception &e) {
                         LOG(ERROR) << logPrefix()
                                    << "Failed to get timeout rank ID from the global store."
@@ -2006,7 +2006,7 @@ void ProcessGroupHCCL::broadcastMasterID(
             auto vec = store_->get(storeKey);
             TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
             TCPStoreKeyList_.emplace(storeKey);
-            std::memcpy(hcclID, vec.data(), vec.size());
+            memcpy_s(hcclID, vec.data(), vec.size());
         } catch (const std::exception& e) {
             std::string exceptionMsg = c10::str(
                 "[",
@@ -2463,7 +2463,7 @@ void ProcessGroupHCCL::createHCCLCommForZeroCopy(
         try {
             auto vec = store_->get(storeKey);
             TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
-            std::memcpy(hcclID_, vec.data(), vec.size());
+            memcpy_s(hcclID_, vec.data(), vec.size());
         } catch (const std::exception& e) {
             std::string exceptionMsg = c10::str(
                 "[",
@@ -3221,7 +3221,7 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
                 udiLength = UDI_MAX_LENGTH - 1;
                 TORCH_NPU_WARN("The length of group_name has exceeded the limit UDI_MAX_LENGTH which will be truncated to UDI_MAX_LENGTH - 1.");
             }
-            strncpy(config.hcclUdi, hcclGroupName.c_str(), udiLength);
+            strncpy_s(config.hcclUdi, hcclGroupName.c_str(), udiLength);
             config.hcclUdi[udiLength] = '\0';
         } else {
             TORCH_CHECK(false, "Value type of group_name should be string.", DIST_ERROR(ErrCode::TYPE));
