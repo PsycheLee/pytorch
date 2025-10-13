@@ -285,7 +285,7 @@ public:
             AOTI_RUNTIME_DEVICE_CHECK(aclrtMemcpy(internal_ptr, data_size, _get_constants_start() + bytes_read,
                                                   data_size, ACL_MEMCPY_HOST_TO_DEVICE));
 #else
-            memcpy_s(internal_ptr, _get_constants_start() + bytes_read, data_size);
+            memcpy(internal_ptr, _get_constants_start() + bytes_read, data_size);
 #endif
         }
         return internal_ptr;
