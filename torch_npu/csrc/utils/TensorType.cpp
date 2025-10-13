@@ -167,7 +167,7 @@ static void py_initialize_tensor_type(PyTypeObject &type, const char *name, PyOb
     // we need to initialize as many types as there are VariableType instances.
     // We copy the basic object fields from a prototype definition and initialize
     // the remaining fields below.
-    memcpy(&type, &tensor_type_prototype, sizeof(PyTypeObject));
+    memcpy_s(&type, &tensor_type_prototype, sizeof(PyTypeObject));
     // Subclassing from torch.<ScalarType>Tensor isn't supported.
     // (Py_TPFLAGS_BASETYPE omitted). Subclassing torch.Tensor still allowed.
     type.tp_flags = Py_TPFLAGS_DEFAULT;
@@ -219,7 +219,7 @@ static void set_type(PyTensorType &type_obj, Backend backend, ScalarType scalarT
 static void set_name(PyTensorType &type_obj, const std::string &name)
 {
     size_t n = sizeof(type_obj.name);
-    strncpy(type_obj.name, name.c_str(), n);
+    strncpy_s(type_obj.name, name.c_str(), n);
     type_obj.name[n - 1] = '\0';
 }
 

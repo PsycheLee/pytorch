@@ -22,7 +22,7 @@ void ExecuteParas::Release()
 
     void ExecuteParas::Copy(ExecuteParas &other)
     {
-        strncpy(this->opType, other.opType, sizeof(ExecuteParas::opType) - 1);
+        strncpy_s(this->opType, other.opType, sizeof(ExecuteParas::opType) - 1);
         this->paras = other.paras;
         this->attr = other.attr;
         this->constParams = other.constParams;
@@ -43,7 +43,7 @@ void ExecuteParas::Release()
 
     void ExecuteParasOpApi::Copy(ExecuteParasOpApi &other)
     {
-        strncpy(this->opType, other.opType, sizeof(ExecuteParasOpApi::opType) - 1);
+        strncpy_s(this->opType, other.opType, sizeof(ExecuteParasOpApi::opType) - 1);
         this->customHandler = std::move(other.customHandler);
     }
 
