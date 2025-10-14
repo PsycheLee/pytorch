@@ -31,3 +31,12 @@ def no_exception_func(default_ret=None):
             return result
         return wrapper
     return decorator
+
+def tupleget(tuple_data, index, default=None, check_empty=True):
+    try:
+        value = tuple_data[index]
+        if check_empty and (value == "" or value is None):
+            return default
+        return value
+    except (IndexError, TypeError):
+        return default
