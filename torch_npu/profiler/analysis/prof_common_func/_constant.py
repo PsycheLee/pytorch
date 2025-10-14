@@ -10,6 +10,10 @@ __all__ = []
 
 
 class Constant(object):
+    INPUT_TENSORS_IN_TORCH_OP_INPUTS = 0
+    INPUT_TENSORLISTS_IN_TORCH_OP_INPUTS = 1
+    INPUT_SCALARS_IN_TORCH_OP_INPUTS = 2
+
     INVALID_VALUE = -1
     NULL_VALUE = 0
     DEFAULT_PROCESS_NUMBER = os.cpu_count() // 2
@@ -229,6 +233,22 @@ class Constant(object):
     PYTHON_TRACE_DATA = "python_trace_data"
     MSTX_OP_DATA = "mstx_op_data"
 
+    TORCH_OP_TYPE_DICT = {
+        SEQUENCE_NUMBER: 0,
+        FORWARD_THREAD_ID: 1,
+        OP_NAME: 2,
+        INPUT_SHAPES: 4,
+        INPUT_DTYPES: 3,
+        INPUT_TENSORS: 5,
+        INPUT_TENSORLISTS: 6,
+        INPUT_SCALARS: 7,
+        CALL_STACK: 8,
+        MODULE_HIERARCHY: 9,
+        FLOPS: 10,
+        CONSTANT_BYTES: 11,
+    }
+
+    TORCH_OP_MEMBER = 11
 
 def print_info_msg(message: str):
     current_time = time.localtime()
