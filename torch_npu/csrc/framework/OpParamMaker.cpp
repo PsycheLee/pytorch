@@ -13,6 +13,7 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/logging/LogContext.h"
+#include "torch_npu/csrc/framework/OpCommand.h"
 
 #ifndef BUILD_LIBTORCH
 #include <Python.h>
