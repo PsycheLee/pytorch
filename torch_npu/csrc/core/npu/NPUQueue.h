@@ -80,7 +80,7 @@ public:
   virtual bool CheckInit() const = 0;
   virtual std::string GetPara() = 0;
   virtual void ClearQueue() = 0;
-  virtual void SetQueueErrMsg(std::string errmsg) = 0;
+  virtual void SetQueueErrMsg(const char *errmsg) = 0;
   virtual std::string GetQueueErrMsg() = 0;
 };
 
@@ -104,7 +104,7 @@ public:
   bool CheckInit() const override;
   std::string GetPara() override;
   void ClearQueue() override;
-  void SetQueueErrMsg(std::string errmsg) override;
+  void SetQueueErrMsg(const char *errmsg) override;
   std::string GetQueueErrMsg() override;
 
 private:

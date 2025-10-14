@@ -155,14 +155,14 @@ const char *c10_npu_get_error_message()
         std::string log(errmsg);
         std::string errmsg_ = c10_npu::c10_npu_check_error_message(log);
         if (errmsg_ == "") {
-            c10_npu::setRepoErrMsg(errmsg);
+            c10_npu::setRepoErrMsg(errmsg.c_str());
             return errmsg.c_str();
         }
         thread_local std::string processedErrMsg = "CANN error: " + errmsg_;
         c10_npu::setRepoErrMsg(processedErrMsg.c_str());
         return processedErrMsg.c_str();
     } else {
-        c10_npu::setRepoErrMsg(errmsg);
+        c10_npu::setRepoErrMsg(errmsg.c_str());
         return errmsg.c_str();
     }
 }
