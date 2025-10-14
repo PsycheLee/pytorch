@@ -1099,6 +1099,11 @@ bool isConfig1GPageSizeEnable()
 void setAllocatorSettings(const std::string& settings)
 {
     ASCEND_LOGI("setAllocatorSettings: %s.", settings.c_str());
+    // Empty NPU task queue before changing the allocator settings.
+    NPUStatus ret = c10_npu::emptyAllNPUStream();
+    if (ret != NPU_STATUS_SUCCESS) {
+        ASCEND_LOGE("Failed to empty NPU task queue, ret: %s", ret.c_str());
+    }
     // Only support expandable_segments setting.
     CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
 }
