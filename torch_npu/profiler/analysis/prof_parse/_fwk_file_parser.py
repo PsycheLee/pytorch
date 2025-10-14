@@ -17,6 +17,7 @@ from ..prof_common_func._id_manager import Str2IdManager, ConnectionIdManager, C
 from ..prof_config._fwk_file_parser_config import FwkFileParserConfig
 from ._python_trace_parser import PythonTraceParser
 from ..prof_common_func._constant import ApiType
+from ..prof_common_func._utils import tupleget
 
 __all__ = []
 
@@ -39,7 +40,10 @@ class FwkFileParser:
         is_tlv = FwkFileParserConfig.FILE_BEAN_MAP.get(file_tag, {}).get("is_tlv")
         struct_size = FwkFileParserConfig.FILE_BEAN_MAP.get(file_tag, {}).get("struct_size")
         if is_tlv:
-            return TLVDecoder.decode(all_bytes, file_bean, struct_size)
+            if file_tag == FileTag.TORCH_OP:
+                return TLVDecoder.decode2(all_bytes, file_bean, struct_size)
+            else:
+                return TLVDecoder.decode(all_bytes, file_bean, struct_size)
         else:
             return BinaryDecoder.decode(all_bytes, file_bean, struct_size)
 
@@ -155,11 +159,11 @@ class FwkFileParser:
 
     @classmethod
     def filter_fwd_bwd_event(cls, fwd_dict: defaultdict, torch_op: TorchOpBean):
-        seq_num = torch_op.args.get("Sequence number", -1)
+        seq_num = tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get("Sequence number"), -1)
         if seq_num < 0:
             return
         fwd_event = fwd_dict.get(seq_num, {})
-        mode = "start" if torch_op.args.get("Fwd thread id") == 0 else "end"
+        mode = "start" if tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get("Fwd thread id")) == 0 else "end"
         if fwd_event.get(mode, {}).get("ts", -float('inf')) < torch_op.ts:
             node = {mode: {'pid': torch_op.pid, 'tid': torch_op.tid, 'ts': torch_op.ts}}
             fwd_dict[seq_num].update(node)
@@ -177,11 +181,11 @@ class FwkFileParser:
                     self._file_list.setdefault(file_tag, file_path)
 
     def filter_fwd_bwd_api(self, fwd_bwd_dict: dict, torch_op: TorchOpBean, torch_op_idx: int):
-        seq_num = torch_op.args.get("Sequence number", -1)
+        seq_num = tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get("Sequence number"), -1)
         if seq_num < 0:
             return
         fwd_event = fwd_bwd_dict.get(seq_num, {})
-        mode = "start" if torch_op.args.get("Fwd thread id") == 0 else "end"
+        mode = "start" if tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get("Fwd thread id")) == 0 else "end"
         if fwd_event.get(mode, {}).get("ts", -float('inf')) < torch_op.ts:
             node = {mode: {'idx': torch_op_idx}}
             fwd_bwd_dict.setdefault(seq_num, {}).update(node)
@@ -247,10 +251,10 @@ class FwkFileParser:
 
         for torch_op in torch_op_data:
             api = [torch_op.ts, torch_op.end_ns, contact_2num(pid, torch_op.tid), [], str2id_manager.get_id_from_str(torch_op.name),
-                   torch_op.args.get(Constant.SEQUENCE_NUMBER, -1), torch_op.args.get(Constant.FORWARD_THREAD_ID),
-                   None if not torch_op.args.get(Constant.INPUT_DTYPES) else str2id_manager.get_id_from_str(torch_op.args.get(Constant.INPUT_DTYPES)),
-                   None if not torch_op.args.get(Constant.INPUT_SHAPES) else str2id_manager.get_id_from_str(torch_op.args.get(Constant.INPUT_SHAPES)),
-                   None if not torch_op.args.get(Constant.CALL_STACK) else call_chain_id_manager.get_callchain_id_from_callstack(torch_op.args.get(Constant.CALL_STACK)),
+                   tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.SEQUENCE_NUMBER), -1), tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.FORWARD_THREAD_ID), -1),
+                   None if not tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.INPUT_DTYPES)) else str2id_manager.get_id_from_str(tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.INPUT_DTYPES))),
+                   None if not tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.INPUT_SHAPES)) else str2id_manager.get_id_from_str(tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.INPUT_SHAPES))),
+                   None if not tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.CALL_STACK)) else call_chain_id_manager.get_callchain_id_from_callstack(tupleget(torch_op.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.CALL_STACK))),
                    ApiType.TORCH_OP]
             if torch_op.name == "mstx_mark_op":
                 mstx_mark_apis.append(api)

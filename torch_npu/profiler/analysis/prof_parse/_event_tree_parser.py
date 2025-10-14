@@ -8,6 +8,7 @@ from ..prof_common_func._constant import Constant, print_error_msg
 from ..prof_common_func._file_tag import FileTag
 from ._fwk_file_parser import FwkFileParser
 from ._python_trace_parser import PythonTraceParser, PyTraceEvent, CallType
+from ..prof_common_func._utils import tupleget
 
 __all__ = []
 
@@ -191,13 +192,13 @@ class _ExtraFields_TorchOp:
         self.name = bean.name
         self.end_time_ns = bean.end_ns
         self.scope = bean.scope
-        self.forward_tid = bean.args.get(Constant.FORWARD_THREAD_ID, -1)
-        self.sequence_num = bean.args.get(Constant.SEQUENCE_NUMBER, -1)
+        self.forward_tid = tupleget(bean.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.FORWARD_THREAD_ID), -1)
+        self.sequence_num = tupleget(bean.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.SEQUENCE_NUMBER), -1)
         
-        types_string = bean.args.get(Constant.INPUT_DTYPES, None)
-        tensors_string = bean.inputs.get(Constant.INPUT_TENSORS, None)
-        tensorlists_string = bean.inputs.get(Constant.INPUT_TENSORLISTS, None)
-        scalars_string = bean.inputs.get(Constant.INPUT_SCALARS, None)
+        types_string = tupleget(bean.args, Constant.TORCH_OP_TYPE_DICT.get(Constant.INPUT_DTYPES), None)
+        tensors_string = tupleget(bean.inputs, Constant.INPUT_TENSORS_IN_TORCH_OP_INPUTS, None)
+        tensorlists_string = tupleget(bean.inputs, Constant.INPUT_TENSORLISTS_IN_TORCH_OP_INPUTS, None)
+        scalars_string = tupleget(bean.inputs, Constant.INPUT_SCALARS_IN_TORCH_OP_INPUTS, None)
         self.inputs = parse_input_from_string(types_string, tensors_string, tensorlists_string, scalars_string)
 
 
