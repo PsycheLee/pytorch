@@ -29,7 +29,8 @@ class TorchOpBean:
         Constant.INPUT_SCALARS: 7,
         Constant.CALL_STACK: 8,
         Constant.MODULE_HIERARCHY: 9,
-        Constant.FLOPS: 10
+        Constant.FLOPS: 10,
+        Constant.CONSTANT_BYTES: 11,
     }
     CONSTANT_STRUCT = "<3q4QB?"
     CONSTANT_UNPACKER = struct.Struct(CONSTANT_STRUCT)
@@ -39,7 +40,7 @@ class TorchOpBean:
 
     def __init__(self, data: dict):
         self._origin_data = data
-        self._constant_data = self.CONSTANT_UNPACKER.unpack(data.get(Constant.CONSTANT_BYTES))
+        self._constant_data = self.CONSTANT_UNPACKER.unpack(data[self.TLV_TYPE_DICT.get(Constant.CONSTANT_BYTES)])
         self._kernel_list = []
         self._pid = None
         self._tid = None
@@ -67,7 +68,10 @@ class TorchOpBean:
     @property
     def name(self) -> str:
         if self._name is None:
-            self._name = str(self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.OP_NAME), ""))
+            try:
+                self._name = str(self._origin_data[self.TLV_TYPE_DICT.get(Constant.OP_NAME)])
+            except:
+                self._name = ""
         return self._name
 
     @property
@@ -93,16 +97,24 @@ class TorchOpBean:
     @property
     def call_stack(self):
         if self._call_stack is None:
-            self._call_stack = self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.CALL_STACK), "").replace(";", ";\r\n")
+            try:
+                self._call_stack = self._origin_data[self.TLV_TYPE_DICT.get(Constant.CALL_STACK)].replace(";", ";\r\n")
+            except:
+                self._call_stack = ""
         return self._call_stack
     
     @property
     def inputs(self):
         if self._inputs is None:
+            self._inputs = (
+                self._origin_data[self.TLV_TYPE_DICT.get(Constant.INPUT_TENSORS)],
+                self._origin_data[self.TLV_TYPE_DICT.get(Constant.INPUT_TENSORLISTS)],
+                self._origin_data[self.TLV_TYPE_DICT.get(Constant.INPUT_SCALARS)]
+            )
             self._inputs = {
-                Constant.INPUT_TENSORS: self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.INPUT_TENSORS)),
-                Constant.INPUT_TENSORLISTS: self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.INPUT_TENSORLISTS)),
-                Constant.INPUT_SCALARS: self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.INPUT_SCALARS))
+                Constant.INPUT_TENSORS: self._origin_data[self.TLV_TYPE_DICT.get(Constant.INPUT_TENSORS)],
+                Constant.INPUT_TENSORLISTS: self._origin_data[self.TLV_TYPE_DICT.get(Constant.INPUT_TENSORLISTS)],
+                Constant.INPUT_SCALARS: self._origin_data[self.TLV_TYPE_DICT.get(Constant.INPUT_SCALARS)]
             }
         return self._inputs
 
@@ -145,4 +157,5 @@ class TorchOpBean:
                 args[type_name] = value.replace(";", ";\r\n") if value else ""
             else:
                 args[type_name] = value
+        args = tuple(args.values())
         return args
