@@ -631,7 +631,7 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const
             }
         }
     } catch (const std::exception& e) {
-        std::string exceptionMsg = std::string(e.what());
+        std::string exceptionMsg = e.what() == nullptr ? "" : std::string(e.what());
         std::string device_error = get_device_error(exceptionMsg);
         if (!device_error.empty()) {
             logger->error("Find %s when startedNPUExecutionInternal.", device_error.c_str());
@@ -649,7 +649,7 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const
             logger->error("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
             throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
         }
-        LOG(INFO) << "[Rank " << rank_ << "] Event query failed with exception: " << e.what();
+        LOG(ERROR) << "[Rank " << rank_ << "] Event query failed with exception: " << exceptionMsg;
     }
 
     return true;
@@ -670,7 +670,7 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const
             }
         }
     } catch (const std::exception& e) {
-        std::string exceptionMsg = std::string(e.what());
+        std::string exceptionMsg = e.what() == nullptr ? "" : std::string(e.what());
         std::string device_error = get_device_error(exceptionMsg);
         if (!device_error.empty()) {
             logger->error("Find %s when finishedNPUExecutionInternal.", device_error.c_str());
@@ -688,7 +688,7 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const
             logger->error("Find exception when finishedNPUExecutionInternal, %s.", exceptionMsg.c_str());
             throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
         }
-        LOG(INFO) << "[Rank " << rank_ << "] Event query failed with exception: " << e.what();
+        LOG(ERROR) << "[Rank " << rank_ << "] Event query failed with exception: " << exceptionMsg;
     }
 
     return true;
@@ -1802,7 +1802,7 @@ void ProcessGroupHCCL::workCleanupLoop()
                     needSetDevice = false;
                 }
             } catch (const std::exception& e) {
-                std::string exceptionMsg = std::string(e.what());
+                std::string exceptionMsg = e.what() == nullptr ? "" : std::string(e.what());
                 std::string device_error = get_device_error(exceptionMsg);
                 if (!device_error.empty()) {
                     logger->error("Find %s when workCleanupLoop setDevice.", device_error_msg.c_str());
