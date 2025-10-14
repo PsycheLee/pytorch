@@ -85,116 +85,80 @@ class _GraphDispatchRecord:
     op_cache_entry: Any = None
 
 
+DISPATCH_FUNC = {
+    "npu_fused_infer_attention_score.out": {"actual_seq_lengths_kv": 6},
+    "_npu_paged_attention.default": {"context_lens": 7},
+    "npu_multi_head_latent_attention.out": {"context_lens": 5},
+}
+
+
+def _weak_ref(args: Any) -> Any:
+    """
+    Convenience function to create weak references to tensors or deepcopy for others types,
+    """
+    if isinstance(args, torch.Tensor):
+        return TensorWeakRef(args)
+    if isinstance(args, list):
+        return [_weak_ref(t) for t in args]
+    if isinstance(args, tuple):
+        return tuple(_weak_ref(t) for t in args)
+
+    return deepcopy(args)
+
+
 class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
-    tensor_schema_name = {}
     update_stream = None
 
     def __init__(self):
         self.graph_dispatch_records = []
-        if not self.update_stream:
-            self.update_stream = torch_npu.npu.Stream()
+        if not _GraphDispatchMode.update_stream:
+            _GraphDispatchMode.update_stream = torch_npu.npu.Stream()
 
-    @classmethod
-    def update_schema(cls, name, schame):
-        if name in cls.tensor_schema_name:
-            return
-        pattern = r'(?:Tensor\??\s*)(\w+)'
-        cls.tensor_schema_name[name] = re.findall(pattern, schame)
-    
     def update_capture_record(self, cpu_update_input):
         if len(cpu_update_input) == 1:
-            new_list = [cpu_update_input[0].copy() for _ in range(len(self.graph_dispatch_records))]
-            cpu_update_input = new_list 
-        if len(self.graph_dispatch_records) != len(self.graph_dispatch_records):
-            raise RuntimeError(f"Currently, there are {len(self.graph_dispatch_records)} operators that need to be updated by capture, "
-                f"and there are only {len(self.graph_dispatch_records)} elements in the incoming cpu_update_input list", pta_error(ErrCode.PARAM))
-        with torch.npu.stream(self.update_stream):
+            cpu_update_input = [cpu_update_input[0].copy() for _ in range(len(self.graph_dispatch_records))]
+
+        with torch.npu.stream(_GraphDispatchMode.update_stream):
             for graph_dispatch_record, update_input in zip(self.graph_dispatch_records, cpu_update_input):
-                graph_task_update_begin(self.update_stream, graph_dispatch_record.handle)
-                if graph_dispatch_record.op_cache_entry.__name__ in ["_npu_paged_attention.default", "_npu_paged_attention"]:
-                    args = list(graph_dispatch_record.args)
-                    # When parameters are passed through args, context_lens is the second to last parameter.
-                    if len(args) >= 2:
-                        args[-2] = update_input["context_lens"]
-                        graph_dispatch_record.op_cache_entry(*args)
-                    else:
-                        for key in update_input:
-                            graph_dispatch_record.kwargs[key] = update_input[key]
-                            graph_dispatch_record.op_cache_entry(*graph_dispatch_record.args, **graph_dispatch_record.kwargs)
-                elif graph_dispatch_record.op_cache_entry.__name__ in ["npu_fused_infer_attention_score", "npu_fused_infer_attention_score.out"]:
-                    for key in update_input:
+                graph_task_update_begin(_GraphDispatchMode.update_stream, graph_dispatch_record.handle)
+                for key in update_input:
+                    if key in graph_dispatch_record.kwargs:
                         graph_dispatch_record.kwargs[key] = update_input[key]
-                    graph_dispatch_record.op_cache_entry(*graph_dispatch_record.args, **graph_dispatch_record.kwargs)
-                graph_task_update_end(self.update_stream)
-                graph_dispatch_record.event.record(self.update_stream)
+                    elif key in DISPATCH_FUNC[graph_dispatch_record.op_cache_entry.__name__]:
+                        position = DISPATCH_FUNC[graph_dispatch_record.op_cache_entry.__name__][key]
+                        graph_dispatch_record.args[position] = update_input[key]
+                graph_dispatch_record.op_cache_entry(*graph_dispatch_record.args, **graph_dispatch_record.kwargs)
+                graph_task_update_end(_GraphDispatchMode.update_stream)
+                graph_dispatch_record.event.record(_GraphDispatchMode.update_stream)
 
     def _append_dispatch_record(self, event, handle, args, kwargs, func):
-        args_ref = []
-        for element in args:
-            if torch.is_tensor(element):
-                args_ref.append(TensorWeakRef(element))
-            else:
-                args_ref.append(deepcopy(element))
-        kwargs_ref = {}
-        for key, vaule in kwargs.items():
-            if key == "out":
-                kwargs_ref[key] = [TensorWeakRef(vaule[0]), TensorWeakRef(vaule[1])]
-            elif key in self.tensor_schema_name[str(func.__name__)]:
-                kwargs_ref[key] = TensorWeakRef(vaule)
-            else:
-                kwargs_ref[key] = deepcopy(vaule)
-        return _GraphDispatchRecord(event=event, handle=handle, kwargs=kwargs_ref, args=tuple(args_ref), op_cache_entry=func)
+        args_ref = [_weak_ref(element) for element in args]
+        kwargs_ref = {key: _weak_ref(vaule) for key, vaule in kwargs.items()}
+        return _GraphDispatchRecord(event=event, handle=handle, kwargs=kwargs_ref, args=args_ref, op_cache_entry=func)
 
     def __torch_dispatch__(self, func, types, args=(), kwargs=None):
         if func.__name__ in ["npu_fused_infer_attention_score", "npu_fused_infer_attention_score.default"]:
-            func_out = torch_npu.npu_fused_infer_attention_score.out
-            self.update_schema(str(func_out.__name__), str(func_out._schema))
-            stream = torch_npu.npu.current_stream()
-            event = torch.npu.ExternalEvent()
-            event.wait(stream)
-            event.reset(stream)
             # apply tensor
             workspace = torch_npu._npu_fused_infer_attention_score_get_max_workspace(*args, **kwargs)
             output = torch.empty_like(args[0])
             softmax_lse = torch.empty(1, dtype=args[0].dtype, device=args[0].device)
             kwargs["workspace"] = workspace
             kwargs["out"] = [output, softmax_lse]
-            # begin graph task
-            graph_task_group_begin(stream)
-            func_out(*args, **kwargs)
-            handle = graph_task_group_end(stream)
-            # save state for update
-            self.graph_dispatch_records.append(
-                self._append_dispatch_record(event, handle, args, kwargs, func_out))
-            return kwargs["out"]
-        elif func.__name__ == "npu_fused_infer_attention_score.out":
-            self.update_schema(str(func.__name__), str(func._schema))
+            func = torch_npu.npu_fused_infer_attention_score.out
+
+        if func.__name__ in DISPATCH_FUNC:
             stream = torch_npu.npu.current_stream()
             event = torch.npu.ExternalEvent()
             event.wait(stream)
             event.reset(stream)
             # begin graph task
             graph_task_group_begin(stream)
-            func(*args, **kwargs)
+            result = func(*args, **kwargs)
             handle = graph_task_group_end(stream)
             # save state for update
             self.graph_dispatch_records.append(
                 self._append_dispatch_record(event, handle, args, kwargs, func))
-            return kwargs["out"]
-        elif func.__name__ in ["_npu_paged_attention.default", "_npu_paged_attention"]:
-            self.update_schema(str(func.__name__), str(func._schema))
-            stream = torch_npu.npu.current_stream()
-            event = torch.npu.ExternalEvent()
-            event.wait(stream)
-            event.reset(stream)
-            # begin graph task
-            graph_task_group_begin(stream)
-            func(*args, **kwargs)
-            handle = graph_task_group_end(stream)
-            # save state for update
-            self.graph_dispatch_records.append(
-                self._append_dispatch_record(event, handle, args, kwargs, func))
-            return None
+            return result
         else:
             return func(*args, **kwargs)
 
