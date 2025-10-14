@@ -15,6 +15,7 @@
 
 import os
 import tracemalloc
+import sys
 
 
 from ...prof_common_func._constant import Constant
@@ -39,6 +40,7 @@ class TracePreParser(BaseParser):
         tracemalloc.start()
         try:
             torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
+            print(f"torch_op_data size: {sys.getsizeof(torch_op_data)}")
             task_queue_data = deps_data.get(Constant.TASK_QUEUE_PARSER, {})
             enqueue_data = task_queue_data.get(Constant.ENQUEUE_DATA, [])
             dequeue_data = task_queue_data.get(Constant.DEQUEUE_DATA, [])

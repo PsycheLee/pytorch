@@ -3,6 +3,8 @@ from enum import Enum
 
 from .._profiler_config import ProfilerConfig
 from ..prof_common_func._constant import Constant
+from ..prof_common_func._utils import tupleget
+
 
 __all__ = []
 
@@ -20,6 +22,8 @@ class TorchOpEnum(Enum):
 
 
 class TorchOpBean:
+    __slots__ = ["_origin_data", "_constant_data", "_kernel_list", "_pid", "_tid", "_name", "_start_ns", "_end_ns", "_call_stack", "_args", "_inputs", "_scope", "_dur"]
+
     TLV_TYPE_DICT = {
         Constant.OP_NAME: 2,
         Constant.INPUT_SHAPES: 4,
@@ -29,17 +33,18 @@ class TorchOpBean:
         Constant.INPUT_SCALARS: 7,
         Constant.CALL_STACK: 8,
         Constant.MODULE_HIERARCHY: 9,
-        Constant.FLOPS: 10
+        Constant.FLOPS: 10,
+        Constant.CONSTANT_BYTES: 11,
     }
     CONSTANT_STRUCT = "<3q4QB?"
     CONSTANT_UNPACKER = struct.Struct(CONSTANT_STRUCT)
 
     REPLACE_FIELDS = {Constant.INPUT_SHAPES, Constant.INPUT_DTYPES, Constant.CALL_STACK}
-    SKIP_FIELDS = {Constant.OP_NAME, Constant.INPUT_TENSORS, Constant.INPUT_TENSORLISTS, Constant.INPUT_SCALARS}
+    SKIP_FIELDS = {Constant.OP_NAME, Constant.INPUT_TENSORS, Constant.INPUT_TENSORLISTS, Constant.INPUT_SCALARS, Constant.CONSTANT_BYTES}
 
-    def __init__(self, data: dict):
-        self._origin_data = data
-        self._constant_data = self.CONSTANT_UNPACKER.unpack(data.get(Constant.CONSTANT_BYTES))
+    def __init__(self, data: tuple):
+        self._origin_data = tuple(data[i] for i in range(self.TLV_TYPE_DICT.get(Constant.CONSTANT_BYTES)))
+        self._constant_data = self.CONSTANT_UNPACKER.unpack(tupleget(data, self.TLV_TYPE_DICT.get(Constant.CONSTANT_BYTES)))
         self._kernel_list = []
         self._pid = None
         self._tid = None
@@ -67,7 +72,7 @@ class TorchOpBean:
     @property
     def name(self) -> str:
         if self._name is None:
-            self._name = str(self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.OP_NAME), ""))
+            self._name = str(tupleget(self._origin_data, self.TLV_TYPE_DICT.get(Constant.OP_NAME), ""))
         return self._name
 
     @property
@@ -93,17 +98,17 @@ class TorchOpBean:
     @property
     def call_stack(self):
         if self._call_stack is None:
-            self._call_stack = self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.CALL_STACK), "").replace(";", ";\r\n")
+            self._call_stack = tupleget(self._origin_data, self.TLV_TYPE_DICT.get(Constant.CALL_STACK), "").replace(";", ";\r\n")
         return self._call_stack
     
     @property
     def inputs(self):
         if self._inputs is None:
-            self._inputs = {
-                Constant.INPUT_TENSORS: self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.INPUT_TENSORS)),
-                Constant.INPUT_TENSORLISTS: self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.INPUT_TENSORLISTS)),
-                Constant.INPUT_SCALARS: self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.INPUT_SCALARS))
-            }
+            self._inputs = (
+                tupleget(self._origin_data, self.TLV_TYPE_DICT.get(Constant.INPUT_TENSORS)),
+                tupleget(self._origin_data, self.TLV_TYPE_DICT.get(Constant.INPUT_TENSORLISTS)),
+                tupleget(self._origin_data, self.TLV_TYPE_DICT.get(Constant.INPUT_SCALARS))
+            )
         return self._inputs
 
     @property
@@ -135,14 +140,14 @@ class TorchOpBean:
             Constant.SEQUENCE_NUMBER: self._constant_data[TorchOpEnum.SEQUENCE_NUMBER.value],
             Constant.FORWARD_THREAD_ID: self._constant_data[TorchOpEnum.FORWARD_THREAD_ID.value]
         }
-        origin_keys = self._origin_data.keys()
         for type_name, type_id in self.TLV_TYPE_DICT.items():
-            if type_name in self.SKIP_FIELDS or type_id not in origin_keys:
+            if type_name in self.SKIP_FIELDS or not tupleget(self._origin_data, type_id):
                 continue
 
-            value = self._origin_data[type_id]
+            value = tupleget(self._origin_data, type_id)
             if type_name in self.REPLACE_FIELDS:
                 args[type_name] = value.replace(";", ";\r\n") if value else ""
             else:
                 args[type_name] = value
+        # args = tuple(args.values())
         return args
