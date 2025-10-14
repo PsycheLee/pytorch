@@ -740,9 +740,9 @@ void Repository::ClearQueue()
     eventfd_write(efd_write, 1);
 }
 
-void Repository::SetQueueErrMsg(const char *errmsg)
+void Repository::SetQueueErrMsg(std::string errmsg)
 {
-    error_msg = std::string(errmsg);
+    error_msg = errmsg;
 }
 
 std::string Repository::GetQueueErrMsg()
