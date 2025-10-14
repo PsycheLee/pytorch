@@ -159,7 +159,7 @@ const char *c10_npu_get_error_message()
             return errmsg.c_str();
         }
         thread_local std::string processedErrMsg = "CANN error: " + errmsg_;
-        c10_npu::setRepoErrMsg(processedErrMsg.c_str());
+        c10_npu::setRepoErrMsg(processedErrMsg);
         return processedErrMsg.c_str();
     } else {
         c10_npu::setRepoErrMsg(errmsg);

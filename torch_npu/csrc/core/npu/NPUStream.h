@@ -132,7 +132,7 @@ NPUStatus emptyAllNPUStream(bool check_error = true);
 
 std::string getRepoInfo();
 
-void setRepoErrMsg(std::string errmsg);
+void setRepoErrMsg(const std::string &errmsg);
 
 void setDefaultStreamsStatus(c10::DeviceIndex device_index, RepoStatus status);
 
