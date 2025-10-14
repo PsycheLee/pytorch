@@ -1,6 +1,7 @@
 from math import ceil
 
 from ..prof_common_func._constant import Constant
+from ..prof_common_func._utils import tupleget
 
 __all__ = []
 
@@ -27,7 +28,7 @@ class TorchOpNode:
 
     @property
     def input_shape(self):
-        return self._event.args.get(Constant.INPUT_SHAPES, "")
+        return tupleget(self._event.args, Constant.INPUT_SHAPES, "")
 
     @property
     def call_stack(self):
