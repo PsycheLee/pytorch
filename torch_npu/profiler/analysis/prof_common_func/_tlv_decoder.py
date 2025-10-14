@@ -24,6 +24,20 @@ class TLVDecoder:
             result_data.append(class_bean(tlv_fields))
         return result_data
 
+    def decode2(cls, all_bytes: bytes, class_bean: any, constant_struct_size: int) -> list:
+        result_data = []
+        records = cls.tlv_list_decode(all_bytes)
+        for record in records:
+            if constant_struct_size > len(record):
+                warn("The collected data has been lost")
+                continue
+            constant_bytes = record[0: constant_struct_size]
+            tlv_dict = cls.tlv_list_decode(record[constant_struct_size:], is_field=True)
+            tlv_values = tuple(tlv_dict.values())
+            tlv_fields = tlv_values + (constant_bytes,)
+            result_data.append(class_bean(tlv_fields))
+        return result_data
+
     @classmethod
     def tlv_list_decode(cls, tlv_bytes: bytes, is_field: bool = False) -> dict:
         result_data = {} if is_field else []
