@@ -150,20 +150,20 @@ const std::string c10_npu_check_error_message(std::string& errmsg)
 
 const char *c10_npu_get_error_message()
 {
-    auto errmsg = c10_npu::acl::AclGetErrMsg();
+    std::string errmsg(c10_npu::acl::AclGetErrMsg());
     if (c10_npu::option::OptionsManager::IsCompactErrorOutput()) {
         std::string log(errmsg);
         std::string errmsg_ = c10_npu::c10_npu_check_error_message(log);
         if (errmsg_ == "") {
             c10_npu::setRepoErrMsg(errmsg);
-            return errmsg;
+            return errmsg.c_str();
         }
         thread_local std::string processedErrMsg = "CANN error: " + errmsg_;
-        c10_npu::setRepoErrMsg(processedErrMsg.c_str());
+        c10_npu::setRepoErrMsg(processedErrMsg);
         return processedErrMsg.c_str();
     } else {
         c10_npu::setRepoErrMsg(errmsg);
-        return errmsg;
+        return errmsg.c_str();
     }
 }
 

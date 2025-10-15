@@ -476,7 +476,7 @@ std::string getRepoInfo()
     return repo_info.str();
 }
 
-void setRepoErrMsg(const char* errmsg)
+void setRepoErrMsg(const std::string &errmsg)
 {
     for (auto i = decltype(num_npus){0}; i < num_npus; ++i) {
         auto& default_streamsi = default_streams[i];
