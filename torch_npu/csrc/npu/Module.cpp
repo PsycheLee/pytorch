@@ -61,6 +61,8 @@
 
 std::shared_ptr<npu_logging::Logger> loggerRecovery = npu_logging::logging().getLogger("torch_npu.recovery");
 
+std::shared_ptr<npu_logging::Logger> loggerRecovery = npu_logging::logging().getLogger("torch_npu.recovery");
+
 struct NPUDeviceProp {
     std::string name;
     size_t totalGlobalMem = 0;
