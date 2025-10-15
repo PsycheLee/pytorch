@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <vector>
 #include <iomanip>
+#include <sys/syscall.h>
 #include "torch_npu/csrc/logging/Logger.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
@@ -32,7 +33,7 @@ std::string Logger::getQName()
     return qname_;
 }
 
-void Logger::log(LoggingLevel level, const char* format, va_list args)
+void Logger::log(LoggingLevel level, const std::string& levelStr, const char* format, va_list args)
 {
     const int log_buffer_size = 1024;
     char buffer[log_buffer_size] = {0};
@@ -52,12 +53,26 @@ void Logger::log(LoggingLevel level, const char* format, va_list args)
     long nowMs = ts.tv_nsec / 1000000;
 
     auto rank = c10_npu::option::OptionsManager::GetRankId();
+    std::ostringstream oss;
     if (rank != -1) {
-        std::cerr << "[rank:" << rank << "]:[" << timeBuffer << ":" << std::setfill('0') << std::setw(3) << nowMs << "] " << name_ <<
-            ": [" << LoggingLevelNames[level] << "] " << buffer << std::endl;
+        oss << "[rank:" << rank << "]:";
+    }
+    // Keep 3 decimal places for milliseconds.
+    oss << "[" << getpid() << "] [" << timeBuffer << ":" << std::setfill('0') << std::setw(3) << nowMs << "] "
+        << name_ << ": [" << levelStr << "] [" << syscall(SYS_gettid) << "] " << buffer << std::endl;
+    std::string s = oss.str();
+    std::cerr.write(s.c_str(), s.size());
+    std::cerr.flush();
+
+    // plog
+    if (level == LoggingLevel::DEBUG) {
+        ASCEND_LOGD("[%s] %s", name_.c_str(), buffer);
+    } else if (level == LoggingLevel::INFO) {
+        ASCEND_LOGI("[%s] %s", name_.c_str(), buffer);
+    } else if (level == LoggingLevel::WARNING) {
+        ASCEND_LOGW("[%s] %s", name_.c_str(), buffer);
     } else {
-        std::cerr << "[" << timeBuffer << ":" << std::setfill('0') << std::setw(3) << nowMs << "] " << name_ << ": [" <<
-            LoggingLevelNames[level] << "] " << buffer << std::endl;
+        ASCEND_LOGE("[%s] %s", name_.c_str(), buffer);
     }
 }
 
@@ -68,7 +83,7 @@ void Logger::debug(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, format, args);
+    log(LoggingLevel::DEBUG, "DEBUG", format, args);
     va_end(args);
 }
 
@@ -79,7 +94,7 @@ void Logger::info(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::INFO, format, args);
+    log(LoggingLevel::INFO, "INFO", format, args);
     va_end(args);
 }
 
@@ -90,7 +105,7 @@ void Logger::warn(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::WARNING, format, args);
+    log(LoggingLevel::WARNING, "WARNING", format, args);
     va_end(args);
 }
 
@@ -101,7 +116,7 @@ void Logger::error(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::ERROR, format, args);
+    log(LoggingLevel::ERROR, "ERROR", format, args);
     va_end(args);
 }
 
@@ -112,7 +127,7 @@ void Logger::critical(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::CRITICAL, format, args);
+    log(LoggingLevel::CRITICAL, "CRITICAL", format, args);
     va_end(args);
 }
 
