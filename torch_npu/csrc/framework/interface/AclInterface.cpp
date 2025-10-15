@@ -76,13 +76,16 @@ NpdStatus stop_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, a
 
 const char *AclGetErrMsg()
 {
+    std::string result;
     typedef const char *(*aclGetErrMsg)();
     static aclGetErrMsg func = nullptr;
     if (func == nullptr) {
         func = (aclGetErrMsg)GET_FUNC(aclGetRecentErrMsg);
     }
     if (func != nullptr) {
-        return func();
+        auto res = func();
+        result = res != nullptr ? std::string(res) : "";
+        return result.c_str();
     }
     return "";
 }
