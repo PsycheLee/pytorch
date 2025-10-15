@@ -260,8 +260,33 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.embedding, type_promotion_kind=None)
     def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
-        return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=-1, scale_grad_by_freq=False,
-                                                        sparse=False)
+        assert not sparse
+        assert isinstance(weight, TensorBox)
+        assert isinstance(indices, TensorBox)
+        assert "int" in str(indices.get_dtype())
+
+        indices_loader = indices.make_loader()
+        indices_ndim = len(indices.get_size())
+        weight_size = weight.get_size()
+        new_size = [*indices.get_size(), *weight_size[1:]]
+        from torch._inductor.virtualized import ops, OpsValue
+
+        def fn(idx):
+            assert len(idx) == len(new_size), f"{idx} != {new_size}"
+            var_index = indices_loader(idx[:indices_ndim])
+            weight_idx = [ops.indirect_indexing(var_index, weight_size[0])] + [
+                *idx[indices_ndim:]
+            ]
+            index_loader = weight.data.make_indexer()
+            loader_name = weight.data.get_name()
+            return ops.gather_load(loader_name, index_loader(weight_idx), var_index, int(weight_size[0]), [int(size) for size in new_size])
+
+        return Pointwise.create(
+            device=weight.get_device(),
+            dtype=weight.get_dtype(),
+            inner_fn=fn,
+            ranges=new_size,
+        )
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):

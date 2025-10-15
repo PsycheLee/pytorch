@@ -2012,6 +2012,55 @@ class NPUIndexTritonKernel(TritonKernel):
                     sorter_indices,
                 )
 
+        @staticmethod
+        def gather_load(src_name: str, weight_index: CSEVariable, indice, bound, src_shape) -> CSEVariable:
+            var = self.args.input(src_name)
+            dtype = V.graph.get_dtype(src_name)
+            indirect_var = None
+            real_axis = None
+            reshape_var = indice
+
+            from .triton_utils import get_indirect_var
+            for symbol in weight_index.free_symbols:
+                if get_indirect_var(str(symbol)):
+                    indirect_var = symbol
+            for node in V.kernel.node_schedule:
+                if node in (EnableReduction, DisableReduction):
+                    continue
+                if indirect_var in node._body.indirect_replacements:
+                    real_axis = node._body.indirect_replacements[indirect_var]
+
+            if real_axis:
+                ordered_axis = []
+                for symbol in V.kernel.golden_var_list:
+                    if symbol in real_axis.free_symbols:
+                        ordered_axis.append(symbol)
+                if len(ordered_axis) == 2:
+                    # indice的两个轴存在非tiling轴会有问题
+                    indice_shape = [str(axis).upper() + 'BLOCK_SUB' for axis in reversed(ordered_axis)]
+                    reshape_var = self.cse.generate(
+                                    self.compute, f"tl.reshape({indice}, [{', '.join(indice_shape)}])", dtype=indice.dtype,
+                            )
+
+            embedding_axis_name = str(self.golden_var_list[0])
+            BLOCK_NAME = f"{embedding_axis_name.upper()}BLOCK"
+            BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
+            indirect_offset = ""
+            indirect_tiling = ""
+
+            split_axis_name = [axis.name for axis in self.split_axis]
+            if embedding_axis_name in split_axis_name:
+                offset = f"{self.symbol()}_offset"
+                indirect_offset = f"{offset} + (loop_{embedding_axis_name} * {BLOCK_NAME_SUB})"
+            else:
+                indirect_offset = f"(loop_{embedding_axis_name} * {BLOCK_NAME_SUB})"
+            indirect_tiling = f"{BLOCK_NAME_SUB}"
+            gather_line = f"tl.gather_load({var}, {reshape_var}, {indirect_offset}, {indirect_tiling}, {bound}, {src_shape})"
+
+            return self.cse.generate(self.compute,
+                                     gather_line,
+                                     dtype=dtype)
+
         # Use mypy to check protocol implemented correctly
         def _typecheck_CSEProxy(h: CSEProxy) -> OpsHandler[CSEVariable]:
             return h
