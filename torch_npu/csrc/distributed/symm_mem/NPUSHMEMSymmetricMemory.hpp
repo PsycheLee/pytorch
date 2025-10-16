@@ -69,6 +69,8 @@ private:
     void** buffers_dev_;
     void** signal_pads_dev_;
     std::string group_name_;
+
+    std::vector<int> rank_to_global_rank_;
 };
 
 class NPUSHMEMSymmetricMemoryAllocator : public SymmetricMemoryAllocator {
