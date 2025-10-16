@@ -1,4 +1,5 @@
 import os
+import tracemalloc
 
 from ._base_parser import BaseParser
 from ..prof_common_func._constant import Constant
@@ -51,6 +52,7 @@ class TraceViewParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "TraceViewParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("TraceViewParser start.")
+        tracemalloc.start()
         try:
             ProfilerConfig().load_info(self._profiler_path)
             torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
@@ -66,6 +68,9 @@ class TraceViewParser(BaseParser):
             self.logger.error("Failed to generate trace_view.json, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("TraceViewParser finish.")
+        current, pea_k = tracemalloc.get_traced_memory()
+        self.logger.info(f"Current memory usage is {current / 1024 ** 2:.2f}MB; Pea.k was {pea_k / 1024 ** 2:.2f}MB")
+        tracemalloc.stop()
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

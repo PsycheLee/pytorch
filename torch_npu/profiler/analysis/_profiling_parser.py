@@ -1,6 +1,7 @@
 import os
 import re
 from datetime import datetime, timezone
+import tracemalloc
 
 from .prof_common_func._constant import Constant, print_info_msg, print_error_msg, print_warn_msg
 from .prof_common_func._cann_package_manager import CannPackageManager
@@ -88,6 +89,7 @@ class ProfilingParser:
     def analyse_profiling_data(self):
         ProfilerLogger.init(self._profiler_path, "ProfilingParser")
         self.logger = ProfilerLogger.get_instance()
+        tracemalloc.start()
         print_info_msg(f"Start parsing profiling data: {self._profiler_path}")
         ProfilerConfig().load_info(self._profiler_path)
         self.update_export_type()
@@ -101,6 +103,9 @@ class ProfilingParser:
             self.simplify_data(self._profiler_path, ProfilerConfig().data_simplification)
         end_time = datetime.now(tz=timezone.utc).astimezone()
         print_info_msg(f"All profiling data parsed in a total time of {end_time - self._start_time}")
+        current, pea_k = tracemalloc.get_traced_memory()
+        print_info_msg(f"Current memory usage is {current / 1024 ** 2:.2f}MB; Pea.k was {pea_k / 1024 ** 2:.2f}MB")
+        tracemalloc.stop()
 
     def run_parser(self) -> list:
         param_dict = {"profiler_path": self._profiler_path, "output_path": self._output_path}
