@@ -18,6 +18,7 @@ LOAD_FUNCTION(shmem_set_attr)
 LOAD_FUNCTION(shmem_init_attr)
 LOAD_FUNCTION(shmem_malloc)
 LOAD_FUNCTION(shmem_free)
+LOAD_FUNCTION(shmem_ptr)
 
 int32_t Shmem_set_conf_store_tls(bool enable, const char *tls_info, const uint32_t tls_info_len)
 {
@@ -73,6 +74,17 @@ void Shmem_free(void *ptr)
     }
     TORCH_CHECK(shmem_free_func, "Failed to find function ", "shmem_free", PTA_ERROR(ErrCode::NOT_FOUND));
     return shmem_free_func(ptr);
+}
+
+void *Shmem_ptr(void *ptr, int pe)
+{
+    typedef void* (*ShmemApiFunc)(void *, int);
+    static ShmemApiFunc shmem_ptr_func = nullptr;
+    if (shmem_ptr_func == nullptr) {
+        shmem_ptr_func = (ShmemApiFunc)GET_FUNC(shmem_ptr);
+    }
+    TORCH_CHECK(shmem_ptr_func, "Failed to find function ", "shmem_ptr", PTA_ERROR(ErrCode::NOT_FOUND));
+    return shmem_ptr_func(ptr, pe);
 }
 
 } // namespace symmetric_memory
