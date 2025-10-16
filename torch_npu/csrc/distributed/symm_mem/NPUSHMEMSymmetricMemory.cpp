@@ -36,7 +36,7 @@ NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
 {
     // For logging only
     static int exchanged_n_times = 0;
-    c10::cuda::CUDAGuard guard(device_idx_);
+    at::DeviceGuard device_guard(device_idx_);
 
     auto global_rank = get_group_info("0").rank;
     GroupInfo& group_info = get_group_info(group_name_);
