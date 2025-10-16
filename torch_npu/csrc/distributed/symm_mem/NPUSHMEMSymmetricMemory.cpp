@@ -64,13 +64,15 @@ NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
     }
     TORCH_INTERNAL_ASSERT(!rank_to_global_rank_.empty());
     for (int r = 0; r < world_size_; ++r) {
-        buffers_.push_back(Shmem_ptr(
-            allocation->ptr, rank_to_global_rank_[r]));
+        auto buffer = Shmem_ptr(allocation->ptr, rank_to_global_rank_[r]);
+        buffers_.push_back(buffer);
+        logger->debug("[rank %d] NPUSHMEMSymmetricMemory shmem_ptr, r is %d, rank_to_global_rank is %d, ptr is %p, shmem_ptr is %p.",
+            rank_, r, rank_to_global_rank_[r], allocation->ptr, buffer);
     }
 
     // to be done
     // signal_pads_ buffers_dev_ signal_pads_dev_ rank_to_global_rank_dev_
-    logger->debug("NPUSHMEMSymmetricMemory created, buffer_size is %d, device_idx is %d, group_name is %s",
+    logger->debug("NPUSHMEMSymmetricMemory created, buffer_size is %d, device_idx is %d, group_name is %s.",
         allocation->buffer_size, allocation->device_idx, group_name_.c_str());
 }
 
