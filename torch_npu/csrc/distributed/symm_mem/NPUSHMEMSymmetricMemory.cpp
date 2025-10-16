@@ -36,10 +36,11 @@ NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
 {
     // For logging only
     static int exchanged_n_times = 0;
-    at::DeviceGuard device_guard(device_idx_);
+    auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx_);
+    at::DeviceGuard device_guard(device);
 
     auto global_rank = get_group_info("0").rank;
-    GroupInfo& group_info = get_group_info(group_name_);
+    const GroupInfo& group_info = get_group_info(group_name_);
     auto store = group_info.store;
     rank_ = group_info.rank;
     world_size_ = group_info.world_size;
