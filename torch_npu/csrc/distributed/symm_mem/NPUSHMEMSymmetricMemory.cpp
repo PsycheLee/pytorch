@@ -1,6 +1,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/logging/LogContext.h"
+#include "torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp"
 
 namespace c10d {
@@ -11,6 +12,7 @@ namespace symmetric_memory {
 constexpr size_t npu_signal_pad_size = 2048;
 constexpr uint64_t local_mem_size = 1024UL * 1024UL * 1024UL;
 static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
+static NPUStoreExchange storeExchange = NPUStoreExchange("NPUSHMEMSymmetricMemory");
 
 NPUSHMEMAllocation::~NPUSHMEMAllocation() {
     // Avoid calling NPU functions after driver shutting down
@@ -32,8 +34,44 @@ NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
     device_idx_(allocation->device_idx),
     group_name_(group_name)
 {
+    // For logging only
+    static int exchanged_n_times = 0;
+    c10::cuda::CUDAGuard guard(device_idx_);
+
+    auto global_rank = get_group_info("0").rank;
+    GroupInfo& group_info = get_group_info(group_name_);
+    auto store = group_info.store;
+    rank_ = group_info.rank;
+    world_size_ = group_info.world_size;
+    // Exchange rank to global rank mapping for this group.
+    // If it is already available, skip the exchange.
+    if (group_info.rank_to_global_rank.empty()) {
+        group_info.rank_to_global_rank =
+            storeExchange.all_gather(store, rank_, world_size_, global_rank);
+        exchanged_n_times++;
+        if (rank_ == 0) {
+            std::stringstream ss;
+            for (size_t i = 0; i < group_info.rank_to_global_rank.size(); ++i) {
+                ss << group_info.rank_to_global_rank[i];
+                if (i != group_info.rank_to_global_rank.size() - 1) {
+                    ss << ", ";
+                }
+            }
+            logger->debug("[rank %d] rank_to_global_rank: %s, group_name: %s, exchanged_n_times: %d.",
+                rank_, (ss.str()).c_str(), group_name_.c_str(), exchanged_n_times);
+        }
+    }
+    TORCH_INTERNAL_ASSERT(!group_info.rank_to_global_rank.empty());
+    rank_to_global_rank_ = group_info.rank_to_global_rank;
+    for (int r = 0; r < world_size_; ++r) {
+        buffers_.push_back(Shmem_ptr(
+            allocation->ptr, rank_to_global_rank_[r]));
+    }
+
     // to be done
-    logger->debug("NPUSHMEMSymmetricMemory created, group_name is %s", group_name_.c_str());
+    // signal_pads_ buffers_dev_ signal_pads_dev_ rank_to_global_rank_dev_
+    logger->debug("NPUSHMEMSymmetricMemory created, buffer_size is %d, device_idx is %d, group_name is %s",
+        allocation->buffer_size, allocation->device_idx, group_name_.c_str());
 }
 
 NPUSHMEMSymmetricMemory::~NPUSHMEMSymmetricMemory()
@@ -152,11 +190,11 @@ void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
     logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, rank is %d, world_size is %d.", rank, world_size);
 
     uint32_t status = Shmem_set_conf_store_tls(false, nullptr, 0);
-    TORCH_CHECK(status == 0, "shmem_set_conf_store_tls failed, status is ", status, PTA_ERROR(ErrCode::INTERNAL));
+    TORCH_CHECK(status == 0, "shmem_set_conf_store_tls failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
 
     auto address = std::getenv("SHMEM_MASTER_ADDR");
     auto port = std::getenv("SHMEM_MASTER_PORT");
-    TORCH_CHECK(address != nullptr && port != nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_PORT is nullptr ", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(address != nullptr && port != nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_PORT is nullptr.", DIST_ERROR(ErrCode::PARAM));
     auto env_val = std::getenv("SHMEM_INIT_SIZE");
     int64_t init_size = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : local_mem_size;
     std::string ipport = std::string("tcp://").append(address).append(":").append(port);
@@ -164,10 +202,10 @@ void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
     logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, start shmem_set_attr rank is %d, world_size is %d, size is %d, ipport is %s.",
         rank, world_size, init_size, ipport.c_str());
     status = Shmem_set_attr(rank, world_size, init_size, ipport.c_str(), &attributes);
-    TORCH_CHECK(status == 0, "shmem_set_attr failed, status is ", status, PTA_ERROR(ErrCode::INTERNAL));
+    TORCH_CHECK(status == 0, "shmem_set_attr failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
 
     status = Shmem_init_attr(attributes);
-    TORCH_CHECK(status == 0, "shmem_init_attr failed, status is ", status, PTA_ERROR(ErrCode::INTERNAL));
+    TORCH_CHECK(status == 0, "shmem_init_attr failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
     is_initialized = true;
     logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem success, device is %d", device_idx);
 }
@@ -197,22 +235,25 @@ void* NPUSHMEMSymmetricMemoryAllocator::alloc(
 void NPUSHMEMSymmetricMemoryAllocator::free(void* ptr)
 {
     logger->debug("NPUSHMEMSymmetricMemoryAllocator free start, ptr is %p", ptr);
-    // to be done
     allocations_.erase(ptr);
     logger->debug("NPUSHMEMSymmetricMemoryAllocator free end, ptr is %p", ptr);
 }
 
 size_t NPUSHMEMSymmetricMemoryAllocator::get_alloc_size(void* ptr)
 {
-    // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemoryAllocator does not support get_alloc_size" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    auto it = allocations_.find(ptr);
+    if (it == allocations_.end()) {
+        TORCH_CHECK(false, ptr, " is not allocated with NPUSHMEMSymmetricMemoryAllocator", DIST_ERROR(ErrCode::PARAM));
+    }
+    return it->second->buffer_size;
 }
 
 c10::intrusive_ptr<SymmetricMemory> NPUSHMEMSymmetricMemoryAllocator::rendezvous(
     void* ptr,
     const std::optional<std::string>& group_name)
-{    
-    TORCH_CHECK(group_name.has_value(), DIST_ERROR(ErrCode::PARAM));
+{
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator rendezvous start, ptr is %p, group_name is %s", ptr, (*group_name).c_str());
+    TORCH_CHECK(group_name.has_value(), "rendezvous, group_name is invalid.", DIST_ERROR(ErrCode::PARAM));
     {
         auto it = symm_mems_.find(std::make_tuple(ptr, *group_name));
         if (it != symm_mems_.end()) {
@@ -220,11 +261,12 @@ c10::intrusive_ptr<SymmetricMemory> NPUSHMEMSymmetricMemoryAllocator::rendezvous
         }
     }
     auto it = allocations_.find(ptr);
-    TORCH_CHECK(it != allocations_.end(), DIST_ERROR(ErrCode::INTERNAL));
+    TORCH_CHECK(it != allocations_.end(), "rendezvous, ptr is invalid.", DIST_ERROR(ErrCode::PARAM));
     auto symm_mem =
         c10::make_intrusive<NPUSHMEMSymmetricMemory>(it->second, *group_name);
 
     symm_mems_[std::make_tuple(ptr, *group_name)] = symm_mem;
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator rendezvous end, ptr is %p, group_name is %s", ptr, (*group_name).c_str());
     return symm_mem;
 }
 
