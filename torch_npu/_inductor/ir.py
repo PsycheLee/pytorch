@@ -1,4 +1,8 @@
+from collections.abc import Sequence
+
 import torch
+from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox, FlexibleLayout, FixedLayout, NonOwningLayout,
+                                Pointwise, TensorBox)
 from torch._inductor.virtualized import ops, OpsValue, V
 from torch._inductor.ir import log, Layout
 
@@ -56,3 +60,52 @@ def patch_fallback_kernel_codegen():
     
     from torch._inductor.ir import FallbackKernel
     FallbackKernel.codegen = codegen_npu
+
+
+class ConcatKernel(NopKernel):
+    @classmethod
+    def create(cls, inputs: Sequence[IRNode], dim: int) -> StorageBox:
+        new_size = list(inputs[0].get_size())
+        offsets_start = [0]
+        offsets_end = [new_size[dim]]
+
+        for i in range(1, len(inputs)):
+            input_size = inputs[i].get_size()
+            offsets_start.append(new_size[dim])
+            new_size[dim] = new_size[dim] + input_size[dim]
+            offsets_end.append(new_size[dim])
+
+        output_stride: Sequence[int] = FlexibleLayout.contiguous_strides(new_size)
+
+        concat_kernel = ConcatKernel(
+            name=None,
+            layout=FixedLayout(
+                device=inputs[0].get_device(),
+                dtype=inputs[0].get_dtype(),
+                size=new_size,
+                stride=output_stride,
+            ),
+            inputs=[],
+        )
+        kernel = StorageBox(concat_kernel)
+        for i, inp in enumerate(inputs):
+            input_buffer = cls.single_realize_into(inp, SliceView.create(
+                kernel, dim, offsets_start[i], offsets_end[i], clamp=False))
+            concat_kernel.inputs.append(input_buffer)
+
+        concat_kernel.name = V.graph.register_buffer(concat_kernel)
+        concat_kernel.inputs = cls.unwrap_storage(concat_kernel.inputs)
+        V.graph.register_operation(concat_kernel)
+        return kernel
+
+    @classmethod
+    def single_realize_into(cls, src: IRNode, dst: IRNode) -> IRNode:
+        pw = Pointwise.create(
+            device=src.get_device(),
+            dtype=src.get_dtype(),
+            inner_fn=src.make_loader(),
+            ranges=src.get_size(),
+        )
+        pw.realize()
+        pw.data.data.layout = NonOwningLayout(dst)
+        return pw.data.data

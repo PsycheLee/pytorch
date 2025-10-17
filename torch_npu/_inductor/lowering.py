@@ -265,8 +265,6 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        output = lowering.cat(inputs, dim=dim)
-
         def is_reindex_view(x) -> bool:
             if isinstance(x, (TensorBox, ir.StorageBox)):
                 return is_reindex_view(x.data)
@@ -275,13 +273,26 @@ def _register_npu_inductor_fallbacks():
                 return True
             return False
 
+        def is_pointwise_ir(x) -> bool:
+            if isinstance(x, (TensorBox, ir.StorageBox)):
+                return is_pointwise_ir(x.data)
+
+            if isinstance(x, ir.Pointwise):
+                return True
+            return False
+
         inputs_ranges = [0]
         prev_end = 0
         for inp in inputs:
             if is_reindex_view(inp):
-                return lowering.fallback_handler(aten.cat.default)(inputs, dim)
+                from torch_npu._inductor.ir import ConcatKernel
+                return TensorBox(ConcatKernel.create(inputs, dim))
             inputs_ranges.append((prev_end + inp.get_size()[dim]))
             prev_end = inputs_ranges[-1]
+
+        output = lowering.cat(inputs, dim=dim)
+        if not is_pointwise_ir(output):
+            return output
 
         inputs_loaders = [inp.make_loader() for inp in inputs]
 
