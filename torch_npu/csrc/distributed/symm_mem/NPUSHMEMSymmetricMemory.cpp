@@ -194,19 +194,28 @@ void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
     uint32_t status = Shmem_set_conf_store_tls(false, nullptr, 0);
     TORCH_CHECK(status == 0, "shmem_set_conf_store_tls failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
 
-    auto address = std::getenv("SHMEM_MASTER_ADDR");
-    auto port = std::getenv("SHMEM_MASTER_PORT");
-    TORCH_CHECK(address != nullptr && port != nullptr, "SHMEM_MASTER_ADDR or SHMEM_MASTER_PORT is nullptr.", DIST_ERROR(ErrCode::PARAM));
+    shmem_uniqueid_t unique_id;
+    if (rank == 0) {
+        status = Shmem_get_uniqueid(&unique_id); 
+        TORCH_CHECK(status == 0, "shmem_get_uniqueid failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
+        logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, Shmem_get_uniqueid rank is %d, version %d, internal is %s.",
+            rank, unique_id.version, unique_id.internal);
+    }
+    auto unique_ids = storeExchange.all_gather(store, rank, world_size, unique_id);
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, unique_id rank is %d, version %d, internal is %s.",
+        rank, unique_ids[0].version, unique_ids[0].internal);
+
     auto env_val = std::getenv("SHMEM_INIT_SIZE");
     int64_t init_size = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : local_mem_size;
-    std::string ipport = std::string("tcp://").append(address).append(":").append(port);
     shmem_init_attr_t* attributes;
-    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, start shmem_set_attr rank is %d, world_size is %d, size is %d, ipport is %s.",
-        rank, world_size, init_size, ipport.c_str());
-    status = Shmem_set_attr(rank, world_size, init_size, ipport.c_str(), &attributes);
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, start shmem_set_attr rank is %d, world_size is %d, size is %d.",
+        rank, world_size, init_size);
+    status = Shmem_set_attr(rank, world_size, init_size, nullptr, &attributes);
     TORCH_CHECK(status == 0, "shmem_set_attr failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, end shmem_set_attr rank is %d, world_size is %d, size is %d.",
+        rank, world_size, init_size);
 
-    status = Shmem_init_attr(attributes);
+    status = Shmem_set_attr_uniqueid_args(rank, world_size, &unique_ids[0], attributes);
     TORCH_CHECK(status == 0, "shmem_init_attr failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
     is_initialized = true;
     logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem success, device is %d", device_idx);
