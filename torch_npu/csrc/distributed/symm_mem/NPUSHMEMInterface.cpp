@@ -1,4 +1,4 @@
-#include "NPUSHMEMInterface.h"
+#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 
@@ -16,9 +16,12 @@ REGISTER_LIBRARY(libshmem)
 LOAD_FUNCTION(shmem_set_conf_store_tls)
 LOAD_FUNCTION(shmem_set_attr)
 LOAD_FUNCTION(shmem_init_attr)
+LOAD_FUNCTION(shmem_get_uniqueid)
+LOAD_FUNCTION(shmem_set_attr_uniqueid_args)
 LOAD_FUNCTION(shmem_malloc)
 LOAD_FUNCTION(shmem_free)
 LOAD_FUNCTION(shmem_ptr)
+LOAD_FUNCTION(shmem_finalize)
 
 int32_t Shmem_set_conf_store_tls(bool enable, const char *tls_info, const uint32_t tls_info_len)
 {
@@ -54,6 +57,28 @@ int32_t Shmem_init_attr(shmem_init_attr_t *attributes)
     return shmem_init_attr_func(attributes);
 }
 
+int32_t Shmem_get_uniqueid(shmem_uniqueid_t *uid)
+{
+    typedef int32_t (*ShmemApiFunc)(shmem_uniqueid_t *);
+    static ShmemApiFunc shmem_get_uniqueid_func = nullptr;
+    if (shmem_get_uniqueid_func == nullptr) {
+        shmem_get_uniqueid_func = (ShmemApiFunc)GET_FUNC(shmem_get_uniqueid);
+    }
+    TORCH_CHECK(shmem_get_uniqueid_func, "Failed to find function ", "shmem_get_uniqueid", PTA_ERROR(ErrCode::NOT_FOUND));
+    return shmem_get_uniqueid_func(uid);
+}
+
+int Shmem_set_attr_uniqueid_args(int rank_id, int nranks, const shmem_uniqueid_t *uid, shmem_init_attr_t *attr)
+{
+    typedef int32_t (*ShmemApiFunc)(int, int, const shmem_uniqueid_t *, shmem_init_attr_t *);
+    static ShmemApiFunc shmem_set_attr_uniqueid_args_func = nullptr;
+    if (shmem_set_attr_uniqueid_args_func == nullptr) {
+        shmem_set_attr_uniqueid_args_func = (ShmemApiFunc)GET_FUNC(shmem_set_attr_uniqueid_args);
+    }
+    TORCH_CHECK(shmem_set_attr_uniqueid_args_func, "Failed to find function ", "shmem_set_attr_uniqueid_args", PTA_ERROR(ErrCode::NOT_FOUND));
+    return shmem_set_attr_uniqueid_args_func(rank_id, nranks, uid, attr);
+}
+
 void *Shmem_malloc(size_t size)
 {
     typedef void* (*ShmemApiFunc)(size_t);
@@ -85,6 +110,26 @@ void *Shmem_ptr(void *ptr, int pe)
     }
     TORCH_CHECK(shmem_ptr_func, "Failed to find function ", "shmem_ptr", PTA_ERROR(ErrCode::NOT_FOUND));
     return shmem_ptr_func(ptr, pe);
+}
+
+bool Shmem_finalize_exist()
+{
+    const static bool shmemApiFuncExist = []() -> bool {
+        auto func = GET_FUNC(shmem_finalize)
+        return func != nullptr;
+    }();
+    return shmemApiFuncExist;
+}
+
+int Shmem_finalize(void)
+{
+    typedef int (*ShmemApiFunc)(void);
+    static ShmemApiFunc shmem_finalize_func = nullptr;
+    if (shmem_finalize_func == nullptr) {
+        shmem_finalize_func = (ShmemApiFunc)GET_FUNC(shmem_finalize);
+    }
+    TORCH_CHECK(shmem_finalize_func, "Failed to find function ", "shmem_finalize", PTA_ERROR(ErrCode::NOT_FOUND));
+    return shmem_finalize_func();
 }
 
 } // namespace symmetric_memory

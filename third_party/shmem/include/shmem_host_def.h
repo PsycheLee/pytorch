@@ -60,6 +60,13 @@ enum shmem_init_status_t {
  * @{
 */
 
+constexpr uint16_t SHMEM_UNIQUE_ID_INNER_LEN = 60;
+
+typedef struct {
+    int32_t version;
+    char internal[SHMEM_UNIQUE_ID_INNER_LEN];
+} shmem_uniqueid_t;
+
 /**
  * @struct shmem_init_optional_attr_t
  * @brief Optional parameter for the attributes used for initialization.
