@@ -14,11 +14,19 @@ int32_t Shmem_set_attr(int32_t my_rank, int32_t n_ranks, uint64_t local_mem_size
 
 int32_t Shmem_init_attr(shmem_init_attr_t *attributes);
 
+int Shmem_get_uniqueid(shmem_uniqueid_t *uid);
+
+int Shmem_set_attr_uniqueid_args(int rank_id, int nranks, const shmem_uniqueid_t *uid, shmem_init_attr_t *attr);
+
 void *Shmem_malloc(size_t size);
 
 void Shmem_free(void *ptr);
 
 void *Shmem_ptr(void *ptr, int pe);
+
+bool Shmem_finalize_exist();
+
+int Shmem_finalize(void);
 
 } // namespace symmetric_memory
 } // namespace c10d
