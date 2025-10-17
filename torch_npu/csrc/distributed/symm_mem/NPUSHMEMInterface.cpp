@@ -16,6 +16,8 @@ REGISTER_LIBRARY(libshmem)
 LOAD_FUNCTION(shmem_set_conf_store_tls)
 LOAD_FUNCTION(shmem_set_attr)
 LOAD_FUNCTION(shmem_init_attr)
+LOAD_FUNCTION(shmem_get_uniqueid)
+LOAD_FUNCTION(shmem_set_attr_uniqueid_args)
 LOAD_FUNCTION(shmem_malloc)
 LOAD_FUNCTION(shmem_free)
 LOAD_FUNCTION(shmem_ptr)
@@ -52,6 +54,28 @@ int32_t Shmem_init_attr(shmem_init_attr_t *attributes)
     }
     TORCH_CHECK(shmem_init_attr_func, "Failed to find function ", "shmem_init_attr", PTA_ERROR(ErrCode::NOT_FOUND));
     return shmem_init_attr_func(attributes);
+}
+
+int32_t Shmem_get_uniqueid(shmem_uniqueid_t *uid)
+{
+    typedef int32_t (*ShmemApiFunc)(shmem_uniqueid_t *);
+    static ShmemApiFunc shmem_get_uniqueid_func = nullptr;
+    if (shmem_get_uniqueid_func == nullptr) {
+        shmem_get_uniqueid_func = (ShmemApiFunc)GET_FUNC(shmem_get_uniqueid);
+    }
+    TORCH_CHECK(shmem_get_uniqueid_func, "Failed to find function ", "shmem_get_uniqueid", PTA_ERROR(ErrCode::NOT_FOUND));
+    return shmem_get_uniqueid_func(uid);
+}
+
+int Shmem_set_attr_uniqueid_args(int rank_id, int nranks, const shmem_uniqueid_t *uid, shmem_init_attr_t *attr)
+{
+    typedef int32_t (*ShmemApiFunc)(int, int, const shmem_uniqueid_t *, shmem_init_attr_t *);
+    static ShmemApiFunc shmem_set_attr_uniqueid_args_func = nullptr;
+    if (shmem_set_attr_uniqueid_args_func == nullptr) {
+        shmem_set_attr_uniqueid_args_func = (ShmemApiFunc)GET_FUNC(shmem_set_attr_uniqueid_args);
+    }
+    TORCH_CHECK(shmem_set_attr_uniqueid_args_func, "Failed to find function ", "shmem_set_attr_uniqueid_args", PTA_ERROR(ErrCode::NOT_FOUND));
+    return shmem_set_attr_uniqueid_args_func(rank_id, nranks, uid, attr);
 }
 
 void *Shmem_malloc(size_t size)
