@@ -199,7 +199,7 @@ void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
         status = Shmem_get_uniqueid(&unique_id); 
         TORCH_CHECK(status == 0, "shmem_get_uniqueid failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
         logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, Shmem_get_uniqueid rank is %d, version %d, internal is %s.",
-            rank, unique_id[0].version, unique_id[0].internal);
+            rank, unique_id.version, unique_id.internal);
     }
     auto unique_ids = storeExchange.all_gather(store, rank, world_size, unique_id);
     logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, unique_id rank is %d, version %d, internal is %s.",
