@@ -2822,7 +2822,7 @@ void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL
 {
     if (!device_error_msg.empty()) {
         logger->error("Find %s when workEnqueue, throw %s.", device_error_msg.c_str(), device_error_msg.c_str());
-        std::string errorMsg = device_error_msg + "happened with workEnqueue.";
+        std::string errorMsg = device_error_msg + " happened with workEnqueue.";
         device_error_msg = "";
         throw std::runtime_error(errorMsg + PTA_ERROR(ErrCode::ACL));
         return;
