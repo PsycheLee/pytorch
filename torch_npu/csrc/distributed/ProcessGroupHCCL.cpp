@@ -1792,7 +1792,7 @@ void ProcessGroupHCCL::workCleanupLoop()
                 std::string exceptionMsg = std::string(e.what());
                 std::string device_error = get_device_error(exceptionMsg);
                 if (!device_error.empty()) {
-                    logger->info("Find %s when workCleanupLoop setDevice.", device_error_msg.c_str());
+                    logger->info("Find %s when workCleanupLoop setDevice.", device_error.c_str());
                     device_error_msg = device_error;
                 }
 
