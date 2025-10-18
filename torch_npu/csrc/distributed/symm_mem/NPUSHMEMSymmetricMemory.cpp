@@ -203,7 +203,7 @@ void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
     }
     auto unique_ids = storeExchange.all_gather(store, rank, world_size, unique_id);
     logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, unique_id rank is %d, version %d, internal is %s.",
-        rank, unique_id.version, unique_id.internal);
+        rank, unique_ids[0].version, unique_ids[0].internal);
 
     auto env_val = std::getenv("SHMEM_INIT_SIZE");
     int64_t init_size = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : local_mem_size;
