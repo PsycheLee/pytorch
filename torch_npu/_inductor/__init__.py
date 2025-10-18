@@ -153,3 +153,16 @@ else:
 
 
 
+
+def add_additional_op():
+    from torch._prims_common import ELEMENTWISE_TYPE_PROMOTION_KIND
+    from torch._inductor.ops_handler import OpsHandler
+    from torch._inductor.utils import register_op_dtype_propagation_rules
+
+    def cat(self, dst, src, offset, size, output_size):
+        return self._default("cat", (dst, src, offset, size, output_size), {})
+
+    OpsHandler.cat = cat
+    register_op_dtype_propagation_rules("cat", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+
+add_additional_op()

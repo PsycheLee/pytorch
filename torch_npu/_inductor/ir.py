@@ -2,7 +2,7 @@ from collections.abc import Sequence
 
 import torch
 from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox, FlexibleLayout, FixedLayout, NonOwningLayout,
-                                Pointwise, TensorBox)
+                                Pointwise)
 from torch._inductor.virtualized import ops, OpsValue, V
 from torch._inductor.ir import log, Layout
 
@@ -64,7 +64,7 @@ def patch_fallback_kernel_codegen():
 
 class ConcatKernel(NopKernel):
     @classmethod
-    def create(cls, inputs: Sequence[IRNode], dim: int) -> StorageBox:
+    def create(cls, inputs: Sequence[IRNode], dim: int, is_reindex: bool) -> StorageBox:
         new_size = list(inputs[0].get_size())
         offsets_start = [0]
         offsets_end = [new_size[dim]]
@@ -88,14 +88,31 @@ class ConcatKernel(NopKernel):
             inputs=[],
         )
         kernel = StorageBox(concat_kernel)
-        for i, inp in enumerate(inputs):
-            input_buffer = cls.single_realize_into(inp, SliceView.create(
-                kernel, dim, offsets_start[i], offsets_end[i], clamp=False))
-            concat_kernel.inputs.append(input_buffer)
+
+        if is_reindex:
+            for i, inp in enumerate(inputs):
+                input_buffer = cls.single_realize_into(inp, SliceView.create(
+                    kernel, dim, offsets_start[i], offsets_end[i], clamp=False))
+                concat_kernel.inputs.append(input_buffer)
+        else:
+            MAX_SIZE_IN_PER_KERNEL = 1024
+
+            input_sub = []
+            prev = 0
+            for i, inp in enumerate(inputs):
+                input_sub.append(inp)
+                if i == len(inputs) - 1 or offsets_end[i + 1] - offsets_start[prev] > MAX_SIZE_IN_PER_KERNEL:
+                    input_buffer = cls.realize_into(input_sub, SliceView.create(
+                        kernel, dim, offsets_start[prev], offsets_end[i], clamp=False
+                    ), dim)
+                    concat_kernel.inputs.append(input_buffer)
+                    input_sub = []
+                    prev = i + 1
 
         concat_kernel.name = V.graph.register_buffer(concat_kernel)
         concat_kernel.inputs = cls.unwrap_storage(concat_kernel.inputs)
         V.graph.register_operation(concat_kernel)
+
         return kernel
 
     @classmethod
@@ -106,6 +123,41 @@ class ConcatKernel(NopKernel):
             inner_fn=src.make_loader(),
             ranges=src.get_size(),
         )
+        pw.realize()
+        pw.data.data.layout = NonOwningLayout(dst)
+        return pw.data.data
+
+    @classmethod
+    def realize_into(cls, inputs: Sequence[IRNode], dst: IRNode, dim) -> IRNode:
+        if len(inputs) == 1:
+            return cls.single_realize_into(inputs[0], dst)
+
+        inputs_ranges = [0]
+        prev_end = 0
+        for inp in inputs:
+            inputs_ranges.append((prev_end + inp.get_size()[dim]))
+            prev_end = inputs_ranges[-1]
+
+        inputs_loaders = [inp.make_loader() for inp in inputs]
+        new_size = list(inputs[0].get_size())
+        new_size[dim] = inputs_ranges[-1]
+
+        def inner_fn(idx):
+            idx_load = list(idx)
+            output = ops.index_expr(new_size[dim], inputs[0].get_dtype())
+            for i, inp in enumerate(inputs):
+                output = ops.cat(output, inputs_loaders[i](idx_load), int(inputs_ranges[i]),
+                                 int(inp.get_size()[dim]), int(new_size[dim]))
+
+            return output
+
+        pw = Pointwise.create(
+            device=inputs[0].get_device(),
+            dtype=inputs[0].get_dtype(),
+            inner_fn=inner_fn,
+            ranges=new_size,
+        )
+
         pw.realize()
         pw.data.data.layout = NonOwningLayout(dst)
         return pw.data.data

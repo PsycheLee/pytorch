@@ -265,19 +265,15 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
+        from torch_npu._inductor.ir import ConcatKernel
+
+        if len(inputs) == 1:
+            return lowering.clone(inputs[0])
+
         def is_reindex_view(x) -> bool:
             if isinstance(x, (TensorBox, ir.StorageBox)):
                 return is_reindex_view(x.data)
-
             if isinstance(x, ir.View) and x.reindex:
-                return True
-            return False
-
-        def is_pointwise_ir(x) -> bool:
-            if isinstance(x, (TensorBox, ir.StorageBox)):
-                return is_pointwise_ir(x.data)
-
-            if isinstance(x, ir.Pointwise):
                 return True
             return False
 
@@ -285,18 +281,26 @@ def _register_npu_inductor_fallbacks():
         prev_end = 0
         for inp in inputs:
             if is_reindex_view(inp):
-                from torch_npu._inductor.ir import ConcatKernel
-                return TensorBox(ConcatKernel.create(inputs, dim))
+                return TensorBox(ConcatKernel.create(inputs, dim, True))
+
             inputs_ranges.append((prev_end + inp.get_size()[dim]))
             prev_end = inputs_ranges[-1]
 
-        output = lowering.cat(inputs, dim=dim)
-        if not is_pointwise_ir(output):
+        inputs_loaders = [inp.make_loader() for inp in inputs]
+        new_size = list(inputs[0].get_size())
+        new_size[dim] = inputs_ranges[-1]
+
+        def insert_slice_inner_fn(idx):
+            from torch._inductor.virtualized import ops
+
+            idx_load = list(idx)
+            output = ops.index_expr(new_size[dim], inputs[0].get_dtype())
+            for i, inp in enumerate(inputs):
+                output = ops.cat(output, inputs_loaders[i](idx_load), int(inputs_ranges[i]),
+                                 int(inp.get_size()[dim]), int(new_size[dim]))
             return output
 
-        inputs_loaders = [inp.make_loader() for inp in inputs]
-
-        def inner_fn(idx):
+        def where_inner_fn(idx):
             from torch._inductor.virtualized import ops
             from torch.utils._sympy.functions import Identity
 
@@ -305,7 +309,7 @@ def _register_npu_inductor_fallbacks():
             masks = []
             masked_loads = []
             for i in range(len(inputs)):
-                end = ops.index_expr(inputs_ranges[i + 1], torch.int64)
+                end = ops.index_expr(inputs_ranges[i + 1], torch.int32)
                 end_cond = ops.lt(idx_dim, end)
                 mask = end_cond
 
@@ -330,10 +334,33 @@ def _register_npu_inductor_fallbacks():
                     next_val,
                 )
             return next_val
-        new_size = list(inputs[0].get_size())
-        new_size[dim] = inputs_ranges[-1]
 
-        return Pointwise.create(device=inputs[0].get_device(), dtype=inputs[0].get_dtype(), inner_fn=inner_fn,
+        MAX_SIZE_IN_PER_KERNEL = 1024
+        input_dims = len(inputs[0].get_size())
+
+        if input_dims > 1 and (dim == -1 or dim == input_dims - 1):
+            if new_size[dim] <= MAX_SIZE_IN_PER_KERNEL:
+                return Pointwise.create(device=inputs[0].get_device(), dtype=inputs[0].get_dtype(),
+                                        inner_fn=insert_slice_inner_fn,
+                                        ranges=new_size, )
+            else:
+                return TensorBox(ConcatKernel.create(inputs, dim, False))
+
+        output = lowering.cat(inputs, dim=dim)
+
+        def is_pointwise_ir(x) -> bool:
+            if isinstance(x, (TensorBox, ir.StorageBox)):
+                return is_pointwise_ir(x.data)
+
+            if isinstance(x, ir.Pointwise):
+                return True
+            return False
+
+        if not is_pointwise_ir(output):
+            return output
+
+        return Pointwise.create(device=inputs[0].get_device(), dtype=inputs[0].get_dtype(),
+                                inner_fn=where_inner_fn,
                                 ranges=new_size, )
 
     make_fallback(aten._log_softmax)
