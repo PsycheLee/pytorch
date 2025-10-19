@@ -444,7 +444,10 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
              py::arg("input"),
              py::arg("output_split_sizes") = std::vector<int64_t>{},
              py::arg("opts") = ::c10d::AllgatherOptions(),
-             py::call_guard<py::gil_scoped_release>());
+             py::call_guard<py::gil_scoped_release>())
+        .def("_set_comm_config",
+            &::c10d_npu::ProcessGroupHCCL::setCommConfig,
+             py::arg("accelerator") = 0);
 
     intrusive_ptr_class_<::c10d_npu::ProcessGroupHCCL::Options>(
         processGroupHCCL,

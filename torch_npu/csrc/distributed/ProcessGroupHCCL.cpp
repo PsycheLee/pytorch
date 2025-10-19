@@ -49,6 +49,7 @@
 #include "torch_npu/csrc/framework/OpHook.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
+#include "torch_npu/csrc/framework/interface/HcclInterface.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
@@ -2596,6 +2597,20 @@ const at::Tensor& ProcessGroupHCCL::getWindowMem()
 {
     TORCH_CHECK(windowMem_, "window memory must be registered before get.", DIST_ERROR(ErrCode::UNAVAIL))
     return windowMem_.value();
+}
+
+void ProcessGroupHCCL::setCommConfig(int accelerator)
+{
+    HcclConfigValue configValue = {accelerator};
+    int deviceId = -1;
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&deviceId));
+    std::vector<at::Device> devices = {at::Device(c10::DeviceType::PrivateUse1, deviceId)};
+    const auto key = getKeyFromDevices(devices);
+    auto& hcclComms = getHCCLComm(key, devices);
+    TORCH_CHECK(hcclComms.size() == 1, "expect hcclComms.size() = 1, but hcclComms.size() = ",
+                hcclComms.size(), DIST_ERROR(ErrCode::VALUE));
+    auto ret_hcom = hcclComms[0]->getHcclComm();
+    HCCL_CHECK_ERROR(at_npu::native::hccl::HcclSetCommConfig(ret_hcom, HcclConfig::HCCL_ACCELERATOR, configValue));
 }
 
 namespace {

@@ -615,6 +615,8 @@ public:
 
     const at::Tensor& getWindowMem();
 
+    void setCommConfig(int accelerator);
+
 protected:
     // Helper that broadcasts HCCL Master ID to all ranks through the store
     void broadcastMasterID(

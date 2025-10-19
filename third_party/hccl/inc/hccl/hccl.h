@@ -283,6 +283,8 @@ extern HcclResult HcclCommDeregister(HcclComm comm, void *handle);
 */
 extern HcclResult HcclCommExchangeMem(HcclComm comm, void *windowHandle, uint32_t *peerRanks, uint32_t peerRankNum);
 
+extern HcclResult HcclSetCommConfig(HcclComm comm, HcclConfig config, HcclConfigValue configValue);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus

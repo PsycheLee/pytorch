@@ -17,6 +17,8 @@ namespace hccl {
  */
 extern HcclResult HcclSetConfig(HcclConfig config, HcclConfigValue configValue);
 
+extern HcclResult HcclSetCommConfig(HcclComm comm, HcclConfig config, HcclConfigValue configValue);
+
 } // namespace hccl
 } // namespace native
 } // namespace at_npu

@@ -14,6 +14,7 @@ namespace hccl {
 
 REGISTER_LIBRARY(libhccl)
 LOAD_FUNCTION(HcclSetConfig)
+LOAD_FUNCTION(HcclSetCommConfig)
 
 
 extern HcclResult HcclSetConfig(HcclConfig config, HcclConfigValue configValue) {
@@ -30,6 +31,22 @@ extern HcclResult HcclSetConfig(HcclConfig config, HcclConfigValue configValue) 
     }
     return func(config, configValue);
 }
+
+HcclResult HcclSetCommConfig(HcclComm comm, HcclConfig config, HcclConfigValue configValue)
+{
+    typedef HcclResult (*HcclSetCommConfigFunc)(HcclComm comm, HcclConfig config, HcclConfigValue configValue);
+    static HcclSetCommConfigFunc func = nullptr;
+    if (func == nullptr) {
+        func = (HcclSetCommConfigFunc)GET_FUNC(HcclSetCommConfig);
+    }
+    if (func == nullptr) {
+        TORCH_NPU_WARN(
+            "Failed to find this HcclSetCommConfig function, need to upgrade hccl version!");
+        return HcclResult::HCCL_SUCCESS;
+    }
+    return func(comm, config, configValue);
+}
+
 } // namespace hccl
 } // namespace native
 } // namespace at_npu

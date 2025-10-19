@@ -106,6 +106,7 @@ typedef struct HcclRootInfoDef {
  */
 typedef enum {
     HCCL_DETERMINISTIC = 0,
+    HCCL_ACCELERATOR,
     HCCL_CONFIG_RESERVED
 } HcclConfig;
 
