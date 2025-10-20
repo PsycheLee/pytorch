@@ -112,7 +112,7 @@ class TileAutotune:
         self.L0AStages: int = 2
         self.L0BStages: int = 2
         self.L0CStages: int = 2
-        self.aicCoreNum: int = 24
+        self.aicCoreNum: int = config.num_cube_core
         self.init_l1_l0_size(arch_type)
 
     def init_l1_l0_size(self, arch_type):
@@ -128,13 +128,11 @@ class TileAutotune:
             self.L0CSize = 128 * 1024
             self.L0ASize = 64 * 1024
             self.L0BSize = 64 * 1024
-            self.aicCoreNum = 24
         if arch_type == ArchType.A5:
             self.L1Size = 512 * 1024
             self.L0CSize = 256 * 1024
             self.L0ASize = 64 * 1024
             self.L0BSize = 64 * 1024
-            self.aicCoreNum = 32
 
     @staticmethod
     def floor_power_of_2(n):
@@ -143,17 +141,17 @@ class TileAutotune:
         return 1 << (n.bit_length() - 1)
 
     @staticmethod
-    def align_down(n, alignment=32):
+    def align_down(n, alignment=16):
         return n // alignment * alignment
 
     @staticmethod
-    def aligned_decrease_iterator(value, alignment=32, ratio=0.5, down_limit=0):
+    def aligned_decrease_iterator(value, alignment=16, ratio=0.5, down_limit=0):
         if value < alignment:
-            yield alignment // 2
+            yield alignment
             return
 
         current = (value // alignment) * alignment
-        target = TileAutotune.align_down(int(value * ratio), alignment=16)
+        target = max(TileAutotune.align_down(int(value * ratio), alignment=16), 16)
         if down_limit > 0:
             target = min(target, down_limit)
         while current >= target:
@@ -191,8 +189,10 @@ class TileAutotune:
         for num_iter in sorted(best_by_iter.keys()):
             _, cfg_list = best_by_iter[num_iter]
             curr_num = len(final_configs)
-            if curr_num > 0 and (curr_num + len(cfg_list)) > num_left:
-                return final_configs
+            if num_left is not None:
+                if (curr_num + len(cfg_list)) >= num_left:
+                    final_configs.extend(cfg_list)
+                    break
             final_configs.extend(cfg_list)
 
         return final_configs
@@ -240,8 +240,7 @@ class TileAutotune:
             BLOCK_max_mn_start = self.align_down(
                 min(max_mn, int(L0CSize // BLOCK_min_mn // 4))
             )
-            BLOCK_max_mn_start = min(BLOCK_max_mn_start, 512)
-            down_limit = self.align_down(math.ceil(max_mn / 8))
+            down_limit = self.align_down(math.ceil(BLOCK_max_mn_start / 8))
             for BLOCK_max_mn in self.aligned_decrease_iterator(
                 BLOCK_max_mn_start, down_limit=down_limit
             ):
