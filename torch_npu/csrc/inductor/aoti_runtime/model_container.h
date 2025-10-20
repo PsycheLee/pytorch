@@ -263,7 +263,6 @@ public:
             std::shared_lock model_lk(model_exec_mutex_);
             model = get_available_model();
 
-            // We swap the constant mapping to the inactive buffer in the model to run
             // const run.
             auto constants_map = get_constants_map(true);
             auto constants_array = get_constants_array(true);
@@ -275,7 +274,6 @@ public:
                 auto folded_const_map = model->run_const_fold(stream, proxy_executor);
                 update_constant_buffer(std::move(folded_const_map), true, false);
 
-                // Swap back the model's constants mapping
                 constants_map = get_constants_map(false);
                 constants_array = get_constants_array(false);
                 model->update_constants_map(constants_map, false);
@@ -378,7 +376,6 @@ public:
     }
 
     // This function updates the buffer for storing constants.
-    // It will update the buffer, the mapping and the array mapping.
     void update_constant_buffer(const std::unordered_map<std::string, AtenTensorHandle>& constants_map,
                                 bool use_inactive, bool validate_full_update, bool user_managed = false)
     {
@@ -542,7 +539,6 @@ private:
     ConstantState constant_folded_{ConstantState::NONE};
     ConstantState constant_folded_secondary_{ConstantState::NONE};
 
-    // Holds the mapping of constants to at::Tensor.
     // The underlying data of at::Tensor is in either constant_blob_ (for CUDA).
     // or _binary_constants_bin_start (for CPU).
     std::shared_ptr<ConstantMap> constants_map_;
@@ -583,7 +579,6 @@ private:
     // This mutex is used to protect execution of model.
     // We acquire the mutex in shared mode if we allow concurrent execution.
     // We acquire the mutex in unique mode when we want exclusive access of the
-    // model. One such case is when we want to do a weight swapping. We want to
     // make sure no one is executing the model.
     std::shared_mutex model_exec_mutex_;
 
