@@ -23,7 +23,6 @@
 #include "torch_npu/csrc/utils/TensorType.h"
 #include "torch_npu/csrc/utils/AutocastMode.h"
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 #include "torch_npu/csrc/profiler/python/combined_traceback.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
@@ -81,10 +80,6 @@ PyObject* THPModule_npu_shutdown(PyObject* self, PyObject* arg)
         c10_npu::NPUSwappedMemoryAllocator::emptyCache();
     } catch (...) {
         ASCEND_LOGE("NPUSwappedMemoryAllocator::emptyCache failed");
-    }
-
-    if (c10d::symmetric_memory::Shmem_finalize() != 0) {
-        ASCEND_LOGE("shmem_finalize failed");
     }
 
     ASCEND_LOGI("NPU shutdown NpuSysCtrl Finalize.");
