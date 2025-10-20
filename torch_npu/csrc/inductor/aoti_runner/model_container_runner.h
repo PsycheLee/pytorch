@@ -1,4 +1,4 @@
-// Copyright (c) 2019, Facebook CORPORATION.
+// Copyright (c) Facebook, Inc.
 #if !defined(C10_MOBILE) && !defined(ANDROID)
 #pragma once
 

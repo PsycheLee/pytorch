@@ -78,14 +78,14 @@ AOTIRuntimeError AOTInductorModelContainerDelete(AOTInductorModelContainerHandle
 }
 
 AOTIRuntimeError AOTInductorModelContainerRun(AOTInductorModelContainerHandle container_handle,
-                             AtenTensorHandle* input_handles, // array of input AtenTensorHandle; handles
+                                              AtenTensorHandle* input_handles, // array of input AtenTensorHandle; handles
                                                               // are stolen; the array itself is borrowed
-                             size_t num_inputs,
-                             AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
+                                              size_t num_inputs,
+                                              AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
                                                                // will be stolen by the caller; the array itself is
                                                                // borrowed
-                             size_t num_outputs, AOTInductorStreamHandle stream_handle,
-                             AOTIProxyExecutorHandle proxy_executor_handle)
+                                              size_t num_outputs, AOTInductorStreamHandle stream_handle,
+                                              AOTIProxyExecutorHandle proxy_executor_handle)
 {
     auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
     AOTI_VECTOR_SIZE_CHECK(num_inputs, container->num_inputs(), "inputs");
@@ -183,8 +183,8 @@ AOTIRuntimeError AOTInductorModelContainerExtractConstantsMap(AOTInductorModelCo
 }
 
 AOTIRuntimeError AOTInductorModelContainerUpdateUserManagedConstantBuffer(AOTInductorModelContainerHandle container_handle,
-                                                         AOTInductorConstantMapHandle constant_map_handle,
-                                                         bool use_inactive, bool validate_full_update)
+                                                                          AOTInductorConstantMapHandle constant_map_handle,
+                                                                          bool use_inactive, bool validate_full_update)
 {
     auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
     auto input_map = reinterpret_cast<std::unordered_map<std::string, AtenTensorHandle>*>(constant_map_handle);

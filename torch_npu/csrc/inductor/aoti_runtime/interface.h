@@ -1,4 +1,4 @@
-// Copyright (c) 2019, Facebook CORPORATION.
+// Copyright (c) Facebook, Inc.
 #pragma once
 
 // WARNING: Be careful when adding new includes here. This header will be used
