@@ -1,4 +1,4 @@
-// Copyright (c) Facebook, Inc.
+// Licensed under the BSD 3-Clause License  (the "License");
 #if !defined(C10_MOBILE) && !defined(ANDROID)
 #pragma once
 

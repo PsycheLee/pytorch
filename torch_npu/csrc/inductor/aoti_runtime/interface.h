@@ -1,4 +1,4 @@
-// Copyright (c) Facebook, Inc.
+// Licensed under the BSD 3-Clause License  (the "License");
 #pragma once
 
 // WARNING: Be careful when adding new includes here. This header will be used
