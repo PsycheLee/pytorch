@@ -114,7 +114,7 @@ void *Shmem_ptr(void *ptr, int pe)
 
 int Shmem_finalize(void)
 {
-    typedef void* (*ShmemApiFunc)(void *, int);
+    typedef void* (*ShmemApiFunc)(void);
     static ShmemApiFunc shmem_finalize_func = nullptr;
     if (shmem_finalize_func == nullptr) {
         shmem_finalize_func = (ShmemApiFunc)GET_FUNC(shmem_finalize);
