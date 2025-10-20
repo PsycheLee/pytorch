@@ -1,4 +1,4 @@
-#include "NPUSHMEMInterface.h"
+#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 
@@ -21,6 +21,7 @@ LOAD_FUNCTION(shmem_set_attr_uniqueid_args)
 LOAD_FUNCTION(shmem_malloc)
 LOAD_FUNCTION(shmem_free)
 LOAD_FUNCTION(shmem_ptr)
+LOAD_FUNCTION(shmem_finalize)
 
 int32_t Shmem_set_conf_store_tls(bool enable, const char *tls_info, const uint32_t tls_info_len)
 {
@@ -109,6 +110,17 @@ void *Shmem_ptr(void *ptr, int pe)
     }
     TORCH_CHECK(shmem_ptr_func, "Failed to find function ", "shmem_ptr", PTA_ERROR(ErrCode::NOT_FOUND));
     return shmem_ptr_func(ptr, pe);
+}
+
+int Shmem_finalize(void)
+{
+    typedef void* (*ShmemApiFunc)(void *, int);
+    static ShmemApiFunc shmem_finalize_func = nullptr;
+    if (shmem_finalize_func == nullptr) {
+        shmem_finalize_func = (ShmemApiFunc)GET_FUNC(shmem_finalize);
+    }
+    TORCH_CHECK(shmem_finalize_func, "Failed to find function ", "shmem_finalize", PTA_ERROR(ErrCode::NOT_FOUND));
+    return shmem_finalize_func();
 }
 
 } // namespace symmetric_memory

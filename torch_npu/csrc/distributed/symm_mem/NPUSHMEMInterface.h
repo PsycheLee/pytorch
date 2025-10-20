@@ -24,5 +24,7 @@ void Shmem_free(void *ptr);
 
 void *Shmem_ptr(void *ptr, int pe);
 
+int Shmem_finalize(void);
+
 } // namespace symmetric_memory
 } // namespace c10d
