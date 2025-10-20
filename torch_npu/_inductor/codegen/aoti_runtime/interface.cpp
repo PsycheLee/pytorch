@@ -44,7 +44,6 @@ struct AOTINoGradGuard {
 };
 
 extern "C" {
-
 AOTIRuntimeError AOTInductorModelContainerCreate(AOTInductorModelContainerHandle* container_handle, size_t num_models,
                                                  bool is_cpu, const char* cubin_dir)
 {
@@ -78,8 +77,7 @@ AOTIRuntimeError AOTInductorModelContainerDelete(AOTInductorModelContainerHandle
     });
 }
 
-AOTIRuntimeError
-AOTInductorModelContainerRun(AOTInductorModelContainerHandle container_handle,
+AOTIRuntimeError AOTInductorModelContainerRun(AOTInductorModelContainerHandle container_handle,
                              AtenTensorHandle* input_handles, // array of input AtenTensorHandle; handles
                                                               // are stolen; the array itself is borrowed
                              size_t num_inputs,
@@ -184,15 +182,14 @@ AOTIRuntimeError AOTInductorModelContainerExtractConstantsMap(AOTInductorModelCo
     })
 }
 
-AOTIRuntimeError
-AOTInductorModelContainerUpdateUserManagedConstantBuffer(AOTInductorModelContainerHandle container_handle,
+AOTIRuntimeError AOTInductorModelContainerUpdateUserManagedConstantBuffer(AOTInductorModelContainerHandle container_handle,
                                                          AOTInductorConstantMapHandle constant_map_handle,
                                                          bool use_inactive, bool validate_full_update)
 {
     auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
     auto input_map = reinterpret_cast<std::unordered_map<std::string, AtenTensorHandle>*>(constant_map_handle);
     CONVERT_EXCEPTION_TO_ERROR_CODE({
-        container->update_constant_buffer(*input_map, use_inactive, validate_full_update, /* user_managed = */ true);
+        container->update_constant_buffer(*input_map, use_inactive, validate_full_update, true);
     })
 }
 
@@ -209,9 +206,7 @@ AOTIRuntimeError AOTInductorModelContainerUpdateConstantBuffer(AOTInductorModelC
 AOTIRuntimeError AOTInductorModelContainerUpdateInactiveConstantBuffer(AOTInductorModelContainerHandle container_handle,
                                                                        AOTInductorConstantMapHandle constant_map_handle)
 {
-    return AOTInductorModelContainerUpdateConstantBuffer(container_handle, constant_map_handle,
-                                                         /*use_inactive*/ true,
-                                                         /*validate_full_update*/ true);
+    return AOTInductorModelContainerUpdateConstantBuffer(container_handle, constant_map_handle, true, true);
 }
 
 AOTIRuntimeError AOTInductorModelContainerFreeInactiveConstantBuffer(AOTInductorModelContainerHandle container_handle)
@@ -277,7 +272,8 @@ AOTIRuntimeError AOTInductorModelContainerGetCallSpec(AOTInductorModelContainerH
 }
 
 AOTIRuntimeError AOTInductorModelCreate(AOTInductorModelHandle* model_handle,
-                                        AOTInductorConstantMapHandle constant_map_handle){
+                                        AOTInductorConstantMapHandle constant_map_handle)
+{
     CONVERT_EXCEPTION_TO_ERROR_CODE({
         auto constant_map = std::make_shared<torch::aot_inductor::ConstantMap>();
         auto constant_array = std::make_shared<std::vector<torch::aot_inductor::ConstantHandle> >();
@@ -297,7 +293,8 @@ AOTIRuntimeError AOTInductorModelCreate(AOTInductorModelHandle* model_handle,
         }
 
         *model_handle = reinterpret_cast<AOTInductorModelHandle>(model);
-    })}
+    })
+}
 
 AOTIRuntimeError AOTInductorModelRun(AOTInductorModelHandle model_handle, AtenTensorHandle* input_handles,
                                      AtenTensorHandle* output_handles)
@@ -309,16 +306,22 @@ AOTIRuntimeError AOTInductorModelRun(AOTInductorModelHandle model_handle, AtenTe
     })
 }
 
-AOTIRuntimeError AOTInductorModelDelete(AOTInductorModelHandle model_handle){CONVERT_EXCEPTION_TO_ERROR_CODE({
-    auto model = reinterpret_cast<torch::aot_inductor::AOTInductorModel*>(model_handle);
-    delete model;
-})}
+AOTIRuntimeError AOTInductorModelDelete(AOTInductorModelHandle model_handle)
+{
+    CONVERT_EXCEPTION_TO_ERROR_CODE({
+        auto model = reinterpret_cast<torch::aot_inductor::AOTInductorModel*>(model_handle);
+        delete model;
+    })
+}
 
 AOTIRuntimeError AOTInductorModelGetNumOutputs(AOTInductorModelHandle model_handle,
-                                               size_t* ret_num_outputs){CONVERT_EXCEPTION_TO_ERROR_CODE({
-    auto model = reinterpret_cast<torch::aot_inductor::AOTInductorModel*>(model_handle);
-    *ret_num_outputs = model->num_outputs();
-})}
+                                               size_t* ret_num_outputs)
+{
+    CONVERT_EXCEPTION_TO_ERROR_CODE({
+        auto model = reinterpret_cast<torch::aot_inductor::AOTInductorModel*>(model_handle);
+        *ret_num_outputs = model->num_outputs();
+    })
+}
 
 AOTIRuntimeError AOTInductorModelUpdateConstantsMap(AOTInductorModelHandle model_handle,
                                                     AOTInductorConstantMapHandle constant_map_handle)

@@ -106,10 +106,8 @@ public:
             std::unique_lock constants_folding_lk(model_exec_mutex_);
             // Double locking to make sure constant folding is only ran once.
             if (const_folded == ConstantState::INITIALIZED) {
-                auto folded_const_map = model->run_const_fold(stream, proxy_executor, /* initialization = */ true);
-                update_constant_buffer(std::move(folded_const_map),
-                                       /* use_inactive = */ false,
-                                       /* validate_full_update = */ false);
+                auto folded_const_map = model->run_const_fold(stream, proxy_executor, true);
+                update_constant_buffer(std::move(folded_const_map), false, false);
                 const_folded = ConstantState::FOLDED;
             }
             constants_folding_lk.unlock();
@@ -146,10 +144,8 @@ public:
 
         ConstantState& const_folded = use_secondary_ ? constant_folded_secondary_ : constant_folded_;
         if (const_folded == ConstantState::INITIALIZED) {
-            auto folded_const_map = model->run_const_fold(stream, proxy_executor, /* initialization = */ true);
-            update_constant_buffer(std::move(folded_const_map),
-                                   /* use_inactive = */ false,
-                                   /* validate_full_update = */ false);
+            auto folded_const_map = model->run_const_fold(stream, proxy_executor, true);
+            update_constant_buffer(std::move(folded_const_map), false, false);
             const_folded = ConstantState::FOLDED;
         } else if (constant_folded_ != ConstantState::FOLDED) {
             throw std::runtime_error("Unknown constant state: " + toStringConstantState(constant_folded_));
@@ -256,9 +252,7 @@ public:
             model = get_available_model();
             try {
                 auto folded_const_map = model->run_const_fold(stream, proxy_executor);
-                update_constant_buffer(std::move(folded_const_map),
-                                       /* use_inactive = */ false,
-                                       /* validate_full_update = */ false);
+                update_constant_buffer(std::move(folded_const_map), false, false);
                 const_folded = ConstantState::FOLDED;
             } catch (...) {
                 std::lock_guard lk(models_mutex_);
@@ -271,22 +265,20 @@ public:
 
             // We swap the constant mapping to the inactive buffer in the model to run
             // const run.
-            auto constants_map = get_constants_map(/* get_inactive= */ true);
-            auto constants_array = get_constants_array(/* get_inactive= */ true);
+            auto constants_map = get_constants_map(true);
+            auto constants_array = get_constants_array(true);
 
             try {
-                model->update_constants_map(constants_map, /* remap_constants_array= */ false);
+                model->update_constants_map(constants_map, false);
                 model->update_constants_array(constants_array);
 
                 auto folded_const_map = model->run_const_fold(stream, proxy_executor);
-                update_constant_buffer(std::move(folded_const_map),
-                                       /* use_inactive = */ true,
-                                       /* validate_full_update = */ false);
+                update_constant_buffer(std::move(folded_const_map), true, false);
 
                 // Swap back the model's constants mapping
-                constants_map = get_constants_map(/* get_inactive= */ false);
-                constants_array = get_constants_array(/* get_inactive= */ false);
-                model->update_constants_map(constants_map, /* remap_constants_array= */ false);
+                constants_map = get_constants_map(false);
+                constants_array = get_constants_array(false);
+                model->update_constants_map(constants_map, false);
                 model->update_constants_array(constants_array);
                 const_folded = ConstantState::FOLDED;
             } catch (...) {
@@ -422,7 +414,7 @@ public:
                 // If user managed, we pass in the pointer directly, and skip the
                 // copy.
                 constants_map_to_update->insert_or_assign(
-                    constant_name, MaybeOwningAtenTensorHandle(tensor, /* user_managed = */ true));
+                    constant_name, MaybeOwningAtenTensorHandle(tensor, true));
                 continue;
             }
 
@@ -478,11 +470,11 @@ public:
     {
         std::lock_guard unique_lk(model_exec_mutex_);
 
-        auto constants_map = get_constants_map(/* get_inactive= */ true);
-        auto constants_array = get_constants_array(/* get_inactive= */ true);
+        auto constants_map = get_constants_map(true);
+        auto constants_array = get_constants_array(true);
 
         for (auto& model : models_) {
-            model->update_constants_map(constants_map, /* remap_constants_array = */ false);
+            model->update_constants_map(constants_map, false);
             model->update_constants_array(constants_array);
         }
 

@@ -37,16 +37,15 @@ AOTIRuntimeError AOTInductorModelContainerCreateWithDevice(AOTInductorModelConta
 AOTIRuntimeError AOTInductorModelContainerDelete(AOTInductorModelContainerHandle container_handle);
 
 // Runs the inference.
-AOTIRuntimeError
-AOTInductorModelContainerRun(AOTInductorModelContainerHandle container_handle,
-                             AtenTensorHandle* input_handles, // array of input AtenTensorHandle; handles
-                                                              // are stolen; the array itself is borrowed
-                             size_t num_inputs,
-                             AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
-                                                               // will be stolen by the caller; the array itself is
-                                                               // borrowed
-                             size_t num_outputs, AOTInductorStreamHandle stream_handle,
-                             AOTIProxyExecutorHandle proxy_executor_handle);
+AOTIRuntimeError AOTInductorModelContainerRun(AOTInductorModelContainerHandle container_handle,
+                                              AtenTensorHandle* input_handles, // array of input AtenTensorHandle; handles
+                                                                                // are stolen; the array itself is borrowed
+                                              size_t num_inputs,
+                                              AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
+                                                                                // will be stolen by the caller; the array itself is
+                                                                                // borrowed
+                                              size_t num_outputs, AOTInductorStreamHandle stream_handle,
+                                              AOTIProxyExecutorHandle proxy_executor_handle);
 
 // Single-threaded variant of previous.
 AOTIRuntimeError AOTInductorModelContainerRunSingleThreaded(
@@ -106,10 +105,9 @@ AOTIRuntimeError AOTInductorModelContainerExtractConstantsMap(AOTInductorModelCo
 
 // Setup the constant buffer in model container with provided ConstantMap.
 // The ConstantMap is user managed, and the user would retain ownership.
-AOTIRuntimeError
-AOTInductorModelContainerUpdateUserManagedConstantBuffer(AOTInductorModelContainerHandle container_handle,
-                                                         AOTInductorConstantMapHandle constant_map_handle,
-                                                         bool use_inactive, bool validate_full_update);
+AOTIRuntimeError AOTInductorModelContainerUpdateUserManagedConstantBuffer(AOTInductorModelContainerHandle container_handle,
+                                                                          AOTInductorConstantMapHandle constant_map_handle,
+                                                                          bool use_inactive, bool validate_full_update);
 
 // Setup the constant buffer in model container with provided ConstantMap
 // use_inactive should be set as true if the inactive buffer is to be updated.
@@ -121,7 +119,7 @@ AOTIRuntimeError AOTInductorModelContainerUpdateConstantBuffer(AOTInductorModelC
 // Setup the inactive constant buffer in model container with provided
 // ConstantMap
 AOTIRuntimeError AOTInductorModelContainerUpdateInactiveConstantBuffer(AOTInductorModelContainerHandle container_handle,
-                                                      AOTInductorConstantMapHandle constant_map_handle);
+                                                                       AOTInductorConstantMapHandle constant_map_handle);
 
 // Free the inactive constant buffer in model container.
 AOTIRuntimeError AOTInductorModelContainerFreeInactiveConstantBuffer(AOTInductorModelContainerHandle container_handle);

@@ -242,7 +242,7 @@ public:
             std::string name = this->constant_name(i);
             size_t data_size = this->constant_data_size(i);
             uint8_t* internal_ptr = (data_size != 0) ? constant_ptr(constants_internal_offset[i], bytes_read, data_size,
-                                                                    /* skip_copy = */ false)
+                                                                    false)
                                                      : nullptr;
             bytes_read += data_size;
 
@@ -279,7 +279,6 @@ public:
     {
         auto* constants_ptr = static_cast<uint8_t*>(constant_blob_.get());
         uint8_t* internal_ptr = constants_ptr + constant_offset;
-        // TODO: Handle shared storage case.
         if (!skip_copy) {
 #if defined(USE_NPU)
             AOTI_RUNTIME_DEVICE_CHECK(aclrtMemcpy(internal_ptr, data_size, _get_constants_start() + bytes_read,
@@ -536,7 +535,8 @@ public:
 
     static std::unique_ptr<AOTInductorModel> Create(std::shared_ptr<ConstantMap> constants_map,
         std::shared_ptr<std::vector<ConstantHandle>> constants_array, const std::string &device_str,
-        std::optional<std::string> cubin_dir){
+        std::optional<std::string> cubin_dir)
+    {
         return std::make_unique<AOTInductorModel>(
             std::move(constants_map), std::move(constants_array), device_str, std::move(cubin_dir));
     }
