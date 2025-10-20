@@ -1,3 +1,4 @@
+// Copyright (c) 2019, Facebook CORPORATION.
 #if !defined(C10_MOBILE) && !defined(ANDROID)
 #pragma once
 
