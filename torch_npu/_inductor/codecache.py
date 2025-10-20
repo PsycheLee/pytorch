@@ -251,7 +251,7 @@ def _bisheng_compiler_options() -> List[str]:
             "-mllvm -cce-aicore-or-combine=false",
             "-mllvm -instcombine-code-sinking=false",
             "-mllvm -cce-aicore-jump-expand=true",
-            "-mllvm -cce-aicore-dcci-before-kernel-end=false",
+            "-mllvm -cce-aicore-dcci-before-kernel-end=true",
             "-mllvm -cce-aicore-dcci-insert-for-scalar=false",
             "-mllvm -api-deps-filter",
             "-Xclang",
