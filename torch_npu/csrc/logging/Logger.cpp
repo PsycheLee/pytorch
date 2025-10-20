@@ -33,7 +33,7 @@ std::string Logger::getQName()
     return qname_;
 }
 
-void Logger::log(LoggingLevel level, const char* format, va_list args)
+void Logger::log(LoggingLevel level, const std::string& levelStr, const char* format, va_list args)
 {
     const int log_buffer_size = 1024;
     char buffer[log_buffer_size] = {0};
@@ -83,7 +83,7 @@ void Logger::debug(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, format, args);
+    log(LoggingLevel::DEBUG, "DEBUG", format, args);
     va_end(args);
 }
 
@@ -94,7 +94,7 @@ void Logger::info(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::INFO, format, args);
+    log(LoggingLevel::INFO, "INFO", format, args);
     va_end(args);
 }
 
@@ -105,7 +105,7 @@ void Logger::warn(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::WARNING, format, args);
+    log(LoggingLevel::WARNING, "WARNING", format, args);
     va_end(args);
 }
 
@@ -116,7 +116,7 @@ void Logger::error(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::ERROR, format, args);
+    log(LoggingLevel::ERROR, "ERROR", format, args);
     va_end(args);
 }
 
@@ -127,7 +127,7 @@ void Logger::critical(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::CRITICAL, format, args);
+    log(LoggingLevel::CRITICAL, "CRITICAL", format, args);
     va_end(args);
 }
 
