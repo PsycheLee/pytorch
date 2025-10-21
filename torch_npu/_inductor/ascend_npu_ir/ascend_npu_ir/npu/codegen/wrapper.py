@@ -13,12 +13,13 @@ from torch._inductor.codegen.wrapper import (
     SubgraphPythonWrapperCodegen,
     counters,
 )
-from ... import codecache
+
 from torch._inductor.codegen.common import (
     IndentedBuffer,
 )
 
 import torch_npu
+from ... import codecache
 
 class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
     def __init__(self):
