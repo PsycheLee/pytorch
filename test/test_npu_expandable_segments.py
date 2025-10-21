@@ -7,23 +7,26 @@ import subprocess
 import torch
 import torch.utils.cpp_extension
 from torch.utils.data import Dataset, DataLoader
-import torch_npu
 import torch.nn as nn
 from torch.testing._internal.common_utils import TestCase, run_tests, instantiate_parametrized_tests, parametrize
+import torch_npu
 
 PYTORCH_INSTALL_PATH = os.path.dirname(os.path.realpath(torch.__file__))
 PYTORCH_NPU_INSTALL_PATH = os.path.dirname(os.path.realpath(torch_npu.__file__))
 os.environ["PYTORCH_NPU_ALLOC_CONF"] = "expandable_segments:False"
+
 
 def create_build_path(build_directory):
     if os.path.exists(build_directory):
         shutil.rmtree(build_directory, ignore_errors=True)
     os.makedirs(build_directory, exist_ok=True)
 
+
 def build_stub(base_dir):
     build_stub_cmd = ["sh", os.path.join(base_dir, 'third_party/acl/libs/build_stub.sh')]
     if subprocess.call(build_stub_cmd) != 0:
         raise RuntimeError('Failed to build stub: {}'.format(build_stub_cmd))
+
 
 class TestPluggableAllocator(TestCase):
     torch.npu.memory._set_allocator_settings("expandable_segments:True")
@@ -102,6 +105,7 @@ class TestPluggableAllocator(TestCase):
 
     def test_thread_share(self):
         lock = threading.Lock()
+
         def worker(name, shared_tensor):
             with lock:
                 shared_tensor.sub_(1)
