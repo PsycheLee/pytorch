@@ -185,7 +185,10 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 
     raise AssertionError(op)
 
-from ..npu import inductor_patch
+def _import_inductor_patch():
+    from ..npu import inductor_patch
+
+_import_inductor_patch()
 disable_implicit_decomposition()
 torch._dynamo.utils.run_node = _patch_run_node
 
