@@ -1,11 +1,11 @@
 import sympy
 import functools
 from typing import List, Optional, Tuple, Union, Callable, Dict
-import torch
 
+from typing import List, Optional, Tuple, Union, Callable, Dict
+import torch
 from torch._inductor.virtualized import V
 from torch._inductor import config, ir
-
 
 from torch._inductor.codegen.wrapper import (
     PythonWrapperCodegen, 

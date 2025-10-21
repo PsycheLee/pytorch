@@ -22,7 +22,7 @@ from typing import (
     Tuple,
     List
 )
-
+from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
 from torch._dynamo.utils import dynamo_timed
 from torch._inductor.async_compile import shutdown_compile_workers
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
@@ -137,7 +137,7 @@ def disable_implicit_decomposition():
             if DispatchKey.CompositeImplicitAutograd in op_override.py_kernels:
                 op_override.py_kernels.pop(DispatchKey.CompositeImplicitAutograd)
 
-from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
+
 def _patch_run_node(tracer, node, args, kwargs, nnmodule):
     op = node.op
 
@@ -159,12 +159,18 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
             elif op == "call_method":
                 return getattr(args[0], node.target)(*args[1:], **kwargs)
             elif op == "call_module":
-                assert nnmodule is not None
+                if nnmodule is None:
+                    raise RuntimeError(
+                        f"Module {node.target} not found in the current module"
+                    )
                 return nnmodule(*args, **kwargs)
             elif op == "get_attr":
                 return tracer.output_graph.get_submodule(node.target)
             elif op == "placeholder":
-                assert "example_value" in node.meta
+                if "example_value" not in node.meta:
+                    raise RuntimeError(
+                        f"placeholder {node.target} has no example value"
+                    )
                 return node.meta["example_value"]
 
         except (NotImplementedError, UnsupportedFakeTensorException) as e:
