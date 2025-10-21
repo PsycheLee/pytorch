@@ -30,7 +30,7 @@ public:
     void critical(const char* format, ...);
 
 private:
-    void log(LoggingLevel level, const char* format, va_list args);
+    void log(LoggingLevel level, const std::string& levelStr, const char* format, va_list args);
 
     LoggingLevel allow_level_ = LoggingLevel::WARNING;
     std::string name_;
