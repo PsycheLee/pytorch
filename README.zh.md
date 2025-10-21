@@ -133,7 +133,7 @@
 3. **安装torch_npu**
 
    ```bash
-   pip3 install torch-npu==2.1.0.post16
+   pip3 install torch-npu==2.1.0.post17
    ```
    如需要保存安装日志，可在pip3 install命令后面加上参数 `--log <PATH>`，并对您指定的目录`<PATH>`做好权限管控。
 
