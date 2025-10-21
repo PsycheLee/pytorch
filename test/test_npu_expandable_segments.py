@@ -99,12 +99,12 @@ class TestPluggableAllocator(TestCase):
         # 路径1：混合操作
         x1 = input_data
         for _ in range(50):
-            x1 = conv_operation(x1)
-            x1 = conv_with_allocator(x1)
+            x1 = self.conv_operation(x1)
+            x1 = self.conv_with_allocator(x1)
         # 路径2：纯标准操作
         x2 = input_data
         for _ in range(100):
-            x2 = conv_operation(x2)
+            x2 = self.conv_operation(x2)
         self.assertEqual(x1, x2)
         os.environ["TASK_QUEUE_ENABLE"] = "1"
 
@@ -166,12 +166,12 @@ class TestPluggableAllocator(TestCase):
         
         # Define operation sequences for two streams
         stream1_ops = [
-            (events[0], conv_with_allocator),
-            (events[1], conv_operation)
+            (events[0], self.conv_with_allocator),
+            (events[1], self.conv_operation)
         ]
         stream2_ops = [
-            (events[0], conv_operation),
-            (events[2], conv_with_allocator)
+            (events[0], self.conv_operation),
+            (events[2], self.conv_with_allocator)
         ]
 
         result_container = {}
