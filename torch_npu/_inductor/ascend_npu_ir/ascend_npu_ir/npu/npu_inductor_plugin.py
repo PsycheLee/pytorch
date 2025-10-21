@@ -22,7 +22,7 @@ from typing import (
     Tuple,
     List
 )
-from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
+
 from torch._dynamo.utils import dynamo_timed
 from torch._inductor.async_compile import shutdown_compile_workers
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
