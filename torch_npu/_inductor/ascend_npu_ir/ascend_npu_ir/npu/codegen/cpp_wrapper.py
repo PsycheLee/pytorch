@@ -54,7 +54,7 @@ def cpp_launcher(signature, kernel_name, ranks, dynamic=False) -> str:
             + ', '.join(f"{_ty_to_cpp(ty)} strides{i}_{rank}" for rank in range(ranks[i])))
             for i, ty in signature.items()
         )
-        py_args_format = "iKkkLOOOO" + ''.join([_format_of(_extracted_ty(ty)) + ('' if "torch." in ty else _format_of(_extracted_ty(ty)) + 'L' + 'L' * ranks[i] * 2) for i, ty in signature.items()])
+        args_format = "iKkkLOOOO" + ''.join([_format_of(_extracted_ty(ty)) + ('' if "torch." in ty else _format_of(_extracted_ty(ty)) + 'L' + 'L' * ranks[i] * 2) for i, ty in signature.items()])
         return f"""
 #include <cpp_common.h>
 #include <stdbool.h>
@@ -163,7 +163,7 @@ static PyObject* launch(PyObject* self, PyObject* args) {{
   PyObject *metadata = NULL;
   {'; '.join(f"{_extracted_ty(ty)} _arg{i}" + ("" if "torch." in ty else f"; {_extracted_ty(ty)} _arg_allocate{i}; int64_t offset{i}" + ('; ' if ranks[i] > 0 else '') + ''.join(f"int64_t sizes{i}_{rank}" + ('; ' if ranks[i] > 0 else '') for rank in range(ranks[i])) + '; '.join(f"int64_t strides{i}_{rank}" for rank in range(ranks[i]))) for i, ty in signature.items()) + '; '}
   if(!PyArg_ParseTuple(
-      args, \"{py_args_format}\",
+      args, \"{args_format}\",
       &gridX, &stream, &func, &tiling_func, &tiling_size, &arg_tiling_device,
       &launch_enter_hook, &launch_exit_hook, &metadata
       {', ' + ', '.join((f"&_arg{i}" + ("" if "torch." in ty else f", &_arg_allocate{i}, &offset{i}" + (', ' if ranks[i] > 0 else '') + ', '.join(f"&sizes{i}_{rank}" for rank in range(ranks[i])) + (', ' if ranks[i] > 0 else '') + ', '.join(f"&strides{i}_{rank}" for rank in range(ranks[i])))) for i, ty in signature.items()) if len(signature) > 0 else ''}
@@ -271,7 +271,7 @@ PyMODINIT_FUNC PyInit___launcher(void) {{
 }}
 """
     arg_decls = ', '.join(f"{_ty_to_cpp(ty)} arg{i}" for i, ty in signature.items())
-    py_args_format = "iKKOOO" + ''.join([_format_of(_extracted_ty(ty)) for ty in signature.values()])
+    args_format = "iKKOOO" + ''.join([_format_of(_extracted_ty(ty)) for ty in signature.values()])
     return f"""
 #include <cpp_common.h>
 #include <stdbool.h>
@@ -341,7 +341,7 @@ static PyObject* launch(PyObject* self, PyObject* args) {{
   PyObject *metadata = NULL;
   {' '.join([f"{_extracted_ty(ty)} _arg{i}; " for i, ty in signature.items()])}
   if(!PyArg_ParseTuple(
-      args, \"{py_args_format}\",
+      args, \"{args_format}\",
       &gridX, &stream, &function,
       &launch_enter_hook, &launch_exit_hook, &metadata
       {', ' + ', '.join(f"&_arg{i}" for i, ty in signature.items()) if len(signature) > 0 else ''}
