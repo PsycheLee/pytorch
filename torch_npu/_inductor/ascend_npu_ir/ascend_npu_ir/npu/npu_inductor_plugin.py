@@ -185,19 +185,9 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 
     raise AssertionError(op)
 
-
-def wrap__dynamo_optimize(fn):
-    @functools.wraps(fn)
-    def npu__dynamo_optimize(*args, **kwargs):
-        from ..npu import inductor_patch
-        disable_implicit_decomposition()
-        torch._dynamo.utils.run_node = _patch_run_node
-        return fn(*args, **kwargs)
-    return npu__dynamo_optimize
-
-from torch import _dynamo
-_dynamo.optimize = wrap__dynamo_optimize(_dynamo.optimize)
-
+from ..npu import inductor_patch
+disable_implicit_decomposition()
+torch._dynamo.utils.run_node = _patch_run_node
 
 from torch._dynamo.backends import common 
 from torch._dynamo.backends.common import AotAutograd
