@@ -185,6 +185,7 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 
     raise AssertionError(op)
 
+
 def _import_inductor_patch():
     from ..npu import inductor_patch
     
