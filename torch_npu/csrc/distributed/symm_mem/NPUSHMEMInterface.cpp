@@ -112,6 +112,15 @@ void *Shmem_ptr(void *ptr, int pe)
     return shmem_ptr_func(ptr, pe);
 }
 
+bool Shmem_finalize_exist()
+{
+    const static bool shmemApiFuncExist = []() -> bool {
+        auto func = GET_FUNC(shmem_finalize)
+        return func != nullptr;
+    }();
+    return shmemApiFuncExist;
+}
+
 int Shmem_finalize(void)
 {
     typedef int (*ShmemApiFunc)(void);
