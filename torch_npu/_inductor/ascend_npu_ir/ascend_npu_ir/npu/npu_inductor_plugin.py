@@ -187,6 +187,7 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 
 def _import_inductor_patch():
     from ..npu import inductor_patch
+    
 
 _import_inductor_patch()
 disable_implicit_decomposition()
