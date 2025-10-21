@@ -150,7 +150,7 @@ static void prepare_tiling(void* args, void* tiling_func, int64_t tilingSize, vo
     args_cast[args_num - 4] = arg_tiling_device;
 }
 
-rtError_t common_launch_dyn(char* kernelName, void* func, void* tiling_func, int64_t tilingSize, 
+rtError_t common_launch_dyn(char* kernelName, void* func, void* tiling_func, int64_t tilingSize,
                             void* arg_tiling_device, uint32_t gridX, void* args, uint32_t argsSize, rtStream_t stream)
 {
     unsigned long int beginTime = 0;
@@ -160,7 +160,7 @@ rtError_t common_launch_dyn(char* kernelName, void* func, void* tiling_func, int
     size_t length = strlen(kernelName);
 
     if (tilingSize != 0) {
-        void *arg_tiling_host = nullptr;	
+        void *arg_tiling_host = nullptr;
         aclError err = aclrtMallocHost((void **)&arg_tiling_host, tilingSize);
         if (err != ACL_ERROR_NONE) {
             printf("Failed to malloc arg_tiling_host, err: %d \n", err);
