@@ -9,6 +9,7 @@ from torch.utils._ordered_set import OrderedSet
 import torch
 import torch.nn.functional as F
 from torch import Tensor
+from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
 
 from torch.utils import  _triton
 _triton.has_triton = lambda: False
@@ -21,6 +22,7 @@ from typing import (
     Tuple,
     List
 )
+
 from torch._dynamo.utils import dynamo_timed
 from torch._inductor.async_compile import shutdown_compile_workers
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
