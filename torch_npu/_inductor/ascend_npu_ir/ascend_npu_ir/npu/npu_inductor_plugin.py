@@ -137,20 +137,6 @@ def disable_implicit_decomposition():
 
 from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
 def _patch_run_node(tracer, node, args, kwargs, nnmodule):
-    """
-    Runs a given node, with the given args and kwargs.
-
-    Behavior is dictated by a node's op.
-
-    run_node is useful for extracting real values out of nodes.
-    See get_real_value for more info on common usage.
-
-    Note: The tracer arg is only used for 'get_attr' ops
-    Note: The nnmodule arg is only used for 'call_module' ops
-
-    Nodes that are not call_function, call_method, call_module, or get_attr will
-    raise an AssertionError.
-    """
     op = node.op
 
     with set_current_node(node):
