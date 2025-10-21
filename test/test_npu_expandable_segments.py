@@ -1,20 +1,15 @@
 import os
 import gc
-import sys
 import shutil
 import threading
 import subprocess
-import ctypes
-import unittest
 
 import torch
 import torch.utils.cpp_extension
 from torch.utils.data import Dataset, DataLoader
 import torch_npu
 import torch.nn as nn
-from torch_npu.testing.testcase import TestCase, run_tests
-from torch.testing._internal.common_utils import TestCase, run_tests, TEST_PRIVATEUSE1, instantiate_parametrized_tests,\
-    parametrize
+from torch.testing._internal.common_utils import TestCase, run_tests, instantiate_parametrized_tests, parametrize
 
 PYTORCH_INSTALL_PATH = os.path.dirname(os.path.realpath(torch.__file__))
 PYTORCH_NPU_INSTALL_PATH = os.path.dirname(os.path.realpath(torch_npu.__file__))
@@ -41,7 +36,6 @@ class TestPluggableAllocator(TestCase):
     @classmethod
     def setUpClass(cls):
         os_path = os.path.join(cls.build_directory, 'pluggable_allocator_extensions.so')
-        # if file pluggable_allocator_extensions exists, skip build
         if os.path.exists(os_path):
             cls.new_alloc = torch_npu.npu.memory.NPUPluggableAllocator(os_path, 'my_malloc', 'my_free')
             return
@@ -96,12 +90,10 @@ class TestPluggableAllocator(TestCase):
     def test_task_queue(self, task_queue_enable):
         os.environ["TASK_QUEUE_ENABLE"] = str(task_queue_enable)
         input_data = torch.randn(16, 1024, 960, dtype=torch.float32, device="npu")
-        # 路径1：混合操作
         x1 = input_data
         for _ in range(50):
             x1 = self.conv_operation(x1)
             x1 = self.conv_with_allocator(x1)
-        # 路径2：纯标准操作
         x2 = input_data
         for _ in range(100):
             x2 = self.conv_operation(x2)
