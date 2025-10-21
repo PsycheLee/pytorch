@@ -30571,5 +30571,7 @@
   "test_trace_source_cond (__main__.LoggingTests)": ["", [""]],
   "test_trace_source_if_stmt (__main__.LoggingTests)": ["", [""]],
   "test_trace_source_nested (__main__.LoggingTests)": ["", [""]],
-  "test_trace_source_simple (__main__.LoggingTests)": ["", [""]]
+  "test_trace_source_simple (__main__.LoggingTests)": ["", [""]],
+  "test_fx_symbolic_tracer_large_scale_exporter_with_tiny_gpt2 (__main__.TestFxToOnnxWithOnnxRuntime_op_level_debug_False_dynamic_shapes_False)": ["", [""],
+  "test_large_scale_exporter_with_tiny_gpt2 (__main__.TestFxToOnnxFakeTensorWithOnnxRuntime_op_level_debug_False_dynamic_shapes_False_load_checkpoint_during_init_False_export_within_fake_mode_False)": ["", [""]
 }
