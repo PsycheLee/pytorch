@@ -107,8 +107,10 @@ class TestPluggableAllocator(TestCase):
         lock = threading.Lock()
 
         def worker(name, shared_tensor):
+            torch.npu.synchronize()
             with lock:
                 shared_tensor.sub_(1)
+            torch.npu.synchronize()
         torch.npu.memory._set_allocator_settings("expandable_segments:False")
         with torch.npu.use_mem_pool(torch.npu.MemPool(TestPluggableAllocator.new_alloc._allocator)):
             input_data = torch.zeros((4, 4), dtype=torch.float32, device="npu")
