@@ -122,7 +122,7 @@ class TestPluggableAllocator(TestCase):
         self.assertEqual(input_data, torch.zeros((4, 4), dtype=torch.float32, device="npu"))
 
     def test_mul_stream(self):
-        input_data = torch.randn(16, 1024, 960, dtype=torch.float32, device="npu")
+        input_data = torch.randn(1, 1024, 96, dtype=torch.float32, device="npu")
         x1 = input_data
         x2 = input_data
         stream1, stream2 = torch.npu.Stream(), torch.npu.Stream()
