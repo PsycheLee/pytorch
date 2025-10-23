@@ -67,8 +67,8 @@ void nvshmem_put(at::Tensor& tensor, int64_t peer)
     auto buffer_size = tensor.numel() * tensor.element_size();
 
     at::DeviceGuard device_guard(tensor.device());
-    // auto stream = at::cuda::getCurrentCUDAStream();
-    // nvshmemx_putmem_on_stream(buffer_ptr, tensor.data_ptr(), buffer_size, peer, stream);
+    // to be done for putmem
+    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support nvshmem_put" + DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 } // namespace c10d::npushmem_extension
