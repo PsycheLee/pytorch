@@ -10,7 +10,7 @@ namespace symmetric_memory {
 // SymmetricMemory implementation files.
 class NPUStoreExchange {
 public:
-    NPUStoreExchange(const std::string& store_prefix)
+    explicit NPUStoreExchange(const std::string& store_prefix)
         : store_prefix_(store_prefix) {}
 
     // Put template function in header file so that compiler can easily access it.
@@ -19,7 +19,8 @@ public:
         const c10::intrusive_ptr<c10d::Store>& store,
         int rank,
         int world_size,
-        T val) {
+        T val)
+    {
         static_assert(std::is_trivially_copyable_v<T>);
 
         std::vector<std::string> peer_keys;
@@ -58,8 +59,9 @@ public:
     void barrier(
         const c10::intrusive_ptr<c10d::Store>& store,
         int rank,
-        int world_size) {
-        // TODO: implement an efficient one?
+        int world_size)
+    {
+        // to be done: implement an efficient one?
         all_gather(store, rank, world_size, 0);
     }
 
