@@ -4,6 +4,7 @@
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp"
+#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 
 namespace c10d::npushmem_extension {
 
