@@ -2,6 +2,7 @@
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp"
+#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp"
 
 namespace c10d {
@@ -10,7 +11,6 @@ namespace symmetric_memory {
 /* Start of NPUSHMEMSymmetricMemory implementation */
 
 constexpr size_t npu_signal_pad_size = 2048;
-constexpr uint64_t local_mem_size = 1024UL * 1024UL * 1024UL;
 static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
 static NPUStoreExchange storeExchange = NPUStoreExchange("NPUSHMEMSymmetricMemory");
 
@@ -173,66 +173,25 @@ int NPUSHMEMSymmetricMemory::get_world_size()
     return world_size_;
 }
 
-void NPUSHMEMSymmetricMemoryAllocator::initialize_npushmem(
-    size_t size,
-    int device_idx,
-    const std::optional<std::string>& group_name)
-{
-    static bool is_initialized = false;
-    if (is_initialized) {
-        return;
-    }
-    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem start, device is %d.", device_idx);
-    c10_npu::LazySetDevice(device_idx);
-
-    auto group_info = get_group_info("0");
-    auto store = group_info.store;
-    int rank = group_info.rank;
-    int world_size = group_info.world_size;
-    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, rank is %d, world_size is %d.", rank, world_size);
-
-    uint32_t status = Shmem_set_conf_store_tls(false, nullptr, 0);
-    TORCH_CHECK(status == 0, "shmem_set_conf_store_tls failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
-
-    shmem_uniqueid_t unique_id;
-    if (rank == 0) {
-        status = Shmem_get_uniqueid(&unique_id); 
-        TORCH_CHECK(status == 0, "shmem_get_uniqueid failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
-        logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, Shmem_get_uniqueid rank is %d, version %d, internal is %s.",
-            rank, unique_id.version, unique_id.internal);
-    }
-    auto unique_ids = storeExchange.all_gather(store, rank, world_size, unique_id);
-    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, unique_id rank is %d, version %d, internal is %s.",
-        rank, unique_ids[0].version, unique_ids[0].internal);
-
-    auto env_val = std::getenv("SHMEM_INIT_SIZE");
-    int64_t init_size = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : local_mem_size;
-    shmem_init_attr_t* attributes;
-    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, start shmem_set_attr rank is %d, world_size is %d, size is %d.",
-        rank, world_size, init_size);
-    status = Shmem_set_attr(rank, world_size, init_size, nullptr, &attributes);
-    TORCH_CHECK(status == 0, "shmem_set_attr failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
-    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem, end shmem_set_attr rank is %d, world_size is %d, size is %d.",
-        rank, world_size, init_size);
-
-    status = Shmem_set_attr_uniqueid_args(rank, world_size, &unique_ids[0], attributes);
-    TORCH_CHECK(status == 0, "shmem_init_attr failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
-    is_initialized = true;
-    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem success, device is %d", device_idx);
-}
-
 void* NPUSHMEMSymmetricMemoryAllocator::alloc(
     size_t size,
     int device_idx,
     const std::optional<std::string>& group_name)
 {
-    // TORCH_CHECK(
-    //     group_name == std::nullopt,
-    //     "NPUSHMEMSymmetricMemoryAllocator::alloc "
-    //     "must not be called with a group_name", DIST_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(
+        group_name == std::nullopt,
+        "NPUSHMEMSymmetricMemoryAllocator::alloc "
+        "must not be called with a group_name", DIST_ERROR(ErrCode::PARAM));
     logger->debug("NPUSHMEMSymmetricMemoryAllocator alloc start, size is %d, device is %d, group_name is %s",
         size, device_idx, group_name == std::nullopt ? "" : (*group_name).c_str());
-    initialize_npushmem(size, device_idx, group_name);
+
+    c10_npu::LazySetDevice(device_idx);
+    auto group_info = get_group_info("0");
+    auto store = group_info.store;
+    int rank = group_info.rank;
+    int world_size = group_info.world_size;
+    npushmem_extension::initialize_npushmem_with_store(store, rank, world_size);
+
     auto ptr = Shmem_malloc(size);
     auto allocation =
         std::make_shared<NPUSHMEMAllocation>(ptr, size, device_idx);
