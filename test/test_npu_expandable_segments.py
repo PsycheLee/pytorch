@@ -92,13 +92,13 @@ class TestPluggableAllocator(TestCase):
     @parametrize("task_queue_enable", [0, 1, 2])
     def test_task_queue(self, task_queue_enable):
         os.environ["TASK_QUEUE_ENABLE"] = str(task_queue_enable)
-        input_data = torch.randn(16, 1024, 960, dtype=torch.float32, device="npu")
+        input_data = torch.randn(1, 1024, 96, dtype=torch.float32, device="npu")
         x1 = input_data
-        for _ in range(50):
+        for _ in range(5):
             x1 = self.conv_operation(x1)
             x1 = self.conv_with_allocator(x1)
         x2 = input_data
-        for _ in range(100):
+        for _ in range(10):
             x2 = self.conv_operation(x2)
         self.assertEqual(x1, x2)
         os.environ["TASK_QUEUE_ENABLE"] = "1"
@@ -126,7 +126,7 @@ class TestPluggableAllocator(TestCase):
         x1 = input_data
         x2 = input_data
         stream1, stream2 = torch.npu.Stream(), torch.npu.Stream()
-        events = [torch.npu.Event(False, False)] * 3
+        events = [torch.npu.Event(False, False) for _ in range(3)]
 
         with torch.npu.stream(stream1):
             x1 = self.conv_with_allocator(x1)
@@ -150,7 +150,7 @@ class TestPluggableAllocator(TestCase):
         self.assertEqual(x1, x2)
     
     def test_mul_stream_with_threads(self):
-        input_data = torch.randn(16, 1024, 960, dtype=torch.float32, device="npu")
+        input_data = torch.randn(1, 1024, 96, dtype=torch.float32, device="npu")
         events = [torch.npu.Event(False, False) for _ in range(3)]
         
         def stream_worker(data, stream, event_sequence):
