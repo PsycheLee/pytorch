@@ -115,8 +115,13 @@ void *Shmem_ptr(void *ptr, int pe)
 bool Shmem_finalize_exist()
 {
     const static bool shmemApiFuncExist = []() -> bool {
-        auto func = GET_FUNC(shmem_finalize)
-        return func != nullptr;
+        try {
+            auto func = GET_FUNC(shmem_finalize)
+            return func != nullptr;
+        } catch (...) {
+            // libshmem.so not exist
+            return false;
+        }
     }();
     return shmemApiFuncExist;
 }
