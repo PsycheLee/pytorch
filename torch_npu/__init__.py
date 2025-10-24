@@ -63,7 +63,7 @@ from torch_npu.distributed.checkpoint.checkpoint import _apply_dcp_patch
 from torch_npu.npu._format import _apply_npu_format_patch
 from torch_npu.multiprocessing.reductions import _add_reductions_methods
 from torch_npu.npu.utils import _erase_stream as erase_stream
-from torch_npu.utils.hif8_tensor import HiFloat8Tensor
+from torch_npu.utils.hif8_tensor import _HiFloat8Tensor as HiFloat8Tensor
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.utils._to_int import _device_wrapper, _replace_to_method_in_allowed_methods
 from torch_npu.asd.asd import _asd_patch

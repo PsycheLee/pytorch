@@ -96,7 +96,7 @@ class TestMode(TestCase):
         process = subprocess.Popen(["torchrun", "--nproc-per-node=2", f"{path}"], shell=False, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True)
         message = process.stderr.read()
-        process.stderr.close()
+        process.stderr.decode("utf-8", errors="ignore").close()
         process.stdout.close()
         process.terminate()
         process.wait()
