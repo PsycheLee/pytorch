@@ -3,7 +3,7 @@
 #include <unordered_map>
 #include <map>
 #include <memory>
-#include <torch/csrc/distributed/c10d/SymmetricMemory.hpp>
+#include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 
 namespace c10d {
@@ -57,6 +57,9 @@ public:
     int get_rank() override;
     int get_world_size() override;
 
+    const std::vector<int>& get_rank_to_global_rank() override;
+    int* get_rank_to_global_rank_dev() override;
+
 private:
     std::shared_ptr<NPUSHMEMAllocation> allocation_;
     size_t buffer_size_;
@@ -70,6 +73,7 @@ private:
     std::string group_name_;
 
     std::vector<int> rank_to_global_rank_;
+    int* rank_to_global_rank_dev_;
 };
 
 class NPUSHMEMSymmetricMemoryAllocator : public SymmetricMemoryAllocator {
