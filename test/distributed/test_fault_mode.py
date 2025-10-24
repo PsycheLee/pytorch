@@ -95,7 +95,7 @@ class TestMode(TestCase):
         path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_diff_type.py')
         process = subprocess.Popen(["torchrun", "--nproc-per-node=2", f"{path}"], shell=False, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True)
-        message = process.stderr.read()
+        message = process.stderr.read().decode("utf-8", errors="ignore")
         process.stderr.close()
         process.stdout.close()
         process.terminate()

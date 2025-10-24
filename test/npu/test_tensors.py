@@ -1,10 +1,10 @@
 from copy import deepcopy
-import unittest
 import numpy as np
 import torch
 import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import SupportedDevices
 
 device = 'npu:0'
 torch.npu.set_device(device)
@@ -21,16 +21,6 @@ types = [
     torch.BoolTensor,
     torch.BFloat16Tensor,
 ]
-
-
-def skipIfUnsupport910_95():
-    def skip_dec(func):
-        def wrapper(self):
-            if "Ascend910_95" not in torch_npu.npu.get_device_name():
-                return unittest.SkipTest("Device 910_95 condition not satisfied")
-            return func(self)
-        return wrapper
-    return skip_dec
 
 
 def get_npu_type(type_name):
@@ -395,7 +385,7 @@ class TestViewOps(TestCase):
 
 
 class TestTensorDtype(TestCase):
-    @skipIfUnsupport910_95()
+    @SupportedDevices(['Ascend910_95'])
     def test_fp8(self):
         tensor1 = torch.randn([2, 2], dtype=torch.float32).npu()
         tensor2 = torch.randn([2, 2], dtype=torch.float32).npu()
@@ -404,6 +394,12 @@ class TestTensorDtype(TestCase):
         self.assertEqual(tensor_f8e5m2.dtype, torch.float8_e5m2)
         self.assertEqual(tensor_f8e4m3fn.dtype, torch.float8_e4m3fn)
 
+    @SupportedDevices(['Ascend910_95'])
+    def test_hif8(self):
+        tensor = torch.randn([2, 2], dtype=torch.float16).npu()
+        hif8_tensor = torch_npu.HiFloat8Tensor.to_hifloat8(tensor)
+        self.assertEqual(hif8_tensor.dtype, torch.float16)
+        self.assertEqual(hif8_tensor._data.dtype, torch.uint8)
 
 if __name__ == "__main__":
     run_tests()
