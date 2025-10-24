@@ -6,7 +6,7 @@
 """Tensor class with HIF8 data"""
 from __future__ import annotations
 
-__all__ = ["HiFloat8Tensor"]
+__all__ = []
 
 from typing import Any, Dict, Optional, Tuple, Union
 
@@ -37,7 +37,7 @@ class _FromHiFloat8Func(torch.autograd.Function):
     @staticmethod
     def forward(
         _ctx: torch.autograd.function.FunctionCtx,  # unused
-        tensor: HiFloat8Tensor,
+        tensor: _HiFloat8Tensor,
         dtype: Optional[torch.dtype] = None,
     ) -> torch.Tensor:
         if dtype is None:
@@ -67,7 +67,7 @@ class _ToHiFloat8Func(torch.autograd.Function):
     def forward(
         _ctx: torch.autograd.function.FunctionCtx,  # unused
         tensor: torch.Tensor,
-    ) -> HiFloat8Tensor:
+    ) -> _HiFloat8Tensor:
 
         # Check input tensor TODO
         tensor = tensor.contiguous().npu().detach()
@@ -82,7 +82,7 @@ class _ToHiFloat8Func(torch.autograd.Function):
         data = data.view(tensor.size())
 
         # Construct HIF8 tensor
-        return HiFloat8Tensor(
+        return _HiFloat8Tensor(
             data=data,
             dtype=tensor.dtype,
         )
@@ -100,14 +100,14 @@ class _IdentityFunc(torch.autograd.Function):
     """Identity function
 
     If constructor keyword-arguments are provided, then construct a
-    new HiFloat8Tensor using the provided tensor's attributes.
+    new _HiFloat8Tensor using the provided tensor's attributes.
 
     """
 
     @staticmethod
     def forward(
         ctx,
-        tensor: HiFloat8Tensor,
+        tensor: _HiFloat8Tensor,
         init_kwargs: Optional[Dict[str, Any]] = None,
     ) -> torch.Tensor:
 
@@ -124,7 +124,7 @@ class _IdentityFunc(torch.autograd.Function):
         for key, val in default_kwargs.items():
             if key not in init_kwargs:
                 init_kwargs[key] = val
-        return HiFloat8Tensor(**init_kwargs)
+        return _HiFloat8Tensor(**init_kwargs)
 
     @staticmethod
     def backward(ctx, grad):
@@ -134,7 +134,7 @@ class _IdentityFunc(torch.autograd.Function):
 class _ViewFunc(torch.autograd.Function):
     """View function
 
-    View the HiFloat8Tensor using the provided shape.
+    View the _HiFloat8Tensor using the provided shape.
 
     """
 
@@ -151,8 +151,8 @@ class _ViewFunc(torch.autograd.Function):
             return tensor
 
         # Construct new tensor if shape is provided
-        if isinstance(tensor, HiFloat8Tensor):
-            return HiFloat8Tensor.make_like(
+        if isinstance(tensor, _HiFloat8Tensor):
+            return _HiFloat8Tensor.make_like(
                 tensor,
                 data=tensor._data.view(*shape),
             )
@@ -164,8 +164,8 @@ class _ViewFunc(torch.autograd.Function):
         grad: torch.Tensor,
     ) -> Tuple[Union[torch.Tensor, None], ...]:
 
-        if isinstance(grad, HiFloat8Tensor):
-            dgrad = HiFloat8Tensor.make_like(
+        if isinstance(grad, _HiFloat8Tensor):
+            dgrad = _HiFloat8Tensor.make_like(
                 grad,
                 data=grad._data.view(ctx.shape),
             )
@@ -176,7 +176,7 @@ class _ViewFunc(torch.autograd.Function):
 class _ReshapeFunc(torch.autograd.Function):
     """Reshape function
 
-    Reshape the HiFloat8Tensor using the provided shape.
+    Reshape the _HiFloat8Tensor using the provided shape.
 
     """
 
@@ -193,8 +193,8 @@ class _ReshapeFunc(torch.autograd.Function):
             return tensor
 
         # Construct new tensor if shape is provided
-        if isinstance(tensor, HiFloat8Tensor):
-            return HiFloat8Tensor.make_like(
+        if isinstance(tensor, _HiFloat8Tensor):
+            return _HiFloat8Tensor.make_like(
                 tensor,
                 data=tensor._data.reshape(*shape),
             )
@@ -206,8 +206,8 @@ class _ReshapeFunc(torch.autograd.Function):
         grad: torch.Tensor,
     ) -> Tuple[Union[torch.Tensor, None], ...]:
 
-        if isinstance(grad, HiFloat8Tensor):
-            dgrad = HiFloat8Tensor.make_like(
+        if isinstance(grad, _HiFloat8Tensor):
+            dgrad = _HiFloat8Tensor.make_like(
                 grad,
                 data=grad._data.reshape(ctx.shape),
             )
@@ -218,15 +218,15 @@ class _ReshapeFunc(torch.autograd.Function):
 class _TransposeFunc(torch.autograd.Function):
     """Transpose function
 
-    Transpose the HiFloat8Tensor.
+    Transpose the _HiFloat8Tensor.
 
     """
 
     @staticmethod
     def forward(ctx, tensor, dim0, dim1):
         ctx.save_for_backward(dim0, dim1)
-        if isinstance(tensor, HiFloat8Tensor):
-            return HiFloat8Tensor.make_like(
+        if isinstance(tensor, _HiFloat8Tensor):
+            return _HiFloat8Tensor.make_like(
                 tensor,
                 data=tensor._data.transpose(dim0, dim1),
             )
@@ -235,8 +235,8 @@ class _TransposeFunc(torch.autograd.Function):
     @staticmethod
     def backward(ctx, grad):
         dim0, dim1 = ctx.saved_tensors
-        if isinstance(grad, HiFloat8Tensor):
-            dgrad = HiFloat8Tensor.make_like(
+        if isinstance(grad, _HiFloat8Tensor):
+            dgrad = _HiFloat8Tensor.make_like(
                 grad,
                 data=grad._data.transpose(dim0, dim1),
             )
@@ -244,7 +244,7 @@ class _TransposeFunc(torch.autograd.Function):
         return grad.transpose(dim0, dim1), None, None
 
 
-class HiFloat8Tensor(torch.Tensor):
+class _HiFloat8Tensor(torch.Tensor):
     """Experimental tensor class with HIF8 data
 
     The tensor presents as having a standard, higher-precision dtype,
@@ -270,12 +270,12 @@ class HiFloat8Tensor(torch.Tensor):
         # Check that data buffer is valid
         if data.element_size() != 1:
             raise ValueError(
-                f"HiFloat8Tensor requires data buffer with 8-bit dtype (got dtype={data.dtype})"
+                f"_HiFloat8Tensor requires data buffer with 8-bit dtype (got dtype={data.dtype})"
                 + pta_error(ErrCode.VALUE)
             )
         if data.requires_grad:
             raise ValueError(
-                "HiFloat8Tensor requires non-differentiable data buffer"
+                "_HiFloat8Tensor requires non-differentiable data buffer"
                 + pta_error(ErrCode.VALUE)
             )
         if not data.is_npu:
@@ -299,12 +299,12 @@ class HiFloat8Tensor(torch.Tensor):
     @classmethod
     def make_like(
         cls,
-        tensor: HiFloat8Tensor,
+        tensor: _HiFloat8Tensor,
         *,
         data: torch.Tensor,
         **kwargs,
-    ) -> HiFloat8Tensor:
-        """Use attributes of a HiFloat8Tensor to create another HiFloat8Tensor
+    ) -> _HiFloat8Tensor:
+        """Use attributes of a _HiFloat8Tensor to create another _HiFloat8Tensor
 
         See constructor for list of keyword arguments.
 
@@ -315,21 +315,21 @@ class HiFloat8Tensor(torch.Tensor):
         for key, val in default_kwargs.items():
             if key not in kwargs:
                 kwargs[key] = val
-        return HiFloat8Tensor(data=data, **kwargs)
+        return _HiFloat8Tensor(data=data, **kwargs)
 
     def __repr__(self):
         return (
-            "HiFloat8Tensor("
+            "_HiFloat8Tensor("
             f"data={self.from_hifloat8(dtype=self.dtype)}"
             ")"
         )
 
     def from_hifloat8(self, dtype: Optional[torch.dtype] = None) -> torch.Tensor:
         """
-        Construct PyTorch tensor from HiFloat8Tensor
+        Construct PyTorch tensor from _HiFloat8Tensor
 
         By default the resulting tensor's dtype is the
-        HiFloat8Tensor's nominal dtype.
+        _HiFloat8Tensor's nominal dtype.
         """
         return _FromHiFloat8Func.apply(self, dtype)
 
@@ -338,7 +338,7 @@ class HiFloat8Tensor(torch.Tensor):
         cls,
         tensor: torch.Tensor
     ):
-        """Construct HiFloat8Tensor from PyTorch tensor"""
+        """Construct _HiFloat8Tensor from PyTorch tensor"""
         return _ToHiFloat8Func.apply(
             tensor
         )
@@ -355,20 +355,20 @@ class HiFloat8Tensor(torch.Tensor):
     def cpu(self) -> torch.Tensor:
         return self.from_hifloat8().cpu()
 
-    def clone(self) -> HiFloat8Tensor:
+    def clone(self) -> _HiFloat8Tensor:
         return _IdentityFunc.apply(self, {"data": self._data.detach().clone()})
 
-    def view(self, *shape: Tuple[int]) -> HiFloat8Tensor:
+    def view(self, *shape: Tuple[int]) -> _HiFloat8Tensor:
         return _ViewFunc.apply(self, shape)
 
-    def reshape(self, *shape: Tuple[int]) -> HiFloat8Tensor:
+    def reshape(self, *shape: Tuple[int]) -> _HiFloat8Tensor:
         return _ReshapeFunc.apply(self, shape)
 
     def contiguous(
         self,
         *,
         memory_format: torch.memory_format = torch.contiguous_format,
-    ) -> HiFloat8Tensor:
+    ) -> _HiFloat8Tensor:
         """Returns tensor with data in provided memory format
 
         Returns `self` if data is already in correct memory format.
@@ -381,13 +381,13 @@ class HiFloat8Tensor(torch.Tensor):
             {"data": self._data.detach().contiguous(memory_format=memory_format)},
         )
 
-    def to_dtype(self, dtype: torch.dtype) -> HiFloat8Tensor:
-        """Create `HiFloat8Tensor` with given nominal dtype
+    def to_dtype(self, dtype: torch.dtype) -> _HiFloat8Tensor:
+        """Create `_HiFloat8Tensor` with given nominal dtype
 
         The new tensor has the same underlying HIF8 data.
 
         """
-        return HiFloat8Tensor.make_like(
+        return _HiFloat8Tensor.make_like(
             self,
             data=self._data,
             dtype=dtype,
@@ -414,8 +414,8 @@ class HiFloat8Tensor(torch.Tensor):
                 )
 
             # Special handling based on which tensors are HIF8
-            dst_is_hif8 = isinstance(dst, HiFloat8Tensor)
-            src_is_hif8 = isinstance(src, HiFloat8Tensor)
+            dst_is_hif8 = isinstance(dst, _HiFloat8Tensor)
+            src_is_hif8 = isinstance(src, _HiFloat8Tensor)
             if dst_is_hif8 and src_is_hif8:
                 # Directly copy HIF8 data if possible
                 dst._data.copy_(src._data)
@@ -446,7 +446,7 @@ class HiFloat8Tensor(torch.Tensor):
             else:
                 # Invalid case
                 raise RuntimeError(
-                    "Using HiFloat8Tensor copy logic, but no HiFloat8Tensor found"
+                    "Using _HiFloat8Tensor copy logic, but no _HiFloat8Tensor found"
                     + pta_error(ErrCode.INTERNAL)
                 )
 
@@ -463,12 +463,12 @@ class HiFloat8Tensor(torch.Tensor):
                 [data] + list(args[1:]),
                 kwargs,
             )
-            return HiFloat8Tensor.make_like(tensor, data=data_slice)
+            return _HiFloat8Tensor.make_like(tensor, data=data_slice)
 
         # Detach op
         if func == aten.detach.default:
-            # Simply return a new HiFloat8Tensor with the same attrs
-            return HiFloat8Tensor.make_like(
+            # Simply return a new _HiFloat8Tensor with the same attrs
+            return _HiFloat8Tensor.make_like(
                 args[0],
                 data=args[0]._data,
             )
@@ -483,13 +483,13 @@ class HiFloat8Tensor(torch.Tensor):
                 [data] + list(args[1:]),
                 kwargs,
             )
-            return HiFloat8Tensor.make_like(
+            return _HiFloat8Tensor.make_like(
                 tensor,
                 data=data_view,
             )
 
         def maybe_unwrap(t):
-            if isinstance(t, HiFloat8Tensor):
+            if isinstance(t, _HiFloat8Tensor):
                 return t.from_hifloat8()
             return t
 
@@ -499,7 +499,7 @@ class HiFloat8Tensor(torch.Tensor):
             Keep the same HIF8 scaling factors.
 
             """
-            check_args = isinstance(arg, HiFloat8Tensor) and isinstance(new_arg, torch.Tensor)
+            check_args = isinstance(arg, _HiFloat8Tensor) and isinstance(new_arg, torch.Tensor)
             check_schema = (
                 hasattr(schema_arg, "alias_info")
                 and hasattr(schema_arg.alias_info, "is_write")
@@ -539,14 +539,14 @@ class HiFloat8Tensor(torch.Tensor):
         cls,
         data: torch.Tensor,
         dtype: torch.dtype,
-    ) -> HiFloat8Tensor:
-        """Build HiFloat8Tensor, for use in __reduce__
+    ) -> _HiFloat8Tensor:
+        """Build _HiFloat8Tensor, for use in __reduce__
 
         __reduce_ex__ assumes object constructor has positional
         arguments.
 
         """
-        return HiFloat8Tensor(
+        return _HiFloat8Tensor(
             data=data,
             dtype=dtype,
         )
@@ -554,11 +554,11 @@ class HiFloat8Tensor(torch.Tensor):
     def __reduce_ex__(self, protocol: int) -> tuple:
         """Custom pickling to remove references to HIF8 metadata objects"""
         return (
-            HiFloat8Tensor._make_in_reduce_ex,
+            _HiFloat8Tensor._make_in_reduce_ex,
             (self._data, self.dtype),
         )
 
-    def _get_data(self) -> HiFloat8Tensor:
+    def _get_data(self) -> _HiFloat8Tensor:
         """Get tensor data property"""
         return super().data
 
@@ -571,7 +571,7 @@ class HiFloat8Tensor(torch.Tensor):
         with torch.no_grad():
             self.copy_(tensor)
 
-    # Cast to HIF8 when setting HiFloat8Tensor.data
+    # Cast to HIF8 when setting _HiFloat8Tensor.data
     data = property(_get_data, _set_data)
 
     @classmethod
