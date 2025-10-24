@@ -41,21 +41,21 @@ NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
     at::DeviceGuard device_guard(device);
 
     auto global_rank = get_group_info("0").rank;
-    const GroupInfo& group_info = get_group_info(group_name_);
+    GroupInfo& group_info = get_group_info(group_name_);
     auto store = group_info.store;
     rank_ = group_info.rank;
     world_size_ = group_info.world_size;
     // Exchange rank to global rank mapping for this group.
     // If it is already available, skip the exchange.
-    if (rank_to_global_rank_.empty()) {
-        rank_to_global_rank_ =
+    if (group_info.rank_to_global_rank.empty()) {
+        group_info.rank_to_global_rank =
             storeExchange.all_gather(store, rank_, world_size_, global_rank);
         exchanged_n_times++;
         if (rank_ == 0) {
             std::stringstream ss;
-            for (size_t i = 0; i < rank_to_global_rank_.size(); ++i) {
-                ss << rank_to_global_rank_[i];
-                if (i != rank_to_global_rank_.size() - 1) {
+            for (size_t i = 0; i < group_info.rank_to_global_rank.size(); ++i) {
+                ss << group_info.rank_to_global_rank[i];
+                if (i != group_info.rank_to_global_rank.size() - 1) {
                     ss << ", ";
                 }
             }
@@ -63,7 +63,8 @@ NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
                 rank_, (ss.str()).c_str(), group_name_.c_str(), exchanged_n_times);
         }
     }
-    TORCH_INTERNAL_ASSERT(!rank_to_global_rank_.empty());
+    TORCH_INTERNAL_ASSERT(!group_info.rank_to_global_rank.empty());
+    rank_to_global_rank_ = group_info.rank_to_global_rank;
     for (int r = 0; r < world_size_; ++r) {
         auto buffer = Shmem_ptr(allocation->ptr, rank_to_global_rank_[r]);
         buffers_.push_back(buffer);
@@ -172,6 +173,16 @@ int NPUSHMEMSymmetricMemory::get_rank()
 int NPUSHMEMSymmetricMemory::get_world_size()
 {
     return world_size_;
+}
+
+const std::vector<int>& NPUSHMEMSymmetricMemory::get_rank_to_global_rank()
+{
+    return rank_to_global_rank_;
+}
+
+int* NPUSHMEMSymmetricMemory::get_rank_to_global_rank_dev()
+{
+    return rank_to_global_rank_dev_;
 }
 
 void* NPUSHMEMSymmetricMemoryAllocator::alloc(
