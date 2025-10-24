@@ -62,8 +62,8 @@ const int DTypeConstants::float8_e4m3fn_value = static_cast<int>(DType::FLOAT8_E
 const int DTypeConstants::float8_e8m0fnu_value = static_cast<int>(DType::FLOAT8_E8M0);
 const int DTypeConstants::float6_e3m2_value = static_cast<int>(DType::FLOAT6_E3M2);
 const int DTypeConstants::float6_e2m3_value = static_cast<int>(DType::FLOAT6_E2M3);
-const int DTypeConstants::float4_e2m1_value = static_cast<int>(DType::FLOAT4_E2M1);
-const int DTypeConstants::float4_e1m2_value = static_cast<int>(DType::FLOAT4_E1M2);
+const int DTypeConstants::float4_e2m1fn_x2_value = static_cast<int>(DType::FLOAT4_E2M1);
+const int DTypeConstants::float4_e1m2fn_x2_value = static_cast<int>(DType::FLOAT4_E1M2);
 
 #ifndef BUILD_LIBTORCH
 PyObject* cd_initExtension(PyObject*, PyObject *)
