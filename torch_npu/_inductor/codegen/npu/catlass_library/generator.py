@@ -174,9 +174,8 @@ def Generate910D_MM(manifest, shape_desc):
 
     dispatch_policies = [
         # DispatchPolicyType.MmadPingpongDUnitFlag,
-        # DispatchPolicyType.MmadPingpongEUnitFlag,
-        # PreloadAsync usually gains better performance
-        DispatchPolicyType.MmadPreloadAsyncWithCallback_12221EUnitFlagDShuffleK,
+        DispatchPolicyType.MmadPingpongEUnitFlag,
+        # DispatchPolicyType.MmadPreloadAsyncWithCallback_12221EUnitFlagDShuffleK,
     ]
 
     data_types = [

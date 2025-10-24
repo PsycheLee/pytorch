@@ -111,7 +111,7 @@ class TileAutotune:
         self.L1Stages: int = 2
         self.L0AStages: int = 2
         self.L0BStages: int = 2
-        self.L0CStages: int = 2
+        self.L0CStages: int = 1
         self.aicCoreNum: int = config.num_cube_core
         self.init_l1_l0_size(arch_type)
 

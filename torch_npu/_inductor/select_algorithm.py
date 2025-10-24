@@ -171,7 +171,7 @@ def patch_algorithm_selector():
                 log.debug("Precompiling choice with captured stdout: %s", choice)
                 with restore_stdout_stderr():
                     choice.precompile()
-            
+
             def on_complete(future):
                 assert future in start_times
                 elapsed_times[future] = time.time() - start_times[future]
@@ -324,7 +324,7 @@ def patch_algorithm_selector():
                 }
 
                 return timings
-            
+
             # TODO(px): figure out what this is for?
             # We take the union of allowed prologue inputs from all choices,
             # and, within benchmark fusion, don't allow prologue fusion for
@@ -441,17 +441,23 @@ def patch_algorithm_selector():
                 output.zero_()
                 if is_extern:
                     algo = choice.to_callable()
-                    fn = lambda: algo(*inpts, out=output)
+                    fn = algo
+                    args = tuple(inpts)
+                    kwargs = {"out": output}
                 else:
                     # catlass & triton
                     fn = choice.bmreq.make_run_fn(*inpts, output_tensor=output)
-                funcs.append(fn)
-            
-            # profiling
+                    args = ()
+                    kwargs = {}
+                funcs.append((fn, args, kwargs))
+
+            # batch profiling all funcs in single profiler
             func_times = do_batch_profiling(funcs)
             return {choice: func_times[i] for i, choice in enumerate(choices)}
-        
-        def do_batch_profiling(funcs: List[Callable], key: Optional[str] = None) -> List[Optional[float]]:
+
+        def do_batch_profiling(
+            funcs: List[Tuple[Callable, Tuple, Dict]], key: Optional[str] = None
+        ) -> List[Optional[float]]:
             import torch_npu
             import shutil
             import uuid
@@ -461,12 +467,11 @@ def patch_algorithm_selector():
                 if os.path.exists(base_path):
                     shutil.rmtree(base_path)
 
-            stream = torch.npu.current_stream()
             experimental_config = torch_npu.profiler._ExperimentalConfig(
                 aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization,
                 profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
                 l2_cache=False,
-                data_simplification=False
+                data_simplification=False,
             )
 
             random_uuid = uuid.uuid4().hex
@@ -474,55 +479,57 @@ def patch_algorithm_selector():
 
             num_funcs = len(funcs)
             torch_path = os.path.join(os.getcwd(), "profile_results", md5_hash)
-            WAIT = 1
-            WARMUP = 5
-            ACTIVE = 50
-            REPEAT = 1
-            SKIP_FIRST = 1
-            TOTAL_STEP = (WAIT + WARMUP + ACTIVE + SKIP_FIRST) * REPEAT
+            TOTAL_STEP = 50
+            l2_cache_size = 192 * (1 << 20)
+            buffer = torch.empty(l2_cache_size // 4, dtype=torch.int, device="npu")
+            buffer.zero_()
+            torch.npu.synchronize()  # shake out of any npu error
             with torch_npu.profiler.profile(
-                    activities=[
-                        torch_npu.profiler.ProfilerActivity.NPU
-                    ],
-                    schedule=torch_npu.profiler.schedule(wait=WAIT, warmup=WARMUP, active=ACTIVE, repeat=REPEAT, skip_first=SKIP_FIRST),
-                    on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(torch_path),
-                    record_shapes=False,
-                    profile_memory=False,
-                    with_stack=False,
-                    with_flops=False,
-                    with_modules=False,
-                    experimental_config=experimental_config) as prof:
-                stream.synchronize()
-                for _ in range(TOTAL_STEP):
-                    for fn in funcs:
-                        fn()
-                    torch.npu.synchronize()
-                    prof.step()
-                stream.synchronize()
+                activities=[torch_npu.profiler.ProfilerActivity.NPU],
+                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(torch_path),
+                record_shapes=False,
+                profile_memory=False,
+                with_stack=False,
+                with_flops=False,
+                with_modules=False,
+                experimental_config=experimental_config,
+            ):
+                for fn, args, kwargs in funcs:
+                    for _ in range(TOTAL_STEP):
+                        buffer.zero_()
+                        fn(*args, **kwargs)
+                        torch.npu.synchronize()
+            del buffer
 
             import pandas as pd
+
             for root, _, files in os.walk(torch_path):
                 for file in files:
-                    if file != 'kernel_details.csv':
+                    if file != "kernel_details.csv":
                         continue
                     target_file = os.path.join(root, file)
                     df = pd.read_csv(target_file)
+                    # filter out l2 cache clear operation
+                    filter_cond = ~df["Name"].str.contains(r"zero|ZerosLike", case=False, na=False)
+                    filter_df = df[filter_cond]
                     if key is not None:
-                        key_rows = df[df['Name'].str.contains(key, na=False)]
+                        key_rows = filter_df[filter_df["Name"].str.contains(key, na=False)]
                     else:
-                        key_rows = df
+                        key_rows = filter_df
                     time_cost = [0] * num_funcs
-                    for tiling_index in range(num_funcs):
-                        for active_index in range(ACTIVE):
-                            row_index = tiling_index + num_funcs * active_index
-                            time_cost[tiling_index] += key_rows.iloc[row_index]['Duration(us)']
-                    time_cost = [x / ACTIVE / 1e3 for x in time_cost]
+                    for func_idx in range(num_funcs):
+                        for active_index in range(TOTAL_STEP):
+                            row_index = active_index + func_idx * TOTAL_STEP
+                            time_cost[func_idx] += key_rows.iloc[row_index][
+                                "Duration(us)"
+                            ]
+                    time_cost = [x / TOTAL_STEP / 1e3 for x in time_cost]
                     delete_file(torch_path)
                     return time_cost
 
             delete_file(torch_path)
             return []
-            
+
         def benchmark_in_current_process(
             choices: Union[List[ExternKernelCaller], List[TritonTemplateCaller]],
         ) -> Dict[Union[ExternKernelCaller, TritonTemplateCaller], float]:
