@@ -1107,7 +1107,6 @@ ProcessGroupHCCL::ProcessGroupHCCL(
                 c10_npu::option::OptionsManager::IsHcclZeroCopyEnable(), c10_npu::NPUCachingAllocator::checkConfigExpandableSegments());
         }
     }
-    ASCEND_LOGI("process group created, group id is %s.", options_->group_id.c_str());
     logger->info("process group created, group id is %s.", options_->group_id.c_str());
 }
 
