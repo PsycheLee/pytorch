@@ -39,7 +39,7 @@ void initialize_npushmem_with_store(
     logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem_with_store, unique_id rank is %d, version %d, internal is %s.",
         rank, unique_ids[0].version, unique_ids[0].internal);
 
-    auto env_val = std::getenv("SHMEM_INIT_SIZE");
+    auto env_val = std::getenv("NPU_SHMEM_SYMMETRIC_SIZE");
     int64_t init_size = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : local_mem_size;
     shmem_init_attr_t* attributes;
     logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem_with_store, start shmem_set_attr rank is %d, world_size is %d, size is %d.",
