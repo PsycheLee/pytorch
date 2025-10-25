@@ -652,5 +652,22 @@ bool OptionsManager::IsCompactErrorOutput()
     return should_print;
 }
 
+uint64_t OptionsManager::GetShmemSymmetricSize()
+{
+    static uint64_t symmetricSize = []() -> uint64_t {
+        static uint64_t defaultMemSize = 1024ULL * 1024 * 1024;
+        static uint64_t maxMemSize = 8ULL * 1024 * 1024 * 1024 * 1024;
+        static uint64_t minMemSize = 32;
+
+        char *env_val = std::getenv("NPU_SHMEM_SYMMETRIC_SIZE");
+        int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : defaultMemSize;
+        if (envFlag > maxMemSize || envFlag < minMemSize) {
+            return defaultMemSize;
+        }
+        return envFlag;
+    }();
+    return symmetricSize;
+}
+
 } // namespace option
 } // namespace c10_npu
