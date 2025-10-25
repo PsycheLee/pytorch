@@ -414,7 +414,8 @@ aclError AclrtSetOpExecuteTimeOut(uint32_t timeout) {
     return func(timeout);
 }
 
-aclError AclrtSetOpExecuteTimeOutV2(uint64_t timeout) {
+aclError AclrtSetOpExecuteTimeOutV2(uint64_t timeout) 
+{
     typedef aclError (*AclrtSetOpExecuteTimeOutV2)(uint64_t, uint64_t *);
     static AclrtSetOpExecuteTimeOutV2 func = nullptr;
     if (func == nullptr) {
@@ -426,7 +427,6 @@ aclError AclrtSetOpExecuteTimeOutV2(uint64_t timeout) {
     ASCEND_LOGI("AclrtSetOpExecuteTimeOutV2 set actual timeout: %zuus", static_cast<size_t>(actualTimeout));
     return ret;
 }
-
 
 aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag) {
     typedef aclError (*AclrtGetStreamOverflowSwitch)(aclrtStream, uint32_t*);
