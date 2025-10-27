@@ -2675,6 +2675,7 @@ void check_npu_single_tensor(const at::Tensor& tensor)
     if (!torch_npu::utils::is_npu(tensor) || tensor.is_sparse()) {
         TORCH_CHECK(false, "Tensors must be NPU and dense", DIST_ERROR(ErrCode::TYPE));
     }
+
     if (!tensor.is_contiguous(tensor.suggest_memory_format())) {
         TORCH_CHECK(false, "Tensors must be contiguous", DIST_ERROR(ErrCode::TYPE));
     }
