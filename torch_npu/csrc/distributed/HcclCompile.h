@@ -315,6 +315,7 @@ HcclResult hcclCommExchangeMem(HcclComm comm, void *windowHandle, uint32_t *peer
     if (func == nullptr) {
         func = (HcclCommExchangeMemFunc)GET_FUNC(HcclCommExchangeMem)
     }
+
     TORCH_CHECK(func, "Failed to find function ", "HcclCommExchangeMem", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(comm, windowHandle, peerRanks, peerRankNum);
     return ret;
