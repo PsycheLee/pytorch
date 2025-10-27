@@ -666,7 +666,7 @@ uint64_t OptionsManager::GetShmemSymmetricSize()
         double p = -1.0;
         char f = '\0';
         char rest = '\0';
-        int n = sscanf(str, "%lf%c%c", &p, &f, &rest);
+        int n = sscanf(env_val, "%lf%c%c", &p, &f, &rest);
         if (n == 2) { // 2 for xxx k/m/g/t
             switch (f) {
                 case 'k':
