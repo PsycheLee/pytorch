@@ -41,7 +41,7 @@ void initialize_npushmem_with_store(
 
     int64_t init_size = c10_npu::option::OptionsManager::GetShmemSymmetricSize();
     shmem_init_attr_t* attributes;
-    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem_with_store, start shmem_set_attr rank is %d, world_size is %d, size is %d.",
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem_with_store, start shmem_set_attr rank is %d, world_size is %d, size is %llu.",
         rank, world_size, init_size);
     status = c10d::symmetric_memory::Shmem_set_attr(rank, world_size, init_size, nullptr, &attributes);
     TORCH_CHECK(status == 0, "shmem_set_attr failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
