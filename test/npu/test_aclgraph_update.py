@@ -186,7 +186,7 @@ class TestIFAAclgraphUpdate(TestCase):
         s = torch.npu.stream()
         s.wait_stream(torch.npu.current_stream())
         model.eval()
-        with torch.npu.stream(s)
+        with torch.npu.stream(s):
             for i in range(3):
                 y_pred = model(static_input)
         torch.npu.current_stream.wait_stream()
