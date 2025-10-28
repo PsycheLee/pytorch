@@ -32,7 +32,6 @@ class TestFuseAddSoftmaxDropout(TestCase):
 
         self.assertRtolEqual(npu_output.detach().cpu().numpy(), high_performance_output.detach().cpu().numpy())
 
-    # 新增DT
     def test_training_false_with_zero_dropout(self):
         training = False
         dropout = torch_npu.contrib.module.DropoutWithByteMask(0.0)

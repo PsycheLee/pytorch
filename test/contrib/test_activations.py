@@ -112,7 +112,6 @@ class TestActivations(TestCase):
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_inputgrad, npu_inputgrad)
 
-    # 新增DT
     def test_check_compatibility_once_invalid_hidden_states_shape(self):
         hidden_states = torch_npu.npu_format_cast(torch.randn(30, 1024).npu(), 29)
         attention_mask = torch_npu.npu_format_cast(torch.randn(2, 1, 8, 8).npu(), 29)
