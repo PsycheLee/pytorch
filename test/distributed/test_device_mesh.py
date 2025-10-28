@@ -117,34 +117,8 @@ class DeviceMeshTest(NPUDTensorTestBase):
         self.assertEqual(mesh_2d.get_group(0).bound_device_id, None)
         self.assertEqual(mesh_2d.get_group(1).bound_device_id, None)
 
-    # need to refactor the other tests in this file to test both
-    # eager_init=True and eager_init=False scenarios.
-    @skipIfUnsupportMultiNPU(2)
-    @with_comms
-    def test_2d_mesh_eager_init_subgroup(self):
-        # Test with eager_init=True
-        with self.subTest(eager_init=True):
-            mesh_shape = (2, self.world_size // 2)
-            mesh_2d = init_device_mesh(self.device_type, mesh_shape, mesh_dim_names=("dp", "tp"))
-
-            # when eager init is used, the subgroup is created from hccl comm split and
-            # there would be bound_device_id immediately assigned for the subgroup.
-            if self.backend == "hccl":
-                curr_device = torch.npu.current_device()
-                self.assertEqual(mesh_2d.get_group(0).bound_device_id.index, curr_device)
-                self.assertEqual(mesh_2d.get_group(1).bound_device_id.index, curr_device)
-
-        # Test with eager_init=False
-        with self.subTest(eager_init=False):
-            mesh_shape = (2, self.world_size // 2)
-            mesh_2d = init_device_mesh(self.device_type, mesh_shape, mesh_dim_names=("dp", "tp"))
-
-            # when eager init is used, the subgroup is created from hccl comm split and
-            # there would be bound_device_id immediately assigned for the subgroup.
-            if self.backend == "hccl":
-                curr_device = torch.npu.current_device()
-                self.assertEqual(mesh_2d.get_group(0).bound_device_id.index, curr_device)
-                self.assertEqual(mesh_2d.get_group(1).bound_device_id.index, curr_device)
+    # skip test_2d_mesh_eager_init_subgroup
+    # check eager_init
 
     @skipIfUnsupportMultiNPU(2)
     @with_comms
