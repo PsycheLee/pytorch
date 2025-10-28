@@ -250,7 +250,7 @@ void NPUGraph::enable_debug_mode()
     _npu_graphs_debug = true;
 }
 
-void NPUGraph::debug_dump()
+void NPUGraph::debug_dump(const std::string& debug_path)
 {
     TORCH_CHECK(has_graph_exec_,
                 "Called NPUGraph::debug_dump without a preceding successful capture.");
