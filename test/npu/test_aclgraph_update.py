@@ -1,11 +1,11 @@
 import unittest
 from dataclasses import dataclass
 from itertools import chain
+import os
 
 import random
 import numpy as np
 import torch
-import os
 
 import torch_npu
 from torch_npu.testing.common_utils import SupportedDevices
@@ -187,7 +187,7 @@ class TestIFAAclgraphUpdate(TestCase):
         s.wait_stream(torch.npu.current_stream())
         model.eval()
         with torch.npu.stream(s):
-            for i in range(3):
+            for _ in range(3):
                 y_pred = model(static_input)
         torch.npu.current_stream.wait_stream()
         g = torch.npu.NPUGraph()
