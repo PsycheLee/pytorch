@@ -252,14 +252,11 @@ void NPUGraph::enable_debug_mode()
 
 void NPUGraph::debug_dump()
 {
-    if (_npu_graphs_debug) {
-        if (has_graph_exec_) {
-            TORCH_WARN("DEBUG: calling NPUGraph::debug_dump() for model id ", model_ri_);
-            NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIDebugPrint(model_ri_));
-        }
-    } else {
-        TORCH_WARN("NPU Graphs debug not enabled, set with NPUGraph::enable_debug_mode().");
-    }
+    TORCH_CHECK(has_graph_exec_,
+                "Called NPUGraph::debug_dump without a preceding successful capture.");
+
+    TORCH_WARN("calling NPUGraph::debug_dump() for model id ", model_ri_);
+    NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIDebugJsonPrint(model_ri_, debug_path.c_str()));
 }
 
 void NPUGraph::reset()
