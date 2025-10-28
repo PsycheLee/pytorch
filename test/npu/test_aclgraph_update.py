@@ -5,6 +5,7 @@ from itertools import chain
 import random
 import numpy as np
 import torch
+import os
 
 import torch_npu
 from torch_npu.testing.common_utils import SupportedDevices
@@ -172,6 +173,34 @@ class TestIFAAclgraphUpdate(TestCase):
         g.replay()
         self.assertEqual(output.cpu(), res_src[0].cpu())
         self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
+
+    @SupportedDevices(['Ascend910B'])
+    def test_npugraph_debug_dump(self):
+        N, D_in, H, D_out = 640, 4096, 2048, 1024
+        model = torch.nn.Sequential(torch.nn.Linear(D_in, H),
+                                    torch.nn.Dropout(p=0.2),
+                                    torch.nnLinear(H, D_out),
+                                    torch.nn.Dropout(p=0.1)).npu()
+        
+        static_input = torch.randn(N, D_in, device='npu')
+        s = torch.npu.stream()
+        s.wait_stream(torch.npu.current_stream())
+        model.eval()
+        with torch.npu.stream(s)
+            for i in range(3):
+                y_pred = model(static_input)
+        torch.npu.current_stream.wait_stream()
+        g = torch.npu.NPUGraph()
+        with torch.npu.graph(g):
+            static_y_pred = model(static_input)
+
+        file_path = os.path.jion(os.getcwd(), "jsonPrint.json")
+        if os.path.exists(file_path) and os.path.isfile(file_path):
+            os.remove(file_path)
+
+        g.debug_dump(file_path)
+        self.assertTrue(os.path.getSize(file_path) > 0, "npugraph debug dump assert error")
+        os.remove(file_path)
 
 
 @dataclass
