@@ -621,3 +621,8 @@ def _erase_stream(tensor, stream):
                                 stream_id=stream.stream_id,
                                 device_index=stream.device_index,
                                 device_type=stream.device_type)
+
+
+def set_op_timeout_ms(timeout):
+    torch_npu.npu._lazy_init()
+    torch_npu._C._npu_set_op_timeout_ms(timeout)
