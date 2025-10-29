@@ -625,4 +625,4 @@ def _erase_stream(tensor, stream):
 
 def set_op_timeout_ms(timeout):
     torch_npu.npu._lazy_init()
-    return torch_npu._C._npu_set_op_timeout_ms(timeout)
+    torch_npu._C._npu_set_op_timeout_ms(timeout)

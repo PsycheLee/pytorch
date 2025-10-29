@@ -1921,7 +1921,7 @@ PyObject* THNPModule_setOpTimeoutMs(PyObject* self, PyObject* arg)
     NPUStatus ret = ptr->repo->MakeSureQueueEmpty();
     if (ret != NPU_STATUS_SUCCESS) {
         ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
-        return nullptr;
+        return;
     }
     uint64_t timeout = THPUtils_unpackUInt64(arg);
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOutV2(timeout));
