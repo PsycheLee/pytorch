@@ -227,6 +227,11 @@ void NPUGraph::replay()
 
     // model_ri_ may be replayed in any stream.
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIExecuteAsync(model_ri_, c10_npu::getCurrentNPUStream()));
+
+#ifndef BUILD_LIBTORCH
+    // Reset the counter for Allocation Context counts
+    ::c10_npu::NPUCachingAllocator::resetAllocationContextCountingCnt();
+#endif
 }
 
 void NPUGraph::enable_debug_mode()
