@@ -1919,10 +1919,7 @@ PyObject* THNPModule_setOpTimeoutMs(PyObject* self, PyObject* arg)
     auto ptr = NPUStream_internals(getDefaultNPUStream());
     TORCH_INTERNAL_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
     NPUStatus ret = ptr->repo->MakeSureQueueEmpty();
-    if (ret != NPU_STATUS_SUCCESS) {
-        ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
-        return;
-    }
+    TORCH_INTERNAL_ASSERT(ret == NPU_STATUS_SUCCESS, "MakeSureQueueEmpty failed, ret: ", ret.c_str());
     uint64_t timeout = THPUtils_unpackUInt64(arg);
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOutV2(timeout));
     Py_RETURN_NONE;
