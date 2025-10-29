@@ -424,12 +424,12 @@ class TestRpc(TestCase):
         self.assertIn('worker1', options.device_maps)
         self.assertEqual(len(options.device_maps["worker1"]), 1)
 
-    def test_to_device_map_invalid_mapping(self):
+    def test_device_map_invalid_mapping(self):
         device_map = {'npu:0': 'npu:1', 'npu:2': 'npu:1'}
         with self.assertRaises(ValueError):
             _to_device_map(device_map)
 
-    def test_to_device_map_effective_mapping(self):
+    def test_device_map_effective(self):
         device_map = {'npu:0': 'npu:1', 'npu:2': 'npu:3'}
         result = _to_device_map(device_map)
         self.assertEqual(len(result), 2)
