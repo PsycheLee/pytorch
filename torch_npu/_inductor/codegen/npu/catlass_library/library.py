@@ -184,6 +184,8 @@ class BlockSwizzle(enum.Enum):
     GemmIdentityBlockSwizzle_31 = enum_auto()
     GemmIdentityBlockSwizzle_40 = enum_auto()
     GemmIdentityBlockSwizzle_41 = enum_auto()
+    StreamkGemmIdentityBlockSwizzle_30 = enum_auto()
+    StreamkGemmIdentityBlockSwizzle_31 = enum_auto()
 
 
 BlockSwizzleTag = {
@@ -191,6 +193,8 @@ BlockSwizzleTag = {
     BlockSwizzle.GemmIdentityBlockSwizzle_31: "Catlass::Gemm::Block::GemmIdentityBlockSwizzle<3, 1>",
     BlockSwizzle.GemmIdentityBlockSwizzle_40: "Catlass::Gemm::Block::GemmIdentityBlockSwizzle<4, 0>",
     BlockSwizzle.GemmIdentityBlockSwizzle_41: "Catlass::Gemm::Block::GemmIdentityBlockSwizzle<4, 1>",
+    BlockSwizzle.StreamkGemmIdentityBlockSwizzle_30: "Catlass::Gemm::Block::StreamkGemmIdentityBlockSwizzle<3, 0>",
+    BlockSwizzle.StreamkGemmIdentityBlockSwizzle_31: "Catlass::Gemm::Block::StreamkGemmIdentityBlockSwizzle<3, 1>",
 }
 
 
@@ -199,6 +203,8 @@ ShortBlockSwizzleNames = {
     BlockSwizzle.GemmIdentityBlockSwizzle_31: "idbs31",
     BlockSwizzle.GemmIdentityBlockSwizzle_40: "idbs40",
     BlockSwizzle.GemmIdentityBlockSwizzle_41: "idbs41",
+    BlockSwizzle.StreamkGemmIdentityBlockSwizzle_30: "skidbs30",
+    BlockSwizzle.StreamkGemmIdentityBlockSwizzle_31: "skidbs31",
 }
 
 
@@ -210,6 +216,7 @@ class GemmKind(enum.Enum):
     MatmulBias = enum_auto()
     BasicMatmulTla = enum_auto()
     BatchedMatmulTla = enum_auto()
+    StreamkMatmulTla = enum_auto()
 
     # GEMM
     Gemm = enum_auto()
@@ -223,6 +230,7 @@ GemmKindNames = {
     GemmKind.MatmulBias: "MatmulBias",
     GemmKind.BasicMatmulTla: "BasicMatmulTla",
     GemmKind.BatchedMatmulTla: "BatchedMatmulTla",
+    GemmKind.StreamkMatmulTla: "StreamkMatmulTla",
     GemmKind.Gemm: "KernelGemm",
     GemmKind.Group: "KernelGroupGemm",
 }

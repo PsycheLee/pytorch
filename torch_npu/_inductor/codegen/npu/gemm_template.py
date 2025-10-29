@@ -158,6 +158,44 @@ TLA_MM_ARGS_CATLASS_1X = r"""
 """
 
 
+# StreamK Matmul Tla Args
+STREAMK_TLA_MM_ARGS_CATLASS_1X = r"""
+    // Initialize GemmUniversal1xInstance arguments.
+
+    // Define ArchTag
+    using ArchTag = {{op_instance.arch_typename()}};
+
+    using ElementA = {{kernel.catlass_dtype(X)}};
+    using ElementB = {{kernel.catlass_dtype(W)}};
+    using ElementC = {{kernel.catlass_dtype(Y)}};
+    using ElementBias = {{kernel.catlass_dtype(Bias)}};
+
+    // Define the layout
+    using LayoutTagA = {{op_instance.layoutA_typename()}};
+    using LayoutTagB = {{op_instance.layoutB_typename()}};
+    using LayoutTagC = {{op_instance.layoutC_typename()}};
+    using LayoutTagBias = Catlass::layout::VectorLayout;
+
+    using DispatchPolicy = {{op_instance.dispatch_policy_typename()}};
+    using L1TileShape = {{op_instance.tile_description.l1_tile_typename(True)}};
+    using L0TileShape = {{op_instance.tile_description.l0_tile_typename(True)}};
+
+    using TileCopy = 
+        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias, LayoutTagBias>;
+    using GemmBlock = 
+        Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
+                                  ElementA, ElementB, ElementC, ElementBias, TileCopy>;
+    // using BlockScheduler = {{op_instance.swizzle_typename()}};
+    // choose block scheduler automatically according to if M is greater than N
+    using BlockScheduler30 = typename Gemm::Block::StreamkGemmIdentityBlockSwizzle<3, 0>;
+    using BlockScheduler31 = typename Gemm::Block::StreamkGemmIdentityBlockSwizzle<3, 1>;
+    {{epilogue_arguments}}
+
+    // using GemmKernel = Gemm::Kernel::{{op_instance.gemm_typename()}}<GemmBlock, BlockEpilogue, BlockScheduler>;
+    // using GemmAdapter = Gemm::Device::DeviceGemm<GemmKernel>;
+"""
+
+
 # Optimized Matmul template
 OPT_MM_TEMPLATE_CATLASS_1X = r"""
 {{template.header().getvalue()}}
@@ -668,7 +706,7 @@ GEMM_ARGS_CATLASS_1X_EPILOGUE = r"""
 
 class BiasShape(enum.IntEnum):
     NO_BIAS = 0
-    N_BIAS = 1   # bias shape is (N,)
+    N_BIAS = 1  # bias shape is (N,)
     MN_BIAS = 2  # bias shape is (M, N)
 
 
@@ -975,6 +1013,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                     #include "catlass/gemm/kernel/matmul_bias.hpp"
                     #include "catlass/gemm/kernel/basic_matmul_tla.hpp"
                     #include "catlass/gemm/kernel/batched_matmul_tla.hpp"
+                    #include "catlass/gemm/kernel/streamk_matmul_tla.hpp"
                 """
             )
         return res
@@ -1132,11 +1171,10 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         ), "op argument is required and has to be an instance of GemmOperation"
 
         assert len(self.input_nodes) >= 2 and self.output_node is not None
+        for input_node in self.input_nodes:
+            if not isinstance(input_node.layout, FixedLayout):
+                input_node.freeze_layout()
         X, W = self.input_nodes[0], self.input_nodes[1]
-        if not isinstance(X.layout, FixedLayout):
-            raise NotImplementedError("X.layout is not fixed")
-        if not isinstance(W.layout, FixedLayout):
-            raise NotImplementedError("W.layout is not fixed")
 
         Y = self.output_node
         if template_buffer_node is not None:
@@ -1328,7 +1366,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             MM_ARGS_CATLASS_1X_VOID_EPILOGUE,
         )
 
-        # Tla Matmul Template
+        # BasicMatmul Tla Template
         gemm_kinds = [
             catlass_lib.GemmKind.BasicMatmulTla,
             catlass_lib.GemmKind.BatchedMatmulTla,
@@ -1340,6 +1378,15 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         )
         self.template_map.update({kind: template_val for kind in gemm_kinds})
         self.template_args_map.update({kind: template_args_val for kind in gemm_kinds})
+
+        # StreamK Matmul Tla Template
+        self.template_map[catlass_lib.GemmKind.StreamkMatmulTla] = (
+            TLA_MM_TEMPLATE_CATLASS_1X
+        )
+        self.template_args_map[catlass_lib.GemmKind.StreamkMatmulTla] = (
+            STREAMK_TLA_MM_ARGS_CATLASS_1X,
+            MM_ARGS_CATLASS_1X_VOID_EPILOGUE,
+        )
 
         # Kernel arguments & calls
         self.kernel_args_map[catlass_lib.GemmKind.BasicMatmul] = (
@@ -1354,9 +1401,13 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         self.kernel_args_map[catlass_lib.GemmKind.Gemm] = (
             GEMM_KERNEL_ARGUMENTS_CATLASS_1X
         )
-        self.kernel_args_map[catlass_lib.GemmKind.BasicMatmulTla] = (
-            TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X
-        )
+        # BasicMatmulTla & StreamKMatmulTla
+        gemm_kinds = [
+            catlass_lib.GemmKind.BasicMatmulTla,
+            catlass_lib.GemmKind.StreamkMatmulTla,
+        ]
+        kernel_args_val = TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X
+        self.kernel_args_map.update({kind: kernel_args_val for kind in gemm_kinds})
         self.kernel_args_map[catlass_lib.GemmKind.BatchedMatmulTla] = (
             TLA_BMM_KERNEL_ARGUMENTS_CATLASS_1X
         )
@@ -1390,6 +1441,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             catlass_lib.GemmKind.BasicMatmul,
             catlass_lib.GemmKind.OptimizedMatmul,
             catlass_lib.GemmKind.BasicMatmulTla,  # support mm and mm+bias
+            catlass_lib.GemmKind.StreamkMatmulTla,
         }
         if not inductor_npu_config.catlass_ignore_gemm_in_standard_mm:
             supported_kinds.add(catlass_lib.GemmKind.Gemm)

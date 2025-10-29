@@ -190,6 +190,7 @@ def Generate910D_MM(manifest, shape_desc):
 
     gemm_kinds = [
         GemmKind.BasicMatmulTla,
+        GemmKind.StreamkMatmulTla,
     ]
 
     arch = ArchType.A5
