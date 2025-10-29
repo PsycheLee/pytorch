@@ -143,6 +143,10 @@ class TileAutotune:
     @staticmethod
     def align_down(n, alignment=16):
         return n // alignment * alignment
+    
+    @staticmethod
+    def align_up(n, alignment=16):
+        return (n + alignment - 1) // alignment * alignment
 
     @staticmethod
     def aligned_decrease_iterator(value, alignment=16, ratio=0.5, down_limit=0):
@@ -159,31 +163,62 @@ class TileAutotune:
             current -= alignment
 
     def tile_heuristics(self, shape_desc, configs, num_left=4):
-        M, N, _ = shape_desc
+        # NB: This heuristics only consider m&n splitting situation
+        # Heuristics principle:
+        # 1. Calculate the num iteration that needs to scheduler and the ratio of tail_blocks/aicCoreNum
+        # 2. When the iter is the same, comparison priority a). ratio>=0.8; b) l1_k; c) l0_k
+        # 3. If the above comparson is equal, select smallest l1_n when l1_m is the same;
+        #    select smallest l1_m when l1_n is the same
+        # 4. Use `num_left` to limit the final number of configs
+
+        M, N, _, _ = shape_desc
+
+        def calculate_blocks(cfg):
+            m_blk = math.ceil(M / cfg[0])
+            n_blk = math.ceil(N / cfg[1])
+            return m_blk * n_blk
 
         def calculate_iter(cfg):
             m_iter = math.ceil(M / cfg[0])
             n_iter = math.ceil(N / cfg[1])
             return math.ceil((m_iter * n_iter) / self.aicCoreNum)
 
-        # Heuristics principle:
-        # 1. Calculate the num iteration that needs to scheduler,
-        #    select the smallest tile (l1m * l1n) when the iter is the same
-        # 2. When the tile is the same, select larger l1k/l0k
+        def update_list(cfg_list, new_cfg):
+            l1m = new_cfg[0]
+            l1n = new_cfg[1]
+            m2n = {cfg[0]: (i, cfg[1]) for i, cfg in enumerate(cfg_list)}
+            n2m = {cfg[1]: (i, cfg[0]) for i, cfg in enumerate(cfg_list)}
+
+            if l1m not in m2n and l1n not in n2m:
+                cfg_list.append(cfg)
+            elif l1m in m2n:
+                if l1n < m2n[l1m][1]:
+                    idx = m2n[l1m][0]
+                    del cfg_list[idx]
+                    cfg_list.append(new_cfg)
+            elif l1n in n2m:
+                if l1m < n2m[l1n][1]:
+                    idx = n2m[l1n][0]
+                    del cfg_list[idx]
+                    cfg_list.append(new_cfg)
+
         best_by_iter = {}
         for cfg in configs:
             num_iter = calculate_iter(cfg)
-            tile_mn = cfg[0] * cfg[1]
-            key = (tile_mn, -cfg[2], -cfg[3])
+            tail_blocks = calculate_blocks(cfg) % self.aicCoreNum
+            use_ratio = 1 if tail_blocks == 0 else float(tail_blocks) / self.aicCoreNum
+            metric = 1 if use_ratio >= 0.8 else 0
+            key = (metric, cfg[2], cfg[3])
 
             if num_iter not in best_by_iter:
                 best_by_iter[num_iter] = (key, [cfg])
             else:
                 best_key, cfg_list = best_by_iter[num_iter]
-                if key < best_key:
+                if key > best_key:
                     best_by_iter[num_iter] = (key, [cfg])
                 elif key == best_key:
-                    cfg_list.append(cfg)
+                    # l1k & l0k are the same
+                    update_list(cfg_list, cfg)
 
         final_configs = []
         for num_iter in sorted(best_by_iter.keys()):
@@ -198,11 +233,11 @@ class TileAutotune:
         return final_configs
 
     def filter_configs(self, shape_desc, dispatch_policy, configs):
-        M, N, K = shape_desc
+        M, N, K, _ = shape_desc
 
         def filter_mmad_multi_batch(tile_config) -> bool:
-            """Filter for MmadMultiBatch: l1_m >= M && l1_n >= N"""
-            return tile_config[0] >= M and tile_config[1] >= N
+            """Filter for MmadMultiBatch: l1_m >= M && l1_n >= N && l1_k >= K"""
+            return tile_config[0] >= M and tile_config[1] >= N and tile_config[2] >= K
 
         def filter_small(tile_config) -> bool:
             """Filter for MmadSmall: checks core count constraints and dimensions"""
@@ -218,6 +253,17 @@ class TileAutotune:
 
         filter_func = filter_funcs[dispatch_policy]
         return [cfg for cfg in configs if filter_func(cfg)]
+    
+    def adjust_l1_tileshape(self, dtype_size, l1_m, l1_n, l1_k):
+        l1BiasSize = l1_n * dtype_size
+        while (
+            (l1_m + l1_n) * l1_k * dtype_size * self.L1Stages + l1BiasSize
+        ) > self.L1Size:
+            if l1_m > l1_n:
+                l1_m -= 16
+            else:
+                l1_n -= 16
+        return (l1_m, l1_n)
 
     def gen_tile_configs(self, op_kind, dispatch_policy, dtype_size, shape_desc):
         if dispatch_policy in self._l1_l0_stages:
@@ -232,7 +278,8 @@ class TileAutotune:
         L0Size = min(L0ASize, L0BSize)
 
         configs = set()
-        M, N, K = shape_desc
+        # bias_type 0: no bias; 1: (n,) bias; 2: (m, n) bias
+        M, N, K, bias_type = shape_desc
         min_mn, max_mn = min(M, N), max(M, N)
 
         # helper method
@@ -240,7 +287,7 @@ class TileAutotune:
             BLOCK_max_mn_start = self.align_down(
                 min(max_mn, int(L0CSize // BLOCK_min_mn // 4))
             )
-            down_limit = self.align_down(math.ceil(BLOCK_max_mn_start / 8))
+            down_limit = self.align_down(math.ceil(BLOCK_max_mn_start / 16))
             for BLOCK_max_mn in self.aligned_decrease_iterator(
                 BLOCK_max_mn_start, down_limit=down_limit
             ):
@@ -258,6 +305,9 @@ class TileAutotune:
                     BLOCK_M, BLOCK_N = BLOCK_min_mn, BLOCK_max_mn
                 else:
                     BLOCK_M, BLOCK_N = BLOCK_max_mn, BLOCK_min_mn
+                
+                if bias_type == 1:
+                    BLOCK_M, BLOCK_N = self.adjust_l1_tileshape(dtype_size, BLOCK_M, BLOCK_N, BLOCK_K)
 
                 if dispatch_policy == DispatchPolicyType.MmadMultiBatch:
                     # this policy need l1_k == l0_k
@@ -269,7 +319,7 @@ class TileAutotune:
         upper_limit = self.floor_power_of_2(int((L0CSize // 4) ** 0.5))
         if min_mn < 128:
             # non-split case
-            min_mn = max(min_mn, 16)
+            min_mn = self.align_up(min_mn)
             add_block_sizes_to_configs(min_mn)
 
         BLOCK_min_mn_start = min(self.align_down(min_mn), upper_limit)

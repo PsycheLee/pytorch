@@ -3,7 +3,6 @@ import enum
 import logging
 import re
 from abc import ABC, abstractmethod
-from enum import auto as enum_auto
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import sympy
@@ -44,7 +43,7 @@ template <bool isMGreaterN, typename LayoutA, typename LayoutB, typename LayoutC
 int LaunchGemmKernelImpl(
     uint32_t B, const GemmCoord& problemShape,
     const LayoutA& layoutA, const LayoutB& layoutB, const LayoutC& layoutC,
-    uint8_t* deviceA, uint8_t* deviceB, uint8_t* deviceC,
+    uint8_t* deviceA, uint8_t* deviceB, uint8_t* deviceC, uint8_t* deviceBias,
     size_t* workspace_size, uint8_t* workspace, aclrtStream stream
 )
 {
@@ -104,10 +103,10 @@ PT_EXPORT {{kernel_call_signature}} {
 
     if (m > n) {
         LaunchGemmKernelImpl<true>(B, problemShape, layoutA, layoutB, layoutC,
-            deviceA, deviceB, deviceC, workspace_size, workspace, stream);
+            deviceA, deviceB, deviceC, deviceBias, workspace_size, workspace, stream);
     } else {
         LaunchGemmKernelImpl<false>(B, problemShape, layoutA, layoutB, layoutC,
-            deviceA, deviceB, deviceC, workspace_size, workspace, stream);
+            deviceA, deviceB, deviceC, deviceBias, workspace_size, workspace, stream);
     }
     }
     catch (std::exception& e) {
@@ -132,22 +131,22 @@ TLA_MM_ARGS_CATLASS_1X = r"""
     using ElementA = {{kernel.catlass_dtype(X)}};
     using ElementB = {{kernel.catlass_dtype(W)}};
     using ElementC = {{kernel.catlass_dtype(Y)}};
+    using ElementBias = {{kernel.catlass_dtype(Bias)}};
 
     // Define the layout
     using LayoutTagA = {{op_instance.layoutA_typename()}};
     using LayoutTagB = {{op_instance.layoutB_typename()}};
     using LayoutTagC = {{op_instance.layoutC_typename()}};
-    using LayoutBias = Catlass::layout::VectorLayout;
 
     using DispatchPolicy = {{op_instance.dispatch_policy_typename()}};
     using L1TileShape = {{op_instance.tile_description.l1_tile_typename(True)}};
     using L0TileShape = {{op_instance.tile_description.l0_tile_typename(True)}};
 
     using TileCopy = 
-        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC>;
+        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias>;
     using GemmBlock = 
         Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
-                                  ElementA, ElementB, ElementC, void, TileCopy>;
+                                  ElementA, ElementB, ElementC, ElementBias, TileCopy>;
     // using BlockScheduler = {{op_instance.swizzle_typename()}};
     // choose block scheduler automatically according to if M is greater than N
     using BlockScheduler30 = typename Gemm::Block::GemmIdentityBlockSwizzle<3, 0>;
@@ -505,7 +504,7 @@ MMBIAS_KERNEL_ARGUMENTS_CATLASS_1X = r"""
 
 
 TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
-    typename GemmKernel::Arguments arguments{problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC};
+    typename GemmKernel::Arguments arguments{problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC, deviceBias};
 """
 
 
@@ -667,10 +666,10 @@ GEMM_ARGS_CATLASS_1X_EPILOGUE = r"""
 """
 
 
-class BiasShape(enum.Enum):
-    NO_BIAS = enum_auto()
-    N_BIAS = enum_auto()   # bias shape is (N,)
-    MN_BIAS = enum_auto()  # bias shape is (M, N)
+class BiasShape(enum.IntEnum):
+    NO_BIAS = 0
+    N_BIAS = 1   # bias shape is (N,)
+    MN_BIAS = 2  # bias shape is (M, N)
 
 
 class CATLASSGemmTemplate(CATLASSTemplate, ABC):
@@ -706,6 +705,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                 if bias_first_stride != 0 and not (self.shape_desc[1] == 1)
                 else BiasShape.N_BIAS
             )
+        self.shape_desc = self.shape_desc + (self.bias_shape,)
         self.init_templates_map()
 
     @staticmethod
@@ -1373,29 +1373,23 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         op_kind: "catlass_lib.GemmKind",  # type: ignore[name-defined]  # noqa: F821
     ) -> bool:
         # not support D = (A @ B) * alpha + beta * C, where C's shape is (M, N)
-        if not self._is_standard_matmul() and self.bias_shape == BiasShape.MN_BIAS:
+        if not self._is_standard_matmul() or self.bias_shape == BiasShape.MN_BIAS:
             return False
 
         # not support D = (A @ B) + C, where A @ B is a bmm
         if self.is_batchmm and self.bias_shape != BiasShape.NO_BIAS:
             return False
 
-        if not self._is_standard_matmul() or self.bias_shape == BiasShape.MN_BIAS:
-            return op_kind == catlass_lib.GemmKind.Gemm
-
         if self.is_batchmm:
             # A5 version
             return op_kind == catlass_lib.GemmKind.BatchedMatmulTla
             # return op_kind == catlass_lib.GemmKind.BatchedMatmul
 
-        if self.bias_shape == BiasShape.N_BIAS:
-            return op_kind == catlass_lib.GemmKind.MatmulBias
-
         # simple matmul: A @ B
         supported_kinds = {
             catlass_lib.GemmKind.BasicMatmul,
             catlass_lib.GemmKind.OptimizedMatmul,
-            catlass_lib.GemmKind.BasicMatmulTla,
+            catlass_lib.GemmKind.BasicMatmulTla,  # support mm and mm+bias
         }
         if not inductor_npu_config.catlass_ignore_gemm_in_standard_mm:
             supported_kinds.add(catlass_lib.GemmKind.Gemm)

@@ -78,7 +78,7 @@ GENERATE_LIST = [
     aten.reciprocal,
     aten.mm,
     aten.bmm,
-    # aten.addmm,
+    aten.addmm,
 ]
 
 GENERATE_LIST2 = [
@@ -110,5 +110,5 @@ LOWERING_OVERLOAD_OP = [
     aten.cat,
     aten.mm,
     aten.bmm,
-    # aten.addmm,
+    aten.addmm,
 ]

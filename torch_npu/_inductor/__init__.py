@@ -47,6 +47,7 @@ else:
     from .select_algorithm import patch_algorithm_selector
     from .kernel import (
         _register_npu_inductor_mm,
+        _register_npu_inductor_addmm,
         _register_npu_inductor_bmm,
     )
 
@@ -115,6 +116,7 @@ else:
     _register_npu_inductor_fallbacks()
     _register_npu_inductor_decompositons()
     _register_npu_inductor_mm()
+    _register_npu_inductor_addmm()
     _register_npu_inductor_bmm()
 
     patch_algorithm_selector()
