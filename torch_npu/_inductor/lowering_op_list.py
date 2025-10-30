@@ -79,6 +79,7 @@ GENERATE_LIST = [
     aten.mm,
     aten.bmm,
     aten.addmm,
+    aten.native_layer_norm,
 ]
 
 GENERATE_LIST2 = [
