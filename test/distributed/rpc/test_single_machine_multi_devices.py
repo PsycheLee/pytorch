@@ -15,6 +15,7 @@ from torch_npu.distributed.rpc.options import NPUTensorPipeRpcBackendOptions
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 from torch_npu.testing.testcase import TestCase, run_tests
 
+
 class TestRpc(TestCase):
     world_size_2p = 2
     world_size_3p = 3
