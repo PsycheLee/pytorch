@@ -2311,7 +2311,7 @@ private:
 
         ExpandableSegment *es = expandable_segments_.back();
         Block *candidate = new (std::nothrow) Block(device, stream, es->size(), pool, es->ptr());
-        if (!candiate) {
+        if (!candidate) {
             ASCEND_LOGE("Failed to allocate Block.");
             return nullptr;
         }
