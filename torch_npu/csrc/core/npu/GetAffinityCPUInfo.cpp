@@ -49,8 +49,8 @@ c10_npu::CoreIdRange parseAffinityCPU(const std::string cpuString)
         std::string start = cpuString.substr(0, pos);
         std::string end = cpuString.substr(pos + 1);
 
-        char* start_endptr;
-        char* end_endptr;
+        char* start_endptr = nullptr;
+        char* end_endptr = nullptr;
 
         long startNum = strtol(start.c_str(), &start_endptr, 10);
         long endNum = strtol(end.c_str(), &end_endptr, 10);
