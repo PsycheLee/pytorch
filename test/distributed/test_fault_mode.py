@@ -3,6 +3,7 @@ import os.path
 import subprocess
 import torch
 import torch_npu
+import shutil
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
@@ -122,26 +123,18 @@ class TestMode(TestCase):
 
     @skipIfUnsupportMultiNPU(2)
     def test_discontinuous_tensor(self):
-        # path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_discontinuous_tensor.py')
-        # process = subprocess.Popen(["torchrun", "--nproc-per-node=2", f"{path}"], shell=False, stdout=subprocess.PIPE,
-        #                            stderr=subprocess.PIPE, text=True)
-        # message = process.stderr.read()
-        # process.stderr.close()
-        # process.stdout.close()
-        # process.terminate()
-        # process.wait()
-        # self.assertIn(
-        #     "RuntimeError: Tensors must be contiguous",
-        #     message
-        # )
-
         path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_discontinuous_tensor.py')
+
+        torchrun_path = shutil.which("torchrun")
+        if not torchrun_path:
+            self.fail("can not find torchrun, please install torchrun")
+
         process = subprocess.Popen(
-            ["torchrun", "--nproc-per-node=2", f"{path}"],
+            [torchrun_path, "--nproc-per-node=2", f"{path}"],
             shell=False,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            # text=True  # 移除或设为False，避免自动解码
+            text=False
         )
 
         stderr_bytes = process.stderr.read()
