@@ -78,6 +78,7 @@ GENERATE_LIST = [
     aten.squeeze,
     aten.copy,
     aten.reciprocal,
+    aten.native_layer_norm,
 ]
 
 GENERATE_LIST2 = [
