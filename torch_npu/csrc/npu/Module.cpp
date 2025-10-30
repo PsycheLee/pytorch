@@ -1315,6 +1315,14 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_saveDevMemUsageInfo(PyObject* _unused, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    std::string file_name = c10_npu::NPUCachingAllocator::saveDevMemUsageInfo();
+    return PyUnicode_FromString(file_name.c_str());
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_attachOutOfMemoryObserver(PyObject* _unused, PyObject* observer)
 {
     HANDLE_TH_ERRORS
@@ -1980,6 +1988,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_resetAccumulatedMemoryStats", (PyCFunction) THNPModule_resetAccumulatedMemoryStats, METH_O, nullptr},
     {"_npu_resetPeakMemoryStats", (PyCFunction) THNPModule_resetPeakMemoryStats, METH_O,  nullptr},
     {"_npu_memorySnapshot", (PyCFunction) THNPModule_memorySnapshot, METH_NOARGS, nullptr},
+    {"_npu_saveDevMemUsageInfo", (PyCFunction) THNPModule_saveDevMemUsageInfo, METH_NOARGS, nullptr},
     {"_npu_attach_out_of_memory_observer", THNPModule_attachOutOfMemoryObserver, METH_O, nullptr},
     {"_npu_npuCachingAllocator_raw_alloc", (PyCFunction)THNPModule_npuCachingAllocator_raw_alloc, METH_VARARGS, nullptr},
     {"_npu_npuCachingAllocator_raw_delete", (PyCFunction)THNPModule_npuCachingAllocator_raw_delete, METH_O, nullptr},

@@ -7,6 +7,8 @@
 #include <regex>
 #include <set>
 #include <vector>
+#include <fstream>
+#include <nlohmann/json.hpp>
 
 #include <c10/core/Allocator.h>
 #include <c10/util/flat_hash_map.h>
@@ -104,6 +106,10 @@ enum ShareableHandleType : char {
     SHAREABLE_NPU_MALLOC = 'c',
     SHAREABLE_NPU_EXPANDABLE_SEGMENT = 'e'
 };
+
+const size_t MAX_MODULE_NUM = 128;
+
+using json = nlohmann::json;
 
 using StatTypes = std::array<bool, static_cast<size_t>(StatType::NUM_TYPES)>;
 
@@ -1103,6 +1109,100 @@ void setAllocatorSettings(const std::string& settings)
     TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
     // Only support expandable_segments setting.
     CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
+}
+
+// ---------------------------以下是ACL将会提供的代码--------------------------------
+typedef struct aclrtMemUsageInfo {
+    char name[32]; /*module name*/
+    uint64_t curMemSize; /*模块当前占用的内存大小*/
+    uint64_t memPeakSize; /*模块占用内存的最大值*/
+    size_t reserved[8]; /*保留*/
+} aclrtMemUsageInfo;
+
+aclError aclrtGetMemUsageInfo(uint32_t deviceID, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum)
+{
+    if (memUsageInfo == nullptr || outputNum == nullptr) {
+        return ACL_ERROR_INVALID_PARAM;
+    }
+
+    size_t count = (rand() % MAX_MODULE_NUM) + 1;
+    *outputNum = count;
+    for (size_t i = 0; i < count; ++i) {
+        snprintf(memUsageInfo[i].name, sizeof(memUsageInfo[i].name), "module_%zu", i);
+
+        memUsageInfo[i].curMemSize = (uint64_t)(rand() % 2048 + 128) * 1024 * 1024ULL; // 128M ~ 2G
+        memUsageInfo[i].memPeakSize = (memUsageInfo[i].curMemSize + (uint64_t)(rand() % 512) * 1024 * 1024ULL);
+        
+        memset(memUsageInfo[i].reserved, 0, sizeof(memUsageInfo[i].reserved));
+    }
+    printf("[Device %u] mem usage info: %zu modules\n", deviceID, count);
+    return ACL_ERROR_NONE;
+}
+
+// ---------------------------以上是ACL将会提供的代码--------------------------------
+typedef struct aclrtDeviceMemUsageInfo {
+    uint32_t deviceId; /*设备id*/
+    aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM]; /*设备内存使用信息*/
+    size_t moduleCount; /*模块数量*/
+} aclrtDeviceMemUsageInfo;
+
+std::string saveDevMemUsageInfo()
+{
+    uint32_t device_count = 0;
+    aclError ret = aclrtGetDeviceCount(&device_count);
+    std::vector<aclrtDeviceMemUsageInfo> deviceMemUsageInfo(device_count);
+    for (uint32_t i = 0; i < device_count; ++i) {
+        deviceMemUsageInfo[i].deviceId = i;
+        aclError ret = aclrtGetMemUsageInfo(i, deviceMemUsageInfo[i].memUsageInfo, MAX_MODULE_NUM,
+            &deviceMemUsageInfo[i].moduleCount);
+        if (ret != ACL_ERROR_NONE) {
+            ASCEND_LOGE("aclrtGetMemUsageInfo failed, ret:%d", ret);
+            return "";
+        }
+    }
+
+    // Write the device memory usage information to the json file.
+    std::time_t current_time = std::time(nullptr);
+    std::tm *local_time = std::localtime(&current_time);
+    
+    std::stringstream timestamp_stream; // Create a stringstream to hold the formatted timestamp
+    timestamp_stream << std::put_time(local_time, "%Y%m%d-%H%M%S"); // Format the timestamp as "YYYY-MM-DD HH:MM:SS"
+
+    std::ostringstream file_name_stream;
+    file_name_stream << "memUsageInfo_" << timestamp_stream.str() << ".json";
+    std::string file_name = file_name_stream.str();
+
+    json root_json;
+    root_json["timestamp"] = timestamp_stream.str();
+    root_json["device_count"] = device_count;
+    root_json["devices"] = json::array();
+
+    for (const auto& device_info : deviceMemUsageInfo) {
+        json device_json;
+        device_json["device_id"] = device_info.deviceId;
+        device_json["module_count"] = device_info.moduleCount;
+        device_json["module_mem_usage_info"] = json::array();
+
+        for (size_t i = 0; i < device_info.moduleCount; ++i) {
+            json module_json = {
+                {"name", device_info.memUsageInfo[i].name},
+                {"cur_mem_size", device_info.memUsageInfo[i].curMemSize},
+                {"mem_peak_size", device_info.memUsageInfo[i].memPeakSize},
+            };
+            device_json["module_mem_usage_info"].push_back(module_json);
+        }
+        root_json["devices"].push_back(device_json);
+    }
+
+    std::ofstream json_file(file_name);
+    if (!json_file.is_open()) {
+        ASCEND_LOGE("Failed to open file: %s", file_name.c_str());
+        return "";
+    }
+    json_file << std::setw(2) << root_json << std::endl;
+    json_file.close();
+
+    return file_name;
 }
 
 // To prevent the deadlock situation, temporarily release the lock.

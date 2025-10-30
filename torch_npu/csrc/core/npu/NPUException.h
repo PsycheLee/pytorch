@@ -186,8 +186,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     const char *oom_error_msg = "Failed to allocate memory";  \
                     const char *oom_error_code = "EL0004";                    \
                     std::string errmsg(c10_npu::c10_npu_get_error_message()); \
-                    if ((errmsg.find(oom_error_msg) != std::string::npos) ||  \
-                        (errmsg.find(oom_error_code) != std::string::npos)) { \
+                    if (errmsg.contains(oom_error_code) || errmsg.contains(oom_error_msg)) { \
                         c10_npu::option::oom_observer();                      \
                     }                                                         \
                 }                                                             \
