@@ -42,7 +42,7 @@ class TestIndexOp(TestCase):
         condition = torch.tensor([[True, False, True], [False, True, False]])
         value = 5.5
         result = npu_fast_condition_index_put(x, condition, value)
-        expected = torch.where(condition, torch.zero_like(x) + value, x)
+        expected = torch.where(condition, torch.zeros_like(x) + value, x)
         self.assertRtolEqual(result.cpu(), expected.cpu())
 
     def test_value_one_mask(self):
