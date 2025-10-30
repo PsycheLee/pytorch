@@ -124,7 +124,8 @@ __all__ = [
     "ipc_collect",
     "obfuscation_initialize",
     "obfuscation_finalize",
-    "obfuscation_calculate"
+    "obfuscation_calculate",
+    "set_op_timeout_ms"
 ]
 
 from typing import Tuple, Union
