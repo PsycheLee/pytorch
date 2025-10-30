@@ -200,7 +200,6 @@ class TestBatchNormWithInt32Count(TestCase):
         output = batchnorm(input1)
         self.assertEqual(output.shape, input1.shape)
         self.assertEqual(batchnorm.num_batches_tracked.item(), 0)
-        print(1)
 
 if __name__ == "__main__":
     run_tests()
