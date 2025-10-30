@@ -35,8 +35,8 @@ def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
         cat2_node = node
         cat2_inputs = cat2_node.args[0]
         cat2_dim = cat2_node.kwargs.get('dim', -1)
-        cat_rank = cat2_node.meta['example_value'].dim()
-        cat_shape = cat2_node.meta['example_value'].size()
+        cat2_rank = cat2_node.meta['example_value'].dim()
+        cat2_shape = cat2_node.meta['example_value'].size()
         cat2_dim = cat2_dim + cat2_rank if cat2_dim == -1 else cat2_dim
 
         all_slices = True
