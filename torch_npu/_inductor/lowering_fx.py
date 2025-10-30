@@ -2284,10 +2284,28 @@ def _register_npu_inductor_fallbacks():
                                                                  scale_grad_by_freq=False,
                                                                  sparse=False)
 
+
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        from torch_npu._inductor.lowering import _register_npu_inductor_fallbacks
-        return _register_npu_inductor_fallbacks.cat(inputs, dim)
+        from torch_npu._inductor.ir import ConcatKernel
+        out = ConcatKernel.lowering_cat(inputs, dim)
+
+        def is_pointwise_ir(x) -> bool:
+            if isinstance(x, (TensorBox, ir.StorageBox)):
+                return is_pointwise_ir(x.data)
+
+            if isinstance(x, Pointwise):
+                return True
+            return False
+
+        if is_pointwise_ir(out):
+            input_graphs = fetch_graphs([inputs])
+            node_name = f'cat_{next(node_id)}'
+            new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.cat, node_name, dim=dim)
+            out.data.data._post_init_setattr("traced_graph", new_graph)
+            out.data.data._post_init_setattr("node_name", node_name)
+
+        return out
 
     lowering.make_fallback(aten._log_softmax)
     lowering.make_fallback(aten.gather)
