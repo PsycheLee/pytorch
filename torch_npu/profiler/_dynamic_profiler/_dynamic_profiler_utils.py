@@ -21,6 +21,11 @@ class DynamicProfilerUtils:
         WARNING = 1
         ERROR = 2
 
+    class ProfilerStatus(Enum):
+        IDLE = 0  # 没有任何采集任务
+        RUNNING = 1  # 正在采集
+        READY = 2  # 采集任务就绪
+
     DYNAMIC_PROFILER_MODEL = DynamicProfilerConfigModel.CFG_CONFIG
     LOGGER = logging.getLogger("DynamicProfiler")
     LOGGER_MONITOR = logging.getLogger("DynamicProfilerMonitor")
