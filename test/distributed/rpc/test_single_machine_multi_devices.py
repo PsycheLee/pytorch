@@ -20,6 +20,7 @@ class TestRpc(TestCase):
     world_size_2p = 2
     world_size_3p = 3
 
+
     def setUp(self):
         os.environ['MASTER_ADDR'] = 'localhost'
         os.environ['MASTER_PORT'] = '29501'
@@ -386,7 +387,6 @@ class TestRpc(TestCase):
     @skipIfUnsupportMultiNPU(2)
     def test_local_value_npu(self):
         self._test_multiprocess(TestRpc._test_local_value, [], self.world_size_2p)
-
 
 if __name__ == '__main__':
     run_tests()
