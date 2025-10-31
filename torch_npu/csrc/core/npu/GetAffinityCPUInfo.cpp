@@ -52,11 +52,13 @@ c10_npu::CoreIdRange parseAffinityCPU(const std::string cpuString)
         char* start_endptr = nullptr;
         char* end_endptr = nullptr;
 
+        errno = 0;
         long startNum = strtol(start.c_str(), &start_endptr, 10);
         long endNum = strtol(end.c_str(), &end_endptr, 10);
         if (start_endptr != start.c_str() && *start_endptr == '\0' &&
             end_endptr != end.c_str() && *end_endptr == '\0' &&
             startNum >= 0 && endNum >= 0 && startNum <= INT_MAX && endNum <= INT_MAX &&
+            errno != ERANGE &&
             startNum < endNum) {
             return c10_npu::CoreIdRange{static_cast<int>(startNum), static_cast<int>(endNum)};
         }
