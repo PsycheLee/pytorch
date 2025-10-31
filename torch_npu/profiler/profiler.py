@@ -234,7 +234,7 @@ class profile(_KinetoProfile):
         self.step_rec_fn: Optional[prof.record_function] = None
         if use_cuda is not None:
             print_warn_msg("This is npu environment, use_cuda is invalid")
-        self.stopped = False
+        self.stopped = True
         self.action_controller = ProfActionController(self, self.prof_if, self.on_trace_ready)
 
     @no_exception_func()
