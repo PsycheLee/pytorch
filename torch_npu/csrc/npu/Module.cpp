@@ -1916,12 +1916,13 @@ static PyObject* THNPModule_get_stream_res_limit(PyObject* self, PyObject *args,
 PyObject* THNPModule_setOpTimeoutMs(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
-    uint64_t timeout = THPUtils_unpackUInt64(arg);
+    uint32_t timeout_ms = THPUtils_unpackUInt32(arg);
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     if (ret != NPU_STATUS_SUCCESS) {
         ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
     }
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOutV2(timeout));
+    uint64_t timeout_us = static_cast<uint64_t>(timeout_ms) * 1000;
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOutV2(timeout_us));
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }

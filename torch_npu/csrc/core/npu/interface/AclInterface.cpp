@@ -420,7 +420,7 @@ aclError AclrtSetOpExecuteTimeOutV2(uint64_t timeout)
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtSetOpExecuteTimeOutV2", PTA_ERROR(ErrCode::NOT_FOUND));
     uint64_t actualTimeout = 0;
-    auto ret = func(timeout * 1000, &actualTimeout);
+    auto ret = func(timeout, &actualTimeout);
     ASCEND_LOGI("AclrtSetOpExecuteTimeOutV2 set actual timeout: %zuus", static_cast<size_t>(actualTimeout));
     return ret;
 }
