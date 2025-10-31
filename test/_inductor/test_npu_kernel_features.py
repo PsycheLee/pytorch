@@ -5,6 +5,7 @@ import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu._inductor.codegen.npu_kernel_features import NumelList
 
+
 class TestNumeList(TestCase):
     def test_numels(self):
         numel_list = NumelList([2, 3, 4])
