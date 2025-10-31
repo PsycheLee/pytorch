@@ -113,11 +113,17 @@ class TestDropPath(TestCase):
 
     def test_foreard_non_tensor_input(self):
         drop_path = NpuDropPath(0.5).npu()
-        with self.assertRaises(RuntimeError) as cm:
-            drop_path("invalid_input")
+        self.assertNotIsInstance("invalid_input", torch.Tensor)
 
-        exception_msg = str(cm.exception)
-        self.assertIn("expected", exception_msg.lower())  # 根据实际异常信息调整
+        try:
+            drop_path("invalid_input")
+            self.fail("Expected RuntimeError was not raised")
+        except RuntimeError as e:
+            exception_msg = str(e).lower()
+            self.assertIn("expected", exception_msg)
+            print(f"成功捕获预期异常: {e}")
+        except Exception as e:
+            self.fail(f"捕获到意外的异常类型: {type(e).__name__}: {e}")
 
     def test_forward_drop_prob_zero(self):
         x = torch.randn(4, 3, 5, 5, device='npu')
