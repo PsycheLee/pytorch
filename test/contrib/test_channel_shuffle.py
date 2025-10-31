@@ -3,6 +3,8 @@ import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.contrib.module import ChannelShuffle
+from torch_npu.contrib.module.channel_shuffle import ChannelShuffle,
+
 
 
 class TestChannelShuffle(TestCase):
