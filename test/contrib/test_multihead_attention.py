@@ -12,6 +12,8 @@ FORMAT_NZ = 29
 npu_device = "npu:0"
 _MHAConfig.set_fussion()
 
+from torch_npu.contrib.module.multihead_attention import _quant_noise, _NpuLinear, _MHAConfig, MultiheadAttention
+
 
 class TestMultiheadAttention(unittest.TestCase):
     def test_MultiheadAttention(self):
@@ -32,6 +34,72 @@ class TestMultiheadAttention(unittest.TestCase):
         model = model.to("npu")
         output = model(query, key, value, bsz, tgt_len, s_len, key_padding_mask)
 
+    def test_multihead_attention_delf_attention_mismatch(self):
+        with self.assertRaises(ValueError):
+            MutiheadAttention(
+                embed_dim=128,
+                num_heads=4,
+                kdim=64,
+                vdim=128,
+                self_attention=True,
+            )
+
+    def test_npu_linear_forward_2d(self):
+        module = _NpuLinear(10, 20)
+        input_tensor = torch.randn(5, 10)
+        module = module.to("npu")
+        input_tensor = input_tensor.to("npu")
+        output = module(input_tensor)
+        self.assertEqual(output.shape, (5, 10))
+
+    def test_multihead_attention_invalid_embed_dim(self):
+        with self.assertRaises(ValueError):
+            MultiheadAttention(embed_dim=10, num_heads=3)
+
+    def test_npu_linear_forward_invalid_dim(self):
+        module = _NpuLinear(10, 20)
+        input_tensor = torch.randn(5, 10, 3)
+
+        with self.assertRaises(RuntimeError):
+            module(input_tensor)
+
+    def test_multihead_attention_add_bias_kv(self):
+        model = MultiheadAttention(
+            embed_dim=128,
+            num_heads=4,
+            dropout=0.1,
+            add_bias_kv=True,
+        )
+
+        self.assertIsNotNone(model.bias_k)
+        self.assertIsNotNone(model.bias_v)
+
+        model.reset_parameters()
+
+    def test_quant_noise_valid_linear_module(self):
+        module = nn.Linear(16, 32)
+        noisy_module = _quant_noise(module, 0.1, 8)
+        self.assertIsInstance(noisy_module, nn.Linear)
+        self.assertTrue(len(noisy_module.register_forward_pre_hook) > 0)
+
+    def test_quant_noise_invalid_block_size_conv_large(self):
+        conv = nn.Conv2d(10, 20, (3, 3))
+        with self.assertRaises(ValueError):
+            _quant_noise(conv, 0.1, 5)
+
+    def test_quant_noise_invalid_block_size_conv_1x1(self):
+        conv = nn.Conv2d(10, 20, (1, 1))
+        with self.assertRaises(ValueError):
+            _quant_noise(conv, 0.1, 3)
+
+    def test_quant_noise_invalid_block_size_2d(self):
+        linear = nn.Linear(10, 20)
+        with self.assertRaises(ValueError):
+            _quant_noise(linear, 0.1, 3)
+
+    def test_quant_noise_invalid_module_type(self):
+        with self.assertRaises(TypeError):
+            _quant_noise(nn.Conv1d(10, 20, 3), 0.1, 8)
 
 if __name__ == "__main__":
     run_tests()
