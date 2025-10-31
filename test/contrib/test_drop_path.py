@@ -113,8 +113,11 @@ class TestDropPath(TestCase):
 
     def test_foreard_non_tensor_input(self):
         drop_path = NpuDropPath(0.5).npu()
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(RuntimeError) as cm:
             drop_path("invalid_input")
+
+        exception_msg = str(cm.exception)
+        self.assertIn("expected", exception_msg.lower())  # 根据实际异常信息调整
 
     def test_forward_drop_prob_zero(self):
         x = torch.randn(4, 3, 5, 5, device='npu')

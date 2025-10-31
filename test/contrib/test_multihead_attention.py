@@ -6,13 +6,11 @@ from torch_npu.contrib.module import MultiheadAttention
 from torch_npu.contrib.module.multihead_attention import _MHAConfig
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
-
+from torch_npu.contrib.module.multihead_attention import _quant_noise, _NpuLinear, _MHAConfig, MultiheadAttention
 FORMAT_ND = 2
 FORMAT_NZ = 29
 npu_device = "npu:0"
 _MHAConfig.set_fussion()
-
-from torch_npu.contrib.module.multihead_attention import _quant_noise, _NpuLinear, _MHAConfig, MultiheadAttention
 
 
 class TestMultiheadAttention(unittest.TestCase):
@@ -80,7 +78,7 @@ class TestMultiheadAttention(unittest.TestCase):
         module = nn.Linear(16, 32)
         noisy_module = _quant_noise(module, 0.1, 8)
         self.assertIsInstance(noisy_module, nn.Linear)
-        self.assertTrue(len(noisy_module.register_forward_pre_hook) > 0)
+        self.assertGreater(len(noisy_module.register_forward_pre_hook), 0)
 
     def test_quant_noise_invalid_block_size_conv_large(self):
         conv = nn.Conv2d(10, 20, (3, 3))
