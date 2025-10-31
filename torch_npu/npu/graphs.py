@@ -269,7 +269,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
         self.graph_dispatch_mode.update_capture_record(cpu_update_input)
 
     def debug_dump(self, debug_path):
-        r"""Calls a function to dump the graph in JSON format.
+        r"""Calls a function to dump the graph.
 
         Arguments:
             debug_path (required): Path to dump the graph to.
