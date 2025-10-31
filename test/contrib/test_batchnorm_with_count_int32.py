@@ -196,7 +196,6 @@ class TestBatchNormWithInt32Count(TestCase):
     def test_batchnorm_forward_training(self):
         batchnorm = _BatchNorm(num_features=5, track_running_stats=True)
 
-        # 定义一个常规函数来替代lambda表达式
         def check_input_dim(x):
             return None
 
