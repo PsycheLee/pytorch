@@ -6,12 +6,12 @@
 from torch._inductor import sizevars
 from torch._inductor.codegen.simd import SIMDKernel
 from torch._inductor.codegen.triton import TritonKernel
-from torch._inductor.codegen.triton import TritonScheduling
+from torch._inductor.codegen.triton import TritonScheduling, Scheduler
 from torch._inductor.ir import Reduction, LoopBody
 from torch_npu._inductor.codegen._sizevars import simplify
 from torch_npu._inductor.codegen.ir import (num_splits, loopbody__call__, transform_dims_in_indexing,
-                                            substituted_dims_in_indexing)
-from torch_npu._inductor.codegen.scheduling import create_tiling
+                                            substituted_dims_in_indexing, generate_indirect_replacements, substitube_indirect_index)
+from torch_npu._inductor.codegen.scheduling import create_tiling, are_long_distant_nodes
 from torch_npu._inductor.codegen.triton import group_fn, select_index_dtype
 from torch_npu._inductor.codegen.triton import is_compatible
 
@@ -21,6 +21,8 @@ from ..config import log as npulog
 Reduction.num_splits = num_splits
 setattr(LoopBody, 'transform_dims_in_indexing', transform_dims_in_indexing)
 setattr(LoopBody, 'substituted_dims_in_indexing', substituted_dims_in_indexing)
+setattr(LoopBody, 'generate_indirect_replacements', generate_indirect_replacements)
+setattr(LoopBody, 'substitube_indirect_index', substitube_indirect_index)
 
 LoopBody.__call__ = loopbody__call__
 # need to enable this to speedup attn_cp_test
@@ -28,6 +30,7 @@ LoopBody.__call__ = loopbody__call__
 TritonScheduling.group_fn = group_fn
 TritonScheduling.select_index_dtype = select_index_dtype
 TritonScheduling.create_tiling = create_tiling
+Scheduler.are_long_distant_nodes = are_long_distant_nodes
 # triton kernel
 setattr(SIMDKernel, 'is_compatible', is_compatible)
 

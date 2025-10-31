@@ -1,3 +1,5 @@
+import re
+
 import torch
 
 # wrapper npu 32 bytes align, get and pass unalign info to triton meta
@@ -30,3 +32,10 @@ def get_aligned_numel(dtype):
         return 32 // byte_per_numel[dtype]
     else:
         return 1
+
+
+def get_indirect_var(node_name):
+    match = re.compile(r"indirect").search(node_name)
+    if match is None:
+        return None 
+    return node_name[match.start():]

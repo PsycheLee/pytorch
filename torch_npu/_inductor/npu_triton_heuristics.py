@@ -908,7 +908,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             self.save_gpu_kernel(stream, launcher)
 
         if self.dump_launch_params:
-            _dump_launch_params(args, kwargs, launcher, self.fn.__name__)
+            _dump_launch_params(args, kwargs, launcher, self.fn.__name__, "")
 
         _, grid = self._interpret_args_grid(args, launcher.config)
         debug_mode = self.maybe_run_debug(*args, grid_=grid, stream=stream, launcher=launcher, **kwargs)

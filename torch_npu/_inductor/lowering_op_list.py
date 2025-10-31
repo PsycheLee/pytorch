@@ -1,3 +1,5 @@
+import os
+
 import torch
 
 aten = torch.ops.aten
@@ -79,9 +81,14 @@ GENERATE_LIST = [
     aten.reciprocal,
     aten.mm,
     aten.bmm,
+    aten.copy_,
     aten.addmm,
     aten.native_layer_norm,
 ]
+
+if os.getenv("TRITON_EMBEDDING_FUSION"):
+    GENERATE_LIST.append(aten.embedding)
+    GENERATE_LIST.append(aten.index)
 
 GENERATE_LIST2 = [
     "foreach"
@@ -104,7 +111,6 @@ LOWERING_OVERLOAD_OP = [
     aten.var_mean,
     aten.var,
 
-    aten.embedding,
     aten.split,
     aten.split_with_sizes,
     aten.nll_loss_forward,

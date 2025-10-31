@@ -9,7 +9,7 @@ from torch._inductor.utils import ModularIndexing, sympy_subs
 from torch._inductor.virtualized import V
 
 from .kernel_analysis import IndexAnalysis
-from .triton_utils import get_byte_per_numel
+from .triton_utils import get_byte_per_numel, get_indirect_var
 from ..config import num_vector_core, log
 
 
@@ -308,7 +308,8 @@ class SplitTiling:
                     names.append(name)
             for key, index in node._body.indexing.items():
                 if key in names and index not in self.indexing:
-                    self.indexing.append(index)
+                    indirect_index = node._body.substitube_indirect_index(index)
+                    self.indexing.append(indirect_index if indirect_index else index) 
 
         if self.kernel.inside_reduction:
             construct_low_dim()
@@ -325,7 +326,8 @@ class SplitTiling:
                 names.append(write.index_name)
             for key, index in node._body.indexing.items():
                 if key in names and index not in self.indexing:
-                    self.indexing.append(index)
+                    indirect_index = node._body.substitube_indirect_index(index)
+                    self.indexing.append(indirect_index if indirect_index else index) 
 
         construct_low_dim()
 

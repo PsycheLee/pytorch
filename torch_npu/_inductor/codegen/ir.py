@@ -1,11 +1,13 @@
 from typing import List, Tuple, Dict, Any, Optional
+import os
 import itertools
 import sympy
+import torch
 from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv)
 from torch._inductor.utils import sympy_subs, sympy_index_symbol
 from torch._inductor.virtualized import V
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
-
+from .triton_utils import get_indirect_var
 from ..config import log
 
 
@@ -180,6 +182,9 @@ def generate_body_indexing(body, indices):
         name: sympy_subs(expr, replacements)
         for name, expr in body.indexing_exprs.items()
     }
+    setattr(body, 'indirect_replacements', {})
+    setattr(body, 'force_int32_index', {})
+    body.generate_indirect_replacements()
 
 
 def transform_dims_in_indexing(self, indices):
@@ -188,6 +193,56 @@ def transform_dims_in_indexing(self, indices):
 
     if V.kernel is not None and isinstance(V.kernel, NPUIndexTritonKernel):
         rebuild_flattened_dims(self.indexing)
+
+
+# subsititude indirct var with real axis var 
+def substitube_indirect_index(self, index):
+    indirect_index = False 
+    
+    for symbol in index.free_symbols:
+        indirect_var = get_indirect_var(str(symbol))
+        if indirect_var is not None:
+            indirect_index = True 
+            break
+
+    if indirect_index:
+        return sympy_subs(index, self.indirect_replacements)
+    return None 
+
+
+def get_load_index_key(find_node, node_map, force_int32):
+    load_index_node = None
+    for node in find_node.args:
+        if not isinstance(node, torch.fx.node.Node):
+            continue
+        node = node_map[node.name]
+        if 'get_index' in node.name and not load_index_node:
+            load_index_node = node.args[0]
+        if 'constant' in node.name and force_int32:
+            node.args = tuple(list(node.args)[0:-1] + [torch.int32])
+        load_node = get_load_index_key(node, node_map, force_int32)
+        if load_node and not load_index_node:
+            load_index_node = load_node
+
+    return load_index_node
+
+
+def generate_indirect_replacements(self):
+    node_map = {}
+    for node in self.root_block.graph.nodes:
+        node_map[node.name] = node
+        indirect_var = get_indirect_var(node.name)
+        if indirect_var is None:
+            continue
+        indirect_var_symbol = sympy_index_symbol(indirect_var)
+
+        force_int32 = False
+        if os.getenv("TRITON_EMBEDDING_FORCE_INT32"):
+            force_int32 = self.indirect_var_ranges[indirect_var_symbol] < 2**31 - 1
+        load_index_key = get_load_index_key(node, node_map, force_int32)
+        orig_index = self.indexing[load_index_key]
+        self.indirect_replacements[indirect_var_symbol] = orig_index
+        self.force_int32_index[orig_index] = force_int32
 
 
 # select tiling axis, recover missing dimensions,
