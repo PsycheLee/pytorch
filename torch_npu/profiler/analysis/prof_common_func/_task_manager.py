@@ -479,6 +479,8 @@ class ConcurrentTasksManager:
                 f"{task['task_name']:<25} | "
                 f"{task['mode']:<15} | "
                 f"{task['status']:<10} | "
+                f"{task['start_time']:<25} | "
+                f"{task['end_time']:<25} | "
                 f"{task['execution_time']:.3f}s | "
                 f"deps: {task['deps']}"
             )
