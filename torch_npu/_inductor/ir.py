@@ -232,12 +232,7 @@ class ConcatKernel(NopKernel):
         input_dims = len(inputs[0].get_size())
 
         if input_dims > 1 and (dim == -1 or dim == input_dims - 1):
-            if new_size[dim] <= MAX_SIZE_IN_PER_KERNEL:
-                return Pointwise.create(device=inputs[0].get_device(), dtype=inputs[0].get_dtype(),
-                                        inner_fn=insert_slice_inner_fn,
-                                        ranges=new_size, )
-            else:
-                return TensorBox(cls.create(inputs, dim, False))
+            return TensorBox(cls.create(inputs, dim, False))
 
         output = lowering.cat(inputs, dim=dim)
 
