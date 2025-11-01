@@ -1,5 +1,7 @@
 import re
 from collections import defaultdict
+import tracemalloc
+
 
 from ._base_parser import BaseParser
 from ..prof_bean._torch_op_node import TorchOpNode
@@ -64,6 +66,7 @@ class CommunicationParser(BaseParser):
         ProfilerLogger.init(self._profiler_path, "CommunicationParser")
         self.logger = ProfilerLogger.get_instance()
         self.logger.info("CommunicationParser start.")
+        tracemalloc.start()
         try:
             self._init_step_list(deps_data)
             self.generate_view()
@@ -71,6 +74,9 @@ class CommunicationParser(BaseParser):
             self.logger.error("Failed to generate communication.json or communication_matrix.json, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("CommunicationParser finish.")
+        current, pea_k = tracemalloc.get_traced_memory()
+        self.logger.info(f"Current memory usage is {current / 1024 ** 2:.2f}MB; Pea.k was {pea_k / 1024 ** 2:.2f}MB")
+        tracemalloc.stop()
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:
