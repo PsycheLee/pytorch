@@ -278,3 +278,5 @@ For more detailed information on installation guides, model migration, training/
 ## License
 
 Ascend Extension for PyTorch has a BSD-style license, as found in the [LICENSE](LICENSE) file.
+
+[//]: # ci test()
