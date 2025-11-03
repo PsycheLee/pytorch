@@ -98,7 +98,7 @@ class TestMultiheadAttention(unittest.TestCase):
 
     def test_quant_noise_invalid_module_type(self):
         with self.assertRaises(TypeError):
-            _quant_noise(nn.Conv1d(10, 20, 3), 0.1, 8)
+            _quant_noise(nn.Conv1d(10, 10, 3), 0.1, 8)
 
 if __name__ == "__main__":
     run_tests()
