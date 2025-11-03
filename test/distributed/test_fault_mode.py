@@ -79,8 +79,8 @@ class TestMode(TestCase):
     def test_diff_dtype(self):
         path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_diff_dtype.py')
         process = subprocess.Popen(["torchrun", "--nproc-per-node=2", f"{path}"], shell=False, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, errors='ignore')
-        message = process.stderr.read().decode('utf-8', errors='ignore')
+                                   stderr=subprocess.PIPE, text=True, errors='ignore')
+        message = process.stderr.read()
         process.stderr.close()
         process.stdout.close()
         process.terminate()
