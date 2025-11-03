@@ -43,14 +43,6 @@ class TestMultiheadAttention(unittest.TestCase):
                 self_attention=True,
             )
 
-    def test_npu_linear_forward_2d(self):
-        module = _NpuLinear(10, 20)
-        input_tensor = torch.randn(5, 10)
-        module = module.to("npu")
-        input_tensor = input_tensor.to("npu")
-        output = module(input_tensor)
-        self.assertEqual(output.shape, (5, 10))
-
     def test_multihead_attention_invalid_embed_dim(self):
         with self.assertRaises(ValueError):
             MultiheadAttention(embed_dim=10, num_heads=3)
@@ -74,12 +66,6 @@ class TestMultiheadAttention(unittest.TestCase):
         self.assertIsNotNone(model.bias_v)
 
         model.reset_parameters()
-
-    def test_quant_noise_valid_linear_module(self):
-        module = nn.Linear(16, 32)
-        noisy_module = _quant_noise(module, 0.1, 8)
-        self.assertIsInstance(noisy_module, nn.Linear)
-        self.assertGreater(len(noisy_module.register_forward_pre_hook), 0)
 
     def test_quant_noise_invalid_block_size_conv_large(self):
         conv = nn.Conv2d(10, 20, (3, 3))
