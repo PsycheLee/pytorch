@@ -1,6 +1,7 @@
 import unittest
 import numpy as np
 import torch
+import torch.nn as nn
 import torch_npu
 from torch_npu.contrib.module import MultiheadAttention
 from torch_npu.contrib.module.multihead_attention import _MHAConfig
@@ -34,7 +35,7 @@ class TestMultiheadAttention(unittest.TestCase):
 
     def test_multihead_attention_delf_attention_mismatch(self):
         with self.assertRaises(ValueError):
-            MutiheadAttention(
+            MultiheadAttention(
                 embed_dim=128,
                 num_heads=4,
                 kdim=64,
