@@ -2,6 +2,7 @@ import json
 from torch_npu._C._profiler import ProfilerActivity
 from ..experimental_config import _ExperimentalConfig, ProfilerLevel, AiCMetrics
 from ._dynamic_profiler_utils import DynamicProfilerUtils
+from ..analysis.prof_common_func._file_manager import FileManager
 
 
 class ConfigContext:
@@ -367,5 +368,5 @@ class ConfigContext:
     @staticmethod
     def bytes_to_profiler_cfg_json(bytes_shm: bytes) -> dict:
         cfg_json_str = bytes_shm.decode("utf-8")
-        cfg_json = json.loads(cfg_json_str)
+        cfg_json = FileManager.read_json_from_content(cfg_json_str)
         return cfg_json
