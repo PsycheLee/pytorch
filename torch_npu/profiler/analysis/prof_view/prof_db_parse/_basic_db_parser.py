@@ -111,11 +111,8 @@ class BasicDbParser(BaseParser):
         if not os.path.exists(profiler_metadata_path):
             self.logger.warning("Can not find profiler_metadata.json, path is: %s", profiler_metadata_path)
             return
-        profiler_metadata = FileManager.file_read_all(profiler_metadata_path)
-        try:
-            profiler_metadata = json.loads(profiler_metadata)
-        except json.JSONDecodeError as e:
-            self.logger.warning("profiler_metadata.json parse failed, error is: %s", str(e))
+        profiler_metadata = FileManager.read_json_from_file(profiler_metadata_path)
+        if not profiler_metadata:
             return
         data = [[str(key), json.dumps(value)] for key, value in profiler_metadata.items()]
         TorchDb().create_table_with_headers(DbConstant.TABLE_META_DATA,

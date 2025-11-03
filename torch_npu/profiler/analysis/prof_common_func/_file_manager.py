@@ -2,6 +2,7 @@ import csv
 import json
 import os.path
 import gzip
+import re
 
 from typing import Dict, Optional
 from torch_npu.utils._error_code import ErrCode, prof_error
@@ -53,15 +54,26 @@ class FileManager:
         return result_data
 
     @classmethod
-    def read_json_file(cls, file_path: str) -> Optional[Dict]:
-        """Read json file and return dict data"""
+    def read_json_from_file(cls, file_path: str) -> Optional[Dict]:
+        """Read json file path and return dict data"""
+        PathManager.check_directory_path_readable(file_path)
         if not os.path.isfile(file_path):
+            msg = f"File not found or is not a regular file: {file_path}"
+            print_warn_msg(msg)
             return {}
         file_size = os.path.getsize(file_path)
         if file_size <= 0:
+            msg = f"file is empty, file size: {file_size}, please check the file: {file_path}"
+            print_warn_msg(msg)
             return {}
         if file_size > Constant.MAX_FILE_SIZE:
-            msg = f"The file size exceeds the preset value, please check the file: {file_path}"
+            msg = (f"file size exceeds the limit: {Constant.MAX_FILE_SIZE}, file size: {file_size}, "
+                   f"please check the file: {file_path}")
+            print_warn_msg(msg)
+            return {}
+        pattern = r"(\.|/|_|-|\s|[~0-9a-zA-Z]|[\u4e00-\u9fa5])+"
+        if not re.fullmatch(pattern, file_path):
+            msg = f"Invalid input path: {file_path}, contains invalid characters."
             print_warn_msg(msg)
             return {}
         try:
@@ -70,6 +82,24 @@ class FileManager:
                 return data
         except Exception as err:
             raise RuntimeError(f"Failed to read the file: {file_path}" + prof_error(ErrCode.UNAVAIL)) from err
+
+    @classmethod
+    def read_json_from_content(cls, file_content: str) -> Optional[Dict]:
+        """Read json file content and return dict data"""
+        if not file_content:
+            msg = f"file is empty, please check the file"
+            print_warn_msg(msg)
+            return {}
+        if len(file_content.encode('utf-8')) > Constant.MAX_FILE_SIZE:
+            msg = (f"file size exceeds the limit: {Constant.MAX_FILE_SIZE}, "
+                   f"file size: {len(file_content.encode('utf-8'))}, please check the file")
+            print_warn_msg(msg)
+            return {}
+        try:
+            data = json.loads(file_content)
+            return data
+        except Exception as err:
+            raise RuntimeError(f"Failed to read the file" + prof_error(ErrCode.UNAVAIL)) from err
 
     @classmethod
     def create_csv_file(cls, output_path: str, data: list, file_name: str, headers: list = None) -> None:
@@ -202,3 +232,4 @@ class FileManager:
     @classmethod
     def check_file_readable(cls, path) -> bool:
         return os.access(path, os.R_OK)
+

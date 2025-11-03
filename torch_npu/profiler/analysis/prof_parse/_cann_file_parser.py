@@ -95,10 +95,7 @@ class CANNFileParser:
     def _json_load(cls, data: str) -> list:
         if not data:
             return []
-        try:
-            data = json.loads(data)
-        except JSONDecodeError as e:
-            raise RuntimeError("Invalid CANN trace data." + prof_error(ErrCode.VALUE)) from e
+        data = FileManager.read_json_from_content(data)
         if not isinstance(data, list):
             return []
         if data and not isinstance(data[0], dict):
@@ -109,10 +106,7 @@ class CANNFileParser:
     def _json_dict_load(cls, data: str) -> dict:
         if not data:
             return {}
-        try:
-            data = json.loads(data)
-        except JSONDecodeError as e:
-            raise RuntimeError("Invalid communication data." + prof_error(ErrCode.VALUE)) from e
+        data = FileManager.read_json_from_content(data)
         if not isinstance(data, dict):
             return {}
         return data
@@ -165,6 +159,10 @@ class CANNFileParser:
         msprof_file_list = self._file_dict.get(CANNDataEnum.MSPROF_TIMELINE, set())
         for msprof_file in msprof_file_list:
             data = self._json_load(FileManager.file_read_all(msprof_file, "rt"))
+            if not isinstance(data, list):
+                return []
+            if data and not isinstance(data[0], dict):
+                return []
             timeline_data.extend(data)
 
         if not timeline_data:
