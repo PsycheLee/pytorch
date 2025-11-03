@@ -58,6 +58,7 @@ typedef void *aclrtAllocator;
 typedef void *aclrtAllocatorBlock;
 typedef void *aclrtAllocatorAddr;
 typedef void *aclrtTaskGrp;
+typedef struct aclOpExecutor aclOpExecutor;
 
 static const int ACL_ERROR_NONE = 0;
 static const int ACL_SUCCESS = 0;
@@ -731,6 +732,18 @@ ACL_FUNC_VISIBILITY aclError aclGetCannAttribute(aclCannAttr cannAttr, int32_t *
  * @retval OtherValues  Failure
  */
 ACL_FUNC_VISIBILITY aclError aclGetDeviceCapability(uint32_t deviceId, aclDeviceInfo deviceInfo, int64_t *value);
+
+
+/**
+ * @ingroup AscendCL
+ * @brief Destroy executor
+ *
+ * @param  aclOpExecutor [IN]  executor
+ *
+ * @retval ACL_SUCCESS  The function is successfully executed.
+ * @retval OtherValues  Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclDestroyAclOpExecutor(aclOpExecutor *executor);
 
 #ifdef __cplusplus
 }
