@@ -24,6 +24,7 @@ from .analysis.prof_common_func._constant import print_warn_msg
 from .analysis.prof_common_func._utils import no_exception_func
 from .analysis._npu_profiler import NpuProfiler
 from .analysis.prof_common_func._path_manager import ProfilerPathManager
+from .analysis.prof_common_func._file_manager import FileManager
 from ..utils._path_manager import PathManager
 
 __all__ = [
@@ -116,7 +117,7 @@ class _KinetoProfile:
             try:
                 if key in self.metadata.keys():
                     print_warn_msg(f"{key} is already saved as metadata, override it.")
-                self.metadata[key] = json.loads(value)
+                self.metadata[key] = FileManager.read_json_from_content(value)
             except ValueError:
                 print_warn_msg("The metadata value must be json format string. Skip this metadata")
         else:

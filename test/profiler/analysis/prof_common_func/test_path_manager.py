@@ -229,6 +229,24 @@ class TestPathManager(TestCase):
         mock_stat_result.st_mode = 0o700
         self.assertFalse(ProfilerPathManager.path_is_other_writable(self.tmp_dir))
 
+    @patch('os.stat')
+    def test_path_is_group_writable(self, mock_stat):
+        mock_stat_result = MagicMock()
+        mock_stat_result.st_mode = 0o777
+        mock_stat.return_value = mock_stat_result
+
+        self.assertTrue(ProfilerPathManager.path_is_group_writable(self.tmp_dir))
+        mock_stat_result.st_mode = 0o755
+        self.assertFalse(ProfilerPathManager.path_is_group_writable(self.tmp_dir))
+        mock_stat_result.st_mode = 0o775
+        self.assertTrue(ProfilerPathManager.path_is_group_writable(self.tmp_dir))
+        mock_stat_result.st_mode = 0o700
+        self.assertFalse(ProfilerPathManager.path_is_group_writable(self.tmp_dir))
+        mock_stat_result.st_mode = 0o770
+        self.assertTrue(ProfilerPathManager.path_is_group_writable(self.tmp_dir))
+        mock_stat_result.st_mode = 0o744
+        self.assertFalse(ProfilerPathManager.path_is_group_writable(self.tmp_dir))
+
 
 if __name__ == "__main__":
     run_tests()

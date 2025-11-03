@@ -1,5 +1,6 @@
 import os
 import re
+import platform
 
 from torch_npu.utils._error_code import ErrCode, prof_error
 from ._constant import Constant
@@ -184,6 +185,11 @@ class ProfilerPathManager:
         return bool(stat_info.st_mode & 0o022)
 
     @classmethod
+    def path_is_group_writable(cls, path):
+        stat_info = os.stat(path)
+        return bool(stat_info.st_mode & 0o020)
+
+    @classmethod
     def check_path_permission(cls, path):
         file_stat = os.stat(path)
         current_uid = os.getuid()
@@ -204,3 +210,10 @@ class ProfilerPathManager:
                 dirs.clear()
                 continue
             yield root, dirs, files
+
+    @classmethod
+    def is_linux(cls) -> bool:
+        return platform.system().lower() == "linux"
+    @classmethod
+    def check_root_user(cls) -> bool:
+        return cls.is_linux() and os.getuid == 0
