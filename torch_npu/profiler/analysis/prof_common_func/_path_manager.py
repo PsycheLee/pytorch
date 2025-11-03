@@ -1,5 +1,6 @@
 import os
 import re
+import platform
 
 from torch_npu.utils._error_code import ErrCode, prof_error
 from ._constant import Constant
@@ -204,3 +205,11 @@ class ProfilerPathManager:
                 dirs.clear()
                 continue
             yield root, dirs, files
+
+    @classmethod
+    def is_linux(cls) -> bool:
+        return platform.system().lower() == Constant.SYSTEM_LINUX
+
+    @classmethod
+    def check_root_user(cls) -> bool:
+        return cls.is_linux() and os.getuid == 0
