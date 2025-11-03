@@ -90,11 +90,11 @@ class TestFileManager(TestCase):
         test_path = os.path.join(self.tmp_dir, test_file)
         mock_geteuid.return_value = 1000
         mock_stat.return_value.st_uid = 0
-        self.assertTrue(FileManager.check_file_owner(test_path))
+        self.assertTrue(FileManager.check_path_owner(test_path))
         mock_stat.return_value.st_uid = 1000
-        self.assertTrue(FileManager.check_file_owner(test_path))
+        self.assertTrue(FileManager.check_path_owner(test_path))
         mock_stat.return_value.st_uid = 9999
-        self.assertFalse(FileManager.check_file_owner(test_path))
+        self.assertFalse(FileManager.check_path_owner(test_path))
 
 
 if __name__ == "__main__":
