@@ -106,10 +106,10 @@ class TestDropPath(TestCase):
                 x = self.drop_path(x)
                 return self.linear(x)
 
-            model = SimpleModel()
-            NpuDropPath.enable_droppath_ensemble(model)
-            self.assertIsNotNone(NpuDropPath.droppath_stream)
-            self.assertTrue(hasattr(NpuDropPath, 'droppath_stream'))
+        model = SimpleModel()
+        NpuDropPath.enable_droppath_ensemble(model)
+        self.assertIsNotNone(NpuDropPath.droppath_stream)
+        self.assertTrue(hasattr(NpuDropPath, 'droppath_stream'))
 
     def test_foreard_non_tensor_input(self):
         drop_path = NpuDropPath(0.5).npu()
