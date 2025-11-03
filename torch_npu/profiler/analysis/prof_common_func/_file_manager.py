@@ -2,10 +2,12 @@ import csv
 import json
 import os.path
 import gzip
+import re
 
 from typing import Dict, Optional
 from torch_npu.utils._error_code import ErrCode, prof_error
 from ....utils._path_manager import PathManager
+from ._path_manager import ProfilerPathManager
 from ._constant import Constant, print_warn_msg
 
 __all__ = []
@@ -14,15 +16,7 @@ __all__ = []
 class FileManager:
     @classmethod
     def file_read_all(cls, file_path: str, mode: str = "r") -> any:
-        PathManager.check_directory_path_readable(file_path)
-        if not os.path.isfile(file_path):
-            return ''
-        file_size = os.path.getsize(file_path)
-        if file_size <= 0:
-            return ''
-        if file_size > Constant.MAX_FILE_SIZE:
-            msg = f"The file size exceeds the preset value, please check the file: {file_path}"
-            print_warn_msg(msg)
+        if not cls.check_input_file(file_path):
             return ''
         try:
             with open(file_path, mode) as file:
@@ -32,15 +26,7 @@ class FileManager:
 
     @classmethod
     def read_csv_file(cls, file_path: str, class_bean: any) -> list:
-        PathManager.check_directory_path_readable(file_path)
-        if not os.path.isfile(file_path):
-            return []
-        file_size = os.path.getsize(file_path)
-        if file_size <= 0:
-            return []
-        if file_size > Constant.MAX_CSV_SIZE:
-            msg = f"The file size exceeds the preset value, please check the file: {file_path}"
-            print_warn_msg(msg)
+        if not cls.check_input_file(file_path):
             return []
         result_data = []
         try:
@@ -53,16 +39,9 @@ class FileManager:
         return result_data
 
     @classmethod
-    def read_json_file(cls, file_path: str) -> Optional[Dict]:
-        """Read json file and return dict data"""
-        if not os.path.isfile(file_path):
-            return {}
-        file_size = os.path.getsize(file_path)
-        if file_size <= 0:
-            return {}
-        if file_size > Constant.MAX_FILE_SIZE:
-            msg = f"The file size exceeds the preset value, please check the file: {file_path}"
-            print_warn_msg(msg)
+    def read_json_from_file(cls, file_path: str) -> Optional[Dict]:
+        """Read json file path and return dict data"""
+        if not cls.check_input_file(file_path):
             return {}
         try:
             with open(file_path, 'r', encoding='utf-8') as json_file:
@@ -70,6 +49,24 @@ class FileManager:
                 return data
         except Exception as err:
             raise RuntimeError(f"Failed to read the file: {file_path}" + prof_error(ErrCode.UNAVAIL)) from err
+
+    @classmethod
+    def read_json_from_content(cls, file_content: str) -> Optional[Dict]:
+        """Read json file content and return dict data"""
+        if not file_content:
+            msg = f"file is empty, please check the file"
+            print_warn_msg(msg)
+            return {}
+        if len(file_content.encode('utf-8')) > Constant.MAX_FILE_SIZE:
+            msg = (f"file size exceeds the limit: {Constant.MAX_FILE_SIZE}, "
+                   f"file size: {len(file_content.encode('utf-8'))}, please check the file")
+            print_warn_msg(msg)
+            return {}
+        try:
+            data = json.loads(file_content)
+            return data
+        except Exception as err:
+            raise RuntimeError(f"Failed to read the file" + prof_error(ErrCode.UNAVAIL)) from err
 
     @classmethod
     def create_csv_file(cls, output_path: str, data: list, file_name: str, headers: list = None) -> None:
@@ -188,17 +185,68 @@ class FileManager:
             raise RuntimeError(f"Invalid db file size, please check the db file: {db_path}")
 
     @classmethod
-    def check_file_owner(cls, path):
-        stat_info = os.stat(path)
-        if stat_info.st_uid == 0:
-            return True
-        current_uid = os.geteuid()
-        return current_uid == stat_info.st_uid
-
-    @classmethod
-    def check_file_writable(cls, path):
+    def check_path_writable(cls, path):
         return os.access(path, os.W_OK)
 
     @classmethod
-    def check_file_readable(cls, path) -> bool:
+    def check_path_readable(cls, path) -> bool:
         return os.access(path, os.R_OK)
+
+    @classmethod
+    def check_path_exists(cls, path):
+        return os.path.exists(path)
+
+    @classmethod
+    def check_path_owner(cls, path):
+        return os.stat(path).st_uid in (os.getuid(), 0)
+
+    @classmethod
+    def check_input_file(cls, file_path: str) -> bool:
+        if not cls.check_input_path(file_path):
+            return False
+        if not ProfilerPathManager.check_root_user() and not cls.check_path_writable(file_path):
+            msg = f"The path permission check failed: {file_path}"
+            print_warn_msg(msg)
+            return False
+        if not os.path.isfile(file_path):
+            msg = f"File not found or is not a regular file: {file_path}"
+            print_warn_msg(msg)
+            return False
+        file_size = os.path.getsize(file_path)
+        if file_size <= 0:
+            msg = f"file is empty, file size: {file_size}, please check the file: {file_path}"
+            print_warn_msg(msg)
+            return False
+        if file_size > Constant.MAX_FILE_SIZE:
+            msg = f"The file size exceeds the preset value, please check the file: {file_path}"
+            print_warn_msg(msg)
+            return False
+        return True
+
+    @classmethod
+    def check_input_path(cls, file_path: str) -> bool:
+        if not cls.check_path_exists(file_path):
+            msg = f"The path does not exist: {file_path}"
+            print_warn_msg(msg)
+            return False
+        if not ProfilerPathManager.check_root_user() and not cls.check_path_owner(file_path):
+            msg = f"Permission mismatch: The owner of {file_path} does not match."
+            print_warn_msg(msg)
+            return False
+        if not ProfilerPathManager.check_root_user() and not cls.check_path_readable(file_path):
+            msg = f"The path permission check failed: {file_path}"
+            print_warn_msg(msg)
+            return False
+        if len(file_path) > PathManager.MAX_PATH_LENGTH:
+            msg = f"Length of input path exceeds the limit."
+            print_warn_msg(msg)
+            return False
+        pattern = r"(\.|/|_|-|\s|[~0-9a-zA-Z]|[\u4e00-\u9fa5])+"
+        if not re.fullmatch(pattern, file_path):
+            msg = f"Invalid input path: {file_path}, contains invalid characters."
+            print_warn_msg(msg)
+            return False
+        if not ProfilerPathManager.check_root_user() and ProfilerPathManager.path_is_other_writable(file_path):
+            msg = f"The path is not writable by group or other: {file_path}"
+            print_warn_msg(msg)
+            return False
