@@ -153,7 +153,7 @@ def worker_func(params_dict):
                 try:
                     PathManager.check_input_file_path(cfg_path)
                     PathManager.check_directory_path_readable(cfg_path)
-                    data = FileManager.read_json_file(cfg_path)
+                    data = FileManager.read_json_from_file(cfg_path)
                     # convert json to bytes
                     data['is_valid'] = True
                     DynamicProfilerUtils.out_log("Dynamic profiler process load json success",

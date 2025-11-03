@@ -80,18 +80,25 @@ class CANNExportParser(BaseParser):
         return Constant.SUCCESS, None
 
     def _check_msprof_environment(self):
+        self._check_root_user()
         self._check_msprof_profile_path_is_valid()
         self._check_msprof_path()
 
+    def _check_root_user(self):
+        if ProfilerPathManager.check_root_user():
+            self.logger.warning("profiler is running as root. For security reasons, use a regular user account instead.")
+
     def _check_msprof_profile_path_is_valid(self):
         self._check_profiler_path_parent_dir_invalid(ProfilerPathManager.get_all_subdir(self._cann_path))
+
 
     def _check_profiler_path_parent_dir_invalid(self, paths: list):
         for path in paths:
             if not FileManager.check_file_owner(path):
                 raise RuntimeError(f"Path '{self._cann_path}' owner is neither root nor the current user. "
                                    f"Please execute 'chown -R $(id -un) '{self._cann_path}' '.")
-            if ProfilerPathManager.path_is_other_writable(path):
+            if not ProfilerPathManager.check_root_user() and (ProfilerPathManager.path_is_other_writable(path)
+                                                              or ProfilerPathManager.path_is_group_writable(path)):
                 raise RuntimeError(f"Path '{self._cann_path}' permission allow others users to write. "
                                    f"Please execute 'chmod -R 755 '{self._cann_path}' '.")
         return False

@@ -96,7 +96,7 @@ class CANNFileParser:
         if not data:
             return []
         try:
-            data = json.loads(data)
+            data = FileManager.read_json_from_content(data)
         except JSONDecodeError as e:
             raise RuntimeError("Invalid CANN trace data." + prof_error(ErrCode.VALUE)) from e
         if not isinstance(data, list):
@@ -110,7 +110,7 @@ class CANNFileParser:
         if not data:
             return {}
         try:
-            data = json.loads(data)
+            data = FileManager.read_json_from_content(data)
         except JSONDecodeError as e:
             raise RuntimeError("Invalid communication data." + prof_error(ErrCode.VALUE)) from e
         if not isinstance(data, dict):
