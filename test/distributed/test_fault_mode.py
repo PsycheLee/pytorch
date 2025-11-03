@@ -3,7 +3,7 @@ import os.path
 import subprocess
 import torch
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.testcase import TestCase, run_tests   
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
