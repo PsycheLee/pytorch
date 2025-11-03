@@ -1041,6 +1041,9 @@ size_t CachingAllocatorConfig::parseSegmentSizeMb(const std::vector<std::string>
     consumeToken(config, ++i, ':');
     if (++i < config.size()) {
         size_t val = static_cast<size_t>(stoi(config[i]));
+        TORCH_CHECK(val > 20 && val <= 512,
+                    "CachingAllocator option segment_size_mb error, must be (20, 512], dtype is int",
+                    OPS_ERROR(ErrCode::VALUE));
         m_segment_size_mb = val * kMB;
     } else {
         TORCH_CHECK(false, "Error, expecting segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
