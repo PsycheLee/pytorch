@@ -62,6 +62,7 @@ LOAD_FUNCTION(aclGetCannAttributeList)
 LOAD_FUNCTION(aclGetCannAttribute)
 LOAD_FUNCTION(aclGetDeviceCapability)
 LOAD_FUNCTION(aclrtGetMemUceInfo)
+LOAD_FUNCTION(aclrtGetMemUsageInfo)
 LOAD_FUNCTION(aclrtDeviceTaskAbort)
 LOAD_FUNCTION(aclrtMemUceRepair)
 LOAD_FUNCTION(aclrtCmoAsync)
@@ -695,6 +696,44 @@ aclError AclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, s
         return ACL_ERROR_NONE;
     }
     return func(deviceId, memUceInfoArray, arraySize);
+}
+
+
+// ---------------------------以下是ACL将会提供的代码--------------------------------
+aclError aclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum)
+{
+    if (memUsageInfo == nullptr || outputNum == nullptr) {
+        return ACL_ERROR_INVALID_PARAM;
+    }
+
+    size_t count = (rand() % MAX_MODULE_NUM) + 1;
+    *outputNum = count;
+    for (size_t i = 0; i < count; ++i) {
+        snprintf(memUsageInfo[i].name, sizeof(memUsageInfo[i].name), "module_%zu", i);
+
+        memUsageInfo[i].curMemSize = (uint64_t)(rand() % 2048 + 128) * 1024 * 1024ULL; // 128M ~ 2G
+        memUsageInfo[i].memPeakSize = (memUsageInfo[i].curMemSize + (uint64_t)(rand() % 512) * 1024 * 1024ULL);
+        
+        memset(memUsageInfo[i].reserved, 0, sizeof(memUsageInfo[i].reserved));
+    }
+    printf("[Device %u] mem usage info: %zu modules\n", deviceId, count);
+    return ACL_ERROR_NONE;
+}
+// ---------------------------以上是ACL将会提供的代码--------------------------------
+
+aclError AclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum)
+{
+    typedef aclError (*AclrtGetMemUsageInfo)(uint32_t, aclrtMemUsageInfo*, size_t, size_t *);
+    static AclrtGetMemUsageInfo func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetMemUsageInfo) GET_FUNC(aclrtGetMemUsageInfo);
+    }
+    return aclrtGetMemUsageInfo(deviceId, memUsageInfo, inputNum, outputNum);  // 在正式版本删除
+    // if (func == nullptr) {
+    //     TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtGetMemUsageInfo");
+    //     return ACL_ERROR_NONE;
+    // }
+    // return func(deviceId, memUsageInfo, inputNum, outputNum);
 }
 
 aclError AclrtCmoAsync(void* src, size_t size, aclrtCmoType cmoType, aclrtStream stream)

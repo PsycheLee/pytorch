@@ -7,6 +7,7 @@
 #include <regex>
 #include <set>
 #include <vector>
+#include <fstream>
 
 #include <c10/core/Allocator.h>
 #include <c10/util/flat_hash_map.h>
@@ -1103,6 +1104,46 @@ void setAllocatorSettings(const std::string& settings)
     TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
     // Only support expandable_segments setting.
     CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
+}
+
+std::string saveDevMemUsageInfo(const int& device)
+{
+    aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
+    size_t moduleCount = 0;
+    size_t* moduleCountPtr = &moduleCount;
+    aclError ret = c10_npu::acl::AclrtGetMemUsageInfo(device, memUsageInfo, MAX_MODULE_NUM, moduleCountPtr);
+    if (ret != ACL_ERROR_NONE) {
+        ASCEND_LOGE("AclrtGetMemUsageInfo failed, ret:%d", ret);
+        return "";
+    }
+
+    // Write the device memory usage information to the json file.
+    std::time_t current_time = std::time(nullptr);
+    std::tm *local_time = std::localtime(&current_time);
+    
+    std::stringstream timestamp_stream; // Create a stringstream to hold the formatted timestamp
+    timestamp_stream << std::put_time(local_time, "%Y%m%d%H%M%S"); // Format the timestamp as "YYYY-MM-DD HH:MM:SS"
+
+    std::ostringstream file_name_stream;
+    file_name_stream << "device_" << device << "_memUsageInfo_" << timestamp_stream.str() << ".csv";
+    std::string file_name = file_name_stream.str();
+
+    std::ofstream csv_file(file_name);
+    if (!csv_file.is_open()) {
+        ASCEND_LOGE("Failed to open file: %s", file_name.c_str());
+        return "";
+    }
+    csv_file << "moduleName,curMemSize,memPeakSize,curMemSize(MB),memPeakSize(MB)\n";
+    for (size_t i = 0; i < moduleCount; ++i) {
+        csv_file << memUsageInfo[i].name << ","
+                 << memUsageInfo[i].curMemSize << ","
+                 << memUsageInfo[i].memPeakSize << ","
+                 << memUsageInfo[i].curMemSize / (1024 * 1024) << ","
+                 << memUsageInfo[i].memPeakSize / (1024 * 1024) << "\n";
+    }
+    csv_file.close();
+    ASCEND_LOGI("Device memory usage information saved to file: %s", file_name.c_str());
+    return file_name;
 }
 
 // To prevent the deadlock situation, temporarily release the lock.
