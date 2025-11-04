@@ -138,16 +138,18 @@ class NPUBenchmarkRequest(NPUDeviceBenchmarkMixin, BenchmarkRequest):
         output_tensor_meta: Union[TensorMeta, List[TensorMeta]],
         extra_args: Iterable[Any],
         source_code: str,
+        is_mix: bool = False,
     ) -> None:
         super().__init__(kernel_name, input_tensor_meta, output_tensor_meta, extra_args)
         self.source_code = source_code
+        self.is_mix = is_mix
         self.workspace_size: int = 0
         self.workspace: Optional[torch.Tensor] = None
         self.DLL: Optional[DLLWrapper] = None
         self._workspace_size_updated = False
         self.hash_key: str = ""
         self.source_file: str = ""
-        self.hash_key, self.source_file = NPUCodeCache.write(self.source_code, "so")
+        self.hash_key, self.source_file = NPUCodeCache.write(self.source_code, "so", self.is_mix)
 
     def benchmark(
         self,
@@ -172,7 +174,7 @@ class NPUBenchmarkRequest(NPUDeviceBenchmarkMixin, BenchmarkRequest):
         # Prepopulate NPUCodeCache
         # may happen in separate Threadpool
         log.debug("Precompiling %s", self)
-        NPUCodeCache.compile(self.source_code, "so")
+        NPUCodeCache.compile(self.source_code, "so", is_mix=self.is_mix)
         log.debug("Done precompiling %s", self)
 
     def make_run_fn(
@@ -251,7 +253,7 @@ class NPUBenchmarkRequest(NPUDeviceBenchmarkMixin, BenchmarkRequest):
     def ensure_dll_loaded(self):
         if self.DLL is None:
             self.DLL, self.hash_key, self.source_file = NPUCodeCache.load(
-                self.source_code, "so"
+                self.source_code, "so", self.is_mix
             )
 
     def cleanup_run_fn(self) -> None:

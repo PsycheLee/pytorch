@@ -51,6 +51,8 @@ int LaunchGemmKernelImpl(
     using GemmKernel = Gemm::Kernel::{{op_instance.gemm_typename()}}<GemmBlock, BlockEpilogue, BlockScheduler>;
     using GemmAdapter = Gemm::Device::DeviceGemm<GemmKernel>;
 
+    auto aicCoreNum = platform_ascendc::PlatformAscendCManager::GetInstance()->GetCoreNumAic();
+
     {{kernel_arguments}}
     GemmAdapter gemm_op;
 
@@ -60,7 +62,6 @@ int LaunchGemmKernelImpl(
     }
 
     {{ffts_addr_prepare}}
-    auto aicCoreNum = platform_ascendc::PlatformAscendCManager::GetInstance()->GetCoreNumAic();
     {
         auto status = gemm_op.CanImplement(arguments);
         CATLASS_CHECK(status);
@@ -174,14 +175,13 @@ STREAMK_TLA_MM_ARGS_CATLASS_1X = r"""
     using LayoutTagA = {{op_instance.layoutA_typename()}};
     using LayoutTagB = {{op_instance.layoutB_typename()}};
     using LayoutTagC = {{op_instance.layoutC_typename()}};
-    using LayoutTagBias = Catlass::layout::VectorLayout;
 
     using DispatchPolicy = {{op_instance.dispatch_policy_typename()}};
     using L1TileShape = {{op_instance.tile_description.l1_tile_typename(True)}};
     using L0TileShape = {{op_instance.tile_description.l0_tile_typename(True)}};
 
     using TileCopy = 
-        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias, LayoutTagBias>;
+        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias>;
     using GemmBlock = 
         Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
                                   ElementA, ElementB, ElementC, ElementBias, TileCopy>;
@@ -543,6 +543,11 @@ MMBIAS_KERNEL_ARGUMENTS_CATLASS_1X = r"""
 
 TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
     typename GemmKernel::Arguments arguments{problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC, deviceBias};
+"""
+
+
+STEAMK_TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
+    typename GemmKernel::Arguments arguments{problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC, aicCoreNum, deviceBias};
 """
 
 
@@ -1401,13 +1406,12 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         self.kernel_args_map[catlass_lib.GemmKind.Gemm] = (
             GEMM_KERNEL_ARGUMENTS_CATLASS_1X
         )
-        # BasicMatmulTla & StreamKMatmulTla
-        gemm_kinds = [
-            catlass_lib.GemmKind.BasicMatmulTla,
-            catlass_lib.GemmKind.StreamkMatmulTla,
-        ]
-        kernel_args_val = TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X
-        self.kernel_args_map.update({kind: kernel_args_val for kind in gemm_kinds})
+        self.kernel_args_map[catlass_lib.GemmKind.BasicMatmulTla] = (
+            TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X
+        )
+        self.kernel_args_map[catlass_lib.GemmKind.StreamkMatmulTla] = (
+            STEAMK_TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X
+        )
         self.kernel_args_map[catlass_lib.GemmKind.BatchedMatmulTla] = (
             TLA_BMM_KERNEL_ARGUMENTS_CATLASS_1X
         )
@@ -1497,6 +1501,12 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             op_kind, ("", MM_KERNEL_CALL_CATLASS_1X)
         )
         return (KERNEL_ARGUMENTS, *KERNEL_CALLS)
+
+    @staticmethod
+    def is_mixed_template(op: "GemmOperation") -> bool:
+        return op.gemm_kind in {
+            catlass_lib.GemmKind.StreamkMatmulTla,
+        }
 
     def _are_inputs_layout_compatible(self, layouts: List[Layout]) -> bool:
         """

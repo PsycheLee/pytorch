@@ -44,6 +44,10 @@ class NPUTemplate(KernelTemplate):
         self.input_reorder = input_reorder
         self.layout = layout
 
+    @staticmethod
+    def is_mixed_template(op: "GemmOperation") -> bool:
+        return False
+
     def generate(  # type: ignore[override]
         self,
         description,
@@ -91,6 +95,13 @@ class NPUTemplate(KernelTemplate):
 
         kernel_hash_name = f"npu_{self.name}_{next(self.index_counter)}"
 
+        # kwargs has "op" argument in case of CATLASSGemmTemplate
+        op = kwargs["op"]
+        if not op:
+            is_mix = False
+        else:
+            is_mix = self.is_mixed_template(op)
+
         # create the BenchmarkRequest
         bmreq = NPUBenchmarkRequest(
             kernel_name=kernel_name,
@@ -98,6 +109,7 @@ class NPUTemplate(KernelTemplate):
             output_tensor_meta=TensorMeta.from_irnodes(self.output_node),
             extra_args=size_args,
             source_code=code,
+            is_mix=is_mix,
         )
 
         def make_kernel_render(
@@ -124,6 +136,7 @@ class NPUTemplate(KernelTemplate):
             make_kernel_render,
             bmreq,
             self,
+            is_mix,
             kwargs,
             description,
         )

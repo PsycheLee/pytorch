@@ -27,6 +27,7 @@ def _is_support_tuning_swizzle(op_kind):
         GemmKind.Gemm,
         GemmKind.BasicMatmulTla,
         GemmKind.BatchedMatmulTla,
+        GemmKind.StreamkMatmulTla,
     ]
 
 

@@ -58,12 +58,14 @@ class NPUTemplateBuffer(TemplateBuffer):
         inputs,
         make_kernel_render,
         workspace_size: int,
-        template: "NPUTemplate",  #
+        template: "NPUTemplate",
+        is_mix: bool = False,
     ) -> None:
         super().__init__(layout, inputs, make_kernel_render)
         # Global memory (in bytes) needed for this template.
         self.workspace_size = workspace_size
         self.template = template
+        self.is_mix = is_mix
 
     def get_workspace_size(self):  # type: ignore[no-untyped-def]
         return self.workspace_size if self.workspace_size is not None else 0
@@ -487,6 +489,7 @@ class NPUTemplateCaller(ChoiceCaller):
         make_kernel_render: Callable[[NPUTemplateBuffer, Optional[List[IRNode]]], str],
         bmreq: NPUBenchmarkRequest,
         template: "NPUTemplate",  # type: ignore[name-defined]
+        is_mix: bool,
         info_kwargs: Optional[
             Dict[str, Union[PrimitiveInfoType, List[PrimitiveInfoType]]]
         ],  # type: ignore[type-arg]
@@ -497,6 +500,7 @@ class NPUTemplateCaller(ChoiceCaller):
         self.make_kernel_render = make_kernel_render
         self.bmreq = bmreq
         self.template = template
+        self.is_mix = is_mix
         self.info_kwargs = info_kwargs
 
     def precompile(self) -> None:
@@ -550,5 +554,6 @@ class NPUTemplateCaller(ChoiceCaller):
                 make_kernel_render=self.make_kernel_render,
                 workspace_size=self.bmreq.workspace_size,
                 template=self.template,
+                is_mix=self.is_mix,
             )
         )

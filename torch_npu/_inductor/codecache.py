@@ -217,7 +217,7 @@ def _bisheng_host_compiler_options() -> List[str]:
     ]
 
 
-def _bisheng_compiler_options() -> List[str]:
+def _bisheng_compiler_options(is_mix: bool = False) -> List[str]:
     npu_arch = _normalize_npu_arch(get_npu_arch())
     if npu_arch == "910B":
         arch = "dav-c220"
@@ -226,46 +226,16 @@ def _bisheng_compiler_options() -> List[str]:
     else:
         raise ValueError(f"Unrecognized NPU arch: {npu_arch}")
 
-    if npu_arch == "910B":
-        options = [
-            f"--cce-aicore-arch={arch}",
-            "-O2",
-            "-std=c++17",
-            "-xcce",
-            "-mllvm -cce-aicore-stack-size=0x8000",
-            "-mllvm -cce-aicore-function-stack-size=0x8000",
-            "-mllvm -cce-aicore-record-overflow=true",
-            "-mllvm -cce-aicore-addr-transform",
-            "-mllvm -cce-aicore-dcci-insert-for-scalar=false",
-            "-DL2_CACHE_HINT",
-        ]
-    elif npu_arch == "910D":
-    # A5 compile options
-        options = [
-            f"--cce-aicore-arch={arch}",
-            "-O2",
-            "-std=c++17",
-            "-xcce",
-            "-mllvm -cce-aicore-function-stack-size=0x4000",
-            "-mllvm -cce-aicore-addr-transform",
-            "-mllvm -cce-aicore-or-combine=false",
-            "-mllvm -instcombine-code-sinking=false",
-            "-mllvm -cce-aicore-jump-expand=true",
-            "-mllvm -cce-aicore-dcci-before-kernel-end=true",
-            "-mllvm -cce-aicore-dcci-insert-for-scalar=false",
-            "-mllvm -api-deps-filter",
-            "-Xclang",
-            "-fcce-vf-vl=256",
-            "-ferror-limit=0",
-            "-w",
-            "--cce-auto-sync=off",
-            "--cce-simd-vf-fusion=true",
-            "-DENABLE_MOVVP",
-            "-DPERF_API_NORM",
-            "-Xaicore-start",
-            "-D__DAV_C310_CUBE__",
-            "-Xaicore-end",
-        ]
+    if not is_mix:
+        # pure cube operator
+        arch += '-cube'
+
+    options = [
+        f"--cce-aicore-arch={arch}",
+        "-O2",
+        "-std=c++17",
+        "-xcce",
+    ]
 
     if npu_config.npu.enable_debug_info:
         options.extend(["--lineinfo", "-g"])
@@ -288,13 +258,14 @@ def npu_compile_command(
     dst_file: str,
     dst_file_ext: str,
     extra_args: Optional[List[str]] = None,
+    is_mix: bool = False,
 ) -> str:
     if extra_args is None:
         extra_args = []
     include_paths = _catlass_include_paths()
     ascend_lib_options = _ascend_lib_options()
     bisheng_host_compiler_options = _bisheng_host_compiler_options()
-    bisheng_compiler_options = _bisheng_compiler_options()
+    bisheng_compiler_options = _bisheng_compiler_options(is_mix)
     options = (
         bisheng_compiler_options
         + extra_args
@@ -336,27 +307,27 @@ class NPUCodeCache:
     _SOURCE_CODE_SUFFIX = "cpp"
 
     @classmethod
-    def write(cls, source_code: str, dst_file_ext: str) -> Tuple[str, str]:
+    def write(cls, source_code: str, dst_file_ext: str, is_mix: bool) -> Tuple[str, str]:
         """
         Writes source code into a file with dst_file_ext as the file extension.
         Returns the hash key of source code, and the path to the file.
         """
 
         npu_command = repr(
-            npu_compile_command(["dummy_input"], "dummy_output", dst_file_ext)
+            npu_compile_command(["dummy_input"], "dummy_output", dst_file_ext, is_mix=is_mix)
         )
         key, input_path = write(source_code, cls._SOURCE_CODE_SUFFIX, extra=npu_command)
         return key, input_path
 
     @classmethod
     def compile(
-        cls, source_code: str, dst_file_ext: str, extra_args: Optional[List[str]] = None
+        cls, source_code: str, dst_file_ext: str, extra_args: Optional[List[str]] = None, is_mix: bool = False
     ) -> Tuple[str, str, str]:
         """
         Compiles NPU source_code into a file with dst_file_ext extension.
         Returns a tuple of dst_file_path, hash_key, source_code_path
         """
-        key, input_path = cls.write(source_code, dst_file_ext)
+        key, input_path = cls.write(source_code, dst_file_ext, is_mix)
         if key not in cls.cache:
             from filelock import FileLock
 
@@ -366,7 +337,7 @@ class NPUCodeCache:
                 output_path = input_path[: -len(cls._SOURCE_CODE_SUFFIX)] + dst_file_ext
                 if not os.path.exists(output_path):
                     cmd = npu_compile_command(
-                        [input_path], output_path, dst_file_ext, extra_args
+                        [input_path], output_path, dst_file_ext, extra_args, is_mix
                     )
                     start_time = time()
                     log.debug("NPU Compilation: %s", cmd)
@@ -390,7 +361,7 @@ class NPUCodeCache:
         return (cls.cache[key].output_path, key, input_path)
 
     @classmethod
-    def load(cls, source_code: str, dst_file_ext: str) -> Tuple[DLLWrapper, str, str]:
+    def load(cls, source_code: str, dst_file_ext: str, is_mix: bool = False) -> Tuple[DLLWrapper, str, str]:
         """
         Compiles source code and loads the generated .so file.
         Returns a tuple of DLLWrapper, hash_key, source_code_path
@@ -402,6 +373,6 @@ class NPUCodeCache:
                 f"Requested file extension: {dst_file_ext}. Source code: {source_code}"
             )
         dst_file_path, hash_key, source_code_path = cls.compile(
-            source_code, dst_file_ext
+            source_code, dst_file_ext, is_mix=is_mix
         )
         return (DLLWrapper(dst_file_path), hash_key, source_code_path)

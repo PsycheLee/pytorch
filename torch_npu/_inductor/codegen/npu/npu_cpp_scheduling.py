@@ -73,8 +73,13 @@ class NPUCPPScheduling(BaseScheduling):
             compile_wrapper = IndentedBuffer()
             compile_wrapper.writeline("async_compile.npu(r'''")
             compile_wrapper.splice(src_code, strip=True)
+            is_mix = False
+            for node in node_schedule:
+                if isinstance(node, SchedulerNode) and isinstance(node.get_template_node(), NPUTemplateBuffer):
+                    is_mix = node.get_template_node().is_mix
+                    break
             compile_wrapper.writeline(
-                f"''', 'so', aot_compile={str(V.graph.aot_mode)})"
+                f"''', 'so', aot_compile={str(V.graph.aot_mode)}, is_mix={str(is_mix)})"
             )
 
             metadata_comment = f"# kernel path: {kernel_path}"
