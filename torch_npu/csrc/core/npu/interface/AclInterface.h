@@ -296,5 +296,7 @@ aclError AclrtUnuseStreamResInCurrentThread();
 
 aclError AclrtGetResInCurrentThread(aclrtDevResModelType type, uint32_t* value);
 
+aclError AclDestroyAclOpExecutor(aclOpExecutor *executor);
+
 } // namespace acl
 } // namespace c10_npu
