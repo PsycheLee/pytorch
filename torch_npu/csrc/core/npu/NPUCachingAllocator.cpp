@@ -1164,9 +1164,13 @@ std::string saveDevMemUsageInfo(const int& device)
         ASCEND_LOGE("Failed to open file: %s", file_name.c_str());
         return "";
     }
-    csv_file << "moduleName,curMemSize,memPeakSize\n";
+    csv_file << "moduleName,curMemSize,memPeakSize,curMemSize(MB),memPeakSize(MB)\n";
     for (size_t i = 0; i < moduleCount; ++i) {
-        csv_file << memUsageInfo[i].name << "," << memUsageInfo[i].curMemSize << "," << memUsageInfo[i].memPeakSize << "\n";
+        csv_file << memUsageInfo[i].name << ","
+                 << memUsageInfo[i].curMemSize << ","
+                 << memUsageInfo[i].memPeakSize << ","
+                 << memUsageInfo[i].curMemSize / (1024 * 1024) << ","
+                 << memUsageInfo[i].memPeakSize / (1024 * 1024) << "\n";
     }
     csv_file.close();
     ASCEND_LOGI("Device memory usage information saved to file: %s", file_name.c_str());

@@ -697,6 +697,20 @@ aclError AclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, s
     return func(deviceId, memUceInfoArray, arraySize);
 }
 
+aclError AclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum)
+{
+    typedef aclError (*AclrtGetMemUsageInfo)(uint32_t, aclrtMemUsageInfo*, size_t, size_t *);
+    static AclrtGetMemUsageInfo func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetMemUsageInfo) GET_FUNC(aclrtGetMemUsageInfo);
+    }
+    if (func == nullptr) {
+        TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtGetMemUsageInfo");
+        return ACL_ERROR_NONE;
+    }
+    return func(deviceId, memUsageInfo, inputNum, outputNum);
+}
+
 aclError AclrtCmoAsync(void* src, size_t size, aclrtCmoType cmoType, aclrtStream stream)
 {
     typedef aclError (*AclrtCmoAsync)(void*, size_t, aclrtCmoType, aclrtStream);
