@@ -35,6 +35,9 @@ from torch._inductor.lowering import (
     require_channels_last,
     _validate_dim,
     get_promoted_dtype,
+    add,
+    rsqrt,
+    mul
 )
 import torch_npu
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
