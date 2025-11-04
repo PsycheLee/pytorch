@@ -106,8 +106,6 @@ enum ShareableHandleType : char {
     SHAREABLE_NPU_EXPANDABLE_SEGMENT = 'e'
 };
 
-const size_t MAX_MODULE_NUM = 128;
-
 using StatTypes = std::array<bool, static_cast<size_t>(StatType::NUM_TYPES)>;
 
 void update_stat(Stat &stat, int64_t amount)
@@ -1110,7 +1108,7 @@ void setAllocatorSettings(const std::string& settings)
 
 std::string saveDevMemUsageInfo(const int& device)
 {
-    c10_npu::acl::aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
+    aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
     size_t moduleCount = 0;
     size_t* moduleCountPtr = &moduleCount;
     aclError ret = c10_npu::acl::AclrtGetMemUsageInfo(device, memUsageInfo, MAX_MODULE_NUM, moduleCountPtr);
