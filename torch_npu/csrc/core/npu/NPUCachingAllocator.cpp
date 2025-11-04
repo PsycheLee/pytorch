@@ -1147,8 +1147,9 @@ std::string saveDevMemUsageInfo()
 {
     aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
     size_t moduleCount = 0;
+    size_t* moduleCountPtr = &moduleCount;
     uint32_t deviceId = 0;
-    aclError ret = aclrtGetMemUsageInfo(deviceId, memUsageInfo, MAX_MODULE_NUM, moduleCount);
+    aclError ret = aclrtGetMemUsageInfo(deviceId, memUsageInfo, MAX_MODULE_NUM, moduleCountPtr);
     if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("aclrtGetMemUsageInfo failed, ret:%d", ret);
         return "";
