@@ -104,4 +104,6 @@ aclError aclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag) {return 0;}
 aclError aclrtCreateEventExWithFlag(aclrtEvent *event, uint32_t flag) {return 0;}
 aclError aclrtResetEvent(aclrtEvent event, aclrtStream stream){return 0;}
 aclError aclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status) {return 0;};
+aclError aclDestroyAclOpExecutor(aclOpExecutor *executor) {return 0;};                                                                             \
+
 }

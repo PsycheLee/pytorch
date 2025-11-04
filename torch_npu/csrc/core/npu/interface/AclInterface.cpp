@@ -1238,5 +1238,29 @@ aclError AclrtGetResInCurrentThread(aclrtDevResModelType type, uint32_t* value)
     return func(type, value);
 }
 
+
+#undef LOAD_ASCEND_DUMP_FUNCTION
+#define LOAD_ASCEND_DUMP_FUNCTION(funcName) \
+  REGISTER_FUNCTION(libnnopbase, funcName)
+
+#undef GET_ASCEND_DUMP_FUNC
+#define GET_ASCEND_DUMP_FUNC(funcName) \
+  GET_FUNCTION(libnnopbase, funcName)
+
+REGISTER_LIBRARY(libnnopbase)
+LOAD_ASCEND_DUMP_FUNCTION(aclDestroyAclOpExecutor)
+
+aclError AclDestroyAclOpExecutor(aclOpExecutor *executor)
+{
+    typedef aclError (*aclDestroyAclOpExecutorFunc)(aclOpExecutor *executor);
+    static aclDestroyAclOpExecutorFunc func = nullptr;
+    if (func == nullptr) {
+        func = (aclDestroyAclOpExecutorFunc)GET_FUNC(aclDestroyAclOpExecutor);
+    }
+    TORCH_CHECK(func, "Failed to find function  libnnopbase AclInterface.h ", "aclDestroyAclOpExecutor", OPS_ERROR(ErrCode::NOT_FOUND));
+    auto ret = func(executor);
+    return ret;
+}
+
 } // namespace acl
 } // namespace c10
