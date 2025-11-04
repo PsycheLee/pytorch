@@ -869,9 +869,9 @@ def _dump_snapshot(filename="dump_snapshot.pickle"):
     
     s = _snapshot()
 
-    json_file = torch_npu._C._npu_saveDevMemUsageInfo()
+    csv_file = torch_npu._C._npu_saveDevMemUsageInfo()
 
-    if json_file == "":
+    if csv_file == "":
         prof_path = os.path.dirname(os.path.abspath(filename))
         activities = {torch_npu.profiler.ProfilerActivity.CPU, torch_npu.profiler.ProfilerActivity.NPU}
         torch_npu._C._profiler._init_profiler(prof_path, activities)
@@ -882,7 +882,7 @@ def _dump_snapshot(filename="dump_snapshot.pickle"):
         torch_npu._C._profiler._stop_profiler()
         torch_npu._C._profiler._finalize_profiler()
     else:
-        print("json file: ", json_file)
+        print("json file: ", csv_file)
 
     with os.fdopen(os.open(filename, os.O_WRONLY | os.O_CREAT, stat.S_IWUSR), "wb") as f:
         pickle.dump(s, f)

@@ -8,7 +8,6 @@
 #include <set>
 #include <vector>
 #include <fstream>
-#include <nlohmann/json.hpp>
 
 #include <c10/core/Allocator.h>
 #include <c10/util/flat_hash_map.h>
@@ -108,8 +107,6 @@ enum ShareableHandleType : char {
 };
 
 const size_t MAX_MODULE_NUM = 128;
-
-using json = nlohmann::json;
 
 using StatTypes = std::array<bool, static_cast<size_t>(StatType::NUM_TYPES)>;
 
@@ -1140,25 +1137,21 @@ aclError aclrtGetMemUsageInfo(uint32_t deviceID, aclrtMemUsageInfo *memUsageInfo
 }
 
 // ---------------------------以上是ACL将会提供的代码--------------------------------
-typedef struct aclrtDeviceMemUsageInfo {
-    uint32_t deviceId; /*设备id*/
-    aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM]; /*设备内存使用信息*/
-    size_t moduleCount; /*模块数量*/
-} aclrtDeviceMemUsageInfo;
+// typedef struct aclrtDeviceMemUsageInfo {
+//     uint32_t deviceId; /*设备id*/
+//     aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM]; /*设备内存使用信息*/
+//     size_t moduleCount; /*模块数量*/
+// } aclrtDeviceMemUsageInfo;
 
 std::string saveDevMemUsageInfo()
 {
-    uint32_t device_count = 0;
-    aclError ret = aclrtGetDeviceCount(&device_count);
-    std::vector<aclrtDeviceMemUsageInfo> deviceMemUsageInfo(device_count);
-    for (uint32_t i = 0; i < device_count; ++i) {
-        deviceMemUsageInfo[i].deviceId = i;
-        aclError ret = aclrtGetMemUsageInfo(i, deviceMemUsageInfo[i].memUsageInfo, MAX_MODULE_NUM,
-            &deviceMemUsageInfo[i].moduleCount);
-        if (ret != ACL_ERROR_NONE) {
-            ASCEND_LOGE("aclrtGetMemUsageInfo failed, ret:%d", ret);
-            return "";
-        }
+    aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
+    size_t moduleCount = 0;
+    uint32_t deviceId = 0;
+    aclError ret = aclrtGetMemUsageInfo(deviceId, memUsageInfo, MAX_MODULE_NUM, moduleCount);
+    if (ret != ACL_ERROR_NONE) {
+        ASCEND_LOGE("aclrtGetMemUsageInfo failed, ret:%d", ret);
+        return "";
     }
 
     // Write the device memory usage information to the json file.
@@ -1169,39 +1162,20 @@ std::string saveDevMemUsageInfo()
     timestamp_stream << std::put_time(local_time, "%Y%m%d-%H%M%S"); // Format the timestamp as "YYYY-MM-DD HH:MM:SS"
 
     std::ostringstream file_name_stream;
-    file_name_stream << "memUsageInfo_" << timestamp_stream.str() << ".json";
+    file_name_stream << "memUsageInfo_" << timestamp_stream.str() << ".csv";
     std::string file_name = file_name_stream.str();
 
-    json root_json;
-    root_json["timestamp"] = timestamp_stream.str();
-    root_json["device_count"] = device_count;
-    root_json["devices"] = json::array();
-
-    for (const auto& device_info : deviceMemUsageInfo) {
-        json device_json;
-        device_json["device_id"] = device_info.deviceId;
-        device_json["module_count"] = device_info.moduleCount;
-        device_json["module_mem_usage_info"] = json::array();
-
-        for (size_t i = 0; i < device_info.moduleCount; ++i) {
-            json module_json = {
-                {"name", device_info.memUsageInfo[i].name},
-                {"cur_mem_size", device_info.memUsageInfo[i].curMemSize},
-                {"mem_peak_size", device_info.memUsageInfo[i].memPeakSize},
-            };
-            device_json["module_mem_usage_info"].push_back(module_json);
-        }
-        root_json["devices"].push_back(device_json);
-    }
-
-    std::ofstream json_file(file_name);
-    if (!json_file.is_open()) {
+    std::ofstream csv_file(file_name);
+    if (!csv_file.is_open()) {
         ASCEND_LOGE("Failed to open file: %s", file_name.c_str());
         return "";
     }
-    json_file << std::setw(2) << root_json << std::endl;
-    json_file.close();
-
+    csv_file << "moduleName,curMemSize,memPeakSize\n";
+    for (size_t i = 0; i < moduleCount; ++i) {
+        csv_file << memUsageInfo[i].name << "," << memUsageInfo[i].curMemSize << "," << memUsageInfo[i].memPeakSize << "\n";
+    }
+    csv_file.close();
+    ASCEND_LOGI("Device memory usage information saved to file: %s", file_name.c_str());
     return file_name;
 }
 
