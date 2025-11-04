@@ -12,6 +12,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 from torch_npu.utils.collect_env import get_cann_version as get_cann_version_from_env
 
+
 class TorchNPUDeviceTestCase(TestCase):
     def test_npu_current_device(self):
         res = torch_npu.npu.current_device()
