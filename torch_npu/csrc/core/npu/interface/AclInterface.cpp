@@ -62,6 +62,7 @@ LOAD_FUNCTION(aclGetCannAttributeList)
 LOAD_FUNCTION(aclGetCannAttribute)
 LOAD_FUNCTION(aclGetDeviceCapability)
 LOAD_FUNCTION(aclrtGetMemUceInfo)
+LOAD_FUNCTION(aclrtGetMemUsageInfo)
 LOAD_FUNCTION(aclrtDeviceTaskAbort)
 LOAD_FUNCTION(aclrtMemUceRepair)
 LOAD_FUNCTION(aclrtCmoAsync)
@@ -699,14 +700,7 @@ aclError AclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, s
 
 
 // ---------------------------以下是ACL将会提供的代码--------------------------------
-typedef struct aclrtMemUsageInfo {
-    char name[32]; /*module name*/
-    uint64_t curMemSize; /*模块当前占用的内存大小*/
-    uint64_t memPeakSize; /*模块占用内存的最大值*/
-    size_t reserved[8]; /*保留*/
-} aclrtMemUsageInfo;
-
-aclError aclrtGetMemUsageInfo(uint32_t deviceID, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum)
+aclError aclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum)
 {
     if (memUsageInfo == nullptr || outputNum == nullptr) {
         return ACL_ERROR_INVALID_PARAM;
@@ -722,7 +716,7 @@ aclError aclrtGetMemUsageInfo(uint32_t deviceID, aclrtMemUsageInfo *memUsageInfo
         
         memset(memUsageInfo[i].reserved, 0, sizeof(memUsageInfo[i].reserved));
     }
-    printf("[Device %u] mem usage info: %zu modules\n", deviceID, count);
+    printf("[Device %u] mem usage info: %zu modules\n", deviceId, count);
     return ACL_ERROR_NONE;
 }
 // ---------------------------以上是ACL将会提供的代码--------------------------------

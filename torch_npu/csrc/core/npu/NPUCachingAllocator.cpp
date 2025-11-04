@@ -1110,7 +1110,7 @@ void setAllocatorSettings(const std::string& settings)
 
 std::string saveDevMemUsageInfo(const int& device)
 {
-    aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
+    c10_npu::acl::aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
     size_t moduleCount = 0;
     size_t* moduleCountPtr = &moduleCount;
     aclError ret = c10_npu::acl::AclrtGetMemUsageInfo(device, memUsageInfo, MAX_MODULE_NUM, moduleCountPtr);

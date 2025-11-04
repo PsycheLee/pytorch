@@ -38,6 +38,14 @@ enum aclrtDevResModelType {
 };
 using aclrtDevResModelType = enum aclrtDevResModelType;
 
+// ------------------------------以下是ACL将会提供的代码-------------------------------------------
+typedef struct aclrtMemUsageInfo {
+  char name[32]; /*module name*/
+  uint64_t curMemSize; /*模块当前占用的内存大小*/
+  uint64_t memPeakSize; /*模块占用内存的最大值*/
+  size_t reserved[8]; /*保留*/
+} aclrtMemUsageInfo;
+// ------------------------------以上是ACL将会提供的代码-------------------------------------------
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
  */
@@ -172,6 +180,8 @@ aclError AclGetCannAttribute(aclCannAttr cannAttr, int32_t *value);
 aclError AclGetDeviceCapability(uint32_t deviceId, aclDeviceInfo deviceInfo, int64_t *value);
 
 aclError AclrtGetMemUceInfo(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, size_t arraySize, size_t *retSize);
+
+aclError aclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum);
 
 aclError AclrtDeviceTaskAbort(int32_t deviceId);
 
