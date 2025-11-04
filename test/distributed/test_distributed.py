@@ -19,6 +19,7 @@ import torch
 import torch.distributed as dist
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.testing._internal import common_utils
 from torch.testing._internal.common_utils import TestCase, run_tests
 from torch._utils_internal import TEST_MASTER_ADDR as MASTER_ADDR
 from torch._utils_internal import TEST_MASTER_PORT as MASTER_PORT
@@ -257,6 +258,7 @@ class MultiProcessTestCase(TestCase):
         self.rank = rank
         self.file_name = file_name
 
+        common_utils.set_rng_seed(0)
         # self.id() == e.g. '__main__.TestDistributed.test_get_rank'
         # We're retrieving a corresponding test and executing it.
         getattr(self, test_name)()
@@ -785,6 +787,7 @@ class TestDistBackend(MultiProcessTestCase, _DistTestBase):
         # immediately exiting due to a skip doesn't cause flakiness.
         self._barrier()
 
+        common_utils.set_rng_seed(0)
         # self.id() == e.g. '__main__.TestDistributed.test_get_rank'
         # We're retreiving a corresponding test and executing it.
         getattr(self, test_name)()
