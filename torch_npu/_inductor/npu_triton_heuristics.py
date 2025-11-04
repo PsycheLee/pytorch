@@ -1109,10 +1109,12 @@ def triton_config_npu_index(
     split_axis_dtype = inductor_meta["split_axis_dtype"]
     axis_names = inductor_meta["axis_names"]
     dual_reduction = inductor_meta["dual_reduction"]
+    input_signature = triton_meta["signature"]
+    input_ptr_num = len(list(filter(lambda k: 'ptr' in k, input_signature))) if triton_meta is not None else 0
 
     tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
                                    persistent_reduction=persistent_reduction, configs=configs,
-                                   dtype=split_axis_dtype, dual_reduction=dual_reduction)
+                                   dtype=split_axis_dtype, input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
 
     tile_generator.descend_split_tiling()
 
@@ -1149,7 +1151,8 @@ def pointwise_npu_index(
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     triton_config_with_settings = functools.partial(
-        triton_config_npu_index
+        triton_config_npu_index,
+        triton_meta=triton_meta
     )
     return cached_autotune(
         size_hints,
@@ -1174,7 +1177,8 @@ def reduction_npu_index(
     if triton_meta is None:
         raise RuntimeError("assert triton_meta is not None")
 
-    contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, reduction=True)
+    contiguous_config = triton_config_npu_index(size_hints, triton_meta=triton_meta,
+                                                inductor_meta=inductor_meta, reduction=True)
     return cached_autotune(
         size_hints,
         [
@@ -1196,7 +1200,7 @@ def persistent_reduction_npu_index(
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
-    configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, reduction=True,
+    configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, triton_meta=triton_meta, reduction=True,
                                       persistent_reduction=True)
 
     return cached_autotune(
