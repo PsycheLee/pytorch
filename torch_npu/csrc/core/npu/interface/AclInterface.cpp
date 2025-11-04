@@ -1239,16 +1239,16 @@ aclError AclrtGetResInCurrentThread(aclrtDevResModelType type, uint32_t* value)
 }
 
 
-#undef LOAD_ASCEND_DUMP_FUNCTION
-#define LOAD_ASCEND_DUMP_FUNCTION(funcName) \
+#undef LOAD_OPBASE_FUNCTION
+#define LOAD_OPBASE_FUNCTION(funcName) \
   REGISTER_FUNCTION(libnnopbase, funcName)
 
-#undef GET_ASCEND_DUMP_FUNC
-#define GET_ASCEND_DUMP_FUNC(funcName) \
+#undef GET_OPBASE_FUNC
+#define GET_OPBASE_FUNC(funcName) \
   GET_FUNCTION(libnnopbase, funcName)
 
 REGISTER_LIBRARY(libnnopbase)
-LOAD_ASCEND_DUMP_FUNCTION(aclDestroyAclOpExecutor)
+LOAD_OPBASE_FUNCTION(aclDestroyAclOpExecutor)
 
 aclError AclDestroyAclOpExecutor(aclOpExecutor *executor)
 {
