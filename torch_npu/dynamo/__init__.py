@@ -44,7 +44,7 @@ def _eager_npu_backend(gm, *args, **kwargs):
     return gm
 
 
-def _get_global_npu_backend():
+def _get_global_npu_backend(config=None):
     global _global_npu_backend
     if _global_npu_backend is not None:
         return _global_npu_backend
@@ -52,7 +52,7 @@ def _get_global_npu_backend():
         raise AssertionError("Could not find module torchair. "
                              "Please check if torchair is removed from sys.modules." + pta_error(ErrCode.NOT_FOUND))
     import torchair
-    _global_npu_backend = torchair.get_npu_backend()
+    _global_npu_backend = torchair.get_npu_backend(compiler_config=config)
     return _global_npu_backend
 
 
@@ -111,13 +111,25 @@ def _get_default_backend():
     return _lazy_exec
 
 
+def _get_npugraph_ex_backend():
+    def _lazy_exec(*args, **kwargs):
+        import torchair
+        config = torchair.CompilerConfig()
+        config.mode = "reduce-overhead"
+        return _get_global_npu_backend(config)(*args, **kwargs)
+
+    return _lazy_exec
+
+
 _global_backend = _get_default_backend()
+_global_npugraph_ex_backend = _get_npugraph_ex_backend()
 
 
-def _register_npu_backend(backend):
-    if 'npu' in _BACKENDS.keys():
-        del _BACKENDS['npu']
-    _register_backend(backend, 'npu')
+def _register_npu_backend(backend, name="npu"):
+    if name in _BACKENDS.keys():
+        del _BACKENDS[name]
+    _register_backend(backend, name)
 
 
 _register_npu_backend(_global_backend)
+_register_npu_backend(_global_npugraph_ex_backend, "npugraph_ex")
