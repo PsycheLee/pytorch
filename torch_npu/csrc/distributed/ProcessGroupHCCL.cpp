@@ -1975,9 +1975,8 @@ std::exception_ptr ProcessGroupHCCL::checkForHCCLErrorsInternal(
     for (const auto& hcclComm : hcclComms) {
         HcclResult hcclAsyncErr = hcclComm->checkForHcclError();
         if (hcclAsyncErr != HCCL_SUCCESS) {
-            HcclResult retErr = c10d_npu::hcclGetCommAsyncError(hcclComm, asyncError);
-            return std::make_exception_ptr(std::runtime_error(
-                "HCCL error: " + getHcclErrorDetailStr(hcclAsyncErr)));
+            auto errmsg = c10_npu::acl::AclGetErrMsg();
+            return std::make_exception_ptr(std::runtime_error("HCCL error: " + errmsg));
         }
     }
     return nullptr;
