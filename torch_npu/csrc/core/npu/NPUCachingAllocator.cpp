@@ -1137,19 +1137,12 @@ aclError aclrtGetMemUsageInfo(uint32_t deviceID, aclrtMemUsageInfo *memUsageInfo
 }
 
 // ---------------------------以上是ACL将会提供的代码--------------------------------
-// typedef struct aclrtDeviceMemUsageInfo {
-//     uint32_t deviceId; /*设备id*/
-//     aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM]; /*设备内存使用信息*/
-//     size_t moduleCount; /*模块数量*/
-// } aclrtDeviceMemUsageInfo;
-
-std::string saveDevMemUsageInfo()
+std::string saveDevMemUsageInfo(const int& device)
 {
     aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
     size_t moduleCount = 0;
     size_t* moduleCountPtr = &moduleCount;
-    uint32_t deviceId = 0;
-    aclError ret = aclrtGetMemUsageInfo(deviceId, memUsageInfo, MAX_MODULE_NUM, moduleCountPtr);
+    aclError ret = aclrtGetMemUsageInfo(device, memUsageInfo, MAX_MODULE_NUM, moduleCountPtr);
     if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("aclrtGetMemUsageInfo failed, ret:%d", ret);
         return "";
@@ -1160,10 +1153,10 @@ std::string saveDevMemUsageInfo()
     std::tm *local_time = std::localtime(&current_time);
     
     std::stringstream timestamp_stream; // Create a stringstream to hold the formatted timestamp
-    timestamp_stream << std::put_time(local_time, "%Y%m%d-%H%M%S"); // Format the timestamp as "YYYY-MM-DD HH:MM:SS"
+    timestamp_stream << std::put_time(local_time, "%Y%m%d%H%M%S"); // Format the timestamp as "YYYY-MM-DD HH:MM:SS"
 
     std::ostringstream file_name_stream;
-    file_name_stream << "memUsageInfo_" << timestamp_stream.str() << ".csv";
+    file_name_stream << "device_" << device << "_memUsageInfo_" << timestamp_stream.str() << ".csv";
     std::string file_name = file_name_stream.str();
 
     std::ofstream csv_file(file_name);

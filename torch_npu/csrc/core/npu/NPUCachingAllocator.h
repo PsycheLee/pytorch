@@ -476,7 +476,7 @@ bool isConfig1GPageSizeEnable();
 
 C10_NPU_API void setAllocatorSettings(const std::string& settings);
 
-C10_NPU_API std::string saveDevMemUsageInfo();
+C10_NPU_API std::string saveDevMemUsageInfo(const int& device);
 
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
