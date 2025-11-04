@@ -10,7 +10,7 @@ import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
-
+from torch_npu.utils.collect_env import get_cann_version as get_cann_version_from_env
 
 class TorchNPUDeviceTestCase(TestCase):
     def test_npu_current_device(self):
@@ -363,7 +363,7 @@ class TorchNPUApiTestCase(TestCase):
         rc = check_output([sys.executable, "-c", test_script]).decode("ascii").strip()
         self.assertEqual(rc, "0")
 
-    @unittest.skip("CANN doesn't support now.")
+    @unittest.skipIf(get_cann_version_from_env() <= "8.5.RC1", "CANN doesn't support now.")
     def test_set_op_timeout_ms(self):
         try:
             torch_npu.npu.set_op_timeout_ms(1000)
