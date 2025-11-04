@@ -7,7 +7,8 @@
 #include <third_party/acl/inc/acl/acl.h>
 
 namespace at_npu {
-namespace native {
+namespace  {
+    //some comments
 
 TORCH_NPU_API c10::Allocator* getCachingHostAllocator();
 
