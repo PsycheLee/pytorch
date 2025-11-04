@@ -1108,43 +1108,14 @@ void setAllocatorSettings(const std::string& settings)
     CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
 }
 
-// ---------------------------以下是ACL将会提供的代码--------------------------------
-typedef struct aclrtMemUsageInfo {
-    char name[32]; /*module name*/
-    uint64_t curMemSize; /*模块当前占用的内存大小*/
-    uint64_t memPeakSize; /*模块占用内存的最大值*/
-    size_t reserved[8]; /*保留*/
-} aclrtMemUsageInfo;
-
-aclError aclrtGetMemUsageInfo(uint32_t deviceID, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum)
-{
-    if (memUsageInfo == nullptr || outputNum == nullptr) {
-        return ACL_ERROR_INVALID_PARAM;
-    }
-
-    size_t count = (rand() % MAX_MODULE_NUM) + 1;
-    *outputNum = count;
-    for (size_t i = 0; i < count; ++i) {
-        snprintf(memUsageInfo[i].name, sizeof(memUsageInfo[i].name), "module_%zu", i);
-
-        memUsageInfo[i].curMemSize = (uint64_t)(rand() % 2048 + 128) * 1024 * 1024ULL; // 128M ~ 2G
-        memUsageInfo[i].memPeakSize = (memUsageInfo[i].curMemSize + (uint64_t)(rand() % 512) * 1024 * 1024ULL);
-        
-        memset(memUsageInfo[i].reserved, 0, sizeof(memUsageInfo[i].reserved));
-    }
-    printf("[Device %u] mem usage info: %zu modules\n", deviceID, count);
-    return ACL_ERROR_NONE;
-}
-
-// ---------------------------以上是ACL将会提供的代码--------------------------------
 std::string saveDevMemUsageInfo(const int& device)
 {
     aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
     size_t moduleCount = 0;
     size_t* moduleCountPtr = &moduleCount;
-    aclError ret = aclrtGetMemUsageInfo(device, memUsageInfo, MAX_MODULE_NUM, moduleCountPtr);
+    aclError ret = c10_npu::acl::AclrtGetMemUsageInfo(device, memUsageInfo, MAX_MODULE_NUM, moduleCountPtr);
     if (ret != ACL_ERROR_NONE) {
-        ASCEND_LOGE("aclrtGetMemUsageInfo failed, ret:%d", ret);
+        ASCEND_LOGE("AclrtGetMemUsageInfo failed, ret:%d", ret);
         return "";
     }
 
