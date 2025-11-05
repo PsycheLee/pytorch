@@ -57,8 +57,7 @@ class CombinedFlattenXCopyToContiguous(TestCase):
             # case 1: flatten+strideslice ==> can be optimized as slice(contiguous with offset) + select
             with torch.autograd.profiler.profile(use_device='npu') as prof:
                 npu_out1 = npu_input.flatten()[2:100:10].contiguous()
-            print("----->test_flatten_strideslice_copy_contiguous", prof)
-            self.assertEqual(check_operators_in_prof(['contiguous_d_Reshape', 'contiguous_d_StridedSlice'], prof)
+            self.assertEqual(check_operators_in_prof(['contiguous_d_Reshape', 'contiguous_d_AsStrided'], prof)
                              or check_operators_in_prof(['aclnnInplaceCopy'], prof),
                              True, message="Error operators called!")
             cpu_out1 = cpu_input.flatten()[2:100:10].contiguous()
@@ -67,7 +66,7 @@ class CombinedFlattenXCopyToContiguous(TestCase):
             # (contiguous_h_combined should not be called)
             with torch.autograd.profiler.profile(use_device='npu') as prof:
                 npu_out2 = npu_input[:, 2:20:3].flatten().contiguous()
-            self.assertEqual(check_operators_in_prof(['contiguous_d_StridedSlice'], prof, ['contiguous_h_combined'])
+            self.assertEqual(check_operators_in_prof(['contiguous_d_AsStrided'], prof, ['contiguous_h_combined'])
                              or check_operators_in_prof(['aclnnInplaceCopy'], prof, ['contiguous_h_combined']),
                              True, message="Error operators called!")
             cpu_out2 = cpu_input[:, 2:20:3].flatten().contiguous()
