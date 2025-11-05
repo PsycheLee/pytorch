@@ -182,7 +182,7 @@ private:
         }();
         return reserve_segment;
     }
-}; //struct end
+};
 
 DECLARE_HOST_ALLOCATOR(
     NPUCachingHostAllocator,
