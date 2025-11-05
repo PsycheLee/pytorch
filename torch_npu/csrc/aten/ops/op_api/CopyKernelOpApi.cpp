@@ -50,7 +50,7 @@ void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, 
         if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
             ;
         } else {
-            NPU_CHECK_ERROR(at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap()), "aclrtSynchronizeStreamWithTimeout");
+            at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap());
         }
     } else {
         aclError error = aclrtSynchronizeStream(stream);

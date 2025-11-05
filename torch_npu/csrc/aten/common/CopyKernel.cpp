@@ -104,7 +104,7 @@ void copy_between_host_and_device(
         if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
             ;
         } else {
-            NPU_CHECK_ERROR(at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap()), "aclrtSynchronizeStreamWithTimeout");
+            at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap());
         }
     } else {
         aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
