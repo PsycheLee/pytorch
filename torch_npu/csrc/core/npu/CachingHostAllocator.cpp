@@ -34,7 +34,8 @@ using Block = at::HostBlock<c10_npu::NPUStream>;
 
 namespace at_npu::native {
 
-void innerIniteNPU() {
+void innerIniteNPU()
+{
     C10_LOG_API_USAGE_ONCE("aten.init.npu");
     c10_npu::NpuSysCtrl::SysStatus status =
         c10_npu::NpuSysCtrl::GetInstance().Initialize();
@@ -52,7 +53,8 @@ public:
         std::function<void(c10_npu::NPUEvent*)>>;
     EventPool() : pools_(c10_npu::device_count()) {}
 
-    Event get(at::DeviceIndex device) {
+    Event get(at::DeviceIndex device)
+    {
         TORCH_INTERNAL_ASSERT(0 <= device, PTA_ERROR(ErrCode::PARAM));
         TORCH_INTERNAL_ASSERT(device < static_cast<at::DeviceIndex>(pools_.size()), PTA_ERROR(ErrCode::PARAM));
         auto& pool = pools_[device];
@@ -77,7 +79,8 @@ public:
         destructor);
     }
 
-    void empty_cache() {
+    void empty_cache()
+    {
         for (auto& pool : pools_) {
             std::lock_guard<std::mutex> g(pool.mutex_);
             pool.event_pool_.clear();
@@ -94,7 +97,8 @@ private:
 
 struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event> {
 private:
-    void allocate_host_memory(size_t size, void** ptr) override {
+    void allocate_host_memory(size_t size, void** ptr) override
+    {
         if (get_reserve_segment().initialized()) {
             *ptr = get_reserve_segment().allocate(size);
             if (*ptr != nullptr) {
@@ -104,7 +108,8 @@ private:
         allocate_host_memory_slowpath(size, ptr);
     }
 
-    void allocate_host_memory_slowpath(size_t size, void** ptr) {
+    void allocate_host_memory_slowpath(size_t size, void** ptr)
+    {
         // note : we do not need innerInitNPU here
         if (c10_npu::GetLocalDevice() < 0) {
             c10_npu::SetCurrentDevice();
@@ -124,7 +129,8 @@ private:
         }
     }
 
-    void free_block(Block* block) override {
+    void free_block(Block* block) override
+    {
         if (get_reserve_segment().initialized()) {
             if (get_reserve_segment().owns(block->ptr_)) {
                 return;
@@ -134,7 +140,8 @@ private:
         free_block_slowpath(block);
     }
 
-    void free_block_slowpath(Block* block) {
+    void free_block_slowpath(Block* block)
+    {
         auto start = std::chrono::steady_clock::now();
         void* ptr = block->ptr_;
         aclError err = aclrtFreeHost(block->ptr_);
@@ -149,13 +156,15 @@ private:
         }
     }
 
-    void record_stream(std::optional<std::vector<EventPool::Event>>& events, c10_npu::NPUStream stream) override {
+    void record_stream(std::optional<std::vector<EventPool::Event>>& events, c10_npu::NPUStream stream) override
+    {
         auto event = create_event_internal(stream.device_index());
         event->record(stream);
         events->push_back(std::move(event));
     }
 
-    bool query_event(EventPool::Event& event) override {
+    bool query_event(EventPool::Event& event) override
+    {
         aclrtEventRecordedStatus status = {};
         aclError err = aclrtQueryEventStatus(*event, &status);
         if (err == ACL_EVENT_RECORDED_STATUS_NOT_READY) {
@@ -164,12 +173,14 @@ private:
         return true;
     }
 
-    EventPool::Event create_event_internal(at::DeviceIndex idx) {
+    EventPool::Event create_event_internal(at::DeviceIndex idx)
+    {
         static auto* event_pool = new EventPool();
         return event_pool->get(idx);
     }
 
-    at::PinnedReserveSegment& get_reserve_segment() {
+    at::PinnedReserveSegment& get_reserve_segment()
+    {
         static auto reserve_segment = [&]() {
             if (true) { // add the config later
                 void *ptr;

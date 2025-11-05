@@ -102,6 +102,8 @@ void copy_between_host_and_device(
         // 2.1.0 version check diff
         void* ctx = src.storage().data_ptr().get_context();
         if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
+            ;
+        } else {
             NPU_CHECK_ERROR(at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap()), "aclrtSynchronizeStreamWithTimeout");
         }
     } else {
