@@ -99,6 +99,7 @@ constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
 const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version which supports 1g mem 8.1.RC1
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
 const std::string kCannModule = "CANN";               // cann module name
+constexpr int kPrecision = 4;                         // precision of the memory usage information
 
 static char SHAREABLE_HANDLE_VERSION = 1;
 enum ShareableHandleType : char {
@@ -1131,7 +1132,7 @@ std::string saveDevMemUsageInfo(const int& device)
         return "";
     }
 
-    csv_file << "moduleName,curMemSize(MB),memPeakSize(MB)\n" << std::fixed << std::setprecision(4);
+    csv_file << "moduleName,curMemSize(MB),memPeakSize(MB)\n" << std::fixed << std::setprecision(kPrecision);
     for (size_t i = 0; i < moduleCount; ++i) {
         csv_file << memUsageInfo[i].name << ","
                  << static_cast<double>(memUsageInfo[i].curMemSize) / (1024.0 * 1024.0) << ","
