@@ -1,8 +1,6 @@
 import unittest
 import warnings
 
-from typing import Union
-
 from torch_npu.profiler.experimental_config import supported_ai_core_metrics
 from torch_npu.profiler.experimental_config import supported_profiler_level
 from torch_npu.profiler.experimental_config import supported_export_type
