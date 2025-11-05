@@ -35,14 +35,6 @@ using Block = at::HostBlock<c10_npu::NPUStream>;
 namespace at_npu::native {
 
 void innerIniteNPU() {
-    // static std::once_flag once;
-    // std::call_once(once, []() {
-    //     c10_npu::NpuSysCtrl::SysStatus status =
-    //         c10_npu::NpuSysCtrl::GetInstance().Initialize();
-    //     if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
-    //         ASCEND_LOGE("Npu init fail.");
-    //     }
-    // });
     C10_LOG_API_USAGE_ONCE("aten.init.npu");
     c10_npu::NpuSysCtrl::SysStatus status =
         c10_npu::NpuSysCtrl::GetInstance().Initialize();
@@ -100,11 +92,9 @@ private:
     std::vector<PerDevicePool> pools_;
 };
 
-struct NPUCachingHostAllocatorImpl
-    : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event> 
-{
+struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event> {
 private:
-    void allocate_host_memory(size_t size, void**ptr) override {
+    void allocate_host_memory(size_t size, void** ptr) override {
         if (get_reserve_segment().initialized()) {
             *ptr = get_reserve_segment().allocate(size);
             if (*ptr != nullptr) {
@@ -115,7 +105,6 @@ private:
     }
 
     void allocate_host_memory_slowpath(size_t size, void** ptr) {
-
         // note : we do not need innerInitNPU here
         if (c10_npu::GetLocalDevice() < 0) {
             c10_npu::SetCurrentDevice();
@@ -154,17 +143,13 @@ private:
         }
         auto end = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-
         {
             std::lock_guard<std::mutex> g(stats_.timing_mutex_);
             stats_.host_free_time.increase(duration.count());
         }
-
     }
 
-    void record_stream(
-        std::optional<std::vector<EventPool::Event>>& events,
-        c10_npu::NPUStream stream) override {
+    void record_stream(std::optional<std::vector<EventPool::Event>>& events, c10_npu::NPUStream stream) override {
         auto event = create_event_internal(stream.device_index());
         event->record(stream);
         events->push_back(std::move(event));
