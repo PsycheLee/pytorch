@@ -153,7 +153,7 @@ class TestFileManager(TestCase):
         with open(test_file_path, 'w') as fp:
             fp.write("A" * 1024 * 1024 * 2)
 
-        with patch('torch_npu.profiler.analysis.prof_common_func._file_manager.Constant.MAX_FILE_SIZE', 1024):
+        with patch('torch_npu.profiler.analysis.prof_common_func._file_manager.Constant.MAX_CSV_SIZE', 1024):
             result = FileManager.read_csv_file(test_file_path, GeMemoryRecordBean)
             self.assertEqual([], result)
 

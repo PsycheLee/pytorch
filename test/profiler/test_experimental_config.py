@@ -212,7 +212,7 @@ class TestExperimentalConfig(TestCase):
 
     def test_check_params_invalid_record_op_args(self):
         experimental_config = _ExperimentalConfig(record_op_args="invalid")
-        self.assertEqual(False, experimental_config._record_op_args)
+        self.assertEqual(False, experimental_config.record_op_args)
 
     def test_get_proxy_returns_none_no_failure(self):
         import sys
