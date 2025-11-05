@@ -47,7 +47,7 @@ extern "C" {
 AOTIRuntimeError AOTInductorModelContainerCreate(AOTInductorModelContainerHandle* container_handle, size_t num_models,
                                                  bool is_cpu, const char* cubin_dir)
 {
-    return AOTInductorModelContainerCreateWithDevice(container_handle, num_models, is_cpu ? "cpu" : "cuda", cubin_dir);
+    return AOTInductorModelContainerCreateWithDevice(container_handle, num_models, is_cpu ? "cpu" : "npu", cubin_dir);
 }
 
 AOTIRuntimeError AOTInductorModelContainerCreateWithDevice(AOTInductorModelContainerHandle* container_handle,
