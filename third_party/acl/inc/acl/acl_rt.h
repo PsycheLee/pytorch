@@ -2198,6 +2198,16 @@ ACL_FUNC_VISIBILITY aclError aclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uui
  */
 ACL_FUNC_VISIBILITY aclError aclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
 
+/**
+ * @ingroup AscendCL
+ * @brief Set the operation execution timeout for the current thread
+ * @param [in]  timeout        Desired operation timeout value (in microsecond)
+ * @param [out] actualTimeout  Pointer to a uint64_t variable to store the actual timeout value applied
+ * @retval ACL_SUCCESS The function is successfully executed
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOutV2(uint64_t timeout, uint64_t *actualTimeout);
+
 #ifdef __cplusplus
 }
 #endif
