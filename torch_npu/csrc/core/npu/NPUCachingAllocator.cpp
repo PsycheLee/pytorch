@@ -1117,29 +1117,28 @@ std::string saveDevMemUsageInfo(const int& device)
         return "";
     }
 
-    // Write the device memory usage information to the json file.
     std::time_t current_time = std::time(nullptr);
     std::tm *local_time = std::localtime(&current_time);
-    
-    std::stringstream timestamp_stream; // Create a stringstream to hold the formatted timestamp
-    timestamp_stream << std::put_time(local_time, "%Y%m%d%H%M%S"); // Format the timestamp as "YYYY-MM-DD HH:MM:SS"
+    std::stringstream timestamp_stream;
+    timestamp_stream << std::put_time(local_time, "%Y%m%d%H%M%S");
 
     std::ostringstream file_name_stream;
     file_name_stream << "device_" << device << "_memUsageInfo_" << timestamp_stream.str() << ".csv";
     std::string file_name = file_name_stream.str();
-
     std::ofstream csv_file(file_name);
     if (!csv_file.is_open()) {
         ASCEND_LOGE("Failed to open file: %s", file_name.c_str());
         return "";
     }
-    csv_file << "moduleName,curMemSize(MB),memPeakSize(MB)\n";
+
+    csv_file << "moduleName,curMemSize(MB),memPeakSize(MB)\n" << std::fixed << std::setprecision(4);
     for (size_t i = 0; i < moduleCount; ++i) {
         csv_file << memUsageInfo[i].name << ","
                  << static_cast<double>(memUsageInfo[i].curMemSize) / (1024.0 * 1024.0) << ","
                  << static_cast<double>(memUsageInfo[i].memPeakSize) / (1024.0 * 1024.0) << "\n";
     }
     csv_file.close();
+
     ASCEND_LOGI("Device memory usage information saved to file: %s", file_name.c_str());
     return file_name;
 }

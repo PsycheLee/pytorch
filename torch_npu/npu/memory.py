@@ -872,6 +872,7 @@ def _dump_snapshot(filename="dump_snapshot.pickle"):
     csv_file = torch_npu._C._npu_saveDevMemUsageInfo(device)
 
     if csv_file == "":
+        # If the csv file is not created, use the profiler to dump the memory usage information.
         prof_path = os.path.dirname(os.path.abspath(filename))
         activities = {torch_npu.profiler.ProfilerActivity.CPU, torch_npu.profiler.ProfilerActivity.NPU}
         torch_npu._C._profiler._init_profiler(prof_path, activities)
