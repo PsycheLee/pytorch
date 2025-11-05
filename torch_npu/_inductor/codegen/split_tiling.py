@@ -94,9 +94,11 @@ class SplitTiling:
             for axis in self.kernel.sorted_axis:
                 if not_reduction and axis.prefix == "r":
                     continue
-                if (not_low_dims or self.kernel.contains_cat_node()) and axis.sorted_order in self.kernel.low_dims:
+                if not_low_dims and axis.sorted_order in self.kernel.low_dims:
                     continue
                 if axis in self.kernel.split_axis:
+                    continue
+                if axis == self.kernel.sorted_axis[-1] and self.kernel.contains_cat_node():
                     continue
                 axis.is_split_axis = True
                 return axis
