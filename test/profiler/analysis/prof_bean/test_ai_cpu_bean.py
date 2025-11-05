@@ -4,7 +4,7 @@ from torch_npu.profiler.analysis.prof_bean._ai_cpu_bean import AiCpuBean
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.profiler.analysis.prof_bean._hccs_bean import HccsBean
 from torch_npu.profiler.analysis.prof_bean._nic_bean import NicBean
-from torch_npu.profiler.analysis.prof_bean._npu_module_mem_bean import NpuModuleMemortyBean
+from torch_npu.profiler.analysis.prof_bean._npu_module_mem_bean import NpuModuleMemoryBean
 from torch_npu.profiler.analysis.prof_bean._pcie_bean import PcieBean
 from torch_npu.profiler.analysis.prof_bean._roce_bean import RoCEBean
 
@@ -78,7 +78,7 @@ class TestAiCPUBean(TestCase):
         valid_data["Total Reserved(KB)"] = "512000"
         valid_data["Device"] = "NPU3"
 
-        npu_bean = NpuModuleMemortyBean(valid_data)
+        npu_bean = NpuModuleMemoryBean(valid_data)
         result_headers = npu_bean.headers
         excepted_headers = [
             "Device_id", "Component", "Timestamp(us)", "Total Reserved(MB)", "Device"
@@ -94,7 +94,7 @@ class TestAiCPUBean(TestCase):
         valid_data["Total Reserved(KB)"] = "1024000"
         valid_data["Device"] = "NPU2"
 
-        npu_bean = NpuModuleMemortyBean(valid_data)
+        npu_bean = NpuModuleMemoryBean(valid_data)
         result_row = npu_bean.row
         excepted_row = [
             "2", "TestComponent3", "987654", "1000.0", "NPU2"
