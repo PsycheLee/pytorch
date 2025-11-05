@@ -34,8 +34,9 @@ using Block = at::HostBlock<c10_npu::NPUStream>;
 
 namespace at_npu::native {
 
-void innerIniteNPU()
+void innerInitNPU()
 {
+    // check whether we need std::call_once here
     C10_LOG_API_USAGE_ONCE("aten.init.npu");
     c10_npu::NpuSysCtrl::SysStatus status =
         c10_npu::NpuSysCtrl::GetInstance().Initialize();
