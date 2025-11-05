@@ -172,19 +172,19 @@ private:
 
     bool query_event(EventPool::Event& event) override {
         aclrtEventRecordedStatus status = {};
-        aclError err = aclrtEventQuery(*event, &status);
+        aclError err = aclrtQueryEventStatus(*event, &status);
         if (err == ACL_EVENT_RECORDED_STATUS_NOT_READY) {
             return false;
         }
         return true;
     }
 
-    EventPool::Event create_event_internal(at::DeviceIndex idx) override {
+    EventPool::Event create_event_internal(at::DeviceIndex idx) {
         static auto* event_pool = new EventPool();
-        return event_pool_.get(idx);
+        return event_pool.get(idx);
     }
 
-    at::PinnedReserveSegment& get_reserved_segment() {
+    at::PinnedReserveSegment& get_reserve_segment() {
         static auto reserve_segment = [&]() {
             if (true) { // add the config later
                 void *ptr;
@@ -192,7 +192,7 @@ private:
                 allocate_host_memory_slowpath(sz, &ptr);
                 return at::PinnedReservedSegment(ptr, sz);
             } else {
-                return at::PinnedReservedSegment();
+                return at::PinnedReserveSegment();
             }
         }();
         return reserve_segment;
