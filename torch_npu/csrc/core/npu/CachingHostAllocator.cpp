@@ -105,8 +105,8 @@ struct NPUCachingHostAllocatorImpl
 {
 private:
     void allocate_host_memory(size_t size, void**ptr) override {
-        if (get_reserved_segment().initialized()) {
-            *ptr = get_reserved_segment().allocate(size);
+        if (get_reserve_segment().initialized()) {
+            *ptr = get_reserve_segment().allocate(size);
             if (*ptr != nullptr) {
                 return;
             }
@@ -181,7 +181,7 @@ private:
 
     EventPool::Event create_event_internal(at::DeviceIndex idx) {
         static auto* event_pool = new EventPool();
-        return event_pool.get(idx);
+        return event_pool->get(idx);
     }
 
     at::PinnedReserveSegment& get_reserve_segment() {
@@ -190,7 +190,7 @@ private:
                 void *ptr;
                 size_t sz = 8 * 1024 * 1024; // 8MB for example
                 allocate_host_memory_slowpath(sz, &ptr);
-                return at::PinnedReservedSegment(ptr, sz);
+                return at::PinnedReserveSegment(ptr, sz);
             } else {
                 return at::PinnedReserveSegment();
             }
