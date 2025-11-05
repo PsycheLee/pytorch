@@ -10,8 +10,8 @@
 #include <third_party/acl/inc/acl/acl_rt.h>
 
 #include <c10/core/DeviceGuard.h>
-#include <Aten/DeviceGuard.h>
-#include <Aten/Utils.h>
+#include <ATen/DeviceGuard.h>
+#include <ATen/Utils.h>
 
 #include <ATen/core/CachingHostAllocator.h>
 #include <c10/util/Deprecated.h?
