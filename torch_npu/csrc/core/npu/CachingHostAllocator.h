@@ -14,9 +14,10 @@
 #include <ATen/Utils.h>
 
 #include <ATen/core/CachingHostAllocator.h>
-#include <c10/util/Deprecated.h?
+#include <c10/util/Deprecated.h>
 
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 
 namespace at_npu::native {
 
@@ -32,13 +33,13 @@ inline TORCH_NPU_API c10::Allocator* getCachingHostAllocator() {
 // check the usage in CopyKernel.cpp and CopyKernelOpApi.cpp for details
 C10_DEPRECATED_MESSAGE("CachingHostAllocator_recordEvent is deprecated. Please use at::getHostAllocator(at::kPrivateUse1)->record_event() instead.")
 inline TORCH_NPU_API bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream) {
-    return at::getHostAllocator(at::kPrivateUse1)->recordEvent(ptr, ctx, stream.unwrap());
+    return at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap());
 }
 
 // Releases cached pinned memory allocations via npuHostFree
 C10_DEPRECATED_MESSAGE("CachingHostAllocator_emptyCache is deprecated. Please use at::getHostAllocator(at::kPrivateUse1)->emptyCache() instead.")
 inline TORCH_NPU_API void CachingHostAllocator_emptyCache() {
-    return at::getHostAllocator(at::kPrivateUse1)->emptyCache();
+    return at::getHostAllocator(at::kPrivateUse1)->empty_cache();
 }
 
 C10_DEPRECATED_MESSAGE("HostAlloc is deprecated. Please use at::getHostAllocator(at::kPrivateUse1)->allocate(...) instead.")
@@ -54,13 +55,13 @@ inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
     aclrtPtrAttributes attr = {};
     aclError err = aclrtPointerGetAttributes(ptr, &attr);
     if (err != 0) {
-        reutrn false;
+        return false;
     }
     return attr.location.type == ACL_MEM_LOCATION_TYPE_HOST;
 }
 
 inline TORCH_NPU_API at::HostAllocator* getPinnedMemoryAllocator() {
-    at_npu::native::innterInitNPU();
+    at_npu::native::innerInitNPU();
     return at::getHostAllocator(at::kPrivateUse1);
 }
 

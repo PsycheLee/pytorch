@@ -81,7 +81,7 @@ public:
     // otherwise, allocate a new event that will be returned to the pool on
     // destruction.
     return Event(
-        std::make_unique<at::cuda::CUDAEvent>(ACL_EVENT_CAPTURE_STREAM_PROGRESS).release(),
+        std::make_unique<c10_npu::NPUEvent>(ACL_EVENT_CAPTURE_STREAM_PROGRESS).release(),
         destructor);
     }
 
@@ -184,7 +184,7 @@ private:
         return event_pool_.get(idx);
     }
 
-    at::PinnedReservedSegment& get_reserved_segment() {
+    at::PinnedReserveSegment& get_reserved_segment() {
         static auto reserve_segment = [&]() {
             if (true) { // add the config later
                 void *ptr;
