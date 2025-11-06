@@ -106,6 +106,7 @@ public:
   void ClearQueue() override;
   void SetQueueErrMsg(const char *errmsg) override;
   std::string GetQueueErrMsg() override;
+  bool IsEmptyRepo() { return IsEmptyQueue(); } 
 
 private:
   void ReleaseResource();
