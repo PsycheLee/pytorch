@@ -61,6 +61,5 @@ class TestMathOps(NPUDTensorTestBase):
         self.assertEqual(dist_dx.full_tensor(), dx)
         self.assertEqual(dist_dw.full_tensor(), dw)
 
-
 if __name__ == "__main__":
     run_tests()
