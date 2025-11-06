@@ -118,3 +118,4 @@ def get_cpp_torch_device_options(
 
 def patch_get_cpp_torch_device_options():
     torch._inductor.cpp_builder.get_cpp_torch_device_options = get_cpp_torch_device_options
+    # ci test
