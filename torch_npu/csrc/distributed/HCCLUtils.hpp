@@ -29,6 +29,15 @@
                     false,                                                   \
                     errmsg.empty() ? err_msg : errmsg);                      \
             } else {                                                         \
+                if (c10_npu::option::OptionsManager::IsOomSnapshotEnable()) { \
+                    const char *oom_error_msg = "Failed to allocate memory";  \
+                    const char *oom_error_code = "EL0004";                    \
+                    std::string errmsg(c10_npu::c10_npu_get_error_message()); \
+                    if ((errmsg.find(oom_error_code) != std::string::npos) || \
+                        (errmsg.find(oom_error_msg) != std::string::npos)) {  \
+                        c10_npu::option::oom_observer();                      \
+                    }                                                         \
+                }                                                             \
             TORCH_CHECK(                                                     \
                 false,                                                       \
                 __func__,                                                    \
