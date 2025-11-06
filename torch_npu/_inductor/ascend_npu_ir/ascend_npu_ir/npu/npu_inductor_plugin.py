@@ -4,6 +4,7 @@ from collections import Counter
 import functools
 import itertools
 import shutil
+import os
 from torch.utils._ordered_set import OrderedSet
 
 import torch
@@ -28,6 +29,11 @@ from torch._inductor.virtualized import V
 from torch._inductor import decomposition as inductor_decomp
 from ..npu.codegen.mlir import NpuMlirScheduling
 from ..npu.codegen.wrapper import NpuMlirWrapperCodeGen
+from ..npu.codegen.akg import AkgScheduling
+if os.getenv('USE_AKG', '0') == '1':
+    register_backend_for_device("npu", AkgScheduling, NpuMlirWrapperCodeGen)
+else:
+    register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
 from ..npu.npu_lowering import _register_npu_inductor_fallbacks
 from ..npu.utils import (
     npu_optimize_fx_graph,
@@ -83,8 +89,6 @@ class NewNpuInterface(NpuInterface):
         return torch.npu.get_device_name(device)
 
 register_interface_for_device("npu", NewNpuInterface)
-
-register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
 
 # recover from torch_npu._inductor patches to source code
 def src_call(self, model_, inputs_):
