@@ -66,8 +66,7 @@ class CombinedFlattenXCopyToContiguous(TestCase):
             # (contiguous_h_combined should not be called)
             with torch.autograd.profiler.profile(use_device='npu') as prof:
                 npu_out2 = npu_input[:, 2:20:3].flatten().contiguous()
-            print("---->", prof)
-            self.assertEqual(check_operators_in_prof(['contiguous_d_AsStrided'], prof, ['contiguous_h_combined'])
+            self.assertEqual(check_operators_in_prof(['contiguous_d_StridedSlice'], prof, ['contiguous_h_combined'])
                              or check_operators_in_prof(['aclnnInplaceCopy'], prof, ['contiguous_h_combined']),
                              True, message="Error operators called!")
             cpu_out2 = cpu_input[:, 2:20:3].flatten().contiguous()

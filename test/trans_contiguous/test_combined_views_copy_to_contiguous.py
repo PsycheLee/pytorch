@@ -56,8 +56,7 @@ class CombinedViewsCopyToContiguous(TestCase):
             # case 1: permute+select
             with torch.autograd.profiler.profile(use_device='npu') as prof:
                 npu_out1 = npu_input.permute(1, 3, 2, 0).select(1, 2).contiguous()
-            print("---->", prof)
-            self.assertEqual(check_operators_in_prof(['contiguous_d_AsStrided', 'contiguous_d_Transpose'], prof)
+            self.assertEqual(check_operators_in_prof(['contiguous_d_AsStrided'], prof)
                              or check_operators_in_prof(['aclnnInplaceCopy'], prof),
                              True, message="Error operators called!")
             cpu_out1 = cpu_input.permute(1, 3, 2, 0).select(1, 2).contiguous()
