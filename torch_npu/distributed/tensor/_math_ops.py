@@ -158,3 +158,124 @@ def npu_rms_norm_backward_strategy(op_schema: OpSchema) -> OpStrategy:
         )
 
     return out_tuple_strategy
+
+
+
+def get_rotary_mul_layout(input, cos):
+    input_dim1, input_dim2, input_dim3, _ =  input_shape.shape
+    cos_dim1, cos_dim2, cos_dim3, _ = cos.shape
+    #input  = cos
+    layout = "INVALID"
+    broadcast_first_dim = 999
+    broadcast_second_dim = 999
+    if (cos_dim1 == input_dim1) and (cos_dim2 == input_dim2) and (cos_dim3 == input_dim3):
+        layout = "NO_BROADCAST"
+    elif (cos_dim1 == 1) and (cos_dim2 == 1) and (cos_dim3 == 1):
+        layout = "BND" #x:_B_N_D, cos:111D
+    elif (input_dim1 != cos_dim1) and (input_dim2 != cos_dim2):
+        layout = "BNSD"
+        broadcast_first_dim = 1
+        broadcast_second_dim = 2
+    elif (input_dim1 != cos_dim1) and (input_dim3 != cos_dim3):
+        layout = "BSND"
+        broadcast_first_dim = 1
+        broadcast_second_dim = 3
+    elif (input_dim2 != cos_dim2) and (input_dim3 != cos_dim3):
+        layout = "SBND"
+        broadcast_first_dim = 2
+        broadcast_second_dim = 3
+    elif (input_dim1 != cos_dim1) and (cos_dim2 == 1 or cos_dim3 == 1):
+        layout = "B1SD_BS1D"
+        broadcast_first_dim = 1
+    elif (input_dim2 != cos_dim2) and (cos_dim3 == 1):
+        layout = "SB1D"
+        broadcast_first_dim = 2
+    elif (cos_dim3 != input_dim3) and (cos_dim1 == input_dim1) and (cos_dim2 == input_dim2):
+        layout = "SBND"
+        broadcast_first_dim = 999
+        broadcast_second_dim = 3
+
+    elif (cos_dim2 != input_dim2) and (cos_dim1 == input_dim1) and (cos_dim3 == input_dim3):
+        layout =  "R_B1SD"
+        broadcast_first_dim = 1
+        broadcast_second_dim = 2
+        
+    return layout, broadcast_first_dim, broadcast_second_dim
+
+
+@register_sharding(npu.npu_rotary_mul.default)
+def npu_rotary_mul_strategy(input, r1, r2, rotary_mode="half"):
+    acceptable_shardings = []
+
+    # add all replicate strategy
+    replcate_strategy = (
+        [
+            Replicate()  # Tensor out
+        ],
+        [
+            Replicate(),  # Tensor input
+            Replicate(),  # Tensor r1
+            Replicate(),  # Tensor r2
+            None,  # str rotary_mode
+        ]
+    )
+   
+    for strategy_index, default_sharding in enumerate(input.placements):
+        sharding_strategy = (
+            [
+                default_sharding,  
+            ],
+            [
+                default_sharding,
+                Replicate(),
+                Replicate(),
+                None
+            ]
+        )
+        acceptable_shardings.append(sharding_strategy)
+
+    acceptable_shardings.append(replcate_strategy)
+    return acceptable_shardings
+
+
+@register_sharding(npu.npu_rotary_mul_backward.default)
+# pylint:disable=huawei-too-many-arguments
+def custom_npu_rotary_mul_backward_sharding(grad, input, r1, r2, rotary_mode='half'):
+    acceptable_shardings = []
+
+    # add all replicate strategy
+    replcate_strategy = (
+        [
+            Replicate(),  # Tensor grad_input
+            Replicate(),  # Tensor grad_r1
+            Replicate()  # Tensor grad_r2
+        ],
+        [
+            Replicate(),  # Tensor grad
+            Replicate(),  # Tensor self
+            Replicate(),  # Tensor r1
+            Replicate(),  # Tensor r2
+            None  # str rotary_mode
+        ]
+    )
+    acceptable_shardings.append(replcate_strategy)
+
+    # add sharding strategy
+    for strategy_index, default_sharding in enumerate(input.placements):
+        sharding_strategy = (
+            [
+                default_sharding,  # Tensor dx
+                Replicate(),  # Tensor d_r1
+                Replicate()  # Tensor d_r2
+            ],
+            [
+                default_sharding,  # Tensor grad
+                default_sharding,  # Tensor input
+                Replicate(),  # Tensor r1
+                Replicate(),  # Tensor r2
+                None
+            ]
+        )
+        acceptable_shardings.append(sharding_strategy)
+
+    return acceptable_shardings
