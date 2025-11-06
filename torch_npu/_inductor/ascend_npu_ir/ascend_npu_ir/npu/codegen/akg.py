@@ -4,21 +4,14 @@ import re
 import subprocess
 import copy
 import textwrap
-import sympy
-
-
+from itertools import count
+from typing import List, Union, Optional, Tuple, Any, Dict
 import numpy as np
-try: 
-    from akg.kernel import Kernel as AKGKernel
-except:
-    raise ImportError("akg is not installed, install it first.")
 
 import torch
+import sympy
 from sympy import Expr, Integer
-from itertools import count
 from torch._dynamo.utils import counters
-
-from typing import List, Union, Optional, Tuple, Any, Dict
 
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch._inductor.scheduler import BaseSchedulerNode, Scheduler, WhyNoFuse
@@ -56,8 +49,10 @@ from torch._inductor.utils import (
 )
 
 from torch._inductor import config, ir, scheduler, metrics
-from ... import config as anir_config
 from torch._inductor.virtualized import V
+from torch._inductor.codecache import get_path
+
+from ... import config as anir_config
 from ...npu.utils import (
     MLIRProcessor,
     parse_fx_example_inputs,
@@ -69,11 +64,16 @@ from ...npu.utils import (
     modify_gm_for_acc_comp,
     get_num_call_functions,
     is_fx_dynamic,
-    view_to_reshape
+    view_to_reshape,
+    logger
 )
 
+try: 
+    from akg.kernel import Kernel as AKGKernel
+except ImportError as e:
+    logger.warning(f"akg is not installed, install it first.")
+
 from ...npu.codegen.mlir import NpuMlirKernel, create_fx_from_snodes_by_traced_graph
-from torch._inductor.codecache import get_path
 
 if anir_config.enable_graph_trace:
     from ...npu.inductor_patch.lowering import (
@@ -161,7 +161,7 @@ class AkgKernel(TritonKernel):
 class AkgScheduling(TritonScheduling):
     kernel_type = AkgKernel
 
-    def __init__(self, scheduler: Scheduler):
+    def __init__(self, scheduler):
         super().__init__(scheduler)
 
     def define_kernel(self, src_code, node_schedule, mode=None):
