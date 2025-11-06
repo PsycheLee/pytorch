@@ -1116,6 +1116,7 @@ std::string saveDevMemUsageInfo(const int& device)
 
     // Get the memory usage information
     aclError ret = c10_npu::acl::AclrtGetMemUsageInfo(device, memUsageInfo, MAX_MODULE_NUM, moduleCountPtr);
+    std::cout << "AclrtGetMemUsageInfo ret: " << ret << std::endl;
     if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("AclrtGetMemUsageInfo failed, ret:%d", ret);
         return "";

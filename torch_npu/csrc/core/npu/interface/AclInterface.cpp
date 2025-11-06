@@ -706,9 +706,11 @@ aclError AclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo
         func = (AclrtGetMemUsageInfo) GET_FUNC(aclrtGetMemUsageInfo);
     }
     if (func == nullptr) {
+        std::cout << "Failed to find function AclrtGetMemUsageInfo" << std::endl;
         TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtGetMemUsageInfo");
         return ACL_ERROR_NONE;
     }
+    std::cout << "success to find function AclrtGetMemUsageInfo" << std::endl;
     return func(deviceId, memUsageInfo, inputNum, outputNum);
 }
 
