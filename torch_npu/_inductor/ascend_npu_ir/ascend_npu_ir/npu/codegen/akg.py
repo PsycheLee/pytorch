@@ -136,19 +136,6 @@ class AkgKernel(TritonKernel):
     def inductor_meta_common():
         return {}
 
-    """
-    def call_kernel(self, call_args, name: str):
-        wrapper = V.graph.wrapper_code
-        for call_arg in call_args:
-            if call_arg.startswith('_'):
-                expression = map_strings_to_operators(call_arg)
-                wrapper.writeline(f'{call_arg} = {expression}')
-        if len(call_args) > 0:
-            wrapper.generate_kernel_call(
-                name,
-                call_args,
-            )
-    """
     def codegen_kernel(self, Name=None):
         nodes = self.features.node_schedule
         traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes, None)
