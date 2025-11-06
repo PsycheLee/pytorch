@@ -86,3 +86,4 @@ def patch_fallback_kernel_codegen():
 
     from torch._inductor.ir import FallbackKernel
     FallbackKernel.codegen = codegen_npu
+    # ci test
