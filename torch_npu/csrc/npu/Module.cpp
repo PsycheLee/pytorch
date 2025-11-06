@@ -17,9 +17,12 @@
 #include <torch/csrc/utils/pybind.h>
 #include <torch/csrc/utils/python_strings.h>
 #include <torch/csrc/utils/python_numbers.h>
+#include <torch/csrc/utils/tensor_numpy.h>
 #include <torch/csrc/profiler/python/combined_traceback.h>
 
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/common/DLConvertor.h"
 #include "torch_npu/csrc/aten/common/SetNpu.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
@@ -46,11 +49,14 @@
 #include "torch_npu/csrc/core/npu/interface/OpInterface.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
+#include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/ipc/NPUIPCTypes.h"
 #include "op_plugin/utils/custom_functions/opapi/FFTCommonOpApi.h"
 #include "torch_npu/csrc/aten/common/from_blob.h"
 #include "torch_npu/csrc/profiler/combined_traceback.h"
 #include "torch_npu/csrc/profiler/python/combined_traceback.h"
+
+std::shared_ptr<npu_logging::Logger> loggerRecovery = npu_logging::logging().getLogger("torch_npu.recovery");
 
 struct NPUDeviceProp {
     std::string name;
@@ -537,6 +543,9 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             std::vector<int64_t> strides = t.strides().vec();
             auto options = t.options();
             auto new_tensor = at_npu::native::from_blob(data_ptr, sizes, strides, options);
+
+            auto dst_desc = torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_;
+            torch_npu::NPUBridge::GetNpuStorageImpl(new_tensor)->npu_desc_ = dst_desc;
             return new_tensor;
         });
     m.def(
@@ -639,10 +648,10 @@ PyObject* THNPModule_stopDevice_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
-    ASCEND_LOGI("NPU stop device start, device is %d.", device);
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::STOP_EXIT);
+    loggerRecovery->info("NPU stop device start, device is %d.", device);
     int ret = c10_npu::acl::AclrtDeviceTaskAbort(device);
-    ASCEND_LOGI("NPU stop device end, device is %d, ret is %d.", device, ret);
+    loggerRecovery->info("NPU stop device end, device is %d, ret is %d.", device, ret);
     if (ret == 0) {
         return PyLong_FromLong(0);
     } else {
@@ -655,6 +664,7 @@ PyObject* THNPModule_check_uce_in_memory_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
+    loggerRecovery->info("NPU check_uce_in_memory start, device is %d.", device);
     auto memUceInfo_ = c10_npu::get_mem_uce_info();
     if (memUceInfo_.is_hbm_ecc_error) {
         // HBM ECC error always return 3.
@@ -663,21 +673,25 @@ PyObject* THNPModule_check_uce_in_memory_wrap(PyObject* self, PyObject* arg)
     if (memUceInfo_.retSize == 0) {
         // UCE error size is 0, return 0.
         memUceInfo_.mem_type = 0;
+        loggerRecovery->info("NPU check_uce_in_memory end, device is %d, mem_type is 0.", device);
         return PyLong_FromLong(0);
     }
     if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
         // UCE error memory is not in PTA memory pool, return 1, can not recover from UCE error.
         memUceInfo_.mem_type = 1;
+        loggerRecovery->info("NPU check_uce_in_memory end, device is %d, mem_type is 1.", device);
         return PyLong_FromLong(1);
     } else {
         c10_npu::NPUCachingAllocator::emptyCache(false);
         if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
             // UCE error memory is temporary memory in PTA memory pool, return 2, perform step-level re-execution.
             memUceInfo_.mem_type = 2;
+            loggerRecovery->info("NPU check_uce_in_memory end, device is %d, mem_type is 2.", device);
             return PyLong_FromLong(2);
         } else {
             // UCE error memory is persistent memory in PTA memory pool, return 3, load the checkpoint (ckpt) from healthy device.
             memUceInfo_.mem_type = 3;
+            loggerRecovery->info("NPU check_uce_in_memory end, device is %d, mem_type is 3.", device);
             return PyLong_FromLong(3);
         }
     }
@@ -705,16 +719,18 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
+    loggerRecovery->info("NPU restart device start, device is %d.", device);
     auto memUceInfo_ = c10_npu::get_mem_uce_info();
     if (memUceInfo_.retSize > 0) {
-        ASCEND_LOGI("exec AclrtMemUceRepair, device is %d, retSize is %d.", memUceInfo_.device, memUceInfo_.retSize);
+        loggerRecovery->info("exec AclrtMemUceRepair start, device is %d, retSize is %d.", memUceInfo_.device, memUceInfo_.retSize);
         NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtMemUceRepair(memUceInfo_.device, memUceInfo_.info, memUceInfo_.retSize));
+        loggerRecovery->info("exec AclrtMemUceRepair end, device is %d, retSize is %d.", memUceInfo_.device, memUceInfo_.retSize);
     }
 
     c10_npu::clear_mem_uce_info();
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::INIT);
     c10_npu::NPUCachingAllocator::cleanEvent();
-    ASCEND_LOGI("NPU restart device success, device is %d.", device);
+    loggerRecovery->info("NPU restart device end, device is %d.", device);
 
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
@@ -1349,6 +1365,15 @@ PyObject* THNPModule_npuCachingAllocator_raw_delete(PyObject *_unused, PyObject 
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_npuCachingAllocator_set_allocator_settings(PyObject *_unused, PyObject *arg)
+{
+    HANDLE_TH_ERRORS
+    std::string settings = THPUtils_unpackString(arg);
+    c10_npu::NPUCachingAllocator::setAllocatorSettings(settings);
+    END_HANDLE_TH_ERRORS
+    Py_RETURN_NONE;
+}
+
 PyObject* THNPModule_getAllocatorBackend(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
@@ -1832,6 +1857,69 @@ static PyObject* THNPModule_reset_device_res_limit(PyObject* self, PyObject *arg
     END_HANDLE_TH_ERRORS
 }
 
+static void DLPack_Capsule_Destructor(PyObject* data)
+{
+    if (C10_LIKELY(!PyCapsule_IsValid(data, "dltensor"))) {
+    // early out, see DLPack spec: if a consuming library sets the capsule
+    // name to something else, they own it and we don't need to do anything
+    return;
+    }
+    HANDLE_TH_ERRORS
+    // Causes overheads for validity checks again, but this case is rare
+    // since consuming libraries should rename the capsule according to spec.
+    // Note that this cannot set a python error (we checked validity above),
+    // so we don't need to handle python error state here.
+    DLManagedTensor* dlMTensor =
+        (DLManagedTensor*)PyCapsule_GetPointer(data, "dltensor");
+    // the dlMTensor has not been consumed, call deleter ourselves.
+    // DLPack spec mentions that deleter may be NULL, but deleter from
+    // `at::toDLPack` is never NULL, so no need for an additional check here.
+    dlMTensor->deleter(dlMTensor);
+    END_HANDLE_TH_ERRORS_RET()
+}
+
+static PyObject* THPModule_toDLPack(PyObject* _unused, PyObject* data)
+{
+    HANDLE_TH_ERRORS
+    TORCH_CHECK(THPVariable_Check(data), "data must be a Tensor");
+    DLManagedTensor* dlMTensor = at::toDLPack(THPVariable_Unpack(data));
+    return PyCapsule_New(dlMTensor, "dltensor", DLPack_Capsule_Destructor);
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THPModule_fromDLPack(PyObject* _unused, PyObject* data)
+{
+    using namespace torch::autograd;
+    HANDLE_TH_ERRORS
+    DLManagedTensor* dlMTensor =
+        (DLManagedTensor*)PyCapsule_GetPointer(data, "dltensor");
+    TORCH_CHECK(
+        dlMTensor,
+        "from_dlpack received an invalid capsule. "
+        "Note that DLTensor capsules can be consumed only once, "
+        "so you might have already constructed a tensor from it once.");
+
+    auto deleter_with_gil = [dlMTensor](void*) {
+        if (dlMTensor->deleter) {
+        pybind11::gil_scoped_acquire gil;
+        dlMTensor->deleter(dlMTensor);
+        }
+    };
+
+    // atensor steals the ownership of the underlying storage. It also passes a
+    // destructor function that will be called when the underlying storage goes
+    // out of scope. When the destructor is called, the dlMTensor is destructed
+    // too.
+    // HACK: Ensure that we hold the GIL here just in case the
+    // managed tensor originating from a buggy NumPy build.
+    auto atensor = at::fromDLPack(dlMTensor);
+
+    // Make sure this capsule will never be used again.
+    PyCapsule_SetName(data, "used_dltensor");
+    return THPVariable_Wrap(atensor);
+    END_HANDLE_TH_ERRORS
+}
+
 static PyObject* THNPModule_set_stream_res_limit(PyObject* self, PyObject *args, PyObject* kwargs)
 {
     HANDLE_TH_ERRORS
@@ -1925,11 +2013,26 @@ static PyObject* THNPModule_get_stream_res_limit(PyObject* self, PyObject *args,
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_setOpTimeoutMs(PyObject* self, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    uint32_t timeout_ms = THPUtils_unpackUInt32(arg);
+    NPUStatus ret = c10_npu::emptyAllNPUStream();
+    if (ret != NPU_STATUS_SUCCESS) {
+        ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
+    }
+    uint64_t timeout_us = static_cast<uint64_t>(timeout_ms) * 1000;
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOutV2(timeout_us));
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
     {"_npu_synchronize", (PyCFunction)THNPModule_npuSynchronize, METH_NOARGS, nullptr},
     {"_npu_setDevice", (PyCFunction)THNPModule_setDevice_wrap, METH_O, nullptr},
+    {"_npu_set_op_timeout_ms", (PyCFunction)THNPModule_setOpTimeoutMs, METH_O, nullptr},
     {"_npu_getDevice", (PyCFunction)THNPModule_getDevice_wrap, METH_NOARGS, nullptr},
     {"_npu_getDeviceWithoutSet", (PyCFunction)THNPModule_getDeviceWithoutSet_wrap, METH_NOARGS, nullptr},
     {"_npu_maybeExchangeDevice", (PyCFunction)THNPModule_maybeExchangeDevice_wrap, METH_O, nullptr},
@@ -1960,6 +2063,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_attach_out_of_memory_observer", THNPModule_attachOutOfMemoryObserver, METH_O, nullptr},
     {"_npu_npuCachingAllocator_raw_alloc", (PyCFunction)THNPModule_npuCachingAllocator_raw_alloc, METH_VARARGS, nullptr},
     {"_npu_npuCachingAllocator_raw_delete", (PyCFunction)THNPModule_npuCachingAllocator_raw_delete, METH_O, nullptr},
+    {"_npu_npuCachingAllocator_set_allocator_settings", (PyCFunction)THNPModule_npuCachingAllocator_set_allocator_settings, METH_O, nullptr},
     {"_npu_getAllocatorBackend", (PyCFunction)THNPModule_getAllocatorBackend, METH_NOARGS, nullptr},
     {"_npu_lock_mutex",   (PyCFunction)THNPModule_npuLockMutex,   METH_NOARGS,  nullptr},
     {"_npu_unlock_mutex", (PyCFunction)THNPModule_npuUnlockMutex, METH_NOARGS,  nullptr},
@@ -1995,6 +2099,8 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_set_stream_res_limit", (PyCFunction)THNPModule_set_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_reset_stream_res_limit", (PyCFunction)THNPModule_reset_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_get_stream_res_limit", (PyCFunction)THNPModule_get_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
+    {"_npu_to_dlpack", (PyCFunction)THPModule_toDLPack, METH_O, nullptr},
+    {"_npu_from_dlpack", (PyCFunction)THPModule_fromDLPack, METH_O, nullptr},
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods()

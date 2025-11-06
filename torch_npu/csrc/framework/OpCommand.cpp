@@ -129,6 +129,7 @@ void OpCommand::Run()
     // Check for npu graph
     if (aclCmd->CheckCustomHandlerNull()) {
         g_used_aclop = true;
+        // true aclop
         at_npu::aclops::LazyInitAclops();
         auto val = c10_npu::option::GetOption("jitCompile");
         NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, val->c_str()));

@@ -605,6 +605,18 @@
   "torch_npu.dynamo.torchair.CompilerConfig": {
     "signature": "()"
   },
+  "torch_npu.dynamo.torchair.CompilerConfig.as_dict": {
+    "signature": "(self)"
+  },  
+  "torch_npu.dynamo.torchair.CompilerConfig._get_func_code_md5": {
+    "signature": "(self, func)"
+  },
+  "torch_npu.dynamo.torchair.configs.compiler_config.CompilerConfig.as_dict": {
+    "signature": "(self)"
+  },
+  "torch_npu.dynamo.torchair.configs.compiler_config.CompilerConfig._get_func_code_md5": {
+    "signature": "(self, func)"
+  },      
   "torch_npu.dynamo.torchair.dynamo_export": {
     "signature": "(*args, model: torch.nn.modules.module.Module, export_path: str = 'export_file', export_name: str = 'export', dynamic: bool = False, config=<torchair.configs.compiler_config.CompilerConfig object>, **kwargs)"
   },
@@ -896,6 +908,9 @@
   "torch_npu.npu.graphs.NPUGraph.update": {
     "signature": "(self, cpu_update_input)"
   },
+  "torch_npu.npu.graphs.NPUGraph.debug_dump": {
+    "signature": "(self, debug_path)"
+  },
   "torch_npu.dynamo.torchair.ops.npu_tagged_event_wait": {
     "signature": "(event)"
   },
@@ -911,6 +926,9 @@
   "torch_npu.npu.NPUGraph.update": {
     "signature": "(self, cpu_update_input)"
   },
+  "torch_npu.npu.NPUGraph.debug_dump": {
+    "signature": "(self, debug_path)"
+  },
   "torch_npu.utils.serialization.save_async": {
     "signature": "(obj: object, f, pickle_module: Any = <module 'pickle'>, pickle_protocol: int = 2, _use_new_zipfile_serialization: bool = True, _disable_byteorder_record: bool = False, model: torch.nn.modules.module.Module = None) -> None"
   },
@@ -919,6 +937,12 @@
   },
   "torch_npu.dynamo.torchair.ops.npu_fused_infer_attention_score": {
     "signature": "(*args, **kwargs)"
+  },
+  "torch_npu.dynamo.torchair.ops.record": {
+  "signature": "()"
+  },
+  "torch_npu.dynamo.torchair.ops.wait": {
+  "signature": "(tensors: list)"
   },
   "torch_npu.npu.NPUGraph.pool": {
     "signature": "(self)"
@@ -1321,6 +1345,9 @@
   },
   "torch_npu.npu.utilization": {
     "signature": "(device=None)"
+  },
+  "torch_npu.npu.set_op_timeout_ms":{
+    "signature": "(timeout)"
   },
   "torch_npu.npu.aclnn.backends.version": {
     "signature": "()"
@@ -1726,6 +1753,9 @@
   },
   "torch_npu.npu.utils.obfuscation_finalize": {
     "signature": "(fd_to_close)"
+  },
+  "torch_npu.npu.utils.set_op_timeout_ms": {
+    "signature": "(timeout)"
   },
   "torch_npu.npu.utils.obfuscation_calculate": {
     "signature": "(fd, x, param, *, obf_coefficient=1.0)"
@@ -2755,6 +2785,12 @@
   },
   "torch_npu.dynamo.torchair.scope.limit_core_num": {
     "signature": "(op_aicore_num: int, op_vectorcore_num: int)"
+  },
+  "torch_npu.dynamo.torchair.scope.op_never_timeout": {
+    "signature": "(enable: bool = True)"
+  },
+  "torch_npu.dynamo.torchair.scope.profiler_trace": {
+    "signature": "(index: str, mode: str)"
   },
   "torch_npu.distributed.run.parse_args": {
     "signature": "(args)"
