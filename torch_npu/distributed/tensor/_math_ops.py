@@ -158,3 +158,80 @@ def npu_rms_norm_backward_strategy(op_schema: OpSchema) -> OpStrategy:
         )
 
     return out_tuple_strategy
+
+@register_sharding(npu.npu_rotary_mul.default)
+def npu_rotary_mul_strategy(input, r1, r2, rotary_mode="half"):
+    acceptable_shardings = []
+
+    # add all replicate strategy
+    replcate_strategy = (
+        [
+            Replicate()  # Tensor out
+        ],
+        [
+            Replicate(),  # Tensor input
+            Replicate(),  # Tensor r1
+            Replicate(),  # Tensor r2
+            None,  # str rotary_mode
+        ]
+    )
+   
+    for strategy_index, default_sharding in enumerate(input.placements):
+        sharding_strategy = (
+            [
+                default_sharding,  
+            ],
+            [
+                default_sharding,
+                Replicate(),
+                Replicate(),
+                None
+            ]
+        )
+        acceptable_shardings.append(sharding_strategy)
+
+    acceptable_shardings.append(replcate_strategy)
+    return acceptable_shardings
+
+
+@register_sharding(npu.npu_rotary_mul_backward.default)
+# pylint:disable=huawei-too-many-arguments
+def custom_npu_rotary_mul_backward_sharding(grad, input, r1, r2, rotary_mode='half'):
+    acceptable_shardings = []
+
+    # add all replicate strategy
+    replcate_strategy = (
+        [
+            Replicate(),  # Tensor grad_input
+            Replicate(),  # Tensor grad_r1
+            Replicate()  # Tensor grad_r2
+        ],
+        [
+            Replicate(),  # Tensor grad
+            Replicate(),  # Tensor self
+            Replicate(),  # Tensor r1
+            Replicate(),  # Tensor r2
+            None  # str rotary_mode
+        ]
+    )
+    acceptable_shardings.append(replcate_strategy)
+
+    # add sharding strategy
+    for strategy_index, default_sharding in enumerate(input.placements):
+        sharding_strategy = (
+            [
+                default_sharding,  # Tensor dx
+                Replicate(),  # Tensor d_r1
+                Replicate()  # Tensor d_r2
+            ],
+            [
+                default_sharding,  # Tensor grad
+                default_sharding,  # Tensor input
+                Replicate(),  # Tensor r1
+                Replicate(),  # Tensor r2
+                None
+            ]
+        )
+        acceptable_shardings.append(sharding_strategy)
+
+    return acceptable_shardings
