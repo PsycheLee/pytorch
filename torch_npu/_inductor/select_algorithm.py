@@ -325,7 +325,6 @@ def patch_algorithm_selector():
 
                 return timings
 
-            # TODO(px): figure out what this is for?
             # We take the union of allowed prologue inputs from all choices,
             # and, within benchmark fusion, don't allow prologue fusion for
             # choices which dont support the whole union.

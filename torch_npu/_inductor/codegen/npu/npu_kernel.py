@@ -7,7 +7,8 @@ from typing import (TYPE_CHECKING, Any, Callable, Dict, List, Literal,
 import torch
 from sympy import Expr, symbols
 from torch import dtype as torch_dtype
-from torch._inductor.codegen.common import (IndentedBuffer, Kernel, KernelArgs,
+from torch.utils._sympy.value_ranges import ValueRanges
+from torch._inductor.codegen.common import (CSEVariable, IndentedBuffer, Kernel, KernelArgs,
                                             OpOverrides, WorkspaceArg,
                                             WorkspaceZeroMode)
 from torch._inductor.codegen.cpp_utils import DTYPE_TO_CPP, CppPrinter
@@ -15,7 +16,7 @@ from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
 from torch._inductor.ir import (Buffer, ChoiceCaller, IRNode, Layout,
                                 PrimitiveInfoType, TemplateBuffer, TensorBox)
 from torch._inductor.utils import sympy_product
-from torch._inductor.virtualized import V
+from torch._inductor.virtualized import ops, V
 
 from ...autotune_process import NPUBenchmarkRequest
 
@@ -60,15 +61,21 @@ class NPUTemplateBuffer(TemplateBuffer):
         workspace_size: int,
         template: "NPUTemplate",
         is_mix: bool = False,
+        supports_epilogue_fusion: bool = False,
     ) -> None:
         super().__init__(layout, inputs, make_kernel_render)
         # Global memory (in bytes) needed for this template.
         self.workspace_size = workspace_size
         self.template = template
         self.is_mix = is_mix
+        self.supports_epilogue_fusion = supports_epilogue_fusion
 
-    def get_workspace_size(self):  # type: ignore[no-untyped-def]
+    def get_workspace_size(self) -> int:
         return self.workspace_size if self.workspace_size is not None else 0
+
+    def emulate_store_fn(self) -> None:
+        for output in self.get_outputs():
+            ops.store(output.get_name(), None, None)
 
 
 class NPUKernelArgs(KernelArgs):
@@ -467,6 +474,18 @@ class NPUTemplateKernel(NPUKernel):
             return str(stride)
         return self.find_symbol(node, "stride", dim=index) or str(stride)
 
+    def load(self, name: str, index: Expr, mode: Any = None) -> CSEVariable:
+        """
+        Mock load function for memory planning to optimize allocations properly.
+        """
+        return self.create_cse_var(name, bounds=ValueRanges.unknown())
+    
+    def store(self, name: str, index: Expr, value: Any, mode: Any = None) -> None:
+        """
+        Mock store function for memory planning to optimize allocations properly.
+        """
+        self.store_buffer_names.add(name)
+
 
 class NPUTemplateCaller(ChoiceCaller):
     """
@@ -488,6 +507,7 @@ class NPUTemplateCaller(ChoiceCaller):
         layout: Layout,
         make_kernel_render: Callable[[NPUTemplateBuffer, Optional[List[IRNode]]], str],
         bmreq: NPUBenchmarkRequest,
+        supports_epilogue_fusion: bool,
         template: "NPUTemplate",  # type: ignore[name-defined]
         is_mix: bool,
         info_kwargs: Optional[
@@ -499,6 +519,7 @@ class NPUTemplateCaller(ChoiceCaller):
         self.category = category
         self.make_kernel_render = make_kernel_render
         self.bmreq = bmreq
+        self.supports_epilogue_fusion = supports_epilogue_fusion
         self.template = template
         self.is_mix = is_mix
         self.info_kwargs = info_kwargs
@@ -553,6 +574,7 @@ class NPUTemplateCaller(ChoiceCaller):
                 inputs=self.input_nodes,
                 make_kernel_render=self.make_kernel_render,
                 workspace_size=self.bmreq.workspace_size,
+                supports_epilogue_fusion=self.supports_epilogue_fusion,
                 template=self.template,
                 is_mix=self.is_mix,
             )

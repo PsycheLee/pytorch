@@ -186,6 +186,10 @@ class BlockSwizzle(enum.Enum):
     GemmIdentityBlockSwizzle_41 = enum_auto()
     StreamkGemmIdentityBlockSwizzle_30 = enum_auto()
     StreamkGemmIdentityBlockSwizzle_31 = enum_auto()
+    SplitkGemmIdentityBlockSwizzle_30 = enum_auto()
+    SplitkGemmIdentityBlockSwizzle_31 = enum_auto()
+    TailSplitkGemmIdentityBlockSwizzle_30 = enum_auto()
+    TailSplitkGemmIdentityBlockSwizzle_31 = enum_auto()
 
 
 BlockSwizzleTag = {
@@ -195,6 +199,10 @@ BlockSwizzleTag = {
     BlockSwizzle.GemmIdentityBlockSwizzle_41: "Catlass::Gemm::Block::GemmIdentityBlockSwizzle<4, 1>",
     BlockSwizzle.StreamkGemmIdentityBlockSwizzle_30: "Catlass::Gemm::Block::StreamkGemmIdentityBlockSwizzle<3, 0>",
     BlockSwizzle.StreamkGemmIdentityBlockSwizzle_31: "Catlass::Gemm::Block::StreamkGemmIdentityBlockSwizzle<3, 1>",
+    BlockSwizzle.SplitkGemmIdentityBlockSwizzle_30: "Catlass::Gemm::Block::SplitkGemmIdentityBlockSwizzle<3, 0>",
+    BlockSwizzle.SplitkGemmIdentityBlockSwizzle_31: "Catlass::Gemm::Block::SplitkGemmIdentityBlockSwizzle<3, 1>",
+    BlockSwizzle.TailSplitkGemmIdentityBlockSwizzle_30: "Catlass::Gemm::Block::TailSplitkGemmIdentityBlockSwizzle<3, 0>",
+    BlockSwizzle.TailSplitkGemmIdentityBlockSwizzle_31: "Catlass::Gemm::Block::TailSplitkGemmIdentityBlockSwizzle<3, 1>",
 }
 
 
@@ -205,6 +213,10 @@ ShortBlockSwizzleNames = {
     BlockSwizzle.GemmIdentityBlockSwizzle_41: "idbs41",
     BlockSwizzle.StreamkGemmIdentityBlockSwizzle_30: "skidbs30",
     BlockSwizzle.StreamkGemmIdentityBlockSwizzle_31: "skidbs31",
+    BlockSwizzle.SplitkGemmIdentityBlockSwizzle_30: "splitkidbs30",
+    BlockSwizzle.SplitkGemmIdentityBlockSwizzle_31: "splitkidbs31",
+    BlockSwizzle.TailSplitkGemmIdentityBlockSwizzle_30: "tsplitkidbs30",
+    BlockSwizzle.TailSplitkGemmIdentityBlockSwizzle_31: "tsplitkidbs31",
 }
 
 
@@ -217,6 +229,8 @@ class GemmKind(enum.Enum):
     BasicMatmulTla = enum_auto()
     BatchedMatmulTla = enum_auto()
     StreamkMatmulTla = enum_auto()
+    MultiCoreSplitkMatmulTla = enum_auto()
+    TailMultiCoreSplitkMatmulTla = enum_auto()
 
     # GEMM
     Gemm = enum_auto()
@@ -231,6 +245,8 @@ GemmKindNames = {
     GemmKind.BasicMatmulTla: "BasicMatmulTla",
     GemmKind.BatchedMatmulTla: "BatchedMatmulTla",
     GemmKind.StreamkMatmulTla: "StreamkMatmulTla",
+    GemmKind.MultiCoreSplitkMatmulTla: "MultiCoreSplitkMatmulTla",
+    GemmKind.TailMultiCoreSplitkMatmulTla: "TailMultiCoreSplitkMatmulTla",
     GemmKind.Gemm: "KernelGemm",
     GemmKind.Group: "KernelGroupGemm",
 }

@@ -1,5 +1,6 @@
 import copy
 import enum
+import math
 import logging
 import re
 from abc import ABC, abstractmethod
@@ -16,13 +17,16 @@ from torch._inductor.ir import (
     Layout,
     ReinterpretView,
 )
+from torch._inductor.scheduler import BaseSchedulerNode
 from torch._inductor.utils import is_dynamic
 from torch._inductor.virtualized import V
 
+from ...config import num_cube_core
 from ...config import npu as inductor_npu_config
 from . import catlass_utils
 from .catlass_library import library as catlass_lib
 from .catlass_library.gemm_operation import GemmOperation
+from .npu_cpp_scheduling import NPUCPPScheduling
 from .npu_kernel import NPUTemplateBuffer, NPUTemplateKernel
 from .npu_template import CATLASSTemplate
 
@@ -37,7 +41,7 @@ TLA_MM_TEMPLATE_CATLASS_1X = r"""
 // Otherwise, computes the Gemm kernel using the given workspace ptr.
 
 {{template.render_gemm_arguments(op_instance, argument_template, epilogue_template,
-                                 X, W, Bias, Y, alpha, beta, kernel)}}
+                                 X, W, Bias, Y, alpha, beta, relu_enabled, kernel)}}
 
 template <bool isMGreaterN, typename LayoutA, typename LayoutB, typename LayoutC>
 int LaunchGemmKernelImpl(
@@ -144,7 +148,7 @@ TLA_MM_ARGS_CATLASS_1X = r"""
     using L0TileShape = {{op_instance.tile_description.l0_tile_typename(True)}};
 
     using TileCopy = 
-        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias>;
+        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias, {{relu_enabled}}>;
     using GemmBlock = 
         Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
                                   ElementA, ElementB, ElementC, ElementBias, TileCopy>;
@@ -181,7 +185,7 @@ STREAMK_TLA_MM_ARGS_CATLASS_1X = r"""
     using L0TileShape = {{op_instance.tile_description.l0_tile_typename(True)}};
 
     using TileCopy = 
-        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias>;
+        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias, {{relu_enabled}}>;
     using GemmBlock = 
         Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
                                   ElementA, ElementB, ElementC, ElementBias, TileCopy>;
@@ -193,6 +197,73 @@ STREAMK_TLA_MM_ARGS_CATLASS_1X = r"""
 
     // using GemmKernel = Gemm::Kernel::{{op_instance.gemm_typename()}}<GemmBlock, BlockEpilogue, BlockScheduler>;
     // using GemmAdapter = Gemm::Device::DeviceGemm<GemmKernel>;
+"""
+
+# Multi-core SplitK Matmul Args
+MULTICORE_SPLITK_MM_ARGS_CATLASS_1X = r"""
+    // Initialize GemmUniversal1xInstance arguments.
+
+    // Define ArchTag
+    using ArchTag = {{op_instance.arch_typename()}};
+
+    using ElementA = {{kernel.catlass_dtype(X)}};
+    using ElementB = {{kernel.catlass_dtype(W)}};
+    using ElementC = {{kernel.catlass_dtype(Y)}};
+    using ElementBias = {{kernel.catlass_dtype(Bias)}};
+
+    // Define the layout
+    using LayoutTagA = {{op_instance.layoutA_typename()}};
+    using LayoutTagB = {{op_instance.layoutB_typename()}};
+    using LayoutTagC = {{op_instance.layoutC_typename()}};
+
+    using DispatchPolicy = {{op_instance.dispatch_policy_typename()}};
+    using L1TileShape = {{op_instance.tile_description.l1_tile_typename(True)}};
+    using L0TileShape = {{op_instance.tile_description.l0_tile_typename(True)}};
+
+    using TileCopy = 
+        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias, {{relu_enabled}}>;
+    using GemmBlock = 
+        Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
+                                  ElementA, ElementB, ElementC, ElementBias, TileCopy>;
+    
+    // choose block scheduler automatically according to if M is greater than N
+    using BlockScheduler30 = typename Gemm::Block::SplitkGemmIdentityBlockSwizzle<3, 0>;
+    using BlockScheduler31 = typename Gemm::Block::SplitkGemmIdentityBlockSwizzle<3, 1>;
+    {{epilogue_arguments}}
+"""
+
+
+# Tail Multi-core SplitK Matmul Args
+TAIL_MULTICORE_SPLITK_MM_ARGS_CATLASS_1X = r"""
+    // Initialize GemmUniversal1xInstance arguments.
+
+    // Define ArchTag
+    using ArchTag = {{op_instance.arch_typename()}};
+
+    using ElementA = {{kernel.catlass_dtype(X)}};
+    using ElementB = {{kernel.catlass_dtype(W)}};
+    using ElementC = {{kernel.catlass_dtype(Y)}};
+    using ElementBias = {{kernel.catlass_dtype(Bias)}};
+
+    // Define the layout
+    using LayoutTagA = {{op_instance.layoutA_typename()}};
+    using LayoutTagB = {{op_instance.layoutB_typename()}};
+    using LayoutTagC = {{op_instance.layoutC_typename()}};
+
+    using DispatchPolicy = {{op_instance.dispatch_policy_typename()}};
+    using L1TileShape = {{op_instance.tile_description.l1_tile_typename(True)}};
+    using L0TileShape = {{op_instance.tile_description.l0_tile_typename(True)}};
+
+    using TileCopy = 
+        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias, {{relu_enabled}}>;
+    using GemmBlock = 
+        Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
+                                  ElementA, ElementB, ElementC, ElementBias, TileCopy>;
+    
+    // choose block scheduler automatically according to if M is greater than N
+    using BlockScheduler30 = typename Gemm::Block::TailSplitkGemmIdentityBlockSwizzle<3, 0>;
+    using BlockScheduler31 = typename Gemm::Block::TailSplitkGemmIdentityBlockSwizzle<3, 1>;
+    {{epilogue_arguments}}
 """
 
 
@@ -545,11 +616,9 @@ TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
     typename GemmKernel::Arguments arguments{problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC, deviceBias};
 """
 
-
-STEAMK_TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
+TLA_MM_KERNEL_WITH_CORE_NUM_ARGUMENTS_CATLASS_1X = r"""
     typename GemmKernel::Arguments arguments{problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC, aicCoreNum, deviceBias};
 """
-
 
 TLA_BMM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
     typename GemmKernel::Arguments arguments{B, problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC};
@@ -938,8 +1007,17 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
 
         return op
 
+    def check_op_preference(self, op_dict: Dict[str, "GemmOperation"]) -> Dict[str, "GemmOperation"]:
+        """
+        Helper method:
+
+        Determine whether a given Catlass GEMM op is suitable for its configs including
+        TileDescription, shape_desc, AICoreNum ...
+        """
+        return op_dict
+
     def gen_ops(
-        self, shape_desc: Tuple[int, int, int]
+        self, shape_desc: Tuple[int, int, int, int] # M, N, K, bais_type
     ) -> "List[Tuple[str, GemmOperation]]":  # type: ignore[name-defined]  # noqa: F821
         """
         Creates a list of Catlass GemmOperation instances that match the operation this template is designed to represent.
@@ -966,6 +1044,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             ):
                 res[filter_res.configuration_name()] = filter_res
 
+        res = self.check_op_preference(res)
         log.debug("Got catlass configs: total number of ops: %d, ", len(res))
         return list(res.items())[: inductor_npu_config.catlass_max_profiling_configs]
 
@@ -1019,6 +1098,8 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                     #include "catlass/gemm/kernel/basic_matmul_tla.hpp"
                     #include "catlass/gemm/kernel/batched_matmul_tla.hpp"
                     #include "catlass/gemm/kernel/streamk_matmul_tla.hpp"
+                    #include "catlass/gemm/kernel/multi_core_splitk_matmul_tla.hpp"
+                    #include "catlass/gemm/kernel/tail_multi_core_splitk_matmul_tla.hpp"
                 """
             )
         return res
@@ -1150,6 +1231,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         kernel: NPUTemplateKernel,
         op: "GemmOperation" = None,  # type: ignore[name-defined]  # noqa: F821
         template_buffer_node: Optional[NPUTemplateBuffer] = None,
+        epilogue_nodes: Optional[List[BaseSchedulerNode]] = None,
         **kwargs,
     ) -> str:
         """
@@ -1174,6 +1256,11 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         assert isinstance(
             op, GemmOperation
         ), "op argument is required and has to be an instance of GemmOperation"
+
+        relu_enabled = False
+        if epilogue_nodes:
+            assert len(epilogue_nodes) == 1
+            relu_enabled = NPUCPPScheduling._check_impl(epilogue_nodes[0])
 
         assert len(self.input_nodes) >= 2 and self.output_node is not None
         for input_node in self.input_nodes:
@@ -1237,6 +1324,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             kernel=kernel,
             op_instance=op,
             input_reorder=self.input_reorder,
+            relu_enabled=relu_enabled,
             test_call_statement=test_call_statement,
         )
         options.update(dict(zip(extra_names, extra_inputs)))
@@ -1327,6 +1415,11 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         input_reorder: Optional[List[int]] = None,
     ):
         super().__init__(input_nodes, layout, alpha, beta, input_reorder)
+        self.gemm_kind_check_usage_funcs = {
+            catlass_lib.GemmKind.MultiCoreSplitkMatmulTla: self.multi_core_splitk_matmul_tla_usage_check,
+            catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla: self.tail_multi_core_splitk_matmul_tla_usage_check,
+            catlass_lib.GemmKind.StreamkMatmulTla: self.streamk_matmul_tla_usage_check,
+        }
 
     @staticmethod
     def add_catlass_gemm_choices(
@@ -1393,6 +1486,24 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             MM_ARGS_CATLASS_1X_VOID_EPILOGUE,
         )
 
+        # Multi-core SplitK Matmul Tla Template
+        self.template_map[catlass_lib.GemmKind.MultiCoreSplitkMatmulTla] = (
+            TLA_MM_TEMPLATE_CATLASS_1X
+        )
+        self.template_args_map[catlass_lib.GemmKind.MultiCoreSplitkMatmulTla] = (
+            MULTICORE_SPLITK_MM_ARGS_CATLASS_1X,
+            MM_ARGS_CATLASS_1X_VOID_EPILOGUE,
+        )
+
+        # Tail Multi-core Split Matmul Tla Template
+        self.template_map[catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla] = (
+            TLA_MM_TEMPLATE_CATLASS_1X
+        )
+        self.template_args_map[catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla] = (
+            TAIL_MULTICORE_SPLITK_MM_ARGS_CATLASS_1X,
+            MM_ARGS_CATLASS_1X_VOID_EPILOGUE,
+        )
+
         # Kernel arguments & calls
         self.kernel_args_map[catlass_lib.GemmKind.BasicMatmul] = (
             MM_KERNEL_ARGUMENTS_CATLASS_1X
@@ -1409,9 +1520,14 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         self.kernel_args_map[catlass_lib.GemmKind.BasicMatmulTla] = (
             TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X
         )
-        self.kernel_args_map[catlass_lib.GemmKind.StreamkMatmulTla] = (
-            STEAMK_TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X
-        )
+        # BasicMatmulTla & StreamKMatmulTla
+        gemm_kinds = [
+            catlass_lib.GemmKind.StreamkMatmulTla,
+            catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
+            catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla,
+        ]
+        kernel_args_val = TLA_MM_KERNEL_WITH_CORE_NUM_ARGUMENTS_CATLASS_1X
+        self.kernel_args_map.update({kind: kernel_args_val for kind in gemm_kinds})
         self.kernel_args_map[catlass_lib.GemmKind.BatchedMatmulTla] = (
             TLA_BMM_KERNEL_ARGUMENTS_CATLASS_1X
         )
@@ -1422,6 +1538,23 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         ]
         kernel_calls_val = (FFTS_ADDR_PREPARE, MM_FFTS_KERNEL_CALL_CATLASS_1X)
         self.kernel_calls_map.update({kind: kernel_calls_val for kind in gemm_kinds})
+
+    def check_op_preference(self, op_dict: Dict[str, "GemmOperation"]) -> Dict[str, "GemmOperation"]:
+        """
+        Helper method:
+
+        Determine whether a given Catlass GEMM op is suitable for its configs including
+        TileDescription, shape_desc, AICoreNum ...
+        """
+        result_op_dict: Dict[str, GemmOperation] = {}
+        for key, op in op_dict.items():
+            if op.gemm_kind in self.gemm_kind_check_usage_funcs:
+                if not self.gemm_kind_check_usage_funcs[op.gemm_kind](
+                    op.tile_description, self.shape_desc, num_cube_core
+                ):
+                    continue
+            result_op_dict[key] = op
+        return result_op_dict
 
     def _is_op_kind_supported(
         self,
@@ -1446,6 +1579,9 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             catlass_lib.GemmKind.OptimizedMatmul,
             catlass_lib.GemmKind.BasicMatmulTla,  # support mm and mm+bias
             catlass_lib.GemmKind.StreamkMatmulTla,
+            catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
+            catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla,
+
         }
         if not inductor_npu_config.catlass_ignore_gemm_in_standard_mm:
             supported_kinds.add(catlass_lib.GemmKind.Gemm)
@@ -1506,6 +1642,17 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
     def is_mixed_template(op: "GemmOperation") -> bool:
         return op.gemm_kind in {
             catlass_lib.GemmKind.StreamkMatmulTla,
+            catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
+            catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla,
+        }
+
+    @staticmethod
+    def supports_epilogue_fusion(op: "GemmOperation") -> bool:
+        return op.gemm_kind in {
+            catlass_lib.GemmKind.BasicMatmulTla,
+            catlass_lib.GemmKind.StreamkMatmulTla,
+            catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
+            catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla,
         }
 
     def _are_inputs_layout_compatible(self, layouts: List[Layout]) -> bool:
@@ -1587,6 +1734,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         Y: IRNode,
         alpha: float,
         beta: float,
+        relu_enabled: bool,
         kernel: NPUTemplateKernel,
     ) -> str:
         """
@@ -1607,10 +1755,12 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         Returns:
             str: A block of Catlass C++ code as a string, ready to be used as arguments for the GEMM operation.
         """
+        _relu_enabled = "true" if relu_enabled else "false"
         options = dict(
             op_instance=op,
             alpha=alpha,
             beta=beta,
+            relu_enabled=_relu_enabled,
             X=X,
             W=W,
             Y=Y,
@@ -1631,3 +1781,20 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         )
 
         return arguments
+
+    def multi_core_splitk_matmul_tla_usage_check(self, tile_description, shape_desc, AICoreNum):
+        m1, n1, k1 = tile_description.l1_tile_shape
+        M, N, K, _ = shape_desc
+        return math.ceil(M / m1) * math.ceil(N / n1) < AICoreNum / 2
+
+    def tail_multi_core_splitk_matmul_tla_usage_check(self, tile_description, shape_desc, AICoreNum):
+        m1, n1, k1 = tile_description.l1_tile_shape
+        M, N, K, _ = shape_desc
+        B = math.ceil(M / m1) * math.ceil(N / n1)
+        return (B // AICoreNum == 1) & (B % AICoreNum < AICoreNum / 2)
+
+    def streamk_matmul_tla_usage_check(self, tile_description, shape_desc, AICoreNum):
+        m1, n1, k1 = tile_description.l1_tile_shape
+        M, N, K, _ = shape_desc
+        B = math.ceil(M / m1) * math.ceil(N / n1)
+        return (B / AICoreNum > 1) & (B % AICoreNum < AICoreNum * 0.8)

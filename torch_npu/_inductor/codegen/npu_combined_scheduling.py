@@ -10,10 +10,9 @@ from torch._inductor.scheduler import (
     Scheduler,
     SchedulerNode,
 )
-
+from torch._inductor.ir import ComputedBuffer
 from .npu.npu_cpp_scheduling import NPUCPPScheduling
 from .scheduling import NPUTritonScheduling
-
 
 if TYPE_CHECKING:
     import torch
@@ -61,6 +60,15 @@ class NPUCombinedScheduling(BaseScheduling):
     def group_fn(self, sizes):
         return self._triton_scheduling.group_fn(sizes)
 
+    def fuse(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode) -> FusedSchedulerNode:
+        """
+        Fuse two nodes
+        """
+        if self._npu_cpp_scheduling.is_npu_cpp_template(node1) and isinstance(node2.node, ComputedBuffer):
+            return self._npu_cpp_scheduling.fuse(node1, node2)
+        else:
+            return super().fuse(node1, node2)
+
     def codegen_template(
         self,
         template_node: BaseSchedulerNode,
@@ -68,7 +76,6 @@ class NPUCombinedScheduling(BaseScheduling):
         prologue_nodes: Sequence[BaseSchedulerNode],
     ):
         if self._npu_cpp_scheduling.is_npu_cpp_template(template_node):
-            assert not epilogue_nodes
             assert not prologue_nodes
             return self._npu_cpp_scheduling.codegen_template(
                 template_node, epilogue_nodes, prologue_nodes

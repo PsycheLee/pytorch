@@ -29,6 +29,7 @@ from torch._inductor.utils import (
     use_ck_gemm_template,
     use_cpp_gemm_template,
     use_max_autotune,
+    is_pointwise_use,
 )
 from torch._inductor.kernel.mm_common import (
     _is_static_problem,
@@ -168,6 +169,69 @@ def _register_npu_inductor_mm():
                 "All choices for GEMM were invalid, using ATen backend as fallback"
             )
             return aten_mm.bind((mat1, mat2), aten_layout).output_node()
+
+
+def patch_should_prefer_unfused_addmm():
+    import torch
+    from torch._inductor.pattern_matcher import (
+        register_graph_pattern,
+        KeywordArg,
+        Arg,
+        Match,
+        CallFunction,
+    )
+    from torch._inductor.utils import is_gpu
+    from torch._inductor.fx_passes.post_grad import pass_patterns
+
+    aten = torch.ops.aten
+
+    from ..lowering import _init_set
+    from ..config import npu
+
+    addmm_overload_set = set()
+    _init_set([aten.addmm], addmm_overload_set)
+
+    relu_overload_set = set()
+    _init_set([aten.relu], relu_overload_set)
+
+    def is_aten_in_overload_set(aten_op, overload_set):
+        return aten_op in overload_set
+
+    def should_prefer_unfused_addmm_npu(match):
+        inp = match.kwargs["inp"]
+        if not is_gpu(inp.meta["val"].device.type):
+            return False
+
+        output = match.output_node()
+        user_elements = list(output.users.keys())
+
+        if npu.catlass_epilogue_fusion_enable:
+            # checking the adjacent pattern is addmm + relu
+            if (len(user_elements) == 1) and is_aten_in_overload_set(
+                user_elements[0].target, relu_overload_set
+            ):
+                return False
+
+        return all(is_pointwise_use(use) for use in output.users)
+
+    list_pattern = []
+    for op in addmm_overload_set:
+        for pattern in pass_patterns[2].patterns:
+            if pattern[1] == op:
+                list_pattern.append(pattern)
+    for pattern in list_pattern:
+        del pass_patterns[2].patterns[pattern]
+
+    @register_graph_pattern(
+        CallFunction(aten.addmm, KeywordArg("inp"), Arg(), Arg()),
+        pass_dict=pass_patterns[2],
+        extra_check=should_prefer_unfused_addmm_npu,
+    )
+    def unfuse_bias_add_to_pointwise(match: Match, mat1, mat2, *, inp):
+        def repl(inp, x1, x2):
+            return x1 @ x2 + inp
+
+        match.replace_by_example(repl, [inp, mat1, mat2])
 
 
 def _register_npu_inductor_addmm():
