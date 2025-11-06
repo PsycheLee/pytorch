@@ -27,9 +27,9 @@ from torch._inductor.async_compile import shutdown_compile_workers
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
 from torch._inductor.virtualized import V
 from torch._inductor import decomposition as inductor_decomp
+from ..npu.codegen.akg import AkgScheduling
 from ..npu.codegen.mlir import NpuMlirScheduling
 from ..npu.codegen.wrapper import NpuMlirWrapperCodeGen
-from ..npu.codegen.akg import AkgScheduling
 from ..npu.npu_lowering import _register_npu_inductor_fallbacks
 from ..npu.utils import (
     npu_optimize_fx_graph,
@@ -71,7 +71,7 @@ if os.getenv('USE_AKG', '0') == '1':
     register_backend_for_device("npu", AkgScheduling, NpuMlirWrapperCodeGen)
 else:
     register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
-    
+
 try:
     from torch_npu.npu import device_count
 except:

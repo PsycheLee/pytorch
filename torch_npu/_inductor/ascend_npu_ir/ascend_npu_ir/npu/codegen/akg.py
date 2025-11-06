@@ -10,7 +10,7 @@ import sympy
 import numpy as np
 try: 
     from akg.kernel import Kernel as AKGKernel
-except :
+except:
     raise ImportError("akg is not installed, install it first.")
 
 import torch
@@ -161,7 +161,7 @@ class AkgKernel(TritonKernel):
 class AkgScheduling(TritonScheduling):
     kernel_type = AkgKernel
 
-    def __init__(self, scheduler:Scheduler):
+    def __init__(self, scheduler: Scheduler):
         super().__init__(scheduler)
 
     def define_kernel(self, src_code, node_schedule, mode=None):
@@ -194,7 +194,7 @@ class AkgScheduling(TritonScheduling):
             subs_name = kernel_name if config.triton.unique_kernel_names else "mlir_"
 
             src_code = src_code.replace("MODEL_NAME", kernel_name)
-            _basename, _, kernel_path = get_path(code_hash(src_code.strip()),"py")
+            _basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
             compile_wrapper = IndentedBuffer()
             compile_wrapper.writeline(f"async_compile.akg_auto_fallback({subs_name!r}, '''")
             compile_wrapper.splice(src_code, strip=True)
