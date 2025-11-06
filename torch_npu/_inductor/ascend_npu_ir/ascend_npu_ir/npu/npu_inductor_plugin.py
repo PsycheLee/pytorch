@@ -30,10 +30,6 @@ from torch._inductor import decomposition as inductor_decomp
 from ..npu.codegen.mlir import NpuMlirScheduling
 from ..npu.codegen.wrapper import NpuMlirWrapperCodeGen
 from ..npu.codegen.akg import AkgScheduling
-if os.getenv('USE_AKG', '0') == '1':
-    register_backend_for_device("npu", AkgScheduling, NpuMlirWrapperCodeGen)
-else:
-    register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
 from ..npu.npu_lowering import _register_npu_inductor_fallbacks
 from ..npu.utils import (
     npu_optimize_fx_graph,
@@ -71,6 +67,11 @@ aten = torch.ops.aten
 
 ## Override original dynamo device interface in torch_npu
 from torch_npu.utils._dynamo_device import NpuInterface
+if os.getenv('USE_AKG', '0') == '1':
+    register_backend_for_device("npu", AkgScheduling, NpuMlirWrapperCodeGen)
+else:
+    register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
+    
 try:
     from torch_npu.npu import device_count
 except:

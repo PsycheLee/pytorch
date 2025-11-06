@@ -1,14 +1,16 @@
 import os
-import copy
-import sympy
-import textwrap
-import subprocess
 import ctypes
 import re
+import subprocess
+import copy
+import textwrap
+import sympy
+
+
 import numpy as np
 try: 
     from akg.kernel import Kernel as AKGKernel
-except:
+except :
     raise ImportError("akg is not installed, install it first.")
 
 import torch
@@ -81,6 +83,7 @@ if anir_config.enable_graph_trace:
 
 id_iter = count()
 
+
 class AkgCompiler:
     def __init__(self, kernel_meta=None):
         self.kernel_name = kernel_meta.get('kernel_name')
@@ -109,9 +112,10 @@ class AkgCompiler:
             raise FileNotFoundError(f"can not find .so file in path: {so_file_path}")
         
         try:
-            self.kernel.run(*args,**kwargs)
+            self.kernel.run(*args, **kwargs)
         except Exception as e:
             raise Exception(f"exec lib{self.kernel_name}.so error, error msg: {str(e)}") from e
+
 
 class AkgKernel(TritonKernel):
     def __init__(self,
@@ -124,7 +128,7 @@ class AkgKernel(TritonKernel):
             tiling,
             min_elem_per_thread=min_elem_per_thread,
             optimize_mask=optimize_mask,
-            fixed_config = fixed_config,
+            fixed_config=fixed_config,
             **kwargs,
         )
 
@@ -152,6 +156,7 @@ class AkgKernel(TritonKernel):
         with V.set_kernel_handler(mlir_kernel):
             src_code = mlir_kernel.codegen_kernel()
         return src_code
+
 
 class AkgScheduling(TritonScheduling):
     kernel_type = AkgKernel
@@ -183,13 +188,7 @@ class AkgScheduling(TritonScheduling):
                 'device_index': current_device.index,
                 'kernel_name': kernel_name,
                 'num_outputs': compile_kwargs.get('num_outputs'),
-                # 'non_contiguous_indices': mlir_kernel.non_contiguous_indices,
                 'dynamic': is_dynamic,
-                # 'mutated_indices': mlir_kernel.mutated_indices,
-                # 'traced_graph_cache': anir_config.traced_graph_cache,
-                # 'traced_graph_hash': traced_graph_hash,
-                # 'num_call_functions': num_call_functions,
-                # **kernel_info
             }
             wrapper.src_to_kernel[src_code] = kernel_name
             subs_name = kernel_name if config.triton.unique_kernel_names else "mlir_"
