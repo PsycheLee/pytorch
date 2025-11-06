@@ -313,8 +313,10 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
 
         if (c10_npu::option::OptionsManager::IsOomSnapshotEnable()) {
             auto errmsg = GetQueueErrMsg();
-            const char *memerror = "Failed to allocate memory";
-            if (errmsg.find(memerror) != std::string::npos) {
+            // Use OR matching for keyword and error code to be compatible with different CANN versions
+            const char *oom_error_msg = "Failed to allocate memory";
+            const char *oom_error_code = "EL0004";
+            if (errmsg.find(oom_error_code) != std::string::npos || errmsg.find(oom_error_msg) != std::string::npos) {
                 c10_npu::option::oom_observer();
             }
         }
@@ -533,8 +535,10 @@ void Repository::Enqueue(void *cur_paras)
 
         if (c10_npu::option::OptionsManager::IsOomSnapshotEnable()) {
             auto errmsg = GetQueueErrMsg();
-            const char *memerror = "Failed to allocate memory";
-            if (errmsg.find(memerror) != std::string::npos) {
+            // Use OR matching for keyword and error code to be compatible with different CANN versions
+            const char *oom_error_msg = "Failed to allocate memory";
+            const char *oom_error_code = "EL0004";
+            if (errmsg.find(oom_error_code) != std::string::npos || errmsg.find(oom_error_msg) != std::string::npos) {
                 c10_npu::option::oom_observer();
             }
         }
