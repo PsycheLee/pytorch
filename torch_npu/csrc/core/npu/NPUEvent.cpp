@@ -154,7 +154,7 @@ void NPUEvent::synchronize() const
         NPUEventManager& mgr = c10_npu::NPUEventManager::GetInstance();
         if (task_queue_enable)
         {
-            while (!(mgr.IsEventRecorded(event_) || is_default_stream_empty()))
+            while (!(mgr.IsEventRecorded(event_) || c10_npu::is_default_stream_empty()))
             {
             }
         }
