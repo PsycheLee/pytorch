@@ -158,3 +158,42 @@ def npu_rms_norm_backward_strategy(op_schema: OpSchema) -> OpStrategy:
         )
 
     return out_tuple_strategy
+
+
+@register_sharding(npu.npu_rotary_mul.default)
+def npu_rotary_mul_strategy(input, r1, r2, rotary_mode):
+    acceptable_shardings = []
+
+    # add all replicate strategy
+    replcate_strategy = (
+        [
+            Replicate()  # Tensor out
+        ],
+        [
+            Replicate(),  # Tensor input
+            Replicate(),  # Tensor r1
+            Replicate(),  # Tensor r2
+            None,  # str rotary_mode
+        ]
+    )
+
+    # add sharding strategy
+    for strategy_index, default_sharding in enumerate(input.placements):
+        sharding_strategy = (
+            [
+                default_sharding  # Tensor out
+            ],
+            [
+                default_sharding,  # Tensor input
+                default_sharding,  # Tensor cos
+                default_sharding,  # Tensor sin
+                None,  # str rotary_mode
+            ]
+        )
+
+        acceptable_shardings.append(sharding_strategy)
+
+    acceptable_shardings.append(replcate_strategy)
+
+    return acceptable_shardings
+
