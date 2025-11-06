@@ -25,7 +25,6 @@ void innerInitNPU();
 
 C10_DEPRECATED_MESSAGE("getCachingHostAllocator is deprecated. Please use at::getHostAllocator(at::kPrivateUse1) instead.")
 inline TORCH_NPU_API c10::Allocator* getCachingHostAllocator() {
-    at_npu::native::innerInitNPU();
     return at::getHostAllocator(at::kPrivateUse1);
 }
 
@@ -61,7 +60,6 @@ inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
 }
 
 inline TORCH_NPU_API at::HostAllocator* getPinnedMemoryAllocator() {
-    at_npu::native::innerInitNPU();
     return at::getHostAllocator(at::kPrivateUse1);
 }
 
