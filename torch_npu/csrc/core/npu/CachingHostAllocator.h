@@ -56,10 +56,11 @@ inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
     if (err != 0) {
         return false;
     }
-    return attr.location.type == ACL_MEM_LOCATION_TYPE_HOST;
+    return attr.location.type != ACL_MEM_LOCATION_TYPE_DEVICE;
 }
 
 inline TORCH_NPU_API at::HostAllocator* getPinnedMemoryAllocator() {
+    at_npu::native::innerInitNPU();
     return at::getHostAllocator(at::kPrivateUse1);
 }
 
