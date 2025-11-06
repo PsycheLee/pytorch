@@ -113,8 +113,8 @@ class AkgCompiler:
         
         try:
             self.kernel.run(*args, **kwargs)
-        except Exception as e:
-            raise Exception(f"exec lib{self.kernel_name}.so error, error msg: {str(e)}") from e
+        except Exception as runingtime_error:
+            raise Exception(f"exec lib{self.kernel_name}.so error, error msg: {str(runingtime_error)}") from runingtime_error
 
 
 class AkgKernel(TritonKernel):
@@ -148,8 +148,8 @@ class AkgKernel(TritonKernel):
 class AkgScheduling(TritonScheduling):
     kernel_type = AkgKernel
 
-    def __init__(self, scheduler):
-        super().__init__(scheduler)
+    def __init__(self, akgscheduler: Scheduler):
+        super().__init__(akgscheduler)
 
     def define_kernel(self, src_code, node_schedule, mode=None):
         wrapper = V.graph.wrapper_code
