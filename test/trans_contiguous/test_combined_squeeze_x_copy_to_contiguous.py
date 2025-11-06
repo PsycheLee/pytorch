@@ -96,6 +96,7 @@ class CombinedSqueezeXCopyToContiguous(TestCase):
             # case 2: select+squeeze
             with torch.autograd.profiler.profile(use_device='npu') as prof:
                 npu_out2 = npu_input.select(2, 1).squeeze().contiguous()
+            print("---->", prof)
             self.assertEqual(check_operators_in_prof(['contiguous_h_match', 'contiguous_d_AsStrided'], prof)
                              or check_operators_in_prof(['aclnnInplaceCopy'], prof),
                              True, message="Error operators called!")
