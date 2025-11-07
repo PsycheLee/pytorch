@@ -1,4 +1,3 @@
-// Licensed under the BSD 3-Clause License  (the "License");
 #pragma once
 
 #include <algorithm>
