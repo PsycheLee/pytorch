@@ -152,8 +152,8 @@ void NPUEvent::synchronize() const
     if (is_created_) {
         bool task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
         NPUEventManager& mgr = c10_npu::NPUEventManager::GetInstance();
-        if (task_queue_enable){
-            while (!(mgr.IsEventRecorded(event_) || c10_npu::IsDefaultStreamEmpty())){
+        if (task_queue_enable) {
+            while (!(mgr.IsEventRecorded(event_) || c10_npu::IsDefaultStreamEmpty())) {
             }
         }
         NPU_CHECK_ERROR(aclrtSynchronizeEvent(event_));
