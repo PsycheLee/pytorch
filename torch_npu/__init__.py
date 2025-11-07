@@ -59,6 +59,7 @@ except ImportError as e:
                    + pta_error(ErrCode.NOT_FOUND) 
     raise
 
+import torch_npu.pin_memory
 import torch_npu.npu.amp
 import torch_npu.npu.aclnn
 import torch_npu.optim
