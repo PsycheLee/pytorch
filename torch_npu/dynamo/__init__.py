@@ -124,11 +124,11 @@ _global_backend = _get_default_backend(name="npu")
 _global_npugraph_ex_backend = _get_npugraph_ex_backend()
 
 
-def _register_npu_backend(backend):
-    if 'npu' in _BACKENDS.keys():
-        del _BACKENDS['npu']
-    _register_backend(backend, 'npu')
+def _register_npu_backend(backend, name="npu"):
+    if name in _BACKENDS.keys():
+        del _BACKENDS[name]
+    _register_backend(backend, name)
 
 
 _register_npu_backend(_global_backend)
-_register_npu_backend(_global_npugraph_ex_backend)
+_register_npu_backend(_global_npugraph_ex_backend, "npugraph_ex")
