@@ -64,10 +64,10 @@ void nvshmem_put(at::Tensor& tensor, int64_t peer)
     auto rank = hdl->get_rank();
     void* buffer_ptr = hdl->get_buffer_ptrs()[rank];
     auto buffer_size = tensor.numel() * tensor.element_size();
+    TORCH_CHECK(peer < hdl->get_world_size(), "peer must be smaller than world size", DIST_ERROR(ErrCode::PARAM));
 
     at::DeviceGuard device_guard(tensor.device());
-    // to be done for putmem
-    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support nvshmem_put" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    c10d::symmetric_memory::Shmem_putmem(buffer_ptr, tensor.data_ptr(), buffer_size, peer);
 }
 
 } // namespace c10d::npushmem_extension
