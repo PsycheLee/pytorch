@@ -53,7 +53,7 @@ def _get_global_npu_backend(name, config=None):
                              "Please check if torchair is removed from sys.modules." + pta_error(ErrCode.NOT_FOUND))
     import torchair
     _global_npu_backend[name] = torchair.get_npu_backend(compiler_config=config)
-    return _global_npu_backend
+    return _global_npu_backend[name]
 
 
 class _LazyTorchair:
