@@ -272,15 +272,9 @@ class CustomAsyncCompile(AsyncCompile):
     def akg_auto_fallback(
         self, kernel_name: str, source_code: str, kernel_meta: Dict[str, Any]) -> Callable:
         _compile_start()
-        device_interface = get_interface_for_device(kernel_meta.get('device_str'))
-        device = torch.device(kernel_meta.get('device_str'), device_interface.current_device())
-        cc = device_interface.get_compute_capability(device)
-        env_vars = ["TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR"]
-        extra_env = {v: os.environ[v] for v in env_vars if v in os.environ}
-
-        compiler = AkgCompiler(kernel_meta=kernel_meta)
-        compiler.compile_mlir(source_code)
-        return compiler
+        kernel = AkgCompiler(kernel_meta=kernel_meta)
+        kernel.compile_mlir(source_code)
+        return kernel
 
     def import_fx(
         self, module_name: str, kernel_meta: Dict[str, Any]) -> Callable:

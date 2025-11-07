@@ -87,17 +87,11 @@ class AkgCompiler:
         self.kernel = MlirKernel(kernel_meta)
 
     def compile_mlir(self, input_mlir):
-        try:
-            self.kernel.compile(input_mlir)
-        except Exception as compile_error:
-            raise Exception(f"compile {self.kernel_name}.mlir error, error msg: {str(compile_error)}") from compile_error
-
+        self.kernel.compile(input_mlir)
+        
     def run(self, *args, **kwargs):
-        try:
-            self.kernel.run(*args, **kwargs)
-        except Exception as runingtime_error:
-            raise Exception(f"exec lib{self.kernel_name}.so error, error msg: {str(runingtime_error)}") from runingtime_error
-
+        self.kernel.run(*args, **kwargs)
+       
 
 class AkgKernel(TritonKernel):
     def __init__(self,
