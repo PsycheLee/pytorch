@@ -1,10 +1,14 @@
 # Owner(s): ["module: dynamo"]
 import sys
+import unittest
 
 import torch
 from torch._dynamo.test_case import TestCase
 
 import torch_npu
+
+
+DEVICE_NAME = torch_npu.npu.get_device_name(0)[:10]
 
 
 class TestNpu(TestCase):
@@ -24,6 +28,7 @@ class TestNpu(TestCase):
         with self.assertRaisesRegex(RuntimeError, "Device npu not supported"):
             func(x)
 
+    @unittest.skipIf(DEVICE_NAME == 'Ascend910A', "capture is not supported on 910A, skip this ut.")
     def test_npugraph_ex_backend(self):
         class Model(torch.nn.Module):
             def __init__(self):
