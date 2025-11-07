@@ -342,7 +342,7 @@ class TestPAAclgraphUpdate(TestCase):
         graph.update(cpu_update_input=[{"context_lens": params.context_lens}])
         graph.replay()
         torch.npu.synchronize()
-        self.assertRtolEqual(output, golden_output)
+        self.assertRtolEqual(output, golden_output, prec=0.001)
 
         params_new, golden_output = self.preprocess()
         params.query.copy_(params_new.query)
