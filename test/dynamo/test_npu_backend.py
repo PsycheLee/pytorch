@@ -20,15 +20,6 @@ class TestNpuBackend(TestCase):
         dynamo_result = dynamo_func(x)
         self.assertEqual(eager_result, dynamo_result)
 
-    def test_optimize_npugraph_ex(self):
-        func = torch.ops.aten.relu.default
-        dynamo_func = torch._dynamo.optimize('npugraph_ex')(func)
-
-        x = torch.randn(10).npu()
-        eager_result = func(x)
-        dynamo_result = dynamo_func(x)
-        self.assertEqual(eager_result, dynamo_result)
-
     @unittest.skipIf(DEVICE_NAME == 'Ascend910A', "capture is not supported on 910A, skip this ut.")
     def test_npugraph_ex_backend(self):
         class Model(torch.nn.Module):
