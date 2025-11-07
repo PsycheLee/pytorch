@@ -39,6 +39,8 @@ from torch._inductor.lowering import (
     rsqrt,
     mul
 )
+from torch._inductor.lowering import embedding as inductor_embedding
+import torch._inductor.virtualized as V
 import torch_npu
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 
@@ -263,8 +265,11 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.embedding, type_promotion_kind=None)
     def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
-        return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=-1, scale_grad_by_freq=False,
-                                                        sparse=False)
+        node = V._current_node
+        if node.meta.get("skip_lowering", False):
+            return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False)
+
+        return inductor_embedding(weight, indices, padding_idx, scale_grad_by_freq, sparse)
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):

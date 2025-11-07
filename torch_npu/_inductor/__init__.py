@@ -97,8 +97,11 @@ else:
         patch_aot_code_compiler_compile()
 
         if os.environ.get("PRE_GRAPH_OPTIMIZER") == "1":
-            from .fx_passes.pre_graph import pre_grad_custom_pass_fuc
+            from .fx_passes.pre_graph import pre_grad_custom_pass_fuc, post_grad_custom_pass_fuc
             pre_grad_custom_pass_fuc()
+        if os.environ.get("POST_GRAD_GRAPH_OPTIMIZER") == "1":
+            from .fx_passes.pre_graph import post_grad_custom_pass_fuc
+            post_grad_custom_pass_fuc()
 
 
     if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":

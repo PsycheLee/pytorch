@@ -86,10 +86,6 @@ GENERATE_LIST = [
     aten.native_layer_norm,
 ]
 
-if os.getenv("TRITON_EMBEDDING_FUSION"):
-    GENERATE_LIST.append(aten.embedding)
-    GENERATE_LIST.append(aten.index)
-
 GENERATE_LIST2 = [
     "foreach"
 ]
@@ -120,3 +116,7 @@ LOWERING_OVERLOAD_OP = [
     aten.bmm,
     aten.addmm,
 ]
+
+
+if os.getenv("TRITON_EMBEDDING_FUSION"):
+    GENERATE_LIST.append(aten.embedding)
