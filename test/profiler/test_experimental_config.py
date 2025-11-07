@@ -257,7 +257,6 @@ class TestExperimentalConfig(TestCase):
                 self.assertTrue(singleton._load_success)
                 self.assertEqual(singleton._proxy, mock_proxy_instance)
 
-    # 新增DT
     def test_gc_detector_stop(self):
         from torch_npu.profiler._profiler_gc_detect import ProfGCDetector
         from unittest.mock import patch, MagicMock
