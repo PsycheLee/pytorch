@@ -1,6 +1,3 @@
-import os
-import ctypes
-import re
 import subprocess
 import copy
 import textwrap
@@ -48,7 +45,7 @@ from torch._inductor.utils import (
     get_kernel_metadata,
 )
 
-from torch._inductor import config, ir, scheduler, metrics
+from torch._inductor import config, metrics
 from torch._inductor.virtualized import V
 from torch._inductor.codecache import get_path
 
@@ -69,7 +66,7 @@ from ...npu.utils import (
 )
 
 try: 
-    from akg.kernel import Kernel as AKGKernel
+    from akg.kernel import Kernel as MlirKernel
 except ImportError as e:
     logger.warning(f"akg is not installed, install it first.")
 
@@ -87,30 +84,15 @@ id_iter = count()
 class AkgCompiler:
     def __init__(self, kernel_meta=None):
         self.kernel_name = kernel_meta.get('kernel_name')
-        self.dynamic = kernel_meta.get('dynamic')
-        self.num_outputs = kernel_meta.get('num_outputs')
-        self.device_id = kernel_meta.get('device_index')
-        self.base_dir = os.path.dirname(os.path.abspath(__file__))
-        self.output_so_dir = os.path.join(self.base_dir, "data/")
-        output_indexes = self._get_output_index()
-        self.kernel = AKGKernel(self.output_so_dir, self.kernel_name, "ascend", self.dynamic, self.device_id, output_indexes)
-
-    def _get_output_index(self):
-        result = [-i for i in range(1, self.num_outputs + 1)]
-        return result
+        self.kernel = MlirKernel(kernel_meta)
 
     def compile_mlir(self, input_mlir):
-        mlir_file_name = f"{self.kernel_name}_out.mlir"
-        mlir_file_path = os.path.join(self.base_dir, mlir_file_name)
-        os.makedirs(self.output_so_dir, exist_ok=True)
-        output_so_path = os.path.join(self.output_so_dir, f"{self.kernel_name}.so")
-        self.kernel.compile_mlir_from_str(input_mlir, mlir_file_path, output_so_path)
+        try:
+            self.kernel.compile(input_mlir)
+        except Exception as compile_error:
+            raise Exception(f"compile {self.kernel_name}.mlir error, error msg: {str(compile_error)}") from compile_error
 
     def run(self, *args, **kwargs):
-        so_file_path = os.path.join(self.output_so_dir, f"lib{self.kernel_name}.so")
-        if not os.path.exists(so_file_path):
-            raise FileNotFoundError(f"can not find .so file in path: {so_file_path}")
-        
         try:
             self.kernel.run(*args, **kwargs)
         except Exception as runingtime_error:
@@ -132,10 +114,6 @@ class AkgKernel(TritonKernel):
             **kwargs,
         )
 
-    @staticmethod
-    def inductor_meta_common():
-        return {}
-
     def codegen_kernel(self, Name=None):
         nodes = self.features.node_schedule
         traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes, None)
@@ -148,8 +126,8 @@ class AkgKernel(TritonKernel):
 class AkgScheduling(TritonScheduling):
     kernel_type = AkgKernel
 
-    def __init__(self, akgscheduler: Scheduler):
-        super().__init__(akgscheduler)
+    def __init__(self, scheduler: Scheduler):
+        super().__init__(scheduler)
 
     def define_kernel(self, src_code, node_schedule, mode=None):
         wrapper = V.graph.wrapper_code

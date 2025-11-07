@@ -69,12 +69,13 @@ aten = torch.ops.aten
 
 ## Override original dynamo device interface in torch_npu
 from torch_npu.utils._dynamo_device import NpuInterface
-if os.getenv('USE_AKG', '0') == '1':
+if os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1':
     try:
         import akg
         register_backend_for_device("npu", AkgScheduling, NpuMlirWrapperCodeGen)
     except:
         logger.warning(f"akg not found, fallback to torch-mlir for compilation.")
+        register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
 else:
     register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
 
