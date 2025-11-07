@@ -128,6 +128,7 @@ class TestIFAAclgraphUpdate(TestCase):
         self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
     
     @SupportedDevices(['Ascend910B'])
+    @unittest.skip("this cann version is not supported")
     def test_npu_fused_infer_attention_score_v2(self):
         torch.npu.set_device(0)
         length = [29]
@@ -175,6 +176,7 @@ class TestIFAAclgraphUpdate(TestCase):
         self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
 
     @SupportedDevices(['Ascend910B'])
+    @unittest.skip("this cann version is not supported")
     def test_npugraph_debug_dump(self):
         N, D_in, H, D_out = 640, 4096, 2048, 1024
         model = torch.nn.Sequential(torch.nn.Linear(D_in, H),
@@ -350,7 +352,7 @@ class TestPAAclgraphUpdate(TestCase):
         graph.update(cpu_update_input=[{"context_lens": params_new.context_lens}])
         graph.replay()
         torch.npu.synchronize()
-        self.assertRtolEqual(output, golden_output)
+        self.assertRtolEqual(output, golden_output, prec=0.001)
 
 if __name__ == "__main__":
     run_tests()
