@@ -112,13 +112,13 @@ def _get_default_backend(name):
 
 
 def _get_npugraph_ex_backend():
-    def _lazy_exec(*args, **kwargs):
+    def _exec(*args, **kwargs):
         import torchair
         config = torchair.CompilerConfig()
         config.mode = "reduce-overhead"
         return _get_global_npu_backend("npugraph_ex", config)(*args, **kwargs)
 
-    return _lazy_exec
+    return _exec
 
 
 _global_backend = _get_default_backend(name="npu")
