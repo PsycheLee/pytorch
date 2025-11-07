@@ -86,7 +86,7 @@ class AkgCompiler:
         self.kernel_name = kernel_meta.get('kernel_name')
         self.kernel = MlirKernel(kernel_meta)
 
-    def compile_mlir(self, input_mlir):
+    def compile(self, input_mlir):
         self.kernel.compile(input_mlir)
         
     def run(self, *args, **kwargs):

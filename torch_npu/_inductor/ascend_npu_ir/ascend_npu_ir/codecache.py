@@ -273,7 +273,7 @@ class CustomAsyncCompile(AsyncCompile):
         self, kernel_name: str, source_code: str, kernel_meta: Dict[str, Any]) -> Callable:
         _compile_start()
         kernel = AkgCompiler(kernel_meta=kernel_meta)
-        kernel.compile_mlir(source_code)
+        kernel.compile(source_code)
         return kernel
 
     def import_fx(
