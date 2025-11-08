@@ -1150,7 +1150,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
                 longest = analyze.var_list
                 maximum_length = len(longest)
-
+        
         if not longest:
             if self.find_reduction_node is not None and self.load_store_index_in_all_tiling_list() is False:
                 self.golden_var_list = self.parse_golden_from_load_store_index()
@@ -1306,7 +1306,10 @@ class NPUIndexTritonKernel(TritonKernel):
             )
 
         def get_reduction_axis():
-            return list(self.range_tree_nodes.values())[-1]
+            reduce_dim = self.reduction_dim()
+            axis_key = self.golden_var_list[::-1][reduce_dim]
+            reduced_axis = self.range_tree_nodes[axis_key]
+            return reduced_axis
 
         cache_key = (src_dtype, reduction_type, value)
         if cache_key in self.cse.reduction_cache:
@@ -1376,7 +1379,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 self.compute.splice(
                     f"""\
                 {accumulator}_next, {accumulator_index}_next = triton_helpers.{root_op}imum_with_index(
-                    {accumulator}, {accumulator_index}, {value}, {reduction_range_prefix}index
+                    {accumulator}, {accumulator_index}, {value}, {get_reduction_axis().name}
                 )
                 {accumulator} = {where_cond(f'{accumulator}_next', accumulator)}
                 {accumulator_index} = {where_cond(f'{accumulator_index}_next', accumulator_index)}
@@ -2050,9 +2053,9 @@ class NPUIndexTritonKernel(TritonKernel):
             def cat(dst: CSEVariable, src: CSEVariable, offset, size, output_size) -> CSEVariable:
                 insert_offsets = ["0"] * len(self.tiling_axis)
                 insert_offsets[-1] = str(offset)
-                insert_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.tiling_axis]
+                insert_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.golden_var_list[::-1]]
                 insert_sizes[-1] = str(size)
-                output_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.tiling_axis]
+                output_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.golden_var_list[::-1]]
                 strides = ["1"] * len(self.tiling_axis)
 
                 if self.compute._lines[-1] == f"{dst} = {output_size}.0":
