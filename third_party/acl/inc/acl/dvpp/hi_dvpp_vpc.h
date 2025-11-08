@@ -29,21 +29,21 @@ extern "C" {
 #define VPC_MAX_CHN_NUM 512
 
 /*********************************************************************************************/
-/* invlalid channel ID */
+/* invalid channel ID */
 #define HI_ERR_VPC_INVALID_CHN_ID 0xA0078002
-/* at lease one parameter is illagal ,eg, an illegal enumeration value  */
+/* at least one parameter is illegal ,eg, an illegal enumeration value  */
 #define HI_ERR_VPC_ILLEGAL_PARAM  0xA0078003
 /* channel exists */
 #define HI_ERR_VPC_EXIST          0xA0078004
-/* the channel is not existed  */
+/* the channel does not exist  */
 #define HI_ERR_VPC_UNEXIST        0xA0078005
-/* using a NULL point */
+/* using a NULL pointer */
 #define HI_ERR_VPC_NULL_PTR       0xA0078006
 /* try to enable or initialize system,device or channel, before configuring attribute */
 #define HI_ERR_VPC_NOT_CFG        0xA0078007
 /* operation is not supported by NOW */
 #define HI_ERR_VPC_NOT_SUPPORT    0xA0078008
-/* operation is not permitted ,eg, try to change stati attribute */
+/* operation is not permitted ,eg, try to change static attribute */
 #define HI_ERR_VPC_NOT_PERM       0xA0078009
 /* failure caused by malloc memory */
 #define HI_ERR_VPC_NO_MEM         0xA007800C
@@ -147,6 +147,17 @@ typedef struct {
     hi_u32 reserved[2]; // RW; reserved init 0
 } hi_vpc_crop_resize_resize_paste_region;
 
+typedef enum {
+    HI_VPC_CHN_PRIORITY = 0, // high channel priority
+    HI_VPC_CHN_TASK_OVERTIME = 1,
+} hi_opt_attr_type;
+
+typedef struct {
+    hi_opt_attr_type attr_type;
+    hi_u32 len;
+    hi_void* value;
+} hi_opt_attr;
+
 typedef struct {
     hi_s32 attr; // RW; reserved
     hi_u32 pic_width; // RW; max pic width
@@ -180,22 +191,12 @@ typedef struct {
     hi_median_blur_config median_blur_cfg;
 } hi_median_blur_param;
 
-typedef struct {
-    hi_s32 x;
-    hi_s32 y;
-} hi_point;
-
 typedef enum {
     MORPH_RECT = 0,     // 矩形
     MORPH_CROSS = 1,    // 交叉形 暂不支持
     MORPH_ELLIPSE = 2,  // 椭圆形 暂不支持
     MORPH_MAX = 100     // 暂不支持
 } hi_morph_shapes;
-
-typedef struct {
-    hi_u32 width;
-    hi_u32 height;
-} hi_size;
 
 typedef struct {
     hi_size kernel_size;
@@ -254,6 +255,27 @@ typedef struct {
     hi_float offset2_y;
 } hi_stiching_ipm_table;
 
+#pragma pack(1)
+typedef struct {
+    hi_u32 x1_fraction : 8;
+    hi_u32 x1_int : 14;
+    hi_u32 y1_fraction : 8;
+    hi_u32 y1_int_lsb : 2;
+
+    hi_u32 y1_int_msb : 12;
+    hi_u32 x2_fraction : 8;
+    hi_u32 x2_int_lsb : 12;
+
+    hi_u32 x2_int_msb : 2;
+    hi_u32 y2_fraction : 8;
+    hi_u32 y2_int : 14;
+    hi_u32 index1 : 3;
+    hi_u32 index2 : 3;
+    hi_u32 mask1 : 1;
+    hi_u32 mask2 : 1;
+} hi_roundview_stitching_lut_type1;
+#pragma pack()
+
 typedef struct {
     hi_u32 src_pic_width;
     hi_u32 src_pic_height;
@@ -285,16 +307,44 @@ typedef struct {
         hi_u32 gain_size);
 } hi_stitching_gain_param;
 
+typedef struct{
+    hi_u32 src_pic_width;
+    hi_u32 src_pic_height;
+    hi_u32 dest_pic_width;
+    hi_u32 dest_pic_height;
+    hi_u32 lut_table_len;
+    void *lut; // 可支持小型化和非小型化，内存由用户提供，要求128byte向上对齐
+    hi_u32 mask_len;
+    hi_u8 *mask;
+    hi_u32 blend_table_len;
+    hi_u8 *blend_table;
+    hi_u32 reserved[8];
+} hi_stitching_lut_param;
+
+typedef enum {
+    HI_STITCHING_TABLE_IPM,
+    HI_STITCHING_TABLE_LUT_TYPE1,
+    HI_STITCHING_TABLE_LUT_TYPE2,
+} hi_stitching_table_type;
+
+typedef enum {
+    HI_MINI_ORDER_1 = 0, // 非小型化
+    HI_MINI_ORDER_16 = 1, // 1/16倍小型化变换表
+} hi_mini_order;
+
 typedef struct {
     hi_stiching_ipm_param imp_conf;
     hi_stitching_gain_param gain_conf;
-    hi_u32 reserved[8];
+    hi_stitching_lut_param lut_conf;
+    hi_stitching_table_type stitch_table_type;
+    hi_mini_order mini_order;
+    hi_u64 reserved[8];
 } hi_roundview_stitching_param;
 
 typedef struct {
     hi_vpc_pic_info *dest_pic;
     hi_u32 count;
-    hi_vpc_pic_info *source_pic[];
+    hi_vpc_pic_info *source_pic;
 } hi_roundview_stitching_pic_param;
 
 typedef struct {
@@ -315,46 +365,12 @@ typedef struct {
     hi_rotation angle;
 } hi_rotate_param;
 
-typedef enum {
-    HI_BLK_SIZE_4 = 0,    /* block size 4*4 */
-    HI_BLK_SIZE_8,        /* block size 8*8 */
-    HI_BLK_SIZE_16,       /* block size 16*16 */
-    HI_BLK_SIZE_32,       /* block size 32*32 */
-    HI_BLK_SIZE_64,       /* block size 64*64 */
-    HI_BLK_SIZE_128,      /* block size 128*128 */
-} hi_blk_size;
-
-typedef struct {
-    hi_blk_size blk_size;
-    hi_rect rect;
-} hi_mosaic;
-
 typedef struct {
     hi_vpc_pic_info src;
     hi_vpc_pic_info dst;
     hi_u32 count;
     hi_mosaic *mosaic;
 } hi_mosaic_param;
-
-typedef enum {
-    HI_COVER_RECT = 0,
-    HI_COVER_QUAD,
-} hi_cover_type;
-
-typedef struct {
-    hi_bool is_solid;
-    hi_u32 thick;
-    hi_point point[4]; // 四边形
-} hi_quad_cover;
-
-typedef struct {
-    hi_cover_type type;
-    union {
-        hi_rect rect;
-        hi_quad_cover quad;
-    };
-    hi_u32 color;
-} hi_cover;
 
 typedef struct {
     hi_vpc_pic_info src;
@@ -402,6 +418,87 @@ typedef struct {
     hi_u32 clut[16];
 } hi_osd_param;
 
+typedef struct {
+    hi_float x; // map1 源图片的点(对标OpenCV)
+    hi_float y; // map2 源图片的点(对标OpenCV)
+} hi_float_point;
+
+typedef struct {
+    hi_float_point src_point[4];
+    hi_u32 src_point_count;
+    hi_float_point dest_point[4];
+    hi_u32 dest_point_count;
+} hi_point_pair_info;
+
+typedef struct {
+    hi_u32 interpolation;          // 0:bilinear 1:nearest
+    hi_vpc_bord_type border_type;  // 0:寄存器固定值 1:边界复制模式
+    hi_vpc_scalar scalar_value;    // 只支持3通道 scalar_value.value[0 1 2]
+} hi_transform_config;
+
+typedef struct {
+    hi_vpc_pic_info src;
+    hi_vpc_pic_info dst;
+    hi_transform_config transform_config;
+} hi_warp_transform_param;
+
+typedef enum {
+    REMAP = 0,
+    AFFINE,
+} hi_workspace_func;
+
+typedef enum {
+    HI_MATRIX_2_PLUS_3 = 0, // 2X3 Matrix
+    HI_MATRIX_3_PLUS_3,     // 3X3 Matrix
+    HI_MATRIX_3_PLUS_4,     // 3X4 Matrix
+} hi_matrix_type;
+
+typedef struct {
+    hi_matrix_type matrix_type; // 2X3 or 3X3 3X4 matrix(3D)
+    hi_float matrix[3][4];
+} hi_transform_matrix;
+
+typedef struct {
+    hi_workspace_func func;
+    hi_u32 max_source_pic_width;
+    hi_u32 max_source_pic_height;
+    hi_u32 max_dest_pic_width;
+    hi_u32 max_dest_pic_height;
+    hi_u64 reserved;
+} hi_vpc_workspace_param;
+
+typedef struct {
+    hi_void *map1;
+    hi_void *map2;
+    hi_u32 map_size;
+    hi_u32 src_pic_width;
+    hi_u32 src_pic_height;
+    hi_u32 dest_pic_width;
+    hi_u32 dest_pic_height;
+    hi_u64 reserved;
+} hi_map_param;
+
+typedef struct {
+    hi_u32 src_pic_width;
+    hi_u32 src_pic_height;
+    hi_u32 dest_pic_width;
+    hi_u32 dest_pic_height;
+    hi_void *lut;
+    hi_u32 lut_size;
+    hi_u64 reserved;
+} hi_remap_lut;
+
+typedef enum {
+    HI_FLIP_HOR = 0,
+    HI_FLIP_VER = 1,
+    HI_FLIP_BOTH = 2 // 同时使能xflip, yflip，相当于180度旋转
+} hi_flip_mode;
+
+typedef struct {
+    hi_vpc_pic_info src;
+    hi_vpc_pic_info dst;
+    hi_flip_mode flip_mode;
+} hi_flip_param;
 /*
  * @brief median filter
  * @param [in] chn: vpc channel id [0, VPC_MAX_CHN_NUM)
@@ -413,6 +510,15 @@ typedef struct {
  */
 hi_s32 hi_mpi_vpc_median_blur(hi_vpc_chn chn, const hi_median_blur_param* median_blur_param, hi_u32* task_id,
     hi_s32 milli_sec);
+
+/*
+ * @brief set optional channel parameter attributes
+ * @param [in] chn: vpc channel id [0, VPC_MAX_CHN_NUM)
+ * @param [in] opt_attr: optional channel parameter attributes
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_set_chn_opt_attr(hi_vpc_chn chn, const hi_opt_attr* opt_attr);
 
 /*
  * @brief erode filter
@@ -472,7 +578,7 @@ hi_s32 hi_mpi_vpc_filter2d(hi_vpc_chn chn, const hi_filter_2d_param* filter_2d_p
     hi_s32 milli_sec);
 
 /*
- * @brief imgae rotate
+ * @brief image rotate
  * @param [in] chn: vpc channel id [0, VPC_MAX_CHN_NUM)
  * @param [in] rotate_param: pointer of rotate param
  * @param [in] milli_sec: -1 is block, 0 is no block, other positive number is timeout
@@ -642,7 +748,7 @@ hi_s32 hi_mpi_vpc_crop_resize_make_border(hi_vpc_chn chn, const hi_vpc_pic_info 
 /*
  * @brief crop and resize and make border for batch pictures and batch regions
  * @param [in] chn: vpc channel id [0, VPC_MAX_CHN_NUM)
- * @param [in] source_pic: arrary of pointer of vpc source picture info
+ * @param [in] source_pic: array of pointer of vpc source picture info
  * @param [in] crop_resize_make_border_info: array of vpc crop_resize_make_border region info
  * @param [in] count: the num of regions correspond to source_pic
  * @param [in] pic_num: number os pictures
@@ -674,7 +780,7 @@ hi_s32 hi_mpi_vpc_convert_color(hi_vpc_chn chn, const hi_vpc_pic_info *source_pi
  * @param [in] crop_resize_resize_paste_info: array of vpc crop_resize_resize_paste region info
  * @param [in] count: array length of crop_resize_resize_paste_info
  * @param [in] milli_sec: -1 is block, 0 is no block, other positive number is timeout
- * @param [out] task_id: task id of crop_resize_resize_paste interface
+ * @param [out] task_id: pointer of the task ID, used to distinguish tasks.
  * @return success: return 0
  *         fail: return error number
  */
@@ -700,7 +806,7 @@ hi_s32 hi_mpi_vpc_convert_color_to_yuv420(hi_vpc_chn chn, const hi_vpc_pic_info 
  * @param [in] chn: vpc channel id [0, VPC_MAX_CHN_NUM)
  * @param [in] source_pic: pointer of vpc source picture info
  * @param [in] dest_pic: pointer of vpc dest picture info
- * @param [in] conf: pointer of csc config, support user config alpha channel
+ * @param [in] conf: pointer of csc config, support user to configure alpha channel
  * @param [in] milli_sec: -1 is block, 0 is no block, other positive number is timeout
  * @param [out] task_id: pointer of the task ID, used to distinguish tasks.
  * @return success: return 0
@@ -799,11 +905,122 @@ hi_s32 hi_mpi_vpc_get_roundview_stitching_param(hi_vpc_chn chn, hi_roundview_sti
  * @brief : deliver a roundview stitching task
  * @param [in] chn: vpc channel id [0, VPC_MAX_CHN_NUM)
  * @param [in] roundview_stitching_pic_param: pointer of structure that contains input and output pictures
+ * @param [in] milli_sec: -1 is block,0 is no block,other positive number is timeout
+ * @param [out] task_id: pointer of the task ID, used to distinguish tasks.
  * @return success: return 0
  *         fail: return error number
  */
 hi_s32 hi_mpi_vpc_roundview_stitching(hi_vpc_chn chn, hi_roundview_stitching_pic_param *roundview_stitching_pic_param,
     hi_u32 *task_id, hi_s32 milli_sec);
+
+/*
+ * @brief : set chn workspace
+ * @param [in] chn: vpc channel id [0, VPC_MAX_CHN_NUM)
+ * @param [in] workspace_param: pointer of workspace parameter
+ * @param [in] param_cnt: parameter count
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_set_chn_workspace(hi_vpc_chn chn, hi_vpc_workspace_param *workspace_param, hi_u32 param_cnt);
+
+/*
+ * @brief : get chn lut memory size
+ * @param [in] width: picture width
+ * @param [in] height: picture height
+ * @param [out] lut_size: lut size
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_get_lut_mem_size(hi_u32 width, hi_u32 height, hi_u32 *lut_size);
+
+/*
+ * @brief : get affine transform matrix
+ * @param [in] point_pair_info: point pair information
+ * @param [out] matrix: affine transform matrix
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_get_affine_transform(hi_point_pair_info *point_pair_info, hi_transform_matrix *matrix);
+
+/*
+ * @brief : get affine rotation matrix
+ * @param [in] center_point: center of the rotation in the source image
+ * @param [in] angle: rotation angle in degrees, and positive values mean counter-clockwise rotation
+ * @param [in] scale: scale factor
+ * @param [out] matrix: affine rotation matrix
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_get_rotation_matrix(hi_float_point center_point, hi_double angle, hi_double scale,
+    hi_transform_matrix *matrix);
+
+/*
+ * @brief : affine by matrix
+ * @param [in] chn: vpc channel id [0, VPC_MAX_CHN_NUM)
+ * @param [in] matrix: affine rotation matrix or transform matrix
+ * @param [in] transform_param: warp transform parameter
+ * @param [in] milli_sec: -1 is block,0 is no block,other positive number is timeout
+ * @param [out] task_id: pointer of the task ID, used to distinguish tasks.
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_warp_affine(hi_vpc_chn chn, hi_transform_matrix *matrix, hi_warp_transform_param *transform_param,
+    hi_u32 *task_id, hi_s32 milli_sec);
+
+/*
+ * @brief : get chn affine lut
+ * @param [in] point_pair_info: point pair information
+ * @param [in] interpolation: remap mode, support bilinear
+ * @param [out] remap_lut: remap lut information
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_get_affine_lut(hi_point_pair_info *point_pair_info, hi_u32 interpolation, hi_remap_lut *remap_lut);
+
+/*
+ * @brief : get chn perspective lut
+ * @param [in] point_pair_info: point pair information
+ * @param [in] interpolation: remap mode, support bilinear
+ * @param [out] remap_lut: remap lut information
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_get_perspective_lut(hi_point_pair_info *point_pair_info, hi_u32 interpolation,
+    hi_remap_lut *remap_lut);
+
+/*
+ * @brief : get chn remap lut
+ * @param [in] map_param: map parameter
+ * @param [out] remap_lut: remap lut information
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_get_remap_lut(hi_map_param *map_param, hi_remap_lut *remap_lut);
+
+/*
+ * @brief : remap by lut
+ * @param [in] chn: vpc channel id [0, VPC_MAX_CHN_NUM)
+ * @param [in] transform_param: warp transform parameter
+ * @param [in] remap_lut: remap lut information
+ * @param [in] milli_sec: -1 is block,0 is no block,other positive number is timeout
+ * @param [out] task_id: pointer of the task ID, used to distinguish tasks.
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_lut_remap(hi_vpc_chn chn, hi_warp_transform_param *transform_param, hi_remap_lut *remap_lut,
+    hi_u32 *task_id, hi_s32 milli_sec);
+
+/*
+ * @brief : flip image
+ * @param [in] chn: vpc channel id [0, VPC_MAX_CHN_NUM)
+ * @param [in] flip_param: flip parameter
+ * @param [in] milli_sec: -1 is block,0 is no block,other positive number is timeout
+ * @param [out] task_id: pointer of the task ID, used to distinguish tasks.
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_vpc_flip(hi_vpc_chn chn, hi_flip_param* flip_param, hi_u32* task_id, hi_s32 milli_sec);
+
 
 #ifdef __cplusplus
 #if __cplusplus
