@@ -25,7 +25,7 @@ aclError aclrtSetStreamResLimit(aclrtStream stream, aclrtDevResLimitType type, u
 aclError aclrtResetStreamResLimit(aclrtStream stream){return 0;}
 aclError aclrtGetStreamResLimit(aclrtStream stream, aclrtDevResLimitType type, uint32_t* value){return 0;}
 aclError aclrtUseStreamResInCurrentThread(aclrtStream stream){return 0;}
-aclError aclrtUnuseStreamResInCurrentThread(){return 0;}
+aclError aclrtUnuseStreamResInCurrentThread(aclrtStream stream){return 0;}
 aclError aclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value){return 0;}
 
 // Stream

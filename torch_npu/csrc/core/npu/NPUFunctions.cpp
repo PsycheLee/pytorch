@@ -420,9 +420,9 @@ aclError UseStreamResInCurrentThread(aclrtStream stream)
     return err;
 }
 
-aclError UnuseStreamResInCurrentThread()
+aclError UnuseStreamResInCurrentThread(aclrtStream stream)
 {
-    aclError err = c10_npu::acl::AclrtUnuseStreamResInCurrentThread();
+    aclError err = c10_npu::acl::AclrtUnuseStreamResInCurrentThread(stream);
     NPU_CHECK_ERROR(err);
     return err;
 }

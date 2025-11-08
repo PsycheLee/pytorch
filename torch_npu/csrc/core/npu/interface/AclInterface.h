@@ -292,7 +292,7 @@ aclError AclrtGetStreamResLimit(aclrtStream stream, aclrtDevResLimitType type, u
 
 aclError AclrtUseStreamResInCurrentThread(aclrtStream stream);
 
-aclError AclrtUnuseStreamResInCurrentThread();
+aclError AclrtUnuseStreamResInCurrentThread(aclrtStream stream);
 
 aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value);
 

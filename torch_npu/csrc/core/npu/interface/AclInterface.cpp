@@ -1271,16 +1271,16 @@ aclError AclrtUseStreamResInCurrentThread(aclrtStream stream)
     return func(stream);
 }
 
-aclError AclrtUnuseStreamResInCurrentThread()
+aclError AclrtUnuseStreamResInCurrentThread(aclrtStream stream)
 {
-    typedef aclError (*AclrtUnuseStreamResInCurrentThread)();
+    typedef aclError (*AclrtUnuseStreamResInCurrentThread)(aclrtStream);
     static AclrtUnuseStreamResInCurrentThread func = nullptr;
     if (func == nullptr) {
         func = (AclrtUnuseStreamResInCurrentThread) GET_FUNC(aclrtUnuseStreamResInCurrentThread);
     }
 
     TORCH_CHECK(func, "Failed to find function aclrtUnuseStreamResInCurrentThread", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func();
+    return func(stream);
 }
 
 aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value)
