@@ -394,6 +394,10 @@ def patch_algorithm_selector():
                 )
                 for input_node in input_nodes
             ]
+            if len(input_nodes) == 3:
+                # reorder inputs here because addmm catlass template
+                # expects (x, w, bias) but torch is bias, x, w
+                example_inputs = example_inputs[1:] + [example_inputs[0]]
             out = cls.benchmark_example_value(layout)
             out_extern = torch.as_strided(
                 out, out.size(), out.stride(), V.graph.sizevars.size_hint(layout.offset)
