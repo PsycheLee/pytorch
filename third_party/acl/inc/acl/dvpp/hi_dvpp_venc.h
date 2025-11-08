@@ -35,9 +35,9 @@ extern "C" {
 #define HI_VENC_MAX_SSE_NUM 8
 #define HI_VENC_TEXTURE_THRESHOLD_SIZE 16 // The number of thresholds that define the complexity of RC macroblocks
 
-/* invlalid channel ID */
+/* invalid channel ID */
 #define HI_ERR_VENC_INVALID_CHN_ID 0xA0088002
-/* at least one parameter is illagal ,eg, an illegal enumeration value  */
+/* at least one parameter is illegal ,eg, an illegal enumeration value  */
 #define HI_ERR_VENC_ILLEGAL_PARAM  0xA0088003
 /* channel exists */
 #define HI_ERR_VENC_EXIST          0xA0088004
@@ -45,11 +45,11 @@ extern "C" {
 #define HI_ERR_VENC_UNEXIST        0xA0088005
 /* using a NULL pointer */
 #define HI_ERR_VENC_NULL_PTR       0xA0088006
-/* try to enable or initialize system,device or channel, before configing attribute */
+/* try to enable or initialize system,device or channel, before configuring attribute */
 #define HI_ERR_VENC_NOT_CFG        0xA0088007
 /* operation is not supported by NOW */
 #define HI_ERR_VENC_NOT_SUPPORT    0xA0088008
-/* operation is not permitted ,eg, try to change statuses attribute */
+/* operation is not permitted ,eg, try to change status's attribute */
 #define HI_ERR_VENC_NOT_PERM       0xA0088009
 /* failure caused by malloc memory */
 #define HI_ERR_VENC_NO_MEM         0xA008800C
@@ -59,9 +59,9 @@ extern "C" {
 #define HI_ERR_VENC_BUF_EMPTY      0xA008800E
 /* no buffer for new data */
 #define HI_ERR_VENC_BUF_FULL       0xA008800F
-/* system is not ready,had not initialed or loaded */
+/* system is not ready,had not initialized or loaded */
 #define HI_ERR_VENC_SYS_NOT_READY  0xA0088010
-/* bad address, eg, used for copy_from_user & copy_to_user */
+/* bad addr, eg, used for copy_from_user & copy_to_user */
 #define HI_ERR_VENC_BAD_ADDR       0xA0088011
 /* system is busy */
 #define HI_ERR_VENC_BUSY           0xA0088012
@@ -145,17 +145,17 @@ typedef struct {
 // Defines a stream packet
 typedef struct {
     union {
-        hi_u64           phys_addr; // R; the physics address of stream
-        hi_u64           input_addr; // R; the address of input frame
+        hi_u64           phys_addr; // R; the physics addr of stream
+        hi_u64           input_addr; // R; the addr of input frame
     };
-    hi_u8                ATTRIBUTE *addr; // R; the virtual address of stream
+    hi_u8                ATTRIBUTE *addr; // R; the virtual addr of stream
     hi_u32               ATTRIBUTE len; // R; the length of stream
 
     hi_u64               pts; // R; PTS
     hi_bool              is_frame_end; // R; frame end
 
     hi_venc_data_type    data_type; // R; the type of stream
-    hi_u32               offset; // R; the offset between the Valid data and the start address
+    hi_u32               offset; // R; the offset between the Valid data and the start addr
     hi_u32               data_num; // R; the  stream packets num
     hi_venc_pack_info    pack_info[HI_VENC_MAX_PACK_INFO_NUM]; // R; the stream packet Information
 } hi_venc_pack;
@@ -178,7 +178,7 @@ typedef struct {
     hi_u32                 inter8x8_mb_num; // R; the inter8x8 macroblock num
     hi_u32                 intra16_mb_num; // R; the intra16x16 macroblock num
     hi_u32                 intra8_mb_num; // R; the intra8x8 macroblock num
-    hi_u32                 intra4_mb_num; // R; the inter4x4 macroblock num
+    hi_u32                 intra4_mb_num; // R; the intra4x4 macroblock num
 
     hi_venc_ref_type       ref_type; // R; Type of encoded frames in advanced frame skipping reference mode
     hi_u32                 update_attr_cnt; // R; Number of times that channel attributes or
@@ -208,14 +208,14 @@ typedef struct {
     hi_bool                is_p_skip;
 } hi_venc_h265_stream_info;
 
-// Defines the features of an jpege stream
+// Defines the features of a jpege stream
 typedef struct {
     hi_u32 pic_bytes; // R; the coded picture stream byte number
     hi_u32 update_attr_cnt; // R; Number of times that channel attributes or parameters(including RC parameters) are set
     hi_u32 qfactor; // R; image quality
 } hi_venc_jpeg_stream_info;
 
-// Defines the features of an jpege stream
+// Defines the features of a jpege stream
 typedef struct {
     hi_u32 pic_bytes;
     hi_u32 update_attr_cnt;
@@ -274,8 +274,8 @@ typedef struct {
     hi_venc_ref_type ref_type; // R;Type of encoded frames in advanced frame skipping reference mode
 
     hi_u32  pic_bytes; // R;the coded picture stream byte number
-    hi_u32  pic_cnt; // R;When channel attributes 'is_by_frame == 1', it means count of frames.
-                     // When channel attributes 'is_by_frame == 0', it means count of packets
+    hi_u32  pic_cnt; // R;When channel attribute 'is_by_frame == 1', it means count of frames.
+                     // When channel attribute 'is_by_frame == 0', it means count of packets
     hi_u32  start_qp; // R;the start Qp of encoded frames
     hi_u32  mean_qp; // R;the mean Qp of encoded frames
     hi_bool is_p_skip;
@@ -416,36 +416,36 @@ typedef enum {
 // the attribute of h264e cbr
 typedef struct {
     hi_u32      gop; // RW; Range:[1, 65536]; the interval of I Frame.
-    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is senconds(s)
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is second(s)
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
     hi_u32      bit_rate; // RW; Range:[2, 614400]; average bitrate
 } hi_venc_h264_cbr;
 
 // the attribute of h264e vbr
 typedef struct {
-    hi_u32      gop; // RW; Range:[1, 65536]; the interval of ISLICE.
-    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is senconds(s)
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      gop; // RW; Range:[1, 65536]; the interval of I SLICE.
+    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is second(s)
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
     hi_u32      max_bit_rate; // RW; Range:[2, 614400];the max bitrate
 } hi_venc_h264_vbr;
 
 // the attribute of h264e cvbr
 typedef struct {
-    hi_u32      gop; // RW; Range:[1, 65536]; the interval of ISLICE.
-    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is senconds(s)
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      gop; // RW; Range:[1, 65536]; the interval of I SLICE.
+    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is second(s)
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
     hi_u32      max_bit_rate; // RW; Range:[2, 614400];the max bitrate
 
-    hi_u32      short_term_stats_time; // RW; Range:[1, 120]; the long-term rate statistic time,
+    hi_u32      short_term_stats_time; // RW; Range:[1, 120]; the short-term rate statistic time,
                                       // the unit is second (s)
     hi_u32      long_term_stats_time; // RW; Range:[1, 1440]; the long-term rate statistic time,
-                                     // the unit is long_term_stat_time_unit
+                                     // the unit is long_term_stats_time_unit
     hi_u32      long_term_max_bit_rate; // RW; Range:[2, 614400];the long-term target max bitrate,
                                        // can not be larger than max_bit_rate,the unit is kbps
     hi_u32      long_term_min_bit_rate; // RW; Range:[0, 614400];the long-term target min bitrate,
@@ -454,28 +454,28 @@ typedef struct {
 
 // the attribute of h264e avbr
 typedef struct {
-    hi_u32      gop; // RW; Range:[1, 65536]; the interval of ISLICE.
-    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is senconds(s)
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      gop; // RW; Range:[1, 65536]; the interval of I SLICE.
+    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is second(s)
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
     hi_u32      max_bit_rate; // RW; Range:[2, 614400];the max bitrate
 } hi_venc_h264_avbr;
 
 // the attribute of h264e qpmap
 typedef struct {
-    hi_u32      gop; // RW; Range:[1, 65536]; the interval of ISLICE.
-    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is senconds(s)
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      gop; // RW; Range:[1, 65536]; the interval of I SLICE.
+    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is second(s)
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
 } hi_venc_h264_qpmap;
 
 typedef struct {
-    hi_u32      gop; // RW; Range:[1, 65536];the interval of ISLICE.
-    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is senconds(s)
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      gop; // RW; Range:[1, 65536];the interval of I SLICE.
+    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is second(s)
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
     hi_u32      target_bit_rate; // RW; Range:[2, 614400]; the target bitrate
 } hi_venc_h264_qvbr;
@@ -491,45 +491,45 @@ typedef enum {
 
 // the attribute of h265e qpmap
 typedef struct {
-    hi_u32      gop; // RW; Range:[1, 65536]; the interval of ISLICE.
-    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is senconds(s)
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      gop; // RW; Range:[1, 65536]; the interval of I SLICE.
+    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is second(s)
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
     hi_venc_rc_qpmap_mode qpmap_mode; // RW;  the QpMap Mode.
 } hi_venc_h265_qpmap;
 
 // the attribute of mjpege fixqp
 typedef struct {
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
     hi_u32      qfactor; // RW; Range:[1,99];image quality.
 } hi_venc_mjpeg_fixqp;
 
 // the attribute of mjpege cbr
 typedef struct {
-    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is senconds(s)
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is second(s)
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
     hi_u32      bit_rate; // RW; Range:[2, 614400]; average bitrate
 } hi_venc_mjpeg_cbr;
 
 // the attribute of mjpege vbr
 typedef struct {
-    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is senconds(s)
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      stats_time; // RW; Range:[1, 60]; the rate statistic time, the unit is second(s)
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32      dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
     hi_u32      max_bit_rate; // RW; Range:[2, 614400];the max bitrate
 } hi_venc_mjpeg_vbr;
 
 // the attribute of h264e fixqp
 typedef struct {
-    hi_u32      gop; // RW; Range:[1, 65536]; the interval of ISLICE.
-    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc chnnel
-    hi_u32     dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc chnnel,
+    hi_u32      gop; // RW; Range:[1, 65536]; the interval of I SLICE.
+    hi_u32      src_frame_rate; // RW; Range:[1, 240]; the input frame rate of the venc channel
+    hi_u32     dst_frame_rate; // RW; Range:[1, 240]; the target frame rate of the venc channel,
                                   // can not be larger than src_frame_rate
     hi_u32      i_qp; // RW; Range:[0, 51]; qp of the i frame
     hi_u32      p_qp; // RW; Range:[0, 51]; qp of the p frame
@@ -723,21 +723,9 @@ typedef struct {
     hi_u32 reserved[2];
 } hi_venc_jpeg_huffman_param;
 
-// the param of the crop
-typedef struct {
-    hi_bool enable; // RW; Range:[0, 1]; Crop region enable
-    hi_rect rect; // RW; Crop region, note: s32X must be multi of 16
-} hi_crop_info;
-
-// the param of the venc frame rate
-typedef struct {
-    hi_s32 src_frame_rate; // RW; Range:[0, 240]; Input frame rate of a channel
-    hi_s32 dst_frame_rate; // RW; Range:[0, 240]; Output frame rate of a channel
-} hi_frame_rate_ctrl;
-
 // the param of the venc encode chnl
 typedef struct {
-    hi_bool color_to_grey_en; // RW; Range:[0, 1]; Whether to enable Color2Grey
+    hi_bool color_to_grey_en; // RW; Range:[0, 1]; Whether to enable ColorToGrey
     hi_u32 priority; // RW; Range:[0, 1]; The priority of the coding chnl
     hi_u32 max_stream_cnt; // RW: Range:[0, 4294967295]; Maximum number of frames in a stream buffer
     hi_u32 poll_wake_up_frame_cnt; // RW: Range:(0, 4294967295]; the frame num needed to wake up  obtaining streams
@@ -756,15 +744,15 @@ typedef enum {
 
 // The param of H264e cbr
 typedef struct {
-    hi_u32  max_i_proportion; // RW; Range:[1, 100]; the max ratio of i frame and p frame */
-                              // can not be smaller than min_i_proportion */
+    hi_u32  max_i_proportion; // RW; Range:[1, 100]; the max ratio of i frame and p frame
+                              // can not be smaller than min_i_proportion
     hi_u32  min_i_proportion; // RW; Range:[1, 100]; the min ratio of i frame and p frame,
-    hi_u32  max_qp; // RW; Range:[0, 51];the max QP value */
-    hi_u32  min_qp; // RW; Range:[0, 51]; the min QP value,can not be larger than max_qp */
-    hi_u32  max_i_qp; // RW; Range:[0, 51]; max qp for i frame */
-    hi_u32  min_i_qp; // RW; Range:[0, 51]; min qp for i frame,can not be larger than max_i_qp */
-    hi_s32  max_reencode_times; // RW; Range:[0, 3]; Range:max number of re-encode times */
-    hi_bool qpmap_en; // RW; Range:[0, 1]; enable qpmap */
+    hi_u32  max_qp; // RW; Range:[0, 51];the max QP value
+    hi_u32  min_qp; // RW; Range:[0, 51]; the min QP value,can not be larger than max_qp
+    hi_u32  max_i_qp; // RW; Range:[0, 51]; max qp for i frame
+    hi_u32  min_i_qp; // RW; Range:[0, 51]; min qp for i frame,can not be larger than max_i_qp
+    hi_s32  max_reencode_times; // RW; Range:[0, 3]; Range:max number of re-encode times
+    hi_bool qpmap_en; // RW; Range:[0, 1]; enable qpmap
 } hi_venc_h264_cbr_param;
 
 // The param of H264e vbr
@@ -825,9 +813,9 @@ typedef struct {
     hi_s32  min_bit_percent; // RW; Range:[30, 180]; Indicate the ratio of bitrate  lower limit,
                              // can not be larger than bit_percent_ul
     hi_s32  max_psnr_fluctuate; // RW; Range:[18, 40]; Reduce the target bitrate
-                                // when the value of psnr approch the upper limit
+                                // when the value of psnr approach the upper limit
     hi_s32  min_psnr_fluctuate; // RW; Range:[18, 40]; Increase the target bitrate when the value of psnr
-                                // approch the lower limit, can not be larger than psnr_fluctuate_ul
+                                // approach the lower limit, can not be larger than psnr_fluctuate_ul
 } hi_venc_h264_qvbr_param;
 
 // The param of H264e cvbr
@@ -850,8 +838,8 @@ typedef struct {
 
     hi_u32  extra_bit_percent; // RW; Range:[0, 1000];the extra bits that can be allocated
                                 // when the actual bitrate goes above the target bitrate
-    hi_u32  long_term_stats_time_unit; // RW; Range:[1, 1800]; the time unit of long_term_stat_time,
-                                     // the unit is senconds(s)
+    hi_u32  long_term_stats_time_unit; // RW; Range:[1, 1800]; the time unit of long_term_stats_time,
+                                     // the unit is second(s)
     hi_bool save_bitrate_en;
 } hi_venc_h264_cvbr_param;
 
@@ -943,9 +931,9 @@ typedef struct {
     hi_s32  min_bit_percent; // RW; Range:[30, 180]; Indicate the ratio of bitrate  lower limit,
                              // can not be larger than bit_percent_ul
     hi_s32  max_psnr_fluctuate; // RW; Range:[18, 40];  Reduce the target bitrate
-                               // when the value of psnr approch the upper limit
+                               // when the value of psnr approach the upper limit
     hi_s32  min_psnr_fluctuate;  // RW; Range:[18, 40];  Increase the target bitrate when the value of psnr
-                                 // approch the lower limit,can not be larger than psnr_fluctuate_ul
+                                 // approach the lower limit,can not be larger than psnr_fluctuate_ul
 } hi_venc_h265_qvbr_param;
 
 // The param of h265e cvbr
@@ -969,14 +957,14 @@ typedef struct {
 
     hi_u32  extra_bit_percent; // RW; Range:[0, 1000];the extra ratio of bitrate that can be allocated
                                 // when the actual bitrate goes above the long-term target bitrate
-    hi_u32  long_term_stats_time_unit; // RW; Range:[1, 1800]; the time unit of LongTermStatTime,
-                                     // the unit is senconds(s)
+    hi_u32  long_term_stats_time_unit; // RW; Range:[1, 1800]; the time unit of LongTermStatsTime,
+                                     // the unit is second(s)
 } hi_venc_h265_cvbr_param;
 
 // The param of scene change detect
 typedef struct {
     hi_bool detect_scene_chg_en;  // RW; Range:[0, 1]; enable detect scene change.
-    hi_bool adapt_insert_idr_frame_en;  // RW; Range:[0, 1]; enable a daptive insertIDR frame.
+    hi_bool adapt_insert_idr_frame_en;  // RW; Range:[0, 1]; enable adaptive insertIDR frame.
 } hi_venc_scene_chg_detect;
 
 // The param of rc
@@ -1008,6 +996,151 @@ typedef struct {
         hi_venc_mjpeg_vbr_param mjpeg_vbr_param;
     };
 } hi_venc_rc_param;
+
+/* the param of the roibg frame rate */
+typedef struct {
+    hi_u32  base;
+    hi_u32  enhance;
+    hi_bool pred_en;
+} hi_venc_ref_param;
+
+/* the attribute of the roi */
+typedef struct {
+    hi_u32   idx;
+    hi_bool  enable;
+    hi_bool  is_abs_qp;
+    hi_s32   qp;
+    hi_rect  rect;
+} hi_venc_roi_attr;
+
+/* The param of the h264e vui timing info */
+typedef struct {
+    hi_u8  timing_info_present_flag;
+    hi_u8  fixed_frame_rate_flag;
+    hi_u32 num_units_in_tick;
+    hi_u32 time_scale;
+} hi_venc_vui_h264_time_info;
+
+/* The param of the vui aspect ratio */
+typedef struct {
+    hi_u8  aspect_ratio_info_present_flag;
+    hi_u8  aspect_ratio_idc;
+    hi_u8  overscan_info_present_flag;
+    hi_u8  overscan_appropriate_flag;
+    hi_u16 sar_width;
+    hi_u16 sar_height ;
+} hi_venc_vui_aspect_ratio;
+
+/* The param of the vui video signal */
+typedef struct {
+    hi_u8  video_signal_type_present_flag ;
+    hi_u8  video_format ;
+    hi_u8  video_full_range_flag;
+    hi_u8  colour_description_present_flag ;
+    hi_u8  colour_primaries ;
+    hi_u8  transfer_characteristics;
+    hi_u8  matrix_coefficients;
+} hi_venc_vui_video_signal;
+
+/* The param of the vui video signal */
+typedef struct {
+    hi_u8  bitstream_restriction_flag ;
+} hi_venc_vui_bitstream_restric;
+
+/* The param of the h264e vui */
+typedef struct {
+    hi_venc_vui_aspect_ratio           vui_aspect_ratio;
+    hi_venc_vui_h264_time_info         vui_time_info;
+    hi_venc_vui_video_signal           vui_video_signal;
+    hi_venc_vui_bitstream_restric      vui_bitstream_restric;
+} hi_venc_h264_vui;
+
+/* The param of the h265e vui timing info */
+typedef struct {
+    hi_u32 timing_info_present_flag;
+    hi_u32 num_units_in_tick;
+    hi_u32 time_scale;
+    hi_u32 num_ticks_poc_diff_one_minus1;
+} hi_venc_vui_h265_time_info;
+
+/* The param of the h265e vui */
+typedef struct {
+    hi_venc_vui_aspect_ratio       vui_aspect_ratio;
+    hi_venc_vui_h265_time_info     vui_time_info;
+    hi_venc_vui_video_signal       vui_video_signal;
+    hi_venc_vui_bitstream_restric  vui_bitstream_restric;
+} hi_venc_h265_vui;
+
+/* The param of the cu prediction struct */
+typedef struct {
+    hi_op_mode pred_mode;
+    hi_u32 intra32_cost;
+    hi_u32 intra16_cost;
+    hi_u32 intra8_cost;
+    hi_u32 intra4_cost;
+
+    hi_u32 inter64_cost;
+    hi_u32 inter32_cost;
+    hi_u32 inter16_cost;
+    hi_u32 inter8_cost;
+} hi_venc_cu_prediction;
+
+/* The venc mode type */
+typedef enum {
+    INTRA_REFRESH_ROW = 0,                      // Line mode
+    INTRA_REFRESH_COLUMN,                       // Column mode
+    INTRA_REFRESH_BUTT
+} hi_venc_intra_refresh_mode;
+
+/* The param of the intra refresh */
+typedef struct {
+    hi_bool                    refresh_enable;
+    hi_venc_intra_refresh_mode intra_refresh_mode;
+    hi_u32                     refresh_num;
+    hi_u32                     req_i_qp;
+} hi_venc_intra_refresh;
+
+typedef struct {
+    hi_bool split_enable;
+    hi_u32  split_mode;
+    hi_u32  split_size;
+    hi_bool slice_output_en;
+    hi_u32  reserved[2];
+} hi_venc_slice_split;
+
+typedef enum {
+    VENC_FRAME_TYPE_NONE = 1,
+    VENC_FRAME_TYPE_IDR,
+    VENC_FRAME_TYPE_PSKIP,
+    VENC_FRAME_TYPE_BUTT
+} hi_venc_frame_type;
+
+/* the information of the user rc */
+typedef struct {
+    hi_bool qp_map_valid;
+    hi_bool skip_weight_valid;
+    hi_u32  blk_start_qp;
+    hi_u64  qp_map_phy_addr;
+    hi_u64  skip_weight_phy_addr;
+    hi_venc_frame_type frame_type;
+} hi_user_rc_info;
+
+typedef struct {
+    hi_bool valid;
+    hi_u64  phy_addr;
+} hi_user_roi_map;
+
+/* the information of the user frame */
+typedef struct {
+    hi_video_frame_info user_frame;
+    hi_user_rc_info     user_rc_info;
+    hi_user_roi_map     user_roi_map;
+} hi_user_frame_info;
+
+typedef struct {
+    hi_bool copy_en;
+    hi_u32  copy_interval;
+} hi_venc_streamcopy_param;
 
 /*
  * @brief create video encoder channel
@@ -1063,7 +1196,7 @@ hi_s32 hi_mpi_venc_query_status(hi_venc_chn chn, hi_venc_chn_status *status);
 hi_s32 hi_mpi_venc_get_stream(hi_venc_chn chn, hi_venc_stream *stream, hi_s32 milli_sec);
 
 /*
- * @brief release frame from video encoder channel
+ * @brief release stream from video encoder channel
  * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
  * @param [in] stream: pointer of stream info struct
  * @return success: return 0
@@ -1082,10 +1215,38 @@ hi_s32 hi_mpi_venc_release_stream(hi_venc_chn chn, hi_venc_stream *stream);
 hi_s32 hi_mpi_venc_send_frame(hi_venc_chn chn, const hi_video_frame_info *frame, hi_s32 milli_sec);
 
 /*
- * @brief send jpege frame to video encoder channel when the output address of stream is assigned
+ * @brief send frame to video encoder channel
  * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
  * @param [in] frame: pointer of frame struct
- * @param [in] jpege_stream: pointer of img stream to assign the output address of stream
+ * @param [in] milli_sec: -1 is block,0 is no block,other positive number is timeout
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_send_frame_ex(hi_venc_chn chn, const hi_user_frame_info *frame, hi_s32 milli_sec);
+ 
+/*
+ * @brief get qpmap stride
+ * @param [in] width: pic width
+ * @return success: return qpmap stride value
+ *         fail: return 0
+ */
+hi_s32 hi_mpi_venc_get_qpmap_stride(hi_u32 width);
+ 
+/*
+ * @brief get qpmap size
+ * @param [in] type: the type of payload
+ * @param [in] width: pic width
+ * @param [in] height: pic height
+ * @return success: return qpmap size value
+ *         fail: return 0
+ */
+hi_s32 hi_mpi_venc_get_qpmap_size(hi_payload_type type, hi_u32 width, hi_u32 height);
+
+/*
+ * @brief send jpege frame to video encoder channel when the output addr of stream is assigned
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] frame: pointer of frame struct
+ * @param [in] jpege_stream: pointer of img stream to assign the output addr of stream
  * @param [in] milli_sec: -1 is block,0 is no block,other positive number is timeout
  * @return success: return 0
  *         fail: return error number
@@ -1094,7 +1255,7 @@ hi_s32 hi_mpi_venc_send_jpege_frame(hi_venc_chn chn, const hi_video_frame_info *
     const hi_img_stream* jpege_stream, hi_s32 milli_sec);
 
 /*
- * @brief send jpege frame to video encoder channel when the output address of stream is assigned
+ * @brief get the predicted buffer size for a jpege frame
  * @param [in] frame: pointer of frame struct
  * @param [in] jpeg_param: pointer of jpeg encoder quality parameter struct
  * @param [out] size: the predicted size of output buffer of img stream
@@ -1123,11 +1284,20 @@ hi_s32 hi_mpi_venc_close_fd(hi_venc_chn chn);
 /*
  * @brief set channel's parameters
  * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
- * @param [in] chn_param: pointer of video encoder channel patameter struct
+ * @param [in] chn_param: pointer of video encoder channel parameter struct
  * @return success: return 0
  *         fail: return error number
  */
 hi_s32 hi_mpi_venc_set_chn_param(hi_venc_chn chn, const hi_venc_chn_param *chn_param);
+
+/*
+ * @brief get channel's parameters
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [out] chn_param: pointer of video encoder channel parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_chn_param(hi_venc_chn chn, hi_venc_chn_param *chn_param);
 
 /*
  * @brief set video encoder module parameter
@@ -1212,7 +1382,7 @@ hi_s32 hi_mpi_venc_set_scene_mode(hi_venc_chn chn, const hi_venc_scene_mode scen
 /*
  * @brief set rc parameter
  * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
- * @param [in] rc_param: pointer of video encoder channel patameter struct
+ * @param [in] rc_param: pointer of rate control parameter struct
  * @return success: return 0
  *         fail: return error number
  */
@@ -1221,11 +1391,182 @@ hi_s32 hi_mpi_venc_set_rc_param(hi_venc_chn chn, const hi_venc_rc_param *rc_para
 /*
  * @brief get rc parameter
  * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
- * @param [in] rc_param: pointer of video encoder channel patameter struct
+ * @param [out] rc_param: pointer of rate control parameter struct
  * @return success: return 0
  *         fail: return error number
  */
 hi_s32 hi_mpi_venc_get_rc_param(hi_venc_chn chn, hi_venc_rc_param *rc_param);
+
+/*
+ * @brief set roi attr
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] roi_attr: pointer of roi attr struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_set_roi_attr(hi_venc_chn chn, const hi_venc_roi_attr *roi_attr);
+
+/*
+ * @brief get roi attr
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] idx: index of roi region
+ * @param [out] roi_attr: pointer of roi attr struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_roi_attr(hi_venc_chn chn, hi_u32 idx, hi_venc_roi_attr *roi_attr);
+
+/*
+ * @brief set ref param
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] ref_param: pointer of ref param struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_set_ref_param(hi_venc_chn chn, const hi_venc_ref_param *ref_param);
+
+/*
+ * @brief get ref param
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [out] ref_param: pointer of ref param struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_ref_param(hi_venc_chn chn, hi_venc_ref_param *ref_param);
+
+/*
+ * @brief get encoding scene mode
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [out] scene_mode: pointer of scene mode struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_scene_mode(hi_venc_chn chn, hi_venc_scene_mode *scene_mode);
+
+/*
+ * @brief set h264 vui parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] h264_vui: pointer of h264 vui parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_set_h264_vui(hi_venc_chn chn, const hi_venc_h264_vui *h264_vui);
+
+/*
+ * @brief get h264 vui parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [out] h264_vui: pointer of h264 vui parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_h264_vui(hi_venc_chn chn, hi_venc_h264_vui *h264_vui);
+
+/*
+ * @brief set h265 vui parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] h265_vui: pointer of h265 vui parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_set_h265_vui(hi_venc_chn chn, const hi_venc_h265_vui *h265_vui);
+
+/*
+ * @brief get h265 vui parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [out] h265_vui: pointer of h265 vui parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_h265_vui(hi_venc_chn chn, hi_venc_h265_vui *h265_vui);
+
+/*
+ * @brief set cu prediction parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] cu_pred: pointer of cu prediction parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_set_cu_pred(hi_venc_chn chn, const hi_venc_cu_prediction *cu_pred);
+
+/*
+ * @brief get cu prediction parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [out] cu_pred: pointer of cu prediction parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_cu_pred(hi_venc_chn chn, hi_venc_cu_prediction *cu_pred);
+
+/*
+ * @brief set intra refresh reference parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] intra_refresh: pointer of p slice intra refresh parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_set_intra_refresh(hi_venc_chn chn, const hi_venc_intra_refresh *intra_refresh);
+
+/*
+ * @brief get intra refresh reference parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [out] intra_refresh: pointer of p slice intra refresh parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_intra_refresh(hi_venc_chn chn, hi_venc_intra_refresh *intra_refresh);
+
+/*
+ * @brief set the attribute of venc chn
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] chn_attr: pointer of venc chn attribute struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_set_chn_attr(hi_venc_chn chn, const hi_venc_chn_attr *chn_attr);
+
+/*
+ * @brief get the attribute of venc chn
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [out] chn_attr: pointer of venc chn attribute struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_chn_attr(hi_venc_chn chn, hi_venc_chn_attr *chn_attr);
+/*
+ * @brief set slice split reference parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] slice_split: pointer of venc slice split parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_set_slice_split(hi_venc_chn chn, const hi_venc_slice_split *slice_split);
+
+/*
+ * @brief get slice split reference parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [out] slice_split: pointer of venc slice split parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_slice_split(hi_venc_chn chn, hi_venc_slice_split *slice_split);
+
+/*
+ * @brief set stream copy parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [in] streamcopy_param: pointer of stream copy parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_set_streamcopy_param(hi_venc_chn chn, const hi_venc_streamcopy_param *streamcopy_param);
+
+/*
+ * @brief get stream copy parameter
+ * @param [in] chn: video encoder channel id [0, VENC_MAX_CHN_NUM)
+ * @param [out] slice_split: pointer of stream copy parameter struct
+ * @return success: return 0
+ *         fail: return error number
+ */
+hi_s32 hi_mpi_venc_get_streamcopy_param(hi_venc_chn chn, hi_venc_streamcopy_param *streamcopy_param);
 
 #ifdef __cplusplus
 #if __cplusplus
