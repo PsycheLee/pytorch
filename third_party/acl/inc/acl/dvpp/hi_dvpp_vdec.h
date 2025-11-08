@@ -111,7 +111,7 @@ typedef struct {
     hi_s32 set_protocol_num_err;  // R; Protocol num is not enough. eg: slice, pps, sps.
     hi_s32 set_ref_num_err;  // R; Reference num is not enough.
     hi_s32 set_pic_buf_size_err;  // R; The buffer size of picture is not enough.
-    hi_s32 format_err;  // R; Format error. eg: do not support field.
+    hi_s32 format_err;  // R; Format error. eg: do not support filed.
     hi_s32 stream_unsupport;  // R; Unsupported the stream specification.
     hi_s32 pack_err;  // R; Stream package error.
     hi_s32 stream_size_over;  // R; The stream size is too big and force discard stream.
@@ -173,7 +173,7 @@ typedef struct {
     // 1: only decode I frame & P frame , 2: only decode I frame.
     hi_video_dec_mode dec_mode;
     // RW; Frames output order ,
-    // 0: the same with display order , 1: the same with decoder order.
+    // 0: the same with display order , 1: the same width decoder order.
     hi_video_out_order out_order;
     hi_compress_mode compress_mode;  // RW; Compress mode.
     hi_video_format video_format;  // RW; Video format.
@@ -181,7 +181,7 @@ typedef struct {
 } hi_vdec_video_param;
 
 typedef struct {
-    hi_pixel_format pixel_format;  // RW; Output pixel format.
+    hi_pixel_format pixel_format;  // RW; Out put pixel format.
     // RW, range: [0, 255]; Value 0 is transparent.
     // [0 ,127]   is deemed to transparent when pixel_format is ARGB1555 or ABGR1555
     // [128 ,256] is deemed to non-transparent when pixel_format is ARGB1555 or ABGR1555.
@@ -192,7 +192,7 @@ typedef struct {
     hi_payload_type type; // RW; video type to be decoded
     hi_u32 display_frame_num; // RW, Range: [0, 16]; display frame num
     union {
-        hi_vdec_video_param video_param; // structure with video (h265/h264)
+        hi_vdec_video_param video_param; // structure with video ( h265/h264)
         hi_vdec_pic_param pic_param; // structure with picture (jpeg/mjpeg)
     };
 } hi_vdec_chn_param;
@@ -218,7 +218,7 @@ typedef struct {
 } hi_h264_protocol_param;
 
 typedef struct {
-    hi_s32 max_slice_segment_num; // RW; max slice segment num support
+    hi_s32 max_slice_segment_num; // RW; max slice segmnet num support
     hi_s32 max_vps_num; // RW; max vps num support
     hi_s32 max_sps_num; // RW; max sps num support
     hi_s32 max_pps_num; // RW; max pps num support
@@ -427,35 +427,6 @@ hi_s32 hi_mpi_dvpp_get_image_info(hi_payload_type img_type, const hi_vdec_stream
  *         fail: return error number
  */
 hi_s32 hi_mpi_vdec_set_jpegd_precision_mode(hi_vdec_chn chn, const hi_jpegd_precision_mode mode);
-
-/*
- * @brief  get jpeg decode image information
- * @param [in] stream: stream info pointer
- * @param [in] output_format: HI_PIXEL_FORMAT_UNKNOWN to decode as source format, or the format you want
- * @param [out] img_info: picture info of the stream
- * @return success: return 0
- *         fail: return error code
- */
-hi_s32 hi_mpi_vdec_get_jpegd_output_info(const hi_vdec_stream *stream, const hi_pixel_format output_format,
-    hi_img_info *img_info);
-
-/*
- * @brief set video decoder channel display mode
- * @param [in] chn: video decoder channel id [0, VDEC_MAX_CHN_NUM)
- * @param [in] display_mode: video decoder channel display mode enum
- * @return success: return 0
- *         fail: return error number
- */
-hi_s32 hi_mpi_vdec_set_display_mode(hi_vdec_chn chn, hi_video_display_mode display_mode);
-
-/*
- * @brief get video decoder channel display mode
- * @param [in] chn: video decoder channel id [0, VDEC_MAX_CHN_NUM)
- * @param [out] display_mode: pointer of video decoder channel display mode enum
- * @return success: return 0
- *         fail: return error number
- */
-hi_s32 hi_mpi_vdec_get_display_mode(hi_vdec_chn chn, hi_video_display_mode *display_mode);
 
 #ifdef __cplusplus
 #if __cplusplus
