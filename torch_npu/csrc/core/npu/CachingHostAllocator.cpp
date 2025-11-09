@@ -100,7 +100,8 @@ private:
 
 struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event> {
 public:
-    bool isPinnedPtr(void* ptr) {
+    bool isPinnedPtr(void* ptr)
+    {
         return npu_ptrs_.find(ptr) != npu_ptrs_.end();
     }
 
@@ -161,7 +162,7 @@ private:
         if (err != ACL_ERROR_NONE) {
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
         }
-        if(ptr != nullptr) {
+        if (ptr != nullptr) {
             npu_ptrs_.erase(block->ptr_);
         }
         auto end = std::chrono::steady_clock::now();
@@ -217,14 +218,13 @@ private:
 
 // Note : we do not use the macro DECLARE_HOST_ALLOCATOR here, because we need to access caching_host_allocator with npu_is_pinned
 // or we can choose to set the npu_ptrs_ as static here
-// DECLARE_HOST_ALLOCATOR(...) as aten/cuda/CachingCUDAAllocator.cpp:
 void raw_local_deleter(void* ptr);
 
 struct NPUCachingHostAllocator final : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {};
 
 static NPUCachingHostAllocator caching_host_allocator;
 
-void raw_local_deleter(void* ptr) 
+void raw_local_deleter(void* ptr)
 {
     caching_host_allocator.free(ptr);
 }
