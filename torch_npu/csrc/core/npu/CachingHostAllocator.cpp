@@ -29,6 +29,10 @@
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
 
 #include <ATen/core/CachingHostAllocator.h>
+#include <c10/util/flat_hash_map.h>
+#include <iostream>
+
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 
 using Block = at::HostBlock<c10_npu::NPUStream>;
 
@@ -44,8 +48,6 @@ void innerInitNPU()
         ASCEND_LOGE("Npu init fail.");
     }
 }
-
-namespace {
 
 class EventPool {
 public:
@@ -97,29 +99,39 @@ private:
 };
 
 struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event> {
+public:
+    bool isPinnedPtr(void* ptr) {
+        return npu_ptrs_.find(ptr) != npu_ptrs_.end();
+    }
+
 private:
     void allocate_host_memory(size_t size, void** ptr) override
     {
+        // align with torch_npu 2.1.0 behavior, alloc needs set device first when using dataloader with pin_memory=True
+        if (c10_npu::GetLocalDevice() < 0) {
+            c10_npu::SetCurrentDevice();
+        }
+
         if (get_reserve_segment().initialized()) {
             *ptr = get_reserve_segment().allocate(size);
             if (*ptr != nullptr) {
+                npu_ptrs_.insert(*ptr);
                 return;
             }
         }
+
         allocate_host_memory_slowpath(size, ptr);
     }
 
     void allocate_host_memory_slowpath(size_t size, void** ptr)
     {
-        // note : we do not need innerInitNPU here
-        if (c10_npu::GetLocalDevice() < 0) {
-            c10_npu::SetCurrentDevice();
-        }
-        
         auto start = std::chrono::steady_clock::now();
         aclError err = aclrtMallocHost(ptr, size);
         if (err != ACL_ERROR_NONE) {
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+        }
+        if (*ptr != nullptr) { // we add the segment pointer here when initialization, but it does not matter
+            npu_ptrs_.insert(*ptr);
         }
         auto end = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
@@ -134,10 +146,10 @@ private:
     {
         if (get_reserve_segment().initialized()) {
             if (get_reserve_segment().owns(block->ptr_)) {
+                npu_ptrs_.erase(block->ptr_);
                 return;
             }
         }
-
         free_block_slowpath(block);
     }
 
@@ -148,6 +160,9 @@ private:
         aclError err = aclrtFreeHost(block->ptr_);
         if (err != ACL_ERROR_NONE) {
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+        }
+        if(ptr != nullptr) {
+            npu_ptrs_.erase(block->ptr_);
         }
         auto end = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
@@ -183,9 +198,10 @@ private:
     at::PinnedReserveSegment& get_reserve_segment()
     {
         static auto reserve_segment = [&]() {
-            if (true) { // add the config later
+            if (c10_npu::NPUCachingAllocator::getConfigPinnedReserveSegmentSize() > 0) {
                 void *ptr;
-                size_t sz = 8 * 1024 * 1024; // 8MB for example
+                size_t temp = c10_npu::NPUCachingAllocator::getConfigPinnedReserveSegmentSize();
+                size_t sz = temp * 1024 * 1024; // temp MB
                 allocate_host_memory_slowpath(sz, &ptr);
                 return at::PinnedReserveSegment(ptr, sz);
             } else {
@@ -194,19 +210,34 @@ private:
         }();
         return reserve_segment;
     }
+
+private:
+    ska::flat_hash_set<void*> npu_ptrs_;
 };
 
-DECLARE_HOST_ALLOCATOR(
-    NPUCachingHostAllocator,
-    NPUCachingHostAllocatorImpl,
-    raw_local_deleter,
-    caching_host_allocator
-)
+// Note : we do not use the macro DECLARE_HOST_ALLOCATOR here, because we need to access caching_host_allocator with npu_is_pinned
+// or we can choose to set the npu_ptrs_ as static here
+// DECLARE_HOST_ALLOCATOR(...) as aten/cuda/CachingCUDAAllocator.cpp:
+void raw_local_deleter(void* ptr);
+
+struct NPUCachingHostAllocator final : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {};
+
+static NPUCachingHostAllocator caching_host_allocator;
+
+void raw_local_deleter(void* ptr) 
+{
+    caching_host_allocator.free(ptr);
+}
+// END of DECLARE_HOST_ALLOCATOR
 
 REGISTER_HOST_ALLOCATOR(
     at::kPrivateUse1,
     &caching_host_allocator
 )
 
-} // namespace anonymous
+bool npu_is_pinned(void* ptr)
+{
+    return caching_host_allocator.impl_->isPinnedPtr(ptr);
+}
+
 } // namespace at_npu::native

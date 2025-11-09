@@ -899,6 +899,7 @@ private:
     bool set_expandable_segments_flag = false;
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
+    size_t m_pinned_reserve_segment_size = 0;
 
     CachingAllocatorConfig()
         : m_max_split_size(std::numeric_limits<size_t>::max()),
@@ -914,6 +915,7 @@ private:
     size_t parseExpandableSegments(const std::vector<std::string> &config, size_t i);
     size_t parseAddrAlignSize(const std::vector<std::string> &config, size_t i);
     size_t parsePageSize(const std::vector<std::string> &config, size_t i);
+    size_t parsePinnedReserveSegmentSize(const std::vector<std::string> &config, size_t i);
 };
 
 void CachingAllocatorConfig::lexArgs(const char *env, std::vector<std::string> &config)
@@ -1031,6 +1033,23 @@ size_t CachingAllocatorConfig::parsePageSize(const std::vector<std::string> &con
     return i + 2; // 返回最后处理的索引位置
 }
 
+size_t CachingAllocatorConfig::parsePinnedReserveSegmentSize(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        size_t val = static_cast<size_t>(stoi(config[i]));
+        TORCH_CHECK(config[i].length() == std::to_string(val).length(),
+            "CachingAllocator option pinned_reserve_segment_size error, must be [0~ (Max of aclrtMallocHost)], dtype is int",
+            OPS_ERROR(ErrCode::VALUE));
+        TORCH_CHECK(val >= 0, "CachingAllocator option pinned_reserve_segment_size error, must be [0~ (Max of aclrtMallocHost)], dtype is int",
+            OPS_ERROR(ErrCode::VALUE));
+        m_pinned_reserve_segment_size = val;
+    } else {
+        TORCH_CHECK(false, "Error, expecting pinned_reserve_segment_size value", OPS_ERROR(ErrCode::VALUE));
+    }
+    return i;
+}
+
 void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> supported_settings)
 {
     // If empty, set the default values
@@ -1062,6 +1081,8 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             i = parseAddrAlignSize(config, i);
         } else if (config[i] == "page_size") {
             i = parsePageSize(config, i);
+        } else if (config[i] == "pinned_reserve_segment_size") {
+            i = parsePinnedReserveSegmentSize(config, i);
         } else {
             TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));
         }
@@ -1103,6 +1124,16 @@ void setAllocatorSettings(const std::string& settings)
     TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
     // Only support expandable_segments setting.
     CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
+}
+
+size_t getConfigPinnedReserveSegmentSize()
+{
+    return CachingAllocatorConfig::pinned_reserve_segment_size();
+}
+
+void setConfigPinnedReserveSegmentSize(size_t size)
+{
+    CachingAllocatorConfig::set_pinned_reserve_segment_size(size);
 }
 
 // To prevent the deadlock situation, temporarily release the lock.

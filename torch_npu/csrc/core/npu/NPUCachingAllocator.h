@@ -474,6 +474,10 @@ bool checkConfigExpandableSegments();
 
 bool isConfig1GPageSizeEnable();
 
+size_t getConfigPinnedReserveSegmentSize();
+
+void setConfigPinnedReserveSegmentSize(size_t size);
+
 C10_NPU_API void setAllocatorSettings(const std::string& settings);
 
 } // namespace NPUCachingAllocator

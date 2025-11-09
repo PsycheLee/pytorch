@@ -160,12 +160,6 @@ typedef struct aclrtMemLocation {
     aclrtMemLocationType type;
 } aclrtMemLocation;
 
-typedef struct aclrtPtrAttributes {
-    aclrtMemLocation location;
-    uint32_t pageSize;
-    uint32_t rsv[4];
-} aclrtPtrAttributes;
-
 typedef struct {
     aclrtMemLocation dstLoc;
     aclrtMemLocation srcLoc;
@@ -873,19 +867,6 @@ ACL_FUNC_VISIBILITY aclError aclrtFree(void *devPtr);
  * @see aclrtFreeHost
  */
 ACL_FUNC_VISIBILITY aclError aclrtMallocHost(void **hostPtr, size_t size);
-
-/**
- * @ingroup AscendCL
- * @brief get memory attribute, host or device
- *
- * @param ptr [IN]         memory pointer
- * @param attributes [OUT] a buffer to store attributes
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtPointerGetAttributes(const void *ptr,
-                                                       aclrtPtrAttributes *attributes);
 
 /**
  * @ingroup AscendCL
