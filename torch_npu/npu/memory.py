@@ -595,7 +595,6 @@ def _set_allocator_settings(settings) -> None:
 def _set_pinned_reserve_segment_size(size) -> None:
     r"""Sets the pinned reserve segment size.
     """
-    print("KKKKKKKKKKKKKKKKKKKKKK")
     return torch_npu._C._npuCachingHostAllocator_set_pinned_reserve_segment_size(size)  
 
 
