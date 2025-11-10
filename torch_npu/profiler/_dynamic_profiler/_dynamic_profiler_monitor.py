@@ -2,6 +2,7 @@ import os
 import mmap
 import stat
 import time
+import threading
 import struct
 import multiprocessing
 from ...utils._path_manager import PathManager
@@ -23,7 +24,12 @@ class DynamicProfilerMonitor:
         self.prof_cfg_context = None
         self._shared_loop_flag = multiprocessing.Value('b', True)
         self._step_time = multiprocessing.Value('i', DynamicProfilerUtils.POLL_INTERVAL)
-        self._profiler_status = multiprocessing.Value('i', DynamicProfilerUtils.DEFAULT_STATUS)
+        self._profiler_status = {
+            DynamicProfilerUtils.PROFILER_STATUS: str(DynamicProfilerUtils.ProfilerStatus.UNINITIALIZED.value),
+            DynamicProfilerUtils.CURRENT_STEP: "-1",
+            DynamicProfilerUtils.START_STEP: "-1",
+            DynamicProfilerUtils.STOP_STEP: "-1",
+        }
         self._config_path = None
         self._is_dyno = DynamicProfilerUtils.is_dyno_model()
         if not self._is_dyno:
@@ -34,6 +40,7 @@ class DynamicProfilerMonitor:
             self._rank_id)
         self._cur_time = int(time.time())
         self._create_process()
+        self._create_thread()
 
     def shm_to_prof_conf_context(self):
         if self._shm_obj is None:
@@ -71,14 +78,33 @@ class DynamicProfilerMonitor:
             self._shared_loop_flag.value = False
             self._process.join()
             self._shm_obj.clean_resource()
+        if self._thread is not None:
+            self._shared_loop_flag.value = False
+            self._thread.join()
 
     def modify_step_time(self, poll_interval_time: int):
         self._step_time.value = poll_interval_time
         DynamicProfilerUtils.out_log("Dynamic profiling monitor process poll interval time change to {}s".format(
             poll_interval_time), DynamicProfilerUtils.LoggerLevelEnum.INFO)
 
-    def update_profiler_status(self, status: int):
-        self._profiler_status.value = status
+    def update_profiler_status(self, status: DynamicProfilerUtils.ProfilerStatus):
+        self._profiler_status[DynamicProfilerUtils.PROFILER_STATUS] = str(status.value)  # 业务保证不会触发 KeyError
+
+    def update_step_info(self, step: int, flag: str):
+        if flag in self._profiler_status.keys():
+            self._profiler_status[flag] = str(step)
+
+    def report_profiler_status(self):
+        py_dyno_monitor = PyDynamicMonitorProxySingleton().get_proxy()
+        if not py_dyno_monitor or not hasattr(py_dyno_monitor, "update_profiler_status"):
+            return
+        last_status = self._profiler_status
+        while self._shared_loop_flag:
+            if self._profiler_status != last_status:
+                py_dyno_monitor.update_profiler_status(self._profiler_status)
+            time.sleep(1)
+        self.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.UNINITIALIZED)
+        py_dyno_monitor.update_profiler_status(self._profiler_status)
 
     def _monitor_process_params(self):
         shm = None if self._shm_obj.is_mmap else self._shm_obj
@@ -114,6 +140,13 @@ class DynamicProfilerMonitor:
             self._process = None
             DynamicProfilerUtils.out_log("Rank {} no need to create process.".format(
                 self._rank_id), DynamicProfilerUtils.LoggerLevelEnum.INFO)
+
+    def _create_thread(self):
+        if self._shm_obj.is_create_process:
+            self._thread = threading.Thread(target=self.report_profiler_status, daemon=True)
+            self._thread.start()
+        else:
+            self._thread = None
 
     def _call_dyno_monitor(self, json_data: dict):
         json_data = {key: str(value) for key, value in json_data.items()}
