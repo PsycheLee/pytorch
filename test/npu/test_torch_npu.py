@@ -386,5 +386,6 @@ print(f"{{r1}}, {{r2}}")
         x = torch.npu.device_count()
         self.assertEqual(f"{x}, 1", r)
 
+
 if __name__ == "__main__":
     run_tests()
