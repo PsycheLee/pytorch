@@ -31,12 +31,12 @@ class TestRendezvous(TestCase):
     def test_create_c10d_store_invalid_port(self):
         with self.assertRaises(ValueError) as context:
             _create_c10d_store("localhost", 70000, 0, 2, timedelta(seconds=600))
-        self.assertIn("Port must have value from 0 to 65535", str(context.exception))
+        self.assertIn("port must have value from 0 to 65535", str(context.exception))
 
     def test_parallel_rendezvous_handler_missing_rank(self):
         with self.assertRaises(ValueError) as context:
             list(_parallel_rendezvous_handler("parallel://localhost:12345?world_size=2"))
-        self.assertIn("rank parameter is missing", str(context.exception))
+        self.assertIn("rank parameter missing", str(context.exception))
 
     def test_torchelastic_use_agent_store_true(self):
         with patch.dict(os.environ, {"TORCH_NPU_ELASTIC_USE_AGENT_STORE": "True"}):
