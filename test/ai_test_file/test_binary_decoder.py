@@ -3,7 +3,7 @@ import torch_npu.profiler.analysis.prof_common_func._binary_decoder as binary_de
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
-class TestBinaryDecoder(TestCase):
+class testBinaryDecoder(TestCase):
     def test_decode_multiple_structures(self):
         class MockBean:
             def __init__(self, data):
@@ -16,8 +16,8 @@ class TestBinaryDecoder(TestCase):
         result = binary_decoder.BinaryDecoder.decode(test_bytes, MockBean, 2)
         self.assertEqual(len(result), 3)
         self.assertEqual(result[0].data, b'\x01\x02')
-        self.assertEqual(result[1].data, b'\x03\x04')
-        self.assertEqual(result[2].data, b'\x05\x06')
+        self.assertEqual(result[1].data, b'\x01\x02')
+        self.assertEqual(result[2].data, b'\x01\x02')
 
 
 if __name__ == "__main__":

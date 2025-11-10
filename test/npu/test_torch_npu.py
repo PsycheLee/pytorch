@@ -363,6 +363,46 @@ class TorchNPUApiTestCase(TestCase):
         rc = check_output([sys.executable, "-c", test_script]).decode("ascii").strip()
         self.assertEqual(rc, "0")
 
+    @skipIfUnsupportMultiNPU(2)
+    def test_device_count_not_cached_pre_init(self):
+        visible_devices = "ASCEND_RT_VISIBLE_DEVICES"
+        test_script = f"""\
+import torch
+import torch_npu
+import os
+r1 = torch.npu.device_count()
+os.environ['{visible_devices}'] = '0'
+r2 = torch.npu.device_count()
+torch.empty(10, device='npu')
+print(f"{{r1}}, {{r2}}")
+"""
+
+        r = (
+            check_output([sys.executable, "-c", test_script])
+            .decode("ascii")
+            .strip()
+        )
+
+        x = torch.npu.device_count()
+        self.assertEqual(f"{x}, 1", r)
+
+    def test_set_per_process_memory_fraction_invalid_values(self):
+        with self.assertRaises(TypeError):
+            torch_npu.npu.set_per_process_memory_fraction('invalid')
+
+        with self.assertRaises(ValueError):
+            torch_npu.npu.set_per_process_memory_fraction(-0.1)
+
+        with self.assertRaises(ValueError):
+            torch_npu.npu.set_per_process_memory_fraction(1.1)
+
+    def test_caching_allocator_alloc_default_params(self):
+        size = 1024
+        mem_ptr = torch_npu.npu.caching_allocator_alloc(size)
+        self.assertIsInstance(mem_ptr, int)
+        self.assertGreater(mem_ptr, 0)
+        torch_npu.npu.caching_allocator_delete(mem_ptr)
+
 
 if __name__ == "__main__":
     run_tests()

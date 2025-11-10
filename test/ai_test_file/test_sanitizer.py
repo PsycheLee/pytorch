@@ -1,7 +1,5 @@
 import os
 import atexit
-from unittest.mock import MagicMock
-from unittest.mock import patch
 
 import torch.cuda._sanitizer as csan
 import torch_npu
@@ -9,9 +7,12 @@ import torch_npu.utils._npu_trace as npu_trace
 import torch_npu.npu._stream_check as stream_check
 import torch_npu.npu._kernel_check as kernel_check
 from torch_npu.utils.utils import _print_warn_log
-import torch_npu.npu._sanitizer as sanitizer
-from torch_npu.testing.testcase import TestCase, run_tests
 
+import torch_npu.npu._sanitizer as sanitizer
+
+from torch_npu.testing.testcase import TestCase, run_tests
+from unittest.mock import MagicMock
+from unittest.mock import patch
 
 class TestSanitizer(TestCase):
     def test_del_method_with_dispatch(self):

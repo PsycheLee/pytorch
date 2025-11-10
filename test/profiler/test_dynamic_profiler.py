@@ -3,8 +3,6 @@ import stat
 import copy
 import json
 import time
-import unittest.mock as mock
-from unittest.mock import patch, MagicMock
 
 import torch
 from torch_npu.utils._path_manager import PathManager
@@ -15,6 +13,9 @@ from torch_npu.profiler._dynamic_profiler._dynamic_profiler_config_context impor
 from torch_npu.profiler._dynamic_profiler._dynamic_profiler_monitor_shm import DynamicProfilerShareMemory
 import torch_npu.profiler.dynamic_profile as dp
 from torch_npu.profiler._dynamic_profiler._dynamic_profiler_utils import DynamicProfilerUtils
+import unittest.mock as mock
+from unittest.mock import patch, MagicMock
+
 
 
 class SmallModel(torch.nn.Module):
@@ -568,19 +569,15 @@ class TestDynamicProfiler(TestCase):
         DynamicProfilerUtils.DYNAMIC_PROFILER_MODEL = DynamicProfilerUtils.DynamicProfilerConfigModel.DYNO_CONFIG
         original_stdout_log = DynamicProfilerUtils.stdout_log
         log_calls = []
-
-        def log_function(infos, level):
-            log_calls.append((infos, level))
-
-        DynamicProfilerUtils.stdout_log = log_function
+        DynamicProfilerUtils.stdout_log = lambda msg, level: log_calls.append((msg, level))
 
         try:
-            DynamicProfilerUtils.out_log("test information", DynamicProfilerUtils.LoggerLevelEnum.INFO)
+            DynamicProfilerUtils.out_log("test message", DynamicProfilerUtils.LoggerLevelEnum.INFO)
             DynamicProfilerUtils.out_log("test warning", DynamicProfilerUtils.LoggerLevelEnum.WARNING)
             DynamicProfilerUtils.out_log("test error", DynamicProfilerUtils.LoggerLevelEnum.ERROR)
 
             self.assertEqual(len(log_calls), 3)
-            self.assertEqual(log_calls[0], ("test information", DynamicProfilerUtils.LoggerLevelEnum.INFO))
+            self.assertEqual(log_calls[0], ("test message", DynamicProfilerUtils.LoggerLevelEnum.INFO))
             self.assertEqual(log_calls[1], ("test warning", DynamicProfilerUtils.LoggerLevelEnum.WARNING))
             self.assertEqual(log_calls[2], ("test error", DynamicProfilerUtils.LoggerLevelEnum.ERROR))
         finally:
@@ -588,6 +585,7 @@ class TestDynamicProfiler(TestCase):
             DynamicProfilerUtils.stdout_log = original_stdout_log
 
     def test_clean_shm_for_killed_pid_time_none(self):
+        import unittest.mock as mock
         shm_instance = DynamicProfilerShareMemory(self.results_path, self.cfg_path, 0)
         with mock.patch(
                 'torch_npu.profiler._dynamic_profiler._dynamic_profiler_monitor_shm.DynamicProfilerShareMemory._get_pid_st_ctime',
@@ -598,20 +596,23 @@ class TestDynamicProfiler(TestCase):
                 self.fail("_clean_shm_for_killed should not raise exception when pid_time is None")
 
     def test_create_shm_over_py38_retry_failure(self):
+        import unittest.mock as mock
         from multiprocessing import shared_memory
         with mock.patch('multiprocessing.resource_tracker.register', lambda *args, **kwargs: None):
             with mock.patch.object(shared_memory.SharedMemory, '__init__', side_effect=FileNotFoundError("Test error")):
                 with self.assertRaises(RuntimeError):
-                    shm_instance = DynamicProfilerShareMemory(self.results_path, self.cfg_path, 0)
+                    shm_instance = DynamicProfilerShareMemory(self.results_path, self.cfg_path)
                     shm_instance._create_shm_over_py38()
 
     def test_get_pid_st_ctime_exception(self):
         shm_instance = DynamicProfilerShareMemory(self.results_path, self.cfg_path, 0)
+        import unittest.mock as mock
         with mock.patch('os.open', side_effect=Exception("Test exception")):
             result = shm_instance._get_pid_st_ctime(12345)
             self.assertIsNone(result)
 
     def test_call_dyno_monitor_with_proxy(self):
+        from unittest.mock import patch, MagicMock
         from torch_npu.profiler._dynamic_profiler._dynamic_profiler_monitor import DynamicProfilerMonitor
 
         monitor = DynamicProfilerMonitor()
@@ -626,6 +627,7 @@ class TestDynamicProfiler(TestCase):
             mock_proxy.enable_dyno_npu_monitor.assert_called_once()
 
     def test_clean_resource_with_process(self):
+        from unittest.mock import patch
         from torch_npu.profiler._dynamic_profiler._dynamic_profiler_monitor import DynamicProfilerMonitor
         monitor = DynamicProfilerMonitor()
         monitor._process = MagicMock()
@@ -635,6 +637,7 @@ class TestDynamicProfiler(TestCase):
             monitor._process.join.assert_called_once()
 
     def test_shm_to_prof_conf_context_read_time_exception(self):
+        from unittest.mock import patch
         from torch_npu.profiler._dynamic_profiler._dynamic_profiler_monitor import DynamicProfilerMonitor
 
         monitor = DynamicProfilerMonitor()
