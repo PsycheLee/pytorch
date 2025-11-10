@@ -48,7 +48,7 @@ inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
     return at_npu::native::npu_is_pinned(ptr);
 }
 
-inline TORCH_NPU_API at::HostAllocator* getPinnedMemoryAllocator() {
+inline TORCH_NPU_API c10::Allocator* getPinnedMemoryAllocator() {
     at_npu::native::innerInitNPU();
     return at::getHostAllocator(at::kPrivateUse1);
 }
