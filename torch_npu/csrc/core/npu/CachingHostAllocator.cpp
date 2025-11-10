@@ -247,7 +247,7 @@ struct ExpandableSegment {
             return rangeFromHandles(begin, end);
         }
         while (end > handles_.size()) {
-            handles_.emplace_back(c10::nullopt);
+            handles_.emplace_back(std::nullopt);
         }
         for (auto i : c10::irange(begin, end)) {
             TORCH_INTERNAL_ASSERT(!handles_.at(i), PTA_ERROR(ErrCode::VALUE));
@@ -271,7 +271,7 @@ struct ExpandableSegment {
             if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 for (auto j : c10::irange(begin, i)) {
                     auto h = handles_.at(j).value();
-                    handles_.at(j) = c10::nullopt;
+                    handles_.at(j) = std::nullopt;
                     NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
                 }
                 trimHandles();
@@ -324,7 +324,7 @@ private:
     {
         for (auto i : c10::irange(begin, end)) {
             Handle h = handles_.at(i).value();
-            handles_.at(i) = c10::nullopt;
+            handles_.at(i) = std::nullopt;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, nullptr));
             if (!pool) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
@@ -746,7 +746,7 @@ public:
             Block &block = blocks.at(e.second);
             block.event_count--;
             if (block.event_count == 0 && !block.allocated) {
-                free_block(&block)
+                free_block(&block);
             }
             npu_events.pop_front();
         }
@@ -791,7 +791,7 @@ public:
             };
             auto next = it;
             next++;
-            while ((*it)->expandable_segment_ && next != pool.blocks.end() && (*next)->stream == p.stream() &&
+            while ((*it)->expandable_segment_ && next != pool.blocks.end() &&
                 expandable_size(*next) < expandable_size(*it)) {
                 it = next++;
             }
@@ -805,7 +805,6 @@ public:
 
     bool alloc_block(AllocParams &p)
     {
-        size_t size = p.alloc_size;
         p.block = try_allocate_expandable_block(p.pool, p.size());
         if (p.block) {
             p.err = ACL_ERROR_NONE;
@@ -931,30 +930,27 @@ public:
 
     void synchronize_and_free_events(bool check_error)
     {
-        // Synchronize on outstanding events and then free associated blocks.
-        for (auto &st : npu_events) {
-            for (auto &e : st.second) {
-                EventPool::Event event = std::move(e.first);
-                auto err = aclrtSynchronizeEvent(*event);
-                if (err != ACL_ERROR_NONE) {
-                    if (check_error) {
-                        NPU_CHECK_ERROR(err);
-                    } else {
-                        ASCEND_LOGE("Event: aclrtSynchronizeEvent failed, event = %p", event.get());
-                    }
+        while (!npu_events.empty()) {
+            auto &e = npu_events.front();
+            EventPool::Event event = std::move(e.first);
+            auto err = aclrtSynchronizeEvent(*event);
+            if (err != ACL_ERROR_NONE) {
+                if (check_error) {
+                    NPU_CHECK_ERROR(err);
                 } else {
-                    ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
+                    ASCEND_LOGE("Event: aclrtSynchronizeEvent failed, event = %p", event.get());
                 }
-                Block &block = blocks.at(e.second);
-
-                block->event_count--;
-                if (block->event_count == 0) {
-                    free_block(block);
-                }
+            } else {
+                ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
             }
-        }
 
-        npu_events.clear();
+            Block &block = blocks.at(e.second);
+            block.event_count--;
+            if (block.event_count == 0 && !block.allocated) {
+                free_block(&block);
+            }
+            npu_events.pop_front();
+        }
     }
 
 
@@ -1000,10 +996,10 @@ public:
     }
 
     void emptyCache() override {
-        bool check_error = false
+        bool check_error = false;
         c10_npu::npuSynchronizeDevice(check_error);
         std::lock_guard<std::mutex> lock(mutex);
-        release_cached_blocks(check_error, nullptr, true);
+        release_cached_blocks(check_error, true);
     }
 
 private:
@@ -1021,81 +1017,11 @@ private:
     // all live expandable segments
     std::vector<ExpandableSegment *> expandable_segments_;
 
-    // npuSynchronizeDevice must be executed before this function can be called
-    bool release_cached_blocks(bool check_error, const std::shared_ptr<c10::GatheredContext> &context, bool free_physical)
-    {
-        // First ensure that all blocks that can't currently be allocated due to
-        // outstanding events are returned to the pool.
-        synchronize_and_free_events(check_error, context);
-
-        // Free all non-split cached blocks
-        release_blocks(blocks_pool, context, free_physical);
-
-        // for (auto it = graph_pools_freeable.begin(); it != graph_pools_freeable.end();) {
-        //     // See notifyCaptureDestroy for the strategy here.
-        //     TORCH_INTERNAL_ASSERT(it->second->use_count == 0);
-        //     release_blocks(it->second->small_blocks, context, free_physical);
-        //     release_blocks(it->second->large_blocks, context, free_physical);
-        //     if (it->second->npuMalloc_count == 0) {
-        //         auto erase_count = graph_pools.erase(it->first);
-        //         TORCH_INTERNAL_ASSERT(erase_count == 1);
-        //         it = graph_pools_freeable.erase(it);
-        //     } else {
-        //         ++it;
-        //     }
-        // }
-
-        return true;
-    }
-
-    void synchronize_and_free_events(bool check_error, const std::shared_ptr<c10::GatheredContext> &context)
-    {
-        // This function syncs, so capture should not be underway. Might as well
-        // make sure capture-deferred end of life events get processed too.
-        // TORCH_INTERNAL_ASSERT(captures_underway.empty());
-        // insert_events_deferred_until_no_capture(context);
-
-        // Synchronize on outstanding events and then free associated blocks.
-        for (auto &st : npu_events) {
-            for (auto &e : st.second) {
-                EventPool::Event event = std::move(e.first);
-                Block *block = e.second;
-                auto err = aclrtSynchronizeEvent(*event);
-                if (err != ACL_ERROR_NONE) {
-                    if (check_error) {
-                        NPU_CHECK_ERROR(err);
-                    } else {
-                        ASCEND_LOGE("Event: aclrtSynchronizeEvent failed, event = %p", event.get());
-                    }
-                } else {
-                    ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
-                }
-// #ifndef BUILD_LIBTORCH
-//                 const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
-//                 if (C10_UNLIKELY(trigger)) {
-//                     trigger->traceNpuEventSynchronization(reinterpret_cast<uintptr_t>(event.get()));
-//                 }
-// #endif
-
-                block->event_count--;
-                if (block->event_count == 0) {
-                    free_block(block, context);
-                }
-            }
-        }
-
-        npu_events.clear();
-    }
-
         /* * moves a block into a pool of cached free blocks * */
     void free_block(Block *block, const std::shared_ptr<c10::GatheredContext> &context, uint8_t allocator_type = 0)
     {
         AT_ASSERT(!block->allocated && block->event_count == 0, PTA_ERROR(ErrCode::VALUE));
 
-        // record_trace(TraceEntry::FREE_COMPLETED, int64_t(block->ptr), block->requested_size, block->stream,
-        //     block->device, context ? context : block->context_when_allocated);
-
-        block->context_when_allocated = nullptr;
         size_t original_block_size = block->size;
         auto orig_block_ptr = block->ptr;
         size_t requested_size = block->requested_size;
@@ -1115,38 +1041,6 @@ private:
 
         active_blocks.erase(block);
         pool.blocks.insert(block);
-
-        // if (block->is_split()) {
-        //     net_change_inactive_split_blocks += 1;
-        //     net_change_inactive_split_size += static_cast<int64_t>(block->size);
-        // }
-
-//         StatTypes stat_types = get_stat_types_for_pool(pool);
-//         for_each_selected_stat_type(stat_types, [&](size_t stat_type) {
-//             // inactive_split tries to capture the idea that blocks
-//             // cannot be freed when requested, but fully free pages
-//             // of expandable blocks can always be freed.
-//             // The logic to track this as statistic is pretty involved,
-//             // so we simply just exclude expandable segements from
-//             // inactive_split
-//             if (!block->expandable_segment_) {
-//                 update_stat(stats.inactive_split[stat_type], net_change_inactive_split_blocks);
-//                 update_stat(stats.inactive_split_bytes[stat_type], net_change_inactive_split_size);
-//             }
-//             update_stat(stats.active[stat_type], -1);
-//             update_stat(stats.active_bytes[stat_type], -original_block_size);
-//             update_stat(stats.requested_bytes[stat_type], -static_cast<std::int64_t>(requested_size));
-//         });
-// #ifndef BUILD_LIBTORCH
-//         torch_npu::profiler::reportMemoryDataToNpuProfiler({ static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-//             block->device, static_cast<uint8_t>(torch_npu::profiler::MemoryComponentType::CACHING_ALLOCATOR),
-//             static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_BLOCK_FREE), allocator_type,
-//             reinterpret_cast<int64_t>(orig_block_ptr), -original_block_size,
-//             stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-//             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-//             stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-//             block->stream });
-// #endif
     }
 
     void release_blocks(BlockPool &pool, const std::shared_ptr<c10::GatheredContext> &context, bool free_physical)
@@ -1162,12 +1056,10 @@ private:
                 // so just gather what needs to be freed
                 // to avoid invalidating the iterator
                 to_unmap.push_back(block);
-            } else if (!block->prev && !block->next) {
-                release_block(block, context);
             }
         }
         for (Block *block : to_unmap) {
-            unmap_block(block, context, free_physical);
+            unmap_block(block, free_physical);
             if (!block->prev && !block->next) {
                 release_expandable_segment(block);
             }
@@ -1180,46 +1072,6 @@ private:
                 pool.free_physical_handles_.pop_back();
             }
         }
-    }
-
-    void release_block(Block *block, const std::shared_ptr<c10::GatheredContext> &context)
-    {
-        TORCH_INTERNAL_ASSERT(!block->expandable_segment_, PTA_ERROR(ErrCode::VALUE));
-        ASCEND_LOGD("NPUCachingAllocator free by aclrtFree: size=%zu", block->size);
-
-        // record_trace(TraceEntry::SEGMENT_FREE, int64_t(block->ptr), block->size, block->stream, block->device,
-        //     context ? context : block->context_when_segment_allocated);
-
-        // auto it = ipc_handle_map.find(block->ptr);
-        // if (it != ipc_handle_map.end()) {
-        //     NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemClose(it->second.data));
-        //     ipc_handle_map.erase(it);
-        // }
-
-        aclrtFree((void *)block->ptr);
-        total_allocated_memory -= block->size;
-
-        auto *pool = block->pool;
-        // if (pool->owner_PrivatePool) {
-        //     // The npuFreed block belonged to a NPU graph's PrivatePool.
-        //     TORCH_INTERNAL_ASSERT(pool->owner_PrivatePool->npuMalloc_count > 0);
-        //     pool->owner_PrivatePool->npuMalloc_count--;
-        // }
-
-        // StatTypes stat_types = get_stat_types_for_pool(*pool);
-        // for_each_selected_stat_type(stat_types, [&](size_t stat_type) {
-        //     update_stat(stats.segment[stat_type], -1);
-        //     update_stat(stats.reserved_bytes[stat_type], -block->size);
-        // });
-
-        // if (block->size >= CachingAllocatorConfig::max_split_size()) {
-        //     update_stat(stats.oversize_segments, -1);
-        // }
-        ASCEND_LOGD("pta_memory acl_free: free_size = %zu", block->size);
-
-        pool->blocks.erase(block);
-        delete block;
-        block = nullptr;
     }
 
     void unmap_block(Block *block, const std::shared_ptr<c10::GatheredContext> &context, bool free_physical)
@@ -1259,50 +1111,6 @@ private:
 
         // update statistics
         total_allocated_memory -= unmapped.size;
-        // StatTypes stat_types = get_stat_types_for_pool(*block->pool);
-        // for_each_selected_stat_type(stat_types,
-        //     [&](size_t stat_type) { update_stat(stats.reserved_bytes[stat_type], -unmapped.size); });
-
-        // if (block->pool->owner_PrivatePool) {
-        //     // The npuFreed block belonged to a NPU graph's PrivatePool.
-        //     TORCH_INTERNAL_ASSERT(block->pool->owner_PrivatePool->npuMalloc_count > 0);
-        //     block->pool->owner_PrivatePool->npuMalloc_count--;
-        // }
-
-        // record_trace(TraceEntry::SEGMENT_UNMAP, int64_t(unmapped.ptr), unmapped.size, block->stream, block->device,
-        //     context ? context : block->context_when_segment_allocated);
-    }
-
-
-    /* * combine previously split blocks. returns the size of the subsumed block, or 0 on failure. * */
-    size_t try_merge_blocks(Block *dst, Block *src, BlockPool &pool)
-    {
-        if (!src || src->allocated || src->event_count > 0 || !src->stream_uses.empty() || dst->mapped != src->mapped) {
-            return 0;
-        }
-
-        AT_ASSERT(dst->is_split() && src->is_split(), PTA_ERROR(ErrCode::VALUE));
-
-        if (dst->prev == src) {
-            dst->ptr = src->ptr;
-            dst->prev = src->prev;
-            if (dst->prev) {
-                dst->prev->next = dst;
-            }
-        } else {
-            dst->next = src->next;
-            if (dst->next) {
-                dst->next->prev = dst;
-            }
-        }
-
-        const size_t subsumed_size = src->size;
-        dst->size += subsumed_size;
-        auto erased = src->mapped ? pool.blocks.erase(src) : pool.unmapped.erase(src);
-        delete src;
-        src = nullptr;
-
-        return subsumed_size;
     }
 
     void release_expandable_segment(Block *block)
@@ -1354,9 +1162,9 @@ static void CachingHostDeleter(void *ptr)
     // check the current thread have hold GIL Lock.
     if (PyGILState_Check()) {
         // the current thread should not hold GIL.
-        Py_BEGIN_ALLOW_THREADS
+        Py_BEGIN_ALLOW_THREADS;
         getHostAllocator().free(ptr);
-        Py_END_ALLOW_THREADS
+        Py_END_ALLOW_THREADS;
     } else {
         getHostAllocator().free(ptr);
     }
