@@ -602,7 +602,7 @@ class TestDynamicProfiler(TestCase):
         with mock.patch('multiprocessing.resource_tracker.register', lambda *args, **kwargs: None):
             with mock.patch.object(shared_memory.SharedMemory, '__init__', side_effect=FileNotFoundError("Test error")):
                 with self.assertRaises(RuntimeError):
-                    shm_instance = DynamicProfilerShareMemory(self.results_path, self.cfg_path)
+                    shm_instance = DynamicProfilerShareMemory(self.results_path, self.cfg_path, 0)
                     shm_instance._create_shm_over_py38()
 
     def test_get_pid_st_ctime_exception(self):
