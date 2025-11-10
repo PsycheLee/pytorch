@@ -1374,6 +1374,16 @@ PyObject* THNPModule_npuCachingAllocator_set_allocator_settings(PyObject *_unuse
     Py_RETURN_NONE;
 }
 
+PyObject* THNPModule_npuCachingHostAllocator_set_pinned_reserve_segment_size(PyObject *_unused, PyObject *arg)
+{
+    HANDLE_TH_ERRORS
+    std::string str_size = THPUtils_unpackString(arg);
+    size_t size = static_cast<size_t>(std::stoull(str_size));
+    c10_npu::NPUCachingAllocator::setConfigPinnedReserveSegmentSize(size);
+    END_HANDLE_TH_ERRORS
+    Py_RETURN_NONE;
+}
+
 PyObject* THNPModule_getAllocatorBackend(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
@@ -2064,6 +2074,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_npuCachingAllocator_raw_alloc", (PyCFunction)THNPModule_npuCachingAllocator_raw_alloc, METH_VARARGS, nullptr},
     {"_npu_npuCachingAllocator_raw_delete", (PyCFunction)THNPModule_npuCachingAllocator_raw_delete, METH_O, nullptr},
     {"_npu_npuCachingAllocator_set_allocator_settings", (PyCFunction)THNPModule_npuCachingAllocator_set_allocator_settings, METH_O, nullptr},
+    {"_npuCachingHostAllocator_set_pinned_reserve_segment_size", (PyCFunction)THNPModule_npuCachingHostAllocator_set_pinned_reserve_segment_size, METH_O, nullptr},
     {"_npu_getAllocatorBackend", (PyCFunction)THNPModule_getAllocatorBackend, METH_NOARGS, nullptr},
     {"_npu_lock_mutex",   (PyCFunction)THNPModule_npuLockMutex,   METH_NOARGS,  nullptr},
     {"_npu_unlock_mutex", (PyCFunction)THNPModule_npuUnlockMutex, METH_NOARGS,  nullptr},

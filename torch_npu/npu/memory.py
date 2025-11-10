@@ -592,6 +592,12 @@ def _set_allocator_settings(settings) -> None:
     return torch_npu._C._npu_npuCachingAllocator_set_allocator_settings(settings)
 
 
+def _set_pinned_reserve_segment_size(size) -> None:
+    r"""Sets the pinned reserve segment size.
+    """
+    return torch_npu._C._npuCachingHostAllocator_set_pinned_reserve_segment_size(size)  
+
+
 class _NPUAllocator:
     r"""Wrapper over internal NPU memory allocators."""
 
