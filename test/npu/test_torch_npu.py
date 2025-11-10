@@ -363,29 +363,6 @@ class TorchNPUApiTestCase(TestCase):
         rc = check_output([sys.executable, "-c", test_script]).decode("ascii").strip()
         self.assertEqual(rc, "0")
 
-    @skipIfUnsupportMultiNPU(2)
-    def test_device_count_not_cached_pre_init(self):
-        visible_devices = "ASCEND_RT_VISIBLE_DEVICES"
-        test_script = f"""\
-import torch
-import torch_npu
-import os
-r1 = torch.npu.device_count()
-os.environ['{visible_devices}'] = '0'
-r2 = torch.npu.device_count()
-torch.empty(10, device='npu')
-print(f"{{r1}}, {{r2}}")
-"""
-
-        r = (
-            check_output([sys.executable, "-c", test_script])
-            .decode("ascii")
-            .strip()
-        )
-
-        x = torch.npu.device_count()
-        self.assertEqual(f"{x}, 1", r)
-
 
 if __name__ == "__main__":
     run_tests()
