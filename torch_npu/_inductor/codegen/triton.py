@@ -1510,7 +1510,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     index_shape = ",".join(dense_list[0:-1])
                     line = f"tl.reshape({self.indirect_var}, [{index_shape}])"
                     index_var = self.cse.generate(self.loads, line, dtype=self.indirect_var.dtype)
-                    line = f"tl.gather_load({var}, {index_var}, {self.indirect_index_bound}, {tile_size}, ({tiling_offset_val}), ({numels_val}))"
+                    line = f"tl.index_select({var}, {index_var}, {self.indirect_index_bound}, {tile_size}, ({tiling_offset_val}), ({numels_val}))"
             else:
                 index_str = indexing.index_str
                 mask_str = indexing.mask_str
