@@ -9,6 +9,7 @@ from torch import multiprocessing as mp
 from torch import nn, Tensor
 from torch.distributed.nn.api.remote_module import RemoteModule
 from torch.distributed.rpc import WorkerInfo, PyRRef
+from torch._C import _get_privateuse1_backend_name
 
 import torch_npu
 from torch_npu.distributed.rpc.options import NPUTensorPipeRpcBackendOptions
@@ -16,7 +17,6 @@ from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.distributed.rpc.options import _to_device_map
 from torch_npu.distributed.rpc.options import _to_device
-from torch._C import _get_privateuse1_backend_name
 
 
 class TestRpc(TestCase):
