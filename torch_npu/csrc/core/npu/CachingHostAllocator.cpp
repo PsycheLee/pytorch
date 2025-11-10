@@ -1005,11 +1005,10 @@ public:
     }
 
     void emptyCache() override {
-        check_error = false
-        context = nullptr
+        bool check_error = false
         c10_npu::npuSynchronizeDevice(check_error);
         std::lock_guard<std::mutex> lock(mutex);
-        release_cached_blocks(check_error, context, true);
+        release_cached_blocks(check_error, nullptr, true);
     }
 
 private:
@@ -1035,22 +1034,21 @@ private:
         synchronize_and_free_events(check_error, context);
 
         // Free all non-split cached blocks
-        release_blocks(large_blocks, context, free_physical);
-        release_blocks(small_blocks, context, free_physical);
+        release_blocks(blocks_pool, context, free_physical);
 
-        for (auto it = graph_pools_freeable.begin(); it != graph_pools_freeable.end();) {
-            // See notifyCaptureDestroy for the strategy here.
-            TORCH_INTERNAL_ASSERT(it->second->use_count == 0);
-            release_blocks(it->second->small_blocks, context, free_physical);
-            release_blocks(it->second->large_blocks, context, free_physical);
-            if (it->second->npuMalloc_count == 0) {
-                auto erase_count = graph_pools.erase(it->first);
-                TORCH_INTERNAL_ASSERT(erase_count == 1);
-                it = graph_pools_freeable.erase(it);
-            } else {
-                ++it;
-            }
-        }
+        // for (auto it = graph_pools_freeable.begin(); it != graph_pools_freeable.end();) {
+        //     // See notifyCaptureDestroy for the strategy here.
+        //     TORCH_INTERNAL_ASSERT(it->second->use_count == 0);
+        //     release_blocks(it->second->small_blocks, context, free_physical);
+        //     release_blocks(it->second->large_blocks, context, free_physical);
+        //     if (it->second->npuMalloc_count == 0) {
+        //         auto erase_count = graph_pools.erase(it->first);
+        //         TORCH_INTERNAL_ASSERT(erase_count == 1);
+        //         it = graph_pools_freeable.erase(it);
+        //     } else {
+        //         ++it;
+        //     }
+        // }
 
         return true;
     }
@@ -1206,7 +1204,7 @@ private:
         aclrtFree((void *)block->ptr);
         total_allocated_memory -= block->size;
 
-        // auto *pool = block->pool;
+        auto *pool = block->pool;
         // if (pool->owner_PrivatePool) {
         //     // The npuFreed block belonged to a NPU graph's PrivatePool.
         //     TORCH_INTERNAL_ASSERT(pool->owner_PrivatePool->npuMalloc_count > 0);
@@ -1241,7 +1239,7 @@ private:
         ptrdiff_t before_size = static_cast<char *>(unmapped.ptr) - static_cast<char *>(block->ptr);
         if (before_size > 0) {
             // prev? -> before_free -> block
-            Block *before_free = new Block(block->device, block->stream, before_size, block->pool, block->ptr);
+            Block *before_free = new Block(before_size, block->pool, block->ptr);
             before_free->expandable_segment_ = block->expandable_segment_;
             before_free->splice(block->prev, block);
             block->pool->blocks.insert(before_free);
@@ -1250,8 +1248,7 @@ private:
         auto after_size = block->size - (before_size + unmapped.size);
         if (after_size > 0) {
             // block -> after_free -> next?
-            Block *after_free = new Block(block->device, block->stream, after_size, block->pool,
-                static_cast<char *>(unmapped.ptr) + unmapped.size);
+            Block *after_free = new Block(after_size, block->pool, static_cast<char *>(unmapped.ptr) + unmapped.size);
             after_free->expandable_segment_ = block->expandable_segment_;
             after_free->splice(block, block->next);
             block->pool->blocks.insert(after_free);
@@ -1400,8 +1397,7 @@ at::Allocator *getCachingHostAllocator()
 c10::Allocator *getPinnedMemoryAllocator()
 {
     C10_LOG_API_USAGE_ONCE("aten.init.npu");
-    c10_npu::NpuSysCtrl::SysStatus status =
-        c10_npu::NpuSysCtrl::GetInstance().Initialize();
+    c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Initialize();
     if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
         ASCEND_LOGE("Npu init fail.");
     }
