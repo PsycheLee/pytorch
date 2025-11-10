@@ -1,4 +1,5 @@
 import os
+from .graph import patch_count_bytes
 
 if os.getenv('TORCHINDUCTOR_MAX_AUTOTUNE_MLIR', '0') == '1':
     try:
@@ -180,3 +181,4 @@ def add_additional_op():
     register_op_dtype_propagation_rules("cat", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
 
 add_additional_op()
+patch_count_bytes()
