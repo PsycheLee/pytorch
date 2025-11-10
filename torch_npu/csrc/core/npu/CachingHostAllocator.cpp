@@ -740,7 +740,7 @@ c10::Allocator *getPinnedMemoryAllocator()
 struct ExpandableHostAllocator: HostAllocator {
 
 public:
-    DeviceCachingAllocator() : HostAllocator(), blocks_pool() {
+    ExpandableHostAllocator() : HostAllocator(), blocks_pool() {
 
     }
 
