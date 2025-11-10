@@ -1,14 +1,14 @@
 import sys
 import logging
+from unittest import mock
 
 import torch
 import torch.cuda._sanitizer as csan
 from torch.utils._python_dispatch import TorchDispatchMode
 import torch_npu
 import torch_npu.npu._stream_check as stream_check
-
 from torch_npu.testing.testcase import TestCase, run_tests
-from unittest import mock
+
 
 class TestStreamCheck(TestCase):
     def test_parse_methods_with_valid_inputs(self):
