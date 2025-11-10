@@ -58,7 +58,7 @@ class TestNpuFusedRmsPropTf(TestCase):
         self.assertEqual(group['centered'], False)
 
     def test_init_param_state(self):
-        optimizer = npu_fused_rmsprop_tf.NpuFusedRMSpropTF([torch.tensor[1.0]], momentum=0.9, centered=True)
+        optimizer = npu_fused_rmsprop_tf.NpuFusedRMSpropTF([torch.tensor([1.0])], momentum=0.9, centered=True)
         p = torch.tensor([1.0])
         optimizer._init_param_state(p, momentum=0.9, centered=True)
         state = optimizer.state[p]
@@ -69,7 +69,7 @@ class TestNpuFusedRmsPropTf(TestCase):
 
     def test_invalid_alpha(self):
         with self.assertRaises(ValueError):
-            npu_fused_rmsprop_tf.NpuFusedRMSpropTF([torch.tensor([1.0])], alpha=0.9)
+            npu_fused_rmsprop_tf.NpuFusedRMSpropTF([torch.tensor([1.0])], alpha=-0.9)
 
     def test_invalid_weight_decay(self):
         with self.assertRaises(ValueError):
