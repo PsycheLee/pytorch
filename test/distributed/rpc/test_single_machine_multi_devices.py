@@ -392,6 +392,7 @@ class TestRpc(TestCase):
     def test_local_value_npu(self):
         self._test_multiprocess(TestRpc._test_local_value, [], self.world_size_2p)
 
+    @skipIfUnsupportMultiNPU(2)
     def test_set_devices(self):
         options = NPUTensorPipeRpcBackendOptions()
         devices = ["npu:0", "npu:1"]
@@ -400,6 +401,7 @@ class TestRpc(TestCase):
         self.assertEqual(options.devices[0].type, _get_privateuse1_backend_name())
         self.assertEqual(options.devices[1].type, _get_privateuse1_backend_name())
 
+    @skipIfUnsupportMultiNPU(2)
     def test_set_device_map_conflicting(self):
         options = NPUTensorPipeRpcBackendOptions()
         device_map1 = {'npu:0': 'npu:1'}
@@ -409,6 +411,7 @@ class TestRpc(TestCase):
         with self.assertRaises(ValueError):
             options.set_device_map('worker1', device_map2)
 
+    @skipIfUnsupportMultiNPU(2)
     def test_set_device_map_valid(self):
         options = NPUTensorPipeRpcBackendOptions()
         device_map = {'npu:0': 'npu:1'}
@@ -417,6 +420,7 @@ class TestRpc(TestCase):
         self.assertIn('worker1', options.device_maps)
         self.assertEqual(len(options.device_maps["worker1"]), 1)
 
+    @skipIfUnsupportMultiNPU(2)
     def test_options_with_device_maps(self):
         device_maps = {'worker1': {'npu:0': 'npu:1'}}
         options = NPUTensorPipeRpcBackendOptions(device_maps=device_maps)
@@ -424,11 +428,13 @@ class TestRpc(TestCase):
         self.assertIn('worker1', options.device_maps)
         self.assertEqual(len(options.device_maps["worker1"]), 1)
 
+    @skipIfUnsupportMultiNPU(2)
     def test_device_map_invalid_value(self):
         device_map = {'npu:0': 'npu:1', 'npu:2': 'npu:1'}
         with self.assertRaises(ValueError):
             _to_device_map(device_map)
 
+    @skipIfUnsupportMultiNPU(2)
     def test_device_map_effective(self):
         device_map = {'npu:0': 'npu:1', 'npu:2': 'npu:3'}
         result = _to_device_map(device_map)
@@ -436,10 +442,12 @@ class TestRpc(TestCase):
         self.assertEqual(result[torch.device('npu:0')], torch.device('npu:1'))
         self.assertEqual(result[torch.device('npu:2')], torch.device('npu:3'))
 
+    @skipIfUnsupportMultiNPU(2)
     def test_to_device_invalid_device_type(self):
         with self.assertRaises(ValueError):
             _to_device('cpu:0')
 
+    @skipIfUnsupportMultiNPU(2)
     def test_to_device_valid_npu_device(self):
         device = _to_device('npu:0')
         self.assertEqual(device.type, _get_privateuse1_backend_name())
