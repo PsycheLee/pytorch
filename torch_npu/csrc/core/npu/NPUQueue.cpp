@@ -532,7 +532,6 @@ void Repository::Enqueue(void *cur_paras)
 
         if (c10_npu::option::OptionsManager::IsOomSnapshotEnable()) {
             auto errmsg = GetQueueErrMsg();
-            // Use OR matching for keyword and error code to be compatible with different CANN versions
             if (isCannOOM(errmsg)) {
                 c10_npu::option::oom_observer();
             }
