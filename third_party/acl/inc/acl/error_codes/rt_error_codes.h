@@ -142,6 +142,11 @@ extern "C" {
 #define  ACL_ERROR_RT_STREAM_CAPTURE_INVALIDATED 507903 // capture status is invalidated
 #define  ACL_ERROR_RT_COMM_OP_RETRY_FAIL         507904 // hccl operation retry failed
 
+#define ACLNN_CLEAR_DEVICE_STATE_FAIL            574007  // voltage recovery fail	
+#define ACLNN_STRESS_BIT_FAIL                    574006	
+#define ACLNN_STRESS_LOW_BIT_FAIL                574008	
+#define ACLNN_STRESS_HIGH_BIT_FAIL               574009
+
 #ifdef __cplusplus
 }
 #endif
