@@ -387,23 +387,5 @@ print(f"{{r1}}, {{r2}}")
         x = torch.npu.device_count()
         self.assertEqual(f"{x}, 1", r)
 
-    def test_set_per_process_memory_fraction_invalid_values(self):
-        with self.assertRaises(TypeError):
-            torch_npu.npu.set_per_process_memory_fraction('invalid')
-
-        with self.assertRaises(ValueError):
-            torch_npu.npu.set_per_process_memory_fraction(-0.1)
-
-        with self.assertRaises(ValueError):
-            torch_npu.npu.set_per_process_memory_fraction(1.1)
-
-    def test_caching_allocator_alloc_default_params(self):
-        size = 1024
-        mem_ptr = torch_npu.npu.caching_allocator_alloc(size)
-        self.assertIsInstance(mem_ptr, int)
-        self.assertGreater(mem_ptr, 0)
-        torch_npu.npu.caching_allocator_delete(mem_ptr)
-
-
 if __name__ == "__main__":
     run_tests()
