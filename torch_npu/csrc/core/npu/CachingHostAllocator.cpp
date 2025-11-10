@@ -685,7 +685,7 @@ public:
     /* * combine previously split blocks. returns the size of the subsumed block, or 0 on failure. * */
     size_t try_merge_blocks(Block *dst, Block *src, BlockPool &pool)
     {
-        if (!src || src->allocated || src->event_count > 0 || !src->stream_uses.empty() || dst->mapped != src->mapped) {
+        if (!src || src->allocated || src->event_count > 0 || !src->streams.empty() || dst->mapped != src->mapped) {
             return 0;
         }
 
@@ -728,7 +728,7 @@ public:
         pool.blocks.insert(block);
     }
 
-    void process_events()
+    aclError process_events()
     {
         // Process outstanding npuEvents. Events that are completed are removed
         // from the queue, and the 'event_count' for the corresponding allocation
@@ -806,11 +806,6 @@ public:
     bool alloc_block(AllocParams &p)
     {
         size_t size = p.alloc_size;
-
-        if (total_allocated_memory + size > allowed_memory_maximum) {
-            p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
-            return false;
-        }
         p.block = try_allocate_expandable_block(p.pool, p.size());
         if (p.block) {
             p.err = ACL_ERROR_NONE;
@@ -950,7 +945,7 @@ public:
                 } else {
                     ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
                 }
-                Block &block = blocks.at(e.second)
+                Block &block = blocks.at(e.second);
 
                 block->event_count--;
                 if (block->event_count == 0) {
@@ -975,10 +970,10 @@ public:
         return true;
     }
 
-    aclError malloc(void **ptr, size_t size) override {
+    aclError malloc(void **ptr, size_t orig_size) override {
         std::lock_guard<std::mutex> lock(mutex);
             // process outstanding npu events which may have occurred
-        aclError err = processEvents();
+        aclError err = process_events();
         if (err != ACL_ERROR_NONE) {
             return err;
         }
