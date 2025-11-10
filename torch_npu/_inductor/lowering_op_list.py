@@ -84,6 +84,8 @@ GENERATE_LIST = [
     aten.copy_,
     aten.addmm,
     aten.native_layer_norm,
+    aten.sin,
+    aten.cos,
 ]
 
 GENERATE_LIST2 = [
