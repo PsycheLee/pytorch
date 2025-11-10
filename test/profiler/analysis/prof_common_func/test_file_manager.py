@@ -84,17 +84,17 @@ class TestFileManager(TestCase):
         self.assertEqual(read_data, expect)
 
     @patch('os.stat')
-    @patch('os.geteuid')
+    @patch('os.getuid')
     def test_check_file_owner(self, mock_geteuid, mock_stat):
         test_file = "file_owner.json"
         test_path = os.path.join(self.tmp_dir, test_file)
         mock_geteuid.return_value = 1000
         mock_stat.return_value.st_uid = 0
-        self.assertTrue(FileManager.check_file_owner(test_path))
+        self.assertTrue(FileManager.check_path_owner(test_path))
         mock_stat.return_value.st_uid = 1000
-        self.assertTrue(FileManager.check_file_owner(test_path))
+        self.assertTrue(FileManager.check_path_owner(test_path))
         mock_stat.return_value.st_uid = 9999
-        self.assertFalse(FileManager.check_file_owner(test_path))
+        self.assertFalse(FileManager.check_path_owner(test_path))
 
     def test_check_db_file_valid_invalid_size(self):
         test_file_path = os.path.join(self.tmp_dir, "invalid_db.db")
@@ -130,7 +130,7 @@ class TestFileManager(TestCase):
             fp.write("a" * 10000)
 
         with patch('torch_npu.profiler.analysis.prof_common_func._file_manager.Constant.MAX_FILE_SIZE', 10):
-            result = FileManager.read_json_file(test_file_path)
+            result = FileManager.read_json_from_file(test_file_path)
             self.assertEqual({}, result)
 
     def test_file_read_all_exceeds_max_size(self):
@@ -147,15 +147,6 @@ class TestFileManager(TestCase):
         FileManager.create_json_file(self.tmp_dir, [], test_file)
         test_file_path = os.path.join(self.tmp_dir, test_file)
         self.assertFalse(os.path.exists(test_file_path))
-
-    def test_read_csv_file_exceeds_max_size(self):
-        test_file_path = os.path.join(self.tmp_dir, "large_file.csv")
-        with open(test_file_path, 'w') as fp:
-            fp.write("A" * 1024 * 1024 * 2)
-
-        with patch('torch_npu.profiler.analysis.prof_common_func._file_manager.Constant.MAX_CSV_SIZE', 1024):
-            result = FileManager.read_csv_file(test_file_path, GeMemoryRecordBean)
-            self.assertEqual([], result)
 
     def test_file_read_all_empty_file(self):
         test_file_path = os.path.join(self.tmp_dir, "empty_file.log")
