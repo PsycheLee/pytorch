@@ -131,7 +131,6 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
             PTA_ERROR(ErrCode::ACL));                                        \
     }                                                                        \
 
-
 #define NPU_CHECK_ERROR_CHECK_UCE(err_code, check_uce, ...)                  \
     do {                                                                     \
         int error_code = err_code;                                           \
@@ -183,11 +182,8 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                 PTA_ERROR(ErrCode::ACL));                                    \
             } else {                                                         \
                 if (c10_npu::option::OptionsManager::IsOomSnapshotEnable()) { \
-                    const char *oom_error_msg = "Failed to allocate memory";  \
-                    const char *oom_error_code = "EL0004";                    \
                     std::string errmsg(c10_npu::c10_npu_get_error_message()); \
-                    if ((errmsg.find(oom_error_code) != std::string::npos) || \
-                        (errmsg.find(oom_error_msg) != std::string::npos)) {  \
+                    if (c10_npu::isCannOOM(errmsg)) {                         \
                         c10_npu::option::oom_observer();                      \
                     }                                                         \
                 }                                                             \
@@ -306,5 +302,7 @@ std::string handleHcclOpRetryFailed(int errorCode);
 std::string handleDeviceError(int errorCode);
 
 std::string handleSuspectRemoteError(int errorCode);
+
+bool isCannOOM(const std::string &errMsg);
 
 } // namespace c10_npu
