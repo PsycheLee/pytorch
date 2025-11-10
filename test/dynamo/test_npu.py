@@ -23,7 +23,7 @@ class TestNpu(TestCase):
         x = torch.randn(10).npu()
         with self.assertRaisesRegex(RuntimeError, "Device npu not supported"):
             func(x)
- 
+
 if __name__ == "__main__":
     from torch._dynamo.test_case import run_tests
 
