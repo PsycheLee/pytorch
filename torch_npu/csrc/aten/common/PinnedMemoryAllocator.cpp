@@ -16,7 +16,6 @@ namespace native {
 bool NPUNativeFunctions::is_pinned(const at::Tensor& self, c10::optional<at::Device> device)
 {
     // Only CPU tensors can be pinned
-
     if (!self.is_cpu()) {
         return false;
     }

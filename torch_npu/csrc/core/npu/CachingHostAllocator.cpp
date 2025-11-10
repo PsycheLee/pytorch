@@ -30,7 +30,6 @@
 
 #include <ATen/core/CachingHostAllocator.h>
 #include <c10/util/flat_hash_map.h>
-#include <iostream>
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 
@@ -226,7 +225,19 @@ static NPUCachingHostAllocator caching_host_allocator;
 
 void raw_local_deleter(void* ptr)
 {
+#ifndef BUILD_LIBTORCH
+    // check the current thread have hold GIL Lock.
+    if (PyGILState_Check()) {
+        // the current thread should not hold GIL.
+        Py_BEGIN_ALLOW_THREADS
+        caching_host_allocator.free(ptr);
+        Py_END_ALLOW_THREADS
+    } else {
+        caching_host_allocator.free(ptr);
+    }
+#else
     caching_host_allocator.free(ptr);
+#endif
 }
 // END of DECLARE_HOST_ALLOCATOR
 
