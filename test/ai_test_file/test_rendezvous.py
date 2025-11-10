@@ -1,7 +1,8 @@
 import os
 import logging
 from datetime import timedelta
-from typing import Dict, Optional, Union, cast
+from unittest.mock import patch
+
 from torch.distributed.rendezvous import register_rendezvous_handler as register_rendezvous_handler
 from torch._C._distributed_c10d import _DEFAULT_PG_TIMEOUT
 from torch.distributed import Store, PrefixStore
@@ -17,7 +18,6 @@ from torch_npu.distributed.rendezvous import _torchelastic_use_agent_store
 from torch_npu.distributed.rendezvous import _parallel_rendezvous_handler
 from torch_npu.distributed.rendezvous import _create_parallel_handler
 from torch_npu.distributed.rendezvous import _rendezvous_init
-from unittest.mock import patch
 
 
 class TestRendezvous(TestCase):
