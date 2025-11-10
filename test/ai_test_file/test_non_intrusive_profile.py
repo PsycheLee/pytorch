@@ -1,5 +1,6 @@
 import os
 import sys
+import functools
 import torch
 
 from torch_npu.utils._path_manager import PathManager
