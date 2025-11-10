@@ -89,7 +89,7 @@ void nvshmem_get(at::Tensor& tensor, int64_t peer)
 } // namespace c10d::npushmem_extension
 
 TORCH_LIBRARY_FRAGMENT(symm_mem, m) {
-  m.def("nvshmem_get(Tensor(a!) tensor, int peer) -> ()");
+    m.def("nvshmem_get(Tensor(a!) tensor, int peer) -> ()");
 }
 
 TORCH_LIBRARY_IMPL(symm_mem, PrivateUse1, m) {
