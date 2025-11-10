@@ -24,6 +24,5 @@
 #include "hi_dvpp_venc.h"
 #include "hi_dvpp_vpc.h"
 #include "hi_dvpp_pngd.h"
-#include "hi_region.h"
 
 #endif // #ifndef HI_DVPP_H_
