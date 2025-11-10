@@ -44,20 +44,14 @@ constexpr size_t device_total = 64 * 1024 * 1024 * 1024; // 64 GB
 
 struct Block;
 using Comparison = bool (*)(const Block *, const Block *);
-static bool BlockComparatorSize(const Block *a, const Block *b) {
-    if (a->size != b->size) {
-        return a->size < b->size;
-    }
-    return reinterpret_cast<uintptr_t>(a->ptr) < reinterpret_cast<uintptr_t>(b->ptr);
-}
-static bool BlockComparatorAddress(const Block *a, const Block *b) {
-    return reinterpret_cast<uintptr_t>(a->ptr) < reinterpret_cast<uintptr_t>(b->ptr);
-}
+static bool BlockComparatorSize(const Block *a, const Block *b);
+static bool BlockComparatorAddress(const Block *a, const Block *b);
 
 struct BlockPool {
     std::set<Block *, Comparison> blocks;
     std::set<Block *, Comparison> unmapped;
-
+    // store unmapped handles
+    std::vector<aclrtDrvMemHandle> free_physical_handles_;
     BlockPool() : blocks(BlockComparatorSize), unmapped(BlockComparatorAddress) {
 
     }
@@ -69,6 +63,8 @@ struct BlockSize {
 
     explicit BlockSize(size_t size, void *ptr = nullptr) : size(size), ptr(ptr) {}
 };
+
+struct ExpandableSegment;
 
 struct Block : public BlockSize {
     bool allocated;  // true if the block is currently allocated
@@ -101,7 +97,7 @@ struct Block : public BlockSize {
     // constructor for search key
     Block(size_t size)
         : streams(),
-          BlockSize(size, ptr),
+          BlockSize(size, nullptr),
           requested_size(0),
           pool(nullptr),
           allocated(0),
@@ -125,6 +121,19 @@ struct Block : public BlockSize {
     }
 
 };
+
+static bool BlockComparatorSize(const Block *a, const Block *b)
+{
+    if (a->size != b->size) {
+        return a->size < b->size;
+    }
+    return reinterpret_cast<uintptr_t>(a->ptr) < reinterpret_cast<uintptr_t>(b->ptr);
+}
+
+static bool BlockComparatorAddress(const Block *a, const Block *b)
+{
+    return reinterpret_cast<uintptr_t>(a->ptr) < reinterpret_cast<uintptr_t>(b->ptr);
+}
 
 struct SegmentRange {
     char *ptr;
@@ -270,7 +279,7 @@ struct ExpandableSegment {
         }
         for (auto i : c10::irange(begin, end)) {
             NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *)ptr_ + i * segment_size_, segment_size_, 0,
-                handles_.at(i).value().handle, 0, getHcclComm()));
+                handles_.at(i).value().handle, 0, nullptr));
         }
         ASCEND_LOGD("ExpandableHostAllocator map: segment_size=%zu", segment_size_);
         return rangeFromHandles(begin, end);
@@ -303,7 +312,7 @@ struct ExpandableSegment {
     ~ExpandableSegment()
     {
         forEachAllocatedRange([&](size_t begin, size_t end) { unmapHandles(begin, end); });
-        NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr_, getHcclComm()));
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr_, nullptr));
         ASCEND_LOGD("ExpandableHostAllocator free by AclrtReleaseMemAddress");
     }
 
@@ -313,7 +322,7 @@ private:
         for (auto i : c10::irange(begin, end)) {
             Handle h = handles_.at(i).value();
             handles_.at(i) = c10::nullopt;
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, getHcclComm()));
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, nullptr));
             if (!pool) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
             } else {
@@ -441,7 +450,7 @@ struct HostAllocator {
 
     HostAllocator() : available(BlockComparator) {}
 
-    aclError malloc(void **ptr, size_t size)
+    virtual aclError malloc(void **ptr, size_t size)
     {
         std::lock_guard<std::mutex> lock(mutex);
 
@@ -482,7 +491,7 @@ struct HostAllocator {
         return ACL_ERROR_NONE;
     }
 
-    aclError free(void *ptr)
+    virtual aclError free(void *ptr)
     {
         std::lock_guard<std::mutex> lock(mutex);
         if (!ptr) {
@@ -571,7 +580,7 @@ struct HostAllocator {
         return ACL_ERROR_NONE;
     }
 
-    void emptyCache()
+    virtual void emptyCache()
     {
         std::lock_guard<std::mutex> lock(mutex);
 
@@ -735,7 +744,7 @@ c10::Allocator *getPinnedMemoryAllocator()
 struct ExpandableHostAllocator: HostAllocator {
 
 public:
-    DeviceCachingAllocator() : blocks_pool() {
+    DeviceCachingAllocator() : HostAllocator(), blocks_pool() {
 
     }
 
