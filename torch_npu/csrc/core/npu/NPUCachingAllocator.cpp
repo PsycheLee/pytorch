@@ -95,6 +95,9 @@ constexpr size_t kRoundLarge = 2097152;               // round up large allocs t
 constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
 constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
 constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
+constexpr size_t kMB = 1024 * 1024;                   // 1 MB
+constexpr size_t k20MB = 20;                          // 20 MB for segmemt_size
+constexpr size_t k512MB = 512;                        // 512 MB for segmemt_size
 const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version which supports 1g mem 8.1.RC1
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
 const std::string kCannModule = "CANN";               // cann module name
@@ -915,7 +918,8 @@ private:
         : m_max_split_size(std::numeric_limits<size_t>::max()),
           m_garbage_collection_threshold(0),
           m_expandable_segments(false),
-          m_base_addr_aligned_size(kAlignRoundLarge)
+          m_base_addr_aligned_size(kAlignRoundLarge),
+          m_segment_size_mb(0)
     {}
 
     void lexArgs(const char *env, std::vector<std::string> &config);
@@ -2351,7 +2355,9 @@ private:
                 return c;
             }
         }
-        auto segment_size = pool->is_small ? kSmallBuffer : kLargeBuffer;
+        auto custom_segment_size = CachingAllocatorConfig::segment_size_mb();
+        auto segment_size = pool->is_small ?
+                kSmallBuffer : (custom_segment_size > 0 ? custom_segment_size : kLargeBuffer);
         // 此处申请虚拟内存，segment_size是页大小，实际虚拟内存巨大
         if (IsMallocPage1GMem(pool->is_small)) {
             segment_size = kExtraLargeBuffer;
