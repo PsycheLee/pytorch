@@ -868,11 +868,13 @@ def _dump_snapshot(filename="dump_snapshot.pickle"):
     """
     
     s = _snapshot()
-    device = torch_npu.npu.current_device()
-    csv_file = torch_npu._C._npu_saveDevMemUsageInfo(device)
+    with os.fdopen(os.open(filename, os.O_WRONLY | os.O_CREAT, stat.S_IWUSR), "wb") as f:
+        pickle.dump(s, f)
 
-    if csv_file == "":
-        # If the csv file is not created, use the profiler to dump the memory usage information.
+    device = torch_npu.npu.current_device()
+    save_success = torch_npu._C._npu_saveDevMemUsageInfo(device)
+    if not save_success:
+        # If save csv file failed, use the profiler to dump the memory usage information.
         prof_path = os.path.dirname(os.path.abspath(filename))
         activities = {torch_npu.profiler.ProfilerActivity.CPU, torch_npu.profiler.ProfilerActivity.NPU}
         torch_npu._C._profiler._init_profiler(prof_path, activities)
@@ -882,9 +884,6 @@ def _dump_snapshot(filename="dump_snapshot.pickle"):
 
         torch_npu._C._profiler._stop_profiler()
         torch_npu._C._profiler._finalize_profiler()
-
-    with os.fdopen(os.open(filename, os.O_WRONLY | os.O_CREAT, stat.S_IWUSR), "wb") as f:
-        pickle.dump(s, f)
 
 
 def _save_segment_usage(filename="output.svg", snapshot=None):

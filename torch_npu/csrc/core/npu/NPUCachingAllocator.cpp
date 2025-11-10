@@ -1108,7 +1108,7 @@ void setAllocatorSettings(const std::string& settings)
     CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
 }
 
-std::string saveDevMemUsageInfo(const int& device)
+bool saveDevMemUsageInfo(const int& device)
 {
     aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
     size_t moduleCount = 0;
@@ -1118,7 +1118,7 @@ std::string saveDevMemUsageInfo(const int& device)
     aclError ret = c10_npu::acl::AclrtGetMemUsageInfo(device, memUsageInfo, MAX_MODULE_NUM, moduleCountPtr);
     if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("AclrtGetMemUsageInfo failed, ret:%d", ret);
-        return "";
+        return false;
     }
 
     // Save the memory usage information to csv file
@@ -1133,7 +1133,7 @@ std::string saveDevMemUsageInfo(const int& device)
     std::ofstream csv_file(savefilepath);
     if (!csv_file.is_open()) {
         ASCEND_LOGE("Failed to open file: %s", savefilepath.c_str());
-        return "";
+        return false;
     }
 
     csv_file << "moduleName,curMemSize(MB),memPeakSize(MB)\n" << std::fixed << std::setprecision(kPrecision);
@@ -1144,7 +1144,7 @@ std::string saveDevMemUsageInfo(const int& device)
     csv_file.close();
 
     ASCEND_LOGI("Device memory usage information saved to file: %s", savefilepath.c_str());
-    return savefilepath;
+    return true;
 }
 
 // To prevent the deadlock situation, temporarily release the lock.

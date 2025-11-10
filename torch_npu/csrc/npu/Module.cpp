@@ -1320,8 +1320,12 @@ PyObject* THNPModule_saveDevMemUsageInfo(PyObject *_unused, PyObject *arg)
     HANDLE_TH_ERRORS
     TORCH_CHECK(THPUtils_checkLong(arg), "invalid argument to save device mem usage info.", PTA_ERROR(ErrCode::PARAM));
     const int device = (int) THPUtils_unpackLong(arg);
-    std::string file_name = c10_npu::NPUCachingAllocator::saveDevMemUsageInfo(device);
-    return PyUnicode_FromString(file_name.c_str());
+    bool ret = c10_npu::NPUCachingAllocator::saveDevMemUsageInfo(device);
+    if (ret) {
+        Py_RETURN_TRUE;
+    } else {
+        Py_RETURN_FALSE;
+    }
     END_HANDLE_TH_ERRORS
 }
 
