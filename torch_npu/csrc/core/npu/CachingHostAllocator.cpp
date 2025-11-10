@@ -1017,33 +1017,7 @@ private:
     // all live expandable segments
     std::vector<ExpandableSegment *> expandable_segments_;
 
-        /* * moves a block into a pool of cached free blocks * */
-    void free_block(Block *block, const std::shared_ptr<c10::GatheredContext> &context, uint8_t allocator_type = 0)
-    {
-        AT_ASSERT(!block->allocated && block->event_count == 0, PTA_ERROR(ErrCode::VALUE));
-
-        size_t original_block_size = block->size;
-        auto orig_block_ptr = block->ptr;
-        size_t requested_size = block->requested_size;
-
-        auto &pool = *block->pool;
-        int64_t net_change_inactive_split_blocks = 0;
-        int64_t net_change_inactive_split_size = 0;
-
-        const std::array<Block *, 2> merge_candidates = { block->prev, block->next };
-        for (Block *merge_candidate : merge_candidates) {
-            const int64_t subsumed_size = static_cast<int64_t>(try_merge_blocks(block, merge_candidate, pool));
-            if (subsumed_size > 0) {
-                net_change_inactive_split_blocks -= 1;
-                net_change_inactive_split_size -= subsumed_size;
-            }
-        }
-
-        active_blocks.erase(block);
-        pool.blocks.insert(block);
-    }
-
-    void release_blocks(BlockPool &pool, const std::shared_ptr<c10::GatheredContext> &context, bool free_physical)
+    void release_blocks(BlockPool &pool, bool free_physical)
     {
         std::vector<Block *> to_unmap;
         // Frees all non-split blocks
@@ -1074,7 +1048,7 @@ private:
         }
     }
 
-    void unmap_block(Block *block, const std::shared_ptr<c10::GatheredContext> &context, bool free_physical)
+    void unmap_block(Block *block, bool free_physical)
     {
         auto pool = free_physical ? nullptr : block->pool;
         auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr, block->size }, pool);
