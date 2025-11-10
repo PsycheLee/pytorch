@@ -124,22 +124,22 @@ class ReplayFrame:
 
 class PythonTraceParser:
 
-    def __init__(self, torch_tids: set, hash_data: list, python_call_data: list, param_data: list = None):
-        self._torch_tids = torch_tids
+    def __init__(self, hash_data: list, python_call_data: list, param_data: list = None):
         self._hash_data = hash_data
         self._python_call_data = python_call_data
         self._param_data = param_data
         self._hash_map = {}
         self._param_map = {}
+        self._all_tids = set()
 
-    def get_python_trace_data(self) -> list:
+    def get_python_trace_data(self):
         trace_event_list = self._gen_python_trace_event_data()
         if not trace_event_list:
-            return []
+            return [], set()
         trace_data = [None] * len(trace_event_list)
         for i, event in enumerate(trace_event_list):
             trace_data[i] = TraceEventManager.create_x_event(event, "python_function")
-        return trace_data
+        return trace_data, self._all_tids
 
     def get_python_trace_api_data(self) -> list:
         trace_event_list = self._gen_python_trace_event_data()
@@ -159,8 +159,8 @@ class PythonTraceParser:
     def _group_tarce_data_by_tid(self):
         trace_data_by_tid = defaultdict(lambda: [])
         for call_bean in self._python_call_data:
-            if call_bean.tid in self._torch_tids:
-                trace_data_by_tid[call_bean.tid].append(call_bean)
+            self._all_tids.add(call_bean.tid)
+            trace_data_by_tid[call_bean.tid].append(call_bean)
         return trace_data_by_tid
 
     def _gen_python_trace_event_data(self):

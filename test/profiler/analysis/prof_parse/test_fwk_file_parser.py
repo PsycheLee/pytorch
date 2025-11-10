@@ -68,7 +68,7 @@ class TestFwkFileParser(TestCase):
 
         parser = FwkFileParser(self.test_dir)
 
-        with patch.object(parser, 'get_python_trace_data', return_value=[]), \
+        with patch.object(parser, 'get_python_trace_data', return_value=([], set())), \
              patch.object(parser, 'get_gc_record_trace_data', return_value=[]):
 
             result = parser.get_fwk_trace_data(torch_op_data, enqueue_data, dequeue_data)
