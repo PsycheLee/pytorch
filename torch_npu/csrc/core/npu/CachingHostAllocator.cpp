@@ -82,11 +82,10 @@ struct Block : public BlockSize {
     ExpandableSegment *expandable_segment_{ nullptr };
     std::unordered_set<c10_npu::NPUStream> streams;
     Block(size_t size, void *ptr, bool allocated)
-        : BlockSize(size, ptr), allocated(allocated), event_count(0), streams() {}
+        : BlockSize(size, ptr), allocated(allocated), event_count(0) {}
     
     Block(size_t size, BlockPool *pool, void *ptr)
-        : streams(),
-          BlockSize(size, ptr),
+        : BlockSize(size, ptr),
           requested_size(0),
           pool(pool),
           allocated(0),
@@ -97,8 +96,7 @@ struct Block : public BlockSize {
 
     // constructor for search key
     Block(size_t size)
-        : streams(),
-          BlockSize(size, nullptr),
+        : BlockSize(size, nullptr),
           requested_size(0),
           pool(nullptr),
           allocated(0),
@@ -107,6 +105,10 @@ struct Block : public BlockSize {
           event_count(0)
     {}
 
+    bool is_split() const
+    {
+        return (prev != nullptr) || (next != nullptr);
+    }
     void splice(Block *before, Block *after)
     {
         if (before) {
@@ -655,6 +657,373 @@ protected:
     // outstanding ACL events
     std::deque<std::pair<EventPool::Event, void *>> npu_events;
 };
+
+struct AllocParams {
+    AllocParams(size_t size, BlockPool *pool, size_t alloc_size)
+        : search_key(size), pool(pool), alloc_size(alloc_size), block(nullptr), err(ACL_ERROR_NONE)
+    {}
+
+    size_t size() const
+    {
+        return search_key.size;
+    }
+
+    Block search_key;
+    BlockPool *pool;
+    size_t alloc_size;
+    Block *block;
+    aclError err;
+};
+
+struct ExpandableHostAllocator: HostAllocator {
+
+public:
+    ExpandableHostAllocator() : HostAllocator(), blocks_pool() {
+
+    }
+
+    /* * combine previously split blocks. returns the size of the subsumed block, or 0 on failure. * */
+    size_t try_merge_blocks(Block *dst, Block *src, BlockPool &pool)
+    {
+        if (!src || src->allocated || src->event_count > 0 || !src->stream_uses.empty() || dst->mapped != src->mapped) {
+            return 0;
+        }
+
+        AT_ASSERT(dst->is_split() && src->is_split(), PTA_ERROR(ErrCode::VALUE));
+
+        if (dst->prev == src) {
+            dst->ptr = src->ptr;
+            dst->prev = src->prev;
+            if (dst->prev) {
+                dst->prev->next = dst;
+            }
+        } else {
+            dst->next = src->next;
+            if (dst->next) {
+                dst->next->prev = dst;
+            }
+        }
+
+        const size_t subsumed_size = src->size;
+        dst->size += subsumed_size;
+        auto erased = src->mapped ? pool.blocks.erase(src) : pool.unmapped.erase(src);
+        delete src;
+        src = nullptr;
+
+        return subsumed_size;
+    }
+
+    /* * moves a block into a pool of cached free blocks * */
+    void free_block(Block *block)
+    {
+        AT_ASSERT(!block->allocated && block->event_count == 0, PTA_ERROR(ErrCode::VALUE));
+
+        auto &pool = *block->pool;
+        const std::array<Block *, 2> merge_candidates = { block->prev, block->next };
+        for (Block *merge_candidate : merge_candidates) {
+            try_merge_blocks(block, merge_candidate, pool);
+        }
+
+        active_blocks.erase(block);
+        pool.blocks.insert(block);
+    }
+
+    void process_events()
+    {
+        // Process outstanding npuEvents. Events that are completed are removed
+        // from the queue, and the 'event_count' for the corresponding allocation
+        // is decremented. Stops at the first event which has not been completed.
+        // Since events on different devices or streams may occur out of order,
+        // the processing of some events may be delayed.
+        while (!npu_events.empty()) {
+            auto &e = npu_events.front();
+            EventPool::Event event = std::move(e.first);
+            if (!event->query()) {
+                e.first = std::move(event);
+                break;
+            }
+
+            Block &block = blocks.at(e.second);
+            block.event_count--;
+            if (block.event_count == 0 && !block.allocated) {
+                free_block(&block)
+            }
+            npu_events.pop_front();
+        }
+        return ACL_ERROR_NONE;
+    }
+
+    static size_t round_size(size_t size)
+    {
+        size = size + 32;
+        if (size < kMinBlockSize) {
+            return kMinBlockSize;
+        } else {
+            return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
+        }
+    }
+
+    static size_t get_allocation_size(size_t size)
+    {
+        if (size < kMinLargeAlloc) {
+            return kLargeBuffer;
+        } else {
+            return kRoundLarge * ((size + kRoundLarge - 1) / kRoundLarge);
+        }
+    }
+
+    bool get_free_block(AllocParams &p)
+    {
+        BlockPool &pool = *p.pool;
+        auto it = pool.blocks.lower_bound(&p.search_key);
+        if (it == pool.blocks.end()) {
+            return false;
+        }
+
+        if ((*it)->expandable_segment_) {
+            // if we are allocated to the part of the block that is expandable
+            // for the purposes of "best fit" we consider its size to be the size it
+            // can expand to, not the size it currently is. This means that we
+            // sometimes have to search for blocks with bigger 'size' before
+            // choosing this segment.
+            auto expandable_size = [](Block *b) {
+                return b->size + (b->next && !b->next->mapped ? b->next->size : 0);
+            };
+            auto next = it;
+            next++;
+            while ((*it)->expandable_segment_ && next != pool.blocks.end() && (*next)->stream == p.stream() &&
+                expandable_size(*next) < expandable_size(*it)) {
+                it = next++;
+            }
+        }
+
+        p.block = *it;
+        pool.blocks.erase(it);
+        return true;
+    }
+
+    
+    bool alloc_block(AllocParams &p)
+    {
+        size_t size = p.alloc_size;
+
+        if (total_allocated_memory + size > allowed_memory_maximum) {
+            p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
+            return false;
+        } 
+        p.block = try_allocate_expandable_block(p.pool, p.size());
+        if (p.block) {
+            p.err = ACL_ERROR_NONE;
+        } else {
+            p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
+        }
+        return bool(p.block);
+    }
+
+    // returns the smallest possible address in any segment
+    // where there is enough free address space to fit size
+    // may be composed of free and unmapped segments
+    Block *find_expandable_block(BlockPool *pool, size_t size)
+    {
+        Block key(0);
+
+        auto allocatable = [](Block *b) { return b && !b->allocated && b->event_count == 0 && b->streams.empty(); };
+        auto has_available_address_space = [&](Block *b) {
+            size_t bytes = 0;
+            while (bytes < size && allocatable(b)) {
+                bytes += b->size;
+                b = b->next;
+            }
+            return bytes >= size;
+        };
+        for (auto it = pool->unmapped.lower_bound(&key); it != pool->unmapped.end(); ++it) {
+            Block *c = *it;
+            // we found the lowest address of an unmapped segment
+            // but there might be a free segment we can also use
+            // right before it
+            if (allocatable(c->prev)) {
+                c = c->prev;
+            }
+            if (has_available_address_space(c)) {
+                return c;
+            }
+        }
+        auto segment_size = kLargeBuffer;
+
+        auto segment = new (std::nothrow) ExpandableSegment(segment_size);
+        if (!segment) {
+            ASCEND_LOGE("Failed to allocate ExpandableSegment.");
+            return nullptr;
+        }
+
+        expandable_segments_.emplace_back(segment);
+
+        ExpandableSegment *es = expandable_segments_.back();
+        Block *candidate = new (std::nothrow) Block(es->size(), pool, es->ptr());
+        if (!candidate) {
+            ASCEND_LOGE("Failed to allocate Block.");
+            return nullptr;
+        }
+        candidate->mapped = false;
+        candidate->expandable_segment_ = es;
+        pool->unmapped.insert(candidate);
+        return candidate;
+    }
+
+    bool map_block(Block *to_map, size_t size, BlockPool *map_pool)
+    {
+        TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size, PTA_ERROR(ErrCode::VALUE));
+
+        auto mapped_range = to_map->expandable_segment_->map(SegmentRange{ to_map->ptr, size }, map_pool);
+        // failed to map the memory
+        if (mapped_range.size == 0) {
+            return false;
+        }
+        TORCH_INTERNAL_ASSERT(mapped_range.ptr == to_map->ptr && mapped_range.size >= size,
+            PTA_ERROR(ErrCode::INTERNAL));
+
+        BlockPool &pool = *to_map->pool;
+        pool.unmapped.erase(to_map);
+        to_map->mapped = true;
+
+        if (mapped_range.size < to_map->size) {
+            // to_map -> remaining -> to_map->next(?)
+            Block *remaining = new Block(to_map->size - mapped_range.size, &pool,
+                static_cast<char *>(to_map->ptr) + mapped_range.size);
+            remaining->mapped = false;
+            remaining->expandable_segment_ = to_map->expandable_segment_;
+            remaining->splice(to_map, to_map->next);
+            pool.unmapped.insert(remaining);
+            to_map->size = mapped_range.size;
+        }
+
+        try_merge_blocks(to_map, to_map->prev, pool);
+        try_merge_blocks(to_map, to_map->next, pool);
+
+        pool.blocks.insert(to_map);
+        return true;
+    }
+
+    Block *try_allocate_expandable_block(BlockPool *pool, size_t size)
+    {
+        Block *candidate = find_expandable_block(pool, size);
+        // Candidate is now a list free/unmapped blocks with at least size room:
+        // unmapped -> null
+        // unmapped -> free -> *
+        // free -> unmapped -> *
+
+        if (!candidate->mapped && !map_block(candidate, std::min(candidate->size, size), pool)) {
+            return nullptr;
+        }
+        TORCH_INTERNAL_ASSERT(candidate->mapped, PTA_ERROR(ErrCode::INTERNAL));
+
+        while (candidate->size < size) {
+            // invariant: free -> unmapped -> *
+            // map_block will map some of unmapped and merge with free
+            auto remaining = size - candidate->size;
+            auto new_candidate = candidate->next;
+            if (C10_UNLIKELY(new_candidate == nullptr)) {
+                return nullptr;
+            }
+            if (!map_block(new_candidate, std::min(remaining, candidate->next->size), pool)) {
+                return nullptr;
+            }
+            candidate = new_candidate;
+        }
+        pool->blocks.erase(candidate);
+        return candidate;
+    }
+
+    void synchronize_and_free_events(bool check_error)
+    {
+        // Synchronize on outstanding events and then free associated blocks.
+        for (auto &st : npu_events) {
+            for (auto &e : st.second) {
+                EventPool::Event event = std::move(e.first);
+                auto err = aclrtSynchronizeEvent(*event);
+                if (err != ACL_ERROR_NONE) {
+                    if (check_error) {
+                        NPU_CHECK_ERROR(err);
+                    } else {
+                        ASCEND_LOGE("Event: aclrtSynchronizeEvent failed, event = %p", event.get());
+                    }
+                } else {
+                    ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
+                }
+                Block &block = blocks.at(e.second)
+
+                block->event_count--;
+                if (block->event_count == 0) {
+                    free_block(block);
+                }
+            }
+        }
+
+        npu_events.clear();
+    }
+
+
+    // npuSynchronizeDevice must be executed before this function can be called
+    bool release_cached_blocks(bool check_error, bool free_physical)
+    {
+        // First ensure that all blocks that can't currently be allocated due to
+        // outstanding events are returned to the pool.
+        synchronize_and_free_events(check_error);
+
+        // Free all non-split cached blocks
+        release_blocks(blocks_pool, free_physical);
+        return true;
+    }
+
+    aclError malloc(void **ptr, size_t size) override {
+        std::lock_guard<std::mutex> lock(mutex);
+            // process outstanding npu events which may have occurred
+        aclError err = processEvents();
+        if (err != ACL_ERROR_NONE) {
+            return err;
+        }
+        auto size = round_size(orig_size);
+        auto &pool = blocks_pool;
+
+        const size_t alloc_size = get_allocation_size(size);
+        AllocParams params(size, &pool, alloc_size);
+
+        // First, try to get a block from the existing pool.
+        bool block_found = get_free_block(params) || alloc_block(params);
+        
+
+        if (!block_found) {
+            ASCEND_LOGE("Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
+            block_found = (release_cached_blocks(true, true) && alloc_block(params));
+        }
+
+        return ACL_ERROR_NONE;
+    }
+
+    aclError free(void *ptr) override {
+
+    }
+
+    void emptyCache() override {
+
+    }
+
+private:
+    BlockPool blocks_pool;
+
+    // allocated or in use by a stream
+    ska::flat_hash_set<Block *> active_blocks;
+
+    // record used memory.
+    size_t total_allocated_memory = 0;
+
+    // record maximum allowed memory.
+    size_t total_reserved_memory = 0;
+
+    // all live expandable segments
+    std::vector<ExpandableSegment *> expandable_segments_;
+
+};
 } // namespace
 
 static HostAllocator& getHostAllocator()
@@ -739,44 +1108,6 @@ c10::Allocator *getPinnedMemoryAllocator()
     }
     return getCachingHostAllocator();
 }
-
-
-
-struct ExpandableHostAllocator: HostAllocator {
-
-public:
-    ExpandableHostAllocator() : HostAllocator(), blocks_pool() {
-
-    }
-
-    aclError malloc(void **ptr, size_t size) override {
-        
-    }
-
-    aclError free(void *ptr) override {
-
-    }
-
-    void emptyCache() override {
-
-    }
-
-private:
-    BlockPool blocks_pool;
-
-    // allocated or in use by a stream
-    ska::flat_hash_set<Block *> active_blocks;
-
-    // record used memory.
-    size_t total_allocated_memory = 0;
-
-    // record maximum allowed memory.
-    size_t total_reserved_memory = 0;
-
-    // all live expandable segments
-    std::vector<ExpandableSegment *> expandable_segments_;
-
-};
 
 } // namespace native
 } // namespace at_npu
