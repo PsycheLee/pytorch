@@ -879,6 +879,16 @@ public:
         return instance().m_page_size_1g;
     }
 
+    static size_t pinned_reserve_segment_size()
+    {
+        return instance().m_pinned_reserve_segment_size;
+    }
+
+    static void set_pinned_reserve_segment_size(size_t size)
+    {
+        instance().m_pinned_reserve_segment_size = size;
+    }
+    
     static CachingAllocatorConfig &instance()
     {
         static CachingAllocatorConfig *s_instance = ([]() {
