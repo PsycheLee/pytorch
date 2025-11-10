@@ -6,7 +6,6 @@ from unittest.mock import patch
 from torch.distributed.rendezvous import register_rendezvous_handler as register_rendezvous_handler
 from torch._C._distributed_c10d import _DEFAULT_PG_TIMEOUT
 from torch.distributed import Store, PrefixStore
-from torch.distributed.elastic.rendezvous.api import RendezvousParameters, RendezvousHandler, RendezvousInfo, RendezvousStoreInfo
 from torch.distributed.elastic.rendezvous.api import rendezvous_handler_registry as handler_registry
 from torch.distributed.elastic.rendezvous.utils import parse_rendezvous_endpoint
 from torch_npu.distributed.run import parse_args as torch_parse_cmd_args
