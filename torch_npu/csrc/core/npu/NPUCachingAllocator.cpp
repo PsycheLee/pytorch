@@ -103,7 +103,6 @@ const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version wh
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
 const std::string kCannModule = "CANN";               // cann module name
 constexpr int kPrecision = 4;                         // precision of the memory usage information
-constexpr double kMB = 1024.0 * 1024.0;               // 1 MB = 1024 * 1024 bytes
 
 static char SHAREABLE_HANDLE_VERSION = 1;
 enum ShareableHandleType : char {
