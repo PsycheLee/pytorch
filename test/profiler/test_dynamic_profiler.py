@@ -568,18 +568,19 @@ class TestDynamicProfiler(TestCase):
         DynamicProfilerUtils.DYNAMIC_PROFILER_MODEL = DynamicProfilerUtils.DynamicProfilerConfigModel.DYNO_CONFIG
         original_stdout_log = DynamicProfilerUtils.stdout_log
         log_calls = []
-        def log_function(msg, level):
-            log_calls.append((msg, level))
+
+        def log_function(msgs, level):
+            log_calls.append((msgs, level))
 
         DynamicProfilerUtils.stdout_log = log_function
 
         try:
-            DynamicProfilerUtils.out_log("test message", DynamicProfilerUtils.LoggerLevelEnum.INFO)
+            DynamicProfilerUtils.out_log("test messages", DynamicProfilerUtils.LoggerLevelEnum.INFO)
             DynamicProfilerUtils.out_log("test warning", DynamicProfilerUtils.LoggerLevelEnum.WARNING)
             DynamicProfilerUtils.out_log("test error", DynamicProfilerUtils.LoggerLevelEnum.ERROR)
 
             self.assertEqual(len(log_calls), 3)
-            self.assertEqual(log_calls[0], ("test message", DynamicProfilerUtils.LoggerLevelEnum.INFO))
+            self.assertEqual(log_calls[0], ("test messages", DynamicProfilerUtils.LoggerLevelEnum.INFO))
             self.assertEqual(log_calls[1], ("test warning", DynamicProfilerUtils.LoggerLevelEnum.WARNING))
             self.assertEqual(log_calls[2], ("test error", DynamicProfilerUtils.LoggerLevelEnum.ERROR))
         finally:
