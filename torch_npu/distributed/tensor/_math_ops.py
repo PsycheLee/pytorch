@@ -161,69 +161,33 @@ def npu_rms_norm_backward_strategy(op_schema: OpSchema) -> OpStrategy:
 
     return out_tuple_strategy
 
-# Tiling mode in CANN
-def _get_rotary_layout(x_shape, r_shape):
-    x_first, x_second, x_third = x_shape[0:3]
-    r_first, r_second, r_third = r_shape[0:3]
-
-    if r_first == x_first and r_second == x_second and r_third == x_third:
-        # layout: x = r, NO_BROADCAST
-        return "NO_BROADCAST"
-    elif r_first == 1 and r_second == 1 and r_third == 1:
-        # x: BND, r: D
-        return "BND"
-    elif x_first != r_first and x_second != r_second:
-        return "BNSD"
-    elif x_first != r_first and x_third != r_third:
-        return "BSND"
-    elif x_second != r_second and x_third != r_third:
-        return "SBND"
-    elif x_first != r_first and (r_second == 1 or r_third == 1):
-        # x: B1SD or BS1D
-        return "BSND"
-    elif x_second != r_second and r_third == 1:
-        # x: SB1D
-        return "SBND"
-    elif r_third != x_third and r_first == x_first and r_second == x_second:
-        # r: BS1D or SB1D
-        return "SBND"
-    elif r_second != x_second and r_first == x_first and r_third == x_third:
-        # r: B1SD
-        return "R_B1SD"
-    else:
-        return "UNKNOWN"
 
 @register_sharding(npu.npu_rotary_mul.default)
 def npu_rotary_mul_strategy(input, r1, r2, rotary_mode="half"):
     acceptable_shardings = []
 
-    # add all replicate strategy
+    # all replicate strategy
     replicate_strategy = (
         [Replicate()], # output
         [Replicate(), Replicate(), Replicate(), None] # input, r1, r2, rotary_mode
     )
     acceptable_shardings.append(replicate_strategy)
 
-    # for strategy_index, default_sharding in enumerate(input.placements):
-    #     sharding_strategy = (
-    #         [default_sharding],
-    #         [default_sharding, Replicate(), Replicate(), None]
-    #     )
-    #     acceptable_shardings.append(sharding_strategy)
-
-    # dp/tp sharding strategy
-    if _get_rotary_layout(input.shape, r1.shape) == "SBND":
-        dp_sharding_strategy = (
-            [Shard(1)],
-            [Shard(1), Replicate(), Replicate(), None]
-        )
-        acceptable_shardings.append(dp_sharding_strategy)
-
-        tp_sharding_strategy = (
-            [Shard(2)],
-            [Shard(2), Replicate(), Replicate(), None]
-        )
-        acceptable_shardings.append(tp_sharding_strategy)
+    # sharding strategy
+    # for any layout of input, the last dim always be D, which is not shardable
+    for i in range(input.ndim - 1):
+        # x, r1, r2 have the same layout, while B/N in r1/r2 can be 1, r1 and r2 have the same shape
+        if r1.shape[i] == 1:
+            sharding_strategy = (
+                [Shard(i)],
+                [Shard(i), Replicate(), Replicate(), None]
+            )
+        else:
+            sharding_strategy = (
+                [Shard(i)],
+                [Shard(i), Shard(i), Shard(i), None]
+            )
+        acceptable_shardings.append(sharding_strategy)
 
     return acceptable_shardings
 
@@ -233,33 +197,27 @@ def npu_rotary_mul_strategy(input, r1, r2, rotary_mode="half"):
 def custom_npu_rotary_mul_backward_sharding(grad, input, r1, r2, rotary_mode='half'):
     acceptable_shardings = []
 
-    # add all replicate strategy
+    # all replicate strategy
     replicate_strategy = (
         [Replicate(), Replicate(), Replicate()], # dx, d_r1, d_r2
         [Replicate(), Replicate(), Replicate(), Replicate(), None] # grad, input, r1, r2, rotary_mode
     )
     acceptable_shardings.append(replicate_strategy)
 
-    # add sharding strategy
-    # for strategy_index, default_sharding in enumerate(input.placements):
-    #     sharding_strategy = (
-    #         [default_sharding, Partial(), Partial()],
-    #         [default_sharding, default_sharding, Replicate(), Replicate(), None]
-    #     )
-    #     acceptable_shardings.append(sharding_strategy)
-
-    # dp/tp sharding strategy
-    if _get_rotary_layout(input.shape, r1.shape) == "SBND":
-        dp_sharding_strategy = (
-            [Shard(1), Partial(), Partial()],
-            [Shard(1), Shard(1), Replicate(), Replicate(), None]
-        )
-        acceptable_shardings.append(dp_sharding_strategy)
-
-        tp_sharding_strategy = (
-            [Shard(2), Partial(), Partial()],
-            [Shard(2), Shard(2), Replicate(), Replicate(), None]
-        )
-        acceptable_shardings.append(tp_sharding_strategy)
+    # sharding strategy
+    # for any layout of input, the last dim always be D, which is not shardable
+    for i in range(input.ndim - 1):
+        # x, r1, r2 have the same layout, while B/N in r1, r2 can be 1, r1 and r2 have the same shape
+        if r1.shape[i] == 1:
+            sharding_strategy = (
+                [Shard(i), Partial(), Partial()],
+                [Shard(i), Shard(i), Replicate(), Replicate(), None]
+            )
+        else:
+            sharding_strategy = (
+                [Shard(i), Shard(i), Shard(i)],
+                [Shard(i), Shard(i), Shard(i), Shard(i), None]
+            )
+        acceptable_shardings.append(sharding_strategy)
 
     return acceptable_shardings
