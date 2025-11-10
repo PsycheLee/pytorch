@@ -113,7 +113,7 @@ class BasicDbParser(BaseParser):
             return
         profiler_metadata = FileManager.file_read_all(profiler_metadata_path)
         try:
-            profiler_metadata = json.loads(profiler_metadata)
+            profiler_metadata = FileManager.read_json_from_content(profiler_metadata)
         except json.JSONDecodeError as e:
             self.logger.warning("profiler_metadata.json parse failed, error is: %s", str(e))
             return
