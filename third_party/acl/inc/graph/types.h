@@ -301,8 +301,7 @@ inline int32_t GetC0Format(int32_t format)
 
 inline int64_t GetC0Value(int32_t format)
 {
-  if (!HasC0Format(format))
-  {
+  if (!HasC0Format(format)) {
     return -1;
   }
   return static_cast<int64_t>(1 <<
@@ -404,7 +403,8 @@ struct TensorType {
 };
 
 struct ListTensorType {
-  explicit ListTensorType(const TensorType &type) : tensor_type(type) {}
+  explicit ListTensorType(const TensorType &type) : tensor_type(type)
+  {}
   TensorType tensor_type;
 };
 
