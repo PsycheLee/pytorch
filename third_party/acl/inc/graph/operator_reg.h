@@ -37,19 +37,19 @@ ge::AscendString ConvertToAscendString(T str);
 template <>
 inline ge::AscendString ConvertToAscendString<const char *>(const char *str)
 {
-  return ge::AscendString(str);
+    return ge::AscendString(str);
 }
 
 template <>
 inline ge::AscendString ConvertToAscendString<std::string>(std::string str)
 {
-  return ge::AscendString(str.c_str());
+    return ge::AscendString(str.c_str());
 }
 
 template <>
 inline ge::AscendString ConvertToAscendString<ge::AscendString>(ge::AscendString str)
 {
-  return str;
+    return str;
 }
 
 template <typename T>
@@ -58,17 +58,17 @@ std::vector<ge::AscendString> ConvertToListAscendString(T strs);
 template <>
 inline std::vector<ge::AscendString> ConvertToListAscendString(std::vector<std::string> strs)
 {
-  std::vector<ge::AscendString> ascend_strs(strs.size());
-  for (size_t i = 0; i < strs.size(); ++i) {
-    ascend_strs[i] = ge::AscendString(strs[i].c_str());
-  }
-  return ascend_strs;
+    std::vector<ge::AscendString> ascend_strs(strs.size());
+    for (size_t i = 0; i < strs.size(); ++i) {
+        ascend_strs[i] = ge::AscendString(strs[i].c_str());
+    }
+    return ascend_strs;
 }
 
 template <>
 inline std::vector<ge::AscendString> ConvertToListAscendString(std::vector<ge::AscendString> strs)
 {
-  return strs;
+    return strs;
 }
 
 namespace ge {
@@ -77,62 +77,62 @@ using std::string;
 using std::vector;
 
 #define ATTR_String(x, ...)                                                                                            \
-  graphStatus get_attr_##x(AscendString &ret) const {                                                                  \
-    std::string ret_str = __VA_ARGS__;                                                                                 \
-    if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                                  \
-      ret = AscendString(ret_str.c_str());                                                                             \
+    graphStatus get_attr_##x(AscendString &ret) const {                                                                \
+        std::string ret_str = __VA_ARGS__;                                                                             \
+        if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                              \
+            ret = AscendString(ret_str.c_str());                                                                       \
+        }                                                                                                              \
+        return GRAPH_SUCCESS;                                                                                          \
     }                                                                                                                  \
-    return GRAPH_SUCCESS;                                                                                              \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const char *v) {                                                                            \
-    Operator::SetAttr(#x, v);                                                                                          \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const function<AscendString()> &v) {                                                        \
-    (void) v;                                                                                                          \
-    return *this;                                                                                                      \
-  }
+    _THIS_TYPE &set_attr_##x(const char *v) {                                                                          \
+        Operator::SetAttr(#x, v);                                                                                      \
+        return *this;                                                                                                  \
+    }                                                                                                                  \
+    _THIS_TYPE &set_attr_##x(const function<AscendString()> &v) {                                                      \
+        (void) v;                                                                                                      \
+        return *this;                                                                                                  \
+    }
 
 #define ATTR_ListString(x, ...)                                                                                        \
-  graphStatus get_attr_##x(std::vector<AscendString> &ret) const {                                                     \
-    std::vector<std::string> ret_strs = __VA_ARGS__;                                                                   \
-    if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                                  \
-      for (auto &ret_str : ret_strs) {                                                                                 \
-        ret.emplace_back(ret_str.c_str());                                                                             \
-      }                                                                                                                \
+    graphStatus get_attr_##x(std::vector<AscendString> &ret) const {                                                   \
+        std::vector<std::string> ret_strs = __VA_ARGS__;                                                               \
+        if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                              \
+            for (auto &ret_str : ret_strs) {                                                                           \
+                ret.emplace_back(ret_str.c_str());                                                                     \
+            }                                                                                                          \
+        }                                                                                                              \
+        return GRAPH_SUCCESS;                                                                                          \
     }                                                                                                                  \
-    return GRAPH_SUCCESS;                                                                                              \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const std::vector<AscendString> &v) {                                                       \
-    Operator::SetAttr(#x, v);                                                                                          \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const function<vector<AscendString>()> &v) {                                                \
-    (void) v;                                                                                                          \
-    return *this;                                                                                                      \
-  }
+    _THIS_TYPE &set_attr_##x(const std::vector<AscendString> &v) {                                                     \
+        Operator::SetAttr(#x, v);                                                                                      \
+        return *this;                                                                                                  \
+    }                                                                                                                  \
+    _THIS_TYPE &set_attr_##x(const function<vector<AscendString>()> &v) {                                              \
+        (void) v;                                                                                                      \
+        return *this;                                                                                                  \
+    }
 
 #define ATTR_AscendString(x, ...)                                                                                      \
-  graphStatus get_attr_##x(AscendString &ret) const {                                                                  \
-    AscendString ret_str = __VA_ARGS__;                                                                                \
-    if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                                  \
-      ret = AscendString(ret_str);                                                                                     \
-    }                                                                                                                  \
-    return GRAPH_SUCCESS;                                                                                              \
-  }
+    graphStatus get_attr_##x(AscendString &ret) const {                                                                \
+        AscendString ret_str = __VA_ARGS__;                                                                            \
+        if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                              \
+            ret = AscendString(ret_str);                                                                               \
+        }                                                                                                              \
+        return GRAPH_SUCCESS;                                                                                          \
+    }
 
 #define ATTR_ListAscendString(x, ...)                                                                                  \
-  graphStatus get_attr_##x(std::vector<AscendString> &ret) const {                                                     \
-    std::vector<AscendString> ret_strs = __VA_ARGS__;                                                                  \
-    if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                                  \
-      for (auto &ret_str : ret_strs) {                                                                                 \
-        if (ret_str.GetString() != nullptr) {                                                                          \
-          ret.emplace_back(ret_str.GetString());                                                                       \
+    graphStatus get_attr_##x(std::vector<AscendString> &ret) const {                                                   \
+        std::vector<AscendString> ret_strs = __VA_ARGS__;                                                              \
+        if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                              \
+            for (auto &ret_str : ret_strs) {                                                                           \
+                if (ret_str.GetString() != nullptr) {                                                                  \
+                    ret.emplace_back(ret_str.GetString());                                                             \
+                }                                                                                                      \
+            }                                                                                                          \
         }                                                                                                              \
-      }                                                                                                                \
-    }                                                                                                                  \
-    return GRAPH_SUCCESS;                                                                                              \
-  }
+        return GRAPH_SUCCESS;                                                                                          \
+    }
 
 #define ATTR_Int(x, ...)
 #define ATTR_Float(x, ...)
@@ -153,16 +153,16 @@ using std::vector;
 #define SET_VALUE_AscendString(x) auto value = ConvertToAscendString(x)
 
 #define SET_VALUE_ListString(x)                                                                                        \
-  auto input = (x);                                                                                                    \
-  std::vector<AscendString> value = ConvertToListAscendString(input)
+    auto input = (x);                                                                                                  \
+    std::vector<AscendString> value = ConvertToListAscendString(input)
 
 #define SET_VALUE_ListAcendString(x)                                                                                   \
-  auto input = (x);                                                                                                    \
-  std::vector<AscendString> value = ConvertToListAscendString(input)
+    auto input = (x);                                                                                                  \
+    std::vector<AscendString> value = ConvertToListAscendString(input)
 
 #define SET_VALUE_ListAscendString(x)                                                                                  \
-  auto input = (x);                                                                                                    \
-  std::vector<AscendString> value = ConvertToListAscendString(input)
+    auto input = (x);                                                                                                  \
+    std::vector<AscendString> value = ConvertToListAscendString(input)
 
 #define SET_VALUE_Int(x) auto value = (x)
 #define SET_VALUE_Float(x) auto value = (x)
@@ -180,52 +180,52 @@ using std::vector;
 #define SET_VALUE_ListNamedAttrs(x) auto value = (x)
 
 #define REQUIRED_ATTR_String(x)                                                                                        \
-  graphStatus get_attr_##x(AscendString &ret) const {                                                                  \
-    if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                                  \
-      return GRAPH_FAILED;                                                                                             \
+    graphStatus get_attr_##x(AscendString &ret) const {                                                                \
+        if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                              \
+            return GRAPH_FAILED;                                                                                       \
+        }                                                                                                              \
+        return GRAPH_SUCCESS;                                                                                          \
     }                                                                                                                  \
-    return GRAPH_SUCCESS;                                                                                              \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const char *v) {                                                                            \
-    Operator::SetAttr(#x, v);                                                                                          \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const function<AscendString()> &v) {                                                        \
-    (void) v;                                                                                                          \
-    return *this;                                                                                                      \
-  }
+    _THIS_TYPE &set_attr_##x(const char *v) {                                                                          \
+        Operator::SetAttr(#x, v);                                                                                      \
+        return *this;                                                                                                  \
+    }                                                                                                                  \
+    _THIS_TYPE &set_attr_##x(const function<AscendString()> &v) {                                                      \
+        (void) v;                                                                                                      \
+        return *this;                                                                                                  \
+    }
 
 #define REQUIRED_ATTR_ListString(x)                                                                                    \
-  graphStatus get_attr_##x(std::vector<AscendString> &ret) const {                                                     \
-    if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                                  \
-      return GRAPH_FAILED;                                                                                             \
+    graphStatus get_attr_##x(std::vector<AscendString> &ret) const {                                                   \
+        if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                              \
+           return GRAPH_FAILED;                                                                                        \
+        }                                                                                                              \
+        return GRAPH_SUCCESS;                                                                                          \
     }                                                                                                                  \
-    return GRAPH_SUCCESS;                                                                                              \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const std::vector<AscendString> &v) {                                                       \
-    Operator::SetAttr(#x, v);                                                                                          \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const function<vector<AscendString>()> &v) {                                                \
-    (void) v;                                                                                                          \
-    return *this;                                                                                                      \
-  }
+    _THIS_TYPE &set_attr_##x(const std::vector<AscendString> &v) {                                                     \
+        Operator::SetAttr(#x, v);                                                                                      \
+        return *this;                                                                                                  \
+    }                                                                                                                  \
+    _THIS_TYPE &set_attr_##x(const function<vector<AscendString>()> &v) {                                              \
+        (void) v;                                                                                                      \
+        return *this;                                                                                                  \
+    }
 
 #define REQUIRED_ATTR_AscendString(x)                                                                                  \
-  graphStatus get_attr_##x(AscendString &ret) const {                                                                  \
-    if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                                  \
-      return GRAPH_FAILED;                                                                                             \
-    }                                                                                                                  \
-    return GRAPH_SUCCESS;                                                                                              \
+    graphStatus get_attr_##x(AscendString &ret) const {                                                                \
+        if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                              \
+            return GRAPH_FAILED;                                                                                       \
+        }                                                                                                              \
+        return GRAPH_SUCCESS;                                                                                          \
   }
 
 #define REQUIRED_ATTR_ListAscendString(x)                                                                              \
-  graphStatus get_attr_##x(std::vector<AscendString> &ret) const {                                                     \
-    if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                                  \
-      return GRAPH_FAILED;                                                                                             \
-    }                                                                                                                  \
-    return GRAPH_SUCCESS;                                                                                              \
-  }
+    graphStatus get_attr_##x(std::vector<AscendString> &ret) const {                                                   \
+        if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                              \
+            return GRAPH_FAILED;                                                                                       \
+        }                                                                                                              \
+        return GRAPH_SUCCESS;                                                                                          \
+    }
 
 #define REQUIRED_ATTR_Int(x)
 #define REQUIRED_ATTR_Float(x)
@@ -243,418 +243,391 @@ using std::vector;
 #define REQUIRED_ATTR_ListNamedAttrs(x)
 
 class OpReg {
- public:
-   OpReg &N()
-   {
-     return *this;
-   }
+public:
+    OpReg &N() { return *this; }
 
-   OpReg &ATTR()
-   {
-     return *this;
-   }
+    OpReg &ATTR() { return *this; }
 
-   OpReg &REQUIRED_ATTR()
-   {
-     return *this;
-   }
+    OpReg &REQUIRED_ATTR() { return *this; }
 
-   OpReg &INPUT()
-   {
-     return *this;
-   }
+    OpReg &INPUT() { return *this; }
 
-   OpReg &OPTIONAL_INPUT()
-   {
-     return *this;
-   }
+    OpReg &OPTIONAL_INPUT() { return *this; }
 
-   OpReg &OUTPUT()
-   {
-     return *this;
-   }
+    OpReg &OUTPUT() { return *this; }
 
-   OpReg &GRAPH()
-   {
-     return *this;
-   }
+    OpReg &GRAPH() { return *this; }
 
-   OpReg &DYNAMIC_GRAPH()
-   {
-     return *this;
-   }
+    OpReg &DYNAMIC_GRAPH() { return *this; }
 
-   OpReg &INFER_SHAPE_AND_TYPE()
-   {
-     return *this;
-   }
+    OpReg &INFER_SHAPE_AND_TYPE() { return *this; }
 };
 
 #define REG_OP(x)                                                                                                      \
-  namespace op {                                                                                                       \
-  class x : public Operator {                                                                                          \
-    typedef x _THIS_TYPE;                                                                                              \
+    namespace op {                                                                                                     \
+        class x : public Operator {                                                                                    \
+            typedef x _THIS_TYPE;                                                                                      \
                                                                                                                        \
-   public:                                                                                                             \
-    ATTRIBUTED_DEPRECATED(x(const char *))                                                                             \
-    explicit FORCE_INLINE x(const std::string &name) : Operator(name.c_str(), #x) {                                    \
-      __##x();                                                                                                         \
-    }                                                                                                                  \
-    explicit FORCE_INLINE x(const char *name) : Operator(name, #x) {                                                   \
-      __##x();                                                                                                         \
-    }                                                                                                                  \
-    explicit FORCE_INLINE x(const AscendString &name) : Operator(name, #x) {                                           \
-      __##x();                                                                                                         \
-    }                                                                                                                  \
-    FORCE_INLINE x() : Operator(#x) {                                                                                  \
-      __##x();                                                                                                         \
-    }                                                                                                                  \
+        public:                                                                                                        \
+            ATTRIBUTED_DEPRECATED(x(const char *))                                                                     \
+            explicit FORCE_INLINE x(const std::string &name) : Operator(name.c_str(), #x) {                            \
+                __##x();                                                                                               \
+            }                                                                                                          \
+            explicit FORCE_INLINE x(const char *name) : Operator(name, #x) {                                           \
+                __##x();                                                                                               \
+            }                                                                                                          \
+            explicit FORCE_INLINE x(const AscendString &name) : Operator(name, #x) {                                   \
+                __##x();                                                                                               \
+            }                                                                                                          \
+            FORCE_INLINE x() : Operator(#x) {                                                                          \
+                __##x();                                                                                               \
+            }                                                                                                          \
                                                                                                                        \
-   private:                                                                                                            \
-    void FORCE_INLINE __##x() {                                                                                        \
-      OpReg()
+        private:                                                                                                       \
+            void FORCE_INLINE __##x() {                                                                                \
+                OpReg()
 
 #define ATTR(x, Type, ...)                                                                                             \
-  N();                                                                                                                 \
-  __attr_##x();                                                                                                        \
-  }                                                                                                                    \
-                                                                                                                       \
- public:                                                                                                               \
-  ATTRIBUTED_DEPRECATED(static const void name_attr_##x(AscendString &))                                               \
-  static const std::string name_attr_##x() {                                                                           \
-    return #x;                                                                                                         \
-  }                                                                                                                    \
-  static void name_attr_##x(AscendString &attr) {                                                                      \
-    attr = AscendString(#x);                                                                                           \
-  }                                                                                                                    \
-  ATTR_##Type(x, __VA_ARGS__) Op##Type get_attr_##x() const {                                                          \
-    Op##Type ret = __VA_ARGS__;                                                                                        \
-    if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                                  \
-      return ret;                                                                                                      \
+    N();                                                                                                               \
+    __attr_##x();                                                                                                      \
     }                                                                                                                  \
-    return ret;                                                                                                        \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const Op##Type &v) {                                                                        \
-    Operator::SetAttr(#x, v);                                                                                          \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const function<Op##Type()> &v) {                                                            \
-    (void) v;                                                                                                          \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
                                                                                                                        \
- private:                                                                                                              \
-  void FORCE_INLINE __attr_##x() {                                                                                     \
-    SET_VALUE_##Type(Op##Type(__VA_ARGS__));                                                                           \
-    Operator::AttrRegister(#x, value);                                                                                 \
-    std::string attr_name(#x);                                                                                         \
-    (void) OpReg()
+  public:                                                                                                              \
+      ATTRIBUTED_DEPRECATED(static const void name_attr_##x(AscendString &))                                           \
+      static const std::string name_attr_##x() {                                                                       \
+          return #x;                                                                                                   \
+      }                                                                                                                \
+      static void name_attr_##x(AscendString &attr) {                                                                  \
+          attr = AscendString(#x);                                                                                     \
+      }                                                                                                                \
+      ATTR_##Type(x, __VA_ARGS__) Op##Type get_attr_##x() const {                                                      \
+          Op##Type ret = __VA_ARGS__;                                                                                  \
+          if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                            \
+              return ret;                                                                                              \
+          }                                                                                                            \
+          return ret;                                                                                                  \
+      }                                                                                                                \
+      _THIS_TYPE &set_attr_##x(const Op##Type &v) {                                                                    \
+          Operator::SetAttr(#x, v);                                                                                    \
+          return *this;                                                                                                \
+      }                                                                                                                \
+      _THIS_TYPE &set_attr_##x(const function<Op##Type()> &v) {                                                        \
+          (void) v;                                                                                                    \
+          return *this;                                                                                                \
+      }                                                                                                                \
+                                                                                                                       \
+  private:                                                                                                             \
+      void FORCE_INLINE __attr_##x() {                                                                                 \
+          SET_VALUE_##Type(Op##Type(__VA_ARGS__));                                                                     \
+          Operator::AttrRegister(#x, value);                                                                           \
+          std::string attr_name(#x);                                                                                   \
+          (void) OpReg()
 
 #define REQUIRED_ATTR(x, Type)                                                                                         \
-  N();                                                                                                                 \
-  __required_attr_##x();                                                                                               \
-  }                                                                                                                    \
-                                                                                                                       \
- public:                                                                                                               \
-  ATTRIBUTED_DEPRECATED(static const void name_attr_##x(AscendString &))                                               \
-  static const std::string name_attr_##x() {                                                                           \
-    return #x;                                                                                                         \
-  }                                                                                                                    \
-  static void name_attr_##x(AscendString &attr_name) {                                                                 \
-    attr_name = AscendString(#x);                                                                                      \
-  }                                                                                                                    \
-  REQUIRED_ATTR_##Type(x) Op##Type get_attr_##x() const {                                                              \
-    Op##Type ret;                                                                                                      \
-    if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                                  \
-      return ret;                                                                                                      \
+    N();                                                                                                               \
+    __required_attr_##x();                                                                                             \
     }                                                                                                                  \
-    return ret;                                                                                                        \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const Op##Type &v) {                                                                        \
-    Operator::SetAttr(#x, v);                                                                                          \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_attr_##x(const function<Op##Type()> &v) {                                                            \
-    (void) v;                                                                                                          \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
                                                                                                                        \
- private:                                                                                                              \
-  void FORCE_INLINE __required_attr_##x() {                                                                            \
-    Operator::RequiredAttrWithTypeRegister(#x, #Type);                                                                 \
-    std::string attr_name(#x);                                                                                         \
-    (void) OpReg()
+    public:                                                                                                            \
+        ATTRIBUTED_DEPRECATED(static const void name_attr_##x(AscendString &))                                         \
+        static const std::string name_attr_##x() {                                                                     \
+            return #x;                                                                                                 \
+        }                                                                                                              \
+        static void name_attr_##x(AscendString &attr_name) {                                                           \
+            attr_name = AscendString(#x);                                                                              \
+        }                                                                                                              \
+        REQUIRED_ATTR_##Type(x) Op##Type get_attr_##x() const {                                                        \
+            Op##Type ret;                                                                                              \
+            if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                          \
+                return ret;                                                                                            \
+            }                                                                                                          \
+            return ret;                                                                                                \
+        }                                                                                                              \
+        _THIS_TYPE &set_attr_##x(const Op##Type &v) {                                                                  \
+            Operator::SetAttr(#x, v);                                                                                  \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        _THIS_TYPE &set_attr_##x(const function<Op##Type()> &v) {                                                      \
+            (void) v;                                                                                                  \
+            return *this;                                                                                              \
+        }                                                                                                              \
+                                                                                                                       \
+    private:                                                                                                           \
+        void FORCE_INLINE __required_attr_##x() {                                                                      \
+            Operator::RequiredAttrWithTypeRegister(#x, #Type);                                                         \
+            std::string attr_name(#x);                                                                                 \
+            (void) OpReg()
 
 #define DATATYPE(x, t)                                                                                                 \
-  N();                                                                                                                 \
-  __datatype_##x();                                                                                                    \
-  }                                                                                                                    \
+    N();                                                                                                               \
+    __datatype_##x();                                                                                                  \
+    }                                                                                                                  \
                                                                                                                        \
- private:                                                                                                              \
-  void FORCE_INLINE __datatype_##x() {                                                                                 \
-    auto type_range = t;                                                                                               \
-    Operator::DataTypeRegister(#x, type_range);                                                                        \
-    (void) OpReg()
+  private:                                                                                                             \
+      void FORCE_INLINE __datatype_##x() {                                                                             \
+          auto type_range = t;                                                                                         \
+          Operator::DataTypeRegister(#x, type_range);                                                                  \
+          (void) OpReg()
 
 #define INPUT(x, t)                                                                                                    \
-  N();                                                                                                                 \
-  __input_##x();                                                                                                       \
-  }                                                                                                                    \
+    N();                                                                                                               \
+    __input_##x();                                                                                                     \
+    }                                                                                                                  \
                                                                                                                        \
- public:                                                                                                               \
-  ATTRIBUTED_DEPRECATED(static const void name_in_##x(AscendString &))                                                 \
-  static const std::string name_in_##x() {                                                                             \
-    return #x;                                                                                                         \
-  }                                                                                                                    \
-  static void name_in_##x(AscendString &name) {                                                                        \
-    name = AscendString(#x);                                                                                           \
-  }                                                                                                                    \
-  ATTRIBUTED_DEPRECATED(_THIS_TYPE &set_input_##x##_by_name(Operator &, const char *))                                 \
-  _THIS_TYPE &set_input_##x(Operator &v, const std::string &srcName) {                                                 \
-    Operator::SetInput(#x, v, srcName.c_str());                                                                        \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_input_##x##_by_name(Operator &v, const char *srcName) {                                              \
-    Operator::SetInput(#x, v, srcName);                                                                                \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_input_##x(Operator &v, uint32_t index) {                                                             \
-    Operator::SetInput(#x, v, index);                                                                                  \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_input_##x(Operator &v) {                                                                             \
-    Operator::SetInput(#x, v);                                                                                         \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  TensorDesc get_input_desc_##x() const {                                                                              \
-    return Operator::GetInputDescByName(#x);                                                                           \
-  }                                                                                                                    \
-  graphStatus update_input_desc_##x(const TensorDesc &tensorDesc) {                                                    \
-    return Operator::UpdateInputDesc(#x, tensorDesc);                                                                  \
-  }                                                                                                                    \
+    public:                                                                                                            \
+        ATTRIBUTED_DEPRECATED(static const void name_in_##x(AscendString &))                                           \
+        static const std::string name_in_##x() {                                                                       \
+            return #x;                                                                                                 \
+        }                                                                                                              \
+        static void name_in_##x(AscendString &name) {                                                                  \
+            name = AscendString(#x);                                                                                   \
+        }                                                                                                              \
+        ATTRIBUTED_DEPRECATED(_THIS_TYPE &set_input_##x##_by_name(Operator &, const char *))                           \
+        _THIS_TYPE &set_input_##x(Operator &v, const std::string &srcName) {                                           \
+            Operator::SetInput(#x, v, srcName.c_str());                                                                \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        _THIS_TYPE &set_input_##x##_by_name(Operator &v, const char *srcName) {                                        \
+            Operator::SetInput(#x, v, srcName);                                                                        \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        _THIS_TYPE &set_input_##x(Operator &v, uint32_t index) {                                                       \
+            Operator::SetInput(#x, v, index);                                                                          \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        _THIS_TYPE &set_input_##x(Operator &v) {                                                                       \
+            Operator::SetInput(#x, v);                                                                                 \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        TensorDesc get_input_desc_##x() const {                                                                        \
+            return Operator::GetInputDescByName(#x);                                                                   \
+        }                                                                                                              \
+        graphStatus update_input_desc_##x(const TensorDesc &tensorDesc) {                                              \
+            return Operator::UpdateInputDesc(#x, tensorDesc);                                                          \
+        }                                                                                                              \
                                                                                                                        \
- private:                                                                                                              \
-  void FORCE_INLINE __input_##x() {                                                                                    \
-    Operator::InputRegister(#x, #t);                                                                                   \
-    (void) OpReg()
+    private:                                                                                                           \
+        void FORCE_INLINE __input_##x() {                                                                              \
+            Operator::InputRegister(#x, #t);                                                                           \
+            (void) OpReg()
 
 #define OPTIONAL_INPUT(x, t)                                                                                           \
-  N();                                                                                                                 \
-  __optional_input_##x();                                                                                              \
-  }                                                                                                                    \
+    N();                                                                                                               \
+    __optional_input_##x();                                                                                            \
+    }                                                                                                                  \
                                                                                                                        \
- public:                                                                                                               \
-  ATTRIBUTED_DEPRECATED(static const void name_in_##x(AscendString &))                                                 \
-  static const std::string name_in_##x() {                                                                             \
-    return #x;                                                                                                         \
-  }                                                                                                                    \
-  static void name_in_##x(AscendString &name) {                                                                        \
-    name = AscendString(#x);                                                                                           \
-  }                                                                                                                    \
-  _THIS_TYPE &set_input_##x(Operator &v) {                                                                             \
-    Operator::SetInput(#x, v);                                                                                         \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  ATTRIBUTED_DEPRECATED(_THIS_TYPE &set_input_##x##_by_name(Operator &, const char *))                                 \
-  _THIS_TYPE &set_input_##x(Operator &v, const std::string &srcName) {                                                 \
-    Operator::SetInput(#x, v, srcName.c_str());                                                                        \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_input_##x##_by_name(Operator &v, const char *srcName) {                                              \
-    Operator::SetInput(#x, v, srcName);                                                                                \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_input_##x(Operator &v, uint32_t index) {                                                             \
-    Operator::SetInput(#x, v, index);                                                                                  \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  TensorDesc get_input_desc_##x() const {                                                                              \
-    return Operator::GetInputDescByName(#x);                                                                           \
-  }                                                                                                                    \
-  graphStatus update_input_desc_##x(const TensorDesc &tensorDesc) {                                                    \
-    return Operator::UpdateInputDesc(#x, tensorDesc);                                                                  \
-  }                                                                                                                    \
+    public:                                                                                                            \
+        ATTRIBUTED_DEPRECATED(static const void name_in_##x(AscendString &))                                           \
+        static const std::string name_in_##x() {                                                                       \
+            return #x;                                                                                                 \
+        }                                                                                                              \
+        static void name_in_##x(AscendString &name) {                                                                  \
+            name = AscendString(#x);                                                                                   \
+        }                                                                                                              \
+        _THIS_TYPE &set_input_##x(Operator &v) {                                                                       \
+            Operator::SetInput(#x, v);                                                                                 \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        ATTRIBUTED_DEPRECATED(_THIS_TYPE &set_input_##x##_by_name(Operator &, const char *))                           \
+        _THIS_TYPE &set_input_##x(Operator &v, const std::string &srcName) {                                           \
+            Operator::SetInput(#x, v, srcName.c_str());                                                                \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        _THIS_TYPE &set_input_##x##_by_name(Operator &v, const char *srcName) {                                        \
+            Operator::SetInput(#x, v, srcName);                                                                        \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        _THIS_TYPE &set_input_##x(Operator &v, uint32_t index) {                                                       \
+            Operator::SetInput(#x, v, index);                                                                          \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        TensorDesc get_input_desc_##x() const {                                                                        \
+            return Operator::GetInputDescByName(#x);                                                                   \
+        }                                                                                                              \
+        graphStatus update_input_desc_##x(const TensorDesc &tensorDesc) {                                              \
+            return Operator::UpdateInputDesc(#x, tensorDesc);                                                          \
+        }                                                                                                              \
                                                                                                                        \
- private:                                                                                                              \
-  void FORCE_INLINE __optional_input_##x() {                                                                           \
-    Operator::OptionalInputRegister(#x, #t);                                                                           \
-    (void) OpReg()
+    private:                                                                                                           \
+        void FORCE_INLINE __optional_input_##x() {                                                                     \
+            Operator::OptionalInputRegister(#x, #t);                                                                   \
+            (void) OpReg()
 
 #define OUTPUT(x, t)                                                                                                   \
-  N();                                                                                                                 \
-  __out_##x();                                                                                                         \
-  }                                                                                                                    \
+    N();                                                                                                               \
+    __out_##x();                                                                                                       \
+    }                                                                                                                  \
                                                                                                                        \
- public:                                                                                                               \
-  ATTRIBUTED_DEPRECATED(static const void name_out_##x(AscendString &))                                                \
-  static const std::string name_out_##x() {                                                                            \
-    return #x;                                                                                                         \
-  }                                                                                                                    \
-  static void name_out_##x(AscendString &name) {                                                                       \
-    name = AscendString(#x);                                                                                           \
-  }                                                                                                                    \
-  TensorDesc get_output_desc_##x() const {                                                                             \
-    return Operator::GetOutputDescByName(#x);                                                                          \
-  }                                                                                                                    \
-  graphStatus update_output_desc_##x(const TensorDesc &tensorDesc) {                                                   \
-    return Operator::UpdateOutputDesc(#x, tensorDesc);                                                                 \
-  }                                                                                                                    \
+    public:                                                                                                            \
+        ATTRIBUTED_DEPRECATED(static const void name_out_##x(AscendString &))                                          \
+        static const std::string name_out_##x() {                                                                      \
+            return #x;                                                                                                 \
+        }                                                                                                              \
+        static void name_out_##x(AscendString &name) {                                                                 \
+            name = AscendString(#x);                                                                                   \
+        }                                                                                                              \
+        TensorDesc get_output_desc_##x() const {                                                                       \
+            return Operator::GetOutputDescByName(#x);                                                                  \
+        }                                                                                                              \
+        graphStatus update_output_desc_##x(const TensorDesc &tensorDesc) {                                             \
+            return Operator::UpdateOutputDesc(#x, tensorDesc);                                                         \
+        }                                                                                                              \
                                                                                                                        \
- private:                                                                                                              \
-  void FORCE_INLINE __out_##x() {                                                                                      \
-    Operator::OutputRegister(#x, #t);                                                                                  \
-    (void) OpReg()
+    private:                                                                                                           \
+        void FORCE_INLINE __out_##x() {                                                                                \
+            Operator::OutputRegister(#x, #t);                                                                          \
+            (void) OpReg()
 
 #define DYNAMIC_INPUT(x, t)                                                                                            \
-  N();                                                                                                                 \
-  __dy_input_##x();                                                                                                    \
-  }                                                                                                                    \
+    N();                                                                                                               \
+    __dy_input_##x();                                                                                                  \
+    }                                                                                                                  \
                                                                                                                        \
- public:                                                                                                               \
-  _THIS_TYPE &create_dynamic_input_##x(uint32_t num, bool isPushBack = true) {                                         \
-    Operator::DynamicInputRegister(#x, num, #t, isPushBack);                                                           \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &create_dynamic_input_byindex_##x(uint32_t num, size_t index) {                                           \
-    Operator::DynamicInputRegisterByIndex(#x, num, index);                                                             \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  TensorDesc get_dynamic_input_desc_##x(uint32_t index) const {                                                        \
-    return Operator::GetDynamicInputDesc(#x, index);                                                                   \
-  }                                                                                                                    \
-  graphStatus update_dynamic_input_desc_##x(uint32_t index, const TensorDesc &tensorDesc) {                            \
-    return Operator::UpdateDynamicInputDesc(#x, index, tensorDesc);                                                    \
-  }                                                                                                                    \
-  _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v) {                                                  \
-    Operator::SetInput(#x, dstIndex, v);                                                                               \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  ATTRIBUTED_DEPRECATED(_THIS_TYPE &set_dynamic_input_##x(uint32_t, Operator &, const char *))                         \
-  _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v, const std::string &srcName) {                      \
-    Operator::SetInput(#x, dstIndex, v, srcName.c_str());                                                              \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v, const char *srcName) {                             \
-    Operator::SetInput(#x, dstIndex, v, srcName);                                                                      \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
+    public:                                                                                                            \
+      _THIS_TYPE &create_dynamic_input_##x(uint32_t num, bool isPushBack = true) {                                     \
+          Operator::DynamicInputRegister(#x, num, #t, isPushBack);                                                     \
+          return *this;                                                                                                \
+      }                                                                                                                \
+      _THIS_TYPE &create_dynamic_input_byindex_##x(uint32_t num, size_t index) {                                       \
+          Operator::DynamicInputRegisterByIndex(#x, num, index);                                                       \
+          return *this;                                                                                                \
+      }                                                                                                                \
+      TensorDesc get_dynamic_input_desc_##x(uint32_t index) const {                                                    \
+          return Operator::GetDynamicInputDesc(#x, index);                                                             \
+      }                                                                                                                \
+      graphStatus update_dynamic_input_desc_##x(uint32_t index, const TensorDesc &tensorDesc) {                        \
+          return Operator::UpdateDynamicInputDesc(#x, index, tensorDesc);                                              \
+      }                                                                                                                \
+      _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v) {                                              \
+          Operator::SetInput(#x, dstIndex, v);                                                                         \
+          return *this;                                                                                                \
+      }                                                                                                                \
+      ATTRIBUTED_DEPRECATED(_THIS_TYPE &set_dynamic_input_##x(uint32_t, Operator &, const char *))                     \
+      _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v, const std::string &srcName) {                  \
+          Operator::SetInput(#x, dstIndex, v, srcName.c_str());                                                        \
+          return *this;                                                                                                \
+      }                                                                                                                \
+      _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v, const char *srcName) {                         \
+          Operator::SetInput(#x, dstIndex, v, srcName);                                                                \
+          return *this;                                                                                                \
+      }                                                                                                                \
                                                                                                                        \
- private:                                                                                                              \
-  void FORCE_INLINE __dy_input_##x() {                                                                                 \
-    Operator::DynamicInputRegister(#x, 0, #t, true);                                                                   \
-    (void) OpReg()
+  private:                                                                                                             \
+      void FORCE_INLINE __dy_input_##x() {                                                                             \
+          Operator::DynamicInputRegister(#x, 0, #t, true);                                                             \
+          (void) OpReg()
 
 #define DYNAMIC_OUTPUT(x, t)                                                                                           \
-  N();                                                                                                                 \
-  __dy_output_##x();                                                                                                   \
-  }                                                                                                                    \
+    N();                                                                                                               \
+    __dy_output_##x();                                                                                                 \
+    }                                                                                                                  \
                                                                                                                        \
- public:                                                                                                               \
-  _THIS_TYPE &create_dynamic_output_##x(uint32_t num, bool isPushBack = true) {                                        \
-    Operator::DynamicOutputRegister(#x, num, #t, isPushBack);                                                          \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  TensorDesc get_dynamic_output_desc_##x(uint32_t index) const {                                                       \
-    return Operator::GetDynamicOutputDesc(#x, index);                                                                  \
-  }                                                                                                                    \
-  graphStatus update_dynamic_output_desc_##x(uint32_t index, const TensorDesc &tensorDesc) {                           \
-    return Operator::UpdateDynamicOutputDesc(#x, index, tensorDesc);                                                   \
-  }                                                                                                                    \
+  public:                                                                                                              \
+      _THIS_TYPE &create_dynamic_output_##x(uint32_t num, bool isPushBack = true) {                                    \
+          Operator::DynamicOutputRegister(#x, num, #t, isPushBack);                                                    \
+          return *this;                                                                                                \
+      }                                                                                                                \
+      TensorDesc get_dynamic_output_desc_##x(uint32_t index) const {                                                   \
+          return Operator::GetDynamicOutputDesc(#x, index);                                                            \
+      }                                                                                                                \
+      graphStatus update_dynamic_output_desc_##x(uint32_t index, const TensorDesc &tensorDesc) {                       \
+          return Operator::UpdateDynamicOutputDesc(#x, index, tensorDesc);                                             \
+      }                                                                                                                \
                                                                                                                        \
- private:                                                                                                              \
-  void FORCE_INLINE __dy_output_##x() {                                                                                \
-    Operator::DynamicOutputRegister(#x, 0, #t, true);                                                                  \
-    (void) OpReg()
+  private:                                                                                                             \
+      void FORCE_INLINE __dy_output_##x() {                                                                            \
+          Operator::DynamicOutputRegister(#x, 0, #t, true);                                                            \
+          (void) OpReg()
 
 #define GRAPH(x)                                                                                                       \
-  N();                                                                                                                 \
-  __graph_##x();                                                                                                       \
-  }                                                                                                                    \
+    N();                                                                                                               \
+    __graph_##x();                                                                                                     \
+    }                                                                                                                  \
                                                                                                                        \
- public:                                                                                                               \
-  ATTRIBUTED_DEPRECATED(static const void name_graph_##x(AscendString &))                                              \
-  static const std::string name_graph_##x() {                                                                          \
-    return #x;                                                                                                         \
-  }                                                                                                                    \
-  static void name_graph_##x(AscendString &name) {                                                                     \
-    name = AscendString(#x);                                                                                           \
-  }                                                                                                                    \
-  SubgraphBuilder get_subgraph_builder_##x() const {                                                                   \
-    return Operator::GetSubgraphBuilder(#x);                                                                           \
-  }                                                                                                                    \
-  _THIS_TYPE &set_subgraph_builder_##x(const SubgraphBuilder &v) {                                                     \
-    Operator::SetSubgraphBuilder(#x, 0, v);                                                                            \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  Graph get_subgraph_##x() const {                                                                                     \
-    return Operator::GetSubgraph(#x);                                                                                  \
-  }                                                                                                                    \
+    public:                                                                                                            \
+        ATTRIBUTED_DEPRECATED(static const void name_graph_##x(AscendString &))                                        \
+        static const std::string name_graph_##x() {                                                                    \
+            return #x;                                                                                                 \
+        }                                                                                                              \
+        static void name_graph_##x(AscendString &name) {                                                               \
+            name = AscendString(#x);                                                                                   \
+        }                                                                                                              \
+        SubgraphBuilder get_subgraph_builder_##x() const {                                                             \
+            return Operator::GetSubgraphBuilder(#x);                                                                   \
+        }                                                                                                              \
+        _THIS_TYPE &set_subgraph_builder_##x(const SubgraphBuilder &v) {                                               \
+            Operator::SetSubgraphBuilder(#x, 0, v);                                                                    \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        Graph get_subgraph_##x() const {                                                                               \
+            return Operator::GetSubgraph(#x);                                                                          \
+        }                                                                                                              \
                                                                                                                        \
- private:                                                                                                              \
-  void FORCE_INLINE __graph_##x() {                                                                                    \
-    Operator::SubgraphRegister(#x, false);                                                                             \
-    Operator::SubgraphCountRegister(#x, 1);                                                                            \
-    (void) OpReg()
+    private:                                                                                                           \
+        void FORCE_INLINE __graph_##x() {                                                                              \
+            Operator::SubgraphRegister(#x, false);                                                                     \
+            Operator::SubgraphCountRegister(#x, 1);                                                                    \
+            (void) OpReg()
 
 #define DYNAMIC_GRAPH(x)                                                                                               \
-  N();                                                                                                                 \
-  __graph_##x();                                                                                                       \
-  }                                                                                                                    \
+    N();                                                                                                               \
+    __graph_##x();                                                                                                     \
+    }                                                                                                                  \
                                                                                                                        \
- public:                                                                                                               \
-  ATTRIBUTED_DEPRECATED(static const void name_graph_##x(AscendString &))                                              \
-  static const std::string name_graph_##x() {                                                                          \
-    return #x;                                                                                                         \
-  }                                                                                                                    \
-  static void name_graph_##x(AscendString &name) {                                                                     \
-    name = AscendString(#x);                                                                                           \
-  }                                                                                                                    \
-  _THIS_TYPE &create_dynamic_subgraph_##x(uint32_t num) {                                                              \
-    Operator::SubgraphCountRegister(#x, num);                                                                          \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
-  SubgraphBuilder get_dynamic_subgraph_builder_##x(uint32_t index) const {                                             \
-    return Operator::GetDynamicSubgraphBuilder(#x, index);                                                             \
-  }                                                                                                                    \
-  Graph get_dynamic_subgraph_##x(uint32_t index) const {                                                               \
-    return Operator::GetDynamicSubgraph(#x, index);                                                                    \
-  }                                                                                                                    \
-  _THIS_TYPE &set_dynamic_subgraph_builder_##x(uint32_t index, const SubgraphBuilder &v) {                             \
-    Operator::SetSubgraphBuilder(#x, index, v);                                                                        \
-    return *this;                                                                                                      \
-  }                                                                                                                    \
+    public:                                                                                                            \
+        ATTRIBUTED_DEPRECATED(static const void name_graph_##x(AscendString &))                                        \
+        static const std::string name_graph_##x() {                                                                    \
+            return #x;                                                                                                 \
+        }                                                                                                              \
+        static void name_graph_##x(AscendString &name) {                                                               \
+            name = AscendString(#x);                                                                                   \
+        }                                                                                                              \
+        _THIS_TYPE &create_dynamic_subgraph_##x(uint32_t num) {                                                        \
+            Operator::SubgraphCountRegister(#x, num);                                                                  \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        SubgraphBuilder get_dynamic_subgraph_builder_##x(uint32_t index) const {                                       \
+            return Operator::GetDynamicSubgraphBuilder(#x, index);                                                     \
+        }                                                                                                              \
+        Graph get_dynamic_subgraph_##x(uint32_t index) const {                                                         \
+            return Operator::GetDynamicSubgraph(#x, index);                                                            \
+        }                                                                                                              \
+        _THIS_TYPE &set_dynamic_subgraph_builder_##x(uint32_t index, const SubgraphBuilder &v) {                       \
+            Operator::SetSubgraphBuilder(#x, index, v);                                                                \
+            return *this;                                                                                              \
+        }                                                                                                              \
                                                                                                                        \
- private:                                                                                                              \
-  void FORCE_INLINE __graph_##x() {                                                                                    \
-    Operator::SubgraphRegister(#x, true);                                                                              \
-    (void) OpReg()
+    private:                                                                                                           \
+        void FORCE_INLINE __graph_##x() {                                                                              \
+            Operator::SubgraphRegister(#x, true);                                                                      \
+            (void) OpReg()
 
 #define PASTE(g_register, y) g_register##y
 
 #define __OP_END_IMPL_WITHOUT_REGISTER__(x)                                                                            \
-  N();                                                                                                                 \
-  }                                                                                                                    \
-  static_assert(                                                                                                       \
-      std::is_same<x, _THIS_TYPE>::value,                                                                              \
-      "The class name entered into the OP_END_FACTORY_REG needs to be the same as the operator name you define.");     \
-  }                                                                                                                    \
-  ;                                                                                                                    \
-  }
+    N();                                                                                                               \
+    }                                                                                                                  \
+    static_assert(                                                                                                     \
+        std::is_same<x, _THIS_TYPE>::value,                                                                            \
+        "The class name entered into the OP_END_FACTORY_REG needs to be the same as the operator name you define.");   \
+    }                                                                                                                  \
+    ;                                                                                                                  \
+    }
 
 #ifdef DISABLE_COMPILE_V1
 #define __OP_END_IMPL__(x, y)                                                                                          \
-  __OP_END_IMPL_WITHOUT_REGISTER__(x)
+    __OP_END_IMPL_WITHOUT_REGISTER__(x)
 #else
 #define __OP_END_IMPL__(x, y)                                                                                          \
-  N();                                                                                                                 \
-  }                                                                                                                    \
-  static_assert(                                                                                                       \
-      std::is_same<x, _THIS_TYPE>::value,                                                                              \
-      "The class name entered into the OP_END_FACTORY_REG needs to be the same as the operator name you define.");     \
-  }                                                                                                                    \
-  ;                                                                                                                    \
-  static const OperatorCreatorRegister PASTE(g_register, y)(#x, [](const AscendString &name) { return x(name); });     \
-  }
+    N();                                                                                                               \
+    }                                                                                                                  \
+    static_assert(                                                                                                     \
+        std::is_same<x, _THIS_TYPE>::value,                                                                            \
+        "The class name entered into the OP_END_FACTORY_REG needs to be the same as the operator name you define.");   \
+    }                                                                                                                  \
+    ;                                                                                                                  \
+    static const OperatorCreatorRegister PASTE(g_register, y)(#x, [](const AscendString &name) { return x(name); });   \
+    }
 #endif
 #define OP_END_FACTORY_REG(x) __OP_END_IMPL__(x, __COUNTER__)
 
@@ -728,7 +701,7 @@ class OpReg {
     op_output_desc.SetOriginShape(ge::Shape(x_shape));                                                                 \
     op_output_desc.SetDataType(x_type);                                                                                \
     if (!x_shape_range.empty()) {                                                                                      \
-      op_output_desc.SetShapeRange(x_shape_range);                                                                     \
+        op_output_desc.SetShapeRange(x_shape_range);                                                                   \
     }                                                                                                                  \
     return op.UpdateOutputDesc(out_name, op_output_desc);                                                              \
   }
