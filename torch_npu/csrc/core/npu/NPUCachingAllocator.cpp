@@ -915,8 +915,7 @@ private:
           m_garbage_collection_threshold(0),
           m_expandable_segments(false),
           m_base_addr_aligned_size(kAlignRoundLarge),
-          m_segment_size_mb(0),
-          m_pinned_reserve_segment_size(0)
+          m_segment_size_mb(0)
     {}
 
     void lexArgs(const char *env, std::vector<std::string> &config);
