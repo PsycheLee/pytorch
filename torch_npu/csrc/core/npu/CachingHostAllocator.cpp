@@ -41,7 +41,16 @@ namespace at_npu {
             constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
             constexpr size_t device_total = static_cast<size_t>(64) * 1024 * 1024 * 1024; // 64 GB
 
-
+            void update_stat(Stat &stat, int64_t amount)
+            {
+                stat.current += amount;
+                stat.peak = std::max(stat.current, stat.peak);
+            }
+            void reset_stat(Stat &stat)
+            {
+                stat.current = 0;
+                stat.peak = 0;
+            }
 
             struct Block;
             using Comparison = bool (*)(const Block *, const Block *);
@@ -624,6 +633,8 @@ namespace at_npu {
                     }
 
                     blocks.insert({*ptr, Block(roundSize, *ptr, true)});
+                    update_stat(stats.reserved_bytes, static_cast<std::int64_t>(roundSize));
+                    update_stat(stats.allocated_bytes, static_cast<std::int64_t>(roundSize));
                     return ACL_ERROR_NONE;
                 }
 
@@ -643,6 +654,8 @@ namespace at_npu {
                     // free (on valid memory) shouldn't fail, so mark unallocated before
                     // we process the streams.
                     block.allocated = false;
+
+                    update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block->size));
 
                     // insert npu events for each stream on which this block was used. This
                     aclError err = insertEvents(block);
@@ -742,6 +755,9 @@ namespace at_npu {
                             ++it;
                         }
                     }
+
+                    reset_stat(stats.allocated_bytes, 0);
+                    reset_stat(stats.reserved_bytes, 0);
                 }
 
                 aclError insertEvents(Block &block)
@@ -774,6 +790,12 @@ namespace at_npu {
 
                     return err;
                 }
+                                /* * Returns a copy of the memory allocator stats * */
+                PinMemoryStats getStats()
+                {
+                    std::lock_guard<std::recursive_mutex> lock(mutex);
+                    return stats;
+                }
 
             protected:
                 EventPool event_pool_;
@@ -789,6 +811,9 @@ namespace at_npu {
 
                 // outstanding ACL events
                 std::deque<std::pair<EventPool::Event, void *>> npu_events;
+
+                // pin memory statistics
+                PinMemoryStats stats;
             };
 
             struct AllocParams {
@@ -1026,7 +1051,7 @@ namespace at_npu {
 
                     try_merge_blocks(to_map, to_map->prev, pool);
                     try_merge_blocks(to_map, to_map->next, pool);
-
+                    update_stat(stats.reserved_bytes, static_cast<std::int64_t>(mapped_range.size));
                     pool.blocks.insert(to_map);
                     return true;
                 }
@@ -1195,7 +1220,7 @@ namespace at_npu {
                     }
                     bool split_remainder = should_split(params.block, params.size());
                     auto found_block = alloc_found_block(std::move(params), orig_size, split_remainder);
-
+                    update_stat(stats.allocated_bytes, static_cast<std::int64_t>(found_block->size));
                     *ptr = found_block->ptr;
                     blocks.insert({*ptr, *found_block});
                     return ACL_ERROR_NONE;
@@ -1212,6 +1237,13 @@ namespace at_npu {
                     release_cached_blocks(check_error, true);
                 }
 
+                /* * Returns a copy of the memory allocator stats * */
+//                PinMemoryStats getStats()
+//                {
+//                    std::lock_guard<std::recursive_mutex> lock(mutex);
+//                    return stats;
+//                }
+
             private:
                 BlockPool blocks_pool;
 
@@ -1226,6 +1258,9 @@ namespace at_npu {
 
                 // all live expandable segments
                 std::vector<ExpandableSegment *> expandable_segments_;
+
+                // pin memory statistics
+//                PinMemoryStats stats;
 
                 void release_blocks(BlockPool &pool, bool free_physical)
                 {
@@ -1343,6 +1378,11 @@ namespace at_npu {
         void CachingHostAllocator_emptyCache()
         {
             getHostAllocator().emptyCache();
+        }
+
+        void CachingHostAllocator_stats()
+        {
+            getHostAllocator().stats();
         }
 
         static void CachingHostDeleter(void *ptr)
