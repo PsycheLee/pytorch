@@ -953,6 +953,40 @@ public:
         }
     }
 
+    Block *alloc_found_block(AllocParams params, size_t orig_size, bool split_remainder)
+    {
+        auto size = params.size();
+        auto pool = params.pool;
+
+        TORCH_INTERNAL_ASSERT(params.err == ACL_ERROR_NONE && params.block != nullptr && params.block->ptr != nullptr,
+            PTA_ERROR(ErrCode::PTR));
+        Block *block = params.block;
+        Block *remaining = nullptr;
+
+        const bool already_split = block->is_split();
+        if (split_remainder) {
+            remaining = block;
+
+            block = new Block(size, pool, block->ptr);
+            block->expandable_segment_ = remaining->expandable_segment_;
+            block->prev = remaining->prev;
+            if (block->prev) {
+                block->prev->next = block;
+            }
+            block->next = remaining;
+
+            remaining->prev = block;
+            remaining->ptr = static_cast<char *>(remaining->ptr) + size;
+            remaining->size -= size;
+            pool->blocks.insert(remaining);
+        }
+
+        block->allocated = true;
+        block->requested_size = orig_size;
+        active_blocks.insert(block);
+        return block;
+    }
+
 
     // npuSynchronizeDevice must be executed before this function can be called
     bool release_cached_blocks(bool check_error, bool free_physical)
@@ -964,6 +998,11 @@ public:
         // Free all non-split cached blocks
         release_blocks(blocks_pool, free_physical);
         return true;
+    }
+
+    bool should_split(const Block *block, size_t size)
+    {
+        return block->size - size >= kMinBlockSize;
     }
 
     aclError malloc(void **ptr, size_t orig_size) override {
@@ -985,9 +1024,47 @@ public:
 
         if (!block_found) {
             ASCEND_LOGE("Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
-            block_found = (release_cached_blocks(true, true) && alloc_block(params));
+            block_found = release_cached_blocks(true, true) && alloc_block(params);
         }
 
+        if (!block_found) {
+            if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
+                ASCEND_LOGE("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
+                 ", total_allocated_memory: ", total_allocated_memory, ", total_reserved_memory: ", total_reserved_memory,
+                 ". You might be able to retry after freeing up memory using torch_npu.pin_memory.empty_cache().");
+            }
+            return params.err;
+        }
+
+        int64_t ori_block_ptr = int64_t(params.block->ptr);
+        size_t align_round = kAlignRoundLarge;
+        if (params.size() >= kRoundLarge && ori_block_ptr % align_round != 0) {
+            char *align_ptr = reinterpret_cast<char *>((ori_block_ptr + align_round) - (ori_block_ptr % align_round));
+            size_t offset_size = align_ptr - (char *)params.block->ptr;
+            if (offset_size + params.size() <= params.block->size) {
+                auto size = params.block->size;
+                Block *remaining = params.block;
+
+                Block *block = new Block(params.device(), params.stream(), size - offset_size, params.pool, align_ptr);
+                block->expandable_segment_ = remaining->expandable_segment_;
+                block->next = remaining->next;
+                if (block->next) {
+                    block->next->prev = block;
+                }
+                block->prev = remaining;
+
+                remaining->next = block;
+                remaining->size = offset_size;
+                params.pool->blocks.insert(remaining);
+
+                params.block = block;
+            }
+        }
+        bool split_remainder = should_split(params.block, params.size());
+        auto found_block = alloc_found_block(std::move(params), orig_size, split_remainder);
+
+        *ptr = found_block->ptr;
+        blocks.insert({*ptr, found_block);
         return ACL_ERROR_NONE;
     }
 
