@@ -35,7 +35,7 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
         # execute operator
         outputs = func(*args, **kwargs)
 
-        self.parse_outputs(outputs)
+        self.parse_outputs(func._schema, outputs)
 
         npu_stream = 0
         try:
@@ -50,11 +50,11 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
 
         return outputs
 
-    def parse_inputs(self, schema, args, kwargs):
+    def parse_inputs(self, schema, args, kwargs, is_factory = False):
         self.args_handler.parse_inputs(schema, args, kwargs)
 
-    def parse_outputs(self, outputs):
-        self.args_handler.parse_outputs(outputs)
+    def parse_outputs(self, schema, outputs, is_factory = False):
+        self.args_handler.parse_outputs(schema, outputs, is_factory)
 
     def check_errors(self, func, npu_stream):
         errors = self.event_handler._handle_kernel_launch(
