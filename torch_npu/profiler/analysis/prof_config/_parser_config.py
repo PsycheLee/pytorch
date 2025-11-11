@@ -16,6 +16,7 @@
 from ..prof_common_func._constant import Constant
 from ..prof_view.cann_parse._cann_analyze import CANNAnalyzeParser
 from ..prof_view.cann_parse._cann_export import CANNExportParser, CANNTimelineParser
+from ..prof_view.prepare_parse._cann_timeline_pre_parser import CannTimelinePreParser
 from ..prof_view._memory_prepare_parser import MemoryPrepareParser
 from ..prof_view._kernel_view_parser import KernelViewParser
 from ..prof_view._operator_view_parser import OperatorViewParser
@@ -49,6 +50,7 @@ class ParserConfig:
                 TreeBuildParser,
                 CANNExportParser,
                 CANNTimelineParser,
+                CannTimelinePreParser,
                 RelationParser,
                 MemoryPrepareParser,
                 CANNAnalyzeParser,
@@ -82,6 +84,7 @@ class ParserConfig:
                 TreeBuildParser,
                 CANNExportParser,
                 CANNTimelineParser,
+                CannTimelinePreParser,
                 RelationParser,
                 MemoryPrepareParser,
                 CANNAnalyzeParser,
@@ -137,6 +140,7 @@ class ParserConfig:
         CANNExportParser: Constant.CANN_EXPORT_PARSER,
         CANNTimelineParser: Constant.CANN_TIMELINE_PARSER,
         CANNAnalyzeParser: Constant.CANN_ANALYZE_PARSER,
+        CannTimelinePreParser: Constant.CANN_TIMELINE_PRE_PARSER,
         OperatorViewParser: Constant.OPERATOR_VIEW_PARSER,
         TraceViewParser: Constant.TRACE_VIEW_PARSER,
         KernelViewParser: Constant.KERNEL_VIEW_PARSER,
