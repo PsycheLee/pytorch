@@ -104,7 +104,7 @@ void copy_between_host_and_device(
         void* ctx = torch_npu::utils::is_npu(dst) ? src.storage().data_ptr().get_context() : dst.storage().data_ptr().get_context();
         std::cerr << "OOOOOOOOOOOOOOOOOOOO non_blocking copy without StreamSynchronize." << std::endl;
         std::cerr << "is npu ? " << torch_npu::utils::is_npu(dst) << std::endl;
-        std::cerr << "async bool" << c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() << std::cerr;
+        std::cerr << "async bool" << c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() << std::endl;
         std::cerr << "kind : " << kind << std::endl;
         std::cerr << "kind condition :" <<kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST << std::endl;
         if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
