@@ -20,41 +20,41 @@ class  AscendStringImpl;
 
 class AscendString {
 public:
-  AscendString() = default;
+    AscendString() = default;
 
-  ~AscendString() = default;
+    ~AscendString() = default;
 
-  AscendString(const char_t *const name);
+    AscendString(const char_t *const name);
 
-  AscendString(const char_t *const name, size_t length);
+    AscendString(const char_t *const name, size_t length);
 
-  const char_t *GetString() const;
+    const char_t *GetString() const;
 
-  size_t GetLength() const;
+    size_t GetLength() const;
 
-  size_t Find(const AscendString &ascend_string) const;
+    size_t Find(const AscendString &ascend_string) const;
 
-  size_t Hash() const;
+    size_t Hash() const;
 
-  bool operator<(const AscendString &d) const;
+    bool operator<(const AscendString &d) const;
 
-  bool operator>(const AscendString &d) const;
+    bool operator>(const AscendString &d) const;
 
-  bool operator<=(const AscendString &d) const;
+    bool operator<=(const AscendString &d) const;
 
-  bool operator>=(const AscendString &d) const;
+    bool operator>=(const AscendString &d) const;
 
-  bool operator==(const AscendString &d) const;
+    bool operator==(const AscendString &d) const;
 
-  bool operator!=(const AscendString &d) const;
+    bool operator!=(const AscendString &d) const;
 
-  bool operator==(const char_t *const d) const;
+    bool operator==(const char_t *const d) const;
 
-  bool operator!=(const char_t *const d) const;
+    bool operator!=(const char_t *const d) const;
 
 private:
-  std::shared_ptr<std::string> name_;
-  friend class AscendStringImpl;
+    std::shared_ptr<std::string> name_;
+    friend class AscendStringImpl;
 };
 }  // namespace ge
 

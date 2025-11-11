@@ -552,13 +552,13 @@ struct OutputTensorInfo {
     OutputTensorInfo(OutputTensorInfo &&out) noexcept = default;
     OutputTensorInfo &operator=(OutputTensorInfo &&out)& noexcept
     {
-      if (this != &out) {
-        data_type = out.data_type;
-        dims = out.dims;
-        data = std::move(out.data);
-        length = out.length;
-      }
-      return *this;
+        if (this != &out) {
+            data_type = out.data_type;
+            dims = out.dims;
+            data = std::move(out.data);
+            length = out.length;
+        }
+        return *this;
     }
     OutputTensorInfo(const OutputTensorInfo &) = delete;
     OutputTensorInfo &operator=(const OutputTensorInfo &)& = delete;

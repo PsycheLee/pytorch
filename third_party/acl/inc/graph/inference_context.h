@@ -24,22 +24,22 @@
 namespace ge {
 class ShapeAndTypeImpl;
 class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY ShapeAndType {
- public:
-  ShapeAndType();
-  ~ShapeAndType() = default;
+public:
+    ShapeAndType();
+    ~ShapeAndType() = default;
 
-  ShapeAndType(const Shape &shape, DataType data_type);
+    ShapeAndType(const Shape &shape, DataType data_type);
 
-  void SetShape(const Shape &shape);
+    void SetShape(const Shape &shape);
 
-  void SetType(DataType data_type);
+    void SetType(DataType data_type);
 
-  Shape GetShape() const;
+    Shape GetShape() const;
 
-  DataType GetDataType() const;
+    DataType GetDataType() const;
 
- private:
-  std::shared_ptr<ShapeAndTypeImpl> shape_and_type_impl_;
+private:
+    std::shared_ptr<ShapeAndTypeImpl> shape_and_type_impl_;
 };
 
 struct InnerInferenceContext;

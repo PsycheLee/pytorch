@@ -124,8 +124,8 @@ enum DataType {
 
 // used for data type of DT_STRING
 struct StringHead {
-  int64_t addr;  // the addr of string
-  int64_t len;   // the length of string
+    int64_t addr;  // the addr of string
+    int64_t len;   // the length of string
 };
 
 inline int GetSizeByDataType(DataType data_type) {
@@ -301,8 +301,7 @@ inline int32_t GetC0Format(int32_t format)
 
 inline int64_t GetC0Value(int32_t format)
 {
-  if (!HasC0Format(format))
-  {
+  if (!HasC0Format(format)) {
     return -1;
   }
   return static_cast<int64_t>(1 <<
@@ -404,8 +403,8 @@ struct TensorType {
 };
 
 struct ListTensorType {
-  explicit ListTensorType(const TensorType &type) : tensor_type(type) {}
-  TensorType tensor_type;
+    explicit ListTensorType(const TensorType &type) : tensor_type(type) {}
+    TensorType tensor_type;
 };
 
 class Promote {

@@ -14,7 +14,7 @@ namespace ge {
 // For resource op infershape, indicate content stored in resources, shape/dtype etc.
 // Op can inherit from this struct and extend more content
 struct ResourceContext {
-  virtual ~ResourceContext() {}
+    virtual ~ResourceContext() {}
 }; // struct ResourceContext
 }  // namespace ge
 #endif  // INC_EXTERNAL_GRAPH_RESOURCE_CONTEXT_H_
