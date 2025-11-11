@@ -1180,83 +1180,83 @@ namespace at_npu {
                 }
 
             };
-
-            static HostAllocator& getHostAllocator()
-            {
-                // Construct allocator inside a function to prevent initialization when import
-                // 判断环境变量获取allocator
-                static HostAllocator allocator;
-                return allocator;
-            }
-
-            aclError CachingHostAllocator_recordEvent(
-                void *ptr,
-                aclrtMemcpyKind kind,
-                c10_npu::NPUStream stream)
-            {
-                return getHostAllocator().recordEvent(ptr, kind, stream);
-            }
-
-            bool CachingHostAllocator_isPinned(void *ptr)
-            {
-                return getHostAllocator().isPinndPtr(ptr);
-            }
-
-            void CachingHostAllocator_emptyCache()
-            {
-                getHostAllocator().emptyCache();
-            }
-
-            static void CachingHostDeleter(void *ptr)
-            {
-            #ifndef BUILD_LIBTORCH
-                // check the current thread have hold GIL Lock.
-                if (PyGILState_Check()) {
-                    // the current thread should not hold GIL.
-                    Py_BEGIN_ALLOW_THREADS;
-                    getHostAllocator().free(ptr);
-                    Py_END_ALLOW_THREADS;
-                } else {
-                    getHostAllocator().free(ptr);
-                }
-            #else
-                getHostAllocator().free(ptr);
-            #endif
-            }
-
-            struct CachingHostAllocator final : public at::Allocator {
-                at::DataPtr allocate(size_t size) const override
-                {
-                    AT_ASSERT(size >= 0, PTA_ERROR(ErrCode::VALUE));
-                    void *ptr = nullptr;
-                    if (size > 0) {
-                        if (getHostAllocator().malloc(&ptr, size) != ACL_ERROR_NONE) {
-                            ASCEND_LOGE("allocate host pinned memory fail");
-                        }
-                    }
-                    return {ptr, ptr, &CachingHostDeleter, at::DeviceType::CPU};
-                }
-                at::DeleterFnPtr raw_deleter() const override
-                {
-                    return &CachingHostDeleter;
-                }
-            };
-
-            static CachingHostAllocator caching_host_allocator;
-            at::Allocator *getCachingHostAllocator()
-            {
-                return &caching_host_allocator;
-            }
-
-            c10::Allocator *getPinnedMemoryAllocator()
-            {
-                C10_LOG_API_USAGE_ONCE("aten.init.npu");
-                c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Initialize();
-                if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
-                    ASCEND_LOGE("Npu init fail.");
-                }
-                return getCachingHostAllocator();
-            }
         }
+
+        static HostAllocator& getHostAllocator()
+        {
+            // Construct allocator inside a function to prevent initialization when import
+            // 判断环境变量获取allocator
+            static HostAllocator allocator;
+            return allocator;
+        }
+
+        aclError CachingHostAllocator_recordEvent(
+            void *ptr,
+            aclrtMemcpyKind kind,
+            c10_npu::NPUStream stream)
+        {
+            return getHostAllocator().recordEvent(ptr, kind, stream);
+        }
+
+        bool CachingHostAllocator_isPinned(void *ptr)
+        {
+            return getHostAllocator().isPinndPtr(ptr);
+        }
+
+        void CachingHostAllocator_emptyCache()
+        {
+            getHostAllocator().emptyCache();
+        }
+
+        static void CachingHostDeleter(void *ptr)
+        {
+        #ifndef BUILD_LIBTORCH
+            // check the current thread have hold GIL Lock.
+            if (PyGILState_Check()) {
+                // the current thread should not hold GIL.
+                Py_BEGIN_ALLOW_THREADS;
+                getHostAllocator().free(ptr);
+                Py_END_ALLOW_THREADS;
+            } else {
+                getHostAllocator().free(ptr);
+            }
+        #else
+            getHostAllocator().free(ptr);
+        #endif
+        }
+
+        struct CachingHostAllocator final : public at::Allocator {
+            at::DataPtr allocate(size_t size) const override
+            {
+                AT_ASSERT(size >= 0, PTA_ERROR(ErrCode::VALUE));
+                void *ptr = nullptr;
+                if (size > 0) {
+                    if (getHostAllocator().malloc(&ptr, size) != ACL_ERROR_NONE) {
+                        ASCEND_LOGE("allocate host pinned memory fail");
+                    }
+                }
+                return {ptr, ptr, &CachingHostDeleter, at::DeviceType::CPU};
+            }
+            at::DeleterFnPtr raw_deleter() const override
+            {
+                return &CachingHostDeleter;
+            }
+        };
+
+        static CachingHostAllocator caching_host_allocator;
+        at::Allocator *getCachingHostAllocator()
+        {
+            return &caching_host_allocator;
+        }
+
+        c10::Allocator *getPinnedMemoryAllocator()
+        {
+            C10_LOG_API_USAGE_ONCE("aten.init.npu");
+            c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Initialize();
+            if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
+                ASCEND_LOGE("Npu init fail.");
+            }
+            return getCachingHostAllocator();
+        }        
     }
 }
