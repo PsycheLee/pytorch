@@ -25,6 +25,8 @@ class ParserDepsConfig:
         Constant.TASK_QUEUE_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD, Constant.DEPS: []},
         Constant.TRACE_PRE_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
                                     Constant.DEPS: [Constant.TORCH_OP_PARSER, Constant.TASK_QUEUE_PARSER]},
+        Constant.CANN_TIMELINE_PRE_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
+                                            Constant.DEPS: [Constant.CANN_TIMELINE_PARSER]},
         Constant.TREE_BUILD_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
                                      Constant.DEPS: [Constant.TORCH_OP_PARSER, Constant.TASK_QUEUE_PARSER]},
         Constant.CANN_EXPORT_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
