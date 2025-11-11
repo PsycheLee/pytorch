@@ -908,13 +908,15 @@ private:
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
     size_t m_segment_size_mb;
+    size_t m_pinned_reserve_segment_size = 0;
 
     CachingAllocatorConfig()
         : m_max_split_size(std::numeric_limits<size_t>::max()),
           m_garbage_collection_threshold(0),
           m_expandable_segments(false),
           m_base_addr_aligned_size(kAlignRoundLarge),
-          m_segment_size_mb(0)
+          m_segment_size_mb(0),
+          m_pinned_reserve_segment_size(0)
     {}
 
     void lexArgs(const char *env, std::vector<std::string> &config);
@@ -925,6 +927,7 @@ private:
     size_t parseAddrAlignSize(const std::vector<std::string> &config, size_t i);
     size_t parsePageSize(const std::vector<std::string> &config, size_t i);
     size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
+    size_t parsePinnedReserveSegmentSize(const std::vector<std::string> &config, size_t i);
 };
 
 void CachingAllocatorConfig::lexArgs(const char *env, std::vector<std::string> &config)
@@ -1057,6 +1060,23 @@ size_t CachingAllocatorConfig::parseSegmentSizeMb(const std::vector<std::string>
     return i;
 }
 
+size_t CachingAllocatorConfig::parsePinnedReserveSegmentSize(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        size_t val = static_cast<size_t>(stoi(config[i]));
+        TORCH_CHECK(config[i].length() == std::to_string(val).length(),
+            "CachingAllocator option pinned_reserve_segment_size error, must be [0~ (Max of aclrtMallocHost)], dtype is int",
+            OPS_ERROR(ErrCode::VALUE));
+        TORCH_CHECK(val >= 0, "CachingAllocator option pinned_reserve_segment_size error, must be [0~ (Max of aclrtMallocHost)], dtype is int",
+            OPS_ERROR(ErrCode::VALUE));
+        m_pinned_reserve_segment_size = val;
+    } else {
+        TORCH_CHECK(false, "Error, expecting pinned_reserve_segment_size value", OPS_ERROR(ErrCode::VALUE));
+    }
+    return i;
+}
+
 void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> supported_settings)
 {
     // If empty, set the default values
@@ -1090,6 +1110,8 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             i = parsePageSize(config, i);
         } else if (config[i] == "segment_size_mb") {
             i = parseSegmentSizeMb(config, i);
+        } else if (config[i] == "pinned_reserve_segment_size") {
+            i = parsePinnedReserveSegmentSize(config, i);
         } else {
             TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));
         }
