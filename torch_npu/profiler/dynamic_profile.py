@@ -72,6 +72,7 @@ class _DynamicProfile:
 
     def step(self):
         self.cur_step += 1
+        self._dynamic_monitor.update_step_info(self.cur_step, DynamicProfilerUtils.CURRENT_STEP)
         cfg_ctx = self._dynamic_profiler_valid()
         if cfg_ctx is not None:
             self.cfg_ctx = cfg_ctx
@@ -88,22 +89,29 @@ class _DynamicProfile:
             self.step_num -= 1
             if 0 == self.step_num:
                 self.prof.stop()
-                self._dynamic_monitor.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.IDLE.value)
+                self._dynamic_monitor.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.IDLE)
                 self.prof = None
                 DynamicProfilerUtils.out_log("Stop Dynamic Profiler at {} step.".format(
                     self.cur_step), DynamicProfilerUtils.LoggerLevelEnum.INFO)
         elif self.prof is None and self.cfg_ctx is not None:
+            step_num = self.cfg_ctx.active() + self.cfg_ctx.warmup()
             if self.cur_step > self.cfg_ctx.start_step() and not self.cfg_ctx.start():
                 print_warn_msg(f"Dynamic Profiler config is not effective. The start_step={self.cfg_ctx.start_step()}, "
                                f"current_step={self.cur_step}")
-                self._dynamic_monitor.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.IDLE.value)
+                self._dynamic_monitor.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.IDLE)
             elif self.cur_step == self.cfg_ctx.start_step() or self.cfg_ctx.start():
-                self.step_num = self.cfg_ctx.active() + self.cfg_ctx.warmup()
+                self.step_num = step_num
+                self._dynamic_monitor.update_step_info(self.cur_step, DynamicProfilerUtils.START_STEP)
+                self._dynamic_monitor.update_step_info(self.cur_step + step_num - 1,
+                                                       DynamicProfilerUtils.STOP_STEP)
+                self._dynamic_monitor.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.RUNNING)
                 self.enable_prof()
-                self._dynamic_monitor.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.RUNNING.value)
                 self.cfg_ctx = None
-            elif self.cur_step < self.cfg_ctx.start_step() and not self.cfg_ctx.start():
-                self._dynamic_monitor.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.READY.value)
+            elif self.cur_step < self.cfg_ctx.start_step():
+                self._dynamic_monitor.update_step_info(self.cfg_ctx.start_step(), DynamicProfilerUtils.START_STEP)
+                self._dynamic_monitor.update_step_info(self.cfg_ctx.start_step() + step_num - 1,
+                                                       DynamicProfilerUtils.STOP_STEP)
+                self._dynamic_monitor.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.READY)
 
         if not self._step_mstx_range_id:
             self._step_mstx_range_id = mstx.range_start(f"step {self.cur_step}", current_stream())
