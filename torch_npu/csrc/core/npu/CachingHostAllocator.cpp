@@ -876,10 +876,10 @@ namespace at_npu {
                             break;
                         }
 
-                        Block &block = active_blocks.at(e.second);
-                        block.event_count--;
-                        if (block.event_count == 0 && !block.allocated) {
-                            free_block(&block);
+                        Block *block = active_blocks.at(e.second);
+                        block->event_count--;
+                        if (block->event_count == 0 && !block->allocated) {
+                            free_block(block);
                         }
                         npu_events.pop_front();
                     }
@@ -1077,10 +1077,10 @@ namespace at_npu {
                             ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
                         }
 
-                        Block &block = active_blocks.at(e.second);
-                        block.event_count--;
-                        if (block.event_count == 0 && !block.allocated) {
-                            free_block(&block);
+                        Block *block = active_blocks.at(e.second);
+                        block->event_count--;
+                        if (block->event_count == 0 && !block->allocated) {
+                            free_block(block);
                         }
                         npu_events.pop_front();
                     }
@@ -1202,14 +1202,14 @@ namespace at_npu {
 
                 aclError free(void *ptr) override {
                     if (!ptr) {
-                        return;
+                        AT_ERROR("invalid pointer: ", ptr);
                     }
                     Block *block = get_active_block(ptr, true);
                     if (!block) {
-                        AT_ERROR("invalid device pointer: ", ptr);
+                        AT_ERROR("invalid pointer: ", ptr);
                     }
 
-                    device_allocator[block->device]->free(block);
+                    free(block);
                 }
 
                 void emptyCache() override {
@@ -1232,19 +1232,19 @@ namespace at_npu {
                 // all live expandable segments
                 std::vector<ExpandableSegment *> expandable_segments_;
 
-                void free(Block *block, uint8_t allocator_type = 0)
+                void free(Block *block)
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     block->allocated = false;
 
                     if (!block->stream_uses.empty() && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
-                        aclError err = insertEvents(block);
+                        aclError err = insertEvents(*block);
                         if (err != ACL_ERROR_NONE) {
                             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
                             return;
                         }
                     } else {
-                        free_block(block, context, allocator_type);
+                        free_block(block);
                     }
                 }
 
