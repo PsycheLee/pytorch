@@ -170,15 +170,14 @@ class TraceStepTimeParser(BaseParser):
         try:
             self._init_step_range(deps_data)
             self.torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
-            self.generate_view()
+            self.generate_view(deps_data.get(Constant.CANN_TIMELINE_PRE_PARSER, []))
         except Exception as e:
             self.logger.error("Failed to generate step_trace_time.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("TraceStepTimeParser finish.")
         return Constant.SUCCESS, None
 
-    def generate_view(self) -> None:
-        trace_data = CANNFileParser(self._profiler_path).get_timeline_all_data()
+    def generate_view(self, trace_data) -> None:
         self.create_step_file(self._output_path, trace_data, self.STEP_TRACE)
 
     def _init_step_range(self, deps_data: dict):
