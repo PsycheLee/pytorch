@@ -1237,7 +1237,7 @@ namespace at_npu {
                     std::lock_guard<std::mutex> lock(mutex);
                     block->allocated = false;
 
-                    if (!block->stream_uses.empty() && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+                    if (!block->streams.empty() && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
                         aclError err = insertEvents(*block);
                         if (err != ACL_ERROR_NONE) {
                             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
