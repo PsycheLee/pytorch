@@ -439,6 +439,144 @@ namespace at_npu {
                 std::vector<PerDevicePool> pools_;
             };
 
+            class CachingAllocatorConfig {
+            public:
+                static bool expandable_segments()
+                {
+                    return instance().m_expandable_segments;
+                }
+                static size_t base_addr_aligned_size()
+                {
+                    return instance().m_base_addr_aligned_size;
+                }
+
+                static CachingAllocatorConfig &instance()
+                {
+                    static CachingAllocatorConfig *s_instance = ([]() {
+                        auto inst = new CachingAllocatorConfig();
+                        const char *env = getenv("PYTORCH_HOST_ALLOC_CONF");
+                        inst->parseArgs(env);
+                        return inst;
+                    })();
+                    return *s_instance;
+                }
+
+                void parseArgs(const char *env);
+
+            private:
+                bool m_expandable_segments;
+                size_t m_base_addr_aligned_size = kAlignRoundLarge;
+                bool m_page_size_1g = false; // 新增1G页配置标志
+
+                CachingAllocatorConfig()
+                    : m_expandable_segments(false),
+                      m_base_addr_aligned_size(kAlignRoundLarge)
+                {}
+
+                void lexArgs(const char *env, std::vector<std::string> &config);
+                void consumeToken(const std::vector<std::string> &config, size_t i, const char c);
+                size_t parseExpandableSegments(const std::vector<std::string> &config, size_t i);
+                size_t parseAddrAlignSize(const std::vector<std::string> &config, size_t i);
+            };
+
+            void CachingAllocatorConfig::lexArgs(const char *env, std::vector<std::string> &config)
+            {
+                std::vector<char> buf;
+
+                size_t env_length = strlen(env);
+                for (size_t i = 0; i < env_length; i++) {
+                    if (env[i] == ',' || env[i] == ':' || env[i] == '[' || env[i] == ']') {
+                        if (!buf.empty()) {
+                            config.emplace_back(buf.begin(), buf.end());
+                            buf.clear();
+                        }
+                        config.emplace_back(1, env[i]);
+                    } else if (env[i] != ' ') {
+                        buf.emplace_back(static_cast<char>(env[i]));
+                    }
+                }
+                if (!buf.empty()) {
+                    config.emplace_back(buf.begin(), buf.end());
+                }
+            }
+
+            void CachingAllocatorConfig::consumeToken(const std::vector<std::string> &config, size_t i, const char c)
+            {
+                TORCH_CHECK(i < config.size() && config[i].compare(std::string(1, c)) == 0,
+                    "Error parsing CachingAllocator settings, expected ", c, PTA_ERROR(ErrCode::PARAM));
+            }
+
+            size_t CachingAllocatorConfig::parseExpandableSegments(const std::vector<std::string> &config, size_t i)
+            {
+                consumeToken(config, ++i, ':');
+                if (++i < config.size()) {
+                    TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+                        "Expected a single True/False argument for expandable_segments", OPS_ERROR(ErrCode::PARAM));
+                    m_expandable_segments = (config[i] == "True");
+                    if (m_expandable_segments) {
+                        void *ptr = nullptr;
+                        auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
+                        if (status == ACL_ERROR_NONE && ptr != nullptr) {
+                            NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
+                        } else {
+                            NPU_CHECK_ERROR(status, "aclrtReserveMemAddress");
+                            TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to `False`.");
+                            m_expandable_segments = false;
+                        }
+                    }
+                } else {
+                    TORCH_CHECK(false, "Error, expecting expandable_segments value", OPS_ERROR(ErrCode::VALUE));
+                }
+                return i;
+            }
+
+            size_t CachingAllocatorConfig::parseAddrAlignSize(const std::vector<std::string> &config, size_t i)
+            {
+                consumeToken(config, ++i, ':');
+                if (++i < config.size()) {
+                    size_t val = static_cast<size_t>(stoi(config[i]));
+                    TORCH_CHECK(config[i].length() == std::to_string(val).length(),
+                        "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
+                        OPS_ERROR(ErrCode::VALUE));
+                    TORCH_CHECK(val >= 0, "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
+                        OPS_ERROR(ErrCode::VALUE));
+                    TORCH_CHECK(val <= kAlignRoundLarge / 1024,
+                        "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
+                        OPS_ERROR(ErrCode::VALUE));
+                    m_base_addr_aligned_size = val * 1024;
+                } else {
+                    TORCH_CHECK(false, "Error, expecting base_addr_aligned_kb value", OPS_ERROR(ErrCode::VALUE));
+                }
+                return i;
+            }
+
+            void CachingAllocatorConfig::parseArgs(const char *env)
+            {
+                // If empty, set the default values
+                m_max_split_size = std::numeric_limits<size_t>::max();
+                m_garbage_collection_threshold = 0;
+
+                if (env == nullptr) {
+                    return;
+                }
+
+                std::vector<std::string> config;
+                lexArgs(env, config);
+
+                for (size_t i = 0; i < config.size(); i++) {
+                    if (config[i] == "expandable_segments") {
+                        i = parseExpandableSegments(config, i);
+                    } else if (config[i] == "base_addr_aligned_kb") {
+                        i = parseAddrAlignSize(config, i);
+                    } else {
+                        TORCH_CHECK(false, "Unrecognized CachingHostAllocator option: ", config[i], OPS_ERROR(ErrCode::PARAM));
+                    }
+                    if (i + 1 < config.size()) {
+                        consumeToken(config, ++i, ',');
+                    }
+                }
+            }
+
             static bool BlockComparator(const BlockSize &a, const BlockSize &b)
             {
                 // sort by size, break ties with pointer
@@ -1037,7 +1175,7 @@ namespace at_npu {
                     }
 
                     int64_t ori_block_ptr = int64_t(params.block->ptr);
-                    size_t align_round = kAlignRoundLarge;
+                    size_t align_round = CachingAllocatorConfig::base_addr_aligned_size();
                     if (params.size() >= kRoundLarge && ori_block_ptr % align_round != 0) {
                         char *align_ptr = reinterpret_cast<char *>((ori_block_ptr + align_round) - (ori_block_ptr % align_round));
                         size_t offset_size = align_ptr - (char *)params.block->ptr;
@@ -1184,6 +1322,10 @@ namespace at_npu {
             static HostAllocator& getHostAllocator()
             {
                 // Construct allocator inside a function to prevent initialization when import
+                if (CachingAllocatorConfig::expandable_segments()) {
+                    static ExpandableHostAllocator allocator;
+                    return allocator;
+                }
                 // 判断环境变量获取allocator
                 static HostAllocator allocator;
                 return allocator;
