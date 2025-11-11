@@ -1,5 +1,4 @@
 from torch_npu.profiler.analysis.prof_common_func._constant import DbConstant
-from torch_npu.profiler.analysis.prof_common_func._singleton import Singleton
 import torch_npu.profiler.analysis.prof_common_func._id_manager as id_manager
 from torch_npu.testing.testcase import TestCase, run_tests
 
