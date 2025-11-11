@@ -198,7 +198,7 @@ using std::vector;
 #define REQUIRED_ATTR_ListString(x)                                                                                    \
     graphStatus get_attr_##x(std::vector<AscendString> &ret) const {                                                   \
         if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                              \
-           return GRAPH_FAILED;                                                                                        \
+            return GRAPH_FAILED;                                                                                       \
         }                                                                                                              \
         return GRAPH_SUCCESS;                                                                                          \
     }                                                                                                                  \
@@ -292,36 +292,36 @@ public:
     __attr_##x();                                                                                                      \
     }                                                                                                                  \
                                                                                                                        \
-  public:                                                                                                              \
-      ATTRIBUTED_DEPRECATED(static const void name_attr_##x(AscendString &))                                           \
-      static const std::string name_attr_##x() {                                                                       \
-          return #x;                                                                                                   \
-      }                                                                                                                \
-      static void name_attr_##x(AscendString &attr) {                                                                  \
-          attr = AscendString(#x);                                                                                     \
-      }                                                                                                                \
-      ATTR_##Type(x, __VA_ARGS__) Op##Type get_attr_##x() const {                                                      \
-          Op##Type ret = __VA_ARGS__;                                                                                  \
-          if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                            \
-              return ret;                                                                                              \
-          }                                                                                                            \
-          return ret;                                                                                                  \
-      }                                                                                                                \
-      _THIS_TYPE &set_attr_##x(const Op##Type &v) {                                                                    \
-          Operator::SetAttr(#x, v);                                                                                    \
-          return *this;                                                                                                \
-      }                                                                                                                \
-      _THIS_TYPE &set_attr_##x(const function<Op##Type()> &v) {                                                        \
-          (void) v;                                                                                                    \
-          return *this;                                                                                                \
-      }                                                                                                                \
+    public:                                                                                                            \
+        ATTRIBUTED_DEPRECATED(static const void name_attr_##x(AscendString &))                                         \
+        static const std::string name_attr_##x() {                                                                     \
+            return #x;                                                                                                 \
+        }                                                                                                              \
+        static void name_attr_##x(AscendString &attr) {                                                                \
+            attr = AscendString(#x);                                                                                   \
+        }                                                                                                              \
+        ATTR_##Type(x, __VA_ARGS__) Op##Type get_attr_##x() const {                                                    \
+            Op##Type ret = __VA_ARGS__;                                                                                \
+            if (Operator::GetAttr(#x, ret) == GRAPH_FAILED) {                                                          \
+                return ret;                                                                                            \
+            }                                                                                                          \
+            return ret;                                                                                                \
+        }                                                                                                              \
+        _THIS_TYPE &set_attr_##x(const Op##Type &v) {                                                                  \
+            Operator::SetAttr(#x, v);                                                                                  \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        _THIS_TYPE &set_attr_##x(const function<Op##Type()> &v) {                                                      \
+            (void) v;                                                                                                  \
+            return *this;                                                                                              \
+        }                                                                                                              \
                                                                                                                        \
-  private:                                                                                                             \
-      void FORCE_INLINE __attr_##x() {                                                                                 \
-          SET_VALUE_##Type(Op##Type(__VA_ARGS__));                                                                     \
-          Operator::AttrRegister(#x, value);                                                                           \
-          std::string attr_name(#x);                                                                                   \
-          (void) OpReg()
+    private:                                                                                                           \
+        void FORCE_INLINE __attr_##x() {                                                                               \
+            SET_VALUE_##Type(Op##Type(__VA_ARGS__));                                                                   \
+            Operator::AttrRegister(#x, value);                                                                         \
+            std::string attr_name(#x);                                                                                 \
+            (void) OpReg()
 
 #define REQUIRED_ATTR(x, Type)                                                                                         \
     N();                                                                                                               \
@@ -363,11 +363,11 @@ public:
     __datatype_##x();                                                                                                  \
     }                                                                                                                  \
                                                                                                                        \
-  private:                                                                                                             \
-      void FORCE_INLINE __datatype_##x() {                                                                             \
-          auto type_range = t;                                                                                         \
-          Operator::DataTypeRegister(#x, type_range);                                                                  \
-          (void) OpReg()
+    private:                                                                                                           \
+        void FORCE_INLINE __datatype_##x() {                                                                           \
+            auto type_range = t;                                                                                       \
+            Operator::DataTypeRegister(#x, type_range);                                                                \
+            (void) OpReg()
 
 #define INPUT(x, t)                                                                                                    \
     N();                                                                                                               \
@@ -484,60 +484,60 @@ public:
     }                                                                                                                  \
                                                                                                                        \
     public:                                                                                                            \
-      _THIS_TYPE &create_dynamic_input_##x(uint32_t num, bool isPushBack = true) {                                     \
-          Operator::DynamicInputRegister(#x, num, #t, isPushBack);                                                     \
-          return *this;                                                                                                \
-      }                                                                                                                \
-      _THIS_TYPE &create_dynamic_input_byindex_##x(uint32_t num, size_t index) {                                       \
-          Operator::DynamicInputRegisterByIndex(#x, num, index);                                                       \
-          return *this;                                                                                                \
-      }                                                                                                                \
-      TensorDesc get_dynamic_input_desc_##x(uint32_t index) const {                                                    \
-          return Operator::GetDynamicInputDesc(#x, index);                                                             \
-      }                                                                                                                \
-      graphStatus update_dynamic_input_desc_##x(uint32_t index, const TensorDesc &tensorDesc) {                        \
-          return Operator::UpdateDynamicInputDesc(#x, index, tensorDesc);                                              \
-      }                                                                                                                \
-      _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v) {                                              \
-          Operator::SetInput(#x, dstIndex, v);                                                                         \
-          return *this;                                                                                                \
-      }                                                                                                                \
-      ATTRIBUTED_DEPRECATED(_THIS_TYPE &set_dynamic_input_##x(uint32_t, Operator &, const char *))                     \
-      _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v, const std::string &srcName) {                  \
-          Operator::SetInput(#x, dstIndex, v, srcName.c_str());                                                        \
-          return *this;                                                                                                \
-      }                                                                                                                \
-      _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v, const char *srcName) {                         \
-          Operator::SetInput(#x, dstIndex, v, srcName);                                                                \
-          return *this;                                                                                                \
-      }                                                                                                                \
+        _THIS_TYPE &create_dynamic_input_##x(uint32_t num, bool isPushBack = true) {                                   \
+            Operator::DynamicInputRegister(#x, num, #t, isPushBack);                                                   \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        _THIS_TYPE &create_dynamic_input_byindex_##x(uint32_t num, size_t index) {                                     \
+            Operator::DynamicInputRegisterByIndex(#x, num, index);                                                     \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        TensorDesc get_dynamic_input_desc_##x(uint32_t index) const {                                                  \
+            return Operator::GetDynamicInputDesc(#x, index);                                                           \
+        }                                                                                                              \
+        graphStatus update_dynamic_input_desc_##x(uint32_t index, const TensorDesc &tensorDesc) {                      \
+            return Operator::UpdateDynamicInputDesc(#x, index, tensorDesc);                                            \
+        }                                                                                                              \
+        _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v) {                                            \
+            Operator::SetInput(#x, dstIndex, v);                                                                       \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        ATTRIBUTED_DEPRECATED(_THIS_TYPE &set_dynamic_input_##x(uint32_t, Operator &, const char *))                   \
+        _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v, const std::string &srcName) {                \
+            Operator::SetInput(#x, dstIndex, v, srcName.c_str());                                                      \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        _THIS_TYPE &set_dynamic_input_##x(uint32_t dstIndex, Operator &v, const char *srcName) {                       \
+            Operator::SetInput(#x, dstIndex, v, srcName);                                                              \
+            return *this;                                                                                              \
+        }                                                                                                              \
                                                                                                                        \
-  private:                                                                                                             \
-      void FORCE_INLINE __dy_input_##x() {                                                                             \
-          Operator::DynamicInputRegister(#x, 0, #t, true);                                                             \
-          (void) OpReg()
+    private:                                                                                                           \
+        void FORCE_INLINE __dy_input_##x() {                                                                           \
+            Operator::DynamicInputRegister(#x, 0, #t, true);                                                           \
+            (void) OpReg()
 
 #define DYNAMIC_OUTPUT(x, t)                                                                                           \
     N();                                                                                                               \
     __dy_output_##x();                                                                                                 \
     }                                                                                                                  \
                                                                                                                        \
-  public:                                                                                                              \
-      _THIS_TYPE &create_dynamic_output_##x(uint32_t num, bool isPushBack = true) {                                    \
-          Operator::DynamicOutputRegister(#x, num, #t, isPushBack);                                                    \
-          return *this;                                                                                                \
-      }                                                                                                                \
-      TensorDesc get_dynamic_output_desc_##x(uint32_t index) const {                                                   \
-          return Operator::GetDynamicOutputDesc(#x, index);                                                            \
-      }                                                                                                                \
-      graphStatus update_dynamic_output_desc_##x(uint32_t index, const TensorDesc &tensorDesc) {                       \
-          return Operator::UpdateDynamicOutputDesc(#x, index, tensorDesc);                                             \
-      }                                                                                                                \
+    public:                                                                                                            \
+        _THIS_TYPE &create_dynamic_output_##x(uint32_t num, bool isPushBack = true) {                                  \
+            Operator::DynamicOutputRegister(#x, num, #t, isPushBack);                                                  \
+            return *this;                                                                                              \
+        }                                                                                                              \
+        TensorDesc get_dynamic_output_desc_##x(uint32_t index) const {                                                 \
+            return Operator::GetDynamicOutputDesc(#x, index);                                                          \
+        }                                                                                                              \
+        graphStatus update_dynamic_output_desc_##x(uint32_t index, const TensorDesc &tensorDesc) {                     \
+            return Operator::UpdateDynamicOutputDesc(#x, index, tensorDesc);                                           \
+        }                                                                                                              \
                                                                                                                        \
-  private:                                                                                                             \
-      void FORCE_INLINE __dy_output_##x() {                                                                            \
-          Operator::DynamicOutputRegister(#x, 0, #t, true);                                                            \
-          (void) OpReg()
+    private:                                                                                                           \
+        void FORCE_INLINE __dy_output_##x() {                                                                          \
+            Operator::DynamicOutputRegister(#x, 0, #t, true);                                                          \
+            (void) OpReg()
 
 #define GRAPH(x)                                                                                                       \
     N();                                                                                                               \
@@ -715,9 +715,9 @@ graphStatus BroadCastInfer(const function<vector<int64_t>()> &get_in1_shape,
     return BroadCastInfer([&]() { return op.GetInputDescByName(in1_name).GetShape().GetDims(); },                      \
                           [&]() { return op.GetInputDescByName(in2_name).GetShape().GetDims(); },                      \
                           [&](const std::vector<int64_t> &y_shape) {                                                   \
-                            TensorDesc op_output_desc = op.GetOutputDescByName(out_name);                              \
-                            op_output_desc.SetShape(ge::Shape(y_shape));                                               \
-                            (void) op.UpdateOutputDesc(out_name, op_output_desc);                                      \
+                              TensorDesc op_output_desc = op.GetOutputDescByName(out_name);                            \
+                              op_output_desc.SetShape(ge::Shape(y_shape));                                             \
+                              (void) op.UpdateOutputDesc(out_name, op_output_desc);                                    \
                           });                                                                                          \
   }
 }  // namespace ge

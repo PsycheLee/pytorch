@@ -78,48 +78,48 @@ static constexpr uint32_t kBitThreeBytes = 24U;
 #endif  // defined(__GNUC__)
 
 enum DataType {
-  DT_FLOAT = ::C_DT_FLOAT,
-  DT_FLOAT16 = ::C_DT_FLOAT16,
-  DT_INT8 = ::C_DT_INT8,
-  DT_INT32 = ::C_DT_INT32,
-  DT_UINT8 = ::C_DT_UINT8,
-  DT_INT16 = ::C_DT_INT16,
-  DT_UINT16 = ::C_DT_UINT16,
-  DT_UINT32 = ::C_DT_UINT32,
-  DT_INT64 = ::C_DT_INT64,
-  DT_UINT64 = ::C_DT_UINT64,
-  DT_DOUBLE = ::C_DT_DOUBLE,
-  DT_BOOL = ::C_DT_BOOL,
-  DT_STRING = ::C_DT_STRING,
-  DT_DUAL_SUB_INT8 = ::C_DT_DUAL_SUB_INT8,
-  DT_DUAL_SUB_UINT8 = ::C_DT_DUAL_SUB_UINT8,
-  DT_COMPLEX64 = ::C_DT_COMPLEX64,
-  DT_COMPLEX128 = ::C_DT_COMPLEX128,
-  DT_QINT8 = ::C_DT_QINT8,
-  DT_QINT16 = ::C_DT_QINT16,
-  DT_QINT32 = ::C_DT_QINT32,
-  DT_QUINT8 = ::C_DT_QUINT8,
-  DT_QUINT16 = ::C_DT_QUINT16,
-  DT_RESOURCE = ::C_DT_RESOURCE,
-  DT_STRING_REF = ::C_DT_STRING_REF,
-  DT_DUAL = ::C_DT_DUAL,
-  DT_VARIANT = ::C_DT_VARIANT,
-  DT_BF16 = ::C_DT_BF16,
-  DT_UNDEFINED = ::C_DT_UNDEFINED,
-  DT_INT4 = ::C_DT_INT4,
-  DT_UINT1 = ::C_DT_UINT1,
-  DT_INT2 = ::C_DT_INT2,
-  DT_UINT2 = ::C_DT_UINT2,
-  DT_COMPLEX32 = ::C_DT_COMPLEX32,
-  DT_HIFLOAT8 = ::C_DT_HIFLOAT8,
-  DT_FLOAT8_E5M2 = ::C_DT_FLOAT8_E5M2,
-  DT_FLOAT8_E4M3FN = ::C_DT_FLOAT8_E4M3FN,
-  DT_FLOAT8_E8M0 = ::C_DT_FLOAT8_E8M0,
-  DT_FLOAT6_E3M2 = ::C_DT_FLOAT6_E3M2,
-  DT_FLOAT6_E2M3 = ::C_DT_FLOAT6_E2M3,
-  DT_FLOAT4_E2M1 = ::C_DT_FLOAT4_E2M1,
-  DT_FLOAT4_E1M2 = ::C_DT_FLOAT4_E1M2,
-  DT_MAX = ::C_DT_MAX,
+    DT_FLOAT = ::C_DT_FLOAT,
+    DT_FLOAT16 = ::C_DT_FLOAT16,
+    DT_INT8 = ::C_DT_INT8,
+    DT_INT32 = ::C_DT_INT32,
+    DT_UINT8 = ::C_DT_UINT8,
+    DT_INT16 = ::C_DT_INT16,
+    DT_UINT16 = ::C_DT_UINT16,
+    DT_UINT32 = ::C_DT_UINT32,
+    DT_INT64 = ::C_DT_INT64,
+    DT_UINT64 = ::C_DT_UINT64,
+    DT_DOUBLE = ::C_DT_DOUBLE,
+    DT_BOOL = ::C_DT_BOOL,
+    DT_STRING = ::C_DT_STRING,
+    DT_DUAL_SUB_INT8 = ::C_DT_DUAL_SUB_INT8,
+    DT_DUAL_SUB_UINT8 = ::C_DT_DUAL_SUB_UINT8,
+    DT_COMPLEX64 = ::C_DT_COMPLEX64,
+    DT_COMPLEX128 = ::C_DT_COMPLEX128,
+    DT_QINT8 = ::C_DT_QINT8,
+    DT_QINT16 = ::C_DT_QINT16,
+    DT_QINT32 = ::C_DT_QINT32,
+    DT_QUINT8 = ::C_DT_QUINT8,
+    DT_QUINT16 = ::C_DT_QUINT16,
+    DT_RESOURCE = ::C_DT_RESOURCE,
+    DT_STRING_REF = ::C_DT_STRING_REF,
+    DT_DUAL = ::C_DT_DUAL,
+    DT_VARIANT = ::C_DT_VARIANT,
+    DT_BF16 = ::C_DT_BF16,
+    DT_UNDEFINED = ::C_DT_UNDEFINED,
+    DT_INT4 = ::C_DT_INT4,
+    DT_UINT1 = ::C_DT_UINT1,
+    DT_INT2 = ::C_DT_INT2,
+    DT_UINT2 = ::C_DT_UINT2,
+    DT_COMPLEX32 = ::C_DT_COMPLEX32,
+    DT_HIFLOAT8 = ::C_DT_HIFLOAT8,
+    DT_FLOAT8_E5M2 = ::C_DT_FLOAT8_E5M2,
+    DT_FLOAT8_E4M3FN = ::C_DT_FLOAT8_E4M3FN,
+    DT_FLOAT8_E8M0 = ::C_DT_FLOAT8_E8M0,
+    DT_FLOAT6_E3M2 = ::C_DT_FLOAT6_E3M2,
+    DT_FLOAT6_E2M3 = ::C_DT_FLOAT6_E2M3,
+    DT_FLOAT4_E2M1 = ::C_DT_FLOAT4_E2M1,
+    DT_FLOAT4_E1M2 = ::C_DT_FLOAT4_E1M2,
+    DT_MAX = ::C_DT_MAX,
 };
 
 // used for data type of DT_STRING
@@ -129,55 +129,55 @@ struct StringHead {
 };
 
 inline int GetSizeByDataType(DataType data_type) {
-  static int data_type_size[DT_MAX] = {
-      4,                           // DT_FLOAT = 0,             float type
-      2,                           // DT_FLOAT16 = 1,           fp16 type
-      1,                           // DT_INT8 = 2,              int8 type
-      4,                           // DT_INT32 = 3,             int32 type
-      1,                           // DT_UINT8 = 4,             uint8 type
-      -1,                          // reserved
-      2,                           // DT_INT16 = 6,             int16 type
-      2,                           // DT_UINT16 = 7,            uint16 type
-      4,                           // DT_UINT32 = 8,            unsigned int32
-      8,                           // DT_INT64 = 9,             int64 type
-      8,                           // DT_UINT64 = 10,           unsigned int64
-      8,                           // DT_DOUBLE = 11,           double type
-      1,                           // DT_BOOL = 12,             bool type
-      -1,                          // DT_STRING = 13,           string type
-      1,                           // DT_DUAL_SUB_INT8 = 14,    dual output int8 type
-      1,                           // DT_DUAL_SUB_UINT8 = 15,   dual output uint8 type
-      8,                           // DT_COMPLEX64 = 16,        complex64 type
-      16,                          // DT_COMPLEX128 = 17,       complex128 type
-      1,                           // DT_QINT8 = 18,            qint8 type
-      2,                           // DT_QINT16 = 19,           qint16 type
-      4,                           // DT_QINT32 = 20,           qint32 type
-      1,                           // DT_QUINT8 = 21,           quint8 type
-      2,                           // DT_QUINT16 = 22,          quint16 type
-      8,                           // DT_RESOURCE = 23,         resource type
-      -1,                          // DT_STRING_REF = 24,       string ref type
-      5,                           // DT_DUAL = 25,             dual output type (float + int8)
-      8,                           // DT_VARIANT                variant type
-      2,                           // DT_BF16 = 27,             bf16 type
-      -1,                          // DT_UNDEFINED = 28         Used to indicate a DataType field has not been set.
-      kDataTypeSizeBitOffset + 4,  // DT_INT4 = 29,             int4 type
-      kDataTypeSizeBitOffset + 1,  // DT_UINT1 = 30,            uint1 type
-      kDataTypeSizeBitOffset + 2,  // DT_INT2 = 31,             int2 type
-      kDataTypeSizeBitOffset + 2,  // DT_UINT2 = 32,            uint2 type
-      4,                           // DT_COMPLEX32 = 33,        complex32 type
-      1,                           // DT_HIFLOAT8,              hifloat8 type
-      1,                           // DT_FLOAT8_E5M2,           float8_e5m2 type
-      1,                           // DT_FLOAT8_E4M3FN,         float8_e4m3fn type
-      1,                           // DT_FLOAT8_E8M0,           float8_e8m0 type
-      kDataTypeSizeBitOffset + 6,  // DT_FLOAT6_E3M2,           float6_e3m2 type, 6bit
-      kDataTypeSizeBitOffset + 6,  // DT_FLOAT6_E2M3,           float6_e2m3 type, 6bit
-      kDataTypeSizeBitOffset + 4,  // DT_FLOAT4_E2M1,           float4_e2m1 type, 4bit
-      kDataTypeSizeBitOffset + 4,  // DT_FLOAT4_E1M2,           float4_e1m2 type, 4bit
-                                   // DT_MAX
-  };
-  if ((data_type < 0) || (data_type >= DT_MAX)) {
-    return -1;
-  }
-  return data_type_size[data_type];
+    static int data_type_size[DT_MAX] = {
+        4,                           // DT_FLOAT = 0,             float type
+        2,                           // DT_FLOAT16 = 1,           fp16 type
+        1,                           // DT_INT8 = 2,              int8 type
+        4,                           // DT_INT32 = 3,             int32 type
+        1,                           // DT_UINT8 = 4,             uint8 type
+        -1,                          // reserved
+        2,                           // DT_INT16 = 6,             int16 type
+        2,                           // DT_UINT16 = 7,            uint16 type
+        4,                           // DT_UINT32 = 8,            unsigned int32
+        8,                           // DT_INT64 = 9,             int64 type
+        8,                           // DT_UINT64 = 10,           unsigned int64
+        8,                           // DT_DOUBLE = 11,           double type
+        1,                           // DT_BOOL = 12,             bool type
+        -1,                          // DT_STRING = 13,           string type
+        1,                           // DT_DUAL_SUB_INT8 = 14,    dual output int8 type
+        1,                           // DT_DUAL_SUB_UINT8 = 15,   dual output uint8 type
+        8,                           // DT_COMPLEX64 = 16,        complex64 type
+        16,                          // DT_COMPLEX128 = 17,       complex128 type
+        1,                           // DT_QINT8 = 18,            qint8 type
+        2,                           // DT_QINT16 = 19,           qint16 type
+        4,                           // DT_QINT32 = 20,           qint32 type
+        1,                           // DT_QUINT8 = 21,           quint8 type
+        2,                           // DT_QUINT16 = 22,          quint16 type
+        8,                           // DT_RESOURCE = 23,         resource type
+        -1,                          // DT_STRING_REF = 24,       string ref type
+        5,                           // DT_DUAL = 25,             dual output type (float + int8)
+        8,                           // DT_VARIANT                variant type
+        2,                           // DT_BF16 = 27,             bf16 type
+        -1,                          // DT_UNDEFINED = 28         Used to indicate a DataType field has not been set.
+        kDataTypeSizeBitOffset + 4,  // DT_INT4 = 29,             int4 type
+        kDataTypeSizeBitOffset + 1,  // DT_UINT1 = 30,            uint1 type
+        kDataTypeSizeBitOffset + 2,  // DT_INT2 = 31,             int2 type
+        kDataTypeSizeBitOffset + 2,  // DT_UINT2 = 32,            uint2 type
+        4,                           // DT_COMPLEX32 = 33,        complex32 type
+        1,                           // DT_HIFLOAT8,              hifloat8 type
+        1,                           // DT_FLOAT8_E5M2,           float8_e5m2 type
+        1,                           // DT_FLOAT8_E4M3FN,         float8_e4m3fn type
+        1,                           // DT_FLOAT8_E8M0,           float8_e8m0 type
+        kDataTypeSizeBitOffset + 6,  // DT_FLOAT6_E3M2,           float6_e3m2 type, 6bit
+        kDataTypeSizeBitOffset + 6,  // DT_FLOAT6_E2M3,           float6_e2m3 type, 6bit
+        kDataTypeSizeBitOffset + 4,  // DT_FLOAT4_E2M1,           float4_e2m1 type, 4bit
+        kDataTypeSizeBitOffset + 4,  // DT_FLOAT4_E1M2,           float4_e1m2 type, 4bit
+                                    // DT_MAX
+    };
+    if ((data_type < 0) || (data_type >= DT_MAX)) {
+        return -1;
+    }
+    return data_type_size[data_type];
 }
 
 /// @brief Calculates the length in bytes based on the DataType and the number of elements.
@@ -187,60 +187,60 @@ inline int GetSizeByDataType(DataType data_type) {
 int64_t GetSizeInBytes(int64_t element_count, DataType data_type);
 
 enum Format {
-  FORMAT_NCHW = ::C_FORMAT_NCHW,
-  FORMAT_NHWC = ::C_FORMAT_NHWC,
-  FORMAT_ND = ::C_FORMAT_ND,
-  FORMAT_NC1HWC0 = ::C_FORMAT_NC1HWC0,
-  FORMAT_FRACTAL_Z = ::C_FORMAT_FRACTAL_Z,
-  FORMAT_NC1C0HWPAD = ::C_FORMAT_NC1C0HWPAD,
-  FORMAT_NHWC1C0 = ::C_FORMAT_NHWC1C0,
-  FORMAT_FSR_NCHW = ::C_FORMAT_FSR_NCHW,
-  FORMAT_FRACTAL_DECONV = ::C_FORMAT_FRACTAL_DECONV,
-  FORMAT_C1HWNC0 = ::C_FORMAT_C1HWNC0,
-  FORMAT_FRACTAL_DECONV_TRANSPOSE = ::C_FORMAT_FRACTAL_DECONV_TRANSPOSE,
-  FORMAT_FRACTAL_DECONV_SP_STRIDE_TRANS = ::C_FORMAT_FRACTAL_DECONV_SP_STRIDE_TRANS,
-  FORMAT_NC1HWC0_C04 = ::C_FORMAT_NC1HWC0_C04,
-  FORMAT_FRACTAL_Z_C04 = ::C_FORMAT_FRACTAL_Z_C04,
-  FORMAT_CHWN = ::C_FORMAT_CHWN,
-  FORMAT_FRACTAL_DECONV_SP_STRIDE8_TRANS = ::C_FORMAT_FRACTAL_DECONV_SP_STRIDE8_TRANS,
-  FORMAT_HWCN = ::C_FORMAT_HWCN,
-  FORMAT_NC1KHKWHWC0 = ::C_FORMAT_NC1KHKWHWC0,
-  FORMAT_BN_WEIGHT = ::C_FORMAT_BN_WEIGHT,
-  FORMAT_FILTER_HWCK = ::C_FORMAT_FILTER_HWCK,
-  FORMAT_HASHTABLE_LOOKUP_LOOKUPS = ::C_FORMAT_HASHTABLE_LOOKUP_LOOKUPS,
-  FORMAT_HASHTABLE_LOOKUP_KEYS = ::C_FORMAT_HASHTABLE_LOOKUP_KEYS,
-  FORMAT_HASHTABLE_LOOKUP_VALUE = ::C_FORMAT_HASHTABLE_LOOKUP_VALUE,
-  FORMAT_HASHTABLE_LOOKUP_OUTPUT = ::C_FORMAT_HASHTABLE_LOOKUP_OUTPUT,
-  FORMAT_HASHTABLE_LOOKUP_HITS = ::C_FORMAT_HASHTABLE_LOOKUP_HITS,
-  FORMAT_C1HWNCoC0 = ::C_FORMAT_C1HWNCoC0,
-  FORMAT_MD = ::C_FORMAT_MD,
-  FORMAT_NDHWC = ::C_FORMAT_NDHWC,
-  FORMAT_FRACTAL_ZZ = ::C_FORMAT_FRACTAL_ZZ,
-  FORMAT_FRACTAL_NZ = ::C_FORMAT_FRACTAL_NZ,
-  FORMAT_NCDHW = ::C_FORMAT_NCDHW,
-  FORMAT_DHWCN = ::C_FORMAT_DHWCN,
-  FORMAT_NDC1HWC0 = ::C_FORMAT_NDC1HWC0,
-  FORMAT_FRACTAL_Z_3D = ::C_FORMAT_FRACTAL_Z_3D,
-  FORMAT_CN = ::C_FORMAT_CN,
-  FORMAT_NC = ::C_FORMAT_NC,
-  FORMAT_DHWNC = ::C_FORMAT_DHWNC,
-  FORMAT_FRACTAL_Z_3D_TRANSPOSE = ::C_FORMAT_FRACTAL_Z_3D_TRANSPOSE,
-  FORMAT_FRACTAL_ZN_LSTM = ::C_FORMAT_FRACTAL_ZN_LSTM,
-  FORMAT_FRACTAL_Z_G = ::C_FORMAT_FRACTAL_Z_G,
-  FORMAT_RESERVED = ::C_FORMAT_RESERVED,
-  FORMAT_ALL = ::C_FORMAT_ALL,
-  FORMAT_NULL = ::C_FORMAT_NULL,
-  FORMAT_ND_RNN_BIAS = ::C_FORMAT_ND_RNN_BIAS,
-  FORMAT_FRACTAL_ZN_RNN = ::C_FORMAT_FRACTAL_ZN_RNN,
-  FORMAT_NYUV = ::C_FORMAT_NYUV,
-  FORMAT_NYUV_A = ::C_FORMAT_NYUV_A,
-  FORMAT_NCL = ::C_FORMAT_NCL,
-  FORMAT_FRACTAL_Z_WINO = ::C_FORMAT_FRACTAL_Z_WINO,
-  FORMAT_C1HWC0 = ::C_FORMAT_C1HWC0,
-  FORMAT_FRACTAL_NZ_C0_16 = ::C_FORMAT_FRACTAL_NZ_C0_16,
-  FORMAT_FRACTAL_NZ_C0_32 = ::C_FORMAT_FRACTAL_NZ_C0_32,
-  FORMAT_END = ::C_FORMAT_END,
-  FORMAT_MAX = ::C_FORMAT_MAX,
+    FORMAT_NCHW = ::C_FORMAT_NCHW,
+    FORMAT_NHWC = ::C_FORMAT_NHWC,
+    FORMAT_ND = ::C_FORMAT_ND,
+    FORMAT_NC1HWC0 = ::C_FORMAT_NC1HWC0,
+    FORMAT_FRACTAL_Z = ::C_FORMAT_FRACTAL_Z,
+    FORMAT_NC1C0HWPAD = ::C_FORMAT_NC1C0HWPAD,
+    FORMAT_NHWC1C0 = ::C_FORMAT_NHWC1C0,
+    FORMAT_FSR_NCHW = ::C_FORMAT_FSR_NCHW,
+    FORMAT_FRACTAL_DECONV = ::C_FORMAT_FRACTAL_DECONV,
+    FORMAT_C1HWNC0 = ::C_FORMAT_C1HWNC0,
+    FORMAT_FRACTAL_DECONV_TRANSPOSE = ::C_FORMAT_FRACTAL_DECONV_TRANSPOSE,
+    FORMAT_FRACTAL_DECONV_SP_STRIDE_TRANS = ::C_FORMAT_FRACTAL_DECONV_SP_STRIDE_TRANS,
+    FORMAT_NC1HWC0_C04 = ::C_FORMAT_NC1HWC0_C04,
+    FORMAT_FRACTAL_Z_C04 = ::C_FORMAT_FRACTAL_Z_C04,
+    FORMAT_CHWN = ::C_FORMAT_CHWN,
+    FORMAT_FRACTAL_DECONV_SP_STRIDE8_TRANS = ::C_FORMAT_FRACTAL_DECONV_SP_STRIDE8_TRANS,
+    FORMAT_HWCN = ::C_FORMAT_HWCN,
+    FORMAT_NC1KHKWHWC0 = ::C_FORMAT_NC1KHKWHWC0,
+    FORMAT_BN_WEIGHT = ::C_FORMAT_BN_WEIGHT,
+    FORMAT_FILTER_HWCK = ::C_FORMAT_FILTER_HWCK,
+    FORMAT_HASHTABLE_LOOKUP_LOOKUPS = ::C_FORMAT_HASHTABLE_LOOKUP_LOOKUPS,
+    FORMAT_HASHTABLE_LOOKUP_KEYS = ::C_FORMAT_HASHTABLE_LOOKUP_KEYS,
+    FORMAT_HASHTABLE_LOOKUP_VALUE = ::C_FORMAT_HASHTABLE_LOOKUP_VALUE,
+    FORMAT_HASHTABLE_LOOKUP_OUTPUT = ::C_FORMAT_HASHTABLE_LOOKUP_OUTPUT,
+    FORMAT_HASHTABLE_LOOKUP_HITS = ::C_FORMAT_HASHTABLE_LOOKUP_HITS,
+    FORMAT_C1HWNCoC0 = ::C_FORMAT_C1HWNCoC0,
+    FORMAT_MD = ::C_FORMAT_MD,
+    FORMAT_NDHWC = ::C_FORMAT_NDHWC,
+    FORMAT_FRACTAL_ZZ = ::C_FORMAT_FRACTAL_ZZ,
+    FORMAT_FRACTAL_NZ = ::C_FORMAT_FRACTAL_NZ,
+    FORMAT_NCDHW = ::C_FORMAT_NCDHW,
+    FORMAT_DHWCN = ::C_FORMAT_DHWCN,
+    FORMAT_NDC1HWC0 = ::C_FORMAT_NDC1HWC0,
+    FORMAT_FRACTAL_Z_3D = ::C_FORMAT_FRACTAL_Z_3D,
+    FORMAT_CN = ::C_FORMAT_CN,
+    FORMAT_NC = ::C_FORMAT_NC,
+    FORMAT_DHWNC = ::C_FORMAT_DHWNC,
+    FORMAT_FRACTAL_Z_3D_TRANSPOSE = ::C_FORMAT_FRACTAL_Z_3D_TRANSPOSE,
+    FORMAT_FRACTAL_ZN_LSTM = ::C_FORMAT_FRACTAL_ZN_LSTM,
+    FORMAT_FRACTAL_Z_G = ::C_FORMAT_FRACTAL_Z_G,
+    FORMAT_RESERVED = ::C_FORMAT_RESERVED,
+    FORMAT_ALL = ::C_FORMAT_ALL,
+    FORMAT_NULL = ::C_FORMAT_NULL,
+    FORMAT_ND_RNN_BIAS = ::C_FORMAT_ND_RNN_BIAS,
+    FORMAT_FRACTAL_ZN_RNN = ::C_FORMAT_FRACTAL_ZN_RNN,
+    FORMAT_NYUV = ::C_FORMAT_NYUV,
+    FORMAT_NYUV_A = ::C_FORMAT_NYUV_A,
+    FORMAT_NCL = ::C_FORMAT_NCL,
+    FORMAT_FRACTAL_Z_WINO = ::C_FORMAT_FRACTAL_Z_WINO,
+    FORMAT_C1HWC0 = ::C_FORMAT_C1HWC0,
+    FORMAT_FRACTAL_NZ_C0_16 = ::C_FORMAT_FRACTAL_NZ_C0_16,
+    FORMAT_FRACTAL_NZ_C0_32 = ::C_FORMAT_FRACTAL_NZ_C0_32,
+    FORMAT_END = ::C_FORMAT_END,
+    FORMAT_MAX = ::C_FORMAT_MAX,
 };
 
 
@@ -257,55 +257,55 @@ enum Format {
 /// @return
 inline int32_t GetFormatFromSub(int32_t primary_format, int32_t sub_format)
 {
-  return static_cast<int32_t>((static_cast<uint32_t>(primary_format) & 0xffU) |
-                              ((static_cast<uint32_t>(sub_format) & 0xffffU) << kBitNumOfOneByte));
+    return static_cast<int32_t>((static_cast<uint32_t>(primary_format) & 0xffU) |
+                                ((static_cast<uint32_t>(sub_format) & 0xffffU) << kBitNumOfOneByte));
 }
 
 inline int32_t GetFormatFromC0(int32_t format, int32_t c0_format)
 {
-  return static_cast<int32_t>((static_cast<uint32_t>(format) & 0xffffffU) |
-                              ((static_cast<uint32_t>(c0_format) & 0xfU) << kBitThreeBytes));
+    return static_cast<int32_t>((static_cast<uint32_t>(format) & 0xffffffU) |
+                                ((static_cast<uint32_t>(c0_format) & 0xfU) << kBitThreeBytes));
 }
 
 inline int32_t GetFormatFromSubAndC0(int32_t primary_format, int32_t sub_format, int32_t c0_format)
 {
-  return static_cast<int32_t>((static_cast<uint32_t>(primary_format) & 0xffU) |
-                              ((static_cast<uint32_t>(sub_format) & 0xffffU) << kBitNumOfOneByte) |
-                              ((static_cast<uint32_t>(c0_format) & 0xfU) << kBitThreeBytes));
+    return static_cast<int32_t>((static_cast<uint32_t>(primary_format) & 0xffU) |
+                                ((static_cast<uint32_t>(sub_format) & 0xffffU) << kBitNumOfOneByte) |
+                                ((static_cast<uint32_t>(c0_format) & 0xfU) << kBitThreeBytes));
 }
 
 inline int32_t GetPrimaryFormat(int32_t format)
 {
-  return static_cast<int32_t>(static_cast<uint32_t>(format) & 0xffU);
+    return static_cast<int32_t>(static_cast<uint32_t>(format) & 0xffU);
 }
 
 inline int32_t GetSubFormat(int32_t format)
 {
-  return static_cast<int32_t>((static_cast<uint32_t>(format) & 0xffff00U) >> kBitNumOfOneByte);
+    return static_cast<int32_t>((static_cast<uint32_t>(format) & 0xffff00U) >> kBitNumOfOneByte);
 }
 
 inline bool HasSubFormat(int32_t format)
 {
-  return GetSubFormat(format) > 0;
+    return GetSubFormat(format) > 0;
 }
 
 inline bool HasC0Format(int32_t format)
 {
-  return ((static_cast<uint32_t>(format) & 0xf000000U) >> kBitThreeBytes) > 0;
+    return ((static_cast<uint32_t>(format) & 0xf000000U) >> kBitThreeBytes) > 0;
 }
 
 inline int32_t GetC0Format(int32_t format)
 {
-  return static_cast<int32_t>((static_cast<uint32_t>(format) & 0xf000000U) >> kBitThreeBytes);
+    return static_cast<int32_t>((static_cast<uint32_t>(format) & 0xf000000U) >> kBitThreeBytes);
 }
 
 inline int64_t GetC0Value(int32_t format)
 {
-  if (!HasC0Format(format)) {
-    return -1;
-  }
-  return static_cast<int64_t>(1 <<
-      (static_cast<int32_t>((static_cast<uint32_t>(format) & 0xf000000U) >> kBitThreeBytes) - 1));
+    if (!HasC0Format(format)) {
+        return -1;
+    }
+    return static_cast<int64_t>(1 <<
+        (static_cast<int32_t>((static_cast<uint32_t>(format) & 0xf000000U) >> kBitThreeBytes) - 1));
 }
 
 // for unknown shape op type
