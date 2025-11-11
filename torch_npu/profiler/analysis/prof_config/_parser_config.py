@@ -116,9 +116,9 @@ class ParserConfig:
 
     ONLY_FWK_CONFIG = {
         Constant.Text: {
-            Constant.TENSORBOARD_TRACE_HANDLER: [TorchOpParser, TaskQueueParser, MemoryPrepareParser,
-                                                 OperatorViewParser, TraceViewParser, MemoryViewParser],
-            Constant.EXPORT_CHROME_TRACE: [TorchOpParser, TaskQueueParser, TraceViewParser],
+            Constant.TENSORBOARD_TRACE_HANDLER: [TorchOpParser, TaskQueueParser, TracePreParser, MemoryPrepareParser,
+                                                 OperatorViewParser, MemoryViewParser],
+            Constant.EXPORT_CHROME_TRACE: [TorchOpParser, TaskQueueParser, TracePreParser],
             Constant.EXPORT_STACK: [TorchOpParser, TaskQueueParser, StackViewParser],
             Constant.EXPORT_MEMORY_TIMELINE: [MemoryTimelineParser]
         },

@@ -153,7 +153,7 @@ class FileManager:
             raise RuntimeError(f"Can't create file: {output_path}" + prof_error(ErrCode.SYSCALL)) from err
 
     @classmethod
-    def append_trace_json_by_path(cls, output_path: str, data: list, new_name: str) -> None:
+    def append_trace_json_by_path(cls, output_path: str, data: list) -> None:
         PathManager.check_directory_path_writeable(output_path)
         try:
             with open(output_path, "a") as file:
@@ -162,8 +162,6 @@ class FileManager:
                 file.write(data)
         except Exception as err:
             raise RuntimeError(f"Can't create file: {output_path}" + prof_error(ErrCode.SYSCALL)) from err
-        if output_path != new_name:
-            os.rename(output_path, new_name)
 
     @classmethod
     def create_prepare_trace_json_by_path(cls, output_path: str, data: list) -> None:
