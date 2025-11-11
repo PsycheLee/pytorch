@@ -1103,6 +1103,7 @@ private:
     }
 
 };
+}
 
 static HostAllocator& getHostAllocator()
 {
@@ -1179,4 +1180,6 @@ c10::Allocator *getPinnedMemoryAllocator()
         ASCEND_LOGE("Npu init fail.");
     }
     return getCachingHostAllocator();
+}
+}
 }
