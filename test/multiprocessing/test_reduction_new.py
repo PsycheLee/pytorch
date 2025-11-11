@@ -21,7 +21,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestReduction(TestCase):
     def test_rebuild_npu_tensor_with_parameter_class(self):
-        with patch(' torch_npu.multiprocessing.reductions.storage_from_cache', return_value=None):
+        with patch('torch_npu.multiprocessing.reductions.storage_from_cache', return_value=None):
             with patch('torch_npu.npu._lazy_init') as mock_init:
                 with patch('torch.UntypedStorage._new_shared_npu') as mock_new_shared:
                     mock_storage = torch.UntypedStorage(10, device="npu:0")
@@ -66,7 +66,7 @@ class TestReduction(TestCase):
 
     def test_npu_reduce_storage_file_system_strategy(self):
         storage = torch.UntypedStorage(10, device="cpu")
-        with patch('torch.multiprocessing.get_sharing_strtegy', return_value="file_system"):
+        with patch('torch.multiprocessing.get_sharing_strategy', return_value="file_system"):
             with patch.object(storage, '_share_filename_cpu_', return_value=('filename', 12345)):
                 with patch('torch.multiprocessing.reductions.rebuild_storage_filename',
                            return_value=lambda *args: None):
