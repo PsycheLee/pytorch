@@ -19,7 +19,7 @@ namespace ge {
 class  AscendStringImpl;
 
 class AscendString {
- public:
+public:
   AscendString() = default;
 
   ~AscendString() = default;
@@ -52,7 +52,7 @@ class AscendString {
 
   bool operator!=(const char_t *const d) const;
 
- private:
+private:
   std::shared_ptr<std::string> name_;
   friend class AscendStringImpl;
 };

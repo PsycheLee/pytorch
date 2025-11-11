@@ -207,15 +207,15 @@ typedef struct aclAippInfo {
 } aclAippInfo;
 
 typedef struct aclmdlExeOMDesc {
-  size_t workSize;
-  size_t weightSize;
-  size_t modelDescSize;
-  size_t kernelSize;
-  size_t kernelArgsSize;
-  size_t staticTaskSize;
-  size_t dynamicTaskSize;
-  size_t fifoTaskSize;
-  size_t reserved[8];
+    size_t workSize;
+    size_t weightSize;
+    size_t modelDescSize;
+    size_t kernelSize;
+    size_t kernelArgsSize;
+    size_t staticTaskSize;
+    size_t dynamicTaskSize;
+    size_t fifoTaskSize;
+    size_t reserved[8];
 } aclmdlExeOMDesc;
 
 /**

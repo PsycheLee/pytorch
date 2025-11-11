@@ -26,8 +26,8 @@ extern "C" {
 #endif
 #endif
 #define HI_MAX_MMZ_NAME_LEN 32
-#define HI_VB_INVALID_POOLID -1
-#define HI_VB_INVALID_HANDLE -1
+#define HI_VB_INVALID_POOLID (-1)
+#define HI_VB_INVALID_HANDLE (-1)
 typedef hi_u32 hi_vb_pool;
 typedef hi_u32  hi_vb_blk;
 typedef hi_u64 hi_phys_addr_t;

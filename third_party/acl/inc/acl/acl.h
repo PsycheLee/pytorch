@@ -28,7 +28,7 @@ extern "C" {
  * @brief acl initialize
  *
  * @par Restriction
- * This interface can be called multiple times in a process, the reference count will 
+ * This interface can be called multiple times in a process, the reference count will
  * increase by 1 each time when aclInit is called multiple times.
  * The aclFinalizeReference interface should be called the same number of times as aclInit,
  * or you can call aclFinalize to release all resources regardless of the reference count and reset it to 0.
@@ -53,7 +53,7 @@ ACL_FUNC_VISIBILITY aclError aclInit(const char *configPath);
  */
 ACL_FUNC_VISIBILITY aclError aclFinalize();
 
-/** 
+/**
  * @ingroup AscendCL
  * @brief acl finalize reference
  *

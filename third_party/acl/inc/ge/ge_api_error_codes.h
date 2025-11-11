@@ -25,14 +25,14 @@
 #endif
 #ifndef GE_ERRORNO
 // Code compose(4 byte), runtime: 2 bit,  type: 2 bit,   level: 3 bit,  sysid: 8 bit, modid: 5 bit, value: 12 bit
-#define GE_ERRORNO(runtime, type, level, sysid, modid, name, value, desc)                               \
-  constexpr ge::Status name = (static_cast<uint32_t>(0xFFU & (static_cast<uint32_t>(runtime))) << 30U) | \
-                              (static_cast<uint32_t>(0xFFU & (static_cast<uint32_t>(type))) << 28U) |    \
-                              (static_cast<uint32_t>(0xFFU & (static_cast<uint32_t>(level))) << 25U) |   \
-                              (static_cast<uint32_t>(0xFFU & (static_cast<uint32_t>(sysid))) << 17U) |   \
-                              (static_cast<uint32_t>(0xFFU & (static_cast<uint32_t>(modid))) << 12U) |   \
-                              (static_cast<uint32_t>(0x0FFFU) & (static_cast<uint32_t>(value)));        \
-  const ErrorNoRegisterar g_errorno_##name((name), (desc))
+#define GE_ERRORNO(runtime, type, level, sysid, modid, name, value, desc)                                \
+    constexpr ge::Status name = (static_cast<uint32_t>(0xFFU & (static_cast<uint32_t>(runtime))) << 30U) | \
+                                (static_cast<uint32_t>(0xFFU & (static_cast<uint32_t>(type))) << 28U) |    \
+                                (static_cast<uint32_t>(0xFFU & (static_cast<uint32_t>(level))) << 25U) |   \
+                                (static_cast<uint32_t>(0xFFU & (static_cast<uint32_t>(sysid))) << 17U) |   \
+                                (static_cast<uint32_t>(0xFFU & (static_cast<uint32_t>(modid))) << 12U) |   \
+                                (static_cast<uint32_t>(0x0FFFU) & (static_cast<uint32_t>(value)));         \
+    const ErrorNoRegisterar g_errorno_##name((name), (desc))
 
 
 namespace ge {
@@ -43,40 +43,40 @@ class GE_FUNC_VISIBILITY StatusFactory {
     return &instance;
   }
 
-  void RegisterErrorNo(const uint32_t err, const std::string &desc) {
-    // Avoid repeated addition
-    if (err_desc_.find(err) != err_desc_.end()) {
-      return;
+    void RegisterErrorNo(const uint32_t err, const std::string &desc) {
+      // Avoid repeated addition
+      if (err_desc_.find(err) != err_desc_.end()) {
+        return;
+      }
+      err_desc_[err] = desc;
     }
-    err_desc_[err] = desc;
-  }
 
-  void RegisterErrorNo(const uint32_t err, const char *const desc) {
-    if (desc == nullptr) {
-      return;
+    void RegisterErrorNo(const uint32_t err, const char *const desc) {
+      if (desc == nullptr) {
+        return;
+      }
+      const std::string error_desc = desc;
+      if (err_desc_.find(err) != err_desc_.end()) {
+        return;
+      }
+      err_desc_[err] = error_desc;
     }
-    const std::string error_desc = desc;
-    if (err_desc_.find(err) != err_desc_.end()) {
-      return;
-    }
-    err_desc_[err] = error_desc;
-  }
 
-  std::string GetErrDesc(const uint32_t err) {
-    const auto iter_find = static_cast<const std::map<uint32_t, std::string>::const_iterator>(err_desc_.find(err));
-    if (iter_find == err_desc_.cend()) {
-      return "";
+    std::string GetErrDesc(const uint32_t err) {
+      const auto iter_find = static_cast<const std::map<uint32_t, std::string>::const_iterator>(err_desc_.find(err));
+      if (iter_find == err_desc_.cend()) {
+        return "";
+      }
+      return iter_find->second;
     }
-    return iter_find->second;
-  }
 
-  AscendString GetErrDescV2(const uint32_t err) {
-    const std::map<uint32_t, std::string>::const_iterator iter_find = err_desc_.find(err);
-    if (iter_find == err_desc_.cend()) {
-      return AscendString("");
+    AscendString GetErrDescV2(const uint32_t err) {
+      const std::map<uint32_t, std::string>::const_iterator iter_find = err_desc_.find(err);
+      if (iter_find == err_desc_.cend()) {
+        return AscendString("");
+      }
+      return AscendString(iter_find->second.c_str());
     }
-    return AscendString(iter_find->second.c_str());
-  }
 
  protected:
   StatusFactory() = default;
@@ -88,13 +88,13 @@ class GE_FUNC_VISIBILITY StatusFactory {
 
 class GE_FUNC_VISIBILITY ErrorNoRegisterar {
  public:
-  ErrorNoRegisterar(const uint32_t err, const std::string &desc) noexcept {
-    StatusFactory::Instance()->RegisterErrorNo(err, desc);
-  }
-  ErrorNoRegisterar(const uint32_t err, const char *const desc) noexcept {
-    StatusFactory::Instance()->RegisterErrorNo(err, desc);
-  }
-  ~ErrorNoRegisterar() = default;
+    ErrorNoRegisterar(const uint32_t err, const std::string &desc) noexcept {
+      StatusFactory::Instance()->RegisterErrorNo(err, desc);
+    }
+    ErrorNoRegisterar(const uint32_t err, const char *const desc) noexcept {
+      StatusFactory::Instance()->RegisterErrorNo(err, desc);
+    }
+    ~ErrorNoRegisterar() = default;
 };
 
 // General error code

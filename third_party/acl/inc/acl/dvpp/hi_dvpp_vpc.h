@@ -307,7 +307,7 @@ typedef struct {
         hi_u32 gain_size);
 } hi_stitching_gain_param;
 
-typedef struct{
+typedef struct {
     hi_u32 src_pic_width;
     hi_u32 src_pic_height;
     hi_u32 dest_pic_width;

@@ -255,44 +255,54 @@ enum Format {
 /// @param sub_format
 /// @param c0_format
 /// @return
-inline int32_t GetFormatFromSub(int32_t primary_format, int32_t sub_format) {
+inline int32_t GetFormatFromSub(int32_t primary_format, int32_t sub_format)
+{
   return static_cast<int32_t>((static_cast<uint32_t>(primary_format) & 0xffU) |
                               ((static_cast<uint32_t>(sub_format) & 0xffffU) << kBitNumOfOneByte));
 }
 
-inline int32_t GetFormatFromC0(int32_t format, int32_t c0_format) {
+inline int32_t GetFormatFromC0(int32_t format, int32_t c0_format)
+{
   return static_cast<int32_t>((static_cast<uint32_t>(format) & 0xffffffU) |
                               ((static_cast<uint32_t>(c0_format) & 0xfU) << kBitThreeBytes));
 }
 
-inline int32_t GetFormatFromSubAndC0(int32_t primary_format, int32_t sub_format, int32_t c0_format) {
+inline int32_t GetFormatFromSubAndC0(int32_t primary_format, int32_t sub_format, int32_t c0_format)
+{
   return static_cast<int32_t>((static_cast<uint32_t>(primary_format) & 0xffU) |
                               ((static_cast<uint32_t>(sub_format) & 0xffffU) << kBitNumOfOneByte) |
                               ((static_cast<uint32_t>(c0_format) & 0xfU) << kBitThreeBytes));
 }
 
-inline int32_t GetPrimaryFormat(int32_t format) {
+inline int32_t GetPrimaryFormat(int32_t format)
+{
   return static_cast<int32_t>(static_cast<uint32_t>(format) & 0xffU);
 }
 
-inline int32_t GetSubFormat(int32_t format) {
+inline int32_t GetSubFormat(int32_t format)
+{
   return static_cast<int32_t>((static_cast<uint32_t>(format) & 0xffff00U) >> kBitNumOfOneByte);
 }
 
-inline bool HasSubFormat(int32_t format) {
+inline bool HasSubFormat(int32_t format)
+{
   return GetSubFormat(format) > 0;
 }
 
-inline bool HasC0Format(int32_t format) {
+inline bool HasC0Format(int32_t format)
+{
   return ((static_cast<uint32_t>(format) & 0xf000000U) >> kBitThreeBytes) > 0;
 }
 
-inline int32_t GetC0Format(int32_t format) {
+inline int32_t GetC0Format(int32_t format)
+{
   return static_cast<int32_t>((static_cast<uint32_t>(format) & 0xf000000U) >> kBitThreeBytes);
 }
 
-inline int64_t GetC0Value(int32_t format) {
-  if (!HasC0Format(format)) {
+inline int64_t GetC0Value(int32_t format)
+{
+  if (!HasC0Format(format))
+  {
     return -1;
   }
   return static_cast<int64_t>(1 <<
@@ -394,12 +404,12 @@ struct TensorType {
 };
 
 struct ListTensorType {
-  explicit ListTensorType(const TensorType &type) : tensor_type(type) {};
+  explicit ListTensorType(const TensorType &type) : tensor_type(type) {}
   TensorType tensor_type;
 };
 
 class Promote {
- public:
+public:
   friend class PromoteImpl;
   Promote(const std::initializer_list<const char *> &syms);
   std::vector<const char *> Syms() const;
@@ -410,7 +420,7 @@ class Promote {
   Promote(Promote &&other) noexcept;
   Promote &operator=(Promote &&other) noexcept;
 
- private:
+private:
   std::shared_ptr<void> data_;
 };
 }  // namespace ge

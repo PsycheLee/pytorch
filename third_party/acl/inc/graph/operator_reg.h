@@ -31,40 +31,47 @@
 #define FORCE_INLINE inline
 #endif
 
-template<typename T>
+template <typename T>
 ge::AscendString ConvertToAscendString(T str);
 
-template<>
-inline ge::AscendString ConvertToAscendString<const char *>(const char *str) {
+template <>
+inline ge::AscendString ConvertToAscendString<const char *>(const char *str)
+{
   return ge::AscendString(str);
 }
 
-template<>
-inline ge::AscendString ConvertToAscendString<std::string>(std::string str) {
+template <>
+inline ge::AscendString ConvertToAscendString<std::string>(std::string str)
+{
   return ge::AscendString(str.c_str());
 }
 
-template<>
-inline ge::AscendString ConvertToAscendString<ge::AscendString>(ge::AscendString str) {
+template <>
+inline ge::AscendString ConvertToAscendString<ge::AscendString>(ge::AscendString str)
+{
   return str;
 }
 
-template<typename T>
+template <typename T>
 std::vector<ge::AscendString> ConvertToListAscendString(T strs);
 
-template<>
-inline std::vector<ge::AscendString> ConvertToListAscendString(std::vector<std::string> strs) {
+template <>
+inline std::vector<ge::AscendString> ConvertToListAscendString(std::vector<std::string> strs)
+{
   std::vector<ge::AscendString> ascend_strs(strs.size());
-  for (size_t i = 0; i < strs.size(); ++i) {
+  for (size_t i = 0; i < strs.size(); ++i)
+  {
     ascend_strs[i] = ge::AscendString(strs[i].c_str());
   }
   return ascend_strs;
 }
 
-template<>
-inline std::vector<ge::AscendString> ConvertToListAscendString(std::vector<ge::AscendString> strs) {
+template <>
+inline std::vector<ge::AscendString> ConvertToListAscendString(std::vector<ge::AscendString> strs)
+{
   return strs;
 }
+
 namespace ge {
 using std::function;
 using std::string;
@@ -238,41 +245,50 @@ using std::vector;
 
 class OpReg {
  public:
-  OpReg &N() {
-    return *this;
-  }
+   OpReg &N()
+   {
+     return *this;
+   }
 
-  OpReg &ATTR() {
-    return *this;
-  }
+   OpReg &ATTR()
+   {
+     return *this;
+   }
 
-  OpReg &REQUIRED_ATTR() {
-    return *this;
-  }
+   OpReg &REQUIRED_ATTR()
+   {
+     return *this;
+   }
 
-  OpReg &INPUT() {
-    return *this;
-  }
+   OpReg &INPUT()
+   {
+     return *this;
+   }
 
-  OpReg &OPTIONAL_INPUT() {
-    return *this;
-  }
+   OpReg &OPTIONAL_INPUT()
+   {
+     return *this;
+   }
 
-  OpReg &OUTPUT() {
-    return *this;
-  }
+   OpReg &OUTPUT()
+   {
+     return *this;
+   }
 
-  OpReg &GRAPH() {
-    return *this;
-  }
+   OpReg &GRAPH()
+   {
+     return *this;
+   }
 
-  OpReg &DYNAMIC_GRAPH() {
-    return *this;
-  }
+   OpReg &DYNAMIC_GRAPH()
+   {
+     return *this;
+   }
 
-  OpReg &INFER_SHAPE_AND_TYPE() {
-    return *this;
-  }
+   OpReg &INFER_SHAPE_AND_TYPE()
+   {
+     return *this;
+   }
 };
 
 #define REG_OP(x)                                                                                                      \
@@ -702,7 +718,7 @@ class OpReg {
 // Common shape inferencer
 
 #define ELMTWISE_INFER_SHAPEANDTYPE(in_name, out_name)                                                                 \
-  [](Operator op) -> graphStatus {                                                                                     \
+  [](Operator op)->graphStatus {                                                                                       \
     auto x_input_desc = op.GetInputDescByName(in_name);                                                                \
     auto x_shape = x_input_desc.GetShape().GetDims();                                                                  \
     auto x_type = x_input_desc.GetDataType();                                                                          \
@@ -723,7 +739,7 @@ graphStatus BroadCastInfer(const function<vector<int64_t>()> &get_in1_shape,
                            const function<void(const std::vector<int64_t> &y_shape)> &set_out_shape);
 
 #define BROADCAST_INFER(in1_name, in2_name, out_name)                                                                  \
-  [](Operator op) -> graphStatus {                                                                                     \
+  [](Operator op)->graphStatus {                                                                                       \
     return BroadCastInfer([&]() { return op.GetInputDescByName(in1_name).GetShape().GetDims(); },                      \
                           [&]() { return op.GetInputDescByName(in2_name).GetShape().GetDims(); },                      \
                           [&](const std::vector<int64_t> &y_shape) {                                                   \

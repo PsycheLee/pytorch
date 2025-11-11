@@ -298,7 +298,7 @@ uint8, uint16, uint32, uint64, float16, float32, float64, bfloat16.
  * @param stream A pointer identifying the stream information.
  * @return HcclResult
  */
-extern HcclResult HcclAlltoAllVC(const void *sendBuf, const void *sendCountMatrix, HcclDataType sendType, 
+extern HcclResult HcclAlltoAllVC(const void *sendBuf, const void *sendCountMatrix, HcclDataType sendType,
                                  const void *recvBuf, HcclDataType recvType, HcclComm comm, aclrtStream stream);
 
 /**
@@ -321,8 +321,8 @@ uint8, uint16, uint32, uint64, float16, float32, float64, bfloat16.
  * @return HcclResult
  */
 extern HcclResult HcclAlltoAllV(const void *sendBuf, const void *sendCounts, const void *sdispls, HcclDataType sendType,
-                         const void *recvBuf, const void *recvCounts, const void *rdispls, HcclDataType recvType,
-                         HcclComm comm, aclrtStream stream);
+                                const void *recvBuf, const void *recvCounts, const void *rdispls, HcclDataType recvType,
+                                HcclComm comm, aclrtStream stream);
 
 /**
  * @brief AlltoAll operator.

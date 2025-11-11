@@ -544,40 +544,41 @@ struct InputTensorInfo {
 };
 
 struct OutputTensorInfo {
-  uint32_t data_type{};             // data type
-  std::vector<int64_t> dims;        // shape description
-  std::unique_ptr<uint8_t[]> data;  // tensor data
-  int64_t length{};                 // tensor length
-  OutputTensorInfo() : dims({}), data(nullptr) {}
-  OutputTensorInfo(OutputTensorInfo &&out) noexcept = default;
-  OutputTensorInfo &operator=(OutputTensorInfo &&out)& noexcept {
-    if (this != &out) {
-      data_type = out.data_type;
-      dims = out.dims;
-      data = std::move(out.data);
-      length = out.length;
+    uint32_t data_type{};             // data type
+    std::vector<int64_t> dims;        // shape description
+    std::unique_ptr<uint8_t[]> data;  // tensor data
+    int64_t length{};                 // tensor length
+    OutputTensorInfo() : dims({}), data(nullptr) {}
+    OutputTensorInfo(OutputTensorInfo &&out) noexcept = default;
+    OutputTensorInfo &operator=(OutputTensorInfo &&out)& noexcept
+    {
+      if (this != &out) {
+        data_type = out.data_type;
+        dims = out.dims;
+        data = std::move(out.data);
+        length = out.length;
+      }
+      return *this;
     }
-    return *this;
-  }
-  OutputTensorInfo(const OutputTensorInfo &) = delete;
-  OutputTensorInfo &operator=(const OutputTensorInfo &)& = delete;
+    OutputTensorInfo(const OutputTensorInfo &) = delete;
+    OutputTensorInfo &operator=(const OutputTensorInfo &)& = delete;
 };
 
 struct ModelDistibuteDesc {
-  uint32_t logic_device_number;
+    uint32_t logic_device_number;
 };
 
 enum class MemoryType : std::int64_t {
-  /*
-   * call aclrtMalloc with aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST,
-   * ACL_MEM_MALLOC_HUGE_ONLY, ACL_MEM_MALLOC_NORMAL_ONLY
-   */
-  MEMORY_TYPE_DEFAULT,
-  /*
-   * call aclrtMalloc with aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST_P2P,
-   * ACL_MEM_MALLOC_HUGE_ONLY_P2P, ACL_MEM_MALLOC_NORMAL_ONLY_P2P
-   */
-  MEMORY_TYPE_P2P
+    /*
+    * call aclrtMalloc with aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST,
+    * ACL_MEM_MALLOC_HUGE_ONLY, ACL_MEM_MALLOC_NORMAL_ONLY
+    */
+    MEMORY_TYPE_DEFAULT,
+    /*
+    * call aclrtMalloc with aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST_P2P,
+    * ACL_MEM_MALLOC_HUGE_ONLY_P2P, ACL_MEM_MALLOC_NORMAL_ONLY_P2P
+    */
+    MEMORY_TYPE_P2P
 };
 
 using Status = uint32_t;
