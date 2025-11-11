@@ -1,5 +1,4 @@
 import torch
-import torch.distributed as dict
 import torch.distributed.rpc as rpc
 from torch._C import _get_privateuse1_backend_name
 

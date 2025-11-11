@@ -2,12 +2,11 @@ import os
 import fcntl
 import shutil
 import traceback
-from typing import Callable
+from unittest.mock import patch
 import torch_npu.utils._npu_trace as npu_trace
 from torch_npu.utils.utils import _print_info_log, _print_error_log, _print_warn_log
 import torch_npu.npu._kernel_check as kernel_check
 from torch_npu.testing.testcase import TestCase, run_tests
-from unittest.mock import patch
 
 
 class TestKernelCheck(TestCase):
@@ -90,8 +89,12 @@ class TestKernelCheck(TestCase):
             'ASCEND_OPP_DEBUG_PATH': '/valid/debug/path'
         }):
             manager = kernel_check.KernelPathManager()
+
+            def mock_exists_side_effect(path):
+                return path == '/valid/opp/path' or path == '/valid/debug/path'
+
             with patch('os.path.exists') as mock_exists:
-                mock_exists.side_effect = lambda path: path == '/valid/opp/path' or path == '/valid/debug/path'
+                mock_exists.side_effect = mock_exists_side_effect
                 with patch.object(kernel_check, '_print_warn_log') as mock_print_warn:
                     manager.make_opp_debug_path()
                     mock_print_warn.assert_called_once_with("ASCEND_OPP_DEBUG_PATH is not valid kernel path.")
@@ -102,8 +105,12 @@ class TestKernelCheck(TestCase):
             'ASCEND_OPP_DEBUG_PATH': '/valid/debug/path'
         }):
             manager = kernel_check.KernelPathManager()
+
+            def mock_exists_side_effect(path):
+                return path == '/valid/opp/path'
+
             with patch('os.path.exists') as mock_exists:
-                mock_exists.side_effect = lambda path: path == '/valid/opp/path'
+                mock_exists.side_effect = mock_exists_side_effect
                 with patch.object(kernel_check, '_print_error_log') as mock_print_error:
                     manager.make_opp_debug_path()
                     mock_print_error.assert_called_once_with("ASCEND_OPP_DEBUG_PATH is not exists.")

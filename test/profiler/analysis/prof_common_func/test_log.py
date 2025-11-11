@@ -2,7 +2,6 @@ import os
 import logging
 from logging.handlers import RotatingFileHandler
 from datetime import datetime, timezone
-from typing import Optional
 
 from torch_npu.utils._path_manager import PathManager
 import torch_npu.profiler.analysis.prof_common_func._log as _log

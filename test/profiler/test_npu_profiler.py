@@ -17,11 +17,11 @@ import glob
 import os
 import json
 import threading
+from unittest import mock
+from unittest.mock import MagicMock
 import torch
 
 import torch_npu
-from unittest import mock
-from unittest.mock import MagicMock
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.utils._path_manager import PathManager
 from torch_npu.profiler.analysis.prof_common_func._cann_package_manager import CannPackageManager

@@ -1,4 +1,6 @@
 import multiprocessing
+from unittest.mock import patch
+
 import torch
 from torch.multiprocessing.reductions import (
     shared_cache,
@@ -15,7 +17,6 @@ import torch_npu
 from torch_npu.multiprocessing.reductions import _npu_reduce_tensor, _npu_reduce_storage, _add_reductions_methods
 import torch_npu.multiprocessing.reductions as reductions
 from torch_npu.testing.testcase import TestCase, run_tests
-from unittest.mock import patch
 
 
 class TestReduction(TestCase):

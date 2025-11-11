@@ -3,6 +3,7 @@ import torch_npu
 import torch_npu.contrib.function._matmul_transpose as matmul_transpose
 from torch_npu.testing.testcase import TestCase, run_tests
 
+
 class TestMatmulTransposeNew(TestCase):
     def test_forward_pass_basic(self):
         tensor1 = torch.randn(2, 3, 4, 5).npu()

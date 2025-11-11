@@ -1,9 +1,8 @@
-from typing import Any, cast
 import logging
+from unittest.mock import patch
 
 import torch
 import torch.nn as nn
-from torch import distributed as dict
 from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_enabled, TrainingState
 from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
 from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup, AllGatherState
@@ -12,12 +11,10 @@ from torch_npu.distributed.fsdp._add_fsdp_patch import _patched_finalize_backwar
     _apply_fsdp_patch
 import torch_npu.distributed.fsdp._add_fsdp_patch as add_fsdp_patch
 from torch_npu.testing.testcase import TestCase, run_tests
-from unittest.mock import patch
 
 
 class TestAddFsdpPatch(TestCase):
     def test_get_param_all_gather_inputs_compiled_autograd(self):
-        from unittest.mock import patch
 
         with patch('torch.distributed.fsdp._fully_shard._fsdp_common.compiled_autograd_enabled', return_value=True):
             class MockFSDPParam:

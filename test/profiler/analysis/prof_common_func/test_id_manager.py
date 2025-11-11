@@ -2,6 +2,7 @@ from torch_npu.profiler.analysis.prof_common_func._constant import DbConstant
 import torch_npu.profiler.analysis.prof_common_func._id_manager as id_manager
 from torch_npu.testing.testcase import TestCase, run_tests
 
+
 class TestIdManager(TestCase):
     def test_callchain_id_manager_callstack(self):
         manager = id_manager.CallChainIdManager()

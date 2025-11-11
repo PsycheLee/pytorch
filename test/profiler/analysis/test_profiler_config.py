@@ -3,6 +3,7 @@ import os
 import re
 from json import JSONDecodeError
 from configparser import ConfigParser
+from unittest.mock import patch
 
 from torch_npu.profiler.analysis.prof_common_func._file_manager import FileManager
 from torch_npu.profiler.analysis.prof_common_func._path_manager import ProfilerPathManager
@@ -19,10 +20,9 @@ from torch_npu.profiler.analysis.prof_bean._roce_bean import RoCEBean
 from torch_npu.profiler.analysis.prof_bean._pcie_bean import PcieBean
 from torch_npu.profiler.analysis.prof_bean._hccs_bean import HccsBean
 
-from torch_npu.profiler.analysis.prof_parse._cann_file_parser import CANNDataEnum,  CANNFileParser
 import torch_npu.profiler.analysis._profiler_config as profiler_config
 from torch_npu.testing.testcase import TestCase, run_tests
-from unittest.mock import patch
+
 
 class TestProfilerConfig(TestCase):
     def test_load_is_cluster_with_non_cluster_file(self):

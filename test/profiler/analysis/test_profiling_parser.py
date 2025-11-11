@@ -1,6 +1,7 @@
 import os
 import re
 from datetime import datetime
+from unittest.mock import Mock, patch
 
 from torch_npu.profiler.analysis.prof_common_func._constant import Constant, print_info_msg, print_error_msg, \
     print_warn_msg
@@ -15,7 +16,6 @@ from torch_npu.profiler.analysis._profiler_config import ProfilerConfig
 from torch_npu.utils._path_manager import PathManager
 import torch_npu.profiler.analysis._profiling_parser as profiling_parser
 from torch_npu.testing.testcase import TestCase, run_tests
-from unittest.mock import Mock, patch
 
 
 class TestProfilingParser(TestCase):
