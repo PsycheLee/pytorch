@@ -6,6 +6,7 @@ import stat
 import mmap
 import time
 import struct
+import uuid
 from datetime import datetime, timezone
 from multiprocessing import current_process
 
@@ -67,7 +68,8 @@ class DynamicProfilerShareMemory:
         self._path = path
         self.config_path = config_path
         self._rank_id = rank_id
-        self.shm_path = f"DynamicProfileNpuShm{datetime.now(tz=timezone.utc).astimezone().strftime('%Y%m%d%H')}"
+        self.shm_path = (f"DynamicProfileNpuShm{datetime.now(tz=timezone.utc).astimezone().strftime('%Y%m%d%H')}"
+                         f"{uuid.uuid4().hex[:8]}")
         self._shm_buf_bytes_size = DynamicProfilerUtils.CFG_BUFFER_SIZE
         self._is_dyno = self._is_dyno = DynamicProfilerUtils.is_dyno_model()
         self.is_create_process = False
