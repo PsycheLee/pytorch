@@ -23,7 +23,7 @@ class TestProfilingParser(TestCase):
         with patch('torch_npu.profiler.analysis._profiling_parser.ProfilerPathManager') as mock_path_manager, \
                 patch('torch_npu.profiler.analysis._profiling_parser.CANNFileParser') as mock_cann_parser, \
                 patch('torch_npu.profiler.analysis._profiling_parser.ParserConfig') as mock_parser_config, \
-                patch('torch_npu.profiler.analysis._profiling_parser.ConcurrentTaskManager') as mock_manager, \
+                patch('torch_npu.profiler.analysis._profiling_parser.ConcurrentTasksManager') as mock_manager, \
                 patch('torch_npu.profiler.analysis.__profiling_parser.CannPackageManager') as mock_cann_package:
             mock_path_manager.get_cann_path.return_value = "/cann/path"
             mock_cann_parser_instance = Mock()
@@ -40,7 +40,7 @@ class TestProfilingParser(TestCase):
             parser = profiling_parser.ProfilingParser(
                 profiler_path="/test/path",
                 analysis_type="analysis_type",
-                output_path="output/path",
+                output_path="/output/path",
                 kwargs={})
 
         with patch('torch_npu.profiler.analysis._profiling_parser.ProfilerConfig') as mock_config:
@@ -60,7 +60,7 @@ class TestProfilingParser(TestCase):
 
     def test_run_parser_without_cann_path(self):
         with patch('torch_npu.profiler.analysis._profiling_parser.ProfilerPathManager') as mock_path_manager, \
-                patch('torch_npu.profiler.analysis._profiling_parser.CurrentTasksManager') as mock_manager, \
+                patch('torch_npu.profiler.analysis._profiling_parser.ConcurrentTasksManager') as mock_manager, \
                 patch('torch_npu.profiler.analysis._profiling_parser.ParserConfig') as mock_parser_config:
             mock_path_manager.get_cann_path.return_value = None
             mock_parser_config.ONLY_FWK_CONFIG = {"text": {"analysis_type": [Mock()]}}
@@ -71,7 +71,7 @@ class TestProfilingParser(TestCase):
             parser = profiling_parser.ProfilingParser(
                 profiler_path="/test/path",
                 analysis_type="analysis_type",
-                output_path="output/path",
+                output_path="/output/path",
                 kwargs={}
             )
 
@@ -93,10 +93,10 @@ class TestProfilingParser(TestCase):
             parser = profiling_parser.ProfilingParser(
                 profiler_path="/test/path",
                 analysis_type=Constant.TENSORBOARD_TRACE_HANDLER,
-                output_path="output/path",
+                output_path="/output/path",
                 kwargs={}
             )
-            self.assertEqual(parser._profiler_path, "test/path")
+            self.assertEqual(parser._profiler_path, "/test/path")
             self.assertEqual(parser._analysis_type, Constant.TENSORBOARD_TRACE_HANDLER)
             self.assertEqual(parser._output_path, "/test/path/ASCEND_PROFILER_OUTPUT")
             mock_path_manager.remove_path_safety.assert_called()
@@ -122,7 +122,7 @@ class TestProfilingParser(TestCase):
             parser = profiling_parser.ProfilingParser(
                 profiler_path="/test/path",
                 analysis_type="other_type",
-                output_path="output/path",
+                output_path="/output/path",
                 kwargs={'export_type': 'text'}
             )
             parser.update_export_type()
@@ -153,7 +153,7 @@ class TestProfilingParser(TestCase):
             parser = profiling_parser.ProfilingParser(
                 profiler_path="/test/path",
                 analysis_type="other_type",
-                output_path="output/path",
+                output_path="/output/path",
                 kwargs={}
             )
 
@@ -164,7 +164,7 @@ class TestProfilingParser(TestCase):
     def test_update_export_type_no_db_support(self):
         with patch('torch_npu.profiler.analysis._profiling_parser.ProfilerConfig') as mock_config, \
                 patch('torch_npu.profiler.analysis._profiling_parser.ProfilerPathManager') as mock_path_manager, \
-                patch('torch_npu.profiler.analysis._profiling_parser.CannPackageManger') as mock_cann_package:
+                patch('torch_npu.profiler.analysis._profiling_parser.CannPackageManager') as mock_cann_package:
             mock_config_instance = Mock()
             mock_config_instance.export_type = ["db"]
             mock_config.return_value = mock_config_instance
@@ -173,7 +173,7 @@ class TestProfilingParser(TestCase):
             parser = profiling_parser.ProfilingParser(
                 profiler_path="/test/path",
                 analysis_type="other_type",
-                output_path="output/path",
+                output_path="/output/path",
                 kwargs={}
             )
 
@@ -191,7 +191,7 @@ class TestProfilingParser(TestCase):
             parser = profiling_parser.ProfilingParser(
                 profiler_path="/test/path",
                 analysis_type=Constant.EXPORT_CHROME_TRACE,
-                output_path="output/path",
+                output_path="/output/path",
                 kwargs={}
             )
             parser.update_export_type()
