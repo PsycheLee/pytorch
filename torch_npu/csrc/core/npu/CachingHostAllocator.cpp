@@ -1180,3 +1180,6 @@ c10::Allocator *getPinnedMemoryAllocator()
     }
     return getCachingHostAllocator();
 }
+}
+}
+}
