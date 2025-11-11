@@ -793,7 +793,6 @@ namespace at_npu {
                                 /* * Returns a copy of the memory allocator stats * */
                 PinMemoryStats getStats()
                 {
-                    std::lock_guard<std::recursive_mutex> lock(mutex);
                     return stats;
                 }
 
@@ -1417,7 +1416,7 @@ namespace at_npu {
 
         void CachingHostAllocator_stats()
         {
-            getHostAllocator().stats();
+            getHostAllocator().getStats();
         }
 
         static void CachingHostDeleter(void *ptr)
