@@ -1414,7 +1414,7 @@ namespace at_npu {
             getHostAllocator().emptyCache();
         }
 
-        void CachingHostAllocator_stats()
+        PinMemoryStats CachingHostAllocator_stats()
         {
             getHostAllocator().getStats();
         }

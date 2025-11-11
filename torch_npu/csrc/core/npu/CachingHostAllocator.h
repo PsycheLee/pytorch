@@ -29,7 +29,7 @@ TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr);
 // Releases cached pinned memory allocations via npuHostFree
 TORCH_NPU_API void CachingHostAllocator_emptyCache();
 
-TORCH_NPU_API void CachingHostAllocator_stats();
+TORCH_NPU_API PinMemoryStats CachingHostAllocator_stats();
 
 c10::Allocator* getPinnedMemoryAllocator();
 
