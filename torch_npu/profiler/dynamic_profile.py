@@ -129,7 +129,7 @@ class _DynamicProfile:
         DynamicProfilerUtils.stdout_log("The start interface profiler enable config path is set to {}".format(
             enable_config_path), DynamicProfilerUtils.LoggerLevelEnum.INFO)
         try:
-            json_data = FileManager.read_json_file(enable_config_path)
+            json_data = FileManager.read_json_from_file(enable_config_path)
             if not json_data:
                 DynamicProfilerUtils.stdout_log("The config data is empty from: {}. Please check the config file. ".format(
                     enable_config_path), DynamicProfilerUtils.LoggerLevelEnum.ERROR)

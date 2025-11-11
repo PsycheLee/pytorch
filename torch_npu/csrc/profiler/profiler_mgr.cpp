@@ -281,7 +281,7 @@ void ProfilerMgr::Stop()
         at_npu::native::AclProfilingStop(profConfig_);
         auto ret = at_npu::native::AclProfilingDestroyConfig(profConfig_);
         if (ret != ACL_SUCCESS) {
-            ASCEND_LOGE("AclProfDestoryConfig fail, error code: %d", ret);
+            ASCEND_LOGE("AclProfDestroyConfig fail, error code: %d", ret);
         }
         profConfig_ = nullptr;
     }

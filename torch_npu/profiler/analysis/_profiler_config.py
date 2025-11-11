@@ -109,13 +109,10 @@ class ProfilerConfig:
         info_path = ProfilerPathManager.get_info_path(profiler_path)
         self._syscnt_enable = start_info.get(Constant.SyscntEable, False)
         if info_path:
-            try:
-                jsondata = json.loads(FileManager.file_read_all(info_path, "rt"))
-                config_freq = jsondata.get("CPU")[0].get("Frequency")
-                if (self.is_number(str(config_freq))):
-                    self._freq = float(config_freq)
-            except JSONDecodeError:
-                print_warn_msg("Failed to get profiler info json from file.")
+            jsondata = FileManager.read_json_from_file(info_path)
+            config_freq = jsondata.get("CPU")[0].get("Frequency")
+            if (self.is_number(str(config_freq))):
+                self._freq = float(config_freq)
         else:
             # 驱动频率
             self._freq = start_info.get(Constant.SysCntFreq, self._freq)
@@ -139,7 +136,7 @@ class ProfilerConfig:
             print_warn_msg(f"Failed to get file, expect path is {json_file_path}.")
             return {}
         try:
-            return json.loads(FileManager.file_read_all(json_file_path, "rt"))
+            return FileManager.read_json_from_content(FileManager.file_read_all(json_file_path, "rt"))
         except JSONDecodeError:
             print_warn_msg(f"Failed to get json from file, path is {json_file_path}")
             return {}

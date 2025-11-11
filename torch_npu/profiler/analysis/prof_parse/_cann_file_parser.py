@@ -90,10 +90,10 @@ class CANNFileParser:
     def _check_cann_path_valid(self):
         if not self._cann_path:
             raise RuntimeError(f"CANN path '{self._cann_path}' does not exist.")
-        if not FileManager.check_file_readable(self._cann_path):
+        if not FileManager.check_path_readable(self._cann_path):
             raise PermissionError(f"Path '{self._cann_path}' owner is not readable. "
                                   f"Please execute 'chmod -R 755 '{self._cann_path}' '.")
-        if not FileManager.check_file_writable(self._cann_path):
+        if not FileManager.check_path_writable(self._cann_path):
             raise PermissionError(f"Path '{self._cann_path}' owner is not writable. "
                                   f"Please execute 'chmod -R 755 '{self._cann_path}' '.")
 
@@ -102,7 +102,7 @@ class CANNFileParser:
         if not data:
             return []
         try:
-            data = json.loads(data)
+            data = FileManager.read_json_from_content(data)
         except JSONDecodeError as e:
             raise RuntimeError("Invalid CANN trace data." + prof_error(ErrCode.VALUE)) from e
         if not isinstance(data, list):
@@ -116,7 +116,7 @@ class CANNFileParser:
         if not data:
             return {}
         try:
-            data = json.loads(data)
+            data = FileManager.read_json_from_content(data)
         except JSONDecodeError as e:
             raise RuntimeError("Invalid communication data." + prof_error(ErrCode.VALUE)) from e
         if not isinstance(data, dict):
