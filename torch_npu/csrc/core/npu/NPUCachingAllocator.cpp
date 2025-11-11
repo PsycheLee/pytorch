@@ -1161,7 +1161,7 @@ void setAllocatorSettings(const std::string& settings)
 
 size_t getConfigPinnedReserveSegmentSize()
 {
-    return CachingAllocatorConfig::pinned_serve_segment_size();
+    return CachingAllocatorConfig::pinned_reserve_segment_size();
 }
 
 // To prevent the deadlock situation, temporarily release the lock.
