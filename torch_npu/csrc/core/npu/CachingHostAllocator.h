@@ -23,7 +23,6 @@
  * Attention:
  * since 2.6+ - 2.10 current pytorch version CachingHostAllocator all stats are private
  * we cannot access them directly , so we cannot override the base class
- * 
  */
 
 namespace at_npu::native {
@@ -39,7 +38,6 @@ inline TORCH_NPU_API c10::Allocator* getCachingHostAllocator() {
 // the args is changed compared to torch_npu 2.1.0, in order to align with pytorch style, we no longer accept aclMemcpyKind
 // check the usage in CopyKernel.cpp and CopyKernelOpApi.cpp for details
 inline TORCH_NPU_API aclError CachingHostAllocator_recordEvent(void* ptr, void* ctx, aclrtMemcpyKind kind,c10_npu::NPUStream stream) {
-    
     // Sync when host memory is allocated by malloc
     if (!at_npu::native::ptr_exist(ptr)) {
         aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
@@ -51,8 +49,7 @@ inline TORCH_NPU_API aclError CachingHostAllocator_recordEvent(void* ptr, void* 
             }
         return ACL_ERROR_NONE;
     }
-
-    // use the result for further check 
+    // use the result for further check
     bool result = at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap());
     return ACL_ERROR_NONE;
 }
