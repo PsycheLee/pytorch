@@ -1012,6 +1012,30 @@ PyObject* THNPModule_pin_memory_emptyCache(PyObject *_unused, PyObject *noargs)
     Py_RETURN_NONE;
 }
 
+PyObject* THNPModule_pin_memory_stats(PyObject *_unused, PyObject *arg)
+{
+    HANDLE_TH_ERRORS
+
+    using at_npu::native::CachingHostAllocator::Stat;
+    using at_npu::native::CachingHostAllocator::PinMemoryStats;
+
+    const auto statToDict = [](const Stat& stat) {
+        py::dict dict;
+        dict["current"] = stat.current;
+        dict["peak"] = stat.peak;
+        return dict;
+    };
+
+    const PinMemoryStats stats = at_npu::native::CachingHostAllocator_stats();
+
+    py::dict result;
+    result["allocated_bytes"] = statToDict(stats.allocated_bytes);
+    result["reserved_bytes"] = statToDict(stats.reserved_bytes);
+
+    return result.release().ptr();
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_npu_ipc_collect(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
@@ -1963,6 +1987,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
     {"_pin_memory_emptyCache", (PyCFunction) THNPModule_pin_memory_emptyCache, METH_NOARGS, nullptr},
+    {"_pin_memory_stats", (PyCFunction) THNPModule_pin_memory_stats, METH_NOARGS, nullptr},
     {"_npu_ipc_collect", (PyCFunction) THNPModule_npu_ipc_collect, METH_NOARGS, nullptr},
     {"_npu_emptyVirtAddrCache", (PyCFunction) THNPModule_emptyVirtAddrCache, METH_NOARGS, nullptr},
     {"_npu_memoryStats", (PyCFunction) THNPModule_memoryStats, METH_O, nullptr},
