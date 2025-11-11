@@ -32,7 +32,7 @@ class TestAddFsdpPatch(TestCase):
             fsdp_params = [fsdp_param]
 
             result = _get_param_all_gather_inputs(fsdp_params)
-            self.assertEqual(result, [fsdp_params.all_gather_inputs])
+            self.assertEqual(result, [fsdp_param.all_gather_inputs])
 
     def test_patched_finalize_backward_with_events(self):
         class MockFSDPParamGroup:
@@ -69,7 +69,7 @@ class TestAddFsdpPatch(TestCase):
 
         _patched_finalize_backward(mock_group)
 
-        self.assertIsNotNone(mock_group._all_gather_result)
+        self.assertIsNone(mock_group._all_gather_result)
         self.assertEqual(len(mock_group._post_forward_indices), 0)
 
     def test_get_param_all_gather_inputs_no_foreach_copy(self):
@@ -80,10 +80,10 @@ class TestAddFsdpPatch(TestCase):
                     self.offload_to_cpu = True
                     self._sharded_local_tensor = torch.tensor([1.0, 2.0])
                     self.sharded_state = ShardedState.SHARDED
-                    self.sharded_param_data = torch.tensor([3.0, 4.0])
+                    self._sharded_param_data = torch.tensor([3.0, 4.0])
                     self._sharded_post_forward_param_data = torch.tensor([5.0, 6.0])
                     self.device = torch.device("cpu")
-                    self.all_gather_inputs = [torch.tensor[7.0, 8.0]]
+                    self.all_gather_inputs = [torch.tensor([7.0, 8.0])]
 
             fsdp_param = MockFSDPParam()
             fsdp_params = [fsdp_param]
