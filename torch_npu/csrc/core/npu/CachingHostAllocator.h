@@ -38,7 +38,7 @@ inline TORCH_NPU_API c10::Allocator* getCachingHostAllocator() {
 
 // the args is changed compared to torch_npu 2.1.0, in order to align with pytorch style, we no longer accept aclMemcpyKind
 // check the usage in CopyKernel.cpp and CopyKernelOpApi.cpp for details
-inline TORCH_NPU_API bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, aclrtMemcpyKind kind,c10_npu::NPUStream stream) {
+inline TORCH_NPU_API aclError CachingHostAllocator_recordEvent(void* ptr, void* ctx, aclrtMemcpyKind kind,c10_npu::NPUStream stream) {
     
     // Sync when host memory is allocated by malloc
     if (!at_npu::native::ptr_exist(ptr)) {
