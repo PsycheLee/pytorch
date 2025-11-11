@@ -1320,17 +1320,17 @@ namespace at_npu {
             };
         }
 
-            static HostAllocator& getHostAllocator()
-            {
-                // Construct allocator inside a function to prevent initialization when import
-                if (CachingAllocatorConfig::expandable_segments()) {
-                    static ExpandableHostAllocator allocator;
-                    return allocator;
-                }
-                // 判断环境变量获取allocator
-                static HostAllocator allocator;
+        static HostAllocator& getHostAllocator()
+        {
+            // Construct allocator inside a function to prevent initialization when import
+            if (CachingAllocatorConfig::expandable_segments()) {
+                static ExpandableHostAllocator allocator;
                 return allocator;
             }
+            // 判断环境变量获取allocator
+            static HostAllocator allocator;
+            return allocator;
+        }
 
         aclError CachingHostAllocator_recordEvent(
             void *ptr,
