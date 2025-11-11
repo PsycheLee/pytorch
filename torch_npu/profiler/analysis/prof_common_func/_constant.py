@@ -10,6 +10,7 @@ __all__ = []
 
 
 class Constant(object):
+    SYSTEM_LINUX = "linux"
     INVALID_VALUE = -1
     NULL_VALUE = 0
     DEFAULT_PROCESS_NUMBER = os.cpu_count() // 2
