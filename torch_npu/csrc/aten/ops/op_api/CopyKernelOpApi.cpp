@@ -47,18 +47,10 @@ void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, 
         void* ptr = torch_npu::utils::is_npu(dst) ? src.storage().mutable_data() : dst.storage().mutable_data();
         // 2.1.0 version check diff
         void* ctx = torch_npu::utils::is_npu(dst) ? src.storage().data_ptr().get_context() : dst.storage().data_ptr().get_context();
-        std::cerr << "QQQQQQQQQQQQQQQQQQQ non_blocking copy without StreamSynchronize." << std::endl;
-        std::cerr << "is npu ? " << torch_npu::utils::is_npu(dst) << std::endl;
-        std::cerr << "async bool" << c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() << std::endl;
-        std::cerr << "kind : " << kind << std::endl;
-        std::cerr << "kind condition :" << (kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) << std::endl;
-        std::cerr << ptr << std::endl;
-        std::cerr << ctx << std::endl;
-        std::cerr << "QQQQQQQQQQQQQQQQQQQ" << std::endl;
         if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
             ;
         } else {
-            at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap());
+            NPU_CHECK_ERROR(CachingHostAllocator_recordEvent(ptr, ctx, kind, stream), "aclrtSynchronizeStreamWithTimeout");
         }
     } else {
         aclError error = aclrtSynchronizeStream(stream);

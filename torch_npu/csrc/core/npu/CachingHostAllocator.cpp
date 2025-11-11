@@ -99,8 +99,9 @@ private:
 
 struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event> {
 public:
-    bool isPinnedPtr(void* ptr)
+    bool ptr_check(void* ptr)
     {
+        std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
         return npu_ptrs_.find(ptr) != npu_ptrs_.end();
     }
 
@@ -115,6 +116,7 @@ private:
         if (get_reserve_segment().initialized()) {
             *ptr = get_reserve_segment().allocate(size);
             if (*ptr != nullptr) {
+                std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
                 npu_ptrs_.insert(*ptr);
                 return;
             }
@@ -131,6 +133,7 @@ private:
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
         }
         if (*ptr != nullptr) { // we add the segment pointer here when initialization, but it does not matter
+            std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
             npu_ptrs_.insert(*ptr);
         }
         auto end = std::chrono::steady_clock::now();
@@ -146,6 +149,7 @@ private:
     {
         if (get_reserve_segment().initialized()) {
             if (get_reserve_segment().owns(block->ptr_)) {
+                std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
                 npu_ptrs_.erase(block->ptr_);
                 return;
             }
@@ -162,6 +166,7 @@ private:
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
         }
         if (ptr != nullptr) {
+            std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
             npu_ptrs_.erase(block->ptr_);
         }
         auto end = std::chrono::steady_clock::now();
@@ -215,11 +220,11 @@ private:
     }
 
 private:
+    std::mutex npu_ptrs_mutex_;
     ska::flat_hash_set<void*> npu_ptrs_;
 };
 
-// Note : we do not use the macro DECLARE_HOST_ALLOCATOR here, because we need to access caching_host_allocator with npu_is_pinned
-// or we can choose to set the npu_ptrs_ as static here
+// Note : we do not use the macro DECLARE_HOST_ALLOCATOR here, because we need to access caching_host_allocator with ptr_exist function
 void raw_local_deleter(void* ptr);
 
 struct NPUCachingHostAllocator final : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {};
@@ -249,9 +254,9 @@ REGISTER_HOST_ALLOCATOR(
     &caching_host_allocator
 )
 
-bool npu_is_pinned(void* ptr)
+bool ptr_exist(void* ptr)
 {
-    return caching_host_allocator.impl_->isPinnedPtr(ptr);
+    return caching_host_allocator.impl_->ptr_check(ptr);
 }
 
 } // namespace at_npu::native
