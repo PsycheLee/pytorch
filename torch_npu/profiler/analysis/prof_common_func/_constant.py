@@ -204,6 +204,7 @@ class Constant(object):
     STACK_VIEW_PARSER = "export_stack"
     MEMORY_PREPARE = "memory_prepare"
     MEMORY_TIMELINE_PARSER = "memory_timeline"
+    CANN_TIMELINE_PRE_PARSER = "cann_timeline_pre"
 
     DB_PARSER = "torch_db"
     BASIC_DB_PARSER = "basic_db"
