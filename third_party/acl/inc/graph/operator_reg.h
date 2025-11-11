@@ -59,8 +59,7 @@ template <>
 inline std::vector<ge::AscendString> ConvertToListAscendString(std::vector<std::string> strs)
 {
   std::vector<ge::AscendString> ascend_strs(strs.size());
-  for (size_t i = 0; i < strs.size(); ++i)
-  {
+  for (size_t i = 0; i < strs.size(); ++i) {
     ascend_strs[i] = ge::AscendString(strs[i].c_str());
   }
   return ascend_strs;
@@ -675,11 +674,11 @@ class OpReg {
 #define IMPLEMT_VERIFIER(op_name, func_name)                                                                           \
   GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY static graphStatus func_name(op::op_name op)
 
-#define INFER_VERIFY_FUNC(op_name, x) [](Operator &v) { return x((op::op_name &) v); }
+#define INFER_VERIFY_FUNC(op_name, x) [](Operator &v) { return x(((op::op_name) &) v); }
 
 #define COMMON_INFER_VERIFY_FUNC(x) [](Operator &v) { return x(v); }
 
-#define INFER_FORMAT_FUNC(op_name, x) [](Operator &v) { return x((op::op_name &) v); }
+#define INFER_FORMAT_FUNC(op_name, x) [](Operator &v) { return x(((op::op_name) &) v); }
 
 #define __INFER_FUNC_REG_IMPL__(op_name, x, n) static const InferShapeFuncRegister PASTE(if_register, n)(#op_name, x)
 #define __VERIFY_FUNC_REG_IMPL__(op_name, x, n) static const VerifyFuncRegister PASTE(vf_register, n)(#op_name, x)
@@ -697,7 +696,7 @@ class OpReg {
 #define VERIFY_FUNC_REG(op_name, x) __VERIFY_FUNC_REG_IMPL__(op_name, INFER_VERIFY_FUNC(op_name, x), __COUNTER__)
 
 // Value Range Infer
-#define INFER_VALUE_RANGE_FUNC(op_name, x) [](Operator &v) { return x((op::op_name &) v); }
+#define INFER_VALUE_RANGE_FUNC(op_name, x) [](Operator &v) { return x(((op::op_name) &) v); }
 
 #define INFER_VALUE_RANGE_DEFAULT_REG(op_name) __INFER_VALUE_RANGE_DEFAULT_REG_IMPL__(op_name, __COUNTER__)
 #define __INFER_VALUE_RANGE_DEFAULT_REG_IMPL__(op_name, n)                                                             \

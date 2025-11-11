@@ -29,26 +29,26 @@ using InferValueRangeFunc = std::function<graphStatus(Operator &)>;
 using VerifyFunc = std::function<graphStatus(Operator &)>;
 
 enum WHEN_CALL {
-  INPUT_IS_DYNAMIC = 0,
-  INPUT_HAS_VALUE_RANGE = 1
+    INPUT_IS_DYNAMIC = 0,
+    INPUT_HAS_VALUE_RANGE = 1
 };
 
 class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY OperatorFactory {
- public:
-  ATTRIBUTED_DEPRECATED(static Operator CreateOperator(const char_t *, const char_t *))
-  static Operator CreateOperator(const std::string &operator_name, const std::string &operator_type);
+public:
+    ATTRIBUTED_DEPRECATED(static Operator CreateOperator(const char_t *, const char_t *))
+    static Operator CreateOperator(const std::string &operator_name, const std::string &operator_type);
 
-  static Operator CreateOperator(const char_t *const operator_name, const char_t *const operator_type);
+    static Operator CreateOperator(const char_t *const operator_name, const char_t *const operator_type);
 
-  ATTRIBUTED_DEPRECATED(graphStatus GetOpsTypeList(std::vector<AscendString> &))
-  static graphStatus GetOpsTypeList(std::vector<std::string> &all_ops);
+    ATTRIBUTED_DEPRECATED(graphStatus GetOpsTypeList(std::vector<AscendString> &))
+    static graphStatus GetOpsTypeList(std::vector<std::string> &all_ops);
 
-  static graphStatus GetOpsTypeList(std::vector<AscendString> &all_ops);
+    static graphStatus GetOpsTypeList(std::vector<AscendString> &all_ops);
 
-  ATTRIBUTED_DEPRECATED(bool IsExistOp(const char_t *))
-  static bool IsExistOp(const std::string &operator_type);
+    ATTRIBUTED_DEPRECATED(bool IsExistOp(const char_t *))
+    static bool IsExistOp(const std::string &operator_type);
 
-  static bool IsExistOp(const char_t *const operator_type);
+    static bool IsExistOp(const char_t *const operator_type);
 };
 
 class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY OperatorCreatorRegister {
