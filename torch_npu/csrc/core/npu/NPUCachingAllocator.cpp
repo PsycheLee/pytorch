@@ -887,6 +887,11 @@ public:
         return instance().m_segment_size_mb;
     }
 
+    static size_t pinned_reserve_segment_size()
+    {
+        return instance().m_pinned_reserve_segment_size;
+    }
+
     static CachingAllocatorConfig &instance()
     {
         static CachingAllocatorConfig *s_instance = ([]() {
@@ -1152,6 +1157,11 @@ void setAllocatorSettings(const std::string& settings)
     TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
     // Only support expandable_segments setting.
     CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
+}
+
+size_t getConfigPinnedReserveSegmentSize()
+{
+    return CachingAllocatorConfig::pinned_serve_segment_size();
 }
 
 // To prevent the deadlock situation, temporarily release the lock.
