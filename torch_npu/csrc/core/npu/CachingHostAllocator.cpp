@@ -552,10 +552,6 @@ namespace at_npu {
 
             void CachingAllocatorConfig::parseArgs(const char *env)
             {
-                // If empty, set the default values
-                m_max_split_size = std::numeric_limits<size_t>::max();
-                m_garbage_collection_threshold = 0;
-
                 if (env == nullptr) {
                     return;
                 }
