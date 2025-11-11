@@ -857,7 +857,7 @@ namespace at_npu {
                         try_merge_blocks(block, merge_candidate, pool);
                     }
 
-                    active_blocks.erase(block);
+                    active_blocks.erase(block->ptr);
                     pool.blocks.insert(block);
                 }
 
@@ -876,7 +876,7 @@ namespace at_npu {
                             break;
                         }
 
-                        Block &block = blocks.at(e.second);
+                        Block &block = active_blocks.at(e.second);
                         block.event_count--;
                         if (block.event_count == 0 && !block.allocated) {
                             free_block(&block);
@@ -1077,7 +1077,7 @@ namespace at_npu {
                             ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
                         }
 
-                        Block &block = blocks.at(e.second);
+                        Block &block = active_blocks.at(e.second);
                         block.event_count--;
                         if (block.event_count == 0 && !block.allocated) {
                             free_block(&block);
@@ -1116,7 +1116,7 @@ namespace at_npu {
 
                     block->allocated = true;
                     block->requested_size = orig_size;
-                    active_blocks.insert(block);
+                    active_blocks[block->ptr] = block;
                     return block;
                 }
 
@@ -1197,26 +1197,31 @@ namespace at_npu {
                     auto found_block = alloc_found_block(std::move(params), orig_size, split_remainder);
 
                     *ptr = found_block->ptr;
-                    blocks.insert({*ptr, *found_block});
                     return ACL_ERROR_NONE;
                 }
 
                 aclError free(void *ptr) override {
+                    if (!ptr) {
+                        return;
+                    }
+                    Block *block = get_active_block(ptr, true);
+                    if (!block) {
+                        AT_ERROR("invalid device pointer: ", ptr);
+                    }
 
+                    device_allocator[block->device]->free(block);
                 }
 
                 void emptyCache() override {
-                    bool check_error = false;
-                    c10_npu::npuSynchronizeDevice(check_error);
                     std::lock_guard<std::mutex> lock(mutex);
-                    release_cached_blocks(check_error, true);
+                    release_cached_blocks(false, true);
                 }
 
             private:
                 BlockPool blocks_pool;
 
                 // allocated or in use by a stream
-                ska::flat_hash_set<Block *> active_blocks;
+                ska::flat_hash_map<void *, Block *> active_blocks;
 
                 // record used memory.
                 size_t total_allocated_memory = 0;
@@ -1226,6 +1231,36 @@ namespace at_npu {
 
                 // all live expandable segments
                 std::vector<ExpandableSegment *> expandable_segments_;
+
+                void free(Block *block, uint8_t allocator_type = 0)
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    block->allocated = false;
+
+                    if (!block->stream_uses.empty() && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+                        aclError err = insertEvents(block);
+                        if (err != ACL_ERROR_NONE) {
+                            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+                            return;
+                        }
+                    } else {
+                        free_block(block, context, allocator_type);
+                    }
+                }
+
+                Block *get_active_block(void *ptr, bool remove = false)
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    auto it = active_blocks.find(ptr);
+                    if (it == active_blocks.end()) {
+                        return nullptr;
+                    }
+                    Block *block = it->second;
+                    if (remove) {
+                        active_blocks.erase(it);
+                    }
+                    return block;
+                }
 
                 void release_blocks(BlockPool &pool, bool free_physical)
                 {
