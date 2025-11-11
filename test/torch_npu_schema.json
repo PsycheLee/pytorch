@@ -1176,7 +1176,7 @@
     "signature": "()"
   },
   "torch_npu.npu.is_bf16_supported": {
-    "signature": "()"
+    "signature": "(including_emulation: bool = True)"
   },
   "torch_npu.npu.is_initialized": {
     "signature": "()"
