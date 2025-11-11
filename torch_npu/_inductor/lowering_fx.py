@@ -21,6 +21,7 @@ from torch._inductor import lowering
 from torch._inductor import scheduler
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 from torch._inductor.fx_passes.post_grad import view_to_reshape
+from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._inductor.ir import (
     ExpandView,
     IndexingConstant,
@@ -60,7 +61,7 @@ from torch.utils._sympy.functions import (
 )
 from .config import log
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
-from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
+
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims

@@ -7,6 +7,7 @@ from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper
 from torch._inductor.ir import Reduction
 from torch._inductor.lowering import sum_, clone
 from torch._inductor.utils import sympy_product
+from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._prims_common import (
     is_boolean_dtype,
     is_integer_dtype,
@@ -39,7 +40,6 @@ from torch._inductor.lowering import (
 import torch_npu
 from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
-from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
     if op in decompositions and not override_decomp:
@@ -299,3 +299,5 @@ def _register_npu_inductor_fallbacks():
             kernel_args={**kwargs, **constant_args},
         )
         return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}
+
+    
