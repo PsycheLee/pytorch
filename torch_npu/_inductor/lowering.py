@@ -39,7 +39,7 @@ from torch._inductor.lowering import (
 import torch_npu
 from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
-
+from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
     if op in decompositions and not override_decomp:
@@ -279,3 +279,23 @@ def _register_npu_inductor_fallbacks():
     make_fallback(aten._log_softmax)
     make_fallback(aten.gather)
     make_fallback(aten.nll_loss_forward)
+    
+    @register_lowering(triton_kernel_wrapper_mutation)
+    def triton_kernel_wrap_(
+        *,
+        kernel_idx,
+        constant_args_idx,
+        grid,
+        tma_descriptor_metadata,
+        kwargs,
+    ):
+        from torch._higher_order_ops.triton_kernel_wrap import kernel_side_table
+
+        constant_args = kernel_side_table.get_constant_args(constant_args_idx)
+        ir.UserDefinedTritonKernel(
+            kernel_idx=kernel_idx,
+            grid=grid,
+            tma_descriptor_metadata=tma_descriptor_metadata,
+            kernel_args={**kwargs, **constant_args},
+        )
+        return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}

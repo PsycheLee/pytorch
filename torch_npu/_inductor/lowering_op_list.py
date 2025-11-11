@@ -1,5 +1,6 @@
 import torch
 from torch_npu import npu_dtype_cast, _npu_dtype_cast
+from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
@@ -75,6 +76,7 @@ GENERATE_LIST = [
     aten.squeeze,
     aten.copy,
     aten.reciprocal,
+    triton_kernel_wrapper_mutation,
 ]
 
 GENERATE_LIST2 = [
