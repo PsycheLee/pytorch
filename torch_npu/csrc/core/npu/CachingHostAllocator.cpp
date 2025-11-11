@@ -1045,7 +1045,7 @@ namespace at_npu {
                             auto size = params.block->size;
                             Block *remaining = params.block;
 
-                            Block *block = new Block(params.device(), params.stream(), size - offset_size, params.pool, align_ptr);
+                            Block *block = new Block(size - offset_size, params.pool, align_ptr);
                             block->expandable_segment_ = remaining->expandable_segment_;
                             block->next = remaining->next;
                             if (block->next) {
@@ -1064,7 +1064,7 @@ namespace at_npu {
                     auto found_block = alloc_found_block(std::move(params), orig_size, split_remainder);
 
                     *ptr = found_block->ptr;
-                    blocks.insert({*ptr, found_block);
+                    blocks.insert({*ptr, *found_block});
                     return ACL_ERROR_NONE;
                 }
 
