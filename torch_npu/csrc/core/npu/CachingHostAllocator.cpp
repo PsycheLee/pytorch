@@ -466,7 +466,6 @@ namespace at_npu {
             private:
                 bool m_expandable_segments;
                 size_t m_base_addr_aligned_size = kAlignRoundLarge;
-                bool m_page_size_1g = false; // 新增1G页配置标志
 
                 CachingAllocatorConfig()
                     : m_expandable_segments(false),
