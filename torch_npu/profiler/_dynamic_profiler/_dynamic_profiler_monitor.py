@@ -2,6 +2,7 @@ import os
 import mmap
 import stat
 import time
+import threading
 import struct
 import multiprocessing
 from ...utils._path_manager import PathManager
@@ -23,7 +24,12 @@ class DynamicProfilerMonitor:
         self.prof_cfg_context = None
         self._shared_loop_flag = multiprocessing.Value('b', True)
         self._step_time = multiprocessing.Value('i', DynamicProfilerUtils.POLL_INTERVAL)
-        self._profiler_status = multiprocessing.Value('i', DynamicProfilerUtils.DEFAULT_STATUS)
+        self._profiler_status = {
+            DynamicProfilerUtils.PROFILER_STATUS: str(DynamicProfilerUtils.ProfilerStatus.IDLE.value),
+            DynamicProfilerUtils.CURRENT_STEP: "-1",
+            DynamicProfilerUtils.START_STEP: "-1",
+            DynamicProfilerUtils.STOP_STEP: "-1",
+        }
         self._config_path = None
         self._is_dyno = DynamicProfilerUtils.is_dyno_model()
         if not self._is_dyno:
@@ -34,6 +40,7 @@ class DynamicProfilerMonitor:
             self._rank_id)
         self._cur_time = int(time.time())
         self._create_process()
+        self._create_thread()
 
     def shm_to_prof_conf_context(self):
         if self._shm_obj is None:
@@ -71,14 +78,35 @@ class DynamicProfilerMonitor:
             self._shared_loop_flag.value = False
             self._process.join()
             self._shm_obj.clean_resource()
+        if self._thread is not None:
+            self._shared_loop_flag.value = False
+            self._thread.join()
 
     def modify_step_time(self, poll_interval_time: int):
         self._step_time.value = poll_interval_time
         DynamicProfilerUtils.out_log("Dynamic profiling monitor process poll interval time change to {}s".format(
             poll_interval_time), DynamicProfilerUtils.LoggerLevelEnum.INFO)
 
-    def update_profiler_status(self, status: int):
-        self._profiler_status.value = status
+    def update_profiler_status(self, status: DynamicProfilerUtils.ProfilerStatus):
+        self._profiler_status[DynamicProfilerUtils.PROFILER_STATUS] = str(status.value)  # 业务保证不会触发 KeyError
+
+    def update_step_info(self, step: int, flag: str):
+        if flag in self._profiler_status.keys():
+            self._profiler_status[flag] = str(step)
+
+    def report_profiler_status(self):
+        py_dyno_monitor = PyDynamicMonitorProxySingleton().get_proxy()
+        if not py_dyno_monitor or not hasattr(py_dyno_monitor, "update_profiler_status"):
+            return
+        last_step = -1
+        while self._shared_loop_flag.value:
+            if self._profiler_status[DynamicProfilerUtils.CURRENT_STEP] != last_step:
+                py_dyno_monitor.update_profiler_status(self._profiler_status)
+                last_step = self._profiler_status[DynamicProfilerUtils.CURRENT_STEP]
+            time.sleep(1)
+        self.update_step_info(-1, DynamicProfilerUtils.CURRENT_STEP)
+        self.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.UNINITIALIZED)
+        py_dyno_monitor.update_profiler_status(self._profiler_status)
 
     def _monitor_process_params(self):
         shm = None if self._shm_obj.is_mmap else self._shm_obj
@@ -93,8 +121,7 @@ class DynamicProfilerMonitor:
             "mmap_path": mmap_path,
             "is_mmap": self._shm_obj.is_mmap,
             "rank_id": self._rank_id,
-            "dynamic_profiler_utils": DynamicProfilerUtils,
-            "profiler_status": self._profiler_status
+            "dynamic_profiler_utils": DynamicProfilerUtils
         }
         return params
 
@@ -114,6 +141,13 @@ class DynamicProfilerMonitor:
             self._process = None
             DynamicProfilerUtils.out_log("Rank {} no need to create process.".format(
                 self._rank_id), DynamicProfilerUtils.LoggerLevelEnum.INFO)
+
+    def _create_thread(self):
+        if self._shm_obj.is_create_process:
+            self._thread = threading.Thread(target=self.report_profiler_status, daemon=True)
+            self._thread.start()
+        else:
+            self._thread = None
 
     def _call_dyno_monitor(self, json_data: dict):
         json_data = {key: str(value) for key, value in json_data.items()}
@@ -192,8 +226,6 @@ def worker_dyno_func(params_dict):
     rank_id = params_dict.get("rank_id")
     max_size = params_dict.get("max_size")
     dynamic_profiler_utils = params_dict.get("dynamic_profiler_utils")
-    profiler_status = params_dict.get("profiler_status")
-    last_status = profiler_status.value
 
     py_dyno_monitor = PyDynamicMonitorProxySingleton().get_proxy()
     if not py_dyno_monitor:
@@ -203,12 +235,8 @@ def worker_dyno_func(params_dict):
         dynamic_profiler_utils.out_log("Init dynolog failed !", dynamic_profiler_utils.LoggerLevelEnum.WARNING)
         return
     dynamic_profiler_utils.out_log("Init dynolog success !", dynamic_profiler_utils.LoggerLevelEnum.INFO)
-    has_update_method = hasattr(py_dyno_monitor, "update_profiler_status")
     while loop_flag.value:
         time.sleep(poll_interval.value)
-        if has_update_method and last_status != profiler_status.value:
-            py_dyno_monitor.update_profiler_status({"profiler_status": str(profiler_status.value)})
-            last_status = profiler_status.value
         res = py_dyno_monitor.poll_dyno()
         data = DynamicProfilerUtils.dyno_str_to_json(res)
         if data:
@@ -229,6 +257,4 @@ def worker_dyno_func(params_dict):
         except Exception as ex:
             dynamic_profiler_utils.out_log("Dynamic profiler cfg bytes write failed, {} has occur!".format(str(ex)),
                                            dynamic_profiler_utils.LoggerLevelEnum.ERROR)
-    if has_update_method:
-        py_dyno_monitor.update_profiler_status({"profiler_status": "-1"})
     dynamic_profiler_utils.out_log("Dynolog profiler process done", dynamic_profiler_utils.LoggerLevelEnum.INFO)
