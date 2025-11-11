@@ -186,15 +186,7 @@ private:
 
     bool query_event(EventPool::Event& event) override
     {
-        aclrtEventRecordedStatus status = {};
-        aclError err = aclrtQueryEventStatus(*event, &status);
-        if (err != ACL_ERROR_NONE) {
-            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
-        }
-        if (status == ACL_EVENT_RECORDED_STATUS_NOT_READY) {
-            return false;
-        }
-        return true;
+        return event->query();
     }
 
     EventPool::Event create_event_internal(at::DeviceIndex idx)
