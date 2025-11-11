@@ -106,7 +106,10 @@ void copy_between_host_and_device(
         std::cerr << "is npu ? " << torch_npu::utils::is_npu(dst) << std::endl;
         std::cerr << "async bool" << c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() << std::endl;
         std::cerr << "kind : " << kind << std::endl;
-        std::cerr << "kind condition :" <<kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST << std::endl;
+        std::cerr << "kind condition :" << (kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) << std::endl;
+        std::cerr << ptr << std::endl;
+        std::cerr << ctx << std::endl;
+        std::cerr << "OOOOOOOOOOOOOOOOOOOOOOOO" << std::endl;
         if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
             ;
         } else {
