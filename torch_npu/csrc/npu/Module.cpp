@@ -1016,8 +1016,8 @@ PyObject* THNPModule_pin_memory_stats(PyObject *_unused, PyObject *arg)
 {
     HANDLE_TH_ERRORS
 
-    using at_npu::native::CachingHostAllocator::Stat;
-    using at_npu::native::CachingHostAllocator::PinMemoryStats;
+    using at_npu::native::Stat;
+    using at_npu::native::PinMemoryStats;
 
     const auto statToDict = [](const Stat& stat) {
         py::dict dict;
