@@ -38,7 +38,8 @@ void* registerSvmMem(void* ptr, size_t size)
         NPU_CHECK_ERROR(aclrtFreeHost(ptr));
         TORCH_CHECK(false, "AclrtHostRegister failed.", PTA_ERROR(ErrCode::ACL));
     }
-    if (alignedPtr != svmPtr){
+    if (alignedPtr != svmPtr)
+    {
         ASCEND_LOGW("The svmPtr(0x%llx) is not equel to alignedPtr(0x%llx), then the memory pointed by svmPtr can not be printed directly on host ", svmPtr, alignedPtr)
     }
 
