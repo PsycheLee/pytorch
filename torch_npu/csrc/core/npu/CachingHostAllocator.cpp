@@ -883,6 +883,7 @@ namespace at_npu {
 
                     active_blocks.erase(block->ptr);
                     pool.blocks.insert(block);
+                    update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block->size));
                 }
 
                 aclError process_events()
@@ -1239,6 +1240,8 @@ namespace at_npu {
                 void emptyCache() override {
                     std::lock_guard<std::mutex> lock(mutex);
                     release_cached_blocks(false, true);
+                    reset_stat(stats.allocated_bytes);
+                    reset_stat(stats.reserved_bytes);
                 }
 
                 /* * Returns a copy of the memory allocator stats * */
@@ -1357,11 +1360,11 @@ namespace at_npu {
                     block->ptr = unmapped.ptr;
                     block->size = unmapped.size;
                     block->mapped = false;
+                    update_stat(stats.reserved_bytes, -static_cast<std::int64_t>(unmapped.size));
 
                     try_merge_blocks(block, block->prev, *block->pool);
                     try_merge_blocks(block, block->next, *block->pool);
                     block->pool->unmapped.insert(block);
-
                     // update statistics
                     total_allocated_memory -= unmapped.size;
                 }
