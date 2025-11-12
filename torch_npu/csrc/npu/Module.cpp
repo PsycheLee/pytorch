@@ -1012,7 +1012,7 @@ PyObject* THNPModule_pin_memory_emptyCache(PyObject *_unused, PyObject *noargs)
     Py_RETURN_NONE;
 }
 
-PyObject* THNPModule_pin_memory_stats(PyObject *_unused, PyObject *arg)
+PyObject* THNPModule_pin_memory_stats(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
 

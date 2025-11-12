@@ -273,7 +273,7 @@ namespace at_npu {
                         prop.allocationType = ACL_MEM_ALLOCATION_TYPE_PINNED;
                         prop.memAttr = ACL_HBM_MEM_HUGE;
                         prop.location.type = ACL_MEM_LOCATION_TYPE_HOST;
-                        prop.location.id = static_cast<unsigned>(device_);
+                        prop.location.id = 0;
                         prop.reserve = 0;
                         ASCEND_LOGD("Alloc memory from physical device for block %zu", i);
                         auto status = c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
@@ -387,7 +387,6 @@ namespace at_npu {
                     return SegmentRange(ptr() + segment_size_ * begin, segment_size_ * (end - begin));
                 }
 
-                int device_;
                 void *ptr_{};
                 size_t max_handles_;
                 size_t segment_size_;
@@ -1188,7 +1187,7 @@ namespace at_npu {
                     if (!block_found) {
                         if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                             ASCEND_LOGE("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
-                             ", total_allocated_memory: ", total_allocated_memory, ", total_reserved_memory: ", total_reserved_memory,
+                             ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
                              ". You might be able to retry after freeing up memory using torch_npu.pin_memory.empty_cache().");
                         }
                         return params.err;
@@ -1256,12 +1255,6 @@ namespace at_npu {
 
                 // allocated or in use by a stream
                 ska::flat_hash_map<void *, Block *> active_blocks;
-
-                // record used memory.
-                size_t total_allocated_memory = 0;
-
-                // record maximum allowed memory.
-                size_t total_reserved_memory = 0;
 
                 // all live expandable segments
                 std::vector<ExpandableSegment *> expandable_segments_;
@@ -1365,8 +1358,6 @@ namespace at_npu {
                     try_merge_blocks(block, block->prev, *block->pool);
                     try_merge_blocks(block, block->next, *block->pool);
                     block->pool->unmapped.insert(block);
-                    // update statistics
-                    total_allocated_memory -= unmapped.size;
                 }
 
                 void release_expandable_segment(Block *block)
@@ -1419,7 +1410,7 @@ namespace at_npu {
 
         PinMemoryStats CachingHostAllocator_stats()
         {
-            getHostAllocator().getStats();
+            return getHostAllocator().getStats();
         }
 
         static void CachingHostDeleter(void *ptr)
