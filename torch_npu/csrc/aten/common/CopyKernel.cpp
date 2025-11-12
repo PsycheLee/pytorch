@@ -15,7 +15,6 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 
-#include <iostream>
 namespace at_npu {
 namespace native {
 

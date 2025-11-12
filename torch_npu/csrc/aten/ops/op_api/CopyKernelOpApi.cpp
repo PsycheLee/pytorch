@@ -27,7 +27,6 @@
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
 
-#include <iostream>
 namespace at_npu {
 namespace native {
 

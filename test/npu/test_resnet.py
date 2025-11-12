@@ -180,7 +180,6 @@ def train(model, criterion, optimizer, epoch):
             target = target.to(torch.int32)
         images, target = images.to(CALCULATE_DEVICE, non_blocking=True),\
             target.to(CALCULATE_DEVICE, non_blocking=True)
-        
         # compute output
         output = model(images)
 
