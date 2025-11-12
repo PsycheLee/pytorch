@@ -1076,6 +1076,19 @@ ACL_FUNC_VISIBILITY aclError aclrtMallocCached(void **devPtr,
 
 /**
  * @ingroup AscendCL
+ * @brief get memory attribute, host or device
+ *
+ * @param ptr [IN]         memory pointer
+ * @param attributes [OUT] a buffer to store attributes
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtPointerGetAttributes(const void *ptr,
+                                                       aclrtPtrAttributes *attributes);
+
+/**
+ * @ingroup AscendCL
  * @brief flush cache data to ddr
  *
  * @param devPtr [IN]  the pointer that flush data to ddr
@@ -1902,6 +1915,16 @@ ACL_FUNC_VISIBILITY aclError aclrtUnuseStreamResInCurrentThread(aclrtStream stre
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t *value);
+
+/**
+ * @ingroup AscendCL
+ * @brief Set the operation execution timeout for the current thread
+ * @param [in]  timeout        Desired operation timeout value (in microsecond)
+ * @param [out] actualTimeout  Pointer to a uint64_t variable to store the actual timeout value applied
+ * @retval ACL_SUCCESS The function is successfully executed
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOutV2(uint64_t timeout, uint64_t *actualTimeout);
 
 #ifdef __cplusplus
 }

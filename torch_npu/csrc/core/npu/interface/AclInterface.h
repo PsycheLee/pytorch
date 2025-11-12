@@ -137,6 +137,8 @@ aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag);
 
 aclError AclrtSetOpExecuteTimeOut(uint32_t timeout);
 
+aclError AclrtSetOpExecuteTimeOutV2(uint64_t timeout);
+
 aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream);
 
 aclError AclrtDestroyStreamForce(aclrtStream stream);
@@ -295,6 +297,8 @@ aclError AclrtUseStreamResInCurrentThread(aclrtStream stream);
 aclError AclrtUnuseStreamResInCurrentThread(aclrtStream stream);
 
 aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value);
+
+aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes);
 
 } // namespace acl
 } // namespace c10_npu
