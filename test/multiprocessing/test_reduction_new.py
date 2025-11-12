@@ -50,7 +50,7 @@ class TestReduction(TestCase):
     def test_npu_reduce_tensor_leaf_requires_grad(self):
         tensor = torch.tensor([1.0, 2.0], requires_grad=True, device="npu:0")
 
-        with patch.object(tensor._typed_storage(), '_shared_npu_', return_value=(
+        with patch.object(tensor._typed_storage(), '_share_npu_', return_value=(
                 "npu:0", 12345, 100, 0, None, 0, None, False
         )):
             with patch.dict(reductions.shared_cache):
@@ -60,7 +60,7 @@ class TestReduction(TestCase):
                     self.assertEqual(len(result), 2)
                     self.assertEqual(result[0], reductions.rebuild_npu_tensor)
                 except RuntimeError as e:
-                    if "sharedIpHandle" in str(e):
+                    if "shareIpHandle" in str(e):
                         self.skipTest("NPU IPC not supported in current environment")
                     raise
 
