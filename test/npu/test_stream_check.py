@@ -19,7 +19,7 @@ class TestStreamCheck(TestCase):
 
         mock_schema = mock.MagicMock()
         args = (torch.tensor([1.0]), torch.tensor([2.0]))
-        kwargs = {'test_args': torch.tensor([3.0])}
+        kwargs = {'test_arg': torch.tensor([3.0])}
 
         mode.args_handler = mock.MagicMock()
         mode.parse_inputs(mock_schema, args, kwargs)
