@@ -875,15 +875,14 @@ namespace at_npu {
                 {
                     AT_ASSERT(!block->allocated && block->event_count == 0, PTA_ERROR(ErrCode::VALUE));
 
+                    update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block->size));
                     auto &pool = *block->pool;
                     const std::array<Block *, 2> merge_candidates = { block->prev, block->next };
                     for (Block *merge_candidate : merge_candidates) {
                         try_merge_blocks(block, merge_candidate, pool);
                     }
-
                     active_blocks.erase(block->ptr);
                     pool.blocks.insert(block);
-                    update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block->size));
                 }
 
                 aclError process_events()
