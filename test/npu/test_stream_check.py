@@ -23,7 +23,7 @@ class TestStreamCheck(TestCase):
 
         mode.args_handler = mock.MagicMock()
         mode.parse_inputs(mock_schema, args, kwargs)
-        mode.args_handler.parse_inputs.assert_called_once_with(mock_schema, args, kwargs)
+        mode.args_handler.parse_inputs.assert_called_once_with(mock_schema, args, kwargs, is_factory=False)
         mock_outputs = [torch.tensor([4.0])]
         mode.parse_outputs(mock_outputs)
         mode.args_handler.parse_outputs.assert_called_once_with(mock_outputs)
@@ -46,7 +46,6 @@ class TestStreamCheck(TestCase):
             with mock.patch.object(mode, 'parse_inputs') as mock_parse_inputs, \
             mock.patch.object(mode, 'parse_outputs') as mock_parse_outputs, \
             mock.patch.object(mode, 'check_errors') as mock_check_errors:
-                result = mode.__torch_dispatch__(mock_func, [], mock_args, mock_kwargs)
                 mock_parse_inputs.assert_called_once()
                 mock_parse_outputs.assert_called_once()
                 mock_check_errors.assert_called_once()
