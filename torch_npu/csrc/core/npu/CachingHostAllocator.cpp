@@ -613,6 +613,7 @@ namespace at_npu {
                         block.allocated = true;
                         *ptr = block.ptr;
                         available.erase(it);
+                        update_stat(stats.allocated_bytes, static_cast<std::int64_t>(block->size));
                         return ACL_ERROR_NONE;
                     }
 
