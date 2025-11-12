@@ -352,5 +352,7 @@ aclError AclrtValueWait(void* event, aclrtStream stream);
 
 aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream);
 
+aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes);
+
 } // namespace acl
 } // namespace c10_npu
