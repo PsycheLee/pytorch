@@ -4,6 +4,7 @@ import importlib
 import os
 import signal
 import sys
+import threading
 import unittest
 
 import torch
@@ -11,8 +12,8 @@ import torch_npu
 
 from itertools import product
 from torch.testing._internal.common_utils import IS_WINDOWS
-from torch.utils.data import DataLoader, Dataset, TensorDataset
 from torch_npu.testing.testcase import TestCase, run_tests
+from torch.utils.data import DataLoader, Dataset, TensorDataset
 
 os.environ["PYTORCH_NPU_ALLOC_CONF"] = "pinned_reserve_segment_size_mb:64"
 
