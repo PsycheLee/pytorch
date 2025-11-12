@@ -6,14 +6,14 @@ import signal
 import sys
 import threading
 import unittest
+from itertools import product
 
 import torch
-import torch_npu
-
-from itertools import product
 from torch.testing._internal.common_utils import IS_WINDOWS
-from torch_npu.testing.testcase import TestCase, run_tests
 from torch.utils.data import DataLoader, Dataset, TensorDataset
+
+import torch_npu
+from torch_npu.testing.testcase import TestCase, run_tests
 
 os.environ["PYTORCH_NPU_ALLOC_CONF"] = "pinned_reserve_segment_size_mb:64"
 
@@ -245,6 +245,7 @@ class TestDataLoader(TestCase):
             self.assertTrue(input_.is_pinned())
             self.assertTrue(target.is_pinned())
 
+
 class TestStringDataLoader(TestCase):
     def setUp(self):
         super().setUp()
@@ -256,6 +257,7 @@ class TestStringDataLoader(TestCase):
         for (s, n) in loader:
             self.assertIsInstance(s[0], str)
             self.assertTrue(n.is_pinned())
+
 
 class TestDictDataLoader(TestCase):
     def setUp(self):
@@ -275,6 +277,7 @@ class TestDictDataLoader(TestCase):
         for sample in loader:
             self.assertTrue(sample['a_tensor'].is_pinned(device='npu'))
             self.assertTrue(sample['another_dict']['a_number'].is_pinned(device='npu'))
+
 
 class TestCustomPinFn(TestCase):
     def setUp(self):
