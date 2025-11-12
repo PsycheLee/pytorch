@@ -224,7 +224,7 @@ void OpCommand::RunOpApi(const string &op_name, PROC_FUNC func, bool sync)
     }
 }
 
-void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool is_sync)
+void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool is_sync, c10_npu::NPUStream *task_steam)
 {
 #ifndef BUILD_LIBTORCH
     const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
@@ -240,7 +240,7 @@ void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool is
         execParams.customHandler = const_cast<PROC_FUNC*>(&func);
 
         c10_npu::queue::QueueParas params(c10_npu::queue::EXECUTE_OPAPI_V2, sizeof(ExecuteParasOpApiV2), &execParams);
-        c10_npu::enCurrentNPUStream(&params);
+        c10_npu::enCurrentNPUStream(&params, -1, task_steam);
 #ifndef BUILD_LIBTORCH
         at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, params.correlation_id);
 #endif
