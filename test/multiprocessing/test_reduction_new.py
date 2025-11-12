@@ -60,7 +60,7 @@ class TestReduction(TestCase):
                     self.assertEqual(len(result), 2)
                     self.assertEqual(result[0], reductions.rebuild_npu_tensor)
                 except RuntimeError as e:
-                    if "shareIpHandle" in str(e):
+                    if "shareIpcHandle" in str(e):
                         self.skipTest("NPU IPC not supported in current environment")
                     raise
 
