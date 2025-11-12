@@ -22,11 +22,11 @@ class TestStreamCheck(TestCase):
         kwargs = {'test_arg': torch.tensor([3.0])}
 
         mode.args_handler = mock.MagicMock()
-        mode.parse_inputs(mock_schema, args, kwargs)
+        mode.parse_inputs(mock_schema, args, kwargs, is_factory=False)
         mode.args_handler.parse_inputs.assert_called_once_with(mock_schema, args, kwargs, is_factory=False)
         mock_outputs = [torch.tensor([4.0])]
-        mode.parse_outputs(mock_outputs)
-        mode.args_handler.parse_outputs.assert_called_once_with(mock_outputs)
+        mode.parse_outputs(mock_schema, mock_outputs, is_factory=False)
+        mode.args_handler.parse_outputs.assert_called_once_with(mock_schema, mock_outputs, is_factory=False)
 
     @unittest.skip("disabled now")
     def test_torch_dispatch_success(self):
@@ -42,12 +42,13 @@ class TestStreamCheck(TestCase):
             mock_stream_instance = mock.MagicMock()
             mock_stream_instance.npu_stream = 1
             mock_stream.return_value = mock_stream_instance
+            mock_outputs = [torch.tensor([4.0])]
 
             with mock.patch.object(mode, 'parse_inputs') as mock_parse_inputs, \
             mock.patch.object(mode, 'parse_outputs') as mock_parse_outputs, \
             mock.patch.object(mode, 'check_errors') as mock_check_errors:
-                mock_parse_inputs.assert_called_once()
-                mock_parse_outputs.assert_called_once()
+                mock_parse_inputs.assert_called_once(mock_func._schema, mock_args, mock_kwargs, is_factory=False)
+                mock_parse_outputs.assert_called_once(mock_func._schema, mock_outputs, is_factory=False)
                 mock_check_errors.assert_called_once()
 
     def test_enable_autograd_with_matching_api(self):
