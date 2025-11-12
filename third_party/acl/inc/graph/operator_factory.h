@@ -76,11 +76,11 @@ class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY InferFormatFuncRegister {
 };
 
 class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY InferValueRangeFuncRegister {
- public:
-  InferValueRangeFuncRegister(const char_t *const operator_type, const WHEN_CALL when_call,
-                              const InferValueRangeFunc &infer_value_range_func);
-  InferValueRangeFuncRegister(const char_t *const operator_type);
-  ~InferValueRangeFuncRegister() = default;
+public:
+    InferValueRangeFuncRegister(const char_t *const operator_type, const WHEN_CALL when_call,
+                                const InferValueRangeFunc &infer_value_range_func);
+    InferValueRangeFuncRegister(const char_t *const operator_type);
+    ~InferValueRangeFuncRegister() = default;
 };
 
 class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY VerifyFuncRegister {
