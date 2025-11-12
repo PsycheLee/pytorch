@@ -1,35 +1,28 @@
+import faulthandler
+import gc
+import importlib
+import os
+import signal
+import sys
+import unittest
+
 import torch
 import torch_npu
+
 from itertools import product
+from torch.testing._internal.common_utils import IS_WINDOWS
+from torch.utils.data import DataLoader, Dataset, TensorDataset
 from torch_npu.testing.testcase import TestCase, run_tests
-import sys
-import os
-import ctypes
-import faulthandler
-import time
-import signal
-import unittest
-import pytest
-import threading
-import gc
-import torch.utils.data.datapipes as dp
-from torch.utils.data import (
-    DataLoader,
-    Dataset,
-    IterableDataset,
-    TensorDataset,
-    _utils
-)
-from torch.testing._internal.common_utils import (TestCase, run_tests, TEST_NUMPY, IS_WINDOWS,
-                                                  NO_MULTIPROCESSING_SPAWN, IS_JETSON)
 
 os.environ["PYTORCH_NPU_ALLOC_CONF"] = "pinned_reserve_segment_size_mb:64"
 
 TEST_NPU = torch.npu.is_available()
 
+
 def _collect():
     gc.collect()
     torch.npu.empty_cache()
+
 
 class TestHostCachingAllocatorBasic(TestCase):
     def test_pin_memory_on_non_blocking_copy(self): 
@@ -105,8 +98,8 @@ class TestHostCachingAllocatorBasic(TestCase):
         _collect()
 
     def test_concurrent_pinned_allocations_threaded(self):
-        import threading
         errs = []
+
         def worker(n):
             try:
                 for _ in range(n):
@@ -148,7 +141,6 @@ class TestHostCachingAllocatorBasic(TestCase):
         torch.npu.synchronize()
         assert y.is_npu
 
-# dataloader related
 
 def set_faulthander_if_available(_=None):
     faulthandler.enable(sys.__stderr__)
@@ -157,18 +149,23 @@ def set_faulthander_if_available(_=None):
 
 set_faulthander_if_available()
 
+
 class CountingDataset(Dataset):
     def __init__(self, n):
         super().__init__()
         self.n = n
+
     def __getitem__(self, i):
         return i
+    
     def __len__(self):
         return self.n
+
 
 class DictDataset(Dataset):
     def __len__(self):
         return 4
+    
     def __getitem__(self, ndx):
         return {
             'a_tensor': torch.empty(4, 2).fill_(ndx),
@@ -177,30 +174,39 @@ class DictDataset(Dataset):
             },
         }
 
+
 class StringDataset(Dataset):
     def __init__(self):
         self.s = '12345'
+
     def __len__(self):
         return len(self.s)
+    
     def __getitem__(self, ndx):
         return (self.s[ndx], ndx)
+
 
 class SimpleCustomBatch:
     def __init__(self, data):
         transposed_data = list(zip(*data))
         self.inp = torch.stack(transposed_data[0], 0)
         self.tgt = torch.stack(transposed_data[1], 0)
+
     def pin_memory(self):
         self.inp = self.inp.pin_memory()
         self.tgt = self.tgt.pin_memory()
         return self
+    
     def is_pinned(self):
         return self.inp.is_pinned() and self.tgt.is_pinned()
 
-self_module = __import__(os.path.splitext(os.path.basename(__file__))[0])
+module_name = os.path.splitext(os.path.basename(__file__))[0]
+self_module = importlib.import_module(module_name)
+
 
 def collate_wrapper(batch):
     return self_module.SimpleCustomBatch(batch)
+
 
 def collate_into_packed_sequence(batch):
     data = torch.stack([sample[0] for sample in batch], 1)
@@ -208,11 +214,13 @@ def collate_into_packed_sequence(batch):
     lengths = torch.randint(1, t, size=(b,), dtype=torch.int64)
     return torch.nn.utils.rnn.pack_padded_sequence(data, lengths, enforce_sorted=False)
 
+
 def collate_into_packed_sequence_batch_first(batch):
     data = torch.stack([sample[0] for sample in batch], 0)
     b, t = data.size()
     lengths = torch.randint(1, t, size=(b,), dtype=torch.int64)
     return torch.nn.utils.rnn.pack_padded_sequence(data, lengths, batch_first=True, enforce_sorted=False)
+
 
 class TestDataLoader(TestCase):
     def setUp(self):
