@@ -655,7 +655,7 @@ namespace at_npu {
                     // we process the streams.
                     block.allocated = false;
 
-                    update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block->size));
+                    update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block.size));
 
                     // insert npu events for each stream on which this block was used. This
                     aclError err = insertEvents(block);
@@ -756,8 +756,8 @@ namespace at_npu {
                         }
                     }
 
-                    reset_stat(stats.allocated_bytes, 0);
-                    reset_stat(stats.reserved_bytes, 0);
+                    reset_stat(stats.allocated_bytes);
+                    reset_stat(stats.reserved_bytes);
                 }
 
                 aclError insertEvents(Block &block)
