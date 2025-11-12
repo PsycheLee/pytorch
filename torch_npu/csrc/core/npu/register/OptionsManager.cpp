@@ -551,6 +551,20 @@ uint32_t OptionsManager::GetTaskQueueEnable()
     return task_queue_enable;
 }
 
+uint32_t OptionsManager::GetTaskQueueMulti()
+{
+    if (CheckBlockingEnable() || !GetTaskQueueEnable()) {
+        return 0;
+    }
+
+    const static uint32_t task_queue_multi = []() -> uint32_t {
+        char* env_val = std::getenv("TASK_QUEUE_MULTI");
+        int64_t task_queue_multi = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
+        return static_cast<uint32_t>(task_queue_multi);
+    }();
+    return task_queue_multi;
+}
+
 bool OptionsManager::CheckForceUncached()
 {
     const static bool force_uncached = []() -> bool {
