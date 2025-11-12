@@ -262,11 +262,13 @@ class TileAutotune:
         while (
             (l1_m + l1_n) * l1_k * dtype_size * self.L1Stages + l1BiasSize
         ) > self.L1Size:
-            if l1_m > l1_n:
+            if l1_m <= 16 and l1_n <= 16:
+                l1_k -= 16
+            elif l1_m > l1_n:
                 l1_m -= 16
             else:
                 l1_n -= 16
-        return (l1_m, l1_n)
+        return (l1_m, l1_n, l1_k)
 
     def gen_tile_configs(self, op_kind, dispatch_policy, dtype_size, shape_desc):
         if dispatch_policy in self._l1_l0_stages:
@@ -302,7 +304,6 @@ class TileAutotune:
                 SUB_BLOCK_K = L0Size // max(BLOCK_min_mn, BLOCK_max_mn) // dtype_size
                 if SUB_BLOCK_K < 16:
                     continue
-                SUB_BLOCK_K = max(min(self.align_down(SUB_BLOCK_K), BLOCK_K), 16)
 
                 if M < N:
                     BLOCK_M, BLOCK_N = BLOCK_min_mn, BLOCK_max_mn
@@ -310,7 +311,9 @@ class TileAutotune:
                     BLOCK_M, BLOCK_N = BLOCK_max_mn, BLOCK_min_mn
                 
                 if bias_type == 1:
-                    BLOCK_M, BLOCK_N = self.adjust_l1_tileshape(dtype_size, BLOCK_M, BLOCK_N, BLOCK_K)
+                    BLOCK_M, BLOCK_N, BLOCK_K = self.adjust_l1_tileshape(dtype_size, BLOCK_M, BLOCK_N, BLOCK_K)
+                
+                SUB_BLOCK_K = max(min(self.align_down(SUB_BLOCK_K), BLOCK_K), 16)
 
                 if dispatch_policy == DispatchPolicyType.MmadMultiBatch:
                     # this policy need l1_k == l0_k
