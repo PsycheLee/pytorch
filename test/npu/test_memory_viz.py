@@ -25,6 +25,7 @@ class TestMemoryViz(TestCase):
             'requested_size': 1024
         }
         frames, size = _block_extra(block)
+
         self.assertEqual(frames, block['frames'])
         self.assertEqual(size, block['requested_size'])
 
