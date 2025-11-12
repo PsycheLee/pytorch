@@ -321,7 +321,8 @@ class TestIFAAclgraphUpdate(TestCase):
         g.replay()
         self.assertEqual(output.cpu(), res_src[0].cpu())
         self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
-        os.environ["ASCEND_LAUNCH_BLOCKING"] = "9"
+        os.environ["ASCEND_LAUNCH_BLOCKING"] = "0"
+
 
 @dataclass
 class PAAttentionParamsNumpy:
