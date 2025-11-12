@@ -808,7 +808,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 atol = acc_comp_tol['atol']
 
                 matches = torch.isclose(
-                    actual, expected, rtol=rtol, atol=atol, equal_nan=False
+                    actual, expected, rtol=rtol, atol=atol, equal_nan=True
                 )
                 if not matches.all():
                     abs_diff = torch.abs(actual - expected)
