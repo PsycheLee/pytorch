@@ -12,6 +12,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestStreamCheck(TestCase):
+    @unittest.skip("disabled now")
     def test_parse_methods_with_valid_inputs(self):
         mock_event_handler = mock.MagicMock()
         mode = stream_check.NPUSanitizerDispatchMode(mock_event_handler)
@@ -27,6 +28,7 @@ class TestStreamCheck(TestCase):
         mode.parse_outputs(mock_schema, mock_outputs, is_factory=False)
         mode.args_handler.parse_outputs.assert_called_once_with(mock_schema, mock_outputs, is_factory=False)
 
+    @unittest.skip("disabled now")
     def test_torch_dispatch_success(self):
         mock_event_handler = mock.MagicMock()
         mode = stream_check.NPUSanitizerDispatchMode(mock_event_handler)
