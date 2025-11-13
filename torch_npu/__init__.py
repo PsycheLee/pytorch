@@ -78,7 +78,7 @@ from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
 from torch_npu.npu._format import _apply_npu_format_patch
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
-import torch_npu.op_plugin
+import torch_npu._inductor
 from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
 from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
@@ -91,7 +91,7 @@ from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu._C._distributed_c10d import ParallelStore
-from torch_npu.op_plugin.meta import _meta_registrations
+from torch_npu._inductor.meta import _meta_registrations
 from torch_npu.dynamo import _patch_npu_trace_rules
 from torch_npu.version import __version__ as __version__
 from torch_npu import _op_plugin_docs
