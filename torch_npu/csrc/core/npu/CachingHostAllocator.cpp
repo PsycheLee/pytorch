@@ -30,26 +30,16 @@ namespace at_npu {
 
         namespace {
             constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded to at least 512 bytes
-            constexpr size_t kSmallSize = 1048576;                // largest "small" allocation is 1 MiB
-            constexpr size_t kSmallBuffer = 2097152;              // "small" allocations are packed in 2 MiB blocks
             constexpr size_t kLargeBuffer = 20971520;             // "large" allocations may be packed in 20 MiB blocks
-            constexpr size_t kExtraLargeBuffer = 1073741824;      // "extra large" allocations may be packed in 1 GB blocks
             constexpr size_t kMinLargeAlloc = 10485760;           // allocations between 1 and 10 MiB may use kLargeBuffer
             constexpr size_t kRoundLarge = 2097152;               // round up large allocs to 2 MiB
             constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
-            constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
-            constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
             constexpr size_t device_total = static_cast<size_t>(64) * 1024 * 1024 * 1024; // 64 GB
 
             void update_stat(Stat &stat, int64_t amount)
             {
                 stat.current += amount;
                 stat.peak = std::max(stat.current, stat.peak);
-            }
-            void reset_stat(Stat &stat)
-            {
-                stat.current = 0;
-                stat.peak = 0;
             }
 
             struct Block;
@@ -755,9 +745,6 @@ namespace at_npu {
                             ++it;
                         }
                     }
-
-                    reset_stat(stats.allocated_bytes);
-                    reset_stat(stats.reserved_bytes);
                 }
 
                 aclError insertEvents(Block &block)
@@ -790,7 +777,7 @@ namespace at_npu {
 
                     return err;
                 }
-                                /* * Returns a copy of the memory allocator stats * */
+                /* * Returns a copy of the memory allocator stats * */
                 PinMemoryStats getStats()
                 {
                     return stats;
@@ -1239,16 +1226,7 @@ namespace at_npu {
                 void emptyCache() override {
                     std::lock_guard<std::mutex> lock(mutex);
                     release_cached_blocks(false, true);
-                    reset_stat(stats.allocated_bytes);
-                    reset_stat(stats.reserved_bytes);
                 }
-
-                /* * Returns a copy of the memory allocator stats * */
-//                PinMemoryStats getStats()
-//                {
-//                    std::lock_guard<std::recursive_mutex> lock(mutex);
-//                    return stats;
-//                }
 
             private:
                 BlockPool blocks_pool;
@@ -1258,9 +1236,6 @@ namespace at_npu {
 
                 // all live expandable segments
                 std::vector<ExpandableSegment *> expandable_segments_;
-
-                // pin memory statistics
-//                PinMemoryStats stats;
 
                 void free(Block *block)
                 {
