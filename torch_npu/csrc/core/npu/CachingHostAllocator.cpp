@@ -661,7 +661,7 @@ namespace at_npu {
                     return ACL_ERROR_NONE;
                 }
 
-                aclError recordEvent(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream)
+                virtual aclError recordEvent(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream)
                 {
                     std::lock_guard<std::mutex> lock(mutex);
 
@@ -688,7 +688,7 @@ namespace at_npu {
                     return ACL_ERROR_NONE;
                 }
 
-                bool isPinndPtr(void *ptr)
+                virtual bool isPinndPtr(void *ptr)
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     return blocks.find(ptr) != blocks.end();
@@ -1213,19 +1213,51 @@ namespace at_npu {
 
                 aclError free(void *ptr) override {
                     if (!ptr) {
-                        AT_ERROR("invalid pointer: ", ptr);
+                        return ACL_ERROR_NONE;
                     }
+                    std::lock_guard<std::mutex> lock(mutex);
                     Block *block = get_active_block(ptr, true);
-                    if (!block) {
-                        AT_ERROR("invalid pointer: ", ptr);
-                    }
-
-                    free(block);
+                    AT_ASSERT(block, PTA_ERROR(ErrCode::VALUE));
+                    block_free(block);
+                    return ACL_ERROR_NONE;
                 }
 
                 void emptyCache() override {
                     std::lock_guard<std::mutex> lock(mutex);
                     release_cached_blocks(false, true);
+                }
+
+                aclError recordEvent(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream) override
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+
+                    auto it = active_blocks.find(ptr);
+                    if (it == active_blocks.end()) {
+                        if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
+                            return ACL_ERROR_NONE;
+                        }
+                        // Sync when host memory is allocated by malloc
+                        aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
+                        if (error != ACL_ERROR_NONE) {
+                            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(error);
+                            C10_NPU_SHOW_ERR_MSG();
+                            AT_ERROR("ACL stream synchronize failed.");
+                            return error;
+                        }
+                        return ACL_ERROR_NONE;
+                    }
+
+                    Block *block = it->second;
+                    AT_ASSERT(block->allocated, PTA_ERROR(ErrCode::VALUE));
+
+                    block->streams.insert(stream);
+                    return ACL_ERROR_NONE;
+                }
+
+                bool isPinndPtr(void *ptr) override
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    return active_blocks.find(ptr) != active_blocks.end();
                 }
 
             private:
@@ -1237,12 +1269,11 @@ namespace at_npu {
                 // all live expandable segments
                 std::vector<ExpandableSegment *> expandable_segments_;
 
-                void free(Block *block)
+                void block_free(Block *block)
                 {
-                    std::lock_guard<std::mutex> lock(mutex);
                     block->allocated = false;
 
-                    if (!block->streams.empty() && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+                    if (!block->streams.empty()) {
                         aclError err = insertEvents(*block);
                         if (err != ACL_ERROR_NONE) {
                             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
@@ -1255,7 +1286,6 @@ namespace at_npu {
 
                 Block *get_active_block(void *ptr, bool remove = false)
                 {
-                    std::lock_guard<std::mutex> lock(mutex);
                     auto it = active_blocks.find(ptr);
                     if (it == active_blocks.end()) {
                         return nullptr;
