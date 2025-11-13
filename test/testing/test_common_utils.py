@@ -22,7 +22,7 @@ from torch_npu.testing.common_utils import (
 class TestCommonUtils(TestCase):
 
     def test_iter_indices_zero_dim(self):
-        zero_dim_tensor = torch.zeros(5)
+        zero_dim_tensor = torch.tensor(5)
         indices = list(iter_indices(zero_dim_tensor))
         self.assertEqual(indices, [])
 
@@ -104,11 +104,11 @@ class TestCommonUtils(TestCase):
     def test_torch_manual_seed_seeds_npu_devices(self):
         with freeze_rng_state():
             x = torch.zeros(4, 4).float()
-            toch.manual_seed(2)
+            torch.manual_seed(2)
             self.assertEqual(torch_npu.npu.initial_seed(), 2)
             x.uniform_()
             torch.manual_seed(2)
-            y = x.clone().uniform()
+            y = x.clone().uniform_()
             self.assertEqual(x, y)
             self.assertEqual((torch_npu.initial_seed()), 2)
 
@@ -121,7 +121,7 @@ class TestCommonUtils(TestCase):
             x.uniform_()
             a = torch.bernoulli(torch.full_like(x, 0.5))
             torch.manual_seed(2)
-            y = x.clone().uniform()
+            y = x.clone().uniform_()
             b = torch.bernoulli(torch.full_like(x, 0.5))
             self.assertEqual(x, y)
             self.assertEqual(a, b)
@@ -129,8 +129,8 @@ class TestCommonUtils(TestCase):
 
     def test_get_set_rng_state(self):
         with freeze_rng_state():
-            toch.manual_seed(3)
-            cpu_state = toch.get_rng_state()
+            torch.manual_seed(3)
+            cpu_state = torch.get_rng_state()
             npu_state = torch_npu.npu.get_rng_state()
             self.assertEqual(int(cpu_state[0]), 3)
             self.assertEqual(cpu_state[0], npu_state[0])

@@ -1,6 +1,7 @@
 import os
 import site
 import tempfile
+import torch
 
 from torch.utils import collect_env as torch_collect_env
 
@@ -45,7 +46,7 @@ class TestCollectEnv(TestCase):
             python_version='3.8.0 (64-big runtime)',
             python_platform='Linux',
             pip_version='pip',
-            pip_packagers='',
+            pip_packages='',
             conda_packages='',
             caching_allocator_config='default',
             is_xnnpack_available=True,
@@ -139,7 +140,7 @@ class TestCollectEnv(TestCase):
             python_version='3.8.0 (64-big runtime)',
             python_platform='Linux',
             pip_version='pip',
-            pip_packagers='numpy==1.19.0',
+            pip_packages='numpy==1.19.0',
             conda_packages='',
             caching_allocator_config='default',
             is_xnnpack_available=True,
