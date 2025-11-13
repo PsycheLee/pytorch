@@ -1226,15 +1226,13 @@ namespace at_npu {
 
                 aclError free(void *ptr) override {
                     if (!ptr) {
-                        AT_ERROR("invalid pointer: ", ptr);
+                        return ACL_ERROR_NONE;
                     }
                     std::lock_guard<std::mutex> lock(mutex);
                     Block *block = get_active_block(ptr, true);
-                    if (!block) {
-                        AT_ERROR("invalid pointer: ", ptr);
-                    }
-
-                    free(block);
+                    AT_ASSERT(block, PTA_ERROR(ErrCode::VALUE));
+                    block_free(block);
+                    return ACL_ERROR_NONE;
                 }
 
                 void emptyCache() override {
@@ -1295,11 +1293,11 @@ namespace at_npu {
                 // pin memory statistics
 //                PinMemoryStats stats;
 
-                void free(Block *block)
+                void block_free(Block *block)
                 {
                     block->allocated = false;
 
-                    if (!block->streams.empty() && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+                    if (!block->streams.empty()) {
                         aclError err = insertEvents(*block);
                         if (err != ACL_ERROR_NONE) {
                             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
