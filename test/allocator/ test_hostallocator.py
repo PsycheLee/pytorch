@@ -85,7 +85,7 @@ class TestHostCachingAllocatorBasic(TestCase):
         sizes = [10_000, 200_000, 50_000, 1_000_000, 75_000]
         tensors = [torch.empty(s, dtype=torch.float32).pin_memory() for s in sizes]
         for t in tensors:
-            assert t.is_pinned()
+            self.assertTrue(t.is_pinned())
         # Free in different order to stress cache
         for idx in [2, 0, 4, 1, 3]:
             tensors[idx] = None
@@ -93,7 +93,7 @@ class TestHostCachingAllocatorBasic(TestCase):
 
         # Allocate a size that fits into previously freed blocks
         t_new = torch.empty(150_000, dtype=torch.float32).pin_memory()
-        assert t_new.is_pinned()
+        self.assertTrue(t_new.is_pinned())
         # If you have allocator stats, assert on reuse; otherwise, just sanity check
         del t_new
         _collect()
@@ -105,7 +105,7 @@ class TestHostCachingAllocatorBasic(TestCase):
             try:
                 for _ in range(n):
                     t = torch.empty(256, 256, dtype=torch.float32).pin_memory()
-                    assert t.is_pinned()
+                    self.assertTrue(t.is_pinned())
                     # Move to GPU non-blocking to simulate pipeline
                     _ = t.to("npu", non_blocking=True)
             except Exception as e:
@@ -118,29 +118,29 @@ class TestHostCachingAllocatorBasic(TestCase):
             th.join()
 
         torch.npu.synchronize()
-        assert not errs, f"Errors in threaded pinned allocations: {errs}"
+        self.assertTrue(not errs)
 
 
     def test_pin_memory_on_views_and_clones(self):
         base = torch.randn(1024, 1024)
         view = base[:512, :].pin_memory()
         clone = base.clone().pin_memory()
-        assert view.is_pinned()
-        assert clone.is_pinned()
+        self.assertTrue(view.is_pinned())
+        self.assertTrue(clone.is_pinned())
         # Ensure their contents are consistent after to('cuda')
         yv = view.to("npu", non_blocking=True)
         yc = clone.to("npu", non_blocking=True)
         torch.npu.synchronize()
-        assert yv.device and yc.device
+        self.assertTrue(yv.device and yc.device)
 
     def test_pin_memory_on_dtypes_and_non_contiguous(self):
         x = torch.randn(128, 128, dtype=torch.float64).t()  # non-contiguous
         xp = x.pin_memory()
-        assert xp.is_pinned()
+        self.assertTrue(xp.is_pinned())
         # Transfer works even if non-contiguous (PyTorch will handle copy)
         y = xp.to("npu", non_blocking=True)
         torch.npu.synchronize()
-        assert y.is_npu
+        self.assertTrue(y.is_npu)
 
 
 def set_faulthander_if_available(_=None):
