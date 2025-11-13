@@ -110,7 +110,7 @@ class TestCommonUtils(TestCase):
             torch.manual_seed(2)
             y = x.clone().uniform_()
             self.assertEqual(x, y)
-            self.assertEqual((torch_npu.initial_seed()), 2)
+            self.assertEqual((torch_npu.npu.initial_seed()), 2)
 
     def test_manual_seed(self):
         with freeze_rng_state():
