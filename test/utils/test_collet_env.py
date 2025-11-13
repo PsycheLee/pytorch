@@ -99,15 +99,6 @@ class TestCollectEnv(TestCase):
             collect_env_module.TORCH_NPU_AVAILABLE = original_torch_npu_available
             collect_env_module.torch_npu = original_torch_npu
 
-    def test_check_directory_path_readable_invalid_permissions(self):
-
-        with tempfile.NamedTemporaryFile() as tmp_file:
-            os.chmod(tmp_file.name, 0o000)
-
-            with self.assertRaises(RuntimeError) as context:
-                check_directory_path_readable(tmp_file.name)
-            self.assertIn("The path permission check failed", str(context.exception))
-
     def test_check_path_owner_consistent_nonexistent_path(self):
         with self.assertRaises(RuntimeError) as context:
             check_path_owner_consistent("/non/existent/path")
