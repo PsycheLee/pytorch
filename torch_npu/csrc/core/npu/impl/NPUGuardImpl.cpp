@@ -183,6 +183,19 @@ bool NPUGuardImpl::queryEvent(void *event) const
     return (status == acl::ACL_EVENT_RECORDED_STATUS_COMPLETE);
 }
 
+// Stream-related functions
+bool queryStream(const c10::Stream& stream) const
+{
+    NPUStream npu_stream{stream};
+    return npu_stream.query();
+}
+
+void synchronizeStream(const c10::Stream& stream) const
+{
+    NPUStream npu_stream{stream};
+    npu_stream.synchronize();
+}
+
 void NPUGuardImpl::synchronizeEvent(void* event) const
 {
     if (!event) {
@@ -218,6 +231,37 @@ void NPUGuardImpl::recordDataPtrOnStream(const c10::DataPtr &data_ptr, const c10
 {
     NPUStream npu_stream{stream};
     c10_npu::NPUCachingAllocator::recordStream(data_ptr, npu_stream);
+}
+
+double elapsedTime(void *event1, void *event2, c10::DeviceIndex device_index) const
+{
+    TORCH_CHECK(
+        event1 && event2,
+        "Both events must be recorded before calculating elapsed time.");
+    int ori_device = -1;
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&orig_device));
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::SetDevice(device_index));
+
+    NPUStatus ret = c10_npu::emptyAllNPUStream();
+    if (ret != NPU_STATUS_SUCCESS) {
+        ASCEND_LOGE("Failed to empty NPU task queue, ret: %s", ret.c_str());
+    }
+    NPU_CHECK_ERROR(aclrtSynchronizeEvent(event1));
+    ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event1=%p", event1);
+    NPU_CHECK_ERROR(aclrtSynchronizeEvent(event2));
+    ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event2=%p", event2);
+#ifndef BUILD_LIBTORCH
+    const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
+    if (C10_UNLIKELY(trigger)) {
+        trigger->traceNpuEventSynchronization(reinterpret_cast<uintptr_t>(event1));
+        trigger->traceNpuEventSynchronization(reinterpret_cast<uintptr_t>(event2));
+    }
+#endif
+    float time_ms = 0;
+    // raise error if either event is recorded but not yet completed
+    NPU_CHECK_ERROR(aclrtEventElapsedTime(&time_ms, event1, event2));
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::SetDevice(orig_device));
+    return static_cast<double>(time_ms);
 }
 
 C10_REGISTER_GUARD_IMPL(PrivateUse1, NPUGuardImpl);
