@@ -45,8 +45,8 @@ class TestStreamCheck(TestCase):
             with mock.patch.object(mode, 'parse_inputs') as mock_parse_inputs, \
             mock.patch.object(mode, 'parse_outputs') as mock_parse_outputs, \
             mock.patch.object(mode, 'check_errors') as mock_check_errors:
-                mock_parse_inputs.assert_called_once(mock_func._schema, mock_args, mock_kwargs, is_factory=False)
-                mock_parse_outputs.assert_called_once(mock_func._schema, mock_outputs, is_factory=False)
+                mock_parse_inputs.assert_called_once_with(mock_func._schema, mock_args, mock_kwargs, is_factory=False)
+                mock_parse_outputs.assert_called_once_with(mock_func._schema, mock_outputs, is_factory=False)
                 mock_check_errors.assert_called_once()
 
     def test_enable_autograd_with_matching_api(self):
