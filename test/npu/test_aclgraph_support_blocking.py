@@ -12,6 +12,7 @@ from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing.testcase import TestCase, run_tests
 os.environ["ASCEND_LAUNCH_BLOCKING"] = "1"
 
+
 class TestIFAAclgraphUpdateSupportBlocking(TestCase):
     @SupportedDevices(['Ascend910B', 'Ascend910C'])
     def test_ifa_update_support_blocking(self):
