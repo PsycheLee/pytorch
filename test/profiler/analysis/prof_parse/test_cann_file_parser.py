@@ -12,7 +12,7 @@ class TestFwkFileParser(TestCase):
 
             timeline_data = [
                 {"cat": "HostToDevice", "ph": "s", "id": 1, "ts": 1000},
-                {"cat": "HostToDevice", "ph": "s", "id": 1, "ts": 2000, "pid": 1, "tid": 1},
+                {"cat": "HostToDevice", "ph": "f", "id": 1, "ts": 2000, "pid": 1, "tid": 1},
                 {"ph": "X", "pid": 1, "tid": 1, "ts": 2000, "name": "kernel_op"}
             ]
             result = CANNFileParser.combine_acl_to_npu(timeline_data)
@@ -120,7 +120,7 @@ class TestFwkFileParser(TestCase):
             mock_path_manager.get_cann_path.return_value = "/test/path"
             mock_file_manager.check_file_readable.return_value = True
             mock_file_manager.check_file_writable.return_value = True
-            mock_file_manager.file_read_all.return_value = '{"name": "test_event"}'
+            mock_file_manager.file_read_all.return_value = '[{"name": "test_event"}]'
 
             parser = CANNFileParser("/test/path")
             parser._file_dict = {CANNDataEnum.MSPROF_TIMELINE: {"/test/path/msprof_123.json"}}
