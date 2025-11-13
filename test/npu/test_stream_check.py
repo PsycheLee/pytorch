@@ -20,11 +20,11 @@ class TestStreamCheck(TestCase):
         kwargs = {'test_arg': torch.tensor([3.0])}
 
         mode.args_handler = mock.MagicMock()
-        mode.parse_inputs(mock_schema, args, kwargs, is_factory=False)
-        mode.args_handler.parse_inputs.assert_called_once_with(mock_schema, args, kwargs, is_factory=False)
+        mode.parse_inputs(mock_schema, args, kwargs)
+        mode.args_handler.parse_inputs.assert_called_once_with(mock_schema, args, kwargs)
         mock_outputs = [torch.tensor([4.0])]
-        mode.parse_outputs(mock_schema, mock_outputs, is_factory=False)
-        mode.args_handler.parse_outputs.assert_called_once_with(mock_schema, mock_outputs, is_factory=False)
+        mode.parse_outputs(mock_outputs)
+        mode.args_handler.parse_outputs.assert_called_once_with(mock_outputs)
 
     def test_torch_dispatch_success(self):
         mock_event_handler = mock.MagicMock()
