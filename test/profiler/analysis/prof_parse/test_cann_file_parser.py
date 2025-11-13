@@ -16,7 +16,7 @@ class TestFwkFileParser(TestCase):
                 {"ph": "X", "pid": 1, "tid": 1, "ts": 2000, "name": "kernel_op"}
             ]
             result = CANNFileParser.combine_acl_to_npu(timeline_data)
-            self.asserIsInstance(result, dict)
+            self.assertIsInstance(result, dict)
             self.assertIn(1000000, result)
             self.assertEqual(len(result[1000000]), 1)
 
@@ -43,7 +43,7 @@ class TestFwkFileParser(TestCase):
             parser._file_dict = {CANNDataEnum.MSPROF_TIMELINE: set()}
 
             result = parser.get_timeline_all_data()
-            self.assertIsINstance(result, list)
+            self.assertIsInstance(result, list)
             self.assertEqual(len(result), 0)
 
     def test_json_dict_load_invalid_json_raises_runtime_error(self):
@@ -60,12 +60,12 @@ class TestFwkFileParser(TestCase):
             CANNFileParser._json_load("{invalid json}")
 
     def test_json_load_valid_list(self):
-        json_data = '[{"key", "value"}, {"key2": "value2"}]'
+        json_data = '[{"key": "value"}, {"key2": "value2"}]'
         result = CANNFileParser._json_load(json_data)
-        self.assertEqual(result, [{"key", "value"}, {"key2": "value2"}])
+        self.assertEqual(result, [{"key": "value"}, {"key2": "value2"}])
 
     def test_json_dict_load_non_dict_data(self):
-        result = CANNFileParser._json_dict_load('["key": "value"]')
+        result = CANNFileParser._json_dict_load('["key", "value"]')
         self.assertEqual(result, {})
 
     def test_json_load_non_list_data(self):
@@ -83,7 +83,7 @@ class TestFwkFileParser(TestCase):
             mock_path_manager.get_cann_path.return_value = "/test/path"
             mock_file_manager.check_file_readable.return_value = True
             mock_file_manager.check_file_writable.return_value = True
-            mock_file_manager.file_read_all.return_value = '[{"cat": "HostToDevice", "ph": "s", "id": 1, "ts": 1000}, {"cat": "HostToDevice", "ph": "s", "id": 1, "ts": 2000, "pid": 1, "tid": 1}, {"ph": "X", "pid": 1, "tid": 1, "ts": 2000, "name": "kernel_op"}]'
+            mock_file_manager.file_read_all.return_value = '[{"cat": "HostToDevice", "ph": "s", "id": 1, "ts": 1000}, {"cat": "HostToDevice", "ph": "f", "id": 1, "ts": 2000, "pid": 1, "tid": 1}, {"ph": "X", "pid": 1, "tid": 1, "ts": 2000, "name": "kernel_op"}]'
 
             parser = CANNFileParser("/test/path")
             parser._file_dict = {CANNDataEnum.MSPROF_TIMELINE: {"/test/timeline.json"}}
@@ -109,7 +109,7 @@ class TestFwkFileParser(TestCase):
 
             result = parser.get_analyze_communication_data(CANNDataEnum.COMMUNICATION)
             self.assertIsInstance(result, dict)
-            self.assertIn(result, {"key": "value"})
+            self.assertEqual(result, {"key": "value"})
 
     def test_get_timeline_all_data_with_non_empty_timeline(self):
         with patch('torch_npu.profiler.analysis.prof_parse._cann_file_parser.ProfilerLogger') as mock_logger, \
@@ -126,7 +126,7 @@ class TestFwkFileParser(TestCase):
             parser._file_dict = {CANNDataEnum.MSPROF_TIMELINE: {"/test/path/msprof_123.json"}}
 
             result = parser.get_timeline_all_data()
-            self.assertIsInstance(result, dict)
+            self.assertIsInstance(result, list)
             self.assertEqual(len(result), 1)
             self.assertEqual(result[0]["name"], "test_event")
 
