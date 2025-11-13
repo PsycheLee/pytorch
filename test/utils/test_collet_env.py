@@ -1,8 +1,10 @@
 import os
 import site
 import tempfile
-from torch_npu.testing.testcase import TestCase, run_tests
+
 from torch.utils import collect_env as torch_collect_env
+
+from torch_npu.testing.testcase import TestCase, run_tests
 
 try:
     import torch_npu
@@ -112,7 +114,12 @@ class TestCollectEnv(TestCase):
 
     def test_get_torch_npu_install_path_empty_site_packages(self):
         original_getsitepackages = site.getsitepackages
-        site.getsitepackages = lambda: []
+
+        def mock_getsitepackages():
+            return []
+
+        site.getsitepackages = mock_getsitepackages
+
         try:
             result = get_torch_npu_install_path()
             self.assertEqual(result, "")
