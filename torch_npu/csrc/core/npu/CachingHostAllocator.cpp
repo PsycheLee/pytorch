@@ -671,7 +671,7 @@ namespace at_npu {
                     return ACL_ERROR_NONE;
                 }
 
-                aclError recordEvent(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream)
+                virtual aclError recordEvent(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream)
                 {
                     std::lock_guard<std::mutex> lock(mutex);
 
@@ -698,7 +698,7 @@ namespace at_npu {
                     return ACL_ERROR_NONE;
                 }
 
-                bool isPinndPtr(void *ptr)
+                virtual bool isPinndPtr(void *ptr)
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     return blocks.find(ptr) != blocks.end();
@@ -1244,7 +1244,7 @@ namespace at_npu {
                     reset_stat(stats.reserved_bytes);
                 }
 
-                aclError recordEvent(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream)
+                aclError recordEvent(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream) override
                 {
                     std::lock_guard<std::mutex> lock(mutex);
 
@@ -1271,7 +1271,7 @@ namespace at_npu {
                     return ACL_ERROR_NONE;
                 }
 
-                bool isPinndPtr(void *ptr)
+                bool isPinndPtr(void *ptr) override
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     return active_blocks.find(ptr) != active_blocks.end();
