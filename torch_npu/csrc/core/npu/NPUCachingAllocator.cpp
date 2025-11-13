@@ -1161,11 +1161,6 @@ void setAllocatorSettings(const std::string& settings)
     CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
 }
 
-size_t getConfigPinnedReserveSegmentSize()
-{
-    return CachingAllocatorConfig::pinned_reserve_segment_size();
-}
-
 bool saveDevMemUsageInfo(const int& device)
 {
     aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
@@ -1203,6 +1198,11 @@ bool saveDevMemUsageInfo(const int& device)
 
     ASCEND_LOGI("Device memory usage information saved to file: %s", savefilepath.c_str());
     return true;
+}
+
+size_t getConfigPinnedReserveSegmentSize()
+{
+    return CachingAllocatorConfig::pinned_reserve_segment_size();
 }
 
 // To prevent the deadlock situation, temporarily release the lock.
