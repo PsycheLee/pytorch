@@ -1,11 +1,8 @@
 import os
 import site
 import tempfile
-import torch
-
-from torch.utils import collect_env as torch_collect_env
-
 from torch_npu.testing.testcase import TestCase, run_tests
+from torch.utils import collect_env as torch_collect_env
 
 try:
     import torch_npu
@@ -46,7 +43,7 @@ class TestCollectEnv(TestCase):
             python_version='3.8.0 (64-big runtime)',
             python_platform='Linux',
             pip_version='pip',
-            pip_packages='',
+            pip_packagers='',
             conda_packages='',
             caching_allocator_config='default',
             is_xnnpack_available=True,
@@ -99,6 +96,15 @@ class TestCollectEnv(TestCase):
             collect_env_module.TORCH_NPU_AVAILABLE = original_torch_npu_available
             collect_env_module.torch_npu = original_torch_npu
 
+    def test_check_directory_path_readable_invalid_permissions(self):
+
+        with tempfile.NamedTemporaryFile() as tmp_file:
+            os.chmod(tmp_file.name, 0o000)
+
+            with self.assertRaises(RuntimeError) as context:
+                check_directory_path_readable(tmp_file.name)
+            self.assertIn("The path permission check failed", str(context.exception))
+
     def test_check_path_owner_consistent_nonexistent_path(self):
         with self.assertRaises(RuntimeError) as context:
             check_path_owner_consistent("/non/existent/path")
@@ -106,12 +112,7 @@ class TestCollectEnv(TestCase):
 
     def test_get_torch_npu_install_path_empty_site_packages(self):
         original_getsitepackages = site.getsitepackages
-
-        def mock_getsitepackages():
-            return []
-
-        site.getsitepackages = mock_getsitepackages
-
+        site.getsitepackages = lambda: []
         try:
             result = get_torch_npu_install_path()
             self.assertEqual(result, "")
@@ -131,7 +132,7 @@ class TestCollectEnv(TestCase):
             python_version='3.8.0 (64-big runtime)',
             python_platform='Linux',
             pip_version='pip',
-            pip_packages='numpy==1.19.0',
+            pip_packagers='numpy==1.19.0',
             conda_packages='',
             caching_allocator_config='default',
             is_xnnpack_available=True,
