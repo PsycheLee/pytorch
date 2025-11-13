@@ -69,7 +69,11 @@ class TestBasicDbParser(TestCase):
                             with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._basic_db_parser.ProfilerLogger'):
                                 mock_listdir.return_value = ["invalid_file.txt"]
                                 mock_exists.return_value = True
-                                mock_join.side_effect = lambda x, y: f"{x}/{y}"
+
+                                def mock_join_side_effect(x, y):
+                                    return f"{x}/{y}"
+
+                                mock_join.side_effect = mock_join_side_effect
                                 mock_match.return_value = None
                                 mock_check.side_effect = RuntimeError("Invalid file")
                                 result = parser.get_cann_db_path()
@@ -119,7 +123,11 @@ class TestBasicDbParser(TestCase):
                             with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._basic_db_parser.ProfilerLogger'):
                                 mock_listdir.side_effect = [["invalid_file.txt"], ["msprof_123.db"]]
                                 mock_exists.return_value = True
-                                mock_join.side_effect = lambda x, y: f"{x}/{y}"
+
+                                def mock_join_side_effect(x, y):
+                                    return f"{x}/{y}"
+
+                                mock_join.side_effect = mock_join_side_effect
                                 mock_match.side_effect = [None, True]
                                 mock_check.return_value = None
 
