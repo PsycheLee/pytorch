@@ -2289,25 +2289,25 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        cpu_device = inputs[0].get_device().type == "cpu"
-        if cpu_device and all(
-            inp.get_dtype() in [torch.int8, torch.uint8] for inp in inputs
-        ):
-            for inp in inputs:
-                inp.realize()
-            if all(len(inp.get_size()) == 4 for inp in inputs):
-                inputs, _ = require_channels_last(aten.cat, *inputs)
-            return fallback_handler(aten.cat.deault)(inputs, dim)
-        if len(inputs) == 1:
-            return clone(inputs[0])
-        dim = _validate_dim(inputs[0], dim, 0)
-        dtype = get_promoted_dtype(
-            *inputs,
-            type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
+        from torch_npu._inductor.ir import ConcatKernel
+        out = ConcatKernel.lowering_cat(inputs, dim)
 
-        )
-        inputs = [to_dtype(inp, dtype) for inp in inputs]
-        return TensorBox(ir.ConcatKernel.create(inputs, dim))
+        def is_pointwise_ir(x) -> bool:
+            if isinstance(x, (TensorBox, ir.StorageBox)):
+                return is_pointwise_ir(x.data)
+
+            if isinstance(x, Pointwise):
+                return True
+            return False
+
+        if is_pointwise_ir(out):
+            input_graphs = fetch_graphs([inputs])
+            node_name = f'cat_{next(node_id)}'
+            new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.cat, node_name, dim=dim)
+            out.data.data._post_init_setattr("traced_graph", new_graph)
+            out.data.data._post_init_setattr("node_name", node_name)
+
+        return out
 
     lowering.make_fallback(aten._log_softmax)
     lowering.make_fallback(aten.gather)

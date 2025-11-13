@@ -265,22 +265,5 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        cpu_device = inputs[0].get_device().type == "cpu"
-        if cpu_device and all(
-            inp.get_dtype() in [torch.int8, torch.uint8] for inp in inputs
-        ):
-            for inp in inputs:
-                inp.realize()
-            if all(len(inp.get_size()) == 4 for inp in inputs):
-                inputs, _ = require_channels_last(aten.cat, *inputs)
-            return fallback_handler(aten.cat.deault)(inputs, dim)
-        if len(inputs) == 1:
-            return clone(inputs[0])
-        dim = _validate_dim(inputs[0], dim, 0)
-        dtype = get_promoted_dtype(
-            *inputs,
-            type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
-
-        )
-        inputs = [to_dtype(inp, dtype) for inp in inputs]
-        return TensorBox(ir.ConcatKernel.create(inputs, dim))
+        from torch_npu._inductor.ir import ConcatKernel
+        return ConcatKernel.lowering_cat(inputs, dim)

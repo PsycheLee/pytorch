@@ -1050,6 +1050,22 @@ class NPUIndexTritonKernel(TritonKernel):
 
         return None
 
+    def contains_cat_node(self):
+        node = self.current_node
+        if node is not None and isinstance(node, SchedulerNode):
+            cat_node = node.node.data
+            if cat_node is not None and hasattr(cat_node, "inner_fn_str") and "ops.cat" in cat_node.inner_fn_str():
+                return True
+
+        for node in self.node_schedule:
+            if node in (EnableReduction, DisableReduction):
+                continue
+            cat_node = node.node.data
+            if cat_node is not None and hasattr(cat_node, "inner_fn_str") and "ops.cat" in cat_node.inner_fn_str():
+                return True
+
+        return False
+
     def parse_golden_from_load_store_index(self):
         sybol_stride_map = {}
         for node in self.node_schedule:
@@ -1953,6 +1969,28 @@ class NPUIndexTritonKernel(TritonKernel):
                     sorter,
                     sorter_indices,
                 )
+
+            @staticmethod
+            def cat(dst: CSEVariable, src: CSEVariable, offset, size, output_size) -> CSEVariable:
+                insert_offsets = ["0"] * len(self.sorted_axis)
+                insert_offsets[-1] = str(offset)
+                insert_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.golden_var_list[::-1]]
+                insert_sizes[-1] = str(size)
+                output_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.golden_var_list[::-1]]
+                strides = ["1"] * len(self.tiling_axis)
+
+                if self.compute._lines[-1] == f"{dst} = {output_size}.0":
+                    dtype = triton_compute_type(dst.dtype)
+                    self.compute._lines[-1] = f"{dst} = tl.zeros(({', '.join(output_sizes)}, ), dtype={dtype})"
+
+                extract_offsets = ["0"] * len(self.sorted_axis)
+                extract_slice = f"tl.extract_slice({src}, [{', '.join(extract_offsets)}], " \
+                                    f"[{', '.join(insert_sizes)}], [{', '.join(strides)}])"
+                src = self.cse.generate(self.compute, extract_slice, dtype=dst.dtype)
+
+                insert_slice = f"tl.insert_slice({dst}, {src}, [{', '.join(insert_offsets)}], " \
+                               f"[{', '.join(insert_sizes)}], [{', '.join(strides)}])"
+                return self.cse.generate(self.compute, insert_slice, dtype=dst.dtype)
 
         # Use mypy to check protocol implemented correctly
         def _typecheck_CSEProxy(h: CSEProxy) -> OpsHandler[CSEVariable]:
