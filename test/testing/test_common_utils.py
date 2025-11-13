@@ -1,9 +1,10 @@
 import os
-import torch
-import torch_npu
-import numpy as np
-
 from unittest.mock import patch
+
+import numpy as np
+import torch
+
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import (
     freeze_rng_state,
@@ -59,12 +60,12 @@ class TestCommonUtils(TestCase):
         self.assertFalse(result)
 
     def test_create_dtype_tensor_no_zero(self):
-         cpu_input, npu_input = create_dtype_tensor((2, 3), torch.int32, no_zero=True)
-         self.assertEqual(cpu_input.shape, (2, 3))
-         self.assertEqual(npu_input.shape, (2, 3))
+        cpu_input, npu_input = create_dtype_tensor((2, 3), torch.int32, no_zero=True)
+        self.assertEqual(cpu_input.shape, (2, 3))
+        self.assertEqual(npu_input.shape, (2, 3))
 
-         self.assertFalse(torch.any(cpu_input == 0))
-         self.assertFalse(torch.any(npu_input == 0))
+        self.assertFalse(torch.any(cpu_input == 0))
+        self.assertFalse(torch.any(npu_input == 0))
 
     def test_iter_indices_2d(self):
         tensor = torch.tensor([[1, 2], [3, 4]])
