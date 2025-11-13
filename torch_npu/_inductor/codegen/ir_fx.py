@@ -29,6 +29,7 @@ from ..lowering_fx import (
     subtract_graph
 )
 
+
 def _patch_loops_get_name(self):
     return self.node_name
 
