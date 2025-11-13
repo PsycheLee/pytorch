@@ -89,6 +89,8 @@ class SplitTiling:
                     continue
                 if axis in self.kernel.split_axis:
                     continue
+                if axis == self.kernel.sorted_axis[-1] and self.kernel.contains_cat_node():
+                    continue
                 axis.is_split_axis = True
                 return axis
             return None
