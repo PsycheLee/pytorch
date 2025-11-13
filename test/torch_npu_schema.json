@@ -2378,6 +2378,24 @@
   "torch_npu.distributed.reduce_scatter_tensor_uneven": {
     "signature": "(output, input, input_split_sizes=None, op=<RedOpType.SUM: 0>, group=None, async_op=False)"
   },
+  "torch_npu.dynamo.torchair.CompilerConfig.as_dict": {
+    "signature": "(self)"
+  },   
+  "torch_npu.dynamo.torchair.configs.compiler_config.CompilerConfig.as_dict": {
+    "signature": "(self)"
+  }, 
+  "torch_npu.dynamo.torchair.ops.record": {
+  "signature": "()"
+  },
+  "torch_npu.dynamo.torchair.ops.wait": {
+  "signature": "(tensors: list)"
+  },
+  "torch_npu.npu.set_op_timeout_ms":{
+    "signature": "(timeout)"
+  },
+  "torch_npu.npu.utils.set_op_timeout_ms": {
+    "signature": "(timeout)"
+  },
   "torch_npu.distributed.all_gather_into_tensor_uneven": {
     "signature": "(output, input, output_split_sizes=None, group=None, async_op=False)"
   },
