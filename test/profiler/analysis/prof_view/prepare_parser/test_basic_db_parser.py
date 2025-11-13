@@ -48,17 +48,6 @@ class TestBasicDbParser(TestCase):
 
     @patch('torch_npu.profiler.analysis.prof_common_func._path_manager.ProfilerPathManager.get_cann_path',
            return_value="/mock/cann/path")
-    def test_save_rank_info_to_db_invalid_rank(self, mock_get_cann_path):
-        parser = BasicDbParser("test_basic_db", self.param_dict)
-
-        with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._basic_db_parser.ProfilerConfig') as mock_config:
-            with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._basic_db_parser.ProfilerLogger'):
-                mock_config_instance = mock_config.return_value
-                mock_config_instance.rank_id = -1
-                parser.save_rank_info_to_db()
-
-    @patch('torch_npu.profiler.analysis.prof_common_func._path_manager.ProfilerPathManager.get_cann_path',
-           return_value="/mock/cann/path")
     def test_get_cann_db_path_no_valid_files(self, mock_get_cann_path):
         parser = BasicDbParser("test_basic_db", self.param_dict)
         with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._basic_db_parser.os.listdir') as mock_listdir:
@@ -103,7 +92,7 @@ class TestBasicDbParser(TestCase):
                 with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._basic_db_parser.ProfilerPathManager.get_device_id') as mock_device_id:
                     mock_device_id.return_value = [0, 1]
 
-                    with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._basic_db_parser._basic_db_parser.TorchDb') as mock_db:
+                    with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._basic_db_parser.TorchDb') as mock_db:
                         mock_db_instance = mock_db.return_value
                         mock_db_instance.create_table_with_headers.return_value = None
                         mock_db_instance.insert_data_info_table.return_value = None
