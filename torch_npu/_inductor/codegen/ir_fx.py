@@ -652,6 +652,7 @@ def _patch_concatkernel_realize_into(cls, src, dst):
     pw = clone(src, memory_format=torch.contiguous_format)
     return cls.realize_into(pw, dst)
 
+
 @classmethod
 def _patch__npu_concatkernel_create(cls, inputs, dim, is_reindex):
     new_size = list(inputs[0].get_size())
