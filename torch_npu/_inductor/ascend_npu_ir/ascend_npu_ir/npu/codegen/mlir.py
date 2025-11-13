@@ -297,9 +297,11 @@ class NpuMlirScheduling(SIMDScheduling):
             
             num_call_functions = get_num_call_functions(mlir_kernel._gm)
 
-            if num_call_functions <= 1 or kernel_name in anir_config.force_fallback_kernel_names:
-                mode = "complete_fallback"
-            
+            # if num_call_functions <= 1 or kernel_name in anir_config.force_fallback_kernel_names:
+            mode = "complete_fallback"
+            from torch_npu.op_plugin.dvm.dvm_build import DvmCodegenInterpreter, DVM_SUPPORT_TYPE
+            if all(node.meta['val'].dtype in DVM_SUPPORT_TYPE if node.op == "call_function" else True for node in mlir_kernel._gm.graph.nodes):
+                mode = "dvm"
             kernel_info = {}
 
             wrapper.src_to_kernel[kernel_key] = kernel_name
@@ -335,6 +337,17 @@ class NpuMlirScheduling(SIMDScheduling):
                 compile_wrapper.writeline(line)
                 metadata_comment = ''
                 wrapper.header.splice(f"\n\n{metadata_comment}{compile_wrapper.getvalue()}")
+            elif mode == "dvm":
+                func_wrapper = IndentedBuffer()
+                func_name = kernel_name + "_build"
+                func_wrapper.splice(f'"""\n{mlir_kernel._gm.print_readable(print_output=False)}\n"""')
+                func_wrapper.splice(f"def {func_name}():")
+                dvm_codegen = DvmCodegenInterpreter(mlir_kernel._gm, func_wrapper)
+                dvm_codegen.run()
+                compile_wrapper.writeline(
+                    f"DvmCompilerKernel({func_name}(), {fused_kernel_name!r},{kernel_name!r},{dvm_codegen.cont_flag_input},{dvm_codegen.cont_flag_output})")
+                wrapper.define_kernel(
+                    kernel_name, compile_wrapper.getvalue(), func_wrapper.getvalue())
             elif mode == "complete_fallback":
                 compile_wrapper.writeline(f"async_compile.import_fx({kernel_name!r}, kernel_meta={kernel_meta})")
                 metadata_comment = f'"""\n{mlir_kernel._gm.print_readable(print_output=False)}\n"""'

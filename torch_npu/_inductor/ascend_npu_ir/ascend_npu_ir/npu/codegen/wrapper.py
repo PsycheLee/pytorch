@@ -80,6 +80,9 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
                 from torch._inductor.codegen.multi_kernel import MultiKernelCall
                 from torch.utils._sympy.functions import FloatTrueDiv
                 from torch.utils._sympy.functions import IntTrueDiv
+                from torch_npu._C import Kernel, KernelType
+                from torch_npu.op_plugin.dvm.dvm_build import DvmCompilerKernel
+
 
                 aten = torch.ops.aten
                 inductor_ops = torch.ops.inductor
