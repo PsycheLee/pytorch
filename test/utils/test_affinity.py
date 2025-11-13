@@ -13,7 +13,7 @@ class TestAffinity(TestCase):
             nonlocal call_count
             call_count += 1
 
-        torch_npu._C_npu_reset_thread_affinity = mock_npu_reset_thread_affinity
+        torch_npu._C._npu_reset_thread_affinity = mock_npu_reset_thread_affinity
         try:
             _reset_thread_affinity()
             self.assertEqual(call_count, 1)
@@ -28,7 +28,7 @@ class TestAffinity(TestCase):
 
         with self.assertRaises(ValueError) as context:
             _set_thread_affinity([])
-        self.assertIn("The length of input list of set_thread_affinity should be 1", str(context.exception))
+        self.assertIn("The length of input list of set_thread_affinity should be 2", str(context.exception))
 
     def test_set_thread_affinity_negative_values(self):
         with self.assertRaises(ValueError) as context:
