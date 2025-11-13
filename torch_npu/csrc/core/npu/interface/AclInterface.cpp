@@ -62,6 +62,7 @@ LOAD_FUNCTION(aclGetCannAttributeList)
 LOAD_FUNCTION(aclGetCannAttribute)
 LOAD_FUNCTION(aclGetDeviceCapability)
 LOAD_FUNCTION(aclrtGetMemUceInfo)
+LOAD_FUNCTION(aclrtGetMemUsageInfo)
 LOAD_FUNCTION(aclrtDeviceTaskAbort)
 LOAD_FUNCTION(aclrtMemUceRepair)
 LOAD_FUNCTION(aclrtCmoAsync)
@@ -109,6 +110,7 @@ LOAD_FUNCTION(aclrtUseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtUnuseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtGetResInCurrentThread)
 LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
+LOAD_FUNCTION(aclrtPointerGetAttributes)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -725,6 +727,20 @@ aclError AclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, s
     return func(deviceId, memUceInfoArray, arraySize);
 }
 
+aclError AclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum)
+{
+    typedef aclError (*AclrtGetMemUsageInfo)(uint32_t, aclrtMemUsageInfo*, size_t, size_t *);
+    static AclrtGetMemUsageInfo func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetMemUsageInfo) GET_FUNC(aclrtGetMemUsageInfo);
+    }
+    if (func == nullptr) {
+        TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtGetMemUsageInfo");
+        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
+    }
+    return func(deviceId, memUsageInfo, inputNum, outputNum);
+}
+
 aclError AclrtCmoAsync(void* src, size_t size, aclrtCmoType cmoType, aclrtStream stream)
 {
     typedef aclError (*AclrtCmoAsync)(void*, size_t, aclrtCmoType, aclrtStream);
@@ -1320,6 +1336,18 @@ aclError AclrtGetResInCurrentThread(aclrtDevResModelType type, uint32_t* value)
 
     TORCH_CHECK(func, "Failed to find function aclrtGetResInCurrentThread", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(type, value);
+}
+
+aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes)
+{
+    using AclrtPointerGetAttributes = aclError (*)(const void*, aclrtPtrAttributes*);
+    static AclrtPointerGetAttributes func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtPointerGetAttributes) GET_FUNC(aclrtPointerGetAttributes);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtPointerGetAttributes", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(ptr, attributes);
 }
 
 } // namespace acl
