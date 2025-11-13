@@ -731,7 +731,7 @@ namespace at_npu {
 
                     // clear list of available blocks
                     available.clear();
-
+                    stats.allocated_bytes.current = 0;
                     // free and erase non-allocated blocks
                     for (auto it = blocks.begin(); it != blocks.end();) {
                         Block &block = it->second;
@@ -740,6 +740,7 @@ namespace at_npu {
                         }
                         if (!block.allocated) {
                             it = blocks.erase(it);
+                            update_stat(stats.reserved_bytes, -static_cast<std::int64_t>(block.size));
                         } else {
                             block.streams.clear();
                             ++it;
