@@ -8,7 +8,11 @@ class AsdDetector(TestCase):
 
     def test_register_asd_hook_with_conditions(self):
         original_func = torch_npu._C._get_silent_check_version
-        torch_npu._C._get_silent_check_version = lambda: 1
+
+        def mock_get_silent_check_version():
+            return 1
+
+        torch_npu._C._get_silent_check_version = mock_get_silent_check_version
 
         try:
             x = torch.tensor([1.0, 2.0], requires_grad=True)
@@ -23,7 +27,11 @@ class AsdDetector(TestCase):
 
     def test_register_asd_hook_early_return(self):
         original_func = torch_npu._C._get_silent_check_version
-        torch_npu._C._get_silent_check_version = lambda: 2
+
+        def mock_get_silent_check_version():
+            return 2
+
+        torch_npu._C._get_silent_check_version = mock_get_silent_check_version
 
         try:
             x = torch.tensor([1.0, 2.0])
@@ -35,7 +43,11 @@ class AsdDetector(TestCase):
 
     def test_set_asd_loss_scale_early_return(self):
         original_func = torch_npu._C._get_silent_check_version
-        torch_npu._C._get_silent_check_version = lambda: 2
+
+        def mock_get_silent_check_version():
+            return 2
+
+        torch_npu._C._get_silent_check_version = mock_get_silent_check_version
 
         try:
             result = set_asd_loss_scale(2.0)
