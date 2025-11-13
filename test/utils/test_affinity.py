@@ -1,6 +1,4 @@
 import torch_npu
-
-from typing import List
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.utils.affinity import _set_thread_affinity, _reset_thread_affinity
 
@@ -58,6 +56,7 @@ class TestAffinity(TestCase):
     def test_set_thread_affinity_none(self):
         original_func = torch_npu._C._npu_set_thread_affinity
         call_args = []
+
         def mock_npu_set_thread_affinity(start, end):
             call_args.append((start, end))
 
