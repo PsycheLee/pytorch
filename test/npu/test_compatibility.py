@@ -101,8 +101,6 @@ def is_not_compatibility(base_str, new_str, api_str=None):
     if base_diff_params:
         return True
 
-    new_diff_params = set(new_params) - set(base_params)
-
     # case: position parameters
     base_arr = [elem for elem in base_params if "=" not in elem]
     new_arr = [elem for elem in new_params if "=" not in elem]
