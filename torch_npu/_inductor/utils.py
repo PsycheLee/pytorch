@@ -89,3 +89,4 @@ def disable_foreach():
         return
 
     Scheduler.create_foreach_nodes = create_foreach_nodes
+# ci test
