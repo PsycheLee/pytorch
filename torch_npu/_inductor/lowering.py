@@ -36,10 +36,13 @@ from torch._inductor.lowering import (
     require_channels_last,
     _validate_dim,
     get_promoted_dtype,
+    add,
+    rsqrt,
+    mul
 )
 import torch_npu
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
-
+from . import config as npu_config
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
     if op in decompositions and not override_decomp:
@@ -276,6 +279,64 @@ def _register_npu_inductor_fallbacks():
         )
         inputs = [to_dtype(inp, dtype) for inp in inputs]
         return TensorBox(ir.ConcatKernel.create(inputs, dim))
+
+    @register_lowering(aten.native_layer_norm)
+    def native_layer_norm(
+        x,
+        normalized_shape,
+        weight=None,
+        bias=None,
+        eps=1e-5
+    ):
+        # 性能考虑，bfloat16和float16先fallback
+        if ("Ascend910_95" in npu_config.target.arch or "Ascend910_93" in npu_config.target.arch) and \
+            (x.dtype == torch.bfloat16 or x.dtype == torch.float16):
+            return fallback_handler(aten.native_layer_norm.default)(x, normalized_shape, weight, bias, eps)
+        # 验证输入
+        if not isinstance(normalized_shape, (list, tuple)):
+            normalized_shape = (normalized_shape,)
+        
+        normalized_ndim = len(normalized_shape)
+        input_shape = x.get_size()
+        
+        # 计算需要归约的维度索引
+        reduce_dims = list(range(len(input_shape) - normalized_ndim, len(input_shape)))
+        
+        # 计算均值和方差
+        # 使用var_mean_helper_同时计算方差和均值
+        var, mean = var_mean_helper_(
+            x=x,
+            axis=reduce_dims,
+            correction=0,  # 层归一化使用0校正（总体方差）
+            keepdim=True,  # 保持维度以便广播
+            return_mean=True
+        )
+        
+        # 计算归一化结果 (x - mean) / sqrt(var + eps)
+        x_normalized = sub(x, mean)  # x - mean
+        
+        # 添加eps到方差
+        eps_tensor = ir.IndexingConstant(index=eps, dtype=var.get_dtype(), device=var.get_device())
+        eps_tensor = ExpandView.create(eps_tensor, var.get_size())
+        var_eps = add(var, eps_tensor)
+        
+        # 计算 sqrt(var + eps) 的倒数
+        inv_std = rsqrt(var_eps)  # 1 / sqrt(var + eps)
+        
+        # 归一化
+        normalized = mul(x_normalized, inv_std)
+        
+        # 应用可选的仿射变换 (gamma * normalized + beta)
+        if weight is not None:
+            # weight会自动广播，lowering的mul函数支持广播
+            normalized = mul(normalized, weight)
+        
+        if bias is not None:
+            # add会自动广播
+            normalized = add(normalized, bias)
+        
+        # native_layer_norm返回三个值: 输出, 均值, 标准差倒数
+        return normalized, mean, inv_std
 
     make_fallback(aten._log_softmax)
     make_fallback(aten.gather)

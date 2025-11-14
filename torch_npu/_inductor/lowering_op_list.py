@@ -77,6 +77,7 @@ GENERATE_LIST = [
     aten.copy,
     aten.reciprocal,
     triton_kernel_wrapper_mutation,
+    aten.native_layer_norm,
 ]
 
 GENERATE_LIST2 = [
