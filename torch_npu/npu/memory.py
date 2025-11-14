@@ -41,6 +41,10 @@ __all__ = [
     "MemPool",
     "MemPoolContext",
     "use_mem_pool",
+    "host_empty_cache",
+    "host_memory_stats",
+    "host_memory_allocated",
+    "host_memory_reserved",
 ]
 
 if not hasattr(torch_npu._C, "_npu_NPUAllocator"):
