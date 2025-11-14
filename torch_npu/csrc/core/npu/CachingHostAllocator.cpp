@@ -1230,7 +1230,7 @@ namespace at_npu {
         static HostAllocator& getHostAllocator()
         {
             // Construct allocator inside a function to prevent initialization when import
-            if (c10_npu::NpuCachingAllocator::CachingAllocatorConfig::expandable_segments()) {
+            if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::expandable_segments()) {
                 static ExpandableHostAllocator allocator;
                 return allocator;
             }
