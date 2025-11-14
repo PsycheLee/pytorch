@@ -78,7 +78,7 @@ acc_comp_tol = {
     "default": {'rtol': 1.3e-6, 'atol': 1e-5},
 }
 
-if ("Ascend910B" in target.arch):
+if ("Ascend910B" in target.arch) or ("Ascend910_95" in target.arch) or target.arch.startswith("Ascend910_93"):
     num_vector_core = num_cube_core * 2
 
 arch_support_simt = False
