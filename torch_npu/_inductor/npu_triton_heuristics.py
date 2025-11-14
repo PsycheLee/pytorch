@@ -1269,7 +1269,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
         md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
 
         tiling_length = len(tilling_kernel_list)
-        torch_path = os.path.join(os.getcwd(), "profile_result", f"triton_{md5_hash}")
+        autotune_path = os.path.join(os.getcwd(), "profile_result", f"triton_{md5_hash}")
         WAIT = 1
         WARMUP = 1
         ACTIVE = 10
@@ -1281,7 +1281,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
                     torch_npu.profiler.ProfilerActivity.NPU
                 ],
                 schedule=torch_npu.profiler.schedule(wait=WAIT, warmup=WARMUP, active=ACTIVE, repeat=REPEAT, skip_first=SKIP_FIRST),
-                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(torch_path),
+                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(autotune_path),
                 record_shapes=False,
                 profile_memory=False,
                 with_stack=False,
@@ -1297,7 +1297,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
             stream.synchronize()
 
         import pandas as pd
-        for root, _, files in os.walk(torch_path):
+        for root, _, files in os.walk(autotune_path):
             for file in files:
                 if file != 'kernel_details.csv':
                     continue
@@ -1309,10 +1309,10 @@ def _benchmark_all_configs(self, *args, **kwargs):
                     for active_index in range(ACTIVE):
                         time_cost[tiling_index] += triton_rows.iloc[tiling_index + tiling_length * active_index]['Duration(us)']
                 time_cost = list(map(lambda x: x / ACTIVE, time_cost))
-                delete_file(torch_path)
+                delete_file(autotune_path)
                 return time_cost
 
-        delete_file(torch_path)
+        delete_file(autotune_path)
         return []
 
     try:
