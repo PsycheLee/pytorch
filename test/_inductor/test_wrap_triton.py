@@ -7,7 +7,7 @@ from testutils import TestUtils
 import torch_npu
 
 
-@triton("mylib::mysin", mutates_args = {})
+@triton("mylib::mysin", mutates_args={})
 def mysin(x):
     out = torch.empty_like(x)
     n_elements = x.numel()
@@ -17,7 +17,7 @@ def mysin(x):
 
 @triton.jit
 def sin_kernel(
-    self, in_ptr0, out_ptr, n_elements, BLOCK_SIZE:"t1.constexpr"
+    self, in_ptr0, out_ptr, n_elements, BLOCK_SIZE: "t1.constexpr"
 ):
     pid = t1.program_id(axis=0)
     block_start = pid * BLOCK_SIZE
