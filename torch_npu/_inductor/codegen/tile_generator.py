@@ -97,7 +97,7 @@ class TileGenerator:
             cfg[self.block_name[axis]] = blocks[axis]
         for axis in self.tiling_axis:
             tiling_numel = self.aligned_numel(self.sub_blocks[axis])
-            cfg[self.sub_block_name[axis]] = tiling_numel
+            cfg[self.sub_block_name[axis]] = min(tiling_numel, blocks[axis])
 
     def find_config(self, cfg):
         for config_var in self.configs:
