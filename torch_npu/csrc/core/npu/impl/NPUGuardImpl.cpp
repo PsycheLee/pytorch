@@ -95,7 +95,13 @@ c10::DeviceIndex NPUGuardImpl::deviceCount() const noexcept
 // Event-related functions
 void NPUGuardImpl::createEvent(aclrtEvent *acl_event, const c10::EventFlag flag) const
 {
-    auto flag_ = c10_npu::acl::IsExistCreateEventExWithFlag() ? ACL_EVENT_SYNC : ACL_EVENT_DEFAULT;
+    auto flag_ = ACL_EVENT_DEFAULT;
+    if (c10_npu::acl::IsExistCreateEventExWithFlag()) {
+        flag_ = (flag == c10::EventFlag::BACKEND_DEFAULT) ? (ACL_EVENT_TIME_LINE | ACL_EVENT_SYNC) : ACL_EVENT_SYNC;
+    } else {
+        flag_ = (flag == c10::EventFlag::BACKEND_DEFAULT) ? ACL_EVENT_TIME_LINE : ACL_EVENT_DEFAULT;
+    }
+    ASCEND_LOGI("Event: Mapped ACL event flag = 0x%x", flag_);
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtCreateEventWithFlag(acl_event, flag_));
     ASCEND_LOGI("Event: aclrtCreateEventWithFlag is successfully executed, event=%p", *acl_event);
 #ifndef BUILD_LIBTORCH
