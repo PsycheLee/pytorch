@@ -8,16 +8,16 @@ import torch_npu
 
 
 @triton("mylib::mysin", mutates_args={})
-def mysin(x):
+def mysin(x: torch.Tensor) -> torch.Tensor:
     out = torch.empty_like(x)
     n_elements = x.numel()
-    wrap_triton(self.sin_kernel)[(n_elements,)](x, out, n_elements, BLOCK_SIZE=4)
+    wrap_triton(sin_kernel)[(n_elements,)](x, out, n_elements, BLOCK_SIZE=4)
     return out
 
 
 @triton.jit
 def sin_kernel(
-    self, in_ptr0, out_ptr, n_elements, BLOCK_SIZE:"t1.constexpr"
+    self, in_ptr0, out_ptr, n_elements, BLOCK_SIZE: "t1.constexpr"
 ):
     pid = t1.program_id(axis=0)
     block_start = pid * BLOCK_SIZE
