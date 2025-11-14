@@ -17,7 +17,7 @@ def mysin(x: torch.Tensor) -> torch.Tensor:
 
 @triton.jit
 def sin_kernel(
-    self, in_ptr0, out_ptr, n_elements, BLOCK_SIZE: "t1.constexpr"
+    in_ptr0, out_ptr, n_elements, BLOCK_SIZE: "t1.constexpr"
 ):
     pid = t1.program_id(axis=0)
     block_start = pid * BLOCK_SIZE
