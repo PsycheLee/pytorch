@@ -251,7 +251,8 @@ bool ptr_exist(void* ptr)
     return caching_host_allocator.impl_->ptr_check(ptr);
 }
 
-c10::Allocator* getPinnedMemoryAllocator() {
+c10::Allocator* getPinnedMemoryAllocator()
+{
     innerInitNPU();
     return at::getHostAllocator(at::kPrivateUse1);
 }
