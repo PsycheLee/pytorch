@@ -27,8 +27,7 @@ class TestNpuStaticKernel(TestCase):
             readonly_dir.chmod(stat.S_IRUSR | stat.S_IXUSR)
             build_path = str(readonly_dir / 'subdir')
             with self.assertRaises(RuntimeError):
-                with self.assertRaises(RuntimeError):
-                    safe_resolve_output_dir(build_path)
+                safe_resolve_output_dir(build_path)
 
     def test_static_kernel_compiler_no_debug_dirs(self):
         import tempfile
