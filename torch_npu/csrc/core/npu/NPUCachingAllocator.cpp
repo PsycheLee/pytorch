@@ -1070,12 +1070,7 @@ size_t CachingAllocatorConfig::parsePinnedReserveSegmentSize(const std::vector<s
 {
     consumeToken(config, ++i, ':');
     if (++i < config.size()) {
-        size_t val = static_cast<size_t>(stoi(config[i]));
-        TORCH_CHECK(config[i].length() == std::to_string(val).length(),
-            "CachingAllocator option pinned_reserve_segment_size error, must be [0~ (Max of aclrtMallocHost)], dtype is int",
-            OPS_ERROR(ErrCode::VALUE));
-        TORCH_CHECK(val >= 0, "CachingAllocator option pinned_reserve_segment_size error, must be [0~ (Max of aclrtMallocHost)], dtype is int",
-            OPS_ERROR(ErrCode::VALUE));
+        size_t val = std::stoull(config[i]);
         m_pinned_reserve_segment_size = val;
     } else {
         TORCH_CHECK(false, "Error, expecting pinned_reserve_segment_size value", OPS_ERROR(ErrCode::VALUE));

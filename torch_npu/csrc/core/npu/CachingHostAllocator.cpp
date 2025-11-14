@@ -61,24 +61,24 @@ public:
         TORCH_INTERNAL_ASSERT(device < static_cast<at::DeviceIndex>(pools_.size()), PTA_ERROR(ErrCode::PARAM));
         auto& pool = pools_[device];
         auto destructor = [&pool](c10_npu::NPUEvent* event) {
-        std::lock_guard<std::mutex> g(pool.mutex_);
-        pool.event_pool_.push_back(std::unique_ptr<c10_npu::NPUEvent>(event));
-    };
+            std::lock_guard<std::mutex> g(pool.mutex_);
+            pool.event_pool_.push_back(std::unique_ptr<c10_npu::NPUEvent>(event));
+        };
 
-    // Try to acquire an event from the per-device pool.
-    {
-        std::lock_guard<std::mutex> g(pool.mutex_);
-        if (!pool.event_pool_.empty()) {
-            auto* event = pool.event_pool_.back().release();
-            pool.event_pool_.pop_back();
-            return Event(event, destructor);
+        // Try to acquire an event from the per-device pool.
+        {
+            std::lock_guard<std::mutex> g(pool.mutex_);
+            if (!pool.event_pool_.empty()) {
+                auto* event = pool.event_pool_.back().release();
+                pool.event_pool_.pop_back();
+                return Event(event, destructor);
+            }
         }
-    }
-    // otherwise, allocate a new event that will be returned to the pool on
-    // destruction.
-    return Event(
-        std::make_unique<c10_npu::NPUEvent>(ACL_EVENT_CAPTURE_STREAM_PROGRESS).release(),
-        destructor);
+        // otherwise, allocate a new event that will be returned to the pool on
+        // destruction.
+        return Event(
+            std::make_unique<c10_npu::NPUEvent>(ACL_EVENT_CAPTURE_STREAM_PROGRESS).release(),
+            destructor);
     }
 
     void empty_cache()
@@ -108,7 +108,7 @@ public:
 private:
     void allocate_host_memory(size_t size, void** ptr) override
     {
-        // align with torch_npu 2.1.0 behavior, alloc needs set device first when using dataloader with pin_memory=True
+        // alloc needs set device first when using dataloader with pin_memory=True
         if (c10_npu::GetLocalDevice() < 0) {
             c10_npu::SetCurrentDevice();
         }
@@ -249,6 +249,11 @@ REGISTER_HOST_ALLOCATOR(
 bool ptr_exist(void* ptr)
 {
     return caching_host_allocator.impl_->ptr_check(ptr);
+}
+
+c10::Allocator* getPinnedMemoryAllocator() {
+    innerInitNPU();
+    return at::getHostAllocator(at::kPrivateUse1);
 }
 
 } // namespace at_npu::native
