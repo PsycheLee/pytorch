@@ -160,6 +160,63 @@ def empty_cache():
         torch_npu._C._npu_emptyCache()
 
 
+def host_empty_cache():
+    r"""
+    Releases all unoccupied cached memory currently held by the caching
+    allocator so that those can be used in other NPU application.
+    """
+    if is_initialized():
+        torch_npu._C._npu_hostEmptyCache()
+
+
+def host_memory_reserved():
+    r"""
+    Returns the current pin memory managed by the caching allocator in bytes.
+    """
+    return host_memory_stats().get('reserved_bytes.current', 0)
+
+
+def host_memory_allocated():
+    r"""
+    Returns the current pin memory occupied by tensors in bytes.
+    """
+    if is_initialized():
+        return memory_stats().get("allocated_bytes.current", 0)
+
+
+def host_memory_stats():
+    """Returns a dictionary of pin memory allocator statistics.
+    The return value of this function is a dictionary of statistics, each of
+    which is a non-negative integer.
+    Core statistics:
+    - ``"allocated_bytes.{current,peak}"``:
+      amount of allocated memory.
+    - ``"reserved_bytes.{current,peak}"``:
+      amount of reserved memory.
+    For these core statistics, values are broken down as follows.
+    Pool type:
+    - ``current``: current value of this metric.
+    - ``peak``: maximum value of this metric.
+    """
+    if not is_initialized():
+        return {}
+
+    result = []
+    def _recurse_add_to_result(prefix, obj):
+        if isinstance(obj, dict):
+            if len(prefix) > 0:
+                prefix += "."
+            for k, v in obj.items():
+                _recurse_add_to_result(prefix + k, v)
+        else:
+            result.append((prefix, obj))
+
+    stats = torch_npu._C._pin_hostMemoryStats()
+    _recurse_add_to_result("", stats)
+    result.sort()
+    return collections.OrderedDict(result)
+
+
 def empty_virt_addr_cache():
     r"""Light-weight version of empty_cache(). It only unmaps virtual address,
     and store the free physical handles for later malloc.
