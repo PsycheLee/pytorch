@@ -7,7 +7,8 @@ from .lowering import _init_set
 aten = torch.ops.aten
 
 DECOMPOSITION_OVERLOAD_OP = [
-    aten.gelu
+    aten.gelu,
+    aten.native_layer_norm
 ]
 
 
