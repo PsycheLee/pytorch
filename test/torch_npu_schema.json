@@ -2396,6 +2396,12 @@
   "torch_npu.npu.utils.set_op_timeout_ms": {
     "signature": "(timeout)"
   },
+  "torch_npu.dynamo.torchair.scope.op_never_timeout": {
+    "signature": "(enable: bool = True)"
+  },
+  "torch_npu.dynamo.torchair.scope.profiler_trace": {
+    "signature": "(index: str, mode: str)"
+  },
   "torch_npu.distributed.all_gather_into_tensor_uneven": {
     "signature": "(output, input, output_split_sizes=None, group=None, async_op=False)"
   },
