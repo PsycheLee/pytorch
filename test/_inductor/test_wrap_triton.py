@@ -1,4 +1,4 @@
-from torch.library import triton_op,wrap_triton
+from torch.library import triton_op, wrap_triton
 import torch
 import triton
 from triton import language as t1
@@ -6,33 +6,35 @@ from torch.testing._internal.common_utils import run_tests, parametrize, instant
 from testutils import TestUtils
 import torch_npu
 
-@triton("mylib::mysin",mutates_args = {})
+
+@triton("mylib::mysin", mutates_args = {})
 def mysin(x):
     out = torch.empty_like(x)
     n_elements = x.numel()
-    wrap_triton(self.sin_kernel)[(n_elements,)](x,out,n_elements,BLOCK_SIZE=4)
+    wrap_triton(self.sin_kernel)[(n_elements,)](x, out, n_elements, BLOCK_SIZE=4)
     return out
+
 
 @triton.jit
 def sin_kernel(
-    self,in_ptr0,out_ptr,n_elements,BLOCK_SIZE:"t1.constexpr"
+    self, in_ptr0, out_ptr, n_elements, BLOCK_SIZE:"t1.constexpr"
 ):
     pid = t1.program_id(axis=0)
     block_start = pid * BLOCK_SIZE
-    offsets = block_start + t1.arange(0,BLOCK_SIZE)
+    offsets = block_start + t1.arange(0, BLOCK_SIZE)
     mask = offsets < n_elements
-    x = t1.load(in_ptr0 + offsets,mask=mask)
+    x = t1.load(in_ptr0 + offsets, mask=mask)
     output = t1.sin(x)
-    t1.store(out_ptr + offsets, output, mask = mask)
+    t1.store(out_ptr + offsets, output, mask=mask)
 
 
 class TestWrapTriton(TestUtils):
  
-    def op_calc(self,x):
+    def op_calc(self, x):
         return self.mysin(x) + x
 
     @parametrize('shape', [(16,)])
-    def test_wrap_triton(self,shape):
+    def test_wrap_triton(self, shape):
         x = torch.randn(shape, requires_grad=False, dtype=torch.float32, device="npu")
         std_out = self.op_calc(x)
         compile_out = torch.compile(self.op_calc)(x)
