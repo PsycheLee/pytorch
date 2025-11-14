@@ -2,11 +2,11 @@ import os
 import subprocess
 import datetime
 from pathlib import Path
+import stat
 import torch_npu
 from torch_npu._inductor.config import log
 from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
 from torch_npu.testing.testcase import TestCase, run_tests
-import stat
 from torch_npu._inductor.npu_static_kernel import safe_resolve_output_dir
 
 
@@ -21,7 +21,6 @@ class TestNpuStaticKernel(TestCase):
 
     def test_safe_resolve_output_dir_permission_error(self):
         import tempfile
-        import stat
         with tempfile.TemporaryDirectory() as tmpdir:
             readonly_dir = Path(tmpdir) / "readonly"
             readonly_dir.mkdir()
@@ -33,14 +32,20 @@ class TestNpuStaticKernel(TestCase):
 
     def test_static_kernel_compiler_no_debug_dirs(self):
         import tempfile
-        import torch_npu._C
         with tempfile.TemporaryDirectory() as tmpdir:
             compiler = StaticKernelCompiler(build_dir=tmpdir)
             original_start = torch_npu._C._aclop_start_dump
             original_stop = torch_npu._C._aclop_stop_dump
+
+            def mock_start_dump(x):
+                pass
+
+            def mock_stop_dump():
+                pass
+
             try:
-                torch_npu._C._aclop_start_dump = lambda x: None
-                torch_npu._C._aclop_stop_dump = lambda: None
+                torch_npu._C._aclop_start_dump = mock_start_dump
+                torch_npu._C._aclop_stop_dump = mock_stop_dump
                 with compiler:
                     pass
             finally:
