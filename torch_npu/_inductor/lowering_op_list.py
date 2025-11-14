@@ -80,6 +80,7 @@ GENERATE_LIST = [
     aten.reciprocal,
     aten._assert_scalar,
     triton_kernel_wrapper_mutation,
+    aten.native_layer_norm,
 ]
 
 GENERATE_LIST2 = [
