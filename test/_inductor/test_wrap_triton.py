@@ -1,13 +1,13 @@
 from torch.library import triton_op, wrap_triton
 import torch
-import triton as t
+import triton
 from triton import language as t1
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
 import torch_npu
 
 
-@t("mylib::mysin", mutates_args={})
+@triton("mylib::mysin", mutates_args={})
 def mysin(x: torch.Tensor) -> torch.Tensor:
     out = torch.empty_like(x)
     n_elements = x.numel()
@@ -15,7 +15,7 @@ def mysin(x: torch.Tensor) -> torch.Tensor:
     return out
 
 
-@t.jit
+@triton.jit
 def sin_kernel(
     self, in_ptr0, out_ptr, n_elements, BLOCK_SIZE: "t1.constexpr"
 ):
