@@ -275,7 +275,6 @@ typedef void* aclrtBinHandle;
 typedef void* aclrtFuncHandle;
 typedef void* aclrtArgsHandle;
 typedef void* aclrtParamHandle;
-
 typedef void *aclmdlRI;
 
 typedef enum {
@@ -1858,6 +1857,18 @@ ACL_FUNC_VISIBILITY aclError aclrtGetStreamOverflowSwitch(aclrtStream stream, ui
 
 /**
  * @ingroup AscendCL
+ * @brief Query the comprehensive usage rate of device
+ * @param deviceId [IN] the need query's deviceId
+ * @param utilizationInfo [IN] the need query's device unit switch
+ * @param utilizationInfo [OUT] the usage rate of device
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);
+
+/**
+ * @ingroup AscendCL
  * @brief set saturation mode
  * @param mode [IN]   target saturation mode
  *
@@ -1897,6 +1908,19 @@ ACL_FUNC_VISIBILITY aclError aclrtGetOverflowStatus(void *outputAddr, size_t out
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclrtResetOverflowStatus(aclrtStream stream);
+
+/**
+* @ingroup AscendCL
+* @brief cache manager operation
+* @param [in] src  device memory address
+* @param [in] size  memory size
+* @param [in] cmoType  type of operation, currently, only ACL_RT_CMO_TYPE_PREFETCH is supported
+* @param [in] stream   stream handle
+*
+* @retval ACL_SUCCESS The function is successfully executed.
+* @retval OtherValues Failure
+*/
+ACL_FUNC_VISIBILITY aclError aclrtCmoAsync(void *src, size_t size, aclrtCmoType cmoType, aclrtStream stream);
 
 /**`
  * @ingroup AscendCL
