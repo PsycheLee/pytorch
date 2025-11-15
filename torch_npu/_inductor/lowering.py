@@ -334,5 +334,4 @@ def _register_npu_inductor_fallbacks():
         return normalized, mean, inv_std
 
     make_fallback(aten._log_softmax)
-    make_fallback(aten.gather)
     make_fallback(aten.nll_loss_forward)

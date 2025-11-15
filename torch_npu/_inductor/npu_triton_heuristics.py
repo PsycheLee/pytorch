@@ -500,6 +500,9 @@ class NPUCachingAutotuner(CachingAutotuner):
             and not self.inductor_meta.get("is_hip", False)
         )
 
+        force_simt_template = cfg_kwargs.get('force_simt_template', False)
+        compile_meta['force_simt_template'] = force_simt_template
+
         # device type will be "hip" rather than "cuda" here
         compile_meta["device_type"] = self.device_props.type
         compile_meta["cc"] = self.device_props.cc
@@ -525,7 +528,8 @@ class NPUCachingAutotuner(CachingAutotuner):
         options = {
             "num_warps": compile_meta["num_warps"],
             "num_stages": compile_meta["num_stages"],
-            "debug": compile_meta["debug"]
+            "debug": compile_meta["debug"],
+            "force_simt_template": compile_meta['force_simt_template']
         }
         compile_kwargs = {
             "target": target,
@@ -1111,6 +1115,7 @@ def triton_config_npu_index(
     dual_reduction = inductor_meta["dual_reduction"]
     input_signature = triton_meta["signature"]
     input_ptr_num = len(list(filter(lambda k: 'ptr' in k, input_signature))) if triton_meta is not None else 0
+    force_simt_template_choice = inductor_meta.get("force_simt_template_choice", False)
 
     tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
                                    persistent_reduction=persistent_reduction, configs=configs,
@@ -1137,6 +1142,12 @@ def triton_config_npu_index(
             split_blocks[i] = cfg.kwargs[block_name]
         cfg.kwargs["split_axis"] = tuple(split_axis)
         cfg.kwargs["split_blocks"] = tuple(split_blocks)
+    
+    if force_simt_template_choice:
+        smit_configs = copy.deepcopy(configs)
+        for _, smit_cfg in zip(configs, smit_configs):
+            smit_cfg.kwargs['force_simt_template'] = True
+        configs = smit_configs
 
     return configs
 

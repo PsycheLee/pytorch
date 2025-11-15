@@ -39,3 +39,10 @@ def get_indirect_var(node_name):
     if match is None:
         return None 
     return node_name[match.start():]
+
+
+def get_load_var(node_name):
+    match = re.compile(r"load").search(node_name)
+    if match is None:
+        return None 
+    return node_name[match.start():]

@@ -88,6 +88,7 @@ GENERATE_LIST = [
     aten.cos,
 ]
 
+
 GENERATE_LIST2 = [
     "foreach"
 ]
@@ -119,6 +120,10 @@ LOWERING_OVERLOAD_OP = [
     aten.addmm,
 ]
 
+if os.getenv("TRITON_INDEX_FUSION"):
+    GENERATE_LIST.append(aten.gather)
+    GENERATE_LIST.append(aten.index)
 
 if os.getenv("TRITON_EMBEDDING_FUSION"):
-    GENERATE_LIST.append(aten.embedding)
+    GENERATE_LIST.append(aten.embedding)    
+    LOWERING_OVERLOAD_OP.append(aten.embedding)

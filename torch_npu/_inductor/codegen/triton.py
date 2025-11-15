@@ -471,6 +471,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.golden_var_list = None
         self.reduce_analysis = None
         self.load_store_indexing = None
+        self.force_simt_template_choice = False
 
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
@@ -613,6 +614,7 @@ class NPUIndexTritonKernel(TritonKernel):
             "store_cubin": config.triton.store_cubin,
             "force_disable_caches": config.force_disable_caches,
             "profile_bandwidth_with_do_bench_using_profiling": config.profile_bandwidth_with_do_bench_using_profiling,
+            "force_simt_template_choice": self.force_simt_template_choice
         }
         return inductor_meta
 
@@ -1447,6 +1449,7 @@ class NPUIndexTritonKernel(TritonKernel):
         append_broadcast = None
         directions = None
         dtype = V.graph.get_dtype(name)
+        current_node = V.interpreter.current_node
 
         if V.graph.is_unspec_arg(name):
             line = var
@@ -1466,7 +1469,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 full_list = ["1"] * (len(self.tiling_axis) if self.tiling_axis else 1)
                 append_broadcast = f"[{', '.join(full_list)} ]"
 
-            elif indirect_indexing:
+            elif current_node and current_node.meta.get("gather_load", False):
                 dense_list = self.dense_size_list()
                 tile_size = dense_list[-1]
                 var_list = [str(var) for var in reversed(self.golden_var_list)]
@@ -1942,9 +1945,51 @@ class NPUIndexTritonKernel(TritonKernel):
                     size = sympy.Integer(size)
                 if not (isinstance(size, sympy.Expr)):
                     raise RuntimeError("assert isinstance(size, sympy.Expr), size")
-                self.indirect_index_bound = size 
-                sympy_var = sympy_index_symbol(str(var))
-                self.indirect_var = var 
+
+                current_node = V.interpreter.current_node
+                if current_node and current_node.meta.get("gather_load", False):
+                    self.indirect_index_bound = size 
+                    sympy_var = sympy_index_symbol(str(var))
+                    self.indirect_var = var 
+                    return sympy_var
+
+                if var.bounds.lower < 0:  # type: ignore[operator]
+                    if wrap_neg:
+                        stm = ops.add(var, ops.index_expr(size, torch.long))
+                        # Mixed negative and non-negative
+                        if var.bounds.upper >= 0:  # type: ignore[operator]
+                            lt = ops.lt(var, 0)
+                            stm = ops.where(lt, stm, var)
+                    else:
+                        stm = var
+
+                    # Propagate bounds as we know how to compute them properly
+                    new_bounds = ValueRanges.unknown()
+                    if var.bounds != ValueRanges.unknown() and isinstance(
+                            size, sympy.Number
+                    ):
+                        # Take the negative part of the bound and add size to it
+                        # Then take union of that and the positive part
+                        # This is a tighter bound than that of a generic ops.where, as we have info on the cond
+                        neg_bounds = var.bounds & ValueRanges(-int_oo, -1)
+                        new_bounds = ValueRanges(
+                            neg_bounds.lower + size, neg_bounds.upper + size
+                        )
+                        # We don't have a good way of representing the empty range
+                        if var.bounds.upper >= 0:  # type: ignore[operator]
+                            pos = var.bounds & ValueRanges(0, int_oo)
+                            new_bounds = new_bounds | pos
+
+                    var = self.cse.generate(self.compute, stm, bounds=new_bounds)
+
+                sympy_var = parent_handler.indirect_indexing(var, size, check)
+                if generate_assert(check):
+                    assert_lower = not (var.bounds.lower >= 0)
+                    # value ranges cannot x < s when x and s are symbols
+                    assert_upper = not isinstance(size, sympy.Number) or not (
+                            var.bounds.upper < size
+                    )
+                    self.check_bounds(sympy_var, size, assert_lower, assert_upper)
                 return sympy_var
 
             @staticmethod
