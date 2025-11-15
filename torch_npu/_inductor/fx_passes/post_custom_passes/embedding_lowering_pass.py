@@ -1,16 +1,10 @@
-import logging
 import torch
 import torch.fx
 
-from . import register_post_grad_custom_post_pass
-
-
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
-
+from .register_custom_pass import register_post_pass
 
 # This pass is simple, will update latter
-view_opertions = {'view', 'slice', 'constant_pad', 'clone'}
+view_opertions = {'view', 'slice', 'constant_pad', 'clone', 'mul'}
 
 
 def is_view_opertion(node):
@@ -34,7 +28,10 @@ def have_matmul_after_view_operation(node):
 # 1. fused operations in indices
 # 2. later operation is not pointwise operation and can't fusion
 def is_single_embedding_pattern(embedding_node):
+    if embedding_node.args[0].op != 'placeholder' or 'where' in embedding_node.args[1].name:
+        return True
     no_operation_for_table = embedding_node.args[0].op == 'placeholder'
+
     no_fusion_after_embedding = False
     for child in embedding_node.users:
         if 'mm' in child.name:
@@ -43,7 +40,6 @@ def is_single_embedding_pattern(embedding_node):
             no_fusion_after_embedding = have_matmul_after_view_operation(child)
         if no_fusion_after_embedding:
             break
-
     return no_operation_for_table and no_fusion_after_embedding
 
 
@@ -53,16 +49,13 @@ def fetch_single_embedding_pattern(graph: torch.fx.Graph):
         if node.op == 'call_function' and node.target == torch.ops.aten.embedding.default:
             if is_single_embedding_pattern(node):
                 patterns.append(node)
-
     return patterns
 
 
-@register_post_grad_custom_post_pass
+@register_post_pass
 def embedding_filter_pass(graph: torch.fx.Graph) -> None:
     patterns = fetch_single_embedding_pattern(graph)
-
     for pattern in patterns:
-        logger.info("embedding_filter fallback: %s", pattern.name)
         pattern.meta['skip_lowering'] = True
     graph.lint()
     graph.eliminate_dead_code()

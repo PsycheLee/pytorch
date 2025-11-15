@@ -19,6 +19,8 @@ def get_slice_dim(slice_args, cat_dim):
     input_rank = len(slice_args)
     normalized_cat_dim = cat_dim if cat_dim >= 0 else input_rank + cat_dim
     for i, sl in enumerate(slice_args):
+        if sl is None:
+            return None
         is_slice = isinstance(sl, slice)
         has_bound = sl.start is not None or sl.stop is not None
         has_nontrivial_step = sl.step not in (1, None)
@@ -35,10 +37,12 @@ def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
         cat2_node = node
         cat2_inputs = cat2_node.args[0]
         cat2_dim = cat2_node.kwargs.get('dim', -1)
-        cat2_rank = cat2_node.meta['example_value'].dim()
-        cat2_shape = cat2_node.meta['example_value'].size()
+        tensor_meta2 = cat2_node.meta.get("example_value")
+        if tensor_meta2 is None or not hasattr(tensor_meta2, "size") or not hasattr(tensor_meta2, "dim"):
+            continue 
+        cat2_rank = tensor_meta2.dim()
+        cat2_shape = tensor_meta2.size()
         cat2_dim = cat2_dim + cat2_rank if cat2_dim == -1 else cat2_dim
-
         all_slices = True
         slice_inputs = []
         slice_ranges = []
@@ -59,7 +63,6 @@ def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
             slice_inputs.append(slice_input)
         if not all_slices:
             continue
-
         cat1_node = slice_inputs[0]
         if not all(s == cat1_node for s in slice_inputs):
             continue
@@ -67,13 +70,14 @@ def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
             continue
         cat1_inputs = cat1_node.args[0]
         cat1_dim = cat1_node.kwargs.get('dim', -1)
-        cat1_rank = cat1_node.meta['example_value'].dim()
-        cat1_shape = cat1_node.meta['example_value'].size()
+        tensor_meta1 = cat1_node.meta.get("example_value")
+        if tensor_meta1 is None or not hasattr(tensor_meta1, "size") or not hasattr(tensor_meta1, "dim"):
+            continue 
+        cat1_rank = tensor_meta1.dim()
+        cat1_shape = tensor_meta1.size()
         cat1_dim = cat1_dim + cat1_rank if cat1_dim == -1 else cat1_dim
-
         if cat1_dim != cat2_dim or cat1_shape != cat2_shape:
             continue
-
         sorted_ranges = [
             (sl.start, sl.stop, sl.step)
             for sl in slice_ranges
