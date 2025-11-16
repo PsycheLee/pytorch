@@ -12,13 +12,11 @@ namespace NPUCachingAllocator {
 
 class C10_NPU_API NPUAllocatorConfig {
 public:
+    static size_t pinned_reserve_segment_size_mb()
+    {
+        return instance().m_pinned_reserve_segment_size_mb;
+    }
 
-static size_t pinned_reserve_segment_size_mb() 
-{
-    return instance().m_pinned_reserve_segment_size_mb;
-}
-
-public:
     static NPUAllocatorConfig& instance() {
         static NPUAllocatorConfig *s_instance = ([]() {
             auto inst = new NPUAllocatorConfig();
