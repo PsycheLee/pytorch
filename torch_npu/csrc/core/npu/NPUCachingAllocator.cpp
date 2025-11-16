@@ -889,11 +889,6 @@ public:
         return instance().m_segment_size_mb;
     }
 
-    static size_t pinned_reserve_segment_size()
-    {
-        return instance().m_pinned_reserve_segment_size;
-    }
-
     static CachingAllocatorConfig &instance()
     {
         static CachingAllocatorConfig *s_instance = ([]() {
@@ -915,7 +910,6 @@ private:
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
     size_t m_segment_size_mb;
-    size_t m_pinned_reserve_segment_size = 0;
 
     CachingAllocatorConfig()
         : m_max_split_size(std::numeric_limits<size_t>::max()),
@@ -933,7 +927,6 @@ private:
     size_t parseAddrAlignSize(const std::vector<std::string> &config, size_t i);
     size_t parsePageSize(const std::vector<std::string> &config, size_t i);
     size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
-    size_t parsePinnedReserveSegmentSize(const std::vector<std::string> &config, size_t i);
 };
 
 void CachingAllocatorConfig::lexArgs(const char *env, std::vector<std::string> &config)
@@ -1066,18 +1059,6 @@ size_t CachingAllocatorConfig::parseSegmentSizeMb(const std::vector<std::string>
     return i;
 }
 
-size_t CachingAllocatorConfig::parsePinnedReserveSegmentSize(const std::vector<std::string> &config, size_t i)
-{
-    consumeToken(config, ++i, ':');
-    if (++i < config.size()) {
-        size_t val = std::stoull(config[i]);
-        m_pinned_reserve_segment_size = val;
-    } else {
-        TORCH_CHECK(false, "Error, expecting pinned_reserve_segment_size value", OPS_ERROR(ErrCode::VALUE));
-    }
-    return i;
-}
-
 void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> supported_settings)
 {
     // If empty, set the default values
@@ -1111,8 +1092,6 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             i = parsePageSize(config, i);
         } else if (config[i] == "segment_size_mb") {
             i = parseSegmentSizeMb(config, i);
-        } else if (config[i] == "pinned_reserve_segment_size_mb") {
-            i = parsePinnedReserveSegmentSize(config, i);
         } else {
             TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));
         }
@@ -1193,11 +1172,6 @@ bool saveDevMemUsageInfo(const int& device)
 
     ASCEND_LOGI("Device memory usage information saved to file: %s", savefilepath.c_str());
     return true;
-}
-
-size_t getConfigPinnedReserveSegmentSize()
-{
-    return CachingAllocatorConfig::pinned_reserve_segment_size();
 }
 
 // To prevent the deadlock situation, temporarily release the lock.
