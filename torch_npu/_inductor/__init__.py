@@ -52,7 +52,7 @@ else:
         _register_npu_inductor_addmm,
         _register_npu_inductor_bmm,
     )
-
+    from .fast_a_autotune import FASTA_SETTING
     set_compile_threads()
     disable_comprehensive_padding()
 
@@ -146,6 +146,16 @@ else:
         from .npu_triton_heuristics import precompile_parallel, NPUCachingAutotuner
         NPUCachingAutotuner.precompile = precompile_parallel
 
+    def _replace_for_fast_a_autotune():
+        from .codegen.tile_generator import TileGenerator
+        from .fast_a_autotune import _descend_split_tiling, calc_total_programs_by_config
+        TileGenerator.old_descend_split_tiling = TileGenerator.descend_split_tiling
+        TileGenerator.descend_split_tiling = _descend_split_tiling
+        TileGenerator.calc_total_programs_by_config = calc_total_programs_by_config
+
+
+    if FASTA_SETTING.fast_a_on:
+        _replace_for_fast_a_autotune()
 
     if (aggresive_autotune):
         _replace_benchmark_all_configs()

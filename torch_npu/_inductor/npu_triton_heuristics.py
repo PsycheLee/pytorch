@@ -1076,6 +1076,24 @@ def cached_autotune(
                 filename=filename,
                 with_bandwidth_info=True,
             )
+
+        from .fast_a_autotune import FASTA_SETTING, NPUFastAutotuner
+        if FASTA_SETTING.fast_a_on:
+            return NPUFastAutotuner(
+                fn,
+                triton_meta=triton_meta,
+                inductor_meta=inductor_meta,
+                configs=configs,
+                save_cache_hook=autotune_cache and autotune_cache.save,
+                mutated_arg_names=mutated_arg_names,
+                reset_to_zero_arg_names=reset_to_zero_arg_names,
+                optimize_mem=optimize_mem,
+                heuristic_type=heuristic_type,
+                size_hints=size_hints,
+                custom_kernel=custom_kernel,
+                filename=filename,
+            )
+
         return NPUCachingAutotuner(
             fn,
             triton_meta=triton_meta,
