@@ -777,7 +777,7 @@ namespace at_npu {
                 static size_t get_allocation_size(size_t size)
                 {
                     if (size < kMinLargeAlloc) {
-                        return kLargeBuffer;
+                        return c10_npu::NPUCachingAllocator::kLargeBuffer;
                     } else {
                         return kRoundLarge * ((size + kRoundLarge - 1) / kRoundLarge);
                     }
@@ -853,7 +853,7 @@ namespace at_npu {
                             return c;
                         }
                     }
-                    auto segment_size = kLargeBuffer;
+                    auto segment_size = c10_npu::NPUCachingAllocator::kLargeBuffer;
 
                     auto segment = new (std::nothrow) ExpandableSegment(segment_size);
                     if (!segment) {
