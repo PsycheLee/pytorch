@@ -295,6 +295,20 @@ struct HostAllocator {
         return err;
     }
 
+    void cleanEvent()
+    {
+        std::lock_guard<std::mutex> lock(mutex);        
+        for (auto &e : npu_events) {
+            EventPool::Event event = std::move(e.first);
+            Block &block = blocks.at(e.second);
+            block.event_count--;
+            if (block.event_count == 0 && !block.allocated) {
+                available.insert(block);
+            }
+        }
+        npu_events.clear();
+    }
+
 private:
     EventPool event_pool_;
 
@@ -366,6 +380,12 @@ struct CachingHostAllocator final : public at::Allocator {
         }
         return {ptr, ptr, &CachingHostDeleter, at::DeviceType::CPU};
     }
+
+    void cleanEvent() const
+    {
+        getHostAllocator().cleanEvent();
+    }
+
     at::DeleterFnPtr raw_deleter() const override
     {
         return &CachingHostDeleter;
@@ -376,6 +396,11 @@ static CachingHostAllocator caching_host_allocator;
 at::Allocator *getCachingHostAllocator()
 {
     return &caching_host_allocator;
+}
+
+void ClearCachingHostAllocatorEvent()
+{
+    caching_host_allocator.cleanEvent();
 }
 
 c10::Allocator *getPinnedMemoryAllocator()
