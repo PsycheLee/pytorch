@@ -6,6 +6,7 @@ tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
 
 GENERATE_LIST = [
+    prims.device_put,
     prims.iota,
     aten.full,
     aten.mul,
