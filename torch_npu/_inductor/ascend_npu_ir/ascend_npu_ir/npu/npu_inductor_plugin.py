@@ -12,9 +12,10 @@ import torch.nn.functional as F
 from torch import Tensor
 
 from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
-from ..npu import inductor_patch
 
 from torch.utils import  _triton
+from ..npu import inductor_patch
+
 _triton.has_triton = lambda: False
 _triton.has_triton_package = lambda: False
 
