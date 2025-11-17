@@ -54,6 +54,7 @@ else:
 
 
     def _inductor_register_device_op_overrides():
+        from torch._inductor.codegen import cpu_device_op_overrides
         register_device_op_overrides('npu', NewNPUDeviceOpOverrides())
 
 
@@ -98,6 +99,11 @@ else:
 
     _register_npu_inductor_fallbacks()
     _register_npu_inductor_decompositons()
+
+    if os.environ.get("PRE_GRAPH_OPTIMIZER") == "1":
+        from .fx_passes.pre_graph import pre_grad_custom_pass_fuc
+
+        pre_grad_custom_pass_fuc()
 
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
