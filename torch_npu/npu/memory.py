@@ -184,7 +184,7 @@ def host_memory_allocated():
     r"""
     Returns the current pin memory occupied by tensors in bytes.
     """
-    return host_memory_stats().get("allocated_bytes.current", 0)
+    return host_memory_stats().get('allocated_bytes.current', 0)
 
 
 def host_memory_stats():

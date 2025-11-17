@@ -92,8 +92,8 @@ namespace c10_npu {
             if (++i < config.size()) {
                 TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
                     "Expected a single True/False argument for host_expandable_segments", OPS_ERROR(ErrCode::PARAM));
-                m_expandable_segments = (config[i] == "True");
-                if (m_expandable_segments) {
+                m_host_expandable_segments = (config[i] == "True");
+                if (m_host_expandable_segments) {
                     void *ptr = nullptr;
                     auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
                     if (status == ACL_ERROR_NONE && ptr != nullptr) {
@@ -101,7 +101,7 @@ namespace c10_npu {
                     } else {
                         NPU_CHECK_ERROR(status, "aclrtReserveMemAddress");
                         TORCH_NPU_WARN_ONCE("host_expandable_segments setting failure, now change to `False`.");
-                        m_expandable_segments = false;
+                        m_host_expandable_segments = false;
                     }
                 }
             } else {
