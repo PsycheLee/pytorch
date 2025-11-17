@@ -215,7 +215,7 @@ def host_memory_stats():
         else:
             result.append((prefix, obj))
 
-    stats = torch_npu._C._pin_hostMemoryStats()
+    stats = torch_npu._C._npu_hostMemoryStats()
     _recurse_add_to_result("", stats)
     result.sort()
     return collections.OrderedDict(result)
