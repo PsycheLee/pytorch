@@ -1070,7 +1070,7 @@ namespace at_npu {
                         return ACL_ERROR_NONE;
                     }
                     std::lock_guard<std::mutex> lock(mutex);
-                    Block *block = get_active_block(ptr, true);
+                    Block *block = get_active_block(ptr);
                     AT_ASSERT(block, PTA_ERROR(ErrCode::VALUE));
                     block_free(block);
                     return ACL_ERROR_NONE;
@@ -1138,16 +1138,13 @@ namespace at_npu {
                     }
                 }
 
-                Block *get_active_block(void *ptr, bool remove = false)
+                Block *get_active_block(void *ptr)
                 {
                     auto it = active_blocks.find(ptr);
                     if (it == active_blocks.end()) {
                         return nullptr;
                     }
                     Block *block = it->second;
-                    if (remove) {
-                        active_blocks.erase(it);
-                    }
                     return block;
                 }
 
