@@ -31,7 +31,6 @@ namespace at_npu {
 
         namespace {
             constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded to at least 512 bytes
-            constexpr size_t kLargeBuffer = 20971520;             // "large" allocations may be packed in 20 MiB blocks
             constexpr size_t kMinLargeAlloc = 10485760;           // allocations between 1 and 10 MiB may use kLargeBuffer
             constexpr size_t kRoundLarge = 2097152;               // round up large allocs to 2 MiB
             constexpr size_t device_total = static_cast<size_t>(64) * 1024 * 1024 * 1024; // 64 GB
