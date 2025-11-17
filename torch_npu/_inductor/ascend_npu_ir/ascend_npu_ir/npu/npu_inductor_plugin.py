@@ -48,6 +48,7 @@ from torch._decomp import (
 
 from . import npu_patch_deprecated, torch_mlir_patch
 from .npu_meta import npu_patch_meta
+from ..npu import inductor_patch
 
 # Fix Error: Exit earlier than child process.
 atexit.register(shutdown_compile_workers)
@@ -181,7 +182,7 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 
     raise AssertionError(op)
 
-from ..npu import inductor_patch
+
 disable_implicit_decomposition()
 torch._dynamo.utils.run_node = _patch_run_node
 
