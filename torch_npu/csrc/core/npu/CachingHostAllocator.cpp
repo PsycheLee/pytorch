@@ -756,6 +756,7 @@ namespace at_npu {
                         auto it = active_blocks.find(e.second);
                         if(it == active_blocks.end()) {
                             npu_events.pop_front();
+                            continue;
                         }
 
                         Block *block = it->second;
@@ -962,6 +963,7 @@ namespace at_npu {
                         auto it = active_blocks.find(e.second);
                         if(it == active_blocks.end()) {
                             npu_events.pop_front();
+                            continue;
                         }
 
                         Block *block = it->second;
