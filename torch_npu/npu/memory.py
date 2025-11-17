@@ -201,9 +201,6 @@ def host_memory_stats():
     - ``current``: current value of this metric.
     - ``peak``: maximum value of this metric.
     """
-    if not is_initialized():
-        return {}
-
     result = []
     def _recurse_add_to_result(prefix, obj):
         if isinstance(obj, dict):
