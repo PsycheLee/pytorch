@@ -7,6 +7,7 @@
 #include <regex>
 #include <set>
 #include <vector>
+#include <fstream>
 
 #include <c10/core/Allocator.h>
 #include <c10/util/flat_hash_map.h>
@@ -90,15 +91,18 @@ constexpr size_t kSmallSize = 1048576;                // largest "small" allocat
 constexpr size_t kSmallBuffer = 2097152;              // "small" allocations are packed in 2 MiB blocks
 constexpr size_t kLargeBuffer = 20971520;             // "large" allocations may be packed in 20 MiB blocks
 constexpr size_t kExtraLargeBuffer = 1073741824;      // "extra large" allocations may be packed in 1 GB blocks
-constexpr size_t kLargeBufferForHccl = 134217728;     // "large for hccl" allocations may be packed in 128 MiB blocks
 constexpr size_t kMinLargeAlloc = 10485760;           // allocations between 1 and 10 MiB may use kLargeBuffer
 constexpr size_t kRoundLarge = 2097152;               // round up large allocs to 2 MiB
 constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
 constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
 constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
+constexpr size_t kMB = 1024 * 1024;                   // 1 MB
+constexpr size_t k20MB = 20;                          // 20 MB for segmemt_size
+constexpr size_t k512MB = 512;                        // 512 MB for segmemt_size
 const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version which supports 1g mem 8.1.RC1
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
 const std::string kCannModule = "CANN";               // cann module name
+constexpr int kPrecision = 4;                         // precision of the memory usage information
 
 static char SHAREABLE_HANDLE_VERSION = 1;
 enum ShareableHandleType : char {
@@ -880,6 +884,11 @@ public:
         return instance().m_page_size_1g;
     }
 
+    static size_t segment_size_mb()
+    {
+        return instance().m_segment_size_mb;
+    }
+
     static CachingAllocatorConfig &instance()
     {
         static CachingAllocatorConfig *s_instance = ([]() {
@@ -891,7 +900,7 @@ public:
         return *s_instance;
     }
 
-    void parseArgs(const char *env);
+    void parseArgs(const char *env, std::set<std::string> supported_settings = {});
 
 private:
     size_t m_max_split_size;
@@ -900,12 +909,14 @@ private:
     bool set_expandable_segments_flag = false;
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
+    size_t m_segment_size_mb;
 
     CachingAllocatorConfig()
         : m_max_split_size(std::numeric_limits<size_t>::max()),
           m_garbage_collection_threshold(0),
           m_expandable_segments(false),
-          m_base_addr_aligned_size(kAlignRoundLarge)
+          m_base_addr_aligned_size(kAlignRoundLarge),
+          m_segment_size_mb(0)
     {}
 
     void lexArgs(const char *env, std::vector<std::string> &config);
@@ -915,6 +926,7 @@ private:
     size_t parseExpandableSegments(const std::vector<std::string> &config, size_t i);
     size_t parseAddrAlignSize(const std::vector<std::string> &config, size_t i);
     size_t parsePageSize(const std::vector<std::string> &config, size_t i);
+    size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
 };
 
 void CachingAllocatorConfig::lexArgs(const char *env, std::vector<std::string> &config)
@@ -1032,7 +1044,22 @@ size_t CachingAllocatorConfig::parsePageSize(const std::vector<std::string> &con
     return i + 2; // 返回最后处理的索引位置
 }
 
-void CachingAllocatorConfig::parseArgs(const char *env)
+size_t CachingAllocatorConfig::parseSegmentSizeMb(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        size_t val = static_cast<size_t>(stoi(config[i]));
+        TORCH_CHECK(val >= k20MB && val <= k512MB,
+                    "CachingAllocator option segment_size_mb error, must be [20, 512], dtype is int",
+                    OPS_ERROR(ErrCode::VALUE));
+        m_segment_size_mb = val * kMB;
+    } else {
+        TORCH_CHECK(false, "Error, expecting segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
+    }
+    return i;
+}
+
+void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> supported_settings)
 {
     // If empty, set the default values
     m_max_split_size = std::numeric_limits<size_t>::max();
@@ -1046,6 +1073,12 @@ void CachingAllocatorConfig::parseArgs(const char *env)
     lexArgs(env, config);
 
     for (size_t i = 0; i < config.size(); i++) {
+        // If supported_settings is not empty,
+        // check if the setting is supported by torch_npu.npu.memory._set_allocator_settings().
+        if (!supported_settings.empty() && supported_settings.count(config[i]) == 0) {
+            TORCH_CHECK(false, "torch_npu.npu.memory._set_allocator_settings() unsupported setting: ", config[i],
+                OPS_ERROR(ErrCode::VALUE));
+        }
         if (config[i].compare("max_split_size_mb") == 0) {
             i = parseMaxSplitSize(config, i);
         } else if (config[i].compare("garbage_collection_threshold") == 0) {
@@ -1057,6 +1090,8 @@ void CachingAllocatorConfig::parseArgs(const char *env)
             i = parseAddrAlignSize(config, i);
         } else if (config[i] == "page_size") {
             i = parsePageSize(config, i);
+        } else if (config[i] == "segment_size_mb") {
+            i = parseSegmentSizeMb(config, i);
         } else {
             TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));
         }
@@ -1088,6 +1123,59 @@ bool checkConfigExpandableSegments()
 bool isConfig1GPageSizeEnable()
 {
     return CachingAllocatorConfig::page_size_1g_enable();
+}
+
+void setAllocatorSettings(const std::string& settings)
+{
+    ASCEND_LOGI("setAllocatorSettings: %s.", settings.c_str());
+    // Empty NPU task queue before changing the allocator settings.
+    NPUStatus ret = c10_npu::emptyAllNPUStream();
+    TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
+    // Only support expandable_segments setting.
+    CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
+}
+
+bool saveDevMemUsageInfo(const int& device)
+{
+    aclrtMemUsageInfo memUsageInfo[MAX_MODULE_NUM] = {0};
+    size_t moduleCount = 0;
+
+    // Get the memory usage information
+    aclError ret = c10_npu::acl::AclrtGetMemUsageInfo(device, memUsageInfo, MAX_MODULE_NUM, &moduleCount);
+    if (ret != ACL_ERROR_NONE) {
+        ASCEND_LOGE("AclrtGetMemUsageInfo failed, ret:%d", ret);
+        return false;
+    }
+
+    // Save the memory usage information to csv file
+    std::time_t current_time = std::time(nullptr);
+    std::tm *local_time = std::localtime(&current_time);
+    std::ostringstream file_name_stream;
+    file_name_stream << "device_" << device << "_memUsageInfo_" << std::put_time(local_time, "%Y%m%d%H%M%S") << ".csv";
+
+    auto dumppath = c10_npu::option::OptionsManager::GetOomSnapshotDumpPath();
+    auto savefilepath = c10::str(dumppath, "/", file_name_stream.str());
+
+    std::ofstream csv_file(savefilepath);
+    if (!csv_file.is_open()) {
+        ASCEND_LOGE("Failed to open file: %s", savefilepath.c_str());
+        return false;
+    }
+
+    csv_file << "moduleName,curMemSize(MB),memPeakSize(MB)\n" << std::fixed << std::setprecision(kPrecision);
+
+    // moduleCount is unreliable, so limit i to MAX_MODULE_NUM
+    for (size_t i = 0; i < moduleCount && i < MAX_MODULE_NUM; ++i) {
+        csv_file << memUsageInfo[i].name << "," << static_cast<double>(memUsageInfo[i].curMemSize) / kMB << ","
+                 << static_cast<double>(memUsageInfo[i].memPeakSize) / kMB << "\n";
+    }
+    if (moduleCount > MAX_MODULE_NUM) {
+        ASCEND_LOGW("The number of modules exceeds the maximum limit: %zu > %zu", moduleCount, MAX_MODULE_NUM);
+    }
+    csv_file.close();
+
+    ASCEND_LOGI("Device memory usage information saved to file: %s", savefilepath.c_str());
+    return true;
 }
 
 // To prevent the deadlock situation, temporarily release the lock.
@@ -2295,21 +2383,29 @@ private:
                 return c;
             }
         }
+        auto custom_segment_size = CachingAllocatorConfig::segment_size_mb();
         auto segment_size = pool->is_small ?
-            kSmallBuffer :
-            (c10_npu::option::OptionsManager::IsHcclZeroCopyEnable() ? kLargeBufferForHccl : kLargeBuffer);
+                kSmallBuffer : (custom_segment_size > 0 ? custom_segment_size : kLargeBuffer);
         // 此处申请虚拟内存，segment_size是页大小，实际虚拟内存巨大
         if (IsMallocPage1GMem(pool->is_small)) {
             segment_size = kExtraLargeBuffer;
         }
-        auto segment = new ExpandableSegment(device, stream, segment_size);
+        auto segment = new (std::nothrow) ExpandableSegment(device, stream, segment_size);
+        if (!segment) {
+            ASCEND_LOGE("Failed to allocate ExpandableSegment.");
+            return nullptr;
+        }
         if (hcclComm_) {
             segment->setHcclComm(hcclComm_);
         }
         expandable_segments_.emplace_back(segment);
 
         ExpandableSegment *es = expandable_segments_.back();
-        Block *candidate = new Block(device, stream, es->size(), pool, es->ptr());
+        Block *candidate = new (std::nothrow) Block(device, stream, es->size(), pool, es->ptr());
+        if (!candidate) {
+            ASCEND_LOGE("Failed to allocate Block.");
+            return nullptr;
+        }
         candidate->mapped = false;
         candidate->expandable_segment_ = es;
         pool->unmapped.insert(candidate);

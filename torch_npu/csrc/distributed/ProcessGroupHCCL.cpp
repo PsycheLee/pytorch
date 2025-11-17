@@ -84,7 +84,7 @@ std::map<c10d::ReduceOp, std::string> unsupportedOp = {
 };
 
 bool nslb_is_end = false;
-bool uce_error_flag = false;
+std::string device_error_msg;
 bool force_stop_error_flag = false;
 const char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
 bool status_save_enable = c10_npu::option::OptionsManager::CheckStatusSaveEnable();
@@ -499,6 +499,25 @@ std::ostream& operator<<(std::ostream& output, const ProcessGroupHCCL::WorkHCCL&
     return output << workInfo;
 }
 
+std::string get_device_error(const std::string& error_msg)
+{
+    static const std::vector<std::string> device_errors = {
+        "UCE ERROR",
+        "HBM MULTI BIT ECC ERROR",
+        "SUSPECT MEM ERROR",
+        "HCCS LINK ERROR",
+        "HCCL OP RETRY FAILED",
+        "SUSPECT REMOTE ERROR"
+    };
+
+    for (const auto& err : device_errors) {
+        if (error_msg.find(err) != std::string::npos) {
+            return err;
+        }
+    }
+    return "";
+}
+
 ProcessGroupHCCL::WorkHCCL::WorkHCCL(
     const std::vector<at::Device>& devices,
     int rank,
@@ -583,7 +602,7 @@ void ProcessGroupHCCL::WorkHCCL::checkAndSetException()
     if (exception_) {
         ASCEND_LOGE("[Rank %d], found async exception when checking for HCCL errors: %s", rank_,
             getExceptionMsgFromExceptionPtr(exception_).c_str());
-        LOG(INFO) << "[Rank " << rank_ << "]"
+        LOG(ERROR) << "[Rank " << rank_ << "]"
               << " found async exception when checking for HCCL errors: "
               << getExceptionMsgFromExceptionPtr(exception_);
     }
@@ -612,17 +631,22 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const
             }
         }
     } catch (const std::exception& e) {
-        if (std::string(e.what()).find("UCE ERROR") == std::string::npos) {
-            uce_error_flag = true;
+        std::string exceptionMsg = std::string(e.what());
+        std::string device_error = get_device_error(exceptionMsg);
+        if (!device_error.empty()) {
+            logger->info("Find %s when startedNPUExecutionInternal.", device_error.c_str());
+            device_error_msg = device_error;
             return false;
         }
 
-        if (std::string(e.what()).find("FORCE STOP") == std::string::npos) {
+        if (exceptionMsg.find("FORCE STOP") != std::string::npos) {
+            logger->info("Find FORCE STOP when startedNPUExecutionInternal.");
             force_stop_error_flag = true;
             return false;
         }
 
-        if (std::string(e.what()).find("driver shutting down") == std::string::npos) {
+        if (exceptionMsg.find("driver shutting down") == std::string::npos) {
+            logger->error("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
             throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
         }
         LOG(INFO) << "[Rank " << rank_ << "] Event query failed with exception: " << e.what();
@@ -646,7 +670,22 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const
             }
         }
     } catch (const std::exception& e) {
-        if (std::string(e.what()).find("driver shutting down") == std::string::npos) {
+        std::string exceptionMsg = std::string(e.what());
+        std::string device_error = get_device_error(exceptionMsg);
+        if (!device_error.empty()) {
+            logger->info("Find %s when finishedNPUExecutionInternal.", device_error.c_str());
+            device_error_msg = device_error;
+            return false;
+        }
+
+        if (exceptionMsg.find("FORCE STOP") != std::string::npos) {
+            logger->info("Find FORCE STOP when finishedNPUExecutionInternal.");
+            force_stop_error_flag = true;
+            return false;
+        }
+
+        if (exceptionMsg.find("driver shutting down") == std::string::npos) {
+            logger->error("Find exception when finishedNPUExecutionInternal, %s.", exceptionMsg.c_str());
             throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
         }
         LOG(INFO) << "[Rank " << rank_ << "] Event query failed with exception: " << e.what();
@@ -796,10 +835,11 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
 
     if (!recorded_inputs_.empty()) {
         for (auto it = recorded_inputs_.begin(); it != recorded_inputs_.end(); ++it) {
-            auto& storage = it->first;
-            c10_npu::NPUCachingAllocator::eraseStream(storage.data_ptr(), it->second);
+            auto storage = it->first.lock();
+            if (storage) {
+                c10_npu::NPUCachingAllocator::eraseStream(storage->data_ptr(), it->second);
+            }
         }
-        recorded_inputs_.clear();
     }
     if (!recorded_outputs_.empty()) {
         for (auto it = recorded_outputs_.begin(); it != recorded_outputs_.end(); ++it) {
@@ -1214,6 +1254,19 @@ void ProcessGroupHCCL::abortAndClearHcclComm(c10::optional<std::string> abortRea
 ProcessGroupHCCL::~ProcessGroupHCCL()
 {
     LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor entered.";
+
+    if (windowMem_.has_value()) {
+        std::vector<at::Device> devices = {windowMem_->device()};
+        auto comm = getHcclCommByDevices(devices);
+        if (comm->getHcclComm() != nullptr) {
+            auto ret = hcclCommDeregister(comm->getHcclComm(), windowHandle_);
+            if (ret != HCCL_SUCCESS) {
+                ASCEND_LOGE("Call HcclCommDeregister failed.")
+            }
+        }
+        windowHandle_ = nullptr;
+        windowMem_ = c10::nullopt;
+    }
 
     if (options_->global_ranks_in_group.empty()) {
         global_ = nullptr;
@@ -1749,12 +1802,16 @@ void ProcessGroupHCCL::workCleanupLoop()
                     needSetDevice = false;
                 }
             } catch (const std::exception& e) {
-                if (std::string(e.what()).find("UCE ERROR") == std::string::npos) {
-                    uce_error_flag = true;
+                std::string exceptionMsg = std::string(e.what());
+                std::string device_error = get_device_error(exceptionMsg);
+                if (!device_error.empty()) {
+                    logger->info("Find %s when workCleanupLoop setDevice.", device_error.c_str());
+                    device_error_msg = device_error;
                 }
 
-                if (std::string(e.what()).find("FORCE STOP") == std::string::npos) {
+                if (exceptionMsg.find("FORCE STOP") == std::string::npos) {
                     force_stop_error_flag = true;
+                    logger->info("Find FORCE STOP when workCleanupLoop setDevice.");
                 }
             }
             work.checkAndSetException();
@@ -2359,13 +2416,13 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             commConfig = &config;
         }
         std::shared_ptr<HCCLComm> subComm = nullptr;
-        if (commType == HcclCommType::P2P && options_->global_ranks_in_group.empty()) {
+        if (commType == HcclCommType::P2P) {
             uint32_t peer = static_cast<uint32_t>(getP2pPeer());
             uint32_t lowRank = rank_ < peer ? rank_ : peer;
             uint32_t highRank = rank_ < peer ? peer : rank_;
             std::vector<uint32_t> p2pRanks = {lowRank, highRank};
             hcclid = (std::hash<string>{}(devicesKey));
-            std::string p2pName = "p2p_" + std::to_string(lowRank) + "_" + std::to_string(highRank);
+            std::string p2pName = "group" + options_->group_id + "_p2p_" + std::to_string(lowRank) + "_" + std::to_string(highRank);
             if (strlen(commConfig->hcclCommName) > 0) {
                 torch_npu::toolkit::profiler::Utils::safe_strcpy_s(commConfig->hcclCommName, p2pName.c_str(), COMM_NAME_MAX_LENGTH);
             }
@@ -2518,6 +2575,28 @@ int64_t ProcessGroupHCCL::getStreamId(bool p2p, int peer)
         return -1;
     }
     return hcclStreams_[key][0].id();
+}
+
+void ProcessGroupHCCL::windowRegisterAndExchange(int64_t windowSize, std::vector<uint32_t>& peerRanks)
+{
+    TORCH_CHECK(windowSize > 0, "Window memory must be greater than 0.", DIST_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(!windowMem_, "Window memory cannnot be registered repeatedly.", DIST_ERROR(ErrCode::UNAVAIL));
+    TORCH_CHECK(!c10_npu::option::OptionsManager::IsHcclZeroCopyEnable(),
+                "Window memory register unsupport set HCCL_ZERO_COPY=1", DIST_ERROR(ErrCode::UNAVAIL));
+
+    auto options = at::TensorOptions(c10::DeviceType::PrivateUse1).dtype(at::kChar);
+    windowMem_ = at::empty({windowSize}, options);
+
+    std::vector<at::Device> devices = {windowMem_->device()};
+    auto comm = getHcclCommByDevices(devices);
+    HCCL_CHECK_ERROR(hcclCommRegister(comm->getHcclComm(), windowMem_->data_ptr(), windowSize, &windowHandle_, 0));
+    HCCL_CHECK_ERROR(hcclCommExchangeMem(comm->getHcclComm(), windowHandle_, peerRanks.data(), peerRanks.size()));
+}
+
+const at::Tensor& ProcessGroupHCCL::getWindowMem()
+{
+    TORCH_CHECK(windowMem_, "window memory must be registered before get.", DIST_ERROR(ErrCode::UNAVAIL))
+    return windowMem_.value();
 }
 
 namespace {
@@ -2776,15 +2855,16 @@ c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> ProcessGroupHCCL::initWork(
 
 void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> work)
 {
-    if (uce_error_flag) {
-        uce_error_flag = false;
-        ASCEND_LOGE("uce_error_flag is true when workEnqueue, throw UCE ERROR.");
-        throw std::runtime_error("UCE ERROR." + PTA_ERROR(ErrCode::ACL));
+    if (!device_error_msg.empty()) {
+        logger->error("Find %s when workEnqueue, throw %s.", device_error_msg.c_str(), device_error_msg.c_str());
+        std::string errorMsg = device_error_msg + " happened with workEnqueue.";
+        device_error_msg = "";
+        throw std::runtime_error(errorMsg + PTA_ERROR(ErrCode::ACL));
         return;
     }
     if (force_stop_error_flag) {
         force_stop_error_flag = false;
-        ASCEND_LOGE("force_stop_error_flag is true when workEnqueue, throw FORCE STOP.");
+        logger->error("force_stop_error_flag is true when workEnqueue, throw FORCE STOP.");
         throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
         return;
     }
@@ -2959,6 +3039,10 @@ bool ProcessGroupHCCL::setSwitchNicComm(int rankid, int nranks, std::vector<uint
 void ProcessGroupHCCL::setWatchdogStatus(int status)
 {
     watchdogStatus = WatchdogStatus(status);
+    if (watchdogStatus == WatchdogStatus::RUN) {
+        device_error_msg = "";
+        force_stop_error_flag = false;
+    }
 }
 
 
@@ -3342,7 +3426,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         } else {
             c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
             if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
-                work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage(), hcclStream));
+                work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
             }
         }
     }
@@ -3514,7 +3598,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
         } else {
             c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
             if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
-                work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage(), hcclStream));
+                work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
             }
         }
     }
@@ -3698,7 +3782,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         } else {
             c10_npu::NPUCachingAllocator::recordStream(tensors[i].storage().data_ptr(), hcclStream);
             if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
-                work->recorded_inputs_.push_back(std::make_pair(tensors[i].storage(), hcclStream));
+                work->recorded_inputs_.push_back(std::make_pair(tensors[i].storage().getWeakStorageImpl(), hcclStream));
             }
         }
     }
@@ -4144,8 +4228,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
 constexpr int64_t ADDRESS_ALIGNMENT_BYTE = 512;
 at::Tensor ProcessGroupHCCL::byte_alignment(at::Tensor& tensors) const
 {
+    static bool no_need_padding = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_95;
     at::Tensor inter_tensors = at::reshape(tensors, {1, tensors.numel()});
-    if (tensors.element_size() == 0) {
+    if (tensors.element_size() == 0 || no_need_padding) {
         return inter_tensors;
     }
 
@@ -4734,7 +4819,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                     } else {
                         c10_npu::NPUCachingAllocator::recordStream(inputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
                         if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
-                            work->recorded_inputs_.push_back(std::make_pair(inputTensors[i][j].storage(), hcclStreams[i]));
+                            work->recorded_inputs_.push_back(
+                                std::make_pair(inputTensors[i][j].storage().getWeakStorageImpl(), hcclStreams[i]));
                         }
                     }
                     inputFlattened[i][j].copy_(inputTensors[i][j], true);
@@ -5106,7 +5192,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                     } else {
                         c10_npu::NPUCachingAllocator::recordStream(inputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
                         if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
-                            work->recorded_inputs_.push_back(std::make_pair(inputTensors[i][j].storage(), hcclStreams[i]));
+                            work->recorded_inputs_.push_back(
+                                std::make_pair(inputTensors[i][j].storage().getWeakStorageImpl(), hcclStreams[i]));
                         }
                     }
                     inputFlattened[i][j].copy_(inputTensors[i][j], true);
@@ -5426,14 +5513,26 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
     std::vector<at::Tensor> output_results;
     std::vector<at::Tensor> input_tensors_flattened;
     std::vector<at::Tensor> output_tensors_flattened;
-
-    for (size_t i = 0; i < input_tensors.size(); i++) {
-        input_split_sizes.push_back(input_tensors[i].numel());
-        input_tensors_flattened.push_back(at::reshape(input_tensors[i], {input_tensors[i].numel(), 1}));
-    }
-    for (size_t i = 0; i < output_tensors.size(); i++) {
-        output_split_sizes.push_back(output_tensors[i].numel());
-        output_tensors_flattened.push_back(at::reshape(output_tensors[i], {output_tensors[i].numel(), 1}));
+    bool view_as_byte = false;
+    if (input_tensors[0].dtype() == at::ScalarType::Float8_e5m2 || input_tensors[0].dtype() == at::ScalarType::Float8_e4m3fn) {
+        view_as_byte = true;
+        for (size_t i = 0; i < input_tensors.size(); i++) {
+            input_split_sizes.push_back(input_tensors[i].numel());
+            input_tensors_flattened.push_back(at::reshape(input_tensors[i], {input_tensors[i].numel(), 1}).view(at::ScalarType::Byte));
+        }
+        for (size_t i = 0; i < output_tensors.size(); i++) {
+            output_split_sizes.push_back(output_tensors[i].numel());
+            output_tensors_flattened.push_back(at::reshape(output_tensors[i], {output_tensors[i].numel(), 1}).view(at::ScalarType::Byte));
+        }
+    } else {
+        for (size_t i = 0; i < input_tensors.size(); i++) {
+            input_split_sizes.push_back(input_tensors[i].numel());
+            input_tensors_flattened.push_back(at::reshape(input_tensors[i], {input_tensors[i].numel(), 1}));
+        }
+        for (size_t i = 0; i < output_tensors.size(); i++) {
+            output_split_sizes.push_back(output_tensors[i].numel());
+            output_tensors_flattened.push_back(at::reshape(output_tensors[i], {output_tensors[i].numel(), 1}));
+        }
     }
 
     int ranks = getSize();
@@ -5520,6 +5619,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                     work->recorded_outputs_.push_back(
                         std::make_pair(output_tensors_[0].storage().getWeakStorageImpl(), hcclStreams[0]));
                 }
+            }
+            if (view_as_byte) {
+                out_tensors[0] = out_tensors[0].view(input_tensors[0].scalar_type());
             }
             if (!at_npu::native::FormatHelper::IsBaseFormatType(out_tensors[0])) {
                 out_tensors[0].copy_(output_tensors_[0], true);

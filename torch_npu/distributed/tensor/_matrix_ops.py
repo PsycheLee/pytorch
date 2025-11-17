@@ -12,9 +12,7 @@ npu = torch.ops.npu
 def _get_max_shardable_dim(tensor):
     shape = tensor.shape
     world_size = torch.distributed.get_world_size()
-    divisible_dims = [
-        (idx, dim) for idx, dim in enumerate(shape) if dim % world_size == 0
-    ]
+    divisible_dims = [(idx, dim) for idx, dim in enumerate(shape) if dim % world_size == 0]
     if divisible_dims:
         idx, _ = max(divisible_dims, key=lambda x: x[1])
         return idx
@@ -131,21 +129,6 @@ def custom_matmul_backward_sharding(
             [Replicate(), Replicate(), Replicate(), None],
         )
 
-    acceptable_shardings.append(strategy)
-    return acceptable_shardings
-
-
-@register_sharding(npu.npu_dtype_cast_backward.default)
-def custom_npu_dtype_cast_backward_sharding(
-    grad: DTensorSpec,
-    dtype: torch.dtype,
-):
-    max_dim_index = _get_max_shardable_dim(grad)
-    if not max_dim_index == -1:
-        strategy = ([Shard(max_dim_index)], [Shard(max_dim_index), None])
-    else:
-        strategy = ([Replicate()], [Replicate(), None])
-    acceptable_shardings = []
     acceptable_shardings.append(strategy)
     return acceptable_shardings
 

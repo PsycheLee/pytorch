@@ -83,6 +83,17 @@ class TestTransferToNpu(TestCase):
         self.assertNotEqual(c_before_autocast, c_after_autocast_args)
         self.assertEqual(c_after_autocast_args, c_after_autocast_kwargs)
 
+        with torch.amp.autocast('cuda'):
+            c = a @ b
+        c_after_amp_autocast_args = c.dtype
+
+        with torch.amp.autocast(device_type='cuda'):
+            c = a @ b
+        c_after_amp_autocast_kwargs = c.dtype
+
+        self.assertNotEqual(c_before_autocast, c_after_amp_autocast_args)
+        self.assertEqual(c_after_amp_autocast_args, c_after_amp_autocast_kwargs)
+
     def test_device_meta(self):
         with torch.device('meta'):
             out = torch.nn.Linear(32, 8)
@@ -273,6 +284,11 @@ class TestTransferToNpu(TestCase):
     def test_torch_Event(self):
         event = torch.Event(device='cuda:0', enable_timing=True)
         self.assertEqual(str(event.device), 'npu')
+        self.assertEqual(isinstance(event, torch.Event), True)
+
+        event = torch.Event('cuda:0')
+        self.assertEqual(str(event.device), 'npu')
+        self.assertEqual(isinstance(event, torch.Event), True)
 
     def test_torch_get_device_module(self):
         device_module1 = torch.get_device_module(device='cuda:0')

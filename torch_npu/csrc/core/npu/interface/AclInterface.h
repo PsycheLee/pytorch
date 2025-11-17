@@ -137,6 +137,8 @@ aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag);
 
 aclError AclrtSetOpExecuteTimeOut(uint32_t timeout);
 
+aclError AclrtSetOpExecuteTimeOutV2(uint64_t timeout);
+
 aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream);
 
 aclError AclrtDestroyStreamForce(aclrtStream stream);
@@ -172,6 +174,8 @@ aclError AclGetCannAttribute(aclCannAttr cannAttr, int32_t *value);
 aclError AclGetDeviceCapability(uint32_t deviceId, aclDeviceInfo deviceInfo, int64_t *value);
 
 aclError AclrtGetMemUceInfo(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, size_t arraySize, size_t *retSize);
+
+aclError AclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum);
 
 aclError AclrtDeviceTaskAbort(int32_t deviceId);
 
@@ -212,6 +216,8 @@ aclError AclmdlRICaptureTaskGrpEnd(aclrtStream stream, aclrtTaskGrp *handle);
 aclError AclmdlRICaptureTaskUpdateBegin(aclrtStream stream, aclrtTaskGrp handle);
 
 aclError AclmdlRICaptureTaskUpdateEnd(aclrtStream stream);
+
+aclError AclmdlRIDebugJsonPrint(aclmdlRI modelRI, const char* path);
 
 /**
  * @ingroup AscendCL
@@ -293,6 +299,8 @@ aclError AclrtUseStreamResInCurrentThread(aclrtStream stream);
 aclError AclrtUnuseStreamResInCurrentThread();
 
 aclError AclrtGetResInCurrentThread(aclrtDevResModelType type, uint32_t* value);
+
+aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes);
 
 } // namespace acl
 } // namespace c10_npu

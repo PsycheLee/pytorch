@@ -6,6 +6,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -61,6 +62,7 @@ LOAD_FUNCTION(aclGetCannAttributeList)
 LOAD_FUNCTION(aclGetCannAttribute)
 LOAD_FUNCTION(aclGetDeviceCapability)
 LOAD_FUNCTION(aclrtGetMemUceInfo)
+LOAD_FUNCTION(aclrtGetMemUsageInfo)
 LOAD_FUNCTION(aclrtDeviceTaskAbort)
 LOAD_FUNCTION(aclrtMemUceRepair)
 LOAD_FUNCTION(aclrtCmoAsync)
@@ -80,6 +82,7 @@ LOAD_FUNCTION(aclmdlRICaptureTaskGrpBegin)
 LOAD_FUNCTION(aclmdlRICaptureTaskGrpEnd)
 LOAD_FUNCTION(aclmdlRICaptureTaskUpdateBegin)
 LOAD_FUNCTION(aclmdlRICaptureTaskUpdateEnd)
+LOAD_FUNCTION(aclmdlRIDebugJsonPrint)
 LOAD_FUNCTION(aclrtHostRegister)
 LOAD_FUNCTION(aclrtHostUnregister)
 LOAD_FUNCTION(aclrtIpcMemGetExportKey)
@@ -106,6 +109,8 @@ LOAD_FUNCTION(aclrtGetStreamResLimit)
 LOAD_FUNCTION(aclrtUseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtUnuseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtGetResInCurrentThread)
+LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
+LOAD_FUNCTION(aclrtPointerGetAttributes)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -389,15 +394,41 @@ aclError AclrtSetStreamOverflowSwitch(aclrtStream stream, uint32_t flag) {
 }
 
 aclError AclrtSetOpExecuteTimeOut(uint32_t timeout) {
+    typedef aclError (*AclrtSetOpExecuteTimeOutV2)(uint64_t, uint64_t *);
+    static AclrtSetOpExecuteTimeOutV2 funcV2 = nullptr;
+    if (funcV2 == nullptr) {
+        funcV2 = (AclrtSetOpExecuteTimeOutV2)GET_FUNC(aclrtSetOpExecuteTimeOutV2);
+    }
+
+    if (funcV2) {
+        uint64_t value = static_cast<uint64_t>(timeout) * 1000 * 1000;
+        uint64_t actualTimeout = 0;
+        auto ret = funcV2(value, &actualTimeout);
+        ASCEND_LOGI("AclrtSetOpExecuteTimeOutV2 set actual timeout: %zuus", static_cast<size_t>(actualTimeout));
+        return ret;
+    }
+
     typedef aclError (*AclrtSetOpExecuteTimeOut)(uint32_t);
     static AclrtSetOpExecuteTimeOut func = nullptr;
     if (func == nullptr) {
         func = (AclrtSetOpExecuteTimeOut)GET_FUNC(aclrtSetOpExecuteTimeOut);
     }
-    if (func == nullptr) {
-        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
-    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtSetOpExecuteTimeOut", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(timeout);
+}
+
+aclError AclrtSetOpExecuteTimeOutV2(uint64_t timeout)
+{
+    typedef aclError (*AclrtSetOpExecuteTimeOutV2)(uint64_t, uint64_t *);
+    static AclrtSetOpExecuteTimeOutV2 func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtSetOpExecuteTimeOutV2)GET_FUNC(aclrtSetOpExecuteTimeOutV2);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtSetOpExecuteTimeOutV2", PTA_ERROR(ErrCode::NOT_FOUND));
+    uint64_t actualTimeout = 0;
+    auto ret = func(timeout, &actualTimeout);
+    ASCEND_LOGI("AclrtSetOpExecuteTimeOutV2 set actual timeout: %zuus", static_cast<size_t>(actualTimeout));
+    return ret;
 }
 
 aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag) {
@@ -696,6 +727,20 @@ aclError AclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, s
     return func(deviceId, memUceInfoArray, arraySize);
 }
 
+aclError AclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum)
+{
+    typedef aclError (*AclrtGetMemUsageInfo)(uint32_t, aclrtMemUsageInfo*, size_t, size_t *);
+    static AclrtGetMemUsageInfo func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetMemUsageInfo) GET_FUNC(aclrtGetMemUsageInfo);
+    }
+    if (func == nullptr) {
+        TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtGetMemUsageInfo");
+        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
+    }
+    return func(deviceId, memUsageInfo, inputNum, outputNum);
+}
+
 aclError AclrtCmoAsync(void* src, size_t size, aclrtCmoType cmoType, aclrtStream stream)
 {
     typedef aclError (*AclrtCmoAsync)(void*, size_t, aclrtCmoType, aclrtStream);
@@ -926,6 +971,18 @@ aclError AclmdlRICaptureTaskUpdateEnd(aclrtStream stream)
 
     TORCH_CHECK(func, "Failed to find function aclmdlRICaptureTaskUpdateEnd", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(stream);
+}
+
+aclError AclmdlRIDebugJsonPrint(aclmdlRI modelRI, const char* path)
+{
+    typedef aclError (*AclmdlRIDebugJsonPrint)(aclmdlRI, const char*);
+    static AclmdlRIDebugJsonPrint func = nullptr;
+    if (func == nullptr) {
+        func = (AclmdlRIDebugJsonPrint) GET_FUNC(aclmdlRIDebugJsonPrint);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclmdlRIDebugJsonPrint", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(modelRI, path);
 }
 
 aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type, void **devPtr)
@@ -1183,6 +1240,10 @@ aclError AclrtUnSubscribeReport(uint64_t theadId, aclrtStream stream)
 bool AclrtMemcpyAsyncWithConditionExist()
 {
     const static bool isAclrtMemcpyAsyncWithConditionExist = []() -> bool {
+        const std::string kMinDriverVersion = "25.0.RC1";
+        if (!IsGteDriverVersion(kMinDriverVersion)) {
+            return false;
+        }
         auto func = GET_FUNC(aclrtMemcpyAsyncWithCondition);
         if (func != nullptr) {
             ASCEND_LOGI("Successfully to find function aclrtMemcpyAsyncWithCondition");
@@ -1275,6 +1336,18 @@ aclError AclrtGetResInCurrentThread(aclrtDevResModelType type, uint32_t* value)
 
     TORCH_CHECK(func, "Failed to find function aclrtGetResInCurrentThread", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(type, value);
+}
+
+aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes)
+{
+    using AclrtPointerGetAttributes = aclError (*)(const void*, aclrtPtrAttributes*);
+    static AclrtPointerGetAttributes func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtPointerGetAttributes) GET_FUNC(aclrtPointerGetAttributes);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtPointerGetAttributes", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(ptr, attributes);
 }
 
 } // namespace acl

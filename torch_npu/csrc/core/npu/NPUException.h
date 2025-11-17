@@ -130,7 +130,6 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
             PTA_ERROR(ErrCode::ACL));                                        \
     }                                                                        \
 
-
 #define NPU_CHECK_ERROR_CHECK_UCE(err_code, check_uce, ...)                  \
     do {                                                                     \
         int error_code = err_code;                                           \
@@ -148,7 +147,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                 static auto feature_not_support_warn_once = []() {               \
                     printf("[WARN]%s,%s:%u:%s\n",                                \
                            __FUNCTION__, __FILE__, __LINE__,                 \
-                           "Feature is not supportted and the possible cause is" \
+                           "Feature is not supported and the possible cause is" \
                            " that driver and firmware packages do not match.");  \
                     return true;                                                 \
                 }();                                                             \
@@ -181,6 +180,12 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                 ", error code is ", error_code,                              \
                 PTA_ERROR(ErrCode::ACL));                                    \
             } else {                                                         \
+                if (c10_npu::option::OptionsManager::IsOomSnapshotEnable()) { \
+                    std::string errmsg(c10_npu::c10_npu_get_error_message()); \
+                    if (c10_npu::isCannOOM(errmsg)) {                         \
+                        c10_npu::option::oom_observer();                      \
+                    }                                                         \
+                }                                                             \
                 TORCH_CHECK(                                                 \
                 false,                                                       \
                 __func__,                                                    \
@@ -296,5 +301,7 @@ std::string handleHcclOpRetryFailed(int errorCode);
 std::string handleDeviceError(int errorCode);
 
 std::string handleSuspectRemoteError(int errorCode);
+
+bool isCannOOM(const std::string &errMsg);
 
 } // namespace c10_npu

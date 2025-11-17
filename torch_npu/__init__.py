@@ -1,4 +1,4 @@
-__all__ = ["erase_stream", "matmul_checksum"]
+__all__ = ["erase_stream", "matmul_checksum", "HiFloat8Tensor"]
 
 import os
 import sys
@@ -73,11 +73,12 @@ from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
     _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
     add_optim_method, _inductor_register_device_op_overrides, \
-    _apply_npu_show_warning, _apply_npugraph_tree_methods
+    _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch
 from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
 from torch_npu.npu._format import _apply_npu_format_patch
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
+import torch_npu.distributed._symmetric_memory
 import torch_npu.op_plugin
 from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
 from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
@@ -87,6 +88,7 @@ from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
 from torch_npu.multiprocessing.reductions import _add_reductions_methods
 from torch_npu.npu.utils import _erase_stream as erase_stream
+from torch_npu.utils.hif8_tensor import _HiFloat8Tensor as HiFloat8Tensor
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
@@ -117,6 +119,10 @@ for name in dir(torch.ops.npu):
         __all__.append(name)
     setattr(torch, name, _wrap_torch_error_func(getattr(torch.ops.npu, name)))
 
+for name in dir(torch_npu._C._cd.DType):
+    if name.startswith('__') or name in ['_dir', 'name']:
+        continue
+    setattr(torch_npu, name, getattr(torch_npu._C._cd.DType, name))
 
 all_monkey_patches = [
     ["nn.functional", npu_functional],
@@ -164,6 +170,7 @@ def _apply_sharded_grad_scaler_patch():
 def _apply_class_patches():
     _apply_npu_show_warning()
     _add_storage_methods()
+    _apply_dlpack_patch()
     _apply_module_patch()
     _add_tensor_methods()
     _add_serialization_methods()
@@ -195,6 +202,7 @@ def _apply_distributed_methods_patch():
     torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
     torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
         torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
+    torch.distributed._symmetric_memory.enable_symm_mem_for_group = torch_npu.distributed._symmetric_memory._enable_symm_mem_for_group
 
 
 torch.serialization.add_safe_globals([torch_npu.npu._format.Format])
