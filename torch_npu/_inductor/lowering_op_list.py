@@ -9,6 +9,7 @@ prims = torch.ops.prims
 
 GENERATE_LIST = [
     triton_kernel_wrapper_mutation,
+    prims.device_put,
     prims.iota,
     aten.full,
     aten.mul,
