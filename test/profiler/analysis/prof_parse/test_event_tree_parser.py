@@ -10,6 +10,7 @@ from torch_npu.profiler.analysis.prof_parse._event_tree_parser import (
     push_event
 )
 
+
 class TestEventTreeParser(TestCase):
 
     def test_build_event_tree_error_conditions(self):
