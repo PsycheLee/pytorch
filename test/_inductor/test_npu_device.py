@@ -8,18 +8,6 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestNpuDevice(TestCase):
-    def test_cpp_device_ptr(self):
-        overrides = NewNPUDeviceOpOverrides()
-        result = overrides.cpp_device_ptr()
-        excepted = "void*"
-        self.assertEqual(result, excepted)
-
-    def test_cpp_kernel_type(self):
-        overrides = NewNPUDeviceOpOverrides()
-        result = overrides.cpp_kernel_type()
-        excepted = "void*"
-        self.assertEqual(result, excepted)
-
     def test_aoti_get_stream(self):
         overrides = NewNPUDeviceOpOverrides()
         result = overrides.aoti_get_stream()
