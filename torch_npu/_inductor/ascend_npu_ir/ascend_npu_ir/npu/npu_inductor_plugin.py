@@ -12,6 +12,7 @@ import torch.nn.functional as F
 from torch import Tensor
 
 from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
+from ..npu import inductor_patch
 
 from torch.utils import  _triton
 _triton.has_triton = lambda: False
@@ -48,7 +49,6 @@ from torch._decomp import (
 
 from . import npu_patch_deprecated, torch_mlir_patch
 from .npu_meta import npu_patch_meta
-from ..npu import inductor_patch
 
 # Fix Error: Exit earlier than child process.
 atexit.register(shutdown_compile_workers)
