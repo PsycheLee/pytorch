@@ -4,6 +4,7 @@ import importlib
 import os
 import signal
 import sys
+import threading
 import unittest
 from itertools import product
 
@@ -97,6 +98,28 @@ class TestHostCachingAllocatorBasic(TestCase):
         del t_new
         _collect()
 
+    def test_concurrent_pinned_allocations_threaded(self):
+        errs = []
+
+        def worker(n):
+            try:
+                for _ in range(n):
+                    t = torch.empty(256, 256, dtype=torch.float32).pin_memory()
+                    self.assertTrue(t.is_pinned())
+                    # Move to GPU non-blocking to simulate pipeline
+                    _ = t.to("npu", non_blocking=True)
+            except Exception as e:
+                errs.append(e)
+
+        threads = [threading.Thread(target=worker, args=(50,)) for _ in range(4)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+
+        torch.npu.synchronize()
+        self.assertTrue(not errs)
+        
     def test_pin_memory_on_views_and_clones(self):
         base = torch.randn(1024, 1024)
         view = base[:512, :].pin_memory()
