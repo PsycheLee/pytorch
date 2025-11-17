@@ -1505,10 +1505,19 @@ class NPUIndexTritonKernel(TritonKernel):
 
                     tiling_offset_val = ", ".join(tiling_offset)
                     numels_axis_var = [var + "_numel" for var in var_list]
-                    embedding_dim = int(str(index.as_ordered_terms()[0]).split('*')[0])
-                    if embedding_dim < 256:
+                    embedding_dim = -1
+                    tile_size = var_list[-1].upper() + "BLOCK_SUB"
+                    for axis_val in index.as_ordered_terms():
+                        if '*' in str(axis_val) and 'tmp' in str(axis_val):
+                            for v in axis_val.atoms():
+                                if v.is_Integer:
+                                    embedding_dim = int(v)
+                                    break
+
+                    if embedding_dim != -1 and embedding_dim < 256:
                         tile_size = embedding_dim
                         numels_axis_var[-1] = str(embedding_dim)
+
                     numels_val = ", ".join(numels_axis_var)
                     index_shape = ",".join(dense_list[0:-1])
                     line = f"tl.reshape({self.indirect_var}, [{index_shape}])"
@@ -1522,8 +1531,6 @@ class NPUIndexTritonKernel(TritonKernel):
             dtype = V.graph.get_dtype(name)
             if dtype in (torch.bfloat16,):
                 line += ".to(tl.float32)"
-            if dtype == torch.bool and torch.version.hip is None:
-                line += ".to(tl.int1)"
             if dtype == torch.int64:
                 for node in V.kernel.node_schedule:
                     if not isinstance(node, SchedulerNode):
