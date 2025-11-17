@@ -58,7 +58,7 @@ class TestFwkApiDbParser(TestCase):
         with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._fwk_api_db_parser.ConnectionIdManager') as mock_conn_manager:
             mock_conn_manager_instance = mock_conn_manager.return_value
             mock_conn_manager_instance.get_connection_ids_from_id.return_value = [1]
-            parser.get_torch_op_connection_ids_with_task_queue(task_enqueues, task_dequeues, torch_op_apis, len(torch_op_apis),  node_launch_apis)
+            parser.get_torch_op_connection_ids_with_task_queue(task_enqueues    , task_dequeues, torch_op_apis, len(torch_op_apis), node_launch_apis)
 
     def test_get_torch_op_connection_ids_with_cann_api_no_node_launch_apis(self):
         parser = FwkApiDbParser("test_fwk_api", self.param_dict)

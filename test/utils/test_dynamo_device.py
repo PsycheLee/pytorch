@@ -1,8 +1,8 @@
 from unittest.mock import patch
-from torch_npu.utils._dynamo_device import NpuInterface
-from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.npu import get_device_properties as get_device_properties_npu
 from torch._dynamo.device_interface import caching_worker_current_devices, caching_worker_device_properties
+
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.utils._dynamo_device import NpuInterface
 
 
 class DynamoDevice(TestCase):

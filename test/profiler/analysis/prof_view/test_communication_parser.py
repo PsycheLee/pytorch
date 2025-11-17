@@ -3,6 +3,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.profiler.analysis.prof_common_func._log import ProfilerLogger
 from torch_npu.profiler.analysis.prof_view._communication_parser import CommunicationParser
 
+
 class TestCommunicationParser(TestCase):
 
     def test_compute_total_info_empty_ops(self):

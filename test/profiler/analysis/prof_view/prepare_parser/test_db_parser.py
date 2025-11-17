@@ -3,6 +3,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.profiler.analysis.prof_common_func._constant import Constant
 from torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser import DbParser
 
+
 class TestDbParser(TestCase):
 
     def setUp(self):
