@@ -95,7 +95,14 @@ c10::DeviceIndex NPUGuardImpl::deviceCount() const noexcept
 // Event-related functions
 void NPUGuardImpl::createEvent(aclrtEvent *acl_event, const c10::EventFlag flag) const
 {
-    auto flag_ = c10_npu::acl::IsExistCreateEventExWithFlag() ? ACL_EVENT_SYNC : ACL_EVENT_DEFAULT;
+    auto flag_ = ACL_EVENT_DEFAULT;
+    if (c10_npu::acl::IsExistCreateEventExWithFlag()) {
+        // BACKEND_DEFAULT is a enable-timing flag
+        flag_ = (flag == c10::EventFlag::BACKEND_DEFAULT) ? (ACL_EVENT_TIME_LINE | ACL_EVENT_SYNC) : ACL_EVENT_SYNC;
+    } else {
+        flag_ = (flag == c10::EventFlag::BACKEND_DEFAULT) ? ACL_EVENT_TIME_LINE : ACL_EVENT_DEFAULT;
+    }
+    ASCEND_LOGI("Event: Mapped ACL event flag = 0x%x", flag_);
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtCreateEventWithFlag(acl_event, flag_));
     ASCEND_LOGI("Event: aclrtCreateEventWithFlag is successfully executed, event=%p", *acl_event);
 #ifndef BUILD_LIBTORCH
@@ -132,15 +139,7 @@ void NPUGuardImpl::record(void **event, const c10::Stream &stream, const c10::De
 
     // Creates the event (lazily)
     if (!npu_event) {
-        auto flag_ = c10_npu::acl::IsExistCreateEventExWithFlag() ? ACL_EVENT_SYNC : ACL_EVENT_DEFAULT;
-        NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtCreateEventWithFlag(&npu_event, flag_));
-        ASCEND_LOGI("Event: aclrtCreateEventWithFlag is successfully executed, event=%p", npu_event);
-#ifndef BUILD_LIBTORCH
-        const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
-        if (C10_UNLIKELY(trigger)) {
-            trigger->traceNpuEventCreation(reinterpret_cast<uintptr_t>(npu_event));
-        }
-#endif
+        createEvent(&npu_event, flag);
     }
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::queue::LaunchRecordEventTask(npu_event, npu_stream));
     ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, stream=%p, event=%p", npu_stream.stream(false),
