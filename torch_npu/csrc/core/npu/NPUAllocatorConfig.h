@@ -41,7 +41,5 @@ private:
         size_t i);
 };
 
-// using c10::CachingAllocator::setAllocatorSettings; // align with CUDA
-
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
