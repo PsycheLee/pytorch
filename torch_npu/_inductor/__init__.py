@@ -38,6 +38,7 @@ _inductor_register_backend_for_device()
 
 
 def _inductor_register_device_op_overrides():
+    from torch._inductor.codegen import cpu_device_op_overrides
     register_device_op_overrides('npu', NewNPUDeviceOpOverrides())
 
 
