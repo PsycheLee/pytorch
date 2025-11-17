@@ -753,8 +753,12 @@ namespace at_npu {
                             e.first = std::move(event);
                             break;
                         }
+                        auto it = active_blocks.find(e.second);
+                        if(it == active_blocks.end()) {
+                            npu_events.pop_front();
+                        }
 
-                        Block *block = active_blocks.at(e.second);
+                        Block *block = it->second;
                         block->event_count--;
                         if (block->event_count == 0 && !block->allocated) {
                             free_block(block);
@@ -955,7 +959,12 @@ namespace at_npu {
                             ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
                         }
 
-                        Block *block = active_blocks.at(e.second);
+                        auto it = active_blocks.find(e.second);
+                        if(it == active_blocks.end()) {
+                            npu_events.pop_front();
+                        }
+
+                        Block *block = it->second;
                         block->event_count--;
                         if (block->event_count == 0 && !block->allocated) {
                             free_block(block);
