@@ -14,8 +14,6 @@ from torch import Tensor
 from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
 
 from torch.utils import  _triton
-from ..npu import inductor_patch
-
 _triton.has_triton = lambda: False
 _triton.has_triton_package = lambda: False
 
@@ -183,7 +181,10 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 
     raise AssertionError(op)
 
+def import_inductor_patch():
+    from ..npu import inductor_patch
 
+import_inductor_patch()
 disable_implicit_decomposition()
 torch._dynamo.utils.run_node = _patch_run_node
 
