@@ -1092,7 +1092,7 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             i = parsePageSize(config, i);
         } else if (config[i] == "segment_size_mb") {
             i = parseSegmentSizeMb(config, i);
-        } else if (config[i] == "pinned_reserve_segment_size_mb") { 
+        } else if (config[i] == "pinned_reserve_segment_size_mb") {
             // note : this is handled in NPUAllocatorConfig.h (cuda)
             consumeToken(config, ++i, ':');
             if (++i < config.size()) {
