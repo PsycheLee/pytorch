@@ -6,7 +6,7 @@ from torch_npu.profiler.analysis.prof_parse._fwk_cann_relation_parser import Fwk
 
 class TestFwkFileParser(TestCase):
 
-    def test_combine_kernel_dict_non_overlapping_data(self):
+    def test_merge_kernel_mappings_non_overlapping_intervals(self):
         acl_to_npu_dict = {1000000: ["kernel1"], 2000000: ["kernel2"]}
         dequeue_data_list = [
             MagicMock(ts=500000, dur=100000, corr_id=10),
@@ -17,6 +17,7 @@ class TestFwkFileParser(TestCase):
 
         expected = {}
         self.assertEqual(result, expected)
+
 
     def test_get_step_range_empty_step_node_list(self):
         root_node = MagicMock()
@@ -36,7 +37,7 @@ class TestFwkFileParser(TestCase):
             result = parser.get_kernel_dict([])
             self.assertEqual(result, {})
 
-    def test_combine_kernel_dict_overlapping_data(self):
+    def test_merge_kernel_mappings_overlapping_intervals(self):
         acl_to_npu_dict = {1000000: ["kernel1"], 2000000: ["kernel2"]}
         dequeue_data_list = [
             MagicMock(ts=500000, dur=100000, corr_id=10),
@@ -62,7 +63,7 @@ class TestFwkFileParser(TestCase):
     def test_get_step_range_full_logic(self):
         step_node = MagicMock()
         step_node.is_profiler_step.return_value = True
-        step_node.event.name = "ProfilerStep#1"
+        step_node.event.name = "ProfilerStep_1"
         step_node.start_time = 1000000
         step_node.end_time = 3000000
         step_node.corr_id_total = [10, 20]
@@ -88,7 +89,7 @@ class TestFwkFileParser(TestCase):
             self.assertEqual(step_range[Constant.FWK_START_TS], 1000000)
             self.assertEqual(step_range[Constant.COMM_OPS], {})
 
-    def test_update_step_node_info_overlapping_time(self):
+    def test_update_step_nodes_info_overlapping_intervals(self):
         step_node_list = [
             MagicMock(start_time=1000000, end_time=2000000, corr_id_total=None),
             MagicMock(start_time=2500000, end_time=3500000, corr_id_total=None),
