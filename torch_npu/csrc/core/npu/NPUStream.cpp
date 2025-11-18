@@ -612,7 +612,7 @@ void enCurrentNPUStream(void* cur_paras, c10::DeviceIndex device_index, NPUStrea
         if (task_stream != nullptr) {
             ptr = NPUStream_internals(*task_stream);
         }
-        // To prevent all taskqueue threads from being created during stream initialization, 
+        // To prevent all taskqueue threads from being created during stream initialization,
         // we initialize the taskqueue when enqueueing
         // each stream init repo once
         if (!ptr->repo->CheckInit()) {
@@ -626,7 +626,6 @@ void enCurrentNPUStream(void* cur_paras, c10::DeviceIndex device_index, NPUStrea
             ptr->repo->MakeSureQueueEmpty();
             ptr->repo->ChangeStatus(RepoStatus::INIT, RepoStatus::RUN);
         }
-
     } else {
         default_streams[device_index].repo->Enqueue(cur_paras);
         if (default_streams[device_index].repo->GetStatus() == RepoStatus::INIT) {
