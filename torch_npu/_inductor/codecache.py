@@ -235,6 +235,7 @@ def _bisheng_compiler_options(is_mix: bool = False) -> List[str]:
         "-O2",
         "-std=c++17",
         "-xcce",
+        "-DL2_CACHE_HINT",
     ]
 
     if npu_config.npu.enable_debug_info:
