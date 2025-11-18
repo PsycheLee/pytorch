@@ -89,7 +89,7 @@ class TestFwkFileParser(TestCase):
             self.assertEqual(step_range[Constant.FWK_START_TS], 1000000)
             self.assertEqual(step_range[Constant.COMM_OPS], {})
 
-    def test_nodes_update_overlapping(self):
+    def test_update_nodes_overlap(self):
         step_node_list = [
             MagicMock(start_time=1000000, end_time=2000000, corr_id_total=None),
             MagicMock(start_time=2500000, end_time=3500000, corr_id_total=None),
