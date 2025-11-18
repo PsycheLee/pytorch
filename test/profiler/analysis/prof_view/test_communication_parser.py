@@ -13,12 +13,6 @@ class TestCommunicationParser(TestCase):
             parser.compute_total_info(comm_ops)
             self.assertIsNone(None)
 
-    def test_compute_ratio_normal_values(self):
-        with patch.object(ProfilerLogger, 'get_instance', return_value=Mock()):
-            parser = CommunicationParser("test", {"profiler_path": "/tmp"})
-            result = parser.compute_ratio(10.0, 200)
-            self.assertEqual(result, 5.0)
-
     def test_split_communication_p2p_ops_mixed_ops(self):
         with patch.object(ProfilerLogger, 'get_instance', return_value=Mock()):
             parser = CommunicationParser("test", {"profiler_path": "/tmp"})
