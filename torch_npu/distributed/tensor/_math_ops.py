@@ -18,6 +18,8 @@ from torch.distributed.tensor._ops._math_ops import (
     _infer_reduce_dims_map,
     map_placements_after_reduction)
 from torch.distributed.tensor._utils import normalize_to_torch_size
+from torch.distributed.tensor import Partial, Replicate, Shard
+from torch.distributed.tensor.experimental import register_sharding
 
 npu = torch.ops.npu
 
@@ -158,3 +160,64 @@ def npu_rms_norm_backward_strategy(op_schema: OpSchema) -> OpStrategy:
         )
 
     return out_tuple_strategy
+
+
+@register_sharding(npu.npu_rotary_mul.default)
+def npu_rotary_mul_strategy(input, r1, r2, rotary_mode="half"):
+    acceptable_shardings = []
+
+    # all replicate strategy
+    replicate_strategy = (
+        [Replicate()], # output
+        [Replicate(), Replicate(), Replicate(), None] # input, r1, r2, rotary_mode
+    )
+    acceptable_shardings.append(replicate_strategy)
+
+    # sharding strategy
+    # for any layout of input, the last dim always be D, which is not shardable
+    for i in range(input.ndim - 1):
+        # x, r1, r2 have the same layout, while B/N in r1/r2 can be 1, r1 and r2 have the same shape
+        if r1.shape[i] == 1:
+            sharding_strategy = (
+                [Shard(i)],
+                [Shard(i), Replicate(), Replicate(), None]
+            )
+        else:
+            sharding_strategy = (
+                [Shard(i)],
+                [Shard(i), Shard(i), Shard(i), None]
+            )
+        acceptable_shardings.append(sharding_strategy)
+
+    return acceptable_shardings
+
+
+@register_sharding(npu.npu_rotary_mul_backward.default)
+# pylint:disable=huawei-too-many-arguments
+def custom_npu_rotary_mul_backward_sharding(grad, input, r1, r2, rotary_mode='half'):
+    acceptable_shardings = []
+
+    # all replicate strategy
+    replicate_strategy = (
+        [Replicate(), Replicate(), Replicate()], # dx, d_r1, d_r2
+        [Replicate(), Replicate(), Replicate(), Replicate(), None] # grad, input, r1, r2, rotary_mode
+    )
+    acceptable_shardings.append(replicate_strategy)
+
+    # sharding strategy
+    # for any layout of input, the last dim always be D, which is not shardable
+    for i in range(input.ndim - 1):
+        # x, r1, r2 have the same layout, while B/N in r1, r2 can be 1, r1 and r2 have the same shape
+        if r1.shape[i] == 1:
+            sharding_strategy = (
+                [Shard(i), Partial(), Partial()],
+                [Shard(i), Shard(i), Replicate(), Replicate(), None]
+            )
+        else:
+            sharding_strategy = (
+                [Shard(i), Shard(i), Shard(i)],
+                [Shard(i), Shard(i), Shard(i), Shard(i), None]
+            )
+        acceptable_shardings.append(sharding_strategy)
+
+    return acceptable_shardings
