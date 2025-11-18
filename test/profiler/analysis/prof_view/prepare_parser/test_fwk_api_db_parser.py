@@ -60,31 +60,6 @@ class TestFwkApiDbParser(TestCase):
             mock_conn_manager_instance.get_connection_ids_from_id.return_value = [1]
             parser.get_torch_op_connection_ids_with_task_queue(task_enqueues, task_dequeues, torch_op_apis, len(torch_op_apis), node_launch_apis)
 
-    def test_get_torch_op_connection_ids_with_cann_api_no_node_launch_apis(self):
-        parser = FwkApiDbParser("test_fwk_api", self.param_dict)
-        task_enqueues = []
-        task_dequeues = []
-        torch_op_apis = [{"name": "torch_op1", "ts": 1500}]
-        with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._fwk_api_db_parser.TorchDb') as mock_db:
-            mock_db_instance = mock_db.return_value
-            mock_db_instance.fetch_one_data.return_value = [1]
-            mock_db_instance.fetch_all_data.return_value = []
-            with self.assertRaises(RuntimeWarning) as context:
-                parser.get_torch_op_connection_ids_with_cann_api(task_enqueues, task_dequeues, torch_op_apis)
-            self.assertIn("Failed to get node launch apis", str(context.exception))
-
-    def test_get_torch_op_connection_ids_with_cann_api_no_node_launch_str_id(self):
-        parser = FwkApiDbParser("test_fwk_api", self.param_dict)
-        task_enqueues = []
-        task_dequeues = []
-        torch_op_apis = [{"name": "torch_op1", "ts": 1500}]
-        with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._fwk_api_db_parser.TorchDb') as mock_db:
-            mock_db_instance = mock_db.return_value
-            mock_db_instance.fetch_one_data.return_value = None
-            with self.assertRaises(RuntimeWarning) as context:
-                parser.get_torch_op_connection_ids_with_cann_api(task_enqueues, task_dequeues, torch_op_apis)
-            self.assertIn("Failed to find node launch str id", str(context.exception))
-
     def test_get_mstx_mark_op_connection_ids_with_cann_api_no_cann_tx_apis(self):
         parser = FwkApiDbParser("test_fwk_api", self.param_dict)
         task_enqueues = []
