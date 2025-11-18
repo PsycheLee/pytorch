@@ -237,6 +237,8 @@ def _bisheng_compiler_options(is_mix: bool = False) -> List[str]:
         "-xcce",
         "-DL2_CACHE_HINT",
     ]
+    if npu_arch == "910D":
+        options.append("-DCATLASS_ARCH_A5_ENABLED")
 
     if npu_config.npu.enable_debug_info:
         options.extend(["--lineinfo", "-g"])
