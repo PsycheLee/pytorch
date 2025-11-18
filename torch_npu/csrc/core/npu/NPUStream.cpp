@@ -61,6 +61,8 @@ static constexpr int kSyncLaunchStreamsPerPool = 4;
 // Default streams init flags
 static bool initialize_flag[C10_COMPILE_TIME_MAX_NPUS];
 std::mutex mtx[C10_COMPILE_TIME_MAX_NPUS];
+// initrepo mutex
+std::mutex init_repo_mutex_;
 // The stream that delivers the compute task.
 static LeakyStreamInternals default_streams[C10_COMPILE_TIME_MAX_NPUS];
 // In a specific scenario, the two operators have no value dependence
@@ -231,9 +233,6 @@ static void initGlobalStreamState()
     auto &secondary_streamsi = secondary_streams[device_id];
     NPU_CHECK_ERROR(
         acl::AclrtCreateStreamWithConfig(&secondary_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
-    if (c10_npu::option::OptionsManager::GetTaskQueueMulti()) {
-        secondary_streamsi.repo->InitRepo(device_id);
-    }
 }
 
 static void initDeviceStreamState(c10::DeviceIndex device_index, int p)
@@ -249,9 +248,6 @@ static void initDeviceStreamState(c10::DeviceIndex device_index, int p)
 
         NPU_CHECK_ERROR(acl::AclrtCreateStreamWithConfig(
             &npu_streami.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
-        if (c10_npu::option::OptionsManager::GetTaskQueueMulti()) {
-            npu_streami.repo->InitRepo(device_index);
-        }
     }
 }
 
@@ -495,15 +491,17 @@ NPUStatus emptyAllNPUStream(bool check_error)
         static int StreamsPerPool = GetStreamsPerPool();
         for (auto device_index = decltype(num_npus){0}; device_index < num_npus; ++device_index) {
             for (auto i = decltype(StreamsPerPool){0}; i < StreamsPerPool; ++i) {
-                auto& npu_streami = npu_streams[p][device_index][i];
+                for (const auto p : c10::irange(kMaxStreamPriorities)) {
+                    auto& npu_streami = npu_streams[p][device_index][i];
 
-                if (npu_streami.stream == nullptr) {
-                    continue;
-                }
-                if (npu_streami.stream != nullptr && npu_streami.repo->CheckInit()) {
-                    ret = npu_streami.repo->MakeSureQueueEmpty(check_error);
-                    if (ret != NPU_STATUS_SUCCESS) {
-                        return ret;
+                    if (npu_streami.stream == nullptr) {
+                        continue;
+                    }
+                    if (npu_streami.stream != nullptr && npu_streami.repo->CheckInit()) {
+                        ret = npu_streami.repo->MakeSureQueueEmpty(check_error);
+                        if (ret != NPU_STATUS_SUCCESS) {
+                            return ret;
+                        }
                     }
                 }
             }
@@ -610,10 +608,19 @@ void enCurrentNPUStream(void* cur_paras, c10::DeviceIndex device_index)
     queueParam->correlation_id = c10_npu::queue::QueueParas::g_correlation_id++;
     queueParam->paramStream = current_streams[device_index]->stream;
     if (c10_npu::option::OptionsManager::GetTaskQueueMulti()) {
-        current_streams[device_index].repo->Enqueue(cur_paras);
-        if (current_streams[device_index].repo->GetStatus() == RepoStatus::INIT) {
-            current_streams[device_index].repo->MakeSureQueueEmpty();
-            current_streams[device_index].repo->ChangeStatus(RepoStatus::INIT, RepoStatus::RUN);
+        // To prevent all taskqueue threads from being created during stream initialization, 
+        // we initialize the taskqueue when enqueueing
+        // each stream init repo once
+        if (!current_streams[device_index]->repo->CheckInit()) {
+            std::lock_guard<std::mutex> lock(init_repo_mutex_);
+            if (!current_streams[device_index]->repo->CheckInit()) {
+                current_streams[device_index]->repo->InitRepo(device_index);
+            }
+        }
+        current_streams[device_index]->repo->Enqueue(cur_paras);
+        if (current_streams[device_index]->repo->GetStatus() == RepoStatus::INIT) {
+            current_streams[device_index]->repo->MakeSureQueueEmpty();
+            current_streams[device_index]->repo->ChangeStatus(RepoStatus::INIT, RepoStatus::RUN);
         }
 
     } else {
