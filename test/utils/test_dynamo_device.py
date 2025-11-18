@@ -34,7 +34,7 @@ class DynamoDevice(TestCase):
             self.assertEqual(result, 2)
 
     def test_worker_current_device_cached(self):
-        caching_woker_current_devices["npu"] = 1
+        caching_worker_current_devices["npu"] = 1
         result = NpuInterface.Worker.current_device()
         self.assertEqual(result, 1)
 

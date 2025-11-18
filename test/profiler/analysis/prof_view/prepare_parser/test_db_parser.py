@@ -28,7 +28,7 @@ class TestDbParser(TestCase):
                         with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser.BasicDbParser.run') as mock_basic_run:
                             with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser.FwkApiDbParser.run') as mock_fwk_run:
                                 with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser.MemoryDbParser.run') as mock_mem_run:
-                                    with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser.GCRecorDbParser.run') as mock_gc_run:
+                                    with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser.GCRecordDbParser.run') as mock_gc_run:
                                         mock_basic_run.return_value = (Constant.SUCCESS, {})
                                         mock_fwk_run.return_value = (Constant.SUCCESS, {})
                                         mock_mem_run.return_value = (Constant.SUCCESS, {})
@@ -40,8 +40,8 @@ class TestDbParser(TestCase):
                                         self.assertEqual(result, "")
 
     @patch('torch_npu.profiler.analysis.prof_common_func._path_manager.ProfilerPathManager.get_cann_path',
-           return_value="/mock/cann/path")
-    def test_db_parser_no_cann_path_level_none(self, mock_set_cann_path):
+           return_value=None)  # _db_parser
+    def test_db_parser_no_cann_path_level_none(self, mock_get_cann_path):
         parser = DbParser("test_db_parser", self.param_dict)
 
         with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser.ProfilerConfig') as mock_config:
@@ -49,7 +49,8 @@ class TestDbParser(TestCase):
             mock_config.return_value.get_level.return_value = Constant.LEVEL_NONE
 
             with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser.TorchDb') as mock_torch_db:
-                with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser.AnalysisDb') as mock_analysis_db:
+                with patch(
+                        'torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser.AnalysisDb') as mock_analysis_db:
                     with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._db_parser.ProfilerLogger'):
                         status, result = parser.run({})
 

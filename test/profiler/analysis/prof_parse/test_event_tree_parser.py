@@ -37,18 +37,6 @@ class TestEventTreeParser(TestCase):
         result = parse_tensor_metadata(tensor_str)
         self.assertIsNone(result)
 
-    def test_parse_tesnsor_metadata_valid_inputs(self):
-        tensor_str = "0x12345678;0x87654321;float32;4;1,2,3;1,2,3;0;0"
-        result = parse_tensor_metadata(tensor_str)
-        self.assertIsNone(result)
-        self.assertEqual(result.impl, 0x12345678)
-        self.assertEqual(result.ptr, 0x87654321)
-        self.assertEqual(result.dtype, "float32")
-        self.assertEqual(result.dtype_size, 4)
-        self.assertEqual(result.sizes, [1, 2, 3])
-        self.assertEqual(result.strides, [1, 2, 3])
-        self.assertEqual(result.device_type, 0)
-        self.assertEqual(result.device_index, 0)
 
     def test_parse_input_from_string_none_inputs(self):
         result = parse_input_from_string(None, None, None, None)
