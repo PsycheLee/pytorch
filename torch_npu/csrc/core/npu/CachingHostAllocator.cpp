@@ -692,6 +692,214 @@ namespace at_npu {
 
                 }
 
+                aclError malloc(void **ptr, size_t orig_size) override
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                        // process outstanding npu events which may have occurred
+                    aclError err = process_events();
+                    if (err != ACL_ERROR_NONE) {
+                        return err;
+                    }
+                    auto size = round_size(orig_size);
+                    auto &pool = blocks_pool;
+
+                    const size_t alloc_size = get_allocation_size(size);
+                    AllocParams params(size, &pool, alloc_size);
+
+                    // First, try to get a block from the existing pool.
+                    bool block_found = get_free_block(params) || alloc_block(params);
+
+
+                    if (!block_found) {
+                        ASCEND_LOGE("Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
+                        block_found = release_cached_blocks(true, true) && alloc_block(params);
+                    }
+
+                    if (!block_found) {
+                        if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
+                            ASCEND_LOGE("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
+                             ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
+                             ". You might be able to retry after freeing up memory using torch_npu.npu.host_empty_cache().");
+                        }
+                        return params.err;
+                    }
+
+                    bool split_remainder = params.block->size - params.size() >= kMinBlockSize;
+
+                    auto found_block = alloc_found_block(std::move(params), orig_size, split_remainder);
+                    update_stat(stats.allocated_bytes, static_cast<std::int64_t>(found_block->size));
+                    *ptr = found_block->ptr;
+                    return ACL_ERROR_NONE;
+                }
+
+                aclError free(void *ptr) override
+                {
+                    if (!ptr) {
+                        return ACL_ERROR_NONE;
+                    }
+                    std::lock_guard<std::mutex> lock(mutex);
+                    Block *block = get_active_block(ptr);
+                    AT_ASSERT(block, PTA_ERROR(ErrCode::VALUE));
+                    block_free(block);
+                    return ACL_ERROR_NONE;
+                }
+
+                void emptyCache() override
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    release_cached_blocks(false, true);
+                }
+
+                aclError recordEvent(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream) override
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+
+                    auto it = active_blocks.find(ptr);
+                    if (it == active_blocks.end()) {
+                        if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
+                            return ACL_ERROR_NONE;
+                        }
+                        // Sync when host memory is allocated by malloc
+                        aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
+                        if (error != ACL_ERROR_NONE) {
+                            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(error);
+                            C10_NPU_SHOW_ERR_MSG();
+                            AT_ERROR("ACL stream synchronize failed.");
+                            return error;
+                        }
+                        return ACL_ERROR_NONE;
+                    }
+
+                    Block *block = it->second;
+                    AT_ASSERT(block->allocated, PTA_ERROR(ErrCode::VALUE));
+
+                    block->streams.insert(stream);
+                    return ACL_ERROR_NONE;
+                }
+
+                bool isPinndPtr(void *ptr) override
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    return active_blocks.find(ptr) != active_blocks.end();
+                }
+
+            private:
+                BlockPool blocks_pool;
+
+                // allocated or in use by a stream
+                ska::flat_hash_map<void *, Block *> active_blocks;
+
+                // all live expandable segments
+                std::vector<ExpandableSegment *> expandable_segments_;
+
+                void block_free(Block *block)
+                {
+                    block->allocated = false;
+
+                    if (!block->streams.empty()) {
+                        aclError err = insertEvents(*block);
+                        if (err != ACL_ERROR_NONE) {
+                            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+                            return;
+                        }
+                    } else {
+                        free_block(block);
+                    }
+                }
+
+                Block *get_active_block(void *ptr)
+                {
+                    auto it = active_blocks.find(ptr);
+                    if (it == active_blocks.end()) {
+                        return nullptr;
+                    }
+                    Block *block = it->second;
+                    return block;
+                }
+
+                void release_blocks(BlockPool &pool, bool free_physical)
+                {
+                    std::vector<Block *> to_unmap;
+                    // Frees all non-split blocks
+                    auto it = pool.blocks.begin();
+                    while (it != pool.blocks.end()) {
+                        Block *block = *it;
+                        ++it;
+                        if (block->expandable_segment_) {
+                            // unmapping will mutate the free pool
+                            // so just gather what needs to be freed
+                            // to avoid invalidating the iterator
+                            to_unmap.push_back(block);
+                        }
+                    }
+                    for (Block *block : to_unmap) {
+                        unmap_block(block, free_physical);
+                        if (!block->prev && !block->next) {
+                            release_expandable_segment(block);
+                        }
+                    }
+                    // free cached physical handles
+                    if (free_physical) {
+                        while (!pool.free_physical_handles_.empty()) {
+                            aclrtDrvMemHandle handle = pool.free_physical_handles_.back();
+                            NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(handle));
+                            pool.free_physical_handles_.pop_back();
+                        }
+                    }
+                }
+
+                void unmap_block(Block *block, bool free_physical)
+                {
+                    auto pool = free_physical ? nullptr : block->pool;
+                    auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr, block->size }, pool);
+                    if (unmapped.size == 0) {
+                        return;
+                    }
+                    block->pool->blocks.erase(block);
+
+                    ptrdiff_t before_size = static_cast<char *>(unmapped.ptr) - static_cast<char *>(block->ptr);
+                    if (before_size > 0) {
+                        // prev? -> before_free -> block
+                        Block *before_free = new Block(before_size, block->pool, block->ptr);
+                        before_free->expandable_segment_ = block->expandable_segment_;
+                        before_free->splice(block->prev, block);
+                        block->pool->blocks.insert(before_free);
+                    }
+
+                    auto after_size = block->size - (before_size + unmapped.size);
+                    if (after_size > 0) {
+                        // block -> after_free -> next?
+                        Block *after_free = new Block(after_size, block->pool, static_cast<char *>(unmapped.ptr) + unmapped.size);
+                        after_free->expandable_segment_ = block->expandable_segment_;
+                        after_free->splice(block, block->next);
+                        block->pool->blocks.insert(after_free);
+                    }
+
+                    block->ptr = unmapped.ptr;
+                    block->size = unmapped.size;
+                    block->mapped = false;
+                    update_stat(stats.reserved_bytes, -static_cast<std::int64_t>(unmapped.size));
+
+                    try_merge_blocks(block, block->prev, *block->pool);
+                    try_merge_blocks(block, block->next, *block->pool);
+                    block->pool->unmapped.insert(block);
+                }
+
+                void release_expandable_segment(Block *block)
+                {
+                    TORCH_INTERNAL_ASSERT(block->size == block->expandable_segment_->size(), "block disagrees with segment",
+                        PTA_ERROR(ErrCode::INTERNAL));
+                    TORCH_INTERNAL_ASSERT(!block->mapped, PTA_ERROR(ErrCode::INTERNAL));
+                    auto it = std::find(expandable_segments_.begin(), expandable_segments_.end(), block->expandable_segment_);
+                    TORCH_INTERNAL_ASSERT(it != expandable_segments_.end(), PTA_ERROR(ErrCode::INTERNAL));
+                    expandable_segments_.erase(it);
+                    block->pool->unmapped.erase(block);
+                    delete block->expandable_segment_;
+                    block->expandable_segment_ = nullptr;
+                    delete block;
+                    block = nullptr;
+                }
+
                 /* * combine previously split blocks. returns the size of the subsumed block, or 0 on failure. * */
                 size_t try_merge_blocks(Block *dst, Block *src, BlockPool &pool)
                 {
@@ -997,7 +1205,6 @@ namespace at_npu {
                     return block;
                 }
 
-
                 // npuSynchronizeDevice must be executed before this function can be called
                 bool release_cached_blocks(bool check_error, bool free_physical)
                 {
@@ -1010,215 +1217,6 @@ namespace at_npu {
                     return true;
                 }
 
-                bool should_split(const Block *block, size_t size)
-                {
-                    return block->size - size >= kMinBlockSize;
-                }
-
-                aclError malloc(void **ptr, size_t orig_size) override {
-                    std::lock_guard<std::mutex> lock(mutex);
-                        // process outstanding npu events which may have occurred
-                    aclError err = process_events();
-                    if (err != ACL_ERROR_NONE) {
-                        return err;
-                    }
-                    auto size = round_size(orig_size);
-                    auto &pool = blocks_pool;
-
-                    const size_t alloc_size = get_allocation_size(size);
-                    AllocParams params(size, &pool, alloc_size);
-
-                    // First, try to get a block from the existing pool.
-                    bool block_found = get_free_block(params) || alloc_block(params);
-
-
-                    if (!block_found) {
-                        ASCEND_LOGE("Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
-                        block_found = release_cached_blocks(true, true) && alloc_block(params);
-                    }
-
-                    if (!block_found) {
-                        if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
-                            ASCEND_LOGE("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
-                             ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
-                             ". You might be able to retry after freeing up memory using torch_npu.npu.host_empty_cache().");
-                        }
-                        return params.err;
-                    }
-
-                    bool split_remainder = should_split(params.block, params.size());
-                    auto found_block = alloc_found_block(std::move(params), orig_size, split_remainder);
-                    update_stat(stats.allocated_bytes, static_cast<std::int64_t>(found_block->size));
-                    *ptr = found_block->ptr;
-                    return ACL_ERROR_NONE;
-                }
-
-                aclError free(void *ptr) override {
-                    if (!ptr) {
-                        return ACL_ERROR_NONE;
-                    }
-                    std::lock_guard<std::mutex> lock(mutex);
-                    Block *block = get_active_block(ptr);
-                    AT_ASSERT(block, PTA_ERROR(ErrCode::VALUE));
-                    block_free(block);
-                    return ACL_ERROR_NONE;
-                }
-
-                void emptyCache() override {
-                    std::lock_guard<std::mutex> lock(mutex);
-                    release_cached_blocks(false, true);
-                }
-
-                aclError recordEvent(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream) override
-                {
-                    std::lock_guard<std::mutex> lock(mutex);
-
-                    auto it = active_blocks.find(ptr);
-                    if (it == active_blocks.end()) {
-                        if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
-                            return ACL_ERROR_NONE;
-                        }
-                        // Sync when host memory is allocated by malloc
-                        aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
-                        if (error != ACL_ERROR_NONE) {
-                            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(error);
-                            C10_NPU_SHOW_ERR_MSG();
-                            AT_ERROR("ACL stream synchronize failed.");
-                            return error;
-                        }
-                        return ACL_ERROR_NONE;
-                    }
-
-                    Block *block = it->second;
-                    AT_ASSERT(block->allocated, PTA_ERROR(ErrCode::VALUE));
-
-                    block->streams.insert(stream);
-                    return ACL_ERROR_NONE;
-                }
-
-                bool isPinndPtr(void *ptr) override
-                {
-                    std::lock_guard<std::mutex> lock(mutex);
-                    return active_blocks.find(ptr) != active_blocks.end();
-                }
-
-            private:
-                BlockPool blocks_pool;
-
-                // allocated or in use by a stream
-                ska::flat_hash_map<void *, Block *> active_blocks;
-
-                // all live expandable segments
-                std::vector<ExpandableSegment *> expandable_segments_;
-
-                void block_free(Block *block)
-                {
-                    block->allocated = false;
-
-                    if (!block->streams.empty()) {
-                        aclError err = insertEvents(*block);
-                        if (err != ACL_ERROR_NONE) {
-                            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
-                            return;
-                        }
-                    } else {
-                        free_block(block);
-                    }
-                }
-
-                Block *get_active_block(void *ptr)
-                {
-                    auto it = active_blocks.find(ptr);
-                    if (it == active_blocks.end()) {
-                        return nullptr;
-                    }
-                    Block *block = it->second;
-                    return block;
-                }
-
-                void release_blocks(BlockPool &pool, bool free_physical)
-                {
-                    std::vector<Block *> to_unmap;
-                    // Frees all non-split blocks
-                    auto it = pool.blocks.begin();
-                    while (it != pool.blocks.end()) {
-                        Block *block = *it;
-                        ++it;
-                        if (block->expandable_segment_) {
-                            // unmapping will mutate the free pool
-                            // so just gather what needs to be freed
-                            // to avoid invalidating the iterator
-                            to_unmap.push_back(block);
-                        }
-                    }
-                    for (Block *block : to_unmap) {
-                        unmap_block(block, free_physical);
-                        if (!block->prev && !block->next) {
-                            release_expandable_segment(block);
-                        }
-                    }
-                    // free cached physical handles
-                    if (free_physical) {
-                        while (!pool.free_physical_handles_.empty()) {
-                            aclrtDrvMemHandle handle = pool.free_physical_handles_.back();
-                            NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(handle));
-                            pool.free_physical_handles_.pop_back();
-                        }
-                    }
-                }
-
-                void unmap_block(Block *block, bool free_physical)
-                {
-                    auto pool = free_physical ? nullptr : block->pool;
-                    auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr, block->size }, pool);
-                    if (unmapped.size == 0) {
-                        return;
-                    }
-                    block->pool->blocks.erase(block);
-
-                    ptrdiff_t before_size = static_cast<char *>(unmapped.ptr) - static_cast<char *>(block->ptr);
-                    if (before_size > 0) {
-                        // prev? -> before_free -> block
-                        Block *before_free = new Block(before_size, block->pool, block->ptr);
-                        before_free->expandable_segment_ = block->expandable_segment_;
-                        before_free->splice(block->prev, block);
-                        block->pool->blocks.insert(before_free);
-                    }
-
-                    auto after_size = block->size - (before_size + unmapped.size);
-                    if (after_size > 0) {
-                        // block -> after_free -> next?
-                        Block *after_free = new Block(after_size, block->pool, static_cast<char *>(unmapped.ptr) + unmapped.size);
-                        after_free->expandable_segment_ = block->expandable_segment_;
-                        after_free->splice(block, block->next);
-                        block->pool->blocks.insert(after_free);
-                    }
-
-                    block->ptr = unmapped.ptr;
-                    block->size = unmapped.size;
-                    block->mapped = false;
-                    update_stat(stats.reserved_bytes, -static_cast<std::int64_t>(unmapped.size));
-
-                    try_merge_blocks(block, block->prev, *block->pool);
-                    try_merge_blocks(block, block->next, *block->pool);
-                    block->pool->unmapped.insert(block);
-                }
-
-                void release_expandable_segment(Block *block)
-                {
-                    TORCH_INTERNAL_ASSERT(block->size == block->expandable_segment_->size(), "block disagrees with segment",
-                        PTA_ERROR(ErrCode::INTERNAL));
-                    TORCH_INTERNAL_ASSERT(!block->mapped, PTA_ERROR(ErrCode::INTERNAL));
-                    auto it = std::find(expandable_segments_.begin(), expandable_segments_.end(), block->expandable_segment_);
-                    TORCH_INTERNAL_ASSERT(it != expandable_segments_.end(), PTA_ERROR(ErrCode::INTERNAL));
-                    expandable_segments_.erase(it);
-                    block->pool->unmapped.erase(block);
-                    delete block->expandable_segment_;
-                    block->expandable_segment_ = nullptr;
-                    delete block;
-                    block = nullptr;
-                }
-
             };
         }
 
@@ -1229,7 +1227,6 @@ namespace at_npu {
                 static ExpandableHostAllocator allocator;
                 return allocator;
             }
-            // 判断环境变量获取allocator
             static HostAllocator allocator;
             return allocator;
         }
