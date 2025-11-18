@@ -49,12 +49,13 @@ inline TORCH_NPU_API void CachingHostAllocator_emptyCache() {
     return at::getHostAllocator(at::kPrivateUse1)->empty_cache();
 }
 
-at::DataPtr HostAlloc(size_t size) {
-    return at::getHostAllocator(at::kPrivateUse1)->allocate(size);
-}
-
 inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
     return at_npu::native::ptr_exist(ptr);
+}
+
+at::DataPtr HostAlloc(size_t size)
+{
+    return at::getHostAllocator(at::kPrivateUse1)->allocate(size);
 }
 
 c10::Allocator* getPinnedMemoryAllocator();
