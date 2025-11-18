@@ -184,7 +184,7 @@ class TestCommunicationDbParser(TestCase):
     def test_communication_db_parser_run_exception(self):
         parser = CommunicationDbParser("test_comm", self.param_dict)
         with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.ProfilerLogger'):
-            with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbparser._init_step_list') as mock_init_step_list:
+            with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser._init_step_list') as mock_init_step_list:
                 mock_init_step_list.side_effect = Exception("Test exception")
 
                 status, result = parser.run({})
@@ -206,8 +206,8 @@ class TestCommunicationDbParser(TestCase):
     def test_communication_db_parser_run_success(self):
         parser = CommunicationDbParser("test_comm", self.param_dict)
         with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.ProfilerLogger'):
-            with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbparser._init_step_list') as mock_init_step:
-                with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbparser.generate_view') as mock_generate_view:
+            with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser._init_step_list') as mock_init_step:
+                with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser.generate_view') as mock_generate_view:
                     mock_init_step.return_value = None
                     mock_generate_view.return_value = None
 
