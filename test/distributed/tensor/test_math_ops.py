@@ -1,8 +1,11 @@
+import itertools
+
 import torch
 from torch.distributed._tensor import distribute_tensor, Replicate, Shard
 
 import torch_npu
 from torch_npu.testing.testcase import run_tests
+from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 
@@ -60,6 +63,31 @@ class TestMathOps(NPUDTensorTestBase):
 
         self.assertEqual(dist_dx.full_tensor(), dx)
         self.assertEqual(dist_dw.full_tensor(), dw)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_npu_add_rms_norm_forward(self):
+        device_mesh = self.build_device_mesh()
+
+        x1 = torch.randn((1, 128, 64), dtype=torch.float32).npu()
+        x2 = torch.randn((1, 128, 64), dtype=torch.float32).npu()
+        gamma = torch.randn(64, dtype=torch.float32).npu()
+
+        y, rstd, x = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+
+        def test_placement_comb(placements1, placements2):
+            dist_x1 = distribute_tensor(x1, device_mesh, placements1)
+            dist_x2 = distribute_tensor(x2, device_mesh, placements2)
+            dist_gamma = distribute_tensor(gamma, device_mesh, [Replicate()])
+            dist_y, dist_rstd, dist_x = torch_npu.npu_add_rms_norm(dist_x1, dist_x2, dist_gamma)
+            self.assertEqual(dist_y.full_tensor(), y)
+            self.assertEqual(dist_rstd.full_tensor(), rstd)
+            self.assertEqual(dist_x.full_tensor(), x)
+
+        placement = [Shard(0), Shard(1), Shard(2), Replicate()]
+        placement_combs = itertools.product(placement, placement)
+        for comb in placement_combs:
+            test_placement_comb([comb[0]], [comb[1]])
 
 
 if __name__ == "__main__":
