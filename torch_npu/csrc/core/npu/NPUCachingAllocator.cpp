@@ -1096,10 +1096,10 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             // note : this is handled in NPUAllocatorConfig.h (cuda)
             consumeToken(config, ++i, ':');
             if (++i < config.size()) {
-                size_t val = static_cast<size_t>(stoi(config[i]));
+                (void)stoi(config[i]);
                 // we just skip this here
             } else {
-                TORCH_CHECK(false, "Error, expecting segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
+                TORCH_CHECK(false, "Error, expecting host reserve_segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
             }
         } else {
             TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));

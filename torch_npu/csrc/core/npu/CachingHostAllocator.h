@@ -19,12 +19,6 @@
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 
-/**
- * Attention:
- * since 2.6+ - 2.10 current pytorch version CachingHostAllocator all stats are private
- * we cannot access them directly , so we cannot override the base class
- */
-
 namespace at_npu::native {
 
 bool ptr_exist(void* ptr);
@@ -55,7 +49,7 @@ inline TORCH_NPU_API void CachingHostAllocator_emptyCache() {
     return at::getHostAllocator(at::kPrivateUse1)->empty_cache();
 }
 
-inline TORCH_NPU_API at::DataPtr HostAlloc(size_t size) {
+at::DataPtr HostAlloc(size_t size) {
     return at::getHostAllocator(at::kPrivateUse1)->allocate(size);
 }
 
@@ -63,6 +57,6 @@ inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
     return at_npu::native::ptr_exist(ptr);
 }
 
-TORCH_NPU_API c10::Allocator* getPinnedMemoryAllocator();
+c10::Allocator* getPinnedMemoryAllocator();
 
 } // namespace at_npu::native
