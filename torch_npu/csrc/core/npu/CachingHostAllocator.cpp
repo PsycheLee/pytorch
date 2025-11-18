@@ -752,13 +752,8 @@ namespace at_npu {
                             e.first = std::move(event);
                             break;
                         }
-                        auto it = active_blocks.find(e.second);
-                        if(it == active_blocks.end()) {
-                            npu_events.pop_front();
-                            continue;
-                        }
 
-                        Block *block = it->second;
+                        Block *block = active_blocks.at(e.second);
                         block->event_count--;
                         if (block->event_count == 0 && !block->allocated) {
                             free_block(block);
@@ -959,13 +954,7 @@ namespace at_npu {
                             ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
                         }
 
-                        auto it = active_blocks.find(e.second);
-                        if(it == active_blocks.end()) {
-                            npu_events.pop_front();
-                            continue;
-                        }
-
-                        Block *block = it->second;
+                        Block *block = active_blocks.at(e.second);
                         block->event_count--;
                         if (block->event_count == 0 && !block->allocated) {
                             free_block(block);
@@ -1052,7 +1041,7 @@ namespace at_npu {
                         if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                             ASCEND_LOGE("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
                              ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
-                             ". You might be able to retry after freeing up memory using torch_npu.pin_memory.empty_cache().");
+                             ". You might be able to retry after freeing up memory using torch_npu.npu.host_empty_cache().");
                         }
                         return params.err;
                     }
