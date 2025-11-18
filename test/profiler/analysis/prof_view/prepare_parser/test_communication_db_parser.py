@@ -1,5 +1,7 @@
 import math
 from unittest.mock import patch
+
+import torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.profiler.analysis.prof_common_func._constant import Constant
 from torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser import CommunicationDbParser
@@ -95,25 +97,34 @@ class TestCommunicationDbParser(TestCase):
                                 self.assertEqual(step_time_data[0][-1], 'COLLECTIVE')
                                 self.assertEqual(step_time_data[0][-2], 'step1')
 
+
     def test_communication_db_parser_generate_communication_db_with_files(self):
         parser = CommunicationDbParser("test_comm", self.param_dict)
 
-        with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CANNFileParser') as mock_parser:
+        with patch(
+                'torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CANNFileParser') as mock_parser:
             mock_instance = mock_parser.return_value
             mock_instance.get_file_list_by_type.return_value = {"mock_db_file.db"}
 
-            with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser.get_communication_db_data') as mock_get_data:
+            with patch(
+                    'torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser.get_communication_db_data') as mock_get_data:
                 mock_get_data.return_value = ([], [], [])
 
-                with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser.set_step_and_type_info_for_db_data') as mock_set_step:
+                with patch(
+                        'torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser.set_step_and_type_info_for_db_data') as mock_set_step:
                     mock_set_step.return_value = ([], [], [])
 
-                    with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser.reformat_matrix_db_data') as mock_reformat:
+                    with patch(
+                            'torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser.reformat_matrix_db_data') as mock_reformat:
                         mock_reformat.return_value = []
 
-                        with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser.save_communication_db_data') as mock_save:
-                            with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.ProfilerLogger'):
+                        with patch(
+                                'torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CommunicationDbParser.save_communication_db_data') as mock_save:
+                            with patch(
+                                    'torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.ProfilerLogger'):
                                 parser.generate_communication_db()
+
+                                # Should not raise any exception
                                 self.assertTrue(True)
 
     def test_communication_db_parser_init_step_list_with_data(self):
@@ -162,7 +173,7 @@ class TestCommunicationDbParser(TestCase):
     def test_communication_db_parser_generate_communication_db_no_files(self):
         parser = CommunicationDbParser("test_comm", self.param_dict)
 
-        with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.ProfilerLogger') as mock_parser:
+        with patch('torch_npu.profiler.analysis.prof_view.prof_db_parse._communication_db_parser.CANNFileParser') as mock_parser:
             mock_instance = mock_parser.return_value
             mock_instance.get_file_list_by_type.return_value = set()
 
