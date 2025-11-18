@@ -68,20 +68,34 @@ class FastASetting:
         # for prob compare
         self.p_threshold = 0.3
 
+        # for expert
+        self.expert_min_bucket_num = 5
+        self.expert_min_config_num = 100
+
         self.kernel_no_fastA = []
 
         if self.fast_a_on:
-            log.info(f'[fastA setting] fastA autotune online, the tile gen all will be the same')
+            log.info(f'[fastA setting] fastA autotuner online, the tile gen all will be the same')
             log.info(f'[fastA setting] use tiling generation expert: {self.use_tile_exp}')
             log.info(f'[fastA setting] tiling step minimize: {self.step_minimize}')
             if self.skip_r_sub_block:
                 log.info(f'[fastA setting] ignore R axis sub_block tiling')
             else:
                 log.info(f'[fastA setting] process R axis sub_block tiling')
-            log.info(f'[fastA setting] fastA autotune method: {self.autotune_method}')
             log.info(f'[fastA setting] profiling clear L2: {self.profiling_clear_L2}')
-            log.info(f'[fastA setting] bucket_max_find_times: {self.bucket_max_find_times}')
-            log.info(f'[fastA setting] autotuner_max_find_times: {self.autotuner_max_find_times}')
+
+            log.info(f'[fastA setting] fastA autotune method: {self.autotune_method}')
+
+            if self.autotune_method == 'SampleStack':
+                log.info(f'[fastA setting] bucket_max_find_times: {self.bucket_max_find_times}')
+                log.info(f'[fastA setting] autotuner_max_find_times: {self.autotuner_max_find_times}')
+
+            if self.autotune_method == 'Expert':
+                fast_a_log_message(content='expert_min_bucket_num is {}'.format(self.expert_min_bucket_num),
+                                   tag='setting')
+                fast_a_log_message(content='expert_min_config_num is {}'.format(self.expert_min_config_num),
+                                   tag='setting')
+
             if len(self.kernel_no_fastA) > 0:
                 log.info(f'[fastA setting] fastA ignores kernel: {self.kernel_no_fastA}')
         else:
@@ -103,6 +117,20 @@ def get_ub_size():
         return 192
     else:
         return 256
+
+
+def fast_a_log_message(content, tag='autotuner', level='info'):
+    full_content = '[fastA {}]'.format(tag) + content
+    if level == 'debug':
+        log.debug(full_content)
+    elif level == 'info':
+        log.info(full_content)
+    elif level == 'warning':
+        log.warning(full_content)
+    elif level == 'error':
+        log.error(full_content)
+
+
 
 
 class FastAConfig(Config):
@@ -383,8 +411,7 @@ class NPUFastABucket:
             self.valid_data_num = bisect.bisect_right(
                 self.config_list, self.ub_max_valid_usage, key=lambda x: x.ub_usage)
             if self.valid_data_num <= 0:
-                log.info(
-                    f'[fastA bucket] can not find valid data in core num {self.core_num} bucket, self.valid_data_num is {self.valid_data_num}/{len(self.config_list)}')
+                log.info(f'[fastA bucket] can not find valid data in core num {self.core_num} bucket, self.valid_data_num is {self.valid_data_num}/{len(self.config_list)}')
                 self.state = "end"
                 self.have_tested = None
                 return
@@ -401,8 +428,7 @@ class NPUFastABucket:
         self.max_tolerance = FASTA_SETTING.max_tolerance
         self.p_threshold = FASTA_SETTING.p_threshold
 
-        log.info(
-            f"[fastA bucket] bucket {self.core_num}: method: {self.method_name}, config: {self.valid_data_num}/{len(self.config_list)}")
+        log.info(f"[fastA bucket] bucket {self.core_num}: method: {self.method_name}, config: {self.valid_data_num}/{len(self.config_list)}")
 
     def _sort_config_by_usage(self):
         self.config_list = sorted(self.config_list, key=lambda x: x.ub_usage)
@@ -749,6 +775,7 @@ class NPUFastABucket:
                 this_index += 1
         else:
             target_index = bisect.bisect_left(self.config_list, target_ub_usage, key=lambda x: x.ub_usage)
+            target_index = min(max(target_index, 0), len(self.config_list) - 1)
             left_index = target_index - 1
             right_index = target_index + 1
             choose_indexes = [target_index]
@@ -951,6 +978,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         best_launcher = self.auto_tune_by_fastA_parallel(*args, stream=stream, benchmark_run=benchmark_run, **kwargs)
         self.best_launcher = best_launcher
         log.info(f'[fastA autotuner] auto_tune_by_fastA_parallel use time {time.time() - start_time} s')
+
 
         if best_launcher.store_cubin and (not benchmark_run or not self.cuda_kernel_saved):
             self.save_gpu_kernel(stream, best_launcher)
@@ -1281,14 +1309,16 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         log.info('[fastA expert] start to find best with expert')
         need_compile_config = copy.deepcopy(self.expert_configs)
         best_profile = None
+        profiling_num = max(FASTA_SETTING.expert_min_config_num, self.precompiled_thread_num)
+        fast_a_log_message(content='profiling_num is {}'.format(profiling_num), tag='expert')
 
         core_num_list = sorted(list(self.bucket_list.keys()), reverse=True)
         log.info(f"[fastA expert] choose core num order: {core_num_list}")
         my_config_sum = 0
         choose_bucket_list = []
         for _, core_num in enumerate(core_num_list):
-            if (my_config_sum + len(need_compile_config) >= self.precompiled_thread_num * 2 and
-                    len(choose_bucket_list) >= 5):
+            if (my_config_sum + len(need_compile_config) >= profiling_num * 2 and
+                    len(choose_bucket_list) >= FASTA_SETTING.expert_min_bucket_num):
                 break
             else:
                 my_config_sum += self.bucket_list[core_num].valid_data_num
@@ -1298,7 +1328,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         # 在选中的桶中轮询最大的几个UB利用率的几个config
         bucket_index = 0
         ub_index = 0
-        while len(need_compile_config) < self.precompiled_thread_num and len(choose_bucket_list) > 0:
+        while len(need_compile_config) < profiling_num and len(choose_bucket_list) > 0:
             this_bucket = self.bucket_list[choose_bucket_list[bucket_index]]
             this_bucket_ub_index = this_bucket.valid_data_num - 1 - ub_index
             if this_bucket_ub_index >= 0:
@@ -1312,7 +1342,11 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                     bucket_index = 0
                     ub_index += 1
             else:
+                log.info(f"[fastA expert] core num {choose_bucket_list[bucket_index]} uses up all its config")
                 del choose_bucket_list[bucket_index]
+                if bucket_index >= len(choose_bucket_list):
+                    bucket_index = 0
+                    ub_index += 1
 
         self.profiling_config_num += len(need_compile_config)
         self.configs = need_compile_config
@@ -1861,15 +1895,8 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
         :param fn: Function to benchmark
         :type fn: Callable
-        :param warmup: Warmup time (in ms)
-        :type warmup: int
-        :param rep: Repetition time (in ms)
-        :type rep: int
-        :param grad_to_none: Reset the gradient of the provided tensor to None
-        :type grad_to_none: torch.tensor, optional
-        :param quantiles: Performance percentile to return in addition to the median.
-        :type quantiles: list[float], optional
-        :param return_mode: The statistical measure to return. Options are "min", "max", "mean", "median", or "all" Default is "mean".    :type return_mode: str
+        :param warmup_times: Warmup times
+        :param rep_times: Repetition times
         """
 
         di = triton.runtime.driver.active.get_device_interface()
@@ -1887,11 +1914,10 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             fn()
         # Benchmark
         for i in range(rep_times):
-            # we don't want `fn` to accumulate gradient values
-            # if it contains a backward pass. So we clear the
-            # provided gradients
-            # we clear the L2 cache before each run
-            cache.zero_()
+
+            if FASTA_SETTING.profiling_clear_L2:
+                # we clear the L2 cache before each run
+                cache.zero_()
             # record time of `fn`
             start_event[i].record()
             fn()
