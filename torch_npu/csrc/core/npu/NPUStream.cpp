@@ -597,7 +597,7 @@ bool npuSynchronizeUsedDevices(bool check_error)
     return acl_ret == ACL_ERROR_NONE;
 }
 
-void enCurrentNPUStream(void* cur_paras, c10::DeviceIndex device_index)
+void enCurrentNPUStream(void* cur_paras, c10::DeviceIndex device_index, NPUStream *task_stream)
 {
     initNPUStreamsOnce();
     if (device_index == -1) {
@@ -608,19 +608,23 @@ void enCurrentNPUStream(void* cur_paras, c10::DeviceIndex device_index)
     queueParam->correlation_id = c10_npu::queue::QueueParas::g_correlation_id++;
     queueParam->paramStream = current_streams[device_index]->stream;
     if (c10_npu::option::OptionsManager::GetTaskQueueMulti()) {
+        LeakyStreamInternals* ptr = current_streams[device_index];
+        if (task_stream != nullptr) {
+            ptr = NPUStream_internals(*task_stream);
+        }
         // To prevent all taskqueue threads from being created during stream initialization, 
         // we initialize the taskqueue when enqueueing
         // each stream init repo once
-        if (!current_streams[device_index]->repo->CheckInit()) {
+        if (!ptr->repo->CheckInit()) {
             std::lock_guard<std::mutex> lock(init_repo_mutex_);
-            if (!current_streams[device_index]->repo->CheckInit()) {
-                current_streams[device_index]->repo->InitRepo(device_index);
+            if (!ptr->repo->CheckInit()) {
+                ptr->repo->InitRepo(device_index);
             }
         }
-        current_streams[device_index]->repo->Enqueue(cur_paras);
-        if (current_streams[device_index]->repo->GetStatus() == RepoStatus::INIT) {
-            current_streams[device_index]->repo->MakeSureQueueEmpty();
-            current_streams[device_index]->repo->ChangeStatus(RepoStatus::INIT, RepoStatus::RUN);
+        ptr->repo->Enqueue(cur_paras);
+        if (ptr->repo->GetStatus() == RepoStatus::INIT) {
+            ptr->repo->MakeSureQueueEmpty();
+            ptr->repo->ChangeStatus(RepoStatus::INIT, RepoStatus::RUN);
         }
 
     } else {
