@@ -6,7 +6,7 @@ from torch_npu.profiler.analysis.prof_parse._fwk_cann_relation_parser import Fwk
 
 class TestFwkFileParser(TestCase):
 
-    def test_merge_kernel_mappings_non_overlapping_intervals(self):
+    def test_merge_disjoint(self):
         acl_to_npu_dict = {1000000: ["kernel1"], 2000000: ["kernel2"]}
         dequeue_data_list = [
             MagicMock(ts=500000, dur=100000, corr_id=10),
@@ -37,7 +37,7 @@ class TestFwkFileParser(TestCase):
             result = parser.get_kernel_dict([])
             self.assertEqual(result, {})
 
-    def test_merge_kernel_mappings_overlapping_intervals(self):
+    def test_merge_overlaps(self):
         acl_to_npu_dict = {1000000: ["kernel1"], 2000000: ["kernel2"]}
         dequeue_data_list = [
             MagicMock(ts=500000, dur=100000, corr_id=10),
@@ -89,7 +89,7 @@ class TestFwkFileParser(TestCase):
             self.assertEqual(step_range[Constant.FWK_START_TS], 1000000)
             self.assertEqual(step_range[Constant.COMM_OPS], {})
 
-    def test_update_step_nodes_info_overlapping_intervals(self):
+    def test_nodes_update_overlapping(self):
         step_node_list = [
             MagicMock(start_time=1000000, end_time=2000000, corr_id_total=None),
             MagicMock(start_time=2500000, end_time=3500000, corr_id_total=None),
