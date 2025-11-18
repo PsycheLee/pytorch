@@ -511,8 +511,6 @@ namespace at_npu {
                     // we process the streams.
                     block.allocated = false;
 
-                    update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block.size));
-
                     // insert npu events for each stream on which this block was used. This
                     aclError err = insertEvents(block);
                     if (err != ACL_ERROR_NONE) {
@@ -523,6 +521,7 @@ namespace at_npu {
                     if (block.event_count == 0) {
                         // the block can be re-used if there are no outstanding npu events
                         available.insert(block);
+                        update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block.size));
                     }
                     return ACL_ERROR_NONE;
                 }
