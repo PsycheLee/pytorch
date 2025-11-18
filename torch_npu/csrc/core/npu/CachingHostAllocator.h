@@ -53,8 +53,7 @@ inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
     return at_npu::native::ptr_exist(ptr);
 }
 
-at::DataPtr HostAlloc(size_t size)
-{
+inline at::DataPtr HostAlloc(size_t size) {
     return at::getHostAllocator(at::kPrivateUse1)->allocate(size);
 }
 
