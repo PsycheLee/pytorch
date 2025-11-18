@@ -136,8 +136,9 @@ class Model(torch.nn.Module):
         # test register_graph_pattern
         z3 = torch.cos(x) + torch.sin(y)
 
-        # test aten
-        z4 = torch.ones_like(x)
+        # test CPU cpp kernel
+        z4_cpu = x.cpu() + y.cpu()
+        z4 = z4_cpu.npu()
 
         # test user defined triton_op, output shape is [1, dim]
         z5 = torch.ops.my_triton.activation_min_max(x, y)
