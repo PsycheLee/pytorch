@@ -157,3 +157,84 @@ def npu_rms_norm_backward_strategy(mesh: DeviceMesh, op_schema: OpSchema) -> OpS
         )
 
     return out_tuple_strategy
+
+
+@register_op_strategy(npu.npu_add_rms_norm.default)
+def npu_add_rms_norm_strategy(op_schema: OpSchema) -> OpStrategy:
+    # func: npu_add_rms_norm(Tensor x1, Tensor x2, Tensor gamma, float epsilon=1e-06) -> (Tensor, Tensor, Tensor)
+    mesh = op_schema.get_mesh_from_args(validate=False)
+    expected_args_len = 3
+    (
+        x1_strategy,
+        x2_strategy,
+        gamma_strategy,
+    ) = op_schema.args_schema[:expected_args_len]
+
+    normalized_shape = gamma_strategy.shape
+    normalized_size = normalize_to_torch_size(normalized_shape)
+
+    # x1, x2 should have the same shape
+    input_ndim = x1_strategy.ndim
+    axis = input_ndim - len(normalized_size)
+
+    output_strategy = OpStrategy([])
+    for idx, x1_placement_strategy in enumerate(x1_strategy.strategies):
+        op_args_target_specs = []
+        redistribute_costs = []
+
+        # dims to calculate rms norm should be Replicate
+        x1_src_spec = x1_placement_strategy.output_spec
+        x1_target_placements = _replicate_dims_start_at(x1_src_spec.placements, axis)
+        x1_target_spec = DTensorSpec(
+            mesh=mesh,
+            placements=x1_target_placements,
+            tensor_meta=x1_src_spec.tensor_meta,
+        )
+        op_args_target_specs.append(x1_target_spec)
+        redistribute_costs.append(
+            generate_redistribute_costs(x1_strategy, x1_target_spec)
+        )
+
+        # x2 follows x1
+        if x2_strategy is not None:
+            x2_src_spec = x2_strategy.strategies[idx].output_spec
+            x2_target_spec = DTensorSpec(
+                mesh,
+                placements=x1_target_placements,
+                tensor_meta=x2_src_spec.tensor_meta,
+            )
+            op_args_target_specs.append(x2_target_spec)
+            redistribute_costs.append(
+                generate_redistribute_costs(x2_strategy, x2_target_spec)
+            )
+
+        if gamma_strategy is not None:
+            gamma_src_spec = gamma_strategy.strategies[idx].output_spec
+            gamma_target_spec = DTensorSpec(
+                mesh=mesh,
+                placements=_replicate_dims_start_at(gamma_src_spec.placements),
+                tensor_meta=gamma_src_spec.tensor_meta,
+            )
+            op_args_target_specs.append(gamma_target_spec)
+            redistribute_costs.append(
+                generate_redistribute_costs(gamma_strategy, gamma_target_spec)
+            )
+
+        y_target_spec = x1_target_spec
+        rstd_target_spec = DTensorSpec(
+            mesh=mesh,
+            placements=x1_target_placements[:axis],
+            tensor_meta=x1_src_spec.tensor_meta,
+        )
+        x_target_spec = x1_target_spec
+        output_target_spec = (y_target_spec, rstd_target_spec, x_target_spec)
+
+        output_strategy.strategies.append(
+            OpSpec(
+                output_specs=output_target_spec,
+                input_specs=op_args_target_specs,
+                redistribute_cost=redistribute_costs,
+            )
+        )
+
+    return output_strategy
