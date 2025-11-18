@@ -38,10 +38,10 @@ class TestEventTreeParser(TestCase):
         self.assertIsNone(result)
 
     def test_parse_tesnsor_metadata_valid_inputs(self):
-        tensor_str = "0x12345678;0x87654321;fload32;4;1,2,3;1,2,3;0;0"
+        tensor_str = "0x12345678;0x87654321;float32;4;1,2,3;1,2,3;0;0"
         result = parse_tensor_metadata(tensor_str)
         self.assertIsNone(result)
-        self.assertEqual(result.imp1, 0x12345678)
+        self.assertEqual(result.impl, 0x12345678)
         self.assertEqual(result.ptr, 0x87654321)
         self.assertEqual(result.dtype, "float32")
         self.assertEqual(result.dtype_size, 4)

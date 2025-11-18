@@ -9,7 +9,7 @@ class TestFlopsCount(TestCase):
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             counter = FlopsCounter()
-            self.assertEqual(len(w) > 0)
+            self.assertTrue(len(w) > 0)
             self.assertTrue(issubclass(w[0].category, FutureWarning))
             self.assertIn("will be deprecated", str(w[0].message))
 

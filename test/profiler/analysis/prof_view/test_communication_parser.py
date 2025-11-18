@@ -29,7 +29,7 @@ class TestCommunicationParser(TestCase):
                 "hcom_allreduce_4": {"info": "allreduce_data"},
                 "total": {"info": "total_data"}
             }
-            result = parser.split_communication_p2p(op_data)
+            result = parser.split_communication_p2p_ops(op_data)
             self.assertIn("p2p", result)
             self.assertIn("collective", result)
             self.assertIn("hcom_send_1", result["p2p"])
@@ -59,7 +59,7 @@ class TestCommunicationParser(TestCase):
             parser.step_list = [{"step_id": "1", "start_ts": 0, "end_ts": 1000}]
             communication_data = {
                 "hcom_send_1": {
-                    "communication Time Info": {"Start Timestamp(us)": 500}
+                    "Communication Time Info": {"Start Timestamp(us)": 500}
                 }
             }
             parser.split_comm_op_by_step(communication_data)

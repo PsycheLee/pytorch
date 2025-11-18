@@ -23,7 +23,7 @@ class TestFwkApiDbParser(TestCase):
             mock_db_instance.create_connect_db.return_value = False
             status, result = parser.run(deps_data)
             self.assertEqual(status, Constant.FAIL)
-            self.assertIsNotNone(result)
+            self.assertIsNone(result)
 
     @patch('torch_npu.profiler.analysis.prof_common_func._path_manager.ProfilerPathManager.get_cann_path',
            return_value="/mock/cann/path")
