@@ -46,7 +46,7 @@ void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, 
         ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
         if (!c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() || (kind != aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST)) {
             auto& storage = torch_npu::utils::is_npu(dst) ? src.storage() : dst.storage();
-            NPU_CHECK_ERROR(CachingHostAllocator_recordEvent(storage.mutable_data(), storage.data_ptr().get_context(), stream), "aclrtSynchronizeStreamWithTimeout");  
+            NPU_CHECK_ERROR(CachingHostAllocator_recordEvent(storage.mutable_data(), storage.data_ptr().get_context(), stream), "aclrtSynchronizeStreamWithTimeout");
         }
     } else {
         aclError error = aclrtSynchronizeStream(stream);
