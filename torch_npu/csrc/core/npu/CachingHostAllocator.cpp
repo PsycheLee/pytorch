@@ -216,7 +216,7 @@ bool ptr_exist(void* ptr)
     return getNPUCachingHostAllocator().impl_->ptr_check(ptr);
 }
 
-at::Allocator* getCachingHostAllocator()
+c10::Allocator* getCachingHostAllocator()
 {
     return &getNPUCachingHostAllocator();
 }
