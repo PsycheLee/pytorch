@@ -235,7 +235,8 @@ void CachingHostAllocator_emptyCache()
     getNPUCachingHostAllocator().empty_cache();
 }
 
-bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream) {
+bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream)
+{
     // Sync when host memory is allocated by malloc
     if (!ptr_exist(ptr)) {
         aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
