@@ -62,6 +62,8 @@ std::unordered_map<aclFormat, FormatHelper::FormatInfo> FormatHelper::Initialize
             (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_4, ACL_FORMAT_ND, nullptr, "FRACTAL_NZ_C0_4", true}},
         {ACL_FORMAT_FRACTAL_NZ_C0_8,
             (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_8, ACL_FORMAT_ND, nullptr, "FRACTAL_NZ_C0_8", true}},
+        {ACL_FORMAT_FRACTAL_NZ_C0_64,
+            (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_64, ACL_FORMAT_ND, nullptr, "FRACTAL_NZ_C0_64", true}},
     };
 };
 
