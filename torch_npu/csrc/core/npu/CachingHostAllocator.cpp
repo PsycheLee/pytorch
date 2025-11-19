@@ -578,6 +578,7 @@ namespace at_npu {
                         block.event_count--;
                         if (block.event_count == 0 && !block.allocated) {
                             available.insert(block);
+                            update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block.size));
                         }
                         npu_events.pop_front();
                     }
