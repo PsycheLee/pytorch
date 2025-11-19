@@ -1765,6 +1765,39 @@ const std::vector<uint32_t>& ProcessGroupHCCL::groupRanks() const
     return options_->global_ranks_in_group;
 }
 
+void checkHcclComms()
+{
+    std::lock_guard<std::mutex> maplock(mutex_);
+    for (const auto & [name, hcclComms] : devHCCLCommMap_) {
+        auto exception_ptr = checkForHCCLErrors(hcclComms);
+        if (exception_ptr) {
+            auto exceptionMsg = c10::str(
+                "[Rank",
+                rank_,
+                "] HcclComms vector ",
+                name,
+                " : got ERROR via HcclGetCommAsyncError");
+            ASCEND_LOGE("[Rank %d], HcclComms vector %s : got ERROR via HcclGetCommAsyncError. %s",
+                rank_, name, getExceptionMsgFromExceptionPtr(exception_ptr).c_str());
+            LOG(ERROR) << exceptionMsg;
+            C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.handleException");
+            
+            if(SHOULD_TEAR_DOWN(asyncErrorHandling_)) {
+                auto tearDownMsg = c10::str(
+                    "[Rank",
+                    rank_,
+                    "] HcclComms vector ",
+                    name,
+                    " : got ERROR via HcclGetCommAsyncError and do TearDown");
+                ASCEND_LOGE("[Rank %d], HcclComms vector %s : got ERROR via HcclGetCommAsyncError and do TearDown. %s",
+                    rank_, name, getExceptionMsgFromExceptionPtr(exception_ptr).c_str());
+                LOG(ERROR) << tearDownMsg;
+                std::rethrow_exception(exception_ptr);
+            }
+        }
+    }
+}
+
 void ProcessGroupHCCL::workCleanupLoop()
 {
     bool needSetDevice = true;
@@ -1789,6 +1822,8 @@ void ProcessGroupHCCL::workCleanupLoop()
         if (watchdogStatus == WatchdogStatus::STOP) {
             continue;
         }
+
+        checkHcclComms();
 
         for (auto it = workMetaList_.begin(); it != workMetaList_.end();
              /* no increment */) {
