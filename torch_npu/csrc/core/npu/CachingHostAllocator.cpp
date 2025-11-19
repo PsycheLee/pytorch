@@ -224,7 +224,7 @@ at::Allocator* getCachingHostAllocator()
     return &getNPUCachingHostAllocator();
 }
 
-at::Allocator* getPinnedMemoryAllocator()
+c10::Allocator* getPinnedMemoryAllocator()
 {
     innerInitNPU();
     return &getNPUCachingHostAllocator();
