@@ -3,6 +3,7 @@ from unittest.mock import patch, MagicMock
 from torch_npu.profiler.analysis.prof_common_func._constant import Constant
 from torch_npu.profiler.analysis.prof_view._memory_view_parser import MemoryViewParser
 
+
 def run_test():
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
@@ -10,6 +11,7 @@ def run_test():
 
     runner = unittest.TextTestRunner(verbosity=2)
     runner.run(suite)
+
 
 class TestMemoryViewParser(unittest.TestCase):
 

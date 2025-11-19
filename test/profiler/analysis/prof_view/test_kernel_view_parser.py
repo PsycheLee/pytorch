@@ -4,7 +4,6 @@ from torch_npu.profiler.analysis.prof_common_func._constant import Constant
 from torch_npu.profiler.analysis.prof_view._kernel_view_parser import KernelViewParser
 
 
-
 def run_test():
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
@@ -12,6 +11,7 @@ def run_test():
 
     runner = unittest.TextTestRunner(verbosity=2)
     runner.run(suite)
+
 
 class TestKernelViewParser(unittest.TestCase):
 

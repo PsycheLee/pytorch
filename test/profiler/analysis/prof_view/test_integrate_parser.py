@@ -13,6 +13,7 @@ def run_test():
     runner = unittest.TextTestRunner(verbosity=2)
     runner.run(suite)
 
+
 class TestIntegrateParser(unittest.TestCase):
 
     def test_generate_view_with_multiple_parser_beans(self):
