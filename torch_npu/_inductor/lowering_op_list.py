@@ -113,7 +113,6 @@ LOWERING_OVERLOAD_OP = [
     aten.split,
     aten.split_with_sizes,
     aten.nll_loss_forward,
-    aten.gather,
     aten.cat,
     aten.mm,
     aten.bmm,

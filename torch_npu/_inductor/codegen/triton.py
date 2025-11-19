@@ -1531,13 +1531,6 @@ class NPUIndexTritonKernel(TritonKernel):
             dtype = V.graph.get_dtype(name)
             if dtype in (torch.bfloat16,):
                 line += ".to(tl.float32)"
-            if dtype == torch.int64:
-                for node in V.kernel.node_schedule:
-                    if not isinstance(node, SchedulerNode):
-                        continue
-                    if hasattr(node._body, "force_int32_index") and node._body.force_int32_index.get(index, None):
-                        line += ".to(tl.int32)"
-                        break
         if has_tmpmask:
             # Masked loads must come after the mask is computed
             load_buffer = self.compute

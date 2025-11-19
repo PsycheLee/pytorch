@@ -4,6 +4,7 @@ import itertools
 import sympy
 import torch
 from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv)
+from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import sympy_subs, sympy_index_symbol
 from torch._inductor.virtualized import V
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
@@ -145,6 +146,8 @@ def rebuild_flattened_dims(indexing):
             indexing[key] = new_index
 
 
+# 1. nogahter dims not in index
+# 2. just one indirect index var
 def setup_index_select_load(self, load_node, node_map, indirect_node_map):
     load_index_str = node_map[load_node.args[2].name].args[0]
     load_index_var = self.indexing[load_index_str]
@@ -155,18 +158,20 @@ def setup_index_select_load(self, load_node, node_map, indirect_node_map):
             if indirect_var:
                 return
             else:
-                V.kernel.force_simt_template_choice = True
                 indirect_var = sym
-    
+
     if not indirect_var:
         return
 
     origin_index = self.indirect_replacements[indirect_var]
-    output_index = sympy_subs(load_index_var, self.indirect_replacements)
-    indice_dims = len(origin_index.as_ordered_terms())
-    output_dims = len(output_index.as_ordered_terms())
+    gather_dims = set(var for var in origin_index.expr_free_symbols if var.is_Symbol)
+    gather_aixs_var = set(var for var in load_index_var.expr_free_symbols if var.is_Symbol)
+    nogather_dims = set(var for var in gather_aixs_var if not str(var).startswith('indirect'))
+    indirect_load_vars = set(var for var in gather_aixs_var if str(var).startswith('indirect'))
 
-    if output_dims == indice_dims + 1:
+    index_dims_pattern = len(gather_dims & nogather_dims) == 0
+    only_one_indirect_axis = len(indirect_load_vars) == 1
+    if only_one_indirect_axis and index_dims_pattern:
         load_node.meta['gather_load'] = True
         indirect_node_map[str(indirect_var)].meta['gather_load'] = True
 
@@ -209,7 +214,6 @@ def generate_body_indexing(body, indices):
         for name, expr in body.indexing_exprs.items()
     }
     setattr(body, 'indirect_replacements', {})
-    setattr(body, 'force_int32_index', {})
     body.generate_indirect_replacements()
 
 
@@ -236,7 +240,7 @@ def substitube_indirect_index(self, index):
     return None 
 
 
-def get_load_index_key(find_node, node_map, force_int32):
+def get_load_index_key(find_node, node_map):
     load_index_node = None
     for node in find_node.args:
         if not isinstance(node, torch.fx.node.Node):
@@ -244,9 +248,7 @@ def get_load_index_key(find_node, node_map, force_int32):
         node = node_map[node.name]
         if 'get_index' in node.name and not load_index_node:
             load_index_node = node.args[0]
-        if 'constant' in node.name and force_int32:
-            node.args = tuple(list(node.args)[0:-1] + [torch.int32])
-        load_node = get_load_index_key(node, node_map, force_int32)
+        load_node = get_load_index_key(node, node_map)
         if load_node and not load_index_node:
             load_index_node = load_node
 
@@ -263,14 +265,22 @@ def generate_indirect_replacements(self):
             continue
         indirect_var_symbol = sympy_index_symbol(indirect_var)
         indirect_node_map[indirect_var] = node
+        V.kernel.force_simt_template_choice = True
 
-        force_int32 = False
-        if os.getenv("TRITON_EMBEDDING_FORCE_INT32"):
-            force_int32 = self.indirect_var_ranges[indirect_var_symbol] < 2**31 - 1
-        load_index_key = get_load_index_key(node, node_map, force_int32)
+        load_index_key = get_load_index_key(node, node_map)
         orig_index = self.indexing[load_index_key]
         self.indirect_replacements[indirect_var_symbol] = orig_index
-        self.force_int32_index[orig_index] = force_int32
+
+    embedding_snode = True
+    for snode in V.kernel.node_schedule:
+        if not isinstance(snode, SchedulerNode):
+            continue
+        for origin_node in snode.node.get_origins():
+            if 'gather' in str(origin_node.target):
+                embedding_snode = False
+
+    if not embedding_snode:
+        return
 
     for node in self.root_block.graph.nodes:
         load_var = get_load_var(node.name)
