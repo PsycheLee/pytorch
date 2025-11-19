@@ -21,6 +21,8 @@ class Format(IntEnum):
     FRACTAL_Z_3D = 33
     NC = 35
     NCL = 47
+    FRACTAL_NZ_C0_8 = 54
+    FRACTAL_NZ_C0_64 = 55
 
     def __str__(self):
         return self.name
@@ -28,11 +30,11 @@ class Format(IntEnum):
 
 def _apply_npu_format_patch():
     orig_get_format = torch_npu.get_npu_format
-    
+
     def patched_get_format(tensor):
         """get the Format type of tensor"""
         format_int = orig_get_format(tensor)
         return Format(format_int)
-    
+
     torch_npu.get_npu_format = patched_get_format
     torch_npu.Format = Format

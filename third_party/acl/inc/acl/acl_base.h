@@ -196,6 +196,8 @@ typedef enum {
     ACL_FORMAT_NCL = 47,
     ACL_FORMAT_FRACTAL_NZ_C0_16 = 50,
     ACL_FORMAT_FRACTAL_NZ_C0_32 = 51,
+    ACL_FORMAT_FRACTAL_NZ_C0_8 = 55,
+    ACL_FORMAT_FRACTAL_NZ_C0_64 = 54,
 } aclFormat;
 
 typedef enum {
