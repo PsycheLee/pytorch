@@ -179,20 +179,22 @@ void raw_local_deleter(void* ptr);
 
 struct NPUCachingHostAllocator final
     : public CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl> {
-  at::DataPtr allocate(size_t size) override {
-    auto ptr_and_ctx = impl_->allocate(size);
-    return {
-        ptr_and_ctx.first,
-        ptr_and_ctx.second,
-        &raw_local_deleter,
-        at::DeviceType::CPU};
-  }
+    at::DataPtr allocate(size_t size) override
+    {
+        auto ptr_and_ctx = impl_->allocate(size);
+        return {
+            ptr_and_ctx.first,
+            ptr_and_ctx.second,
+            &raw_local_deleter,
+            at::DeviceType::CPU};
+    }
 };
 
 NPUCachingHostAllocator caching_host_allocator;
 
-static inline NPUCachingHostAllocator& getNPUCachingHostAllocator() {
-  return caching_host_allocator;
+static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
+{
+    return caching_host_allocator;
 }
 
 void raw_local_deleter(void* ptr)
@@ -245,16 +247,19 @@ CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream
     return ACL_ERROR_NONE;
 }
 
-at::HostStats CachingHostAllocator_getStats() {
-  return getNPUCachingHostAllocator().getStats();
+at::HostStats CachingHostAllocator_getStats()
+{
+    return getNPUCachingHostAllocator().getStats();
 }
 
-void CachingHostAllocator_resetAccumulatedStats() {
-  return getNPUCachingHostAllocator().resetAccumulatedStats();
+void CachingHostAllocator_resetAccumulatedStats()
+{
+    return getNPUCachingHostAllocator().resetAccumulatedStats();
 }
 
-void CachingHostAllocator_resetPeakStats() {
-  return getNPUCachingHostAllocator().resetPeakStats();
+void CachingHostAllocator_resetPeakStats()
+{
+    return getNPUCachingHostAllocator().resetPeakStats();
 }
 
 } // namespace at_npu::native
