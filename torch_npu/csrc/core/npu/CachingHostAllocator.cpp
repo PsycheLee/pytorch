@@ -219,18 +219,23 @@ bool ptr_exist(void* ptr)
     return getNPUCachingHostAllocator().impl_->ptr_check(ptr);
 }
 
-c10::Allocator* getCachingHostAllocator()
+at::Allocator* getCachingHostAllocator()
 {
     return &getNPUCachingHostAllocator();
 }
 
-c10::Allocator* getPinnedMemoryAllocator()
+at::Allocator* getPinnedMemoryAllocator()
 {
     innerInitNPU();
     return &getNPUCachingHostAllocator();
 }
 
-CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream) {
+void CachingHostAllocator_emptyCache()
+{
+    getNPUCachingHostAllocator().empty_cache();
+}
+
+bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream) {
     // Sync when host memory is allocated by malloc
     if (!ptr_exist(ptr)) {
         aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
@@ -243,7 +248,7 @@ CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream
         return ACL_ERROR_NONE;
     }
     // use the result for further check
-    bool result = getNPUCachingHostAllocator()->record_event(ptr, ctx, stream.unwrap());
+    bool result = getNPUCachingHostAllocator().record_event(ptr, ctx, stream.unwrap());
     return ACL_ERROR_NONE;
 }
 

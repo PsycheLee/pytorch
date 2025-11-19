@@ -28,9 +28,7 @@ TORCH_NPU_API c10::Allocator* getCachingHostAllocator();
 TORCH_NPU_API aclError CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream);
 
 // Releases cached pinned memory allocations via npuHostFree
-inline TORCH_NPU_API void CachingHostAllocator_emptyCache() {
-    return getCachingHostAllocator()->empty_cache();
-}
+TORCH_NPU_API void CachingHostAllocator_emptyCache();
 
 inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
     return at_npu::native::ptr_exist(ptr);
