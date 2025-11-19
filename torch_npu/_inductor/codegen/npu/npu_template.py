@@ -233,6 +233,7 @@ class CATLASSTemplate(NPUTemplate):
         res.splice(
             """
                 using namespace Catlass;
+                using namespace tla;
 
                 // Macro function for unwinding catlass errors.
                 #define CATLASS_CHECK(status)                                                                \\

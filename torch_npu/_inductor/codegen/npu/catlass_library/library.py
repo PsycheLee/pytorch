@@ -145,12 +145,12 @@ DispatchPolicyTag = {
     DispatchPolicyType.GemmA2EUnitFlagEShuffleKEABBA: "Catlass::Gemm::GemmAtlasA2<true, true, true>",
     # A5
     # TODO: need to make sure that arch is defined as "ArchTag" in source code
-    DispatchPolicyType.MmadPingpongDUnitFlag: "Catlass::Gemm::MmadPingpong<ArchTag, false>",
-    DispatchPolicyType.MmadPingpongEUnitFlag: "Catlass::Gemm::MmadPingpong<ArchTag, true>",
+    DispatchPolicyType.MmadPingpongDUnitFlag: "Catlass::Gemm::MmadPingpong<ArchTag, false, true>",
+    DispatchPolicyType.MmadPingpongEUnitFlag: "Catlass::Gemm::MmadPingpong<ArchTag, true, true>",
     DispatchPolicyType.MmadPreloadAsyncWithCallback_12221EUnitFlagDShuffleK: "Catlass::Gemm::MmadPreloadAsyncWithCallback<ArchTag, 1, 2, 2, 2, 1, true, false>",
     DispatchPolicyType.MmadPreloadAsyncWithCallback_12221EUnitFlagEShuffleK: "Catlass::Gemm::MmadPreloadAsyncWithCallback<ArchTag, 1, 2, 2, 2, 1, true, true>",
     # BatchedMatmul
-    DispatchPolicyType.MmadMultiBatch: "Catlass::Gemm::MmadMultiBatch<ArchTag>",
+    DispatchPolicyType.MmadMultiBatch: "Catlass::Gemm::MmadMultiBatch<ArchTag, true>",
 }
 
 ShortDispatchPolicyNames = {
