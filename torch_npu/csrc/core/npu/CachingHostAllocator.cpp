@@ -28,10 +28,7 @@
 #include "torch_npu/csrc/core/npu/CachingHostAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
 
-#include <ATen/core/CachingHostAllocator.h>
 #include <c10/util/flat_hash_map.h>
-
-#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 
 using Block = at::HostBlock<c10_npu::NPUStream>;
 
@@ -178,7 +175,7 @@ private:
 void raw_local_deleter(void* ptr);
 
 struct NPUCachingHostAllocator final
-    : public CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl> {
+    : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl> {
     at::DataPtr allocate(size_t size) override
     {
         auto ptr_and_ctx = impl_->allocate(size);
@@ -227,7 +224,7 @@ at::Allocator* getCachingHostAllocator()
 c10::Allocator* getPinnedMemoryAllocator()
 {
     innerInitNPU();
-    return &getNPUCachingHostAllocator();
+    return getCachingHostAllocator();
 }
 
 void CachingHostAllocator_emptyCache()
