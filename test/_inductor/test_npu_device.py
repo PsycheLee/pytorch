@@ -41,13 +41,14 @@ class TestNpuDevice(TestCase):
     def test_cpp_aoti_stream_guard(self):
         overrides = NewNPUDeviceOpOverrides()
         result = overrides.cpp_aoti_stream_guard()
-        excepted = "AOTICudaStreamGuard"
+        excepted = "AOTINpuStreamGuard"
         self.assertEqual(result, excepted)
 
-    def test_cpp_aoti_device_guard_not_implemented(self):
+    def test_cpp_aoti_device_guard(self):
         overrides = NewNPUDeviceOpOverrides()
-        with self.assertRaises(NotImplementedError):
-            overrides.cpp_aoti_device_guard()
+        result = overrides.cpp_aoti_device_guard()
+        excepted = "AOTINpuGuard"
+        self.assertEqual(result, excepted)
 
     def test_device_guard(self):
         overrides = NewNPUDeviceOpOverrides()
