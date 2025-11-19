@@ -1790,6 +1790,37 @@ void ProcessGroupHCCL::workCleanupLoop()
             continue;
         }
 
+        {
+            std::unique_lock<std::mutex> maplock(mutex_);
+            HcclResult hr_asyncerror = {};
+            for (const auto & [name, hcclComms] : devHCCLCommMap_) {
+                for (auto& hcclComm : hcclComms) {
+                    if (hcclComm == nullptr) {
+                        continue;
+                    }
+                    auto comm = hcclComm->getHcclComm();
+                    HCCL_CHECK_ERROR(HcclGetCommAsyncError(comm, &hr_asyncError));
+                    if (hr_asyncError == HCCL_E_REMOTE) {
+                        if (asyncErrorHandling_ == NoHandling) {
+                            LOG(INFO) << "[Rank" << rank_
+                                        << "] HCCL_ASYNC_ERROR_HANDLING == 0 only print LOG :"
+                                        << "HCCLCOMM vector"
+                                        << name
+                                        << " got RDMA CQE ERROR via HcclGetCommAsyncError"
+                        } else if (asyncErrorHandling_ == TearDown) {
+                        if (asyncErrorHandling_ == NoHandling) {
+                            LOG(ERROR) << "[Rank" << rank_
+                                        << "] HCCL_ASYNC_ERROR_HANDLING == 1 teardown and destroy comm :"
+                                        << "HCCLCOMM vector"
+                                        << name
+                                        << " got RDMA CQE ERROR via HcclGetCommAsyncError"
+                            hcclComm->destroyHcclComm();
+                        }
+                    }
+                }
+            }
+        }
+
         for (auto it = workMetaList_.begin(); it != workMetaList_.end();
              /* no increment */) {
             auto& work = *it;
