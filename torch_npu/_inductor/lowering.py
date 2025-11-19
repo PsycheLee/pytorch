@@ -7,6 +7,7 @@ from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper
 from torch._inductor.ir import Reduction
 from torch._inductor.lowering import sum_, clone
 from torch._inductor.utils import sympy_product
+from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._prims_common import (
     is_boolean_dtype,
     is_integer_dtype,
