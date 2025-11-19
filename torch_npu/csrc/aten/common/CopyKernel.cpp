@@ -102,7 +102,7 @@ void copy_between_host_and_device(
             auto& storage = torch_npu::utils::is_npu(dst) ? src.storage() : dst.storage();
             NPU_CHECK_ERROR(CachingHostAllocator_recordEvent(storage.mutable_data(), storage.data_ptr().get_context(), stream), "aclrtSynchronizeStreamWithTimeout");
         }
-    else {
+    } else {
         aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
         auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
             std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()),
