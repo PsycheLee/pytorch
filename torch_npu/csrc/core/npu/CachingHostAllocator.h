@@ -8,6 +8,18 @@
 
 namespace at_npu {
 namespace native {
+struct Stat {
+    int64_t current = 0;
+    int64_t peak = 0;
+};
+
+// Struct containing memory allocator summary statistics for pin memory.
+struct PinMemoryStats {
+    // SUM: bytes requested by client code
+    Stat allocated_bytes;
+    // SUM: bytes reserved by this memory allocator (both free and used)
+    Stat reserved_bytes;
+};
 
 TORCH_NPU_API c10::Allocator* getCachingHostAllocator();
 
@@ -16,6 +28,8 @@ TORCH_NPU_API aclError CachingHostAllocator_recordEvent(void* ptr, aclrtMemcpyKi
 TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr);
 // Releases cached pinned memory allocations via npuHostFree
 TORCH_NPU_API void CachingHostAllocator_emptyCache();
+
+TORCH_NPU_API PinMemoryStats CachingHostAllocator_stats();
 
 c10::Allocator* getPinnedMemoryAllocator();
 
