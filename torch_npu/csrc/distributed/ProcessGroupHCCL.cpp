@@ -1820,7 +1820,7 @@ void ProcessGroupHCCL::workCleanupLoop()
                         } else {
                             LOG(ERROR) << "[Rank" << rank_ << "] Unknown HcclGetCommAsyncError AsycnError";
                         }
-                    } 
+                    }
                 }
             }
         }
