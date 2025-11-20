@@ -1,7 +1,7 @@
 import os
 import torch
-import torch_npu
 from torch._dynamo.variables import TorchInGraphFunctionVariable
+import torch_npu
 
 __all__ = []
 
