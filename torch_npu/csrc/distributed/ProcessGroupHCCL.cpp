@@ -1792,7 +1792,7 @@ void ProcessGroupHCCL::workCleanupLoop()
 
         {
             std::unique_lock<std::mutex> maplock(mutex_);
-            HcclResult hr_asyncerror = {};
+            HcclResult hr_asyncError = {};
             for (const auto & [name, hcclComms] : devHCCLCommMap_) {
                 for (auto& hcclComm : hcclComms) {
                     if (hcclComm == nullptr) {
