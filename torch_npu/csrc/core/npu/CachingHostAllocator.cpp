@@ -1049,7 +1049,6 @@ namespace at_npu {
                             return c;
                         }
                     }
-                    auto segment_size = c10_npu::NPUCachingAllocator::kLargeBuffer;
 
                     auto segment = new (std::nothrow) ExpandableSegment(segmentSize);
                     if (!segment) {
