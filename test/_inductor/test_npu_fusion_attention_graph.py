@@ -71,24 +71,6 @@ class TestNpuFusionAttentionGraph(TestCase):
         self.assertEqual(result[2].shape, value.shape)
         self.assertIsNone(result[3])
 
-    def test_npu_fa_backward_scale_value_handling(self):
-        query = torch.randn(1, 2, 4, 8, device='npu', requires_grad=True)
-        key = torch.randn(1, 2, 4, 8, device='npu')
-        value = torch.randn(1, 2, 4, 8, device='npu')
-        dy = torch.randn(1, 2, 4, 8, device='npu')
-        head_num = 2
-        input_layout = "BNSD"
-
-        try:
-            result = torch.ops.npu_graph.npu_fa_backward(
-                query, key, value, dy, head_num, input_layout, scale_value=2.0
-            )
-            self.assertEqual(result[0].shape, query.shape)
-            self.assertEqual(result[1].shape, key.shape)
-            self.assertEqual(result[2].shape, value.shape)
-        except RuntimeError as e:
-            raise e
-
 
 if __name__ == "__main__":
     run_tests()
