@@ -178,13 +178,13 @@ struct HostAllocator {
         return ACL_ERROR_NONE;
     }
 
-    aclError recordEvent(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream)
+    aclError recordEvent(void *ptr, c10_npu::NPUStream stream)
     {
         std::lock_guard<std::mutex> lock(mutex);
 
         auto it = blocks.find(ptr);
         if (it == blocks.end()) {
-            if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
+            if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist()) {
                 return ACL_ERROR_NONE;
             }
             // Sync when host memory is allocated by malloc
@@ -321,10 +321,9 @@ static HostAllocator& getHostAllocator()
 
 aclError CachingHostAllocator_recordEvent(
     void *ptr,
-    aclrtMemcpyKind kind,
     c10_npu::NPUStream stream)
 {
-    return getHostAllocator().recordEvent(ptr, kind, stream);
+    return getHostAllocator().recordEvent(ptr, stream);
 }
 
 bool CachingHostAllocator_isPinned(void *ptr)

@@ -460,7 +460,7 @@ int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
     logger->debug("MemcopyAsyncFunc Run.");
     aclError ret;
     bool flag;
-    if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && cur_paras->kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
+    if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist()) {
         flag = true;
         ret = c10_npu::acl::AclrtMemcpyAsyncWithCondition(cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
     } else {
