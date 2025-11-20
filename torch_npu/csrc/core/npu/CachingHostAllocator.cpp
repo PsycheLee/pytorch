@@ -31,9 +31,8 @@ namespace at_npu {
 
         namespace {
             constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded to at least 512 bytes
-            constexpr size_t kMinLargeAlloc = 10485760;           // allocations between 1 and 10 MiB may use kLargeBuffer
-            constexpr size_t kRoundLarge = 2097152;               // round up large allocs to 2 MiB
-            constexpr size_t device_total = static_cast<size_t>(64) * 1024 * 1024 * 1024; // 64 GB
+            constexpr size_t segmentSize = 20971520;               // segment size 20M
+            constexpr size_t deviceTotalSize = static_cast<size_t>(64) * 1024 * 1024 * 1024; // 64 GB
 
             void update_stat(Stat &stat, int64_t amount)
             {
@@ -224,7 +223,7 @@ namespace at_npu {
                         // we allocate enough address space for 1 1/8 the total memory on the NPU.
                         // This allows for some cases where we have to unmap pages earlier in the
                         // segment to put them at the end.
-                        max_handles_ = numSegments(device_total + device_total / 8);
+                        max_handles_ = numSegments(deviceTotalSize + deviceTotalSize / 8);
                     }
 
                     NPU_CHECK_ERROR(
@@ -670,8 +669,8 @@ namespace at_npu {
             };
 
             struct AllocParams {
-                AllocParams(size_t size, BlockPool *pool, size_t alloc_size)
-                    : search_key(size), pool(pool), alloc_size(alloc_size), block(nullptr), err(ACL_ERROR_NONE)
+                AllocParams(size_t size, BlockPool *pool)
+                    : search_key(size), pool(pool), block(nullptr), err(ACL_ERROR_NONE)
                 {}
 
                 size_t size() const
@@ -681,7 +680,6 @@ namespace at_npu {
 
                 Block search_key;
                 BlockPool *pool;
-                size_t alloc_size;
                 Block *block;
                 aclError err;
             };
@@ -704,8 +702,7 @@ namespace at_npu {
                     auto size = round_size(orig_size);
                     auto &pool = blocks_pool;
 
-                    const size_t alloc_size = get_allocation_size(size);
-                    AllocParams params(size, &pool, alloc_size);
+                    AllocParams params(size, &pool);
 
                     // First, try to get a block from the existing pool.
                     bool block_found = get_free_block(params) || alloc_block(params);
@@ -977,18 +974,9 @@ namespace at_npu {
                     size = size + 32;
                     if (size < kMinBlockSize) {
                         return kMinBlockSize;
-                    } else {
-                        return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
                     }
-                }
 
-                static size_t get_allocation_size(size_t size)
-                {
-                    if (size < kMinLargeAlloc) {
-                        return c10_npu::NPUCachingAllocator::kLargeBuffer;
-                    } else {
-                        return kRoundLarge * ((size + kRoundLarge - 1) / kRoundLarge);
-                    }
+                    return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
                 }
 
                 bool get_free_block(AllocParams &p)
@@ -1063,7 +1051,7 @@ namespace at_npu {
                     }
                     auto segment_size = c10_npu::NPUCachingAllocator::kLargeBuffer;
 
-                    auto segment = new (std::nothrow) ExpandableSegment(segment_size);
+                    auto segment = new (std::nothrow) ExpandableSegment(segmentSize);
                     if (!segment) {
                         ASCEND_LOGE("Failed to allocate ExpandableSegment.");
                         return nullptr;

@@ -5,7 +5,7 @@
 namespace c10_npu {
     namespace NPUCachingAllocator {
         constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
-        constexpr size_t kLargeBuffer = 20971520;             // "large" allocations may be packed in 20 MiB blocks
+        constexpr size_t minMaxSplitSizeMb = 20971520;        // minimum value of max_split_size
         class CachingAllocatorConfig {
         public:
             static size_t max_split_size()

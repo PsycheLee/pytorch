@@ -36,10 +36,10 @@ namespace c10_npu {
             consumeToken(config, ++i, ':');
             if (++i < config.size()) {
                 size_t val1 = static_cast<size_t>(stoi(config[i]));
-                TORCH_CHECK(val1 > kLargeBuffer / (1024 * 1024),
-                    "CachingAllocator option max_split_size_mb too small, must be > ", kLargeBuffer / (1024 * 1024),
+                TORCH_CHECK(val1 > minMaxSplitSizeMb / (1024 * 1024),
+                    "CachingAllocator option max_split_size_mb too small, must be > ", minMaxSplitSizeMb / (1024 * 1024),
                     OPS_ERROR(ErrCode::VALUE));
-                val1 = std::max(val1, kLargeBuffer / (1024 * 1024));
+                val1 = std::max(val1, minMaxSplitSizeMb / (1024 * 1024));
                 val1 = std::min(val1, (std::numeric_limits<size_t>::max() / (1024 * 1024)));
                 m_max_split_size = val1 * 1024 * 1024;
             } else {
