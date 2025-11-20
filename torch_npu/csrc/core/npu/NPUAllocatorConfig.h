@@ -6,6 +6,9 @@ namespace c10_npu {
     namespace NPUCachingAllocator {
         constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
         constexpr size_t minMaxSplitSizeMb = 20971520;        // minimum value of max_split_size
+        constexpr size_t kMB = 1024 * 1024;                   // 1 MB
+        constexpr size_t k20MB = 20;                          // 20 MB for segmemt_size
+        constexpr size_t k512MB = 512;                        // 512 MB for segmemt_size
         class CachingAllocatorConfig {
         public:
             static size_t max_split_size()
@@ -38,6 +41,11 @@ namespace c10_npu {
                 return instance().m_page_size_1g;
             }
 
+            static size_t segment_size_mb()
+            {
+                return instance().m_segment_size_mb;
+            }
+
             static CachingAllocatorConfig &instance()
             {
                 static CachingAllocatorConfig *s_instance = ([]() {
@@ -66,12 +74,15 @@ namespace c10_npu {
 
             bool m_page_size_1g = false; // 新增1G页配置标志
 
+            size_t m_segment_size_mb;
+
             CachingAllocatorConfig()
                 : m_max_split_size(std::numeric_limits<size_t>::max()),
                   m_garbage_collection_threshold(0),
                   m_expandable_segments(false),
                   m_host_expandable_segments(false),
-                  m_base_addr_aligned_size(kAlignRoundLarge)
+                  m_base_addr_aligned_size(kAlignRoundLarge),
+                  m_segment_size_mb(0)
             {}
 
             void lexArgs(const char *env, std::vector<std::string> &config);
@@ -89,6 +100,8 @@ namespace c10_npu {
             size_t parseAddrAlignSize(const std::vector<std::string> &config, size_t i);
 
             size_t parsePageSize(const std::vector<std::string> &config, size_t i);
+
+            size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
         };
     } // namespace NPUCachingAllocator
 } // namespace c10_npu

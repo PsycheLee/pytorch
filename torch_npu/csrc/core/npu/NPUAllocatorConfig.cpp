@@ -144,6 +144,21 @@ namespace c10_npu {
             return i + 2; // 返回最后处理的索引位置
         }
 
+        size_t CachingAllocatorConfig::parseSegmentSizeMb(const std::vector<std::string> &config, size_t i)
+        {
+            consumeToken(config, ++i, ':');
+            if (++i < config.size()) {
+                size_t val = static_cast<size_t>(stoi(config[i]));
+                TORCH_CHECK(val >= k20MB && val <= k512MB,
+                            "CachingAllocator option segment_size_mb error, must be [20, 512], dtype is int",
+                            OPS_ERROR(ErrCode::VALUE));
+                m_segment_size_mb = val * kMB;
+            } else {
+                TORCH_CHECK(false, "Error, expecting segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
+            }
+            return i;
+        }
+
         void CachingAllocatorConfig::parseArgs(const char *env)
         {
             // If empty, set the default values
@@ -171,6 +186,8 @@ namespace c10_npu {
                     i = parseAddrAlignSize(config, i);
                 } else if (config[i] == "page_size") {
                     i = parsePageSize(config, i);
+                } else if (config[i] == "segment_size_mb") {
+                    i = parseSegmentSizeMb(config, i);
                 } else {
                     TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], OPS_ERROR(ErrCode::PARAM));
                 }
