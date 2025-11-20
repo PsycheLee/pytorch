@@ -182,7 +182,7 @@ namespace at_npu {
                             ASCEND_LOGD("Remap cached physical handles for block %zu", i);
                             handle = pool->free_physical_handles_.back();
                             pool->free_physical_handles_.pop_back();
-                            handles_.at(i) = Handle{handle, std::nullopt};
+                            handles_.at(i) = Handle{handle};
                             continue;
                         }
                         aclrtPhysicalMemProp prop = {};
@@ -204,7 +204,7 @@ namespace at_npu {
                             return rangeFromHandles(begin, begin);
                         }
                         NPU_CHECK_ERROR(status, "aclrtMallocPhysical");
-                        handles_.at(i) = Handle{handle, std::nullopt};
+                        handles_.at(i) = Handle{handle};
                     }
                     for (auto i : c10::irange(begin, end)) {
                         NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem(static_cast<char *>(ptr_) + i * segment_size_, segment_size_, 0,
@@ -373,7 +373,7 @@ namespace at_npu {
             }
 
             struct HostAllocator {
-                virtual ~HostAllocator() = default
+                virtual ~HostAllocator() = default;
 
                 using Comparison = bool (*)(const BlockSize &, const BlockSize &);
 
@@ -647,17 +647,14 @@ namespace at_npu {
 
                     if (!block_found) {
                         if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
-                            ASCEND_LOGE("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
+                            AT_ERROR("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
                              ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
                              ". You might be able to retry after freeing up memory using torch_npu.npu.host_empty_cache().");
                         }
                         return params.err;
                     }
 
-                    bool split_remainder = params.block->size - params.size() >= kMinBlockSize;
-
-                    auto found_block = alloc_found_block(std::move(params), orig_size, split_remainder);
-                    update_stat(stats.allocated_bytes, static_cast<std::int64_t>(found_block->size));
+                    auto found_block = alloc_found_block(std::move(params), orig_size);
                     *ptr = found_block->ptr;
                     return ACL_ERROR_NONE;
                 }
@@ -726,14 +723,14 @@ namespace at_npu {
                 {
                     block->allocated = false;
 
-                    if (!block->streams.empty()) {
-                        aclError err = insertEvents(*block);
-                        if (err != ACL_ERROR_NONE) {
-                            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
-                            return;
-                        }
-                    } else {
+                    if(block->streams.empty()) {
                         free_block(block);
+                        return;
+                    }
+
+                    aclError err = insertEvents(*block);
+                    if (err != ACL_ERROR_NONE) {
+                        CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
                     }
                 }
 
@@ -750,7 +747,6 @@ namespace at_npu {
                 void release_blocks(BlockPool &pool, bool free_physical)
                 {
                     std::vector<Block *> to_unmap;
-                    // Frees all non-split blocks
                     auto it = pool.blocks.begin();
                     while (it != pool.blocks.end()) {
                         Block *block = *it;
@@ -950,7 +946,7 @@ namespace at_npu {
                     } else {
                         p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
                     }
-                    return bool(p.block);
+                    return static_cast<bool>(p.block);
                 }
 
                 // returns the smallest possible address in any segment
@@ -960,7 +956,10 @@ namespace at_npu {
                 {
                     Block key(0);
 
-                    auto allocatable = [](Block *b) { return b && !b->allocated && b->event_count == 0 && b->streams.empty(); };
+                    auto allocatable = [](Block *b) {
+                        return b && !b->allocated && b->event_count == 0 && b->streams.empty();
+                    };
+
                     auto has_available_address_space = [&](Block *b) {
                         size_t bytes = 0;
                         while (bytes < size && allocatable(b)) {
@@ -1066,7 +1065,7 @@ namespace at_npu {
                     return candidate;
                 }
 
-                void synchronize_and_free_events(bool check_error)
+                void synchronize_and_free_events(const bool check_error)
                 {
                     while (!npu_events.empty()) {
                         auto &e = npu_events.front();
@@ -1091,7 +1090,7 @@ namespace at_npu {
                     }
                 }
 
-                Block *alloc_found_block(AllocParams params, size_t orig_size, bool split_remainder)
+                Block *alloc_found_block(const AllocParams params, const size_t orig_size)
                 {
                     auto size = params.size();
                     auto pool = params.pool;
@@ -1101,8 +1100,7 @@ namespace at_npu {
                     Block *block = params.block;
                     Block *remaining = nullptr;
 
-                    const bool already_split = block->is_split();
-                    if (split_remainder) {
+                    if (params.block->size - params.size() >= kMinBlockSize) {
                         remaining = block;
 
                         block = new Block(size, pool, block->ptr);
@@ -1122,6 +1120,7 @@ namespace at_npu {
                     block->allocated = true;
                     block->requested_size = orig_size;
                     active_blocks[block->ptr] = block;
+                    update_stat(stats.allocated_bytes, static_cast<std::int64_t>(block->size));
                     return block;
                 }
 
