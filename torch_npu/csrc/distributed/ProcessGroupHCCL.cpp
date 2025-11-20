@@ -1800,23 +1800,27 @@ void ProcessGroupHCCL::workCleanupLoop()
                     }
                     auto comm = hcclComm->getHcclComm();
                     HCCL_CHECK_ERROR(HcclGetCommAsyncError(comm, &hr_asyncError));
-                    if (hr_asyncError == HCCL_E_REMOTE) {
-                        if (asyncErrorHandling_ == NoHandling) {
+                    
+                    if (asyncErrorHandling_ == NoHandling) {
+                        if (hr_asyncError == HCCL_E_REMOTE) {
                             LOG(INFO) << "[Rank" << rank_
                                         << "] HCCL_ASYNC_ERROR_HANDLING == 0 only print LOG :"
-                                        << "HCCLCOMM vector"
-                                        << name
-                                        << " got RDMA CQE ERROR via HcclGetCommAsyncError"
-                        } else if (asyncErrorHandling_ == TearDown) {
-                        if (asyncErrorHandling_ == NoHandling) {
+                                        << "HCCLCOMM vector" << name
+                                        << " got RDMA CQE ERROR via HcclGetCommAsyncError";
+                        } else {
+                            LOG(INFO) << "[Rank" << rank_ << "] Unknown HcclGetCommAsyncError AsycnError";
+                        }
+                    } else if (asyncErrorHandling_ == TearDown) {
+                        if (hr_asyncError == HCCL_E_REMOTE) {
                             LOG(ERROR) << "[Rank" << rank_
                                         << "] HCCL_ASYNC_ERROR_HANDLING == 1 teardown and destroy comm :"
-                                        << "HCCLCOMM vector"
-                                        << name
-                                        << " got RDMA CQE ERROR via HcclGetCommAsyncError"
+                                        << "HCCLCOMM vector" << name
+                                        << " got RDMA CQE ERROR via HcclGetCommAsyncError";
                             hcclComm->destroyHcclComm();
+                        } else {
+                            LOG(ERROR) << "[Rank" << rank_ << "] Unknown HcclGetCommAsyncError AsycnError";
                         }
-                    }
+                    } 
                 }
             }
         }
