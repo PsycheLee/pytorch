@@ -87,9 +87,6 @@ class TestNpuFusionAttentionGraph(TestCase):
             self.assertEqual(result[1].shape, key.shape)
             self.assertEqual(result[2].shape, value.shape)
         except RuntimeError as e:
-            if "aclnnFlashAttentionScoreGrad" in str(e):
-                pass
-            else:
                 raise e
 
 
