@@ -1975,7 +1975,7 @@ std::exception_ptr ProcessGroupHCCL::checkForHCCLErrorsInternal(
     for (const auto& hcclComm : hcclComms) {
         HcclResult hcclAsyncErr = hcclComm->checkForHcclError();
         if (hcclAsyncErr != HCCL_SUCCESS) {
-            auto errmsg = c10_npu::acl::AclGetErrMsg();
+            auto errmsg = c10_npu::c10_npu_get_error_message();
             return std::make_exception_ptr(std::runtime_error(errmsg ? errmsg : ""));
         }
     }
