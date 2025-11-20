@@ -89,12 +89,15 @@ using stream_set = ska::flat_hash_set<c10_npu::NPUStream>;
 constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded to at least 512 bytes
 constexpr size_t kSmallSize = 1048576;                // largest "small" allocation is 1 MiB
 constexpr size_t kSmallBuffer = 2097152;              // "small" allocations are packed in 2 MiB blocks
-constexpr size_t kLargeBuffer = 20971520;              // "large" allocations are packed in 20 MiB blocks
+constexpr size_t kLargeBuffer = 20971520;             // "large" allocations may be packed in 20 MiB blocks
 constexpr size_t kExtraLargeBuffer = 1073741824;      // "extra large" allocations may be packed in 1 GB blocks
 constexpr size_t kMinLargeAlloc = 10485760;           // allocations between 1 and 10 MiB may use kLargeBuffer
 constexpr size_t kRoundLarge = 2097152;               // round up large allocs to 2 MiB
 constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
 constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
+constexpr size_t kMB = 1024 * 1024;                   // 1 MB
+constexpr size_t k20MB = 20;                          // 20 MB for segmemt_size
+constexpr size_t k512MB = 512;                        // 512 MB for segmemt_size
 const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version which supports 1g mem 8.1.RC1
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
 const std::string kCannModule = "CANN";               // cann module name
@@ -2049,7 +2052,9 @@ private:
                 return c;
             }
         }
-        auto segment_size = pool->is_small ? kSmallBuffer : kLargeBuffer;
+        auto custom_segment_size = CachingAllocatorConfig::segment_size_mb();
+        auto segment_size = pool->is_small ?
+                kSmallBuffer : (custom_segment_size > 0 ? custom_segment_size : kLargeBuffer);
         // 此处申请虚拟内存，segment_size是页大小，实际虚拟内存巨大
         if (IsMallocPage1GMem(pool->is_small)) {
             segment_size = kExtraLargeBuffer;
