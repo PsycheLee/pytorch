@@ -31,8 +31,8 @@ namespace at_npu {
 
         namespace {
             constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded to at least 512 bytes
-            constexpr size_t segmentSize = 20971520;               // segment size 20M
-            constexpr size_t deviceTotalSize = static_cast<size_t>(64) * 1024 * 1024 * 1024; // 64 GB
+            constexpr size_t segmentSize = 20971520;              // segment size 20M
+            constexpr size_t deviceTotalSize = 68719476736;       // 64 GB
 
             void update_stat(Stat &stat, int64_t amount)
             {
@@ -67,39 +67,42 @@ namespace at_npu {
             struct Block : public BlockSize {
                 bool allocated;  // true if the block is currently allocated
                 int event_count; // number of outstanding npu events
-                size_t requested_size;  // memory originally requested
-                BlockPool *pool;        // owning memory pool
+                size_t requested_size{};  // memory originally requested
+                BlockPool *pool{};        // owning memory pool
                 bool mapped{ true };    // is the virtual address range this Block references
                                         // backed by physical pages. Always true when
                                         // expandable_segment_ is null. When false
                                         // This Block will be aligned to the segment size
                                         // of its expandable_segment_.
-                Block *prev;            // prev block if split from a larger allocation
-                Block *next;            // next block if split from a larger allocation
+                Block *prev{};            // prev block if split from a larger allocation
+                Block *next{};            // next block if split from a larger allocation
                 ExpandableSegment *expandable_segment_{ nullptr };
                 std::unordered_set<c10_npu::NPUStream> streams;
-                Block(size_t size, void *ptr, bool allocated)
-                    : BlockSize(size, ptr), allocated(allocated), event_count(0) {}
-
-                Block(size_t size, BlockPool *pool, void *ptr)
+                Block(const size_t size, void *ptr, const bool allocated)
                     : BlockSize(size, ptr),
-                    requested_size(0),
-                    pool(pool),
-                    allocated(0),
-                    prev(nullptr),
-                    next(nullptr),
-                    event_count(0)
+                      allocated(allocated),
+                      event_count(0)
+                    {}
+
+                Block(const size_t size, BlockPool *pool, void *ptr)
+                    : BlockSize(size, ptr),
+                      allocated(false),
+                      event_count(0),
+                      requested_size(0),
+                      pool(pool),
+                      prev(nullptr),
+                      next(nullptr)
                 {}
 
                 // constructor for search key
-                Block(size_t size)
+                Block(const size_t size)
                     : BlockSize(size, nullptr),
-                    requested_size(0),
-                    pool(nullptr),
-                    allocated(0),
-                    prev(nullptr),
-                    next(nullptr),
-                    event_count(0)
+                      allocated(false),
+                      event_count(0),
+                      requested_size(0),
+                      pool(pool),
+                      prev(nullptr),
+                      next(nullptr)
                 {}
 
                 bool is_split() const
@@ -141,83 +144,8 @@ namespace at_npu {
                 SegmentRange(void *p, size_t s) : ptr(static_cast<char *>(p)), size(s) {}
             };
 
-            /*
-            Note [Expandable Segments]
-            Rationale
-            For large (>2MB) allocations, the allocator calls aclrtMalloc to get allocations
-            that are the same size as whataclrtMalloc the user requests. In the future, parts of these
-            allocations can be reused for other requests if they are free. This works well
-            when the program makes many requests of exactly the same size or of sizes that
-            even multiples of that size. Many deep learning models follow this behavior.
-            However, one common exception is when the batch size changes slightly from one
-            iteration to the next, e.g. in batched inference. When the program runs
-            initially with batch size N, it will make allocations appropriate for that size.
-            If in the future, it runs at size N - 1, the existing allocations will still be
-            big enough. However, if it runs at size N + 1, then it will have to make new
-            allocations that are slightly larger. Not all the tensors are the same size.
-            Some might be (N + 1)*A and others (N + 1)*A*B where A and B are some non-batch
-            dimensions in the model. Because the allocator reuses existing allocations when
-            they are big enough, some number of (N + 1)*A allocations will actually fit in
-            the already existing N*B*A segments, though not perfectly. As the model runs it
-            will partially fill up all of these segments leaving unusable free slices of
-            memory at the end of these segments. The allocator at some point will need to
-            aclrtMalloc a new (N + 1)*A*B segment. If there is not enough memory, there is
-            now no way to recover the slices of memory that are free at the end of existing
-            segments. With models 50+ layers deep, this pattern might repeat 50+ times
-            creating many slivers.
-            Approach
-            Expandable segments allows the allocator to create a segment initially and then
-            expand its size later when more memory is needed. Instead of making one segment
-            per allocation, it tries to make one segment (per stream) that grows as
-            necessary. Now when the N + 1 case runs, the allocations will tile nicely into
-            the one large segment until it fills up. Then more memory is requested and
-            appended to the end of the segment. This process does not create as many slivers
-            of unusable memory, so it is more likely to succeed at finding this memory.
-            Implementation
-            The expandable_segments:True option is used to enable/disable this behavior. We
-            use npu's low-level memory APIs, which are similar to mmap, to extend the
-            memory segments. These APIs separate the allocation of physical memory
-            (AclrtMallocPhysical) from the allocation of virtual address space (AclrtReserveMemAddress)
-            and the associate between them AclrtMapMem.
-            When we allocate a new segment, we allocate enough address space to map
-            basically the entire physical memory of the NPU (there is 256TiB of address
-            space), but we only map enough physical memory to handle the current amount of
-            memory needed by the program. As more is requested, we add more physical memory
-            to the segment. This can work at the granularity of NPU pages which are 2MiB
-            currently.
-            If we end up out of memory, we can unmap all the memory in our segment
-            corresponding to empty physical pages, and return it to NPU for use at another
-            address in the segment or in a segment for a different stream.
-            A current limitation of NPU's API is that physical memory
-            (aclrtDrvMemHandle) cannot be split up after it is mapped even if the
-            handle holds multiple NPU pages. The cost to map/unmap memory is proportional to
-            the number of physical memory chunks that were allocated (mapping 10 separately
-            allocated 2MiB pages takes 10x time compared to mapping one 20MiB physical
-            allocation of 10 pages).  Changing memory mappings also appears to involve at
-            least some synchronous actions with the NPU and so should be considered an
-            expensive operation. To limit overhead, we use 2MiB pages for our small pool and
-            20MiB pages for our large pool. Initially allocation using expandable_blocks
-            will be slower than aclrtMalloc, though still in the milliseconds range for
-            mapping the entire memory.
-            When mapping new memory to expand the segment, we look for the lowest address at
-            which we can fit a new allocation by adding new pages. Normally this will be at
-            the end of the block. But if have previously unmapped blocks earlier in the
-            segment during an OOM, it will first try to fill in those gaps to keep the
-            segment as a single block. By allocating at the lowest address we encourage
-            the split up parts of the block to merge into a single block again, reducing
-            fragmentation potential.
-            Allocation of blocks in the segment uses the same best-fit heuristics of the
-            rest of the allocator.
-            Expandable blocks can be enabled/disabled throughout the run of a program. When
-            disabled, the allocator will not put new allocations in an expandable block.
-            Limitations
-            * Slightly slower initial memory allocation speed.
-            * IPC of npu tensors (e.g. for multiprocess dataloaders) is not supported.
-            However, it is possible to temporarily disable (expandable_segments:False) the
-            bevhavior for allocator tensors that need to be used cross-process.
-            */
             struct ExpandableSegment {
-                ExpandableSegment(size_t size) : segment_size_(size)
+                explicit ExpandableSegment(size_t size) : segment_size_(size)
                 {
                     if (max_handles_ == 0) {
                         // we allocate enough address space for 1 1/8 the total memory on the NPU.
@@ -231,6 +159,7 @@ namespace at_npu {
                     ASCEND_LOGD("ExpandableHostAllocator malloc by AclrtReserveMemAddress: size=%zu, segment_size=%zu",
                         segment_size_ * max_handles_, segment_size_);
                 }
+
                 // begin must be aligned to segment_size_.
                 // returns the actual range mapped, which may be
                 // greater than requested if size is not aligned to segment_size_.
@@ -263,7 +192,7 @@ namespace at_npu {
                         prop.location.type = ACL_MEM_LOCATION_TYPE_HOST;
                         prop.location.id = 0;
                         prop.reserve = 0;
-                        ASCEND_LOGD("Alloc memory from physical device for block %zu", i);
+                        ASCEND_LOGD("Alloc memory from physical host for block %zu", i);
                         auto status = c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
                         if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                             for (auto j : c10::irange(begin, i)) {
@@ -278,7 +207,7 @@ namespace at_npu {
                         handles_.at(i) = Handle{handle, std::nullopt};
                     }
                     for (auto i : c10::irange(begin, end)) {
-                        NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *)ptr_ + i * segment_size_, segment_size_, 0,
+                        NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem(static_cast<char *>(ptr_) + i * segment_size_, segment_size_, 0,
                             handles_.at(i).value().handle, 0, nullptr));
                     }
                     ASCEND_LOGD("ExpandableHostAllocator map: segment_size=%zu", segment_size_);
@@ -288,7 +217,7 @@ namespace at_npu {
                 // unmaps all the completely empty segment_size_ segments between
                 // [begin, begin + size), returns the offset where the range begin,
                 // and the actual size unmapped (multiple of segment_size_)
-                SegmentRange unmap(SegmentRange range, BlockPool *pool)
+                SegmentRange unmap(const SegmentRange range, BlockPool *pool)
                 {
                     auto begin = segmentRight(range.ptr);
                     auto end = segmentLeft(range.ptr + range.size);
@@ -301,7 +230,7 @@ namespace at_npu {
 
                 char *ptr() const
                 {
-                    return (char *)ptr_;
+                    return static_cast<char *>(ptr_);
                 }
 
                 size_t size() const
@@ -322,7 +251,7 @@ namespace at_npu {
                     for (auto i : c10::irange(begin, end)) {
                         Handle h = handles_.at(i).value();
                         handles_.at(i) = std::nullopt;
-                        NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, nullptr));
+                        NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem(static_cast<char *>(ptr_) + segment_size_ * i, nullptr));
                         if (!pool) {
                             NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
                         } else {
@@ -340,7 +269,7 @@ namespace at_npu {
                     }
                 }
 
-                void forEachAllocatedRange(std::function<void(size_t, size_t)> fn)
+                void forEachAllocatedRange(const std::function<void(size_t, size_t)> fn) const
                 {
                     size_t start = 0;
                     for (auto i : c10::irange(handles_.size())) {
@@ -353,34 +282,33 @@ namespace at_npu {
                     }
                 }
 
-                size_t numSegments(size_t size)
+                size_t numSegments(const size_t size) const
                 {
                     return (size + segment_size_ - 1) / segment_size_;
                 }
 
-                size_t segmentLeft(char *p)
+                size_t segmentLeft(const char *p) const
                 {
                     auto size = p - ptr();
                     return static_cast<size_t>(size) / segment_size_;
                 }
 
-                size_t segmentRight(char *p)
+                size_t segmentRight(const char *p) const
                 {
                     auto size = p - ptr();
                     return numSegments(size);
                 }
 
-                SegmentRange rangeFromHandles(size_t begin, size_t end)
+                SegmentRange rangeFromHandles(size_t begin, size_t end) const
                 {
-                    return SegmentRange(ptr() + segment_size_ * begin, segment_size_ * (end - begin));
+                    return {ptr() + segment_size_ * begin, segment_size_ * (end - begin)};
                 }
 
                 void *ptr_{};
-                size_t max_handles_;
-                size_t segment_size_;
+                size_t max_handles_{};
+                size_t segment_size_{};
                 struct Handle {
                     aclrtDrvMemHandle handle;
-                    std::optional<uint64_t> shareableHandle;
                 };
                 std::vector<std::optional<Handle>> handles_;
             };
@@ -445,6 +373,8 @@ namespace at_npu {
             }
 
             struct HostAllocator {
+                virtual ~HostAllocator() = default
+
                 using Comparison = bool (*)(const BlockSize &, const BlockSize &);
 
                 HostAllocator() : available(BlockComparator) {}
@@ -643,8 +573,9 @@ namespace at_npu {
 
                     return err;
                 }
+
                 /* * Returns a copy of the memory allocator stats * */
-                PinMemoryStats getStats()
+                PinMemoryStats getStats() const
                 {
                     return stats;
                 }
@@ -670,7 +601,9 @@ namespace at_npu {
 
             struct AllocParams {
                 AllocParams(size_t size, BlockPool *pool)
-                    : search_key(size), pool(pool), block(nullptr), err(ACL_ERROR_NONE)
+                    : search_key(size),
+                      pool(pool),
+                      err(ACL_ERROR_NONE)
                 {}
 
                 size_t size() const
@@ -679,32 +612,31 @@ namespace at_npu {
                 }
 
                 Block search_key;
+
                 BlockPool *pool;
-                Block *block;
+
+                Block *block{};
+
                 aclError err;
             };
 
             struct ExpandableHostAllocator: HostAllocator {
 
             public:
-                ExpandableHostAllocator() : HostAllocator(), blocks_pool() {
-
-                }
-
                 aclError malloc(void **ptr, size_t orig_size) override
                 {
                     std::lock_guard<std::mutex> lock(mutex);
-                        // process outstanding npu events which may have occurred
+                    // process outstanding npu events which may have occurred
                     aclError err = process_events();
                     if (err != ACL_ERROR_NONE) {
                         return err;
                     }
-                    auto size = round_size(orig_size);
-                    auto &pool = blocks_pool;
+                    const auto size = round_size(orig_size);
 
-                    AllocParams params(size, &pool);
+                    AllocParams params(size, &blocks_pool);
 
                     // First, try to get a block from the existing pool.
+                    // If the block cannot be got from pool.blocks, try to get a block from the pool.unmapped.
                     bool block_found = get_free_block(params) || alloc_block(params);
 
 

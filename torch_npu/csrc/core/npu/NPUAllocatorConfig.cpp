@@ -94,6 +94,7 @@ namespace c10_npu {
                     "Expected a single True/False argument for host_expandable_segments", OPS_ERROR(ErrCode::PARAM));
                 m_host_expandable_segments = (config[i] == "True");
                 if (m_host_expandable_segments) {
+                    // 待补充CANN包兼容性相关校验
                     void *ptr = nullptr;
                     auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
                     if (status == ACL_ERROR_NONE && ptr != nullptr) {
