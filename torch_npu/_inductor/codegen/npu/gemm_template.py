@@ -1007,17 +1007,8 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
 
         return op
 
-    def check_op_preference(self, op_dict: Dict[str, "GemmOperation"]) -> Dict[str, "GemmOperation"]:
-        """
-        Helper method:
-
-        Determine whether a given Catlass GEMM op is suitable for its configs including
-        TileDescription, shape_desc, AICoreNum ...
-        """
-        return op_dict
-
     def gen_ops(
-        self, shape_desc: Tuple[int, int, int, int] # M, N, K, bais_type
+        self, shape_desc: Tuple[int, int, int, int]  # M, N, K, bais_type
     ) -> "List[Tuple[str, GemmOperation]]":  # type: ignore[name-defined]  # noqa: F821
         """
         Creates a list of Catlass GemmOperation instances that match the operation this template is designed to represent.
@@ -1044,7 +1035,6 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             ):
                 res[filter_res.configuration_name()] = filter_res
 
-        res = self.check_op_preference(res)
         log.debug("Got catlass configs: total number of ops: %d, ", len(res))
         return list(res.items())[: inductor_npu_config.catlass_max_profiling_configs]
 
@@ -1415,11 +1405,6 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         input_reorder: Optional[List[int]] = None,
     ):
         super().__init__(input_nodes, layout, alpha, beta, input_reorder)
-        self.gemm_kind_check_usage_funcs = {
-            catlass_lib.GemmKind.MultiCoreSplitkMatmulTla: self.multi_core_splitk_matmul_tla_usage_check,
-            catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla: self.tail_multi_core_splitk_matmul_tla_usage_check,
-            catlass_lib.GemmKind.StreamkMatmulTla: self.streamk_matmul_tla_usage_check,
-        }
 
     @staticmethod
     def add_catlass_gemm_choices(
@@ -1539,23 +1524,6 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         kernel_calls_val = (FFTS_ADDR_PREPARE, MM_FFTS_KERNEL_CALL_CATLASS_1X)
         self.kernel_calls_map.update({kind: kernel_calls_val for kind in gemm_kinds})
 
-    def check_op_preference(self, op_dict: Dict[str, "GemmOperation"]) -> Dict[str, "GemmOperation"]:
-        """
-        Helper method:
-
-        Determine whether a given Catlass GEMM op is suitable for its configs including
-        TileDescription, shape_desc, AICoreNum ...
-        """
-        result_op_dict: Dict[str, GemmOperation] = {}
-        for key, op in op_dict.items():
-            if op.gemm_kind in self.gemm_kind_check_usage_funcs:
-                if not self.gemm_kind_check_usage_funcs[op.gemm_kind](
-                    op.tile_description, self.shape_desc, num_cube_core
-                ):
-                    continue
-            result_op_dict[key] = op
-        return result_op_dict
-
     def _is_op_kind_supported(
         self,
         op_kind: "catlass_lib.GemmKind",  # type: ignore[name-defined]  # noqa: F821
@@ -1581,7 +1549,6 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             catlass_lib.GemmKind.StreamkMatmulTla,
             catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
             catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla,
-
         }
         if not inductor_npu_config.catlass_ignore_gemm_in_standard_mm:
             supported_kinds.add(catlass_lib.GemmKind.Gemm)
@@ -1781,20 +1748,3 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         )
 
         return arguments
-
-    def multi_core_splitk_matmul_tla_usage_check(self, tile_description, shape_desc, AICoreNum):
-        m1, n1, k1 = tile_description.l1_tile_shape
-        M, N, K, _ = shape_desc
-        return math.ceil(M / m1) * math.ceil(N / n1) < AICoreNum / 2
-
-    def tail_multi_core_splitk_matmul_tla_usage_check(self, tile_description, shape_desc, AICoreNum):
-        m1, n1, k1 = tile_description.l1_tile_shape
-        M, N, K, _ = shape_desc
-        B = math.ceil(M / m1) * math.ceil(N / n1)
-        return (B // AICoreNum == 1) & (B % AICoreNum < AICoreNum / 2)
-
-    def streamk_matmul_tla_usage_check(self, tile_description, shape_desc, AICoreNum):
-        m1, n1, k1 = tile_description.l1_tile_shape
-        M, N, K, _ = shape_desc
-        B = math.ceil(M / m1) * math.ceil(N / n1)
-        return (B / AICoreNum > 1) & (B % AICoreNum < AICoreNum * 0.8)

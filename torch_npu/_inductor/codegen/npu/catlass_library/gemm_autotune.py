@@ -11,14 +11,15 @@ def _generate_tile_desc(Block_M, Block_N, Block_K_l1, Block_K_l0):
     )
 
 
-def _is_support_tile_autotune(dispatch_policy):
-    return dispatch_policy not in [
-        # MatmulBias
-        DispatchPolicyType.MmadA2PingPongBiasEUnitFlag,
-        # Gemm
-        DispatchPolicyType.GemmA2EUnitFlagDShuffleKDABBA,
-        DispatchPolicyType.GemmA2EUnitFlagEShuffleKDABBA,
-        DispatchPolicyType.GemmA2EUnitFlagEShuffleKEABBA,
+def _is_support_tile_autotune(op_kind):
+    return op_kind not in [
+        # A2 specific template
+        GemmKind.MatmulBias,
+        GemmKind.Gemm,
+        # k-split template
+        GemmKind.StreamkMatmulTla,
+        GemmKind.MultiCoreSplitkMatmulTla,
+        GemmKind.TailMultiCoreSplitkMatmulTla,
     ]
 
 
@@ -29,11 +30,11 @@ def _is_support_tuning_swizzle(op_kind):
         GemmKind.BatchedMatmulTla,
         GemmKind.StreamkMatmulTla,
         GemmKind.MultiCoreSplitkMatmulTla,
-        GemmKind.TailMultiCoreSplitkMatmulTla
+        GemmKind.TailMultiCoreSplitkMatmulTla,
     ]
 
 
-_default_tile_descs = {
+_a2_default_tile_descs = {
     "default": {
         2: [
             _generate_tile_desc(256, 128, 256, 64),
@@ -67,6 +68,44 @@ _default_tile_descs = {
     },
 }
 
+_a5_default_tile_descs = {
+    "default": {
+        2: [
+            _generate_tile_desc(256, 256, 128, 32),
+            _generate_tile_desc(128, 256, 256, 64),
+        ],
+        4: [
+            _generate_tile_desc(128, 128, 256, 64),
+            _generate_tile_desc(256, 64, 64, 32),
+        ],
+    },
+    # For k-split template, we do not use TileAutotune
+    GemmKind.StreamkMatmulTla: {
+        4: [
+            _generate_tile_desc(256, 256, 128, 32),
+        ],
+        2: [
+            _generate_tile_desc(256, 256, 128, 32),
+        ],
+    },
+    GemmKind.MultiCoreSplitkMatmulTla: {
+        4: [
+            _generate_tile_desc(256, 256, 128, 32),
+        ],
+        2: [
+            _generate_tile_desc(256, 256, 128, 32),
+        ],
+    },
+    GemmKind.TailMultiCoreSplitkMatmulTla: {
+        4: [
+            _generate_tile_desc(256, 256, 128, 32),
+        ],
+        2: [
+            _generate_tile_desc(256, 256, 128, 32),
+        ],
+    },
+}
+
 _default_block_swizzles = {
     "default": [
         BlockSwizzle.GemmIdentityBlockSwizzle_30,
@@ -76,6 +115,44 @@ _default_block_swizzles = {
         BlockSwizzle.GemmIdentityBlockSwizzle_30,
     ],
 }
+
+
+def _gemm_template_heuristics(gemm_kinds, shape_desc, core_num, dtype):
+    if len(gemm_kinds) < 2:
+        return gemm_kinds
+
+    M, N, K, _ = shape_desc
+    _threshold1 = 4096
+    _threshold2 = 2048
+    _default_ksplit_tile = (256, 256, 128, 32)
+    res = []
+    if K > _threshold2:
+        # prefer k-split template
+        num_task = math.ceil(M / _default_ksplit_tile[0]) * math.ceil(
+            N / _default_ksplit_tile[1]
+        )
+        if num_task <= (0.5 * core_num):
+            res.append(GemmKind.MultiCoreSplitkMatmulTla)
+        elif num_task <= (0.9 * core_num) or (num_task % core_num) <= (0.9 * core_num):
+            res.append(GemmKind.StreamkMatmulTla)
+        if num_task > core_num and num_task < (1.5 * core_num):
+            res.append(GemmKind.TailMultiCoreSplitkMatmulTla)
+    if K < _threshold1:
+        res.append(GemmKind.BasicMatmulTla)
+
+    return res
+
+
+def may_adjust_l1_tileshape(dtype_size, l1_m, l1_n, l1_k, l1_stages=2, l1_size=1 << 19):
+    l1_bias_size = l1_n * dtype_size
+    while ((l1_m + l1_n) * l1_k * dtype_size * l1_stages + l1_bias_size) > l1_size:
+        if l1_m <= 16 and l1_n <= 16:
+            l1_k -= 16
+        elif l1_m >= l1_n:
+            l1_m -= 16
+        else:
+            l1_n -= 16
+    return (l1_m, l1_n, l1_k)
 
 
 class Config:
@@ -146,7 +223,7 @@ class TileAutotune:
     @staticmethod
     def align_down(n, alignment=16):
         return n // alignment * alignment
-    
+
     @staticmethod
     def align_up(n, alignment=16):
         return (n + alignment - 1) // alignment * alignment
@@ -256,19 +333,6 @@ class TileAutotune:
 
         filter_func = filter_funcs[dispatch_policy]
         return [cfg for cfg in configs if filter_func(cfg)]
-    
-    def adjust_l1_tileshape(self, dtype_size, l1_m, l1_n, l1_k):
-        l1BiasSize = l1_n * dtype_size
-        while (
-            (l1_m + l1_n) * l1_k * dtype_size * self.L1Stages + l1BiasSize
-        ) > self.L1Size:
-            if l1_m <= 16 and l1_n <= 16:
-                l1_k -= 16
-            elif l1_m > l1_n:
-                l1_m -= 16
-            else:
-                l1_n -= 16
-        return (l1_m, l1_n, l1_k)
 
     def gen_tile_configs(self, op_kind, dispatch_policy, dtype_size, shape_desc):
         if dispatch_policy in self._l1_l0_stages:
@@ -283,8 +347,7 @@ class TileAutotune:
         L0Size = min(L0ASize, L0BSize)
 
         configs = set()
-        # bias_type 0: no bias; 1: (n,) bias; 2: (m, n) bias
-        M, N, K, bias_type = shape_desc
+        M, N, K, _ = shape_desc
         min_mn, max_mn = min(M, N), max(M, N)
 
         # helper method
@@ -305,15 +368,11 @@ class TileAutotune:
                 if SUB_BLOCK_K < 16:
                     continue
 
+                SUB_BLOCK_K = max(min(self.align_down(SUB_BLOCK_K), BLOCK_K), 16)
                 if M < N:
                     BLOCK_M, BLOCK_N = BLOCK_min_mn, BLOCK_max_mn
                 else:
                     BLOCK_M, BLOCK_N = BLOCK_max_mn, BLOCK_min_mn
-                
-                if bias_type == 1:
-                    BLOCK_M, BLOCK_N, BLOCK_K = self.adjust_l1_tileshape(dtype_size, BLOCK_M, BLOCK_N, BLOCK_K)
-                
-                SUB_BLOCK_K = max(min(self.align_down(SUB_BLOCK_K), BLOCK_K), 16)
 
                 if dispatch_policy == DispatchPolicyType.MmadMultiBatch:
                     # this policy need l1_k == l0_k
@@ -351,6 +410,13 @@ class GemmAutotune:
         self.tile_autotune = (
             TileAutotune(arch_type) if config.npu.catlass_use_gemm_autotune else None
         )
+        if self.arch_type == ArchType.A2:
+            self._default_tile_descs = _a2_default_tile_descs
+        elif self.arch_type == ArchType.A5:
+            self._default_tile_descs = _a5_default_tile_descs
+        else:
+            # use A2's tiling as default tiling
+            self._default_tile_descs = _a2_default_tile_descs
         self.caches = {}
 
     def gen_configs(self, op_kind, dispatch_policy, dtype, shape_desc):
@@ -376,20 +442,38 @@ class GemmAutotune:
         self.caches[key] = cfgs
         return cfgs
 
+    def may_adjust_l1_tile_for_bias(self, dtype_size, tile):
+        # default l1 stages & size
+        l1_stages = 2
+        l1_size = 1 << 19  # 512k
+        if self.tile_autotune:
+            l1_stages = self.tile_autotune.L1Stages
+            l1_size = self.tile_autotune.L1Size
+
+        new_l1_tile = may_adjust_l1_tileshape(
+            dtype_size, *tuple(tile.l1_tile_shape), l1_stages=l1_stages, l1_size=l1_size
+        )
+        tile.set_l1_tile(new_l1_tile)
+
     def _get_tile_configs(self, op_kind, dispatch_policy, dtype_size, shape_desc):
         if (
             self.tile_autotune is not None
             and shape_desc is not None
-            and _is_support_tile_autotune(dispatch_policy)
+            and _is_support_tile_autotune(op_kind)
         ):
             res = self.tile_autotune.gen_tile_configs(
                 op_kind, dispatch_policy, dtype_size, shape_desc
             )
-            return res
-
-        return _default_tile_descs.get(op_kind, _default_tile_descs["default"])[
-            dtype_size
-        ]
+        else:
+            res = self._default_tile_descs.get(
+                op_kind, self._default_tile_descs["default"]
+            )[dtype_size]
+        # may adjust l1 tile if has bias
+        # bias_type 0: no bias; 1: (n,) bias; 2: (m, n) bias
+        if shape_desc[-1] == 1:
+            for tile_desc in res:
+                self.may_adjust_l1_tile_for_bias(dtype_size, tile_desc)
+        return res
 
     def _get_default_block_swizzle_configs(self, op_kind):
         if _is_support_tuning_swizzle(op_kind):
@@ -410,3 +494,11 @@ def get_gemm_autotune(arch_type=None):
 def generate_configs(arch_type, op_kind, dispatch_policy, data_type, shape_desc):
     autotune = get_gemm_autotune(arch_type)
     return autotune.gen_configs(op_kind, dispatch_policy, data_type, shape_desc)
+
+
+# Fragile, we suppose this func is called after generate_configs
+# since bias can be fused in scheduling, we cannot know it in advance
+def may_adjust_l1_tile_for_bias(op, arch_type=None):
+    autotune = get_gemm_autotune(arch_type)
+    dtype_size = DataTypeSize[op.D]
+    autotune.may_adjust_l1_tile_for_bias(dtype_size, op.tile_description)

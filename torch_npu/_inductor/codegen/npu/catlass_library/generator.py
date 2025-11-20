@@ -1,6 +1,7 @@
+from torch_npu._inductor.config import num_cube_core
 from .library import *
 from .gemm_operation import GemmOperation
-from .gemm_autotune import generate_configs
+from .gemm_autotune import generate_configs, _gemm_template_heuristics
 
 
 def CreateGemmOperator(
@@ -14,9 +15,14 @@ def CreateGemmOperator(
 ):
     operations = []
     element_a, element_b, element_c, element_epilogue = data_type
-    for gemm_kind in gemm_kinds:
+    perferred_gemms = _gemm_template_heuristics(
+        gemm_kinds, shape_desc, num_cube_core, element_c
+    )
+    for gemm_kind in perferred_gemms:
         for dispatch_policy in dispatch_policies:
-            configs = generate_configs(arch, gemm_kind, dispatch_policy, data_type[0], shape_desc)
+            configs = generate_configs(
+                arch, gemm_kind, dispatch_policy, data_type[0], shape_desc
+            )
             for cfg in configs:
                 for layout in layouts:
                     A = TensorDescription(element_a, layout[0])
@@ -238,4 +244,3 @@ def Generate910D_MM(manifest, shape_desc):
                 data_type,
                 shape_desc,
             )
-    

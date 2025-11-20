@@ -277,32 +277,40 @@ class TensorDescription:
 
 class TileDesription:
     def __init__(self, L1TileShape, L0TileShape):
-        self.l1_tile_shape = L1TileShape
-        self.l0_tile_shape = L0TileShape
+        self.l1_tile_shape = list(L1TileShape)
+        self.l0_tile_shape = list(L0TileShape)
 
     @property
     def l1_m(self):
         return self.l1_tile_shape[0]
-    
+
     @property
     def l1_n(self):
         return self.l1_tile_shape[1]
-    
+
     @property
     def l1_k(self):
         return self.l1_tile_shape[2]
-    
+
     @property
     def l0_m(self):
         return self.l0_tile_shape[0]
-    
+
     @property
     def l0_n(self):
         return self.l0_tile_shape[1]
-    
+
     @property
     def l0_k(self):
         return self.l0_tile_shape[2]
+
+    def set_l1_tile(self, new_l1_tile):
+        self.l1_tile_shape = list(new_l1_tile)
+        self.l0_tile_shape[0] = self.l1_m
+        self.l0_tile_shape[1] = self.l1_n
+        # the new l1k may be less than l0k
+        if self.l0_k > self.l1_k:
+            self.l0_tile_shape[2] = self.l1_k
 
     def procedural_name(self):
         return "l1_{l1m}x{l1n}x{l1k}_l0_{l0m}x{l0n}x{l0k}".format(
