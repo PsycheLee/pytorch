@@ -87,7 +87,7 @@ class TestNpuFusionAttentionGraph(TestCase):
             self.assertEqual(result[1].shape, key.shape)
             self.assertEqual(result[2].shape, value.shape)
         except RuntimeError as e:
-                raise e
+            raise e
 
 
 if __name__ == "__main__":
