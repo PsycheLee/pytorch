@@ -844,13 +844,14 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
         //         c10_npu::NPUCachingAllocator::eraseStream(it->first.second, it->second);
         //     }
         // }
-        for (auto it = recorded_inputs_.begin(), it2 = recorded_inputs_dataptr.begin(); it != recorded_inputs_.end(); ++it, ++it2) {
-            auto storage = it->first.lock();
+        // for (auto it = recorded_inputs_.begin(), it2 = recorded_inputs_dataptr.begin(); it != recorded_inputs_.end(); ++it, ++it2) {
+        for (int i=0; i< recorded_inputs_.size(); i++)
+            auto storage = recorded_inputs_[i].first.lock();
             if (storage) {
-                c10_npu::NPUCachingAllocator::eraseStream(storage->data_ptr(), it->second);
+                c10_npu::NPUCachingAllocator::eraseStream(storage->data_ptr(), recorded_inputs_[i].second);
             } else if(c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM_EXPERIMENTAL){
                 std::cout << "no storage, get data_ptr" << std::endl;
-                c10_npu::NPUCachingAllocator::eraseStream(*it2, it->second);
+                c10_npu::NPUCachingAllocator::eraseStream(recorded_inputs_dataptr[i], recorded_inputs_[i].second);
             }
         }
     }
