@@ -1771,6 +1771,7 @@ void checkHcclComms()
     for (const auto & [name, hcclComms] : devHCCLCommMap_) {
         auto exception_ptr = checkForHCCLErrors(hcclComms);
         if(exception_ptr) {
+            hcclComm->destroyHcclComm(); // same procedure as workHCCL exception, do abort()
             auto exceptionMsg = c10::str(
                 "[Rank",
                 rank_,
@@ -1792,7 +1793,6 @@ void checkHcclComms()
                 );
                 ASCEND_LOGE(tearDownMsg, getExceptionMsgFromExceptionPtr(exception_ptr).c_str());
                 LOG(ERROR) << tearDownMsg;
-                // hcclComm->destroyHcclComm(); // 这个感觉不需要了 ?????? // 看看CUDA
                 std::rethrow_exception(exception_ptr);
             }
         }
