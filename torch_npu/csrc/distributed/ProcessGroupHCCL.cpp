@@ -1765,6 +1765,40 @@ const std::vector<uint32_t>& ProcessGroupHCCL::groupRanks() const
     return options_->global_ranks_in_group;
 }
 
+void checkHcclComms()
+{
+    std::lock_guard<std::mutex> maplock(mutex_);
+    for (const auto & [name, hcclComms] : devHCCLCommMap_) {
+        auto exception_ptr = checkForHCCLErrors(hcclComms);
+        if(exception_ptr) {
+            auto exceptionMsg = c10::str(
+                "[Rank",
+                rank_,
+                "] HCCLCOMM vector : ",
+                name,
+                " got RDMA CQE ERROR via HcclGetCommAsyncError";
+            );
+            ASCEND_LOGE(exceptionMsg, getExceptionMsgFromExceptionPtr(exception_ptr).c_str());
+            LOG(ERROR) << exceptionMsg;
+            C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.handleException");
+            
+            if(SHOULD_TEAR_DOWN(asyncErrorHandling_)) {
+                auto tearDownMsg = c10::str(
+                    "[Rank",
+                    rank_,
+                    "] HCCLCOMM vector : ",
+                    name,
+                    " got RDMA CQE ERROR via HcclGetCommAsyncError and do TearDown";
+                );
+                ASCEND_LOGE(tearDownMsg, getExceptionMsgFromExceptionPtr(exception_ptr).c_str());
+                LOG(ERROR) << tearDownMsg;
+                // hcclComm->destroyHcclComm(); // 这个感觉不需要了 ?????? // 看看CUDA
+                std::rethrow_exception(exception_ptr);
+            }
+        }
+    }
+}
+
 void ProcessGroupHCCL::workCleanupLoop()
 {
     bool needSetDevice = true;
@@ -1790,40 +1824,7 @@ void ProcessGroupHCCL::workCleanupLoop()
             continue;
         }
 
-        {
-            std::unique_lock<std::mutex> maplock(mutex_);
-            HcclResult hr_asyncError = {};
-            for (const auto & [name, hcclComms] : devHCCLCommMap_) {
-                for (auto& hcclComm : hcclComms) {
-                    if (hcclComm == nullptr) {
-                        continue;
-                    }
-                    auto comm = hcclComm->getHcclComm();
-                    HCCL_CHECK_ERROR(HcclGetCommAsyncError(comm, &hr_asyncError));
-                    
-                    if (asyncErrorHandling_ == NoHandling) {
-                        if (hr_asyncError == HCCL_E_REMOTE) {
-                            LOG(INFO) << "[Rank" << rank_
-                                        << "] HCCL_ASYNC_ERROR_HANDLING == 0 only print LOG :"
-                                        << "HCCLCOMM vector" << name
-                                        << " got RDMA CQE ERROR via HcclGetCommAsyncError";
-                        } else {
-                            LOG(INFO) << "[Rank" << rank_ << "] Unknown HcclGetCommAsyncError AsycnError";
-                        }
-                    } else if (asyncErrorHandling_ == TearDown) {
-                        if (hr_asyncError == HCCL_E_REMOTE) {
-                            LOG(ERROR) << "[Rank" << rank_
-                                        << "] HCCL_ASYNC_ERROR_HANDLING == 1 teardown and destroy comm :"
-                                        << "HCCLCOMM vector" << name
-                                        << " got RDMA CQE ERROR via HcclGetCommAsyncError";
-                            hcclComm->destroyHcclComm();
-                        } else {
-                            LOG(ERROR) << "[Rank" << rank_ << "] Unknown HcclGetCommAsyncError AsycnError";
-                        }
-                    }
-                }
-            }
-        }
+        checkHcclComms();
 
         for (auto it = workMetaList_.begin(); it != workMetaList_.end();
              /* no increment */) {
