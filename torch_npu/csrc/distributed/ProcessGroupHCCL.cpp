@@ -836,12 +836,12 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
 
     if (!recorded_inputs_.empty()) {
         for (auto it = recorded_inputs_.begin(); it != recorded_inputs_.end(); ++it) {
-            auto storage = it->first->first.lock();
+            auto storage = it->first.first.lock();
             if (storage) {
                 c10_npu::NPUCachingAllocator::eraseStream(storage->data_ptr(), it->second);
             } else if(c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM_EXPERIMENTAL){
                 std::cout << "no storage, get data_ptr" << std::endl;
-                c10_npu::NPUCachingAllocator::eraseStream(it->first->second, it->second);
+                c10_npu::NPUCachingAllocator::eraseStream(it->first.second, it->second);
             }
         }
     }
