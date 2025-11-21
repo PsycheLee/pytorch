@@ -272,12 +272,13 @@ def generate_indirect_replacements(self):
         self.indirect_replacements[indirect_var_symbol] = orig_index
 
     embedding_snode = True
-    for snode in V.kernel.node_schedule:
-        if not isinstance(snode, SchedulerNode):
-            continue
-        for origin_node in snode.node.get_origins():
-            if 'gather' in str(origin_node.target):
-                embedding_snode = False
+    if V.kernel is not None and isinstance(V.kernel, NPUIndexTritonKernel): 
+        for snode in V.kernel.node_schedule:
+            if not isinstance(snode, SchedulerNode):
+                continue
+            for origin_node in snode.node.get_origins():
+                if 'gather' in str(origin_node.target):
+                    embedding_snode = False
 
     if not embedding_snode:
         return
