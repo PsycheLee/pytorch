@@ -835,13 +835,22 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
     }
 
     if (!recorded_inputs_.empty()) {
-        for (auto it = recorded_inputs_.begin(); it != recorded_inputs_.end(); ++it) {
-            auto storage = it->first.first.lock();
+        // for (auto it = recorded_inputs_.begin(); it != recorded_inputs_.end(); ++it) {
+        //     auto storage = it->first.first.lock();
+        //     if (storage) {
+        //         c10_npu::NPUCachingAllocator::eraseStream(storage->data_ptr(), it->second);
+        //     } else if(c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM_EXPERIMENTAL){
+        //         std::cout << "no storage, get data_ptr" << std::endl;
+        //         c10_npu::NPUCachingAllocator::eraseStream(it->first.second, it->second);
+        //     }
+        // }
+        for (auto it = recorded_inputs_.begin(), auto it2 = recorded_inputs_dataptr.begin(); it != recorded_inputs_.end(); ++it, ++it2) {
+            auto storage = it->first.lock();
             if (storage) {
                 c10_npu::NPUCachingAllocator::eraseStream(storage->data_ptr(), it->second);
             } else if(c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM_EXPERIMENTAL){
                 std::cout << "no storage, get data_ptr" << std::endl;
-                c10_npu::NPUCachingAllocator::eraseStream(it->first.second, it->second);
+                c10_npu::NPUCachingAllocator::eraseStream(*it2, it->second);
             }
         }
     }
@@ -3436,9 +3445,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         } else {
             c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
             if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
+                // work->recorded_inputs_.push_back(std::make_pair(
+                //     std::make_pair(inputs[i].storage().getWeakStorageImpl(), inputs[i].storage().data_ptr()),
+                //     hcclStream));
                 work->recorded_inputs_.push_back(std::make_pair(
-                    std::make_pair(inputs[i].storage().getWeakStorageImpl(), inputs[i].storage().data_ptr()),
+                    inputs[i].storage().getWeakStorageImpl(),
                     hcclStream));
+                work->recorded_inputs_dataptr.push_back(inputs[i].storage().data_ptr());
             }
         }
     }
@@ -3610,9 +3623,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
         } else {
             c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
             if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
+                // work->recorded_inputs_.push_back(std::make_pair(
+                //     std::make_pair(inputs[i].storage().getWeakStorageImpl(), inputs[i].storage().data_ptr()),
+                //     hcclStream));
                 work->recorded_inputs_.push_back(std::make_pair(
-                    std::make_pair(inputs[i].storage().getWeakStorageImpl(), inputs[i].storage().data_ptr()),
+                    inputs[i].storage().getWeakStorageImpl(),
                     hcclStream));
+                work->recorded_inputs_dataptr.push_back(inputs[i].storage().data_ptr());
             }
         }
     }
@@ -3796,9 +3813,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         } else {
             c10_npu::NPUCachingAllocator::recordStream(tensors[i].storage().data_ptr(), hcclStream);
             if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
+                // work->recorded_inputs_.push_back(std::make_pair(
+                //     std::make_pair(tensors[i].storage().getWeakStorageImpl(), tensors[i].storage().data_ptr()),
+                //     hcclStream));
                 work->recorded_inputs_.push_back(std::make_pair(
-                    std::make_pair(tensors[i].storage().getWeakStorageImpl(), tensors[i].storage().data_ptr()),
+                    tensors[i].storage().getWeakStorageImpl(),
                     hcclStream));
+                work->recorded_inputs_dataptr.push_back(tensors[i].storage().data_ptr());
             }
         }
     }
@@ -4835,9 +4856,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                     } else {
                         c10_npu::NPUCachingAllocator::recordStream(inputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
                         if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
+                            // work->recorded_inputs_.push_back(std::make_pair(
+                            //     std::make_pair(inputTensors[i][j].storage().getWeakStorageImpl(), inputTensors[i][j].storage().data_ptr()),
+                            //     hcclStreams[i]));
                             work->recorded_inputs_.push_back(std::make_pair(
-                                std::make_pair(inputTensors[i][j].storage().getWeakStorageImpl(), inputTensors[i][j].storage().data_ptr()),
+                                inputTensors[i][j].storage().getWeakStorageImpl(),
                                 hcclStreams[i]));
+                            work->recorded_inputs_dataptr.push_back(inputTensors[i][j].storage().data_ptr());
                         }
                     }
                     inputFlattened[i][j].copy_(inputTensors[i][j], true);
@@ -5209,9 +5234,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                     } else {
                         c10_npu::NPUCachingAllocator::recordStream(inputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
                         if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
+                            // work->recorded_inputs_.push_back(std::make_pair(
+                            //     std::make_pair(inputTensors[i][j].storage().getWeakStorageImpl(), inputTensors[i][j].storage().data_ptr()),
+                            //     hcclStreams[i]));
                             work->recorded_inputs_.push_back(std::make_pair(
-                                std::make_pair(inputTensors[i][j].storage().getWeakStorageImpl(), inputTensors[i][j].storage().data_ptr()),
+                                inputTensors[i][j].storage().getWeakStorageImpl(),
                                 hcclStreams[i]));
+                            work->recorded_inputs_dataptr.push_back(inputTensors[i][j].storage().data_ptr());
                         }
                     }
                     inputFlattened[i][j].copy_(inputTensors[i][j], true);
