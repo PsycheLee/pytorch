@@ -7,7 +7,7 @@ from torch.fx.passes.shape_prop import ShapeProp
 import torch._inductor.fx_passes.pre_grad as pre_grad
 from torch._inductor import config
 from .register_custom_pass import register_pre_pass
-
+from ...config import log
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -31,6 +31,7 @@ def get_slice_dim(slice_args, cat_dim):
 
 @register_pre_pass
 def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
+    changed = False
     for node in reversed(list(graph.nodes)):
         if node.op != 'call_function' or node.target not in (torch.cat, torch.concat):
             continue
@@ -99,6 +100,9 @@ def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
         graph.erase_node(cat2_node)
         for slice_node in cat2_inputs:
             graph.erase_node(slice_node)
+        changed = True
 
         graph.eliminate_dead_code()
         graph.lint()
+        if changed:
+            log.info("cat_slice_cat_fold_pass pass works")

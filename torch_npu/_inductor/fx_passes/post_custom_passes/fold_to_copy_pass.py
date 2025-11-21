@@ -4,7 +4,7 @@ import torch.fx as fx
 from torch.multiprocessing.reductions import StorageWeakRef
 from .register_custom_pass import register_post_pass
 from ..utils.fx_check_utils import has_storage
-
+from ...config import log
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -56,9 +56,10 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
 
     for _to_copy in candidates:
         if _useless_to_copy(_to_copy):
-            changed = True
             _to_copy.replace_all_uses_with(_to_copy.args[0])
             graph.erase_node(_to_copy)
+            changed = True
     if changed:
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()  # 移除死代码
+        log.info("fold_to_copy pass works")
