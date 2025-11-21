@@ -3542,7 +3542,7 @@ public:
     }
 
     void eraseStream(void* ptr, c10_npu::NPUStream stream) {
-          Block* blcok = static_cast<Block*>(ptr);
+          Block* block = static_cast<Block*>(ptr);
           if (!block) {
             //AT_ERROR("invalid device pointer: ", ptr.get());
             std::cout << "can not find block" << std::endl;
