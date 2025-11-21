@@ -5,7 +5,7 @@ import torch.fx
 from torch.fx import GraphModule, Node
 from torch.fx.passes.shape_prop import ShapeProp
 from .register_custom_pass import register_pre_pass
-
+from ...config import log
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -85,9 +85,10 @@ def pad_slice_fold(graph: torch.fx.Graph) -> None:
         if all_slices_valid and slice_nodes:
             for user, args in slice_nodes:
                 user.args = args
-            change = True
             graph.erase_node(node)  # 删除 pad 节点
+            change = True
     if change:
         # 重新计算图以消除冗余节点（可选）
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()
+        log.info("pad_slice_fold pass works")

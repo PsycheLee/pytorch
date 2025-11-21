@@ -1,6 +1,6 @@
 import torch
 from .register_custom_pass import register_post_pass
-
+from ...config import log
 
 # ---- 1. 获取tensor_meta----
 def _get_tensor_meta(node):
@@ -93,3 +93,4 @@ def remove_redundant_view_like_ops(graph: torch.fx.Graph):
     if changed:
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()  # 移除死代码
+        log.info("remove_redundant_view_like_ops pass works")

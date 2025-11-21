@@ -6,7 +6,7 @@ from torch.multiprocessing.reductions import StorageWeakRef
 import torch
 
 from ..utils.check_ops import check_slice_op, get_shape
-
+from ...config import log
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -92,3 +92,4 @@ def multi_slice_fuse_pass(graph: torch.fx.Graph) -> None:
         # 重新计算图以消除冗余节点（可选）
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()
+        log.info("multi_slice_fuse_pass pass works")

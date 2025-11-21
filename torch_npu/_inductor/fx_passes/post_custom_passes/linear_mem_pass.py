@@ -1,7 +1,7 @@
 import logging
 import torch
 from .register_custom_pass import POST_CUSTOME_PASS_REGISTER
-
+from ...config import log
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 problematic_view_ir_ops = [
@@ -51,7 +51,7 @@ def get_expected_stride(size):
 
 def need_continous_transfer(graph: torch.fx.Graph):
     node_list = [node for node in graph.nodes]
-
+    changed = False
     for node in graph.nodes:
         if isinstance(node.target, str) or not hasattr(node.target, 'name'):
             continue
@@ -81,10 +81,13 @@ def need_continous_transfer(graph: torch.fx.Graph):
                         )
                     input_node.replace_all_uses_with(new_node)
                     new_node.replace_input_with(new_node, input_node)
+                    changed = True
                     break
 
     graph.lint()
     graph.eliminate_dead_code()
+    if changed:
+        log.info("linear_mem_pass pass works")
 
 def linear_mem_pass(graph: torch.fx.Graph) -> None:
     need_continous_transfer(graph)

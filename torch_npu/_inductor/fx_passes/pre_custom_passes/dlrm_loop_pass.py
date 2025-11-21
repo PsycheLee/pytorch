@@ -8,7 +8,7 @@ from torch.fx.passes.shape_prop import ShapeProp
 import torch._inductor.fx_passes.pre_grad as pre_grad
 from torch._inductor import config
 from .register_custom_pass import register_pre_pass
-
+from ...config import log
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -45,6 +45,7 @@ def is_loop_pattern(graph: torch.fx.Graph):
 
 @register_pre_pass
 def dlrm_loop_pass(graph: torch.fx.Graph) -> None:
+    changed = False
     patterns, cat_node = is_loop_pattern(graph)
     if cat_node is None or not patterns:
         return
@@ -118,5 +119,8 @@ def dlrm_loop_pass(graph: torch.fx.Graph) -> None:
             for slice_node, emb_node, sum_node in reversed(pattern):
                 for node in [sum_node, emb_node, slice_node]:
                     graph.erase_node(node)
+            changed = True
     graph.lint()
     graph.eliminate_dead_code()
+    if changed:
+        log.info("dlrm_loop_pass pass works")

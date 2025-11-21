@@ -3,7 +3,7 @@ import torch
 import torch.fx as fx
 from torch.fx import GraphModule, Node
 from .register_custom_pass import register_post_pass
-
+from ...config import log
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -30,6 +30,7 @@ def view_fold_pass0(graph) -> None:
     if changed:
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()  # 移除死代码
+        log.info("view_fold_pass0 pass works")
 
 
 @register_post_pass
@@ -67,3 +68,4 @@ def view_fold_pass1(graph) -> None:
     if changed:
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()  # 移除死代码
+        log.info("view_fold_pass1 pass works")
