@@ -363,7 +363,7 @@ void NPUStream::synchronize() const
 
 aclrtStream NPUStream::stream() const
 {
-    if (c10_npu::option::OptionsManager::GetTaskQueueMulti()) {
+    if (c10_npu::option::OptionsManager::GetPerStreamQueue()) {
         auto cur_ptr = NPUStream_internals(*this);
         AT_ASSERT(cur_ptr, PTA_ERROR(ErrCode::PTR));
         if (!this->isSyncLaunchStream() && cur_ptr->repo->CheckInit()) {
@@ -474,7 +474,7 @@ NPUStatus emptyAllNPUStream(bool check_error)
         }
     }
 
-    if (c10_npu::option::OptionsManager::GetTaskQueueMulti()) {
+    if (c10_npu::option::OptionsManager::GetPerStreamQueue()) {
         for (auto i = decltype(num_npus){0}; i < num_npus; ++i) {
             auto& secondary_streamsi = secondary_streams[i];
             if (secondary_streamsi.stream == nullptr) {
@@ -607,7 +607,7 @@ void enCurrentNPUStream(void* cur_paras, c10::DeviceIndex device_index, NPUStrea
     c10_npu::queue::QueueParas* queueParam = static_cast<c10_npu::queue::QueueParas* >(cur_paras);
     queueParam->correlation_id = c10_npu::queue::QueueParas::g_correlation_id++;
     queueParam->paramStream = current_streams[device_index]->stream;
-    if (c10_npu::option::OptionsManager::GetTaskQueueMulti()) {
+    if (c10_npu::option::OptionsManager::GetPerStreamQueue()) {
         LeakyStreamInternals* ptr = current_streams[device_index];
         if (task_stream != nullptr) {
             ptr = NPUStream_internals(*task_stream);
