@@ -9,6 +9,7 @@
 #include <functional>
 #include <cstdlib>
 #include <linux/limits.h>
+#include <iostream>
 
 #include <pybind11/pybind11.h>
 #include <pybind11/eval.h>
@@ -839,6 +840,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
             if (storage) {
                 c10_npu::NPUCachingAllocator::eraseStream(storage->data_ptr(), it->second);
             } else if(c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM_EXPERIMENTAL){
+                std::cout << "no storage, get data_ptr" << std::endl;
                 c10_npu::NPUCachingAllocator::eraseStream(it->first->second, it->second);
             }
         }

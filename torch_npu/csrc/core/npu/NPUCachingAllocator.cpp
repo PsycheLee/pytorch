@@ -7,6 +7,7 @@
 #include <regex>
 #include <set>
 #include <vector>
+#include <iostream>
 #include <fstream>
 
 #include <c10/core/Allocator.h>
@@ -1664,6 +1665,7 @@ public:
 
     void free(Block *block, uint8_t allocator_type = 0)
     {
+        std::cout << "free" << std::endl;
         std::shared_ptr<c10::GatheredContext> context = maybeGatherContext(RecordContext::ALL);
         std::lock_guard<std::recursive_mutex> lock(mutex);
 
@@ -1695,6 +1697,7 @@ public:
                 // captures are underway)
                 needs_events_deferred_until_no_capture.push_back(block);
             } else {
+                std::cout << "insert_event" << std::endl;
                 insert_events(block);
             }
         } else {
@@ -2494,6 +2497,7 @@ private:
     /* * moves a block into a pool of cached free blocks * */
     void free_block(Block *block, const std::shared_ptr<c10::GatheredContext> &context, uint8_t allocator_type = 0)
     {
+        std::cout << "free block" << std::endl;
         AT_ASSERT(!block->allocated && block->event_count == 0, PTA_ERROR(ErrCode::VALUE));
 
         record_trace(TraceEntry::FREE_COMPLETED, int64_t(block->ptr), block->requested_size, block->stream,
@@ -3504,6 +3508,7 @@ public:
     void eraseStream(const c10::DataPtr &ptr, c10_npu::NPUStream stream)
     {
         if (!ptr.get()) {
+            std::cout << "no data ptr" << std::endl;
             return;
         }
 
@@ -3514,12 +3519,14 @@ public:
         // they are still being used in another
         if (ptr.get_deleter() != &local_raw_delete) {
             TORCH_NPU_WARN_ONCE("Tensor not is not allocated by NPUCachingAllocator, skip eraseStream.");
-            return;
+            std::cout << "get_deleter not same" << std::endl;
+            //return;
         }
 
         Block *block = get_allocated_block(ptr.get());
         if (!block) {
-            AT_ERROR("invalid device pointer: ", ptr.get());
+            //AT_ERROR("invalid device pointer: ", ptr.get());
+            std::cout << "can not find block" << std::endl;
         }
 
         if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false)) {
@@ -3527,6 +3534,7 @@ public:
             // the stream of submiting event wait task in HCCL synchronize()
             // method, the recordSteam can not be erased.
             // New tensor creation may use the block before HCCL op is complete.
+            std::cout << "stream not same" << std::endl;
             return;
         }
 
