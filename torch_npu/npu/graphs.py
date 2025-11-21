@@ -102,6 +102,10 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
         return True
 
     @classmethod
+    def is_infra_mode(cls):
+        return True
+
+    @classmethod
     def update_schema(cls, name, schame):
         if name in cls.tensor_schema_name:
             return
