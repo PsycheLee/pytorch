@@ -3541,26 +3541,9 @@ public:
         device_allocator[block->device]->eraseStream(block, stream);
     }
 
-        void eraseStream1(void* ptr, c10_npu::NPUStream stream)
-    {
-        // if (!ptr.get()) {
-        //     std::cout << "no data ptr" << std::endl;
-        //     return;
-        // }
-
-        // If a tensor is not allocated by this instance, simply skip
-        // This usually happens when NPU tensors are shared across processes,
-        // we have implemented reference counting based sharing mechanism to
-        // guarantee tensors won't be accidentally freed by one process while
-        // they are still being used in another
-        // if (ptr.get_deleter() != &local_raw_delete) {
-        //     TORCH_NPU_WARN_ONCE("Tensor not is not allocated by NPUCachingAllocator, skip eraseStream.");
-        //     std::cout << "get_deleter not same" << std::endl;
-        //     //return;
-        // }
-
-        Block *block = get_allocated_block(ptr);
-        if (!block) {
+    void eraseStream(void* ptr, c10_npu::NPUStream stream) {
+          Block* blcok = static_cast<Block*>(ptr);
+          if (!block) {
             //AT_ERROR("invalid device pointer: ", ptr.get());
             std::cout << "can not find block" << std::endl;
         }
@@ -3575,6 +3558,15 @@ public:
         }
 
         device_allocator[block->device]->eraseStream(block, stream);
+    }
+
+    void* getBlockPtr(const c10::DataPtr &ptr) {
+        if (!ptr.get()) {
+            std::cout << "no data ptr get" << std::endl;
+            return nullptr;
+        }
+        Block* block = get_allocated_block(ptr.get());
+        return static_cast<void*>(block);
     }
 
     SnapshotInfo snapshot() override

@@ -209,8 +209,11 @@ public:
     virtual void* getBaseAllocation(void* ptr, size_t* size) = 0;
     virtual void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) = 0;
     virtual void eraseStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) = 0;
-    virtual void eraseStream1(void* ptr, c10_npu::NPUStream stream){
+    virtual void eraseStreamWithBlockPtr(void* ptr, c10_npu::NPUStream stream) {
         return;
+    };
+    virtual void* getBlockPtr(const c10::DataPtr& ptr) {
+        return nullptr;
     };
     
     virtual DeviceStats getDeviceStats(int device) = 0;
@@ -346,10 +349,16 @@ inline void eraseStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream)
     return get()->eraseStream(ptr, stream);
 }
 
-inline void eraseStream1(void* ptr, c10_npu::NPUStream stream)
+inline void eraseStreamWithBlockPtr(void* ptr, c10_npu::NPUStream stream)
 {
-    return get()->eraseStream1(ptr, stream);
+    return get()->eraseStreamWithBlockPtr(ptr, stream);
 }
+
+inline void getBlockPtr(const c10::DataPtr& ptr)
+{
+    return get()->getBlockPtr(ptr);   
+}
+
 inline DeviceStats getDeviceStats(int device)
 {
     return get()->getDeviceStats(device);
