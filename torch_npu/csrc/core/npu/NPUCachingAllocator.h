@@ -354,7 +354,7 @@ inline void eraseStreamWithBlockPtr(void* ptr, c10_npu::NPUStream stream)
     return get()->eraseStreamWithBlockPtr(ptr, stream);
 }
 
-inline void getBlockPtr(const c10::DataPtr& ptr)
+inline void* getBlockPtr(const c10::DataPtr& ptr)
 {
     return get()->getBlockPtr(ptr);   
 }
