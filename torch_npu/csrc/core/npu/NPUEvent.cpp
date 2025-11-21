@@ -99,9 +99,9 @@ void NPUEvent::block(const NPUStream& stream)
     }
     if (is_created_) {
         // If multiple task queues are dequeued, it is necessary to ensure that the record is dequeued before wait
-        if (c10_npu::option::OptionsManager::GetTaskQueueMulti() &&
+        while (c10_npu::option::OptionsManager::GetPerStreamQueue() &&
             !c10_npu::NPUEventManager::GetInstance().IsEventRecorded(event_)) {
-            std::this_thread::sleep_for(std::chrono::microseconds(1));
+            std::this_thread::sleep_for(std::chrono::microseconds(10));
         }
         NPUGuard guard(stream.device_index());
         c10_npu::queue::LaunchWaitEventTask(event_, stream);
