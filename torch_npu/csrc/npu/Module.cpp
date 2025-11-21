@@ -969,9 +969,9 @@ PyObject* THNPModule_npu_eraseStream_wrap(PyObject* self, PyObject* args, PyObje
     auto stream = c10_npu::NPUStream::unpack3(
         stream_id, device_index, static_cast<c10::DeviceType>(device_type));
     c10_npu::NPUCachingAllocator::eraseStream(tensor.storage().data_ptr(), stream);
-    Py_RETURN_NONE;9
+    Py_RETURN_NONE;
 
-    
+
     END_HANDLE_TH_ERRORS
 }
 
