@@ -19,5 +19,7 @@ TORCH_NPU_API void CachingHostAllocator_emptyCache();
 
 c10::Allocator* getPinnedMemoryAllocator();
 
+void CachingHostAllocator_ClearEvent();
+
 } // namespace native
 } // namespace at_npu
