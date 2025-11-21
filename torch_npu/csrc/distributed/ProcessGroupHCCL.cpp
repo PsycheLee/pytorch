@@ -845,7 +845,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
         //     }
         // }
         // for (auto it = recorded_inputs_.begin(), it2 = recorded_inputs_dataptr.begin(); it != recorded_inputs_.end(); ++it, ++it2) {
-        for (int i=0; i< recorded_inputs_.size(); i++)
+        for (int i=0; i< recorded_inputs_.size(); i++){
             auto storage = recorded_inputs_[i].first.lock();
             if (storage) {
                 c10_npu::NPUCachingAllocator::eraseStream(storage->data_ptr(), recorded_inputs_[i].second);
