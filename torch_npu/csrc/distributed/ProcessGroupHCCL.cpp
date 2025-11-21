@@ -853,7 +853,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
                 std::cout << "no storage, get data_ptr" << std::endl;
                 c10_npu::NPUCachingAllocator::eraseStream(*recorded_inputs_dataptr[i], recorded_inputs_[i].second);
             }
-        }
+        }               
     }
     if (!recorded_outputs_.empty()) {
         for (auto it = recorded_outputs_.begin(); it != recorded_outputs_.end(); ++it) {
