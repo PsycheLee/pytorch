@@ -1774,9 +1774,9 @@ void checkHcclComms()
             auto exceptionMsg = c10::str(
                 "[Rank",
                 rank_,
-                "] HCCLCOMM vector : ",
+                "] HcclComms vector : ",
                 name,
-                " got RDMA CQE ERROR via HcclGetCommAsyncError";
+                " got ERROR via HcclGetCommAsyncError";
             );
             ASCEND_LOGE(exceptionMsg, getExceptionMsgFromExceptionPtr(exception_ptr).c_str());
             LOG(ERROR) << exceptionMsg;
@@ -1786,9 +1786,9 @@ void checkHcclComms()
                 auto tearDownMsg = c10::str(
                     "[Rank",
                     rank_,
-                    "] HCCLCOMM vector : ",
+                    "] HcclComms vector : ",
                     name,
-                    " got RDMA CQE ERROR via HcclGetCommAsyncError and do TearDown";
+                    " got ERROR via HcclGetCommAsyncError and do TearDown";
                 );
                 ASCEND_LOGE(tearDownMsg, getExceptionMsgFromExceptionPtr(exception_ptr).c_str());
                 LOG(ERROR) << tearDownMsg;
