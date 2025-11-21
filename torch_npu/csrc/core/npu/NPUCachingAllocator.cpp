@@ -2346,56 +2346,50 @@ public:
         return result;
     }
 
-    static bool should_apply_legacy_round_padding()
-    {
-        static bool should_pad = []() -> bool {
-            const auto &soc_version = c10_npu::GetSocVersion();
-            bool is_ascend_910b_range =
-                soc_version >= c10_npu::SocVersion::Ascend910B1 &&
-                soc_version <= c10_npu::SocVersion::Ascend910B4;
-            bool is_ascend_9391_or_newer =
-                soc_version >= c10_npu::SocVersion::Ascend910_9391;
-            return is_ascend_910b_range || is_ascend_9391_or_newer;
-        }();
-        return should_pad;
+    static bool should_apply_legacy_round_padding() {
+      static bool should_pad = []() -> bool {
+        const auto &soc_version = c10_npu::GetSocVersion();
+        const bool disable_padding =
+            (soc_version >= c10_npu::SocVersion::Ascend910B1 &&
+             soc_version <= c10_npu::SocVersion::Ascend910B4_1) ||
+            (soc_version >= c10_npu::SocVersion::Ascend910_9391);
+        return !disable_padding;
+      }();
+      return should_pad;
     }
 
-    static size_t roundup_power2_next_division(size_t size, size_t divisions)
-    {
-        if (c10::llvm::isPowerOf2_64(size)) {
-            return size;
-        }
+    static size_t roundup_power2_next_division(size_t size, size_t divisions) {
+      if (c10::llvm::isPowerOf2_64(size)) {
+        return size;
+      }
 
-        TORCH_CHECK(divisions >= 2, "Only 2 or more divisions are supported");
+      TORCH_CHECK(divisions >= 2, "Only 2 or more divisions are supported");
 
-        size_t power2_floor = c10::llvm::PowerOf2Floor(size);
-        size_t power2_division =
-            power2_floor >> (63 - c10::llvm::countLeadingZeros(divisions));
-        if (C10_UNLIKELY(power2_division == 0)) {
-            return (power2_floor << 1);
-        }
-        size_t round_size_floor = size & (~(power2_division - 1));
-        return (round_size_floor == size) ? size : round_size_floor + power2_division;
+      size_t power2_floor = c10::llvm::PowerOf2Floor(size);
+      size_t power2_division =
+          power2_floor >> (63 - c10::llvm::countLeadingZeros(divisions));
+      if (C10_UNLIKELY(power2_division == 0)) {
+        return (power2_floor << 1);
+      }
+      size_t round_size_floor = size & (~(power2_division - 1));
+      return (round_size_floor == size) ? size : round_size_floor + power2_division;
     }
 
-    static size_t round_size(size_t size)
-    {
-        if (should_apply_legacy_round_padding()) {
-            size += 32;
-        }
+    static size_t round_size(size_t size) {
+      if (should_apply_legacy_round_padding()) {
+        size += 32;
+      }
 
-        if (size < kMinBlockSize) {
-            return kMinBlockSize;
-        }
-
+      if (size < kMinBlockSize) {
+        return kMinBlockSize;
+      } else {
         auto divisions = CachingAllocatorConfig::roundup_power2_divisions(size);
         if (divisions > 1 && size > (kMinBlockSize * divisions)) {
-            return roundup_power2_next_division(size, divisions);
-        } else if (divisions == 1) {
-            return c10::llvm::PowerOf2Ceil(size);
+          return roundup_power2_next_division(size, divisions);
         } else {
-            return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
+          return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
         }
+      }
     }
 
     // See Note [Interaction with NPU graph capture]
