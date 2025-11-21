@@ -3457,7 +3457,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
                     inputs[i].storage().getWeakStorageImpl(),
                     hcclStream));
                 work->recorded_inputs_dataptr.push_back(
-                    c10_npu::NPUCachingAllocator::getBlockPtr(inputs[i].storage().data_ptr().get()));
+                    c10_npu::NPUCachingAllocator::getBlockPtr(inputs[i].storage().data_ptr()));
             }
         }
     }
@@ -3637,7 +3637,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
                     inputs[i].storage().getWeakStorageImpl(),
                     hcclStream));
                 work->recorded_inputs_dataptr.push_back(
-                    c10_npu::NPUCachingAllocator::getBlockPtr(inputs[i].storage().data_ptr().get()));
+                    c10_npu::NPUCachingAllocator::getBlockPtr(inputs[i].storage().data_ptr()));
             }
         }
     }
@@ -3830,7 +3830,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
                     tensors[i].storage().getWeakStorageImpl(),
                     hcclStream));
                 work->recorded_inputs_dataptr.push_back(
-                    c10_npu::NPUCachingAllocator::getBlockPtr(tensors[i].storage().data_ptr().get()));
+                    c10_npu::NPUCachingAllocator::getBlockPtr(tensors[i].storage().data_ptr()));
             }
         }
     }
@@ -4877,7 +4877,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                                 inputTensors[i][j].storage().getWeakStorageImpl(),
                                 hcclStreams[i]));
                             work->recorded_inputs_dataptr.push_back(
-                                c10_npu::NPUCachingAllocator::getBlockPtr(inputTensors[i][j].storage().data_ptr().get()));
+                                c10_npu::NPUCachingAllocator::getBlockPtr(inputTensors[i][j].storage().data_ptr()));
                         }
                     }
                     inputFlattened[i][j].copy_(inputTensors[i][j], true);
@@ -5258,7 +5258,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                                 inputTensors[i][j].storage().getWeakStorageImpl(),
                                 hcclStreams[i]));
                             work->recorded_inputs_dataptr.push_back(
-                                c10_npu::NPUCachingAllocator::getBlockPtr(inputTensors[i][j].storage().data_ptr().get()));
+                                c10_npu::NPUCachingAllocator::getBlockPtr(inputTensors[i][j].storage().data_ptr()));
                         }
                     }
                     inputFlattened[i][j].copy_(inputTensors[i][j], true);
