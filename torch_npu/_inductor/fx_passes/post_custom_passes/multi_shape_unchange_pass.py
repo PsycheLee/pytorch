@@ -2,6 +2,7 @@ import torch
 from .register_custom_pass import register_post_pass
 from ...config import log
 
+
 # ---- 1. 获取tensor_meta----
 def _get_tensor_meta(node):
     return node.meta.get("tensor_meta", None)
