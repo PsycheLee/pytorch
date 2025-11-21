@@ -1780,6 +1780,20 @@ ACL_FUNC_VISIBILITY aclError aclrtGetResInCurrentThread(aclrtDevResModelType typ
  */
 ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOutV2(uint64_t timeout, uint64_t *actualTimeout);
 
+/**
+ * @ingroup AscendCL
+ * @brief get stream attribute
+ * @param [in] stream       stream handle
+ * @param [in] stmAttrType  stream attribute type, which value can be:
+ *                             ACL_STREAM_ATTR_FAILURE_MODE, ACL_STREAM_ATTR_FLOAT_OVERFLOW_CHECK
+ *                             or ACL_STREAM_ATTR_USER_CUSTOM_TAG
+ * @param [out] value        stream attribute value
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtGetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType,
+    aclrtStreamAttrValue *value);
+
 #ifdef __cplusplus
 }
 #endif
