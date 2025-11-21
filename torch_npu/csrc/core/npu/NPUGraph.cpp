@@ -2,6 +2,7 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
+#include "third_party/acl/inc/acl/acl_rt.h"
 
 #include <chrono>
 #include <cstddef>
@@ -137,6 +138,9 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode)
                 "To capture a new graph, create a new instance.");
 
     auto stream = c10_npu::getCurrentNPUStream();
+    aclrtStreamAttrValue val;
+    val.cacheOpInfoSwitch = (uint32_t)1;
+    c10_npu::acl::AclrtGetStreamAttribute(stream, ACL_STREAM_ATTR_CACHE_OP_IFNO, &val);
 
     TORCH_CHECK(stream != c10_npu::getDefaultNPUStream(),
                 "NPU graphs must be captured on a non-default stream. "
@@ -204,6 +208,9 @@ void NPUGraph::capture_end()
 
     TORCH_CHECK(stream == capture_stream_,
                 "Capture must end on the same stream it began on.");
+    aclrtStreamAttrValue val;
+    val.cacheOpInfoSwitch = (uint32_t)0;
+    c10_npu::acl::AclrtGetStreamAttribute(stream, ACL_STREAM_ATTR_CACHE_OP_IFNO, &val);
 
     aclmdlRI model_ri;
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureEnd(capture_stream_, &model_ri));
