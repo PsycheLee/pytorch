@@ -369,7 +369,7 @@ public:
         //     std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10::DataPtr>,
         //     c10_npu::NPUStream>> recorded_inputs_;
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_inputs_;
-        std::vector<Blcok*> recorded_inputs_dataptr;
+        std::vector<void*> recorded_inputs_dataptr;
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_outputs_;
 
         std::vector<at::Tensor> lazy_destroy_tensors_;
