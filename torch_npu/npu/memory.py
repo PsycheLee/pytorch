@@ -169,8 +169,7 @@ def host_empty_cache():
     Releases all unoccupied cached memory currently held by the caching
     allocator so that those can be used in other NPU application.
     """
-    if is_initialized():
-        torch_npu._C._npu_hostEmptyCache()
+    torch_npu._C._npu_hostEmptyCache()
 
 
 def host_memory_reserved():
