@@ -3541,6 +3541,42 @@ public:
         device_allocator[block->device]->eraseStream(block, stream);
     }
 
+        void eraseStream1(void* ptr, c10_npu::NPUStream stream)
+    {
+        // if (!ptr.get()) {
+        //     std::cout << "no data ptr" << std::endl;
+        //     return;
+        // }
+
+        // If a tensor is not allocated by this instance, simply skip
+        // This usually happens when NPU tensors are shared across processes,
+        // we have implemented reference counting based sharing mechanism to
+        // guarantee tensors won't be accidentally freed by one process while
+        // they are still being used in another
+        // if (ptr.get_deleter() != &local_raw_delete) {
+        //     TORCH_NPU_WARN_ONCE("Tensor not is not allocated by NPUCachingAllocator, skip eraseStream.");
+        //     std::cout << "get_deleter not same" << std::endl;
+        //     //return;
+        // }
+
+        Block *block = get_allocated_block(ptr);
+        if (!block) {
+            //AT_ERROR("invalid device pointer: ", ptr.get());
+            std::cout << "can not find block" << std::endl;
+        }
+
+        if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false)) {
+            // If the Stream applying for tensor block different from
+            // the stream of submiting event wait task in HCCL synchronize()
+            // method, the recordSteam can not be erased.
+            // New tensor creation may use the block before HCCL op is complete.
+            std::cout << "stream not same" << std::endl;
+            return;
+        }
+
+        device_allocator[block->device]->eraseStream(block, stream);
+    }
+
     SnapshotInfo snapshot() override
     {
         SnapshotInfo result;

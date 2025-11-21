@@ -209,6 +209,10 @@ public:
     virtual void* getBaseAllocation(void* ptr, size_t* size) = 0;
     virtual void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) = 0;
     virtual void eraseStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) = 0;
+    virtual void eraseStream1(void* ptr, c10_npu::NPUStream stream){
+        return;
+    };
+    
     virtual DeviceStats getDeviceStats(int device) = 0;
     virtual void resetAccumulatedStats(int device) = 0;
     virtual void resetPeakStats(int device) = 0;
@@ -342,6 +346,10 @@ inline void eraseStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream)
     return get()->eraseStream(ptr, stream);
 }
 
+inline void eraseStream1(void* ptr, c10_npu::NPUStream stream)
+{
+    return get()->eraseStream1(ptr, stream);
+}
 inline DeviceStats getDeviceStats(int device)
 {
     return get()->getDeviceStats(device);
