@@ -851,7 +851,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
                 c10_npu::NPUCachingAllocator::eraseStream(storage->data_ptr(), recorded_inputs_[i].second);
             } else if(c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM_EXPERIMENTAL){
                 std::cout << "no storage, get data_ptr" << std::endl;
-                c10_npu::NPUCachingAllocator::eraseStream(recorded_inputs_dataptr[i], recorded_inputs_[i].second);
+                c10_npu::NPUCachingAllocator::eraseStreamWithBlockPtr(recorded_inputs_dataptr[i], recorded_inputs_[i].second);
             }
         }               
     }

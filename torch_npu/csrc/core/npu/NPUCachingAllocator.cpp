@@ -3541,7 +3541,7 @@ public:
         device_allocator[block->device]->eraseStream(block, stream);
     }
 
-    void eraseStream(void* ptr, c10_npu::NPUStream stream) {
+    void eraseStreamWithBlockPtr(void* ptr, c10_npu::NPUStream stream) {
           Block* block = static_cast<Block*>(ptr);
           if (!block) {
             //AT_ERROR("invalid device pointer: ", ptr.get());
