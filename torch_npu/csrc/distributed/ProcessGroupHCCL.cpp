@@ -1771,7 +1771,6 @@ void checkHcclComms()
     for (const auto & [name, hcclComms] : devHCCLCommMap_) {
         auto exception_ptr = checkForHCCLErrors(hcclComms);
         if(exception_ptr) {
-            hcclComm->destroyHcclComm(); // same procedure as workHCCL exception, do abort()
             auto exceptionMsg = c10::str(
                 "[Rank",
                 rank_,
