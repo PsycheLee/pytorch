@@ -111,6 +111,7 @@ LOAD_FUNCTION(aclrtUnuseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtGetResInCurrentThread)
 LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
 LOAD_FUNCTION(aclrtPointerGetAttributes)
+LOAD_FUNCTION(aclrtGetStreamAttribute)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -1348,6 +1349,18 @@ aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attribut
 
     TORCH_CHECK(func, "Failed to find function aclrtPointerGetAttributes", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(ptr, attributes);
+}
+
+aclError AclrtGetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value)
+{
+    typedef aclError (*AclrtGetStreamAttribute)(aclrtStream, aclrtStreamAttr, aclrtStreamAttrValue);
+    static AclrtGetStreamAttribute func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetStreamAttribute) GET_FUNC(aclrtGetStreamAttribute);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtGetStreamAttribute", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(stream, stmAttrType, *value);
 }
 
 } // namespace acl
