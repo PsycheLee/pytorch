@@ -95,12 +95,12 @@ namespace at_npu {
                 {}
 
                 // constructor for search key
-                Block(const size_t size)
+                explicit Block(const size_t size)
                     : BlockSize(size, nullptr),
                       allocated(false),
                       event_count(0),
                       requested_size(0),
-                      pool(pool),
+                      pool(),
                       prev(nullptr),
                       next(nullptr)
                 {}
