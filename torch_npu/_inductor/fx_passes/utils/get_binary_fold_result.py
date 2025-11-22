@@ -1,17 +1,15 @@
-from typing import Any, Dict, Optional, Union
-
 import torch
 import torch.fx as fx
 
 
 def get_binary_fold_result(
-    graph: torch.fx.Graph, inp: Union[int, float, fx.Node], target_meta: Dict[str, Any]
-) -> Optional[fx.Node]:
+    graph: torch.fx.Graph, inp, target_meta):
     scalar_tup = (
         int,
         float,
     )
-    assert type(inp) in scalar_tup or isinstance(inp, fx.Node), "get_binary_fold_result input error"
+    if not (isinstance(inp, fx.Node) or type(inp) in scalar_tup):
+        raise TypeError("get_binary_fold_result input error")
 
     if type(inp) in scalar_tup:
         if any(isinstance(s, torch.SymInt) for s in target_meta["val"].shape):

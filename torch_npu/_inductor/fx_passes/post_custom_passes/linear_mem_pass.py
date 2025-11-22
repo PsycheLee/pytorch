@@ -86,6 +86,7 @@ def need_continous_transfer(graph: torch.fx.Graph):
     graph.lint()
     graph.eliminate_dead_code()
 
+
 def linear_mem_pass(graph: torch.fx.Graph) -> None:
     need_continous_transfer(graph)
 

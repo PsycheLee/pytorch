@@ -11,12 +11,13 @@ logger = logging.getLogger(__name__)
 @register_post_pass
 def fold_detach(graph: torch.fx.Graph) -> None:
     changed = False
-    candidates = [
-        node
-        for node in graph.nodes
-        if node.op == "call_function"
-        and node.target == torch.ops.aten.detach.default
-    ]
+    candidates = []
+    for node in graph.nodes:
+        if (
+                node.op == "call_function"
+                and node.target == torch.ops.aten.detach.default
+        ):
+            candidates.append(node)
     for detach in candidates:
         inp = detach.args[0]
         changed = True

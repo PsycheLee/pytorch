@@ -1,4 +1,3 @@
-from typing import Any, Tuple, Union
 import torch
 from torch import fx, nn
 from torch.fx.operator_schemas import normalize_function, normalize_module
@@ -25,7 +24,7 @@ def _is_valid_node(node: fx.Node) -> bool:
     return isinstance(node, fx.Node) and node.op == "call_function"
 
 
-def is_zero_like(node: Any) -> bool:
+def is_zero_like(node) -> bool:
     if type(node) in (int, float):
         return node == 0
     elif isinstance(node, fx.Node):
@@ -36,7 +35,7 @@ def is_zero_like(node: Any) -> bool:
     return False
 
 
-def is_one_like(node: Any) -> bool:
+def is_one_like(node) -> bool:
     if type(node) in (int, float):
         return node == 1
     elif isinstance(node, fx.Node):
@@ -110,9 +109,7 @@ def check_view(node):
     return True
 
 
-def check_act_op(
-    node: fx.Node,
-) -> Tuple[bool, Union[fx.Node, None], Union[Tuple[Union[fx.Node, None], bool], None]]:
+def check_act_op(node: fx.Node,):
     if not _is_valid_node(node):
         return False, None
     if node.target == aten.silu.default:

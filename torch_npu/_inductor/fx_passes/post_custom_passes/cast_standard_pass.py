@@ -70,7 +70,7 @@ def normalize_dtype(dt):
     if isinstance(dt, str):
         try:
             return getattr(torch, dt)
-        except:
+        except AttributeError:
             return None
     return None
 

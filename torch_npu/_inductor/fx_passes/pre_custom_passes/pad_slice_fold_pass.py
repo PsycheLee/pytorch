@@ -54,8 +54,12 @@ def pad_slice_fold(graph: torch.fx.Graph) -> None:
         if tensor_meta is None or not hasattr(tensor_meta, "shape"):
             continue
         input_shape = tensor_meta.shape
-        pad_dim, pad_size = get_pad_dim_and_size(pad, input_shape)
-        if pad_dim is None:
+        try:
+            pad_dim, pad_size = get_pad_dim_and_size(pad, input_shape)
+        except Exception:
+            continue
+
+        if pad_dim is None or pad_size is None:
             continue
         # 查找 pad 节点的消费者（后续节点）
         # 检查所有下游 slice 节点

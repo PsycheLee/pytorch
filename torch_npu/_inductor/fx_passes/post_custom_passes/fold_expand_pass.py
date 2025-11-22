@@ -11,12 +11,13 @@ logger = logging.getLogger(__name__)
 @register_post_pass
 def fold_expend(graph: torch.fx.Graph) -> None:
     changed = False
-    candidates = [
-        node
-        for node in graph.nodes
-        if node.op == "call_function"
-        and node.target == torch.ops.aten.expand.default
-    ]
+    candidates = []
+    for node in graph.nodes():
+        if (
+            node.op == "call_function"
+            and node.target == torch.ops.aten.expand.default
+        ):
+            candidates.append(node)
 
     def _same_shape(org_shape, target_shape) -> bool:
         if len(org_shape) != len(target_shape):
