@@ -22,15 +22,7 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
         if has_storage(n)
     }
 
-    candidates = [
-        node
-        for node in graph.nodes
-        if node.op == "call_function"
-        and node.target == torch.ops.aten._to_copy.default
-        and has_storage(node)
-        and StorageWeakRef(node.meta["val"].untyped_storage())
-        not in output_storages
-    ]
+    candidates = [node for node in graph.nodes if is_candidate_node(node, output_storages)]
 
     def _useless_to_copy(copy: fx.Node) -> bool:
         inp = copy.args[0]
@@ -62,3 +54,27 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
     if changed:
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()  # 移除死代码
+
+
+def get_storage_weakref(node):
+    try:
+        val = node.meta["val"]
+        storage = val.untyped_storage()
+        return StorageWeakRef(storage)
+    except (KeyError, AttributeError, RuntimeError):
+        return None
+
+
+def is_candidate_node(node, output_storages):
+    if (
+        node.op != "call_function"
+        or node.target != torch.ops.aten._to_copy.default
+        or not has_storage(node)
+    ):
+        return False
+
+    storage_ref = get_storage_weakref(node)
+    if storage_ref is None:
+        return False
+
+    return storage_ref not in output_storages

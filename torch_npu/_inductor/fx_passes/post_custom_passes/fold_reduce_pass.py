@@ -1,5 +1,4 @@
 import logging
-from typing import List
 import torch
 import torch.fx as fx
 
@@ -36,7 +35,7 @@ def fold_reduce(graph: torch.fx.Graph) -> None:
         graph.eliminate_dead_code()  # 移除死代码
 
     
-def _get_fold_result(graph: torch.fx.Graph, src, dims: List[int], keep_dim: bool) -> fx.Node:
+def _get_fold_result(graph: torch.fx.Graph, src, dims, keep_dim: bool) -> fx.Node:
     # 检查 src 是否被原地操作引用
     for user in src.users:
         if user.op == "call_function" and user.target in [torch.ops.aten.add_.Tensor, torch.ops.aten.add_.Scalar, torch.ops.aten.copy_.default]:

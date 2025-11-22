@@ -78,7 +78,6 @@ def multi_slice_fuse_pass(graph: torch.fx.Graph) -> None:
                 args=(src_node, -1, start_indices, end_indices, stride),
                 name=replace_n[0].name + "_replace"
             )
-        # TODO: put in to fused_slice_module
         for idx, n in enumerate(replace_n):
             with graph.inserting_before(n):
                 new_n = graph.call_function(

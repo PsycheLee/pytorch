@@ -19,11 +19,7 @@ def fold_where(graph: torch.fx.Graph) -> None:
             continue
         inp = where.args[1]
         other = where.args[2]
-        if (
-            (inp == other)
-            or (is_one_like(inp) and is_one_like(other))
-            or (is_zero_like(inp) and is_zero_like(other))
-        ):
+        if can_fold_binary(inp, other):
             with graph.inserting_before(where):
                 res = get_binary_fold_result(graph, inp, where.meta)
 
@@ -34,3 +30,11 @@ def fold_where(graph: torch.fx.Graph) -> None:
     if changed:
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()  # 移除死代码
+
+
+def can_fold_binary(inp, other):
+    return (
+        inp == other
+        or (is_one_like(inp) and is_one_like(other))
+        or (is_zero_like(inp) and is_zero_like(other))
+    )

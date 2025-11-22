@@ -50,9 +50,9 @@ def remove_redundant_view_like_ops(graph: torch.fx.Graph):
                     continue
 
                 # 需要 tensor_meta（安全判断）
-                in_meta = _get_tensor_meta(first_arg)           # view 的输入 tensor_meta
-                squeeze_out_meta = _get_tensor_meta(squeeze_node)  # squeeze 的输出 tensor_meta
-                view_out_meta = _get_tensor_meta(view_node)     # view 的输出 meta
+                in_meta = safe_get_tensor_meta(first_arg, "view input")           # view 的输入 tensor_meta
+                squeeze_out_meta = safe_get_tensor_meta(squeeze_node, "squeeze output")  # squeeze 的输出 tensor_meta
+                view_out_meta = safe_get_tensor_meta(view_node, "view output")     # view 的输出 meta
 
                 # 如果没有 meta，保守跳过（避免误删）
                 if in_meta is None or squeeze_out_meta is None:
@@ -93,3 +93,13 @@ def remove_redundant_view_like_ops(graph: torch.fx.Graph):
     if changed:
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()  # 移除死代码
+
+
+def safe_get_tensor_meta(node, desc: str):
+    try:
+        meta = _get_tensor_meta(node)
+    except Exception as exc:
+        raise RuntimeError(f"Failed to get tensor_meta for {desc}") from exc
+    if meta is None:
+        raise RuntimeError(f"Missing tensor_meta for {desc}")
+    return meta
