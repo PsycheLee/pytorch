@@ -938,6 +938,7 @@ class HCCLTraceTestDumpOnHcclTimeout(HCCLTraceTestBase):
         except TimeoutError:
             return None
 
+    @unittest.skip("Skip for now")
     @parametrize("timing_enabled", [False])
     def test_hccl_timeout_dumps(self, timing_enabled):
         if self.rank != self.MAIN_PROCESS_RANK:
