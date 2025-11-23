@@ -46,6 +46,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         self.imports.splice(
             f"""
                 import torch_npu
+                import torch_npu._inductor
             """,
             strip=True,
         )
