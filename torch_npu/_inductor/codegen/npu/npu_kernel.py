@@ -61,14 +61,14 @@ class NPUTemplateBuffer(TemplateBuffer):
         workspace_size: int,
         template: "NPUTemplate",
         is_mix: bool = False,
-        supports_epilogue_fusion: bool = False,
+        epilogue_fusion_type: int = 0,
     ) -> None:
         super().__init__(layout, inputs, make_kernel_render)
         # Global memory (in bytes) needed for this template.
         self.workspace_size = workspace_size
         self.template = template
         self.is_mix = is_mix
-        self.supports_epilogue_fusion = supports_epilogue_fusion
+        self.epilogue_fusion_type = epilogue_fusion_type
 
     def get_workspace_size(self) -> int:
         return self.workspace_size if self.workspace_size is not None else 0
@@ -507,7 +507,7 @@ class NPUTemplateCaller(ChoiceCaller):
         layout: Layout,
         make_kernel_render: Callable[[NPUTemplateBuffer, Optional[List[IRNode]]], str],
         bmreq: NPUBenchmarkRequest,
-        supports_epilogue_fusion: bool,
+        epilogue_fusion_type: int,
         template: "NPUTemplate",  # type: ignore[name-defined]
         is_mix: bool,
         info_kwargs: Optional[
@@ -519,7 +519,7 @@ class NPUTemplateCaller(ChoiceCaller):
         self.category = category
         self.make_kernel_render = make_kernel_render
         self.bmreq = bmreq
-        self.supports_epilogue_fusion = supports_epilogue_fusion
+        self.epilogue_fusion_type = epilogue_fusion_type
         self.template = template
         self.is_mix = is_mix
         self.info_kwargs = info_kwargs
@@ -574,7 +574,7 @@ class NPUTemplateCaller(ChoiceCaller):
                 inputs=self.input_nodes,
                 make_kernel_render=self.make_kernel_render,
                 workspace_size=self.bmreq.workspace_size,
-                supports_epilogue_fusion=self.supports_epilogue_fusion,
+                epilogue_fusion_type=self.epilogue_fusion_type,
                 template=self.template,
                 is_mix=self.is_mix,
             )

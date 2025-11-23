@@ -214,7 +214,7 @@ def patch_scheduler():
                 assert isinstance(fut, LambdaFuture)
 
             return (fut, mod)
-        
+
         def replace_operation_buffer(
             orig_node: ir.MultiTemplateBuffer, new_node: ir.OperationBuffer
         ) -> None:
@@ -307,11 +307,12 @@ def patch_scheduler():
                     # hack out_buffer's name to judge if can fuse
                     out_buffer.name = multi_node.get_name()
 
-                    if self.get_backend(device)._npu_cpp_scheduling._can_fuse_epilogue_impl(
+                    if self.get_backend(
+                        device
+                    )._npu_cpp_scheduling._can_fuse_epilogue_impl(
                         out_buffer, [], node2
                     ):
                         replace_operation_buffer(multi_node, out_buffer)
-                        out_buffer.name = node2.node.get_name()
                         # NB: We have created a new scheduler node that replaced the original node,
                         # but the outer loop that called fuse_two_nodes(node1, node2) use the original
                         # node, so we have modified fuse_two_nodes
@@ -322,14 +323,65 @@ def patch_scheduler():
                         self.name_to_fused_node[node1.get_name()] = new_scheduler_node
 
                         for new_out, old_out in zip(
-                            new_scheduler_node.get_outputs(), node2.get_outputs()
+                            new_scheduler_node.get_outputs(), node1.get_outputs()
                         ):
                             self.name_to_buf[old_out.get_name()] = new_out
                             new_out.users = old_out.users
-                        
+
                         new_scheduler_node.min_order = node1.min_order
                         new_scheduler_node.max_order = node1.max_order
                         new_scheduler_node.last_usage = node1.last_usage
+
+                        # since we have decide to fuse, we need to update choice's source code
+                        # and workspace size according to new fused kernel
+                        # FIXME: this is for hack workspace size updating after fusion
+                        from torch._inductor.autotune_process import TensorMeta
+                        from torch._inductor.utils import get_fused_kernel_name
+                        from torch_npu._inductor.codegen.npu.catlass_python_evg import (
+                            CatlassEVGCodegen,
+                            MockCatlassHandler,
+                        )
+
+                        tmp_kernel, render = out_buffer.make_kernel_render(
+                            out_buffer, epilogue_nodes=[node2]
+                        )
+                        with tmp_kernel:
+                            for node in [new_scheduler_node, node2]:
+                                node.mark_run()
+                            out_buffer.emulate_store_fn()
+                            with V.set_ops_handler(MockCatlassHandler(V.get_ops_handler())):
+                                node2.node.get_store_function()(CatlassEVGCodegen.get_index_vars(node2.node))
+                        with V.set_kernel_handler(tmp_kernel):
+                            src_code = render()
+                            node_schedule = [new_scheduler_node, node2]
+                            fused_name = (
+                                get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
+                                if config.triton.descriptive_names
+                                else ""
+                            )
+                            kernel_name = "_".join([
+                                "npu", fused_name, V.graph.wrapper_code.next_kernel_suffix()
+                            ])
+                            src_code = src_code.replace("KERNEL_NAME", kernel_name)
+                            choice.bmreq.source_code = src_code
+                            choice.bmreq.kernel_name = kernel_name
+                            choice.bmreq.is_mix = out_buffer.is_mix
+                            choice.bmreq._workspace_size_updated = False
+                            choice.bmreq.cleanup_run_fn()
+                            for name in node2.node.get_read_names():
+                                if name == out_buffer.get_name():
+                                    continue
+                                inp_buf = None
+                                if name in V.graph.name_to_buffer:
+                                    inp_buf = V.graph.name_to_buffer[name]
+                                elif name in V.graph.graph_inputs:
+                                    inp_buf = V.graph.graph_inputs[name]
+                                assert inp_buf is not None
+                                choice.bmreq.input_tensor_meta.append(
+                                    TensorMeta.from_irnodes(inp_buf)
+                                )
+                            choice.bmreq.update_workspace_size()
+                            out_buffer.workspace_size = choice.bmreq.workspace_size
                         return True
                     else:
                         del out_buffer
@@ -342,11 +394,8 @@ def patch_scheduler():
                 if template_choices > config.max_epilogue_benchmarked_choices:
                     break
 
-                
                 with multi_node.swap_as_triton_caller(choice):
-                    future_choices.append(
-                        (choice, *compile_kernel(node_list_fused))
-                    )
+                    future_choices.append((choice, *compile_kernel(node_list_fused)))
 
             if len(future_choices) == 0:
                 return False

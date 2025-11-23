@@ -100,6 +100,11 @@ class GemmOperation:
         # TODO: maybe we could replace the "ArchTag" with the actual arch tag here
         return DispatchPolicyTag[self.dispatch_policy]
 
+    def swap_as_evg_kernel(self):
+        if self.gemm_kind not in EVGGemmKindMap:
+            return
+        self.gemm_kind = EVGGemmKindMap[self.gemm_kind]
+
 
 def _make_layouttypname_func(attr_name: str):
     def _func(self):

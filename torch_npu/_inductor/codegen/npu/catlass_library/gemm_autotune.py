@@ -6,7 +6,7 @@ from .library import *
 
 
 def _generate_tile_desc(Block_M, Block_N, Block_K_l1, Block_K_l0):
-    return TileDesription(
+    return TileDescription(
         [Block_M, Block_N, Block_K_l1], [Block_M, Block_N, Block_K_l0]
     )
 
@@ -17,17 +17,6 @@ def _is_support_tile_autotune(op_kind):
         GemmKind.MatmulBias,
         GemmKind.Gemm,
         # k-split template
-        GemmKind.StreamkMatmulTla,
-        GemmKind.MultiCoreSplitkMatmulTla,
-        GemmKind.TailMultiCoreSplitkMatmulTla,
-    ]
-
-
-def _is_support_tuning_swizzle(op_kind):
-    return op_kind not in [
-        GemmKind.Gemm,
-        GemmKind.BasicMatmulTla,
-        GemmKind.BatchedMatmulTla,
         GemmKind.StreamkMatmulTla,
         GemmKind.MultiCoreSplitkMatmulTla,
         GemmKind.TailMultiCoreSplitkMatmulTla,
@@ -113,6 +102,18 @@ _default_block_swizzles = {
     ],
     GemmKind.OptimizedMatmul: [
         BlockSwizzle.GemmIdentityBlockSwizzle_30,
+    ],
+    GemmKind.StreamkMatmulTla: [
+        BlockSwizzle.StreamkGemmIdentityBlockSwizzle_30,
+        BlockSwizzle.StreamkGemmIdentityBlockSwizzle_31,
+    ],
+    GemmKind.MultiCoreSplitkMatmulTla: [
+        BlockSwizzle.SplitkGemmIdentityBlockSwizzle_30,
+        BlockSwizzle.SplitkGemmIdentityBlockSwizzle_31,
+    ],
+    GemmKind.TailMultiCoreSplitkMatmulTla: [
+        BlockSwizzle.TailSplitkGemmIdentityBlockSwizzle_30,
+        BlockSwizzle.TailSplitkGemmIdentityBlockSwizzle_31,
     ],
 }
 
@@ -429,15 +430,12 @@ class GemmAutotune:
         tile_cfgs = self._get_tile_configs(
             op_kind, dispatch_policy, dtype_size, shape_desc
         )
-        blk_swizzle_cfgs = self._get_default_block_swizzle_configs(op_kind)
+        blk_swizzle_cfgs = self._get_swizzle_configs(op_kind, shape_desc, True)
 
         cfgs = []
-        if blk_swizzle_cfgs is not None:
-            for tile_desc in tile_cfgs:
-                for blk_swizzle in blk_swizzle_cfgs:
-                    cfgs.append(Config(tile_desc, blk_swizzle))
-        else:
-            cfgs = [Config(tile_desc, None) for tile_desc in tile_cfgs]
+        for tile_desc in tile_cfgs:
+            for blk_swizzle in blk_swizzle_cfgs:
+                cfgs.append(Config(tile_desc, blk_swizzle))
 
         self.caches[key] = cfgs
         return cfgs
@@ -475,12 +473,18 @@ class GemmAutotune:
                 self.may_adjust_l1_tile_for_bias(dtype_size, tile_desc)
         return res
 
-    def _get_default_block_swizzle_configs(self, op_kind):
-        if _is_support_tuning_swizzle(op_kind):
-            return _default_block_swizzles.get(
+    def _get_swizzle_configs(self, op_kind, shape_desc, use_heuristics=True):
+        if use_heuristics:
+            M, N, _, _ = shape_desc
+            swizzles = _default_block_swizzles.get(
                 op_kind, _default_block_swizzles["default"]
             )
-        return None
+            if M > N or len(swizzles) < 2:
+                return swizzles[::2]
+            else:
+                return swizzles[1::2]
+
+        return _default_block_swizzles.get(op_kind, _default_block_swizzles["default"])
 
 
 def get_gemm_autotune(arch_type=None):

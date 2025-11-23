@@ -231,6 +231,8 @@ class GemmKind(enum.Enum):
     StreamkMatmulTla = enum_auto()
     MultiCoreSplitkMatmulTla = enum_auto()
     TailMultiCoreSplitkMatmulTla = enum_auto()
+    # EVG supported kernels
+    BasicMatmulTlaVisitor = enum_auto()  # EVG version of BasicMatmulTla
 
     # GEMM
     Gemm = enum_auto()
@@ -247,8 +249,14 @@ GemmKindNames = {
     GemmKind.StreamkMatmulTla: "StreamkMatmulTla",
     GemmKind.MultiCoreSplitkMatmulTla: "MultiCoreSplitkMatmulTla",
     GemmKind.TailMultiCoreSplitkMatmulTla: "TailMultiCoreSplitkMatmulTla",
+    GemmKind.BasicMatmulTlaVisitor: "BasicMatmulTlaVisitor",
     GemmKind.Gemm: "KernelGemm",
     GemmKind.Group: "KernelGroupGemm",
+}
+
+
+EVGGemmKindMap = {
+    GemmKind.BasicMatmulTla: GemmKind.BasicMatmulTlaVisitor,
 }
 
 
@@ -275,7 +283,7 @@ class TensorDescription:
         self.layout = layout
 
 
-class TileDesription:
+class TileDescription:
     def __init__(self, L1TileShape, L0TileShape):
         self.l1_tile_shape = list(L1TileShape)
         self.l0_tile_shape = list(L0TileShape)
@@ -343,3 +351,47 @@ class TileDesription:
             l0n=self.l0_tile_shape[1],
             l0k=self.l0_tile_shape[2],
         )
+
+
+class FloatRoundType(enum.Enum):
+    CastNone = enum_auto()
+
+
+FloatRoundTypeTag = {
+    FloatRoundType.CastNone: "AscendC::RoundMode::CAST_NONE",
+}
+
+
+class EpilogueOp(enum.Enum):
+    Add = enum_auto()
+    Divides = enum_auto()
+    Minus = enum_auto()
+    Multiplies = enum_auto()
+    Maximum = enum_auto()
+    Minimum = enum_auto()
+
+    # activation op
+    Gelu = enum_auto()
+    LeakyRelu = enum_auto()
+    Relu = enum_auto()
+    Sigmoid = enum_auto()
+    Silu = enum_auto()
+    Tanh = enum_auto()
+    Unknown = enum_auto()
+
+
+EpilogueOpTag = {
+    EpilogueOp.Add: "Catlass::Epilogue::Fusion::Add",
+    EpilogueOp.Divides: "Catlass::Epilogue::Fusion::Divides",
+    EpilogueOp.Minus: "Catlass::Epilogue::Fusion::Minus",
+    EpilogueOp.Multiplies: "Catlass::Epilogue::Fusion::Mul",
+    EpilogueOp.Maximum: "Catlass::Epilogue::Fusion::Maximum",
+    EpilogueOp.Minimum: "Catlass::Epilogue::Fusion::Mininum",
+    EpilogueOp.Gelu: "Catlass::Epilogue::Fusion::Gelu",
+    EpilogueOp.LeakyRelu: "Catlass::Epilogue::Fusion::LeakyRelu",
+    EpilogueOp.Relu: "Catlass::Epilogue::Fusion::Relu",
+    EpilogueOp.Sigmoid: "Catlass::Epilogue::Fusion::Sigmoid",
+    EpilogueOp.Silu: "Catlass::Epilogue::Fusion::Silu",
+    EpilogueOp.Tanh: "Catlass::Epilogue::Fusion::Tanh",
+    EpilogueOp.Unknown: "Invalid",
+}

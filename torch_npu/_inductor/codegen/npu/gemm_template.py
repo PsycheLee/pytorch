@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import copy
 import enum
 import math
@@ -7,14 +9,17 @@ from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import sympy
+import torch
 from torch._inductor import ir
 from torch._inductor.codegen.common import IndentedBuffer
 from torch._inductor.ir import (
     Buffer,
     ChoiceCaller,
+    ComputedBuffer,
     FixedLayout,
     IRNode,
     Layout,
+    Pointwise,
     ReinterpretView,
 )
 from torch._inductor.scheduler import BaseSchedulerNode
@@ -24,34 +29,59 @@ from torch._inductor.virtualized import V
 from ...config import num_cube_core
 from ...config import npu as inductor_npu_config
 from . import catlass_utils
+from .catlass_python_evg import CatlassEVGCodegen
 from .catlass_library import library as catlass_lib
 from .catlass_library.gemm_operation import GemmOperation
+from .catlass_utils import torch_dtype_to_catlass_type
 from .npu_cpp_scheduling import NPUCPPScheduling
 from .npu_kernel import NPUTemplateBuffer, NPUTemplateKernel
 from .npu_template import CATLASSTemplate
 
 log = logging.getLogger("torch._inductor")
 
+EVGArgRenames = Any
 
-# Basic Matmul TLA template
+
+# TLA Matmul template
 TLA_MM_TEMPLATE_CATLASS_1X = r"""
 {{template.header().getvalue()}}
 {{template.globals().getvalue()}}
 // When workspace_size is not a nullptr, populates requested workspace_size and returns.
 // Otherwise, computes the Gemm kernel using the given workspace ptr.
 
-{{template.render_gemm_arguments(op_instance, argument_template, epilogue_template,
+{{template.render_gemm_arguments(op_instance, argument_template,
                                  X, W, Bias, Y, alpha, beta, relu_enabled, kernel)}}
 
-template <bool isMGreaterN, typename LayoutA, typename LayoutB, typename LayoutC>
-int LaunchGemmKernelImpl(
-    uint32_t B, const GemmCoord& problemShape,
-    const LayoutA& layoutA, const LayoutB& layoutB, const LayoutC& layoutC,
-    uint8_t* deviceA, uint8_t* deviceB, uint8_t* deviceC, uint8_t* deviceBias,
-    size_t* workspace_size, uint8_t* workspace, aclrtStream stream
-)
-{
-    using BlockScheduler = std::conditional_t<isMGreaterN, BlockScheduler30, BlockScheduler31>;
+extern "C" {
+PT_EXPORT {{kernel_call_signature}} {
+    try {
+    uint32_t B = {{kernel.size(Y, 0, -3, default_value=1)}};
+    uint32_t m = {{kernel.size(X, -2)}};
+    uint32_t k = {{kernel.size(X, -1)}};
+    uint32_t n = {{kernel.size(W, -1)}};
+
+    GemmCoord problemShape{m, n, k};
+
+    // Define the layout of each matrix
+    LayoutTagA tagA{m, k};
+    LayoutTagB tagB{k, n};
+    LayoutTagC tagC{m, n};
+    auto layoutA = tla::MakeLayoutFromTag(tagA);
+    auto layoutB = tla::MakeLayoutFromTag(tagB);
+    auto layoutC = tla::MakeLayoutFromTag(tagC);
+
+    uint8_t* deviceA = {{template.catlass_type_cast(X, kernel.ptr(X))}};
+    uint8_t* deviceB = {{template.catlass_type_cast(W, kernel.ptr(W))}};
+    uint8_t* deviceBias = {{template.catlass_type_cast(Bias, kernel.ptr(Bias))}};
+    uint8_t* deviceC = {{template.catlass_type_cast(Y, kernel.ptr(Y))}};
+
+    using BlockScheduler = {{op_instance.swizzle_typename()}};
+    // epilogue visitor graph definition may need m, n, k
+    // so we put it in here
+    {{epilogue_visitor_graph}}
+    {{epilogue_visitor_args}}
+    {{epilogue_arguments}}
+
     using GemmKernel = Gemm::Kernel::{{op_instance.gemm_typename()}}<GemmBlock, BlockEpilogue, BlockScheduler>;
     using GemmAdapter = Gemm::Device::DeviceGemm<GemmKernel>;
 
@@ -79,40 +109,6 @@ int LaunchGemmKernelImpl(
         CATLASS_CHECK(status);
     }
 
-    return 0;
-}
-
-
-extern "C" {
-PT_EXPORT {{kernel_call_signature}} {
-    try {
-    uint32_t B = {{kernel.size(Y, 0, -3, default_value=1)}};
-    uint32_t m = {{kernel.size(X, -2)}};
-    uint32_t k = {{kernel.size(X, -1)}};
-    uint32_t n = {{kernel.size(W, -1)}};
-
-    GemmCoord problemShape{m, n, k};
-
-    // Define the layout of each matrix
-    LayoutTagA tagA{m, k};
-    LayoutTagB tagB{k, n};
-    LayoutTagC tagC{m, n};
-    auto layoutA = tla::MakeLayoutFromTag(tagA);
-    auto layoutB = tla::MakeLayoutFromTag(tagB);
-    auto layoutC = tla::MakeLayoutFromTag(tagC);
-
-    uint8_t* deviceA = {{template.catlass_type_cast(X, kernel.ptr(X))}};
-    uint8_t* deviceB = {{template.catlass_type_cast(W, kernel.ptr(W))}};
-    uint8_t* deviceBias = {{template.catlass_type_cast(Bias, kernel.ptr(Bias))}};
-    uint8_t* deviceC = {{template.catlass_type_cast(Y, kernel.ptr(Y))}};
-
-    if (m > n) {
-        LaunchGemmKernelImpl<true>(B, problemShape, layoutA, layoutB, layoutC,
-            deviceA, deviceB, deviceC, deviceBias, workspace_size, workspace, stream);
-    } else {
-        LaunchGemmKernelImpl<false>(B, problemShape, layoutA, layoutB, layoutC,
-            deviceA, deviceB, deviceC, deviceBias, workspace_size, workspace, stream);
-    }
     }
     catch (std::exception& e) {
         std::cerr << "Runtime error: " << e.what() << std::endl;
@@ -152,121 +148,11 @@ TLA_MM_ARGS_CATLASS_1X = r"""
     using GemmBlock = 
         Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
                                   ElementA, ElementB, ElementC, ElementBias, TileCopy>;
-    // using BlockScheduler = {{op_instance.swizzle_typename()}};
-    // choose block scheduler automatically according to if M is greater than N
-    using BlockScheduler30 = typename Gemm::Block::GemmIdentityBlockSwizzle<3, 0>;
-    using BlockScheduler31 = typename Gemm::Block::GemmIdentityBlockSwizzle<3, 1>;
-    {{epilogue_arguments}}
-
-    // using GemmKernel = Gemm::Kernel::{{op_instance.gemm_typename()}}<GemmBlock, BlockEpilogue, BlockScheduler>;
-    // using GemmAdapter = Gemm::Device::DeviceGemm<GemmKernel>;
 """
 
 
-# StreamK Matmul Tla Args
-STREAMK_TLA_MM_ARGS_CATLASS_1X = r"""
-    // Initialize GemmUniversal1xInstance arguments.
-
-    // Define ArchTag
-    using ArchTag = {{op_instance.arch_typename()}};
-
-    using ElementA = {{kernel.catlass_dtype(X)}};
-    using ElementB = {{kernel.catlass_dtype(W)}};
-    using ElementC = {{kernel.catlass_dtype(Y)}};
-    using ElementBias = {{kernel.catlass_dtype(Bias)}};
-
-    // Define the layout
-    using LayoutTagA = {{op_instance.layoutA_typename()}};
-    using LayoutTagB = {{op_instance.layoutB_typename()}};
-    using LayoutTagC = {{op_instance.layoutC_typename()}};
-
-    using DispatchPolicy = {{op_instance.dispatch_policy_typename()}};
-    using L1TileShape = {{op_instance.tile_description.l1_tile_typename(True)}};
-    using L0TileShape = {{op_instance.tile_description.l0_tile_typename(True)}};
-
-    using TileCopy = 
-        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias, {{relu_enabled}}>;
-    using GemmBlock = 
-        Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
-                                  ElementA, ElementB, ElementC, ElementBias, TileCopy>;
-    // using BlockScheduler = {{op_instance.swizzle_typename()}};
-    // choose block scheduler automatically according to if M is greater than N
-    using BlockScheduler30 = typename Gemm::Block::StreamkGemmIdentityBlockSwizzle<3, 0>;
-    using BlockScheduler31 = typename Gemm::Block::StreamkGemmIdentityBlockSwizzle<3, 1>;
-    {{epilogue_arguments}}
-
-    // using GemmKernel = Gemm::Kernel::{{op_instance.gemm_typename()}}<GemmBlock, BlockEpilogue, BlockScheduler>;
-    // using GemmAdapter = Gemm::Device::DeviceGemm<GemmKernel>;
-"""
-
-# Multi-core SplitK Matmul Args
-MULTICORE_SPLITK_MM_ARGS_CATLASS_1X = r"""
-    // Initialize GemmUniversal1xInstance arguments.
-
-    // Define ArchTag
-    using ArchTag = {{op_instance.arch_typename()}};
-
-    using ElementA = {{kernel.catlass_dtype(X)}};
-    using ElementB = {{kernel.catlass_dtype(W)}};
-    using ElementC = {{kernel.catlass_dtype(Y)}};
-    using ElementBias = {{kernel.catlass_dtype(Bias)}};
-
-    // Define the layout
-    using LayoutTagA = {{op_instance.layoutA_typename()}};
-    using LayoutTagB = {{op_instance.layoutB_typename()}};
-    using LayoutTagC = {{op_instance.layoutC_typename()}};
-
-    using DispatchPolicy = {{op_instance.dispatch_policy_typename()}};
-    using L1TileShape = {{op_instance.tile_description.l1_tile_typename(True)}};
-    using L0TileShape = {{op_instance.tile_description.l0_tile_typename(True)}};
-
-    using TileCopy = 
-        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias, {{relu_enabled}}>;
-    using GemmBlock = 
-        Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
-                                  ElementA, ElementB, ElementC, ElementBias, TileCopy>;
-    
-    // choose block scheduler automatically according to if M is greater than N
-    using BlockScheduler30 = typename Gemm::Block::SplitkGemmIdentityBlockSwizzle<3, 0>;
-    using BlockScheduler31 = typename Gemm::Block::SplitkGemmIdentityBlockSwizzle<3, 1>;
-    {{epilogue_arguments}}
-"""
-
-
-# Tail Multi-core SplitK Matmul Args
-TAIL_MULTICORE_SPLITK_MM_ARGS_CATLASS_1X = r"""
-    // Initialize GemmUniversal1xInstance arguments.
-
-    // Define ArchTag
-    using ArchTag = {{op_instance.arch_typename()}};
-
-    using ElementA = {{kernel.catlass_dtype(X)}};
-    using ElementB = {{kernel.catlass_dtype(W)}};
-    using ElementC = {{kernel.catlass_dtype(Y)}};
-    using ElementBias = {{kernel.catlass_dtype(Bias)}};
-
-    // Define the layout
-    using LayoutTagA = {{op_instance.layoutA_typename()}};
-    using LayoutTagB = {{op_instance.layoutB_typename()}};
-    using LayoutTagC = {{op_instance.layoutC_typename()}};
-
-    using DispatchPolicy = {{op_instance.dispatch_policy_typename()}};
-    using L1TileShape = {{op_instance.tile_description.l1_tile_typename(True)}};
-    using L0TileShape = {{op_instance.tile_description.l0_tile_typename(True)}};
-
-    using TileCopy = 
-        Gemm::Tile::PackedTileCopyTla<ArchTag, ElementA, LayoutTagA, ElementB, LayoutTagB, ElementC, LayoutTagC, ElementBias, {{relu_enabled}}>;
-    using GemmBlock = 
-        Gemm::Block::BlockMmadTla<DispatchPolicy, L1TileShape, L0TileShape,
-                                  ElementA, ElementB, ElementC, ElementBias, TileCopy>;
-    
-    // choose block scheduler automatically according to if M is greater than N
-    using BlockScheduler30 = typename Gemm::Block::TailSplitkGemmIdentityBlockSwizzle<3, 0>;
-    using BlockScheduler31 = typename Gemm::Block::TailSplitkGemmIdentityBlockSwizzle<3, 1>;
-    {{epilogue_arguments}}
-"""
-
-
+# =============== A2/3 Specific Catlass GemmTemplate ===============
+# TODO: need to move the epilogue arguments render position to template render
 # Optimized Matmul template
 OPT_MM_TEMPLATE_CATLASS_1X = r"""
 {{template.header().getvalue()}}
@@ -558,7 +444,6 @@ FFTS_ADDR_PREPARE = r"""
     RT_CHECK(rtGetC2cCtrlAddr(&fftsAddr, &fftsLen));
 """
 
-
 MM_FFTS_KERNEL_CALL_CATLASS_1X = r"""gemm_op(stream, aicCoreNum, fftsAddr);"""
 
 
@@ -597,6 +482,17 @@ MM_ARGS_CATLASS_1X_VOID_EPILOGUE = r"""
 """
 
 
+MM_ARGS_CATLASS_EVG_EPILOGUE = r"""
+    using BlockEpilogue = Catlass::Epilogue::Block::BlockEpilogue<
+        Catlass::Epilogue::EpilogueVisitor,
+        {{op_instance.arch_typename()}},
+        Int<computeLength>,
+        {{evg_name}},
+        ElementC
+    >;
+"""
+
+
 MM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
     typename GemmKernel::Arguments arguments{problemShape, deviceA, deviceB, deviceC};
 """
@@ -616,12 +512,19 @@ TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
     typename GemmKernel::Arguments arguments{problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC, deviceBias};
 """
 
+
 TLA_MM_KERNEL_WITH_CORE_NUM_ARGUMENTS_CATLASS_1X = r"""
     typename GemmKernel::Arguments arguments{problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC, aicCoreNum, deviceBias};
 """
 
+
 TLA_BMM_KERNEL_ARGUMENTS_CATLASS_1X = r"""
     typename GemmKernel::Arguments arguments{B, problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC};
+"""
+
+
+TLA_MM_EVG_KERNEL_ARGUMENTS_CATLASS_1X = r"""
+    typename GemmKernel::Arguments arguments{problemShape, deviceA, layoutA, deviceB, layoutB, deviceC, layoutC, deviceBias, evg_args};
 """
 
 
@@ -866,7 +769,9 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _get_template_args(self, op_kind: "catlass_lib.GemmKind") -> Tuple[str, str]:
+    def _get_template_args(
+        self, op_kind: "catlass_lib.GemmKind", has_evg: bool = False
+    ) -> Tuple[str, str]:
         raise NotImplementedError
 
     @abstractmethod
@@ -956,7 +861,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         Determines whether a given Catlass GEMM op definition is suitable for the current
         input / output of the operation that this template is supposed to implement.
 
-        Takes memory layout, dtype and support for EVT operations into account,
+        Takes memory layout, dtype and support for EVG operations into account,
         and filters potentially problematic ops.
 
         Returns None if the op is not suitable, otherwise returns the op to be used, which might
@@ -1064,6 +969,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                 #include "catlass/epilogue/tile/tile_elemwise_muls.hpp"
                 #include "catlass/epilogue/tile/tile_cast.hpp"
                 #include "catlass/epilogue/block/block_epilogue.hpp"
+                #include "catlass/epilogue/fusion/fusion.hpp"
 
                 // Tla
                 #include "tla/layout.hpp"
@@ -1090,6 +996,8 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                     #include "catlass/gemm/kernel/streamk_matmul_tla.hpp"
                     #include "catlass/gemm/kernel/multi_core_splitk_matmul_tla.hpp"
                     #include "catlass/gemm/kernel/tail_multi_core_splitk_matmul_tla.hpp"
+                    // EVG supported kernel
+                    #include "catlass/gemm/kernel/basic_matmul_tla_visitor.hpp"
                 """
             )
         return res
@@ -1247,11 +1155,6 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             op, GemmOperation
         ), "op argument is required and has to be an instance of GemmOperation"
 
-        relu_enabled = False
-        if epilogue_nodes:
-            assert len(epilogue_nodes) == 1
-            relu_enabled = NPUCPPScheduling._check_impl(epilogue_nodes[0])
-
         assert len(self.input_nodes) >= 2 and self.output_node is not None
         for input_node in self.input_nodes:
             if not isinstance(input_node.layout, FixedLayout):
@@ -1266,23 +1169,108 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
 
         # Define Kernel call signature
         # Important: This step also populates Kernel name to node mapping data structures,
-        # which are required further below ( for example by CutlassEVTEpilogueArgumentFormatter and
-        # the template renderer )
+        # which are required further below (for example by the template renderer)
         inputs = [X, W, Bias, *extra_inputs]
         names = ["X", "W", "Bias", *extra_names] + ["Y"]
         names_str = ",".join(names)
-        if self.input_reorder is not None:
-            input_reorder = self.input_reorder
-        else:
-            input_reorder = None
-        kernel_call_signature = kernel.def_kernel(
-            inputs=inputs, outputs=[Y], names_str=names_str, input_reorder=input_reorder  # type: ignore[arg-type]
-        )
-        test_call_statement = self.test_call_statement(kernel, inputs, names_str)
+        input_reorder = self.input_reorder
 
         # The layouts might have changed between autotuning and this call if they were FlexibleLayout
         # we need to adapt, which might lead to suboptimal performance.
         op = self.fix_op_layout(op, X, W, Bias, Y)
+
+        relu_enabled = False
+        name_to_buffer = {node.get_name(): node for node in self.input_nodes}
+        # handle the fake output buffer during lowering
+        name_to_buffer[Y.get_name()] = Y  # type: ignore[assignment]
+        # Fuse the epilogue nodes on-fly or using Catlass Epilogue Visitor Graph (EVG)
+        if epilogue_nodes:
+            try:
+                (relu_enabled, bias_buffer, output_buffer) = self._try_fast_fusion(
+                    epilogue_nodes, Y.get_name()
+                )
+                Bias = bias_buffer
+                Y = output_buffer
+                evg_name = ""
+                evg_args = ""
+                evg_code = ""
+                inputs = [X, W, Bias, *extra_inputs]
+                outputs = [Y]
+            except NotImplementedError as e:
+                log.debug(
+                    f"Cannot fuse epilogue nodes on-fly, reason: {e}, will use EVG to fuse."
+                )
+
+                (
+                    input_names,
+                    output_names,
+                    var_name_to_buffer_name,
+                    evg_py_code,
+                ) = CatlassEVGCodegen.ir_to_evg_python_code(
+                    Y.get_name(), epilogue_nodes, V.kernel.removed_buffers
+                )
+
+                for name, buf in (
+                    V.graph.name_to_buffer | V.graph.graph_inputs
+                ).items():
+                    if name not in name_to_buffer:
+                        name_to_buffer[name] = buf
+
+                D_output_name = var_name_to_buffer_name["D"]
+                D_output_buffer = name_to_buffer[D_output_name]
+                Y = D_output_buffer  # type: ignore[assignment]
+                # Interestingly, I don't think the rest of the layout matters here since we
+                # use the properties of the Y buffer to fill in D's properties in the epilogue
+                # args. This is needed though because it defines types expected in the epilogue args.
+                op.D.element = catlass_utils.torch_dtype_to_catlass_type(
+                    D_output_buffer.get_dtype()
+                )
+                op.swap_as_evg_kernel()  # use EVG kernel version
+                template_buffer_node.is_mix = True  # EVG template is mix template
+
+                assert output_names, "There should be at least one write"
+
+                epilogue_inputs = [name_to_buffer[name] for name in input_names]
+                output_names.remove(Y.get_name())  # remove duplicated output
+                outputs = [name_to_buffer[name] for name in output_names]
+
+                acc_dtype = catlass_utils.get_accumulator_dtype(
+                    [X.get_dtype(), W.get_dtype()]
+                )
+                assert acc_dtype, "Could not determine accumulator dtype"
+
+                evg_name, evg_args, evg_code, evg_arg_renames = self._render_evg(
+                    op,
+                    evg_py_code,
+                    var_name_to_buffer_name,
+                    name_to_buffer,
+                    Y.get_dtype(),
+                    acc_dtype,
+                )
+
+                inputs = [
+                    X,
+                    W,
+                    Bias,
+                    *epilogue_inputs,  # type: ignore[list-item]
+                    Y,
+                    *extra_inputs,
+                ]
+                # FIXME: too hack
+                epilogue_inputs_trans = "\n"
+                for name, _ in zip(input_names, epilogue_inputs):
+                    epilogue_inputs_trans += f"    uint8_t* {name}_ptr = (uint8_t*)({name});\n"
+                evg_code += epilogue_inputs_trans
+                # TODO: how to process the arg name in evg and kernel signature
+                names_str = ",".join(
+                    ["X", "W", "Bias", *input_names, "Y", *output_names, *extra_names]
+                )
+        else:
+            # no epilogue nodes
+            evg_name = ""
+            outputs = [Y]
+            evg_args = ""
+            evg_code = ""
 
         # to make op mutable without affecting others
         op = copy.deepcopy(op)
@@ -1292,7 +1280,22 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             # operand
             op.C.element = op.A.element
 
-        argument_template, epilogue_template = self._get_template_args(op.gemm_kind)
+        kernel_call_signature = kernel.def_kernel(
+            inputs=inputs,
+            outputs=outputs,
+            names_str=names_str,
+            input_reorder=input_reorder,
+        )
+        test_call_statement = self.test_call_statement(kernel, inputs, names_str)
+
+        argument_template, epilogue_template = self._get_template_args(
+            op.gemm_kind, has_evg=(evg_name != "")
+        )
+        # render epilogue arguments
+        epilogue_options = dict(op_instance=op, evg_name=evg_name)
+        epilogue_arguments = self._template_from_string(epilogue_template).render(
+            **epilogue_options
+        )
         kernel_arguments, ffts_addr_prepare, kernel_call = (
             self._get_kernel_arguments_and_call(op.gemm_kind)
         )
@@ -1306,10 +1309,12 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             kernel_call_signature=kernel_call_signature,
             Bias=Bias,
             argument_template=argument_template,
-            epilogue_template=epilogue_template,
             kernel_arguments=kernel_arguments,
             ffts_addr_prepare=ffts_addr_prepare,
             kernel_call=kernel_call,
+            epilogue_visitor_graph=evg_code,
+            epilogue_visitor_args=evg_args,
+            epilogue_arguments=epilogue_arguments,
             template=self,
             kernel=kernel,
             op_instance=op,
@@ -1394,6 +1399,25 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         ]
         return f"{kernel.kernel_name}({', '.join(arguments)}, workspace_size_ptr, (uint8_t*)workspace_data.get(), 0);"
 
+    @staticmethod
+    def _try_fast_fusion(
+        epilogue_nodes: List[BaseSchedulerNode], template_output_name: str
+    ):
+        raise NotImplementedError(
+            "_try_fast_fusion in CATLASSGemmTemplate not implemented"
+        )
+
+    def _render_evg(
+        self,
+        op: GemmOperation,
+        evg_py_code: str,
+        buffer_renames: dict[str, str],
+        name_to_buffer: dict[str, Buffer],
+        output_dtype: torch.dtype,
+        accumulator_dtype: torch.dtype,
+    ) -> tuple[str, str, str, EVGArgRenames]:  # type: ignore[name-defined]  # noqa: F821
+        raise NotImplementedError("_render_evg in CATLASSGemmTemplate not implemented")
+
 
 class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
     def __init__(
@@ -1449,10 +1473,14 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             MM_ARGS_CATLASS_1X_VOID_EPILOGUE,
         )
 
-        # BasicMatmul Tla Template
+        # Tla Template
         gemm_kinds = [
             catlass_lib.GemmKind.BasicMatmulTla,
+            catlass_lib.GemmKind.BasicMatmulTlaVisitor,  # EVG version of BasicMatmulTla
             catlass_lib.GemmKind.BatchedMatmulTla,
+            catlass_lib.GemmKind.StreamkMatmulTla,
+            catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
+            catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla,
         ]
         template_val = TLA_MM_TEMPLATE_CATLASS_1X
         template_args_val = (
@@ -1461,33 +1489,6 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         )
         self.template_map.update({kind: template_val for kind in gemm_kinds})
         self.template_args_map.update({kind: template_args_val for kind in gemm_kinds})
-
-        # StreamK Matmul Tla Template
-        self.template_map[catlass_lib.GemmKind.StreamkMatmulTla] = (
-            TLA_MM_TEMPLATE_CATLASS_1X
-        )
-        self.template_args_map[catlass_lib.GemmKind.StreamkMatmulTla] = (
-            STREAMK_TLA_MM_ARGS_CATLASS_1X,
-            MM_ARGS_CATLASS_1X_VOID_EPILOGUE,
-        )
-
-        # Multi-core SplitK Matmul Tla Template
-        self.template_map[catlass_lib.GemmKind.MultiCoreSplitkMatmulTla] = (
-            TLA_MM_TEMPLATE_CATLASS_1X
-        )
-        self.template_args_map[catlass_lib.GemmKind.MultiCoreSplitkMatmulTla] = (
-            MULTICORE_SPLITK_MM_ARGS_CATLASS_1X,
-            MM_ARGS_CATLASS_1X_VOID_EPILOGUE,
-        )
-
-        # Tail Multi-core Split Matmul Tla Template
-        self.template_map[catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla] = (
-            TLA_MM_TEMPLATE_CATLASS_1X
-        )
-        self.template_args_map[catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla] = (
-            TAIL_MULTICORE_SPLITK_MM_ARGS_CATLASS_1X,
-            MM_ARGS_CATLASS_1X_VOID_EPILOGUE,
-        )
 
         # Kernel arguments & calls
         self.kernel_args_map[catlass_lib.GemmKind.BasicMatmul] = (
@@ -1505,7 +1506,9 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         self.kernel_args_map[catlass_lib.GemmKind.BasicMatmulTla] = (
             TLA_MM_KERNEL_ARGUMENTS_CATLASS_1X
         )
-        # BasicMatmulTla & StreamKMatmulTla
+        self.kernel_args_map[catlass_lib.GemmKind.BasicMatmulTlaVisitor] = (
+            TLA_MM_EVG_KERNEL_ARGUMENTS_CATLASS_1X
+        )
         gemm_kinds = [
             catlass_lib.GemmKind.StreamkMatmulTla,
             catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
@@ -1589,9 +1592,14 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
     def _get_template(self, op_kind: "catlass_lib.GemmKind") -> str:
         return self.template_map.get(op_kind, MM_TEMPLATE_CATLASS_1X)
 
-    def _get_template_args(self, op_kind: "catlass_lib.GemmKind") -> Tuple[str, str]:
-        return self.template_args_map.get(
+    def _get_template_args(
+        self, op_kind: "catlass_lib.GemmKind", has_evg: bool = False
+    ) -> Tuple[str, str]:
+        args, epilogue_args = self.template_args_map.get(
             op_kind, (MM_ARGS_CATLASS_1X, MM_ARGS_CATLASS_1X_VOID_EPILOGUE)
+        )
+        return (
+            (args, MM_ARGS_CATLASS_EVG_EPILOGUE) if has_evg else (args, epilogue_args)
         )
 
     def _get_kernel_arguments_and_call(
@@ -1611,16 +1619,25 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             catlass_lib.GemmKind.StreamkMatmulTla,
             catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
             catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla,
+            catlass_lib.GemmKind.BasicMatmulTlaVisitor,
         }
 
     @staticmethod
-    def supports_epilogue_fusion(op: "GemmOperation") -> bool:
-        return op.gemm_kind in {
+    def epilogue_fusion_type(op: "GemmOperation") -> int:
+        fusion_type = 0
+        if op.gemm_kind in {
             catlass_lib.GemmKind.BasicMatmulTla,
             catlass_lib.GemmKind.StreamkMatmulTla,
             catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
             catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla,
-        }
+        }:
+            # support fast fusion
+            fusion_type = 1
+        if op.gemm_kind == catlass_lib.GemmKind.BasicMatmulTla:
+            # support EVG fusion
+            fusion_type = 2
+
+        return fusion_type
 
     def _are_inputs_layout_compatible(self, layouts: List[Layout]) -> bool:
         """
@@ -1690,11 +1707,108 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
                 return False
         return True
 
+    @staticmethod
+    def _try_fast_fusion(
+        epilogue_nodes: List[BaseSchedulerNode], template_output_name: str
+    ):
+        if len(epilogue_nodes) > 1:
+            raise NotImplementedError(
+                "Can not fuse more than one epilogue node on-fly."
+            )
+
+        node = epilogue_nodes[0]
+        cb = node.node
+        assert isinstance(cb, ComputedBuffer)
+        pw = cb.data
+        assert isinstance(pw, Pointwise)
+        op_count_res = pw.inner_fn_opcount()
+        used_ops = set(op_count_res.used_ops)
+        used_ops.discard("load")
+        num_ops = op_count_res.num_ops - len(op_count_res.read_buffers)
+        supported_on_fly_ops = {"add", "relu"}
+        if len(used_ops.difference(supported_on_fly_ops)) != 0:
+            raise NotImplementedError(
+                "There are ops that are not supported to fuse on-fly."
+            )
+        if len(used_ops) > 2 or len(used_ops) != num_ops:
+            raise NotImplementedError(
+                "Do not support fuse more than one add or relu on-fly."
+            )
+
+        # Only support biasAdd, Relu, biasAdd+Relu on fly
+        bias_buffer = None
+        relu_enabled = False
+
+        if "add" in used_ops:
+            read_names = list(pw.get_read_names())
+            for name in read_names:
+                if name == template_output_name:
+                    continue
+                if name in V.graph.name_to_buffer:
+                    buf = V.graph.name_to_buffer.get(name)
+                elif name in V.graph.graph_inputs:
+                    buf = V.graph.graph_inputs.get(name)
+                else:
+                    raise KeyError(
+                        f"Cound not resolve buffer for name {name} (maybe removed)."
+                    )
+
+                buf_stride = buf.get_layout().stride
+                if len(buf_stride) > 1 or not V.graph.sizevars.statically_known_equals(
+                    buf_stride[0], 1
+                ):
+                    raise NotImplementedError("Only support biasAdd for fusing on-fly.")
+                assert bias_buffer is None
+                bias_buffer = buf
+        if "relu" in used_ops:
+            relu_enabled = True
+
+        output_name = cb.get_name()
+        output_buffer = V.graph.name_to_buffer.get(output_name)
+        return (relu_enabled, bias_buffer, output_buffer)
+
+    def _render_evg(
+        self,
+        op: GemmOperation,
+        evg_py_code: str,
+        var_name_to_buffer_name: dict[str, str],
+        name_to_buffer: dict[str, Buffer],
+        output_dtype: torch.dtype,
+        accumulator_dtype: torch.dtype,
+    ) -> tuple[str, str, str, EVGArgRenames]:  # type: ignore[name-defined]  # noqa: F821
+        from .catlass_library.evg_extension import create_example_tensors
+        from .catlass_library.evg.evg_definition import trace
+
+        acc_dtype = torch_dtype_to_catlass_type(accumulator_dtype)
+        output_dtype = torch_dtype_to_catlass_type(output_dtype)
+
+        examples = create_example_tensors(
+            var_name_to_buffer_name,
+            name_to_buffer,  # type: ignore[arg-type]
+            V.graph.sizevars.size_hint,
+        )
+        evg_name, evg_args, evg_code, arg_renames = trace(
+            evg_py_code,
+            examples,
+            acc_dtype,
+            output_dtype,
+            op.tile_description,  # type: ignore[attr-defined]
+            {k: name_to_buffer[v] for k, v in var_name_to_buffer_name.items()},  # type: ignore[attr-type,misc]
+            V.graph.sizevars.size_hint,
+        )
+
+        return (
+            evg_name,
+            evg_args,
+            evg_code,
+            arg_renames,
+        )
+
+
     def render_gemm_arguments(
         self,
         op: "GemmOperation",
         argument_template: str,
-        epilogue_template: str,
         X: IRNode,
         W: IRNode,
         Bias: IRNode,
@@ -1739,11 +1853,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             K="K",
         )
 
-        epilogue_arguments = self._template_from_string(epilogue_template).render(
-            **options
-        )
         arguments = self._template_from_string(argument_template).render(
-            epilogue_arguments=epilogue_arguments,
             **options,
         )
 
