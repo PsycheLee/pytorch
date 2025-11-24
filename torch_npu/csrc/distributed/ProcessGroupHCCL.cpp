@@ -3434,13 +3434,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
             work->stashed_for_allocator_safety_.push_back(inputs[i]);
         } else {
-            auto data_ptr = inputs[i].storage().data_ptr();
-            c10_npu::NPUCachingAllocator::recordStream(data_ptr, hcclStream);
+            c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
             if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
                 multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
                 work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
                 if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                    auto blcok_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(data_ptr);
+                    auto blcok_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(inputs[i].storage().data_ptr());
                     work->recorded_block_ptr_for_inputs_.push_back(blcok_ptr);
                     c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(blcok_ptr, static_cast<void*>(work));
                 }
@@ -3614,13 +3613,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
         if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
             work->stashed_for_allocator_safety_.push_back(inputs[i]);
         } else {
-            auto data_ptr = inputs[i].storage().data_ptr();
-            c10_npu::NPUCachingAllocator::recordStream(data_ptr, hcclStream);
+            c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
             if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
                 multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
                 work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
                 if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                    auto blcok_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(data_ptr);
+                    auto blcok_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(inputs[i].storage().data_ptr());
                     work->recorded_block_ptr_for_inputs_.push_back(blcok_ptr);
                     c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(blcok_ptr, static_cast<void*>(work));
                 }
@@ -3806,13 +3804,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
             work->stashed_for_allocator_safety_.push_back(tensors[i]);
         } else {
-            auto data_ptr = tensors[i].storage().data_ptr();
-            c10_npu::NPUCachingAllocator::recordStream(data_ptr, hcclStream);
+            c10_npu::NPUCachingAllocator::recordStream(tensors[i].storage().data_ptr(), hcclStream);
             if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
                 multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
                 work->recorded_inputs_.push_back(std::make_pair(tensors[i].storage().getWeakStorageImpl(), hcclStream));
                 if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                    auto blcok_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(data_ptr);
+                    auto blcok_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(tensors[i].storage().data_ptr());
                     work->recorded_block_ptr_for_inputs_.push_back(blcok_ptr);
                     c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(blcok_ptr, static_cast<void*>(work));
                 }
@@ -4851,14 +4848,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                     if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
                         work->stashed_for_allocator_safety_.push_back(inputTensors[i][j]);
                     } else {
-                        auto data_ptr = inputTensors[i][j].storage().data_ptr();
-                        c10_npu::NPUCachingAllocator::recordStream(data_ptr, hcclStreams[i]);
+                        c10_npu::NPUCachingAllocator::recordStream(inputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
                         if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
                             multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
                             work->recorded_inputs_.push_back(
                                 std::make_pair(inputTensors[i][j].storage().getWeakStorageImpl(), hcclStreams[i]));
                             if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                                auto blcok_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(data_ptr);
+                                auto blcok_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(inputTensors[i][j].storage().data_ptr());
                                 work->recorded_block_ptr_for_inputs_.push_back(blcok_ptr);
                                 c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(blcok_ptr, static_cast<void*>(work));
                             }
@@ -5232,14 +5228,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                     if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
                         work->stashed_for_allocator_safety_.push_back(inputTensors[i][j]);
                     } else {
-                        auto data_ptr = inputTensors[i][j].storage().data_ptr();
-                        c10_npu::NPUCachingAllocator::recordStream(data_ptr, hcclStreams[i]);
+                        c10_npu::NPUCachingAllocator::recordStream(inputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
                         if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
                             multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
                             work->recorded_inputs_.push_back(
                                 std::make_pair(inputTensors[i][j].storage().getWeakStorageImpl(), hcclStreams[i]));
                             if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                                auto blcok_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(data_ptr);
+                                auto blcok_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(inputTensors[i][j].storage().data_ptr());
                                 work->recorded_block_ptr_for_inputs_.push_back(blcok_ptr);
                                 c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(blcok_ptr, static_cast<void*>(work));
                             }
