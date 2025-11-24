@@ -1350,5 +1350,17 @@ aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attribut
     return func(ptr, attributes);
 }
 
+aclError AclrtGetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value)
+{
+    typedef aclError (*AclrtGetStreamAttribute)(aclrtStream, aclrtStreamAttr, aclrtStreamAttrValue);
+    static AclrtGetStreamAttribute func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetStreamAttribute) GET_FUNC(aclrtGetStreamAttribute);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtGetStreamAttribute", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(stream, stmAttrType, *value);
+}
+
 } // namespace acl
 } // namespace c10
