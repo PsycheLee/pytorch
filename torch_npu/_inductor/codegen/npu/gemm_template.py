@@ -1189,6 +1189,12 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                 (relu_enabled, bias_buffer, output_buffer) = self._try_fast_fusion(
                     epilogue_nodes, Y.get_name()
                 )
+
+                from .catlass_library.gemm_autotune import may_adjust_l1_tile_for_bias
+
+                # Add bias for fusion may exceed L1 tile
+                # so we will try to adjust l1 tiling before rendering
+                may_adjust_l1_tile_for_bias(op)
                 Bias = bias_buffer
                 Y = output_buffer
                 evg_name = ""
@@ -1713,7 +1719,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
     ):
         if len(epilogue_nodes) > 1:
             raise NotImplementedError(
-                "Can not fuse more than one epilogue node on-fly."
+                "Do not support more than one epilogue nodes for fast-fusion."
             )
 
         node = epilogue_nodes[0]
@@ -1728,11 +1734,11 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         supported_on_fly_ops = {"add", "relu"}
         if len(used_ops.difference(supported_on_fly_ops)) != 0:
             raise NotImplementedError(
-                "There are ops that are not supported to fuse on-fly."
+                "There are ops that are not supported for fast-fusion."
             )
         if len(used_ops) > 2 or len(used_ops) != num_ops:
             raise NotImplementedError(
-                "Do not support fuse more than one add or relu on-fly."
+                "Do not support more than one add or relu for fast-fusion."
             )
 
         # Only support biasAdd, Relu, biasAdd+Relu on fly
@@ -1757,7 +1763,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
                 if len(buf_stride) > 1 or not V.graph.sizevars.statically_known_equals(
                     buf_stride[0], 1
                 ):
-                    raise NotImplementedError("Only support biasAdd for fusing on-fly.")
+                    raise NotImplementedError("Do not support matrix-Add for fast-fusion.")
                 assert bias_buffer is None
                 bias_buffer = buf
         if "relu" in used_ops:
@@ -1803,7 +1809,6 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             evg_code,
             arg_renames,
         )
-
 
     def render_gemm_arguments(
         self,

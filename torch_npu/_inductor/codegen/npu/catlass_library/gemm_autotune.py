@@ -504,5 +504,6 @@ def generate_configs(arch_type, op_kind, dispatch_policy, data_type, shape_desc)
 # since bias can be fused in scheduling, we cannot know it in advance
 def may_adjust_l1_tile_for_bias(op, arch_type=None):
     autotune = get_gemm_autotune(arch_type)
-    dtype_size = DataTypeSize[op.D]
+    element = op.C.element if op.C.element != DataType.void else op.A.element
+    dtype_size = DataTypeSize[element] // 8
     autotune.may_adjust_l1_tile_for_bias(dtype_size, op.tile_description)
