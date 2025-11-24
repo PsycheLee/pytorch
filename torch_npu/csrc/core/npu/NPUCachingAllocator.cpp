@@ -3546,7 +3546,7 @@ public:
             AT_ERROR("invalid hccl work pointer");
         }
 
-        if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false) || block->hccl_work != work_ptr) {
+        if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false) || block->hccl_work_ptr != work_ptr) {
             // If the Stream applying for tensor block different from
             // the stream of submiting event wait task in HCCL synchronize()
             // method, the recordSteam can not be erased.

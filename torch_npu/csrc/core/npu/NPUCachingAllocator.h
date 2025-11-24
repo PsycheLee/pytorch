@@ -357,7 +357,7 @@ inline void* getBlockPtr(const c10::DataPtr& ptr)
 
 inline void recordHcclWorkForBlock(void* block_ptr, void* work_ptr)
 {
-    return get()->recordHcclWorkForBlock(ptr);
+    return get()->recordHcclWorkForBlock(block_ptr, work_ptr);
 }
 
 inline DeviceStats getDeviceStats(int device)
