@@ -138,6 +138,46 @@ bool NPUEventManager::IsEventRecorded(aclrtEvent event)
     return it == event_unrecorded_count_.end();
 }
 
+void NPUEventManager::IncreaseUnwaitedCount(aclrtEvent event)
+{
+    std::lock_guard<std::mutex> guard(event_unwaited_count_mutex_);
+
+    auto it = event_unwaited_count_.find(event);
+    if (it != event_unwaited_count_.end()) {
+        it->second++;
+        ASCEND_LOGD("Event: unwaited count increase, now=%d.", it->second);
+    } else {
+        event_unwaited_count_.insert(std::pair<aclrtEvent, int>(event, 1));
+        ASCEND_LOGD("Event: unwaited count increase, now=%d.", 1);
+    }
+}
+
+void NPUEventManager::DecreaseUnwaitedCount(aclrtEvent event)
+{
+    std::lock_guard<std::mutex> guard(event_unwaited_count_mutex_);
+
+    auto it = event_unwaited_count_.find(event);
+    TORCH_CHECK(
+        it != event_unwaited_count_.end(),
+        "Event: event wait must enqueue before dequeue, event=",
+        (void *) event, PTA_ERROR(ErrCode::INTERNAL));
+    if (it->second == 1) {
+        event_unwaited_count_.erase(event);
+        ASCEND_LOGD("Event: unwaited count decrease, now=%d.", 0);
+    } else {
+        it->second--;
+        ASCEND_LOGD("Event: unwaited count decrease, now=%d.", it->second);
+    }
+}
+
+bool NPUEventManager::IsEventWaited(aclrtEvent event)
+{
+    std::lock_guard<std::mutex> guard(event_unwaited_count_mutex_);
+
+    auto it = event_unwaited_count_.find(event);
+    return it == event_unwaited_count_.end();
+}
+
 void NPUEventManager::ClearUnrecordedCount()
 {
     std::lock_guard<std::mutex> guard(event_unrecorded_count_mutex_);
