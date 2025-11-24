@@ -208,25 +208,24 @@ def process_ir_constant(inp: ExpandView) -> Union[TracedGraph, int, float]:
 
 
 def fetch_graphs(inputs: Optional[List[TensorBox]]):
-    if isinstance(inputs, (TensorBox, ir.StorageBox, ir.View, sympy.Symbol, ir.Constant)):
+    if isinstance(inputs, (TensorBox, ir.StorageBox, ir.View, sympy.Symbol, ir.Constant, ir.ReinterpretView)):
         inputs = [inputs]
     input_graphs = []
     for inp in inputs:
         if isinstance(inp, List):
             input_graphs.append(fetch_graphs(inp))
             continue
-        if not isinstance(inp, (
-        TensorBox, ir.StorageBox, ir.View, ir.ReinterpretView, ir.PermuteView, ir.SliceView, ir.ExpandView)):
+        if not isinstance(inp, (TensorBox, ir.StorageBox, ir.View, ir.ReinterpretView, ir.PermuteView, ir.SliceView, ir.ExpandView)):
             input_graphs.append(inp)
             continue
         if isinstance(inp, ExpandView):
-            inp, skip = process_ir_constant(inp)
+            inp, skip = process_ir_constant(inp)                    
             if not skip:
                 input_graphs.append(inp)
                 continue
         name = inp.get_name()
         traced_graph = inp.get_traced_graph()
-        if traced_graph is not None:
+        if traced_graph is not None: 
             input_graphs.append(traced_graph)
             continue
         traced_graph = TracedGraph()
