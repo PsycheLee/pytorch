@@ -38,6 +38,8 @@ using torch::autograd::profiler::ProfilerState;
 using torch::profiler::impl::ProfilerStateBase;
 using torch::profiler::impl::ActiveProfilerType;
 
+bool _profilingStartedFlag = false        // true as prof is started, false set as default
+
 struct NpuObserverContext : public at::ObserverContext {
     explicit NpuObserverContext(std::unique_ptr<torch_npu::toolkit::profiler::OpRangeData> data) : data_(std::move(data)) {}
     std::unique_ptr<torch_npu::toolkit::profiler::OpRangeData> data_;
@@ -335,6 +337,9 @@ void startNpuProfiler(const NpuProfilerConfig &config,
     const std::set<NpuActivityType> &activities,
     const std::unordered_set<at::RecordScope> &scopes)
 {
+    if (_profilingStartedFlag) {
+        return;
+    }
     auto state = std::make_shared<NpuProfilerThreadLocalState>(config, activities);
     if (c10::ThreadLocalDebugInfo::get(c10::DebugInfoKind::PROFILER_STATE) != nullptr) {
         ASCEND_LOGE("Profiler is already enabled.");
@@ -354,6 +359,7 @@ void startNpuProfiler(const NpuProfilerConfig &config,
     if (cpu_trace) {
         registerCallback(scopes);
     }
+    _profilingStartedFlag = true;
 }
 
 void disableProfilerInChildThread()
@@ -371,6 +377,9 @@ void disableProfilerInChildThread()
 
 void stopNpuProfiler()
 {
+    if (!_profilingStartedFlag) {
+        return;
+    }
     auto state = c10::ThreadLocalDebugInfo::_pop(c10::DebugInfoKind::PROFILER_STATE);
     auto state_ptr = static_cast<NpuProfilerThreadLocalState *>(state.get());
     if (state_ptr == nullptr) {
@@ -385,6 +394,7 @@ void stopNpuProfiler()
         python_tracer::call(python_tracer::Command::kClear);
     }
     ProfilerMgr::GetInstance()->Stop();
+    _profilingStartedFlag = false;
 }
 
 void finalizeNpuProfiler()
