@@ -2103,18 +2103,19 @@ class NPUIndexTritonKernel(TritonKernel):
                 output_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.golden_var_list[::-1]]
                 strides = ["1"] * len(self.tiling_axis)
 
-                if self.compute._lines[-1] == f"{dst} = {output_size}.0":
-                    dtype = triton_compute_type(dst.dtype)
-                    self.compute._lines[-1] = f"{dst} = tl.zeros(({', '.join(output_sizes)}, ), dtype={dtype})"
+                for index, line in enumerate(self.compute._lines):
+                    if line == f"{dst} = {output_size}.0":
+                        dtype = triton_compute_type(src.dtype)
+                        self.compute._lines[index] = f"{dst} = tl.zeros(({', '.join(output_sizes)}, ), dtype={dtype})"
 
                 extract_offsets = ["0"] * len(self.tiling_axis)
                 extract_slice = f"tl.extract_slice({src}, [{', '.join(extract_offsets)}], " \
                                     f"[{', '.join(insert_sizes)}], [{', '.join(strides)}])"
-                src = self.cse.generate(self.compute, extract_slice, dtype=dst.dtype)
+                src = self.cse.generate(self.compute, extract_slice, dtype=src.dtype)
 
                 insert_slice = f"tl.insert_slice({dst}, {src}, [{', '.join(insert_offsets)}], " \
                                f"[{', '.join(insert_sizes)}], [{', '.join(strides)}])"
-                return self.cse.generate(self.compute, insert_slice, dtype=dst.dtype)
+                return self.cse.generate(self.compute, insert_slice, dtype=src.dtype)
 
         # Use mypy to check protocol implemented correctly
         def _typecheck_CSEProxy(h: CSEProxy) -> OpsHandler[CSEVariable]:
