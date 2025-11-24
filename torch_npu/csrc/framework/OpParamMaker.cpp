@@ -18,6 +18,8 @@
 #ifndef BUILD_LIBTORCH
 #include <Python.h>
 #endif
+#include <chrono>
+#include <thread>
 
 namespace at_npu {
 namespace native {
@@ -519,6 +521,11 @@ int WaitEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::EventParas *>(in->paramVal);
     logger->debug("WaitEventFunc Run, stream = %p, event = %p.", stream, cur_paras->event);
+    // If multiple task queues are dequeued, it is necessary to ensure that the record is dequeued before wait
+    while (c10_npu::option::OptionsManager::GetPerStreamQueue() &&
+        !c10_npu::NPUEventManager::GetInstance().IsEventRecorded(cur_paras->event)) {
+        std::this_thread::sleep_for(std::chrono::microseconds(10)); // 10 us
+    }
     aclError ret = aclrtStreamWaitEvent(stream, cur_paras->event);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
@@ -530,6 +537,7 @@ int WaitEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             ret,
             cur_paras->eventAllocatorType);
     }
+    c10_npu::NPUEventManager::GetInstance().DecreaseUnwaitedCount(cur_paras->event);
     ASCEND_LOGI(
         "Event: aclrtStreamWaitEvent dequeue is successfully executed, stream=%p, event=%p",
         stream,
@@ -542,6 +550,11 @@ int LazyDestroyEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::EventParas *>(in->paramVal);
     logger->debug("LazyDestroyEventFunc Run, stream = %p, event = %p.", stream, cur_paras->event);
+    // If multiple task queues are dequeued, it is necessary to ensure that the wait is dequeued before destroy
+    while (c10_npu::option::OptionsManager::GetPerStreamQueue() &&
+        !c10_npu::NPUEventManager::GetInstance().IsEventWaited(cur_paras->event)) {
+        std::this_thread::sleep_for(std::chrono::microseconds(10)); // 10 us
+    }
     aclError ret = c10_npu::NPUEventManager::GetInstance().LazyDestroy(cur_paras->event);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
