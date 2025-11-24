@@ -2,7 +2,7 @@ import torch
 import torch.fx
 
 from .register_custom_pass import register_post_pass
-
+from ...config import log
 # This pass is simple, will update latter
 view_opertions = {'view', 'slice', 'constant_pad', 'clone', 'mul'}
 
@@ -54,8 +54,12 @@ def fetch_single_embedding_pattern(graph: torch.fx.Graph):
 
 @register_post_pass
 def embedding_filter_pass(graph: torch.fx.Graph) -> None:
+    changed = False
     patterns = fetch_single_embedding_pattern(graph)
     for pattern in patterns:
         pattern.meta['skip_lowering'] = True
+        changed = True
     graph.lint()
     graph.eliminate_dead_code()
+    if changed:
+        log.info("embedding_filter_pass pass works")

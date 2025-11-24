@@ -2,7 +2,7 @@ import logging
 import torch
 import torch.fx as fx
 from torch.multiprocessing.reductions import StorageWeakRef
-
+from ...config import log
 from .register_custom_pass import register_post_pass
 
 logging.basicConfig(level=logging.INFO)
@@ -57,10 +57,12 @@ def fold_cast(graph: torch.fx.Graph) -> None:
             with graph.inserting_before(src_cast):
                 src_cast.replace_all_uses_with(src_input)
             graph.erase_node(src_cast)
+            changed = True
 
     if changed:
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()  # 移除死代码
+        log.info("fold_cast pass works")
 
 
 # --- dtype 标准化 ---

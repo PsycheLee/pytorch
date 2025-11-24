@@ -169,6 +169,8 @@ class SplitTiling:
 
         def select_tiling(low_dim=True, reduction=True):
             for axis in reversed(self.kernel.sorted_axis):
+                if meet_stop_condition():
+                    break
                 if (
                     low_dim
                     and axis.sorted_order in self.kernel.low_dims
