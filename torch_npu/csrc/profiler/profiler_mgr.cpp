@@ -36,6 +36,7 @@ std::map<std::string, uint64_t> ProfilerMgr::trace_level_map_ = {
 
 constexpr uint32_t capacity_ = 1048576;          // 2^20, Experience value for default ringbuffer size for single data
 constexpr uint32_t trace_capacity_ = 128;        // 2^7, Experience value for python trace data ringbuffer size for batch data
+bool _profilingStartFlag = false;                // true as prof is started, false set as default
 
 aclprofAicoreMetrics CheckAicMetricsFeature(aclprofAicoreMetrics aic_metrics, int8_t level)
 {
@@ -267,10 +268,14 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace)
                                          "_op_args";
         at_npu::native::AclopStartDumpArgs(ACL_OP_DUMP_OP_AICORE_ARGS, op_dump_path.c_str());
     }
+    _profilingStartFlag = true;
 }
 
 void ProfilerMgr::Stop()
 {
+    if (!_profilingStartFlag) {
+        return;
+    }
     c10_npu::npuSynchronizeDevice();
     if (report_enable_.load()) {
         StopDataReceiver();
@@ -294,6 +299,7 @@ void ProfilerMgr::Stop()
         at_npu::native::AclopStopDumpArgs(ACL_OP_DUMP_OP_AICORE_ARGS);
         record_op_args_.store(false);
     }
+    _profilingStartFlag = false;
 }
 
 void ProfilerMgr::Finalize()
