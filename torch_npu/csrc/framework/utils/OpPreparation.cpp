@@ -379,7 +379,6 @@ at::Tensor &OpPreparation::CastBackToOriFormat(at::Tensor &tensor)
     return tensor;
 }
 
-int8_t OpPreparation::get_cube_math_type() { return CalcuOpUtil::GetCubeMathType(); }
 int8_t OpPreparation::get_cube_math_type(bool allowHf32) { return CalcuOpUtil::GetCubeMathType(allowHf32); }
 
 inline at::Tensor apply_tensor_use_empty(c10::IntArrayRef sizes, const c10::TensorOptions &options)
@@ -524,6 +523,7 @@ bool OpPreparation::IsCPUScalar(const at::Tensor &tensor)
 
 int OpPreparation::GetAclDataTypeItemSize(aclDataType acl_type)
 {
+    // 数值映射,switch会生成跳转表比使用map更快
     switch (acl_type) {
         case ACL_INT8:
         case ACL_UINT8:
