@@ -1,6 +1,5 @@
 #include <filesystem>
 #include <fstream>
-#include <string>
 
 #include <torch/csrc/distributed/c10d/Utils.hpp>
 
@@ -57,9 +56,6 @@ std::map<at::ScalarType, HcclDataType> kScalarTypeToHcclDataType = {
     {at::kLong, HCCL_DATA_TYPE_INT64},
     {at::kHalf, HCCL_DATA_TYPE_FP16},
     {at::kFloat, HCCL_DATA_TYPE_FP32},
-    {at::ScalarType::UInt16, HCCL_DATA_TYPE_UINT16},
-    {at::ScalarType::UInt32, HCCL_DATA_TYPE_UINT32},
-    {at::ScalarType::UInt64, HCCL_DATA_TYPE_UINT64},
     {at::kDouble, HCCL_DATA_TYPE_FP64},
     {at::kBool, HCCL_DATA_TYPE_UINT8},
     {at::kBFloat16, HCCL_DATA_TYPE_BFP16},
@@ -72,9 +68,6 @@ std::map<HcclDataType, std::string> kHcclDataTypeToStringMap = {
     {HCCL_DATA_TYPE_INT8, "at::kChar"},
     {HCCL_DATA_TYPE_INT16, "at::kShort"},
     {HCCL_DATA_TYPE_INT32, "at::kInt"},
-    {HCCL_DATA_TYPE_UINT16, "at::ScalarType::UInt16"},
-    {HCCL_DATA_TYPE_UINT32, "at::ScalarType::UInt32"},
-    {HCCL_DATA_TYPE_UINT64, "at::ScalarType::UInt64"},
     {HCCL_DATA_TYPE_INT64, "at::kLong"},
     {HCCL_DATA_TYPE_FP16, "at::kHalf"},
     {HCCL_DATA_TYPE_FP32, "at::kFloat"},
@@ -213,11 +206,7 @@ HcclResult HCCLComm::checkForHcclError()
     if (hcclComm_ != nullptr) {
         HcclResult result = hcclGetCommAsyncError(hcclComm_, &hcclAsyncErr_);
         if (result != HCCL_SUCCESS) {
-            std::string temp_str = std::string("Failed to get HCCL error code: ") + std::to_string(result);
-            const char* errmsg = temp_str.c_str();
-            ASCEND_LOGE(errmsg);
-            LOG(ERROR) << c10::str(errmsg);
-            return result; // return this error result instead of hcclAsyncErr_
+            TORCH_CHECK(false, "Failed to get HCCL error code: ", std::to_string(result), DIST_ERROR(ErrCode::HCCL));
         }
     }
     return hcclAsyncErr_;
@@ -270,42 +259,4 @@ void DebugInfoWriter::registerWriter(std::unique_ptr<DebugInfoWriter> writer)
 
 std::unique_ptr<DebugInfoWriter> DebugInfoWriter::writer_ = nullptr;
 std::atomic<bool> DebugInfoWriter::hasWriterRegistered_(false);
-
-struct HcclBufferNameKey {
-    c10::DeviceIndex device_index;
-    std::string name;
-    bool operator<(const HcclBufferNameKey& other) const
-    {
-        if (device_index != other.device_index) {
-            return device_index < other.device_index;
-        }
-        return name < other.name; // sort by name if device_index is the same
-    }
-};
-
-struct HcclBufferNameStreamMap {
-    std::map<HcclBufferNameKey, c10_npu::NPUStream> map;
-    std::mutex mutex;
-} g_BufferNameStreamMap = {};
-
-c10::optional<c10_npu::NPUStream> getHcclStreamByBufferName(const std::string &name, c10::DeviceIndex device_index)
-{
-    std::unique_lock<std::mutex> lock(g_BufferNameStreamMap.mutex);
-    auto &map = g_BufferNameStreamMap.map;
-    auto it = map.find({device_index, name});
-    if (it == map.end()) {
-        return {};
-    }
-    return it->second;
-}
-
-bool setHcclStreamByBufferName(const std::string &name, c10::DeviceIndex device_index, c10_npu::NPUStream steam)
-{
-    HcclBufferNameKey key = {device_index, name};
-    std::unique_lock<std::mutex> lock(g_BufferNameStreamMap.mutex);
-    auto &map = g_BufferNameStreamMap.map;
-    auto pair = map.insert({key, steam});
-    return pair.second;
-}
-
 } // namespace c10d_npu
