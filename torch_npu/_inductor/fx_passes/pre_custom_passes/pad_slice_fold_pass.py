@@ -25,6 +25,8 @@ def get_pad_dim_and_size(pad, input_shape):
     pad_size = 0
     for i in range(len(pad) // 2):
         left, right = pad[2 * i], pad[2 * i + 1]
+        if not isinstance(left, int) or not isinstance(right, int):
+            return None, 0
         dim = N - 1 - i  # 从后向前映射维度
         if left == 0 and right > 0:
             if pad_dim is not None:
@@ -54,10 +56,7 @@ def pad_slice_fold(graph: torch.fx.Graph) -> None:
         if tensor_meta is None or not hasattr(tensor_meta, "shape"):
             continue
         input_shape = tensor_meta.shape
-        try:
-            pad_dim, pad_size = get_pad_dim_and_size(pad, input_shape)
-        except Exception:
-            continue
+        pad_dim, pad_size = get_pad_dim_and_size(pad, input_shape)
 
         if pad_dim is None or pad_size is None:
             continue

@@ -45,6 +45,7 @@ def fold_clone(graph: torch.fx.Graph) -> None:
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()  # 移除死代码
 
+
 def get_storage_weakref(node):
     try:
         val = node.meta["val"]
