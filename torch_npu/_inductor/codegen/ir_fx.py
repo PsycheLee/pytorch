@@ -249,26 +249,20 @@ def _patch_base_view_get_reads(self):
                             return r
     return r
 
-
-def has_buffer(inp):
+def try_get_buffer(inp):
     if not hasattr(inp, 'data'):
         return False
     if isinstance(inp.data, ir.Buffer):
-        return True
-    return has_buffer(inp.data)
-
-
-def get_buffer(inp):
-    if isinstance(inp.data, ir.Buffer):
         return inp.data
-    return get_buffer(inp.data)
-
+    return try_get_buffer(inp.data)
 
 def _patch_baseview_realize(self):
     if hasattr(self, 'traced_graph') and self.traced_graph is not None:
         r = self.data.realize()
-        buffer = get_buffer(self)
-        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
+        buffer = try_get_buffer(self)
+        if not buffer:
+            return r
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut)):
             return r
         traced_graph = buffer.data.get_traced_graph()
         buf_name = buffer.get_name()
@@ -286,14 +280,13 @@ def _patch_baseview_realize(self):
     else:
         return self.data.realize()
 
-
 def _patch_baseview_realize_hint(self):
     if hasattr(self, 'traced_graph') and self.traced_graph is not None:
         r = self.data.realize_hint()
-        if not has_buffer(self):
+        buffer = try_get_buffer(self)
+        if not buffer:
             return r
-        buffer = get_buffer(self)
-        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut)):
             return r
         traced_graph = buffer.data.get_traced_graph()
         buf_name = buffer.get_name()
@@ -310,31 +303,28 @@ def _patch_baseview_realize_hint(self):
         return r
     else:
         return self.data.realize_hint()
-
-
+    
 def _patch_mark_reuse(self, users):
-    if isinstance(self.data, ir.StorageBox):
-        if self.data.should_realize_on_reuse(users):
-            if hasattr(self, 'traced_graph') and self.traced_graph is not None:
-                r = self.data.realize()
-                buffer = get_buffer(self)
-                if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
-                    return r
-                traced_graph = buffer.data.get_traced_graph()
-                buf_name = buffer.get_name()
-                new_traced_graph, placeholder = subtract_graph(self.traced_graph, traced_graph, node_name=buf_name)
-                if placeholder is not None:
-                    placeholder.name = buf_name
-                    device = buffer.get_device()
-                    dtype = buffer.get_dtype()
-                    size = buffer.get_size()
-                    stride = buffer.get_stride()
-                    fake_input = create_fake_input(size, stride, device, dtype)
-                    placeholder.meta['val'] = fake_input
-                self._post_init_setattr("traced_graph", new_traced_graph)
-                return r
-            else:
-                return self.data.realize()
+    if hasattr(self, 'traced_graph') and self.traced_graph is not None:
+        r = self.data.mark_reuse(users)
+        buffer = try_get_buffer(self)
+        if not buffer:
+            return r
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut)):
+            return r
+        traced_graph = buffer.data.get_traced_graph()
+        buf_name = buffer.get_name()
+        new_traced_graph, placeholder = subtract_graph(self.traced_graph, traced_graph, node_name=buf_name)
+        if placeholder is not None:
+            placeholder.name = buf_name
+            device = buffer.get_device()
+            dtype = buffer.get_dtype()
+            size = buffer.get_size()
+            stride = buffer.get_stride()
+            fake_input = create_fake_input(size, stride, device, dtype)
+            placeholder.meta['val'] = fake_input
+        self._post_init_setattr("traced_graph", new_traced_graph)
+        return r
     else:
         return self.data.mark_reuse(users)
 
