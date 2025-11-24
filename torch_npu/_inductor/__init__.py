@@ -124,10 +124,6 @@ else:
     _register_npu_inductor_mm()
     _register_npu_inductor_addmm()
     _register_npu_inductor_bmm()
-    from .kernel.mm import patch_should_prefer_unfused_addmm
-
-    patch_should_prefer_unfused_addmm()
-
     patch_algorithm_selector()
     patch_tuning_process()
     patch_tuning_process_pool()

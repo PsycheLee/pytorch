@@ -49,8 +49,8 @@ class NPUTemplate(KernelTemplate):
         return False
 
     @staticmethod
-    def supports_epilogue_fusion(op: "GemmOperation") -> bool:
-        return False
+    def epilogue_fusion_type(op: "GemmOperation") -> int:
+        return 0
 
     def generate(  # type: ignore[override]
         self,
@@ -103,10 +103,10 @@ class NPUTemplate(KernelTemplate):
         op = kwargs["op"]
         if not op:
             is_mix = False
-            supports_epilogue_fusion = False
+            epilogue_fusion_type = 0
         else:
             is_mix = self.is_mixed_template(op)
-            supports_epilogue_fusion = self.supports_epilogue_fusion(op)
+            epilogue_fusion_type = self.epilogue_fusion_type(op)
 
         # create the BenchmarkRequest
         bmreq = NPUBenchmarkRequest(
@@ -122,7 +122,7 @@ class NPUTemplate(KernelTemplate):
             template_node: NPUTemplateBuffer,
             epilogue_nodes: Optional[List[IRNode]] = None,
         ):
-            assert supports_epilogue_fusion or not epilogue_nodes, (
+            assert epilogue_fusion_type or not epilogue_nodes, (
                 "epilogue fusion is not supported for this kernel"
             )
             kernel = NPUTemplateKernel(
@@ -144,7 +144,7 @@ class NPUTemplate(KernelTemplate):
             self.output_node.get_layout(),
             make_kernel_render,
             bmreq,
-            supports_epilogue_fusion,
+            epilogue_fusion_type,
             self,
             is_mix,
             kwargs,

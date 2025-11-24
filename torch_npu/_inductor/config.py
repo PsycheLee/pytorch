@@ -81,6 +81,10 @@ class npu:
         os.environ.get("CATLASS_EPILOGUE_FUSION", "0") == "1"
     )
 
+    catlass_evg_fusion_enable = (
+        os.environ.get("CATLASS_EVG_FUSION", "0") == "1"
+    )
+
     catlass_bench_use_profiling: bool = (
         os.environ.get("INDUCTOR_NPU_CATLASS_BENCH_USE_PROFILING", "0") == "1"
     )

@@ -1,33 +1,39 @@
-import logging
-from typing import cast, List, Optional, Sequence, Set
 import itertools
+import logging
+from typing import List, Optional, Sequence, Set, cast
+
 import torch
 from torch._dynamo.utils import counters
 from torch._inductor import config
 from torch._inductor.codecache import code_hash, get_path
+from torch._inductor.codegen.common import BackendFeature, IndentedBuffer
 from torch._inductor.ir import Buffer, ComputedBuffer, Pointwise
 from torch._inductor.scheduler import (
     BaseSchedulerNode,
     BaseScheduling,
-    Scheduler,
     FusedSchedulerNode,
+    MemoryDep,
+    Scheduler,
     SchedulerNode,
     WhyNoFuse,
-    MemoryDep,
 )
 from torch._inductor.utils import (
+    Placeholder,
     get_fused_kernel_name,
     get_kernel_metadata,
-    Placeholder,
     sympy_product,
 )
 from torch._inductor.virtualized import V
-from torch._inductor.codegen.common import BackendFeature, IndentedBuffer
 from torch.utils._ordered_set import OrderedSet
 
-from .npu_kernel import NPUTemplateBuffer
+from torch_npu._inductor.codegen.npu.catlass_python_evg import (
+    CatlassEVGCodegen,
+    MockCatlassHandler,
+)
+
 from ... import config as npu_config
 from ...lowering import _init_set
+from .npu_kernel import NPUTemplateBuffer
 
 log = logging.getLogger("torch._inductor")
 aten = torch.ops.aten
@@ -63,7 +69,7 @@ class NPUCPPScheduling(BaseScheduling):
         return isinstance(node, SchedulerNode) and isinstance(
             node.node, NPUTemplateBuffer
         )
-    
+
     def is_npu_cpp_fused_template(self, node: BaseSchedulerNode) -> bool:
         return isinstance(node, FusedSchedulerNode) and self.is_npu_cpp_template(node)
 
@@ -88,7 +94,7 @@ class NPUCPPScheduling(BaseScheduling):
                 self._unwrap_epilogue_nodes(fnode1),
                 node2,  # type: ignore[arg-type]
             )
-        
+
         return False
 
     def define_kernel(self, src_code: str, node_schedule) -> str:
@@ -113,7 +119,9 @@ class NPUCPPScheduling(BaseScheduling):
             compile_wrapper.splice(src_code, strip=True)
             is_mix = False
             for node in node_schedule:
-                if isinstance(node, SchedulerNode) and isinstance(node.get_template_node(), NPUTemplateBuffer):
+                if isinstance(node, SchedulerNode) and isinstance(
+                    node.get_template_node(), NPUTemplateBuffer
+                ):
                     is_mix = node.get_template_node().is_mix
                     break
             compile_wrapper.writeline(
@@ -146,22 +154,26 @@ class NPUCPPScheduling(BaseScheduling):
         assert rnumel == 1
         ctb: NPUTemplateBuffer = cast(NPUTemplateBuffer, template_node.node)
         epilogue_ir_nodes: List[Buffer] = [n.node for n in epilogue_nodes]  # type: ignore[misc]
-        assert all(isinstance(n, ComputedBuffer) for n in epilogue_ir_nodes), (
-            "Epilogue nodes must all be instances of ir.ComputedBuffer"
-        )
-        kernel, render = ctb.make_kernel_render(
-            ctb, epilogue_nodes=epilogue_nodes
-        )
+        assert all(
+            isinstance(n, ComputedBuffer) for n in epilogue_ir_nodes
+        ), "Epilogue nodes must all be instances of ir.ComputedBuffer"
+        kernel, render = ctb.make_kernel_render(ctb, epilogue_nodes=epilogue_nodes)
         with kernel:
             for node in [template_node, *epilogue_nodes]:
                 node.mark_run()
-            
+
             # typically there is a codegen pass which runs after mark_run
             # for this kernel we've already generated the C++ code, but we still
             # need to let the kernel know about loads/stores that occur in the fused
             # kernel for memory planning to properly optimize allocations
             ctb.emulate_store_fn()
-            
+            for node in epilogue_ir_nodes:
+                with V.set_ops_handler(MockCatlassHandler(V.get_ops_handler())):
+                    assert isinstance(
+                        node, ComputedBuffer
+                    )  # Not sure why we need to do this again
+                    node.get_store_function()(CatlassEVGCodegen.get_index_vars(node))
+
         with V.set_kernel_handler(kernel):
             src_code = render()
             node_schedule = [template_node, *epilogue_nodes]
@@ -179,30 +191,15 @@ class NPUCPPScheduling(BaseScheduling):
         V.graph.removed_buffers |= kernel.removed_buffers
         self.free_buffers_in_scheduler()
 
-    def fuse(
-        self, node1: BaseSchedulerNode, node2: BaseSchedulerNode
-    ) -> FusedSchedulerNode:
-        template_nodes = [node for node in node1.get_nodes() if node.is_template()]
-        assert len(template_nodes) == 1
-        template_node = template_nodes[0]
-        assert len(template_node.read_writes.writes) == 1
-        write = next(iter(template_node.read_writes.writes))
-        assert isinstance(write, MemoryDep)
-        node2.read_writes.reads = node2.read_writes.writes
-        nodes = list(itertools.chain(node1.get_nodes(), node2.get_nodes()))
-        node2.outputs.clear()
-        node2.outputs_by_name.clear()
-        return FusedSchedulerNode(node1.scheduler, nodes)
-
     @staticmethod
     def _unwrap_epilogue_nodes(
         fused_node: FusedSchedulerNode,
     ) -> List[BaseSchedulerNode]:
         nodes = fused_node.get_nodes()
         template_node = fused_node.get_template_node()
-        assert all(n.node is not None for n in nodes), (
-            "All epilogue nodes should have an IRNode"
-        )
+        assert all(
+            n.node is not None for n in nodes
+        ), "All epilogue nodes should have an IRNode"
         return cast(
             list[BaseSchedulerNode], [n for n in nodes if n.node is not template_node]
         )
@@ -229,7 +226,9 @@ class NPUCPPScheduling(BaseScheduling):
         scheduler_nodes_to_fuse = node_to_fuse.get_nodes()
 
         assert isinstance(npu_template_buffer, NPUTemplateBuffer)
-        assert len(existing_epilogue_nodes) == 0  # not support chain-based epilogue fusion yet
+        assert (
+            len(existing_epilogue_nodes) == 0
+        )  # not support chain-based epilogue fusion yet
 
         if isinstance(node_to_fuse, FusedSchedulerNode):
             return False
@@ -247,7 +246,7 @@ class NPUCPPScheduling(BaseScheduling):
             elif not node.get_computed_buffer_name():  # type: ignore[attr-defined]
                 why(f"{node} does not have a computed buffer name")
                 return False
-            
+
             name = node.get_computed_buffer_name()  # type: ignore[attr-defined]
             # dtype can differ, and strides can differ as long as they are broadcastable
             if node.get_size() != npu_template_buffer.get_size():
@@ -256,7 +255,7 @@ class NPUCPPScheduling(BaseScheduling):
                         size: {npu_template_buffer.get_size()}"
                 )
                 return False
-            
+
         assert len(
             existing_epilogue_nodes
         ) or npu_template_buffer.get_name() in OrderedSet(
@@ -267,9 +266,7 @@ class NPUCPPScheduling(BaseScheduling):
             why(f"{node_to_fuse.get_name()} has aliasing or mutation")
             return False
         elif node_to_fuse.is_reduction():
-            why(
-                f"{node_to_fuse.get_name()} is a reduction which is not yet supported"
-            )
+            why(f"{node_to_fuse.get_name()} is a reduction which is not yet supported")
             return False
         elif (
             not npu_config.npu.catlass_epilogue_fusion_enable
@@ -277,22 +274,37 @@ class NPUCPPScheduling(BaseScheduling):
         ):
             why("catlass epilogue fusion is not enabled")
             return False
-        elif not npu_template_buffer.supports_epilogue_fusion:
+        elif npu_template_buffer.epilogue_fusion_type == 0:
             why("epilogue fusion is not supported on current gemm ops")
             return False
-        
-        try:
-            self._check_impl(node_to_fuse)
-        except NotImplementedError as e:
-            why(f"Cannot fuse epilogue node {node_to_fuse} into {npu_template_buffer.name}")
-            return False
-        
-        return True
 
-    @staticmethod
-    def _check_impl(node_to_fuse: BaseSchedulerNode) -> Optional[bool]:
-        fuse_ops = [op.target for op in node_to_fuse.node.origins]
-        for fuse_op in fuse_ops:
-            if fuse_op not in _relu_overload_set:
-                raise NotImplementedError(f"Not support {fuse_op} epilogue for NPUTemplate")
+        try:
+            CatlassEVGCodegen.ir_to_evg_python_code(
+                npu_template_buffer.get_name(),
+                existing_epilogue_nodes + list(node_to_fuse.get_nodes()),
+                OrderedSet(),
+            )
+        except NotImplementedError as e:
+            why(
+                f"Cannot fuse epilogue node {node_to_fuse} into {npu_template_buffer.name}"
+            )
+            return False
+
+        try:
+            from .gemm_template import CATLASS1xGemmTemplate
+
+            CATLASS1xGemmTemplate._try_fast_fusion(
+                existing_epilogue_nodes + list(node_to_fuse.get_nodes()),
+                npu_template_buffer.get_name(),
+            )
+        except NotImplementedError as e:
+            # This means current epilogue nodes must go EVG
+            if not npu_config.npu.catlass_evg_fusion_enable:
+                why("catlass epilogue visitor graph fusion is not enabled")
+                return False
+
+            # so we need to check again if current gemm kind supports EVG
+            if npu_template_buffer.epilogue_fusion_type != 2:
+                why("Current CATLASS Gemm Template does not support EVG fusion")
+                return False
         return True
