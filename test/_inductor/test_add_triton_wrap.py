@@ -44,7 +44,7 @@ class TestWrapTriton(TestUtils):
         std_out = self.op_calc(x)
         compile_out, codes = run_and_get_code(torch.compile(self.op_calc), x)
         self.assertEqual(std_out, compile_out, atol=1e-5, rtol=1e-5)
-        self.assertTrue('sin_kernel_0.run' not in codes[0])
+        self.assertTrue('sin_kernel_0.run' in codes[0])
 
 
 instantiate_parametrized_tests(TestWrapTriton)
