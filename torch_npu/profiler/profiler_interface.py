@@ -131,6 +131,8 @@ class _ProfInterface:
 
     def finalize_trace(self):
         _finalize_profiler()
+        if not ProfPathCreator().is_prof_inited:
+            return
         self._dump_profiler_info()
         self._dump_metadata()
         ProfPathCreator().is_prof_inited = False
@@ -141,6 +143,8 @@ class _ProfInterface:
 
     def analyse(self, analysis_type: str = Constant.TENSORBOARD_TRACE_HANDLER, output_path: str = None, **kwargs):
         try:
+            if not self.prof_path:
+                return
             NpuProfiler.analyse(self.prof_path, analysis_type, output_path, **kwargs)
         except Exception as e:
             print_warn_msg(f"Profiling data parsing failed, error: {e}")
