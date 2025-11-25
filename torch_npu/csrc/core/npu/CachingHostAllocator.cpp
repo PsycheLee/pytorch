@@ -106,6 +106,32 @@ public:
         return npu_ptrs_.find(ptr) != npu_ptrs_.end();
     }
 
+    aclError record_event_legacy(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream)
+    {
+        std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+
+        auto it = npu_ptrs_.find(ptr);
+        if (it == npu_ptrs_.end()) {
+            if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
+                return ACL_ERROR_NONE;
+            }
+            // Sync when host memory is allocated by malloc
+            aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
+            if (error != ACL_ERROR_NONE) {
+                CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(error);
+                C10_NPU_SHOW_ERR_MSG();
+                AT_ERROR("ACL stream synchronize failed.");
+                return error;
+            }
+            return ACL_ERROR_NONE;
+        }
+
+        Block &block = it->second;
+        AT_ASSERT(block.allocated, PTA_ERROR(ErrCode::VALUE));
+
+        block.streams.insert(stream);
+        return ACL_ERROR_NONE;
+    }
 private:
     void allocate_host_memory(size_t size, void** ptr) override
     {
@@ -256,6 +282,11 @@ c10::Allocator* getPinnedMemoryAllocator()
 {
     innerInitNPU();
     return at::getHostAllocator(at::kPrivateUse1);
+}
+
+aclError recordEventLegacy(void *ptr, aclrtMemcpyKind kind, c10_npu::NPUStream stream)
+{
+    return caching_host_allocator.impl_->record_event_legacy(ptr, kind, stream);
 }
 
 } // namespace at_npu::native
