@@ -63,7 +63,9 @@ def DAG2Tree(dag: EpilogueVisitorGraph):
                 new_node.disabled = True
             subgraph.add_node(new_node)
         for edge in subgraph_.edges:
-            subgraph.add_edge(edge[0], edge[1], dag.get_edge_pos(edge[0], edge[1]))
+            src_node = [node for node in subgraph.topological_nodes() if node.name == edge[0].name][0]
+            dst_node = [node for node in subgraph.topological_nodes() if node.name == edge[1].name][0]
+            subgraph.add_edge(src_node, dst_node, dag.get_edge_pos(edge[0], edge[1]))
 
         tv_node = TopoVisitorNode(
             name=f"tv_{lca.name}",
@@ -264,7 +266,7 @@ class EVGArg:
         """
         return f"""
 // constexpr uint32_t computeLength = ArchTag::UB_SIZE / operation_node_num / 2 / sizeof(ElementC);
-constexpr uint32_t computeLength = ArchTag::UB_SIZE / {self.dag.operation_node_num} / 2 / sizeof(ElementC);
+constexpr uint32_t computeLength = 216*1024 / {self.dag.operation_node_num} / 2 / sizeof(ElementC);
 """
 
     def _get_node_args(

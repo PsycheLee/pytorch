@@ -363,11 +363,18 @@ def patch_scheduler():
                                 "npu", fused_name, V.graph.wrapper_code.next_kernel_suffix()
                             ])
                             src_code = src_code.replace("KERNEL_NAME", kernel_name)
-                            choice.bmreq.source_code = src_code
-                            choice.bmreq.kernel_name = kernel_name
-                            choice.bmreq.is_mix = out_buffer.is_mix
-                            choice.bmreq._workspace_size_updated = False
-                            choice.bmreq.cleanup_run_fn()
+                            
+                            from .autotune_process import NPUBenchmarkRequest
+                            bmreq = NPUBenchmarkRequest(
+                                kernel_name=kernel_name,
+                                input_tensor_meta=choice.bmreq.input_tensor_meta,
+                                output_tensor_meta=choice.bmreq.output_tensor_meta,
+                                extra_args=choice.bmreq.extra_args,
+                                source_code=src_code,
+                            )
+                            choice.bmreq_fused = bmreq
+                            choice.bmreq_fused.is_mix = out_buffer.is_mix
+                            choice.bmreq_fused._workspace_size_updated = False
                             for name in node2.node.get_read_names():
                                 if name == out_buffer.get_name():
                                     continue
@@ -377,11 +384,11 @@ def patch_scheduler():
                                 elif name in V.graph.graph_inputs:
                                     inp_buf = V.graph.graph_inputs[name]
                                 assert inp_buf is not None
-                                choice.bmreq.input_tensor_meta.append(
+                                choice.bmreq_fused.input_tensor_meta.append(
                                     TensorMeta.from_irnodes(inp_buf)
                                 )
-                            choice.bmreq.update_workspace_size()
-                            out_buffer.workspace_size = choice.bmreq.workspace_size
+                            choice.bmreq_fused.update_workspace_size()
+                            out_buffer.workspace_size = choice.bmreq_fused.workspace_size
                         return True
                     else:
                         del out_buffer

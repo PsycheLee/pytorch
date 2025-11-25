@@ -519,6 +519,7 @@ class NPUTemplateCaller(ChoiceCaller):
         self.category = category
         self.make_kernel_render = make_kernel_render
         self.bmreq = bmreq
+        self.bmreq_fused = None
         self.epilogue_fusion_type = epilogue_fusion_type
         self.template = template
         self.is_mix = is_mix
