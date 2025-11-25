@@ -1137,7 +1137,7 @@ size_t CachingAllocatorConfig::parseRoundUpPower2Divisions(const std::vector<std
     return i;
 }
 
-size_t CachingAllocatorConfig::roundup_power2_divisions(size_t size) 
+size_t CachingAllocatorConfig::roundup_power2_divisions(size_t size)
 {
     if (size == 0 || instance().m_roundup_power2_divisions.empty()) {
         return 0;
@@ -1234,7 +1234,7 @@ void setAllocatorSettings(const std::string& settings)
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
     // Only support expandable_segments settings.
-    CachingAllocatorConfig::instance().parseArgs(settings.c_str(),{"expandable_segments"});
+    CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
 }
 
 bool saveDevMemUsageInfo(const int& device)
@@ -2347,15 +2347,15 @@ public:
 
     static bool should_apply_legacy_round_padding()
     {
-      static bool should_pad = []() -> bool {
-        const auto &soc_version = c10_npu::GetSocVersion();
-        const bool disable_padding =
-            (soc_version >= c10_npu::SocVersion::Ascend910B1 &&
-             soc_version <= c10_npu::SocVersion::Ascend910B4_1) ||
-            (soc_version >= c10_npu::SocVersion::Ascend910_9391);
-        return !disable_padding;
-      }();
-      return should_pad;
+        static bool should_pad = []() -> bool {
+            const auto &soc_version = c10_npu::GetSocVersion();
+            const bool disable_padding =
+                (soc_version >= c10_npu::SocVersion::Ascend910B1 &&
+                soc_version <= c10_npu::SocVersion::Ascend910B4_1) ||
+                (soc_version >= c10_npu::SocVersion::Ascend910_9391);
+            return !disable_padding;
+        }();
+        return should_pad;
     }
     
     // This function takes the size and number of divisions argument and rounds
@@ -2366,22 +2366,22 @@ public:
     // return 1280 as the nearest ceiling of power-2 division.
     static size_t roundup_power2_next_division(size_t size, size_t divisions)
     {
-      if (c10::llvm::isPowerOf2_64(size)) {
-        return size;
-      }
+        if (c10::llvm::isPowerOf2_64(size)) {
+            return size;
+        }
 
-      constexpr size_t kMinDivisions = 2;
-      TORCH_CHECK(divisions >= kMinDivisions, "Only 2 or more divisions are supported");
+        constexpr size_t kMinDivisions = 2;
+        TORCH_CHECK(divisions >= kMinDivisions, "Only 2 or more divisions are supported");
 
-    // divide the space between these 2's power into equal divisions
-    // If division is zero, return the power-of-2 ceiling.
-      size_t power2_floor = c10::llvm::PowerOf2Floor(size);
-      size_t power2_division = power2_floor >> (63 - c10::llvm::countLeadingZeros(divisions));
-      if (C10_UNLIKELY(power2_division == 0)) {
-        return (power2_floor << 1);
-      }
-      size_t round_size_floor = size & (~(power2_division - 1));
-      return (round_size_floor == size) ? size : round_size_floor + power2_division;
+        // divide the space between these 2's power into equal divisions
+        // If division is zero, return the power-of-2 ceiling.
+        size_t power2_floor = c10::llvm::PowerOf2Floor(size);
+        size_t power2_division = power2_floor >> (63 - c10::llvm::countLeadingZeros(divisions));
+        if (C10_UNLIKELY(power2_division == 0)) {
+            return (power2_floor << 1);
+        }
+        size_t round_size_floor = size & (~(power2_division - 1));
+        return (round_size_floor == size) ? size : round_size_floor + power2_division;
     }
 
     static size_t round_size(size_t size) 
