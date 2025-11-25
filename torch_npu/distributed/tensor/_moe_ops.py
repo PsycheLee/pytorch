@@ -14,7 +14,7 @@ def npu_moe_token_permute_strategy(tokens, indices, num_out_tokens=None, padded_
     # all replicate strategy
     replicate_strategy = (
         [Replicate(), Replicate()], # output
-        [Replicate(), Replicate(), None, None] #input
+        [Replicate(), Replicate(), None, None] # input
     )
     strategies.append(replicate_strategy)
 
