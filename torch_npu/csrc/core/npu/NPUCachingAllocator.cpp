@@ -3542,7 +3542,7 @@ public:
             AT_ERROR("invalid block pointer");
         }
 
-        if(!work_ptr) {
+        if (!work_ptr) {
             AT_ERROR("invalid hccl work pointer");
         }
 
