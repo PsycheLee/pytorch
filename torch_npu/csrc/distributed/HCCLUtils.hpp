@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <map>
 #include <memory>
 #include <string>
@@ -121,7 +122,7 @@ public:
 
     void destroyHcclComm();
 
-    HcclResult checkForHcclError();
+    std::array<HcclResult,2> checkForHcclError();
 
 protected:
     HcclComm hcclComm_;
