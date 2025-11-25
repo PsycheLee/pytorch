@@ -748,6 +748,7 @@ class _NPUDynamicQuantOp(torch.autograd.Function):
             dst_type_i = 2
         else:
             dst_type_i = 3
+
         return g.op("npu::NPUDynamicQuant", input_dummy, smooth_scales,
                     group_index, dst_type_i=dst_type_i, outputs=2)
 
