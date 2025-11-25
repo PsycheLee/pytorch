@@ -252,7 +252,9 @@ void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool sy
 #endif
         OpCommandImpl::RunOpApi(op_name, func);
         if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
+            if (c10_npu::currentStreamCaptureStatusMayInitCtx() != c10_npu::CaptureStatus::Active) {
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
+            }
         }
 #ifndef BUILD_LIBTORCH
         if (C10_UNLIKELY(trigger)) {
