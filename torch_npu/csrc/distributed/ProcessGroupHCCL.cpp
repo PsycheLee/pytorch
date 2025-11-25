@@ -1986,6 +1986,7 @@ std::exception_ptr ProcessGroupHCCL::checkForHCCLErrorsInternal(
         if (hcclErrs[1] != HCCL_SUCCESS) {
             auto errmsg = c10_npu::c10_npu_get_error_message();
             return std::make_exception_ptr(std::runtime_error(errmsg ? errmsg : ""));
+        }
     }
     return nullptr;
 }
