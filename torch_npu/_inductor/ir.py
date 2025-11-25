@@ -97,7 +97,8 @@ class ConcatKernel(NopKernel):
                     kernel, dim, offsets_start[i], offsets_end[i], clamp=False))
                 concat_kernel.inputs.append(input_buffer)
         else:
-            MAX_SIZE_IN_PER_KERNEL = 1024
+            from torch_npu._inductor.codegen.triton_utils import get_byte_per_numel
+            MAX_SIZE_IN_PER_KERNEL = 4 * 1024 // get_byte_per_numel(inputs[0].get_dtype())
 
             input_sub = []
             prev = 0
