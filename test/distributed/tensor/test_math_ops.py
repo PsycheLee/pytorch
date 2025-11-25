@@ -2,12 +2,34 @@ import itertools
 
 import torch
 from torch.distributed._tensor import distribute_tensor, Replicate, Shard
+from torch.testing._internal.common_utils import (
+    instantiate_parametrized_tests,
+    parametrize,
+    run_tests,
+)
 
 import torch_npu
-from torch_npu.testing.testcase import run_tests
 from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
+
+
+def get_shape_from_layout(batch: int, num_head: int, seq_length: int, dimension: int, layout: str):
+    layout_map = {
+        "B": batch,
+        "N": num_head,
+        "S": seq_length,
+        "D": dimension,
+        "1": 1,
+    }
+    shape = []
+    for dim in layout:
+        if dim in layout_map:
+            shape.append(layout_map[dim])
+        else:
+            raise ValueError(f"Invalid layout character: {dim}")
+
+    return tuple(shape)
 
 
 class TestMathOps(NPUDTensorTestBase):
@@ -88,6 +110,115 @@ class TestMathOps(NPUDTensorTestBase):
         placement_combs = itertools.product(placement, placement)
         for comb in placement_combs:
             test_placement_comb([comb[0]], [comb[1]])
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    @parametrize(
+        "rotary_mode,input_layout,sin_cos_layout",
+        [
+            ("half", "BNSD", "11SD"),
+            ("half", "BNSD", "B1SD"),
+            ("half", "BNSD", "BNSD"),
+            ("half", "BSND", "1S1D"),
+            ("half", "BSND", "BS1D"),
+            ("half", "BSND", "BSND"),
+            ("half", "SBND", "S11D"),
+            ("half", "SBND", "SB1D"),
+            ("half", "SBND", "SBND"),
+            ("interleave", "BNSD", "11SD"),
+            ("interleave", "BSND", "1S1D"),
+            ("interleave", "SBND", "S11D"),
+        ]
+    )
+    def test_npu_rotary_mul_forward(self, rotary_mode, input_layout, sin_cos_layout):
+        device_mesh = self.build_device_mesh()
+
+        B = 8
+        N = 8
+        S = 64
+        D = 32
+        x_shape = get_shape_from_layout(B, N, S, D, input_layout)
+        x = torch.randn(x_shape, dtype=torch.float32, device="npu")
+        sin_cos_shape = get_shape_from_layout(B, N, S, D, sin_cos_layout)
+        sin = torch.randn(sin_cos_shape, dtype=torch.float32, device="npu") * 2 - 1
+        cos = torch.randn(sin_cos_shape, dtype=torch.float32, device="npu") * 2 - 1
+
+        y = torch_npu.npu_rotary_mul(x, cos, sin, rotary_mode=rotary_mode)
+
+        def test_placement_comb(x_placements, sin_placements, cos_placements):
+            dist_x = distribute_tensor(x, device_mesh, x_placements)
+            dist_sin = distribute_tensor(sin, device_mesh, sin_placements)
+            dist_cos = distribute_tensor(cos, device_mesh, cos_placements)
+            dist_y = torch_npu.npu_rotary_mul(dist_x, dist_cos, dist_sin, rotary_mode=rotary_mode)
+            self.assertEqual(dist_y.full_tensor(), y)
+
+        placements = [Shard(0), Shard(1), Shard(2), Replicate()]
+        for placement in placements:
+            if isinstance(placement, Shard) and sin_cos_shape[placement.dim] == 1:
+                test_placement_comb([placement], [Replicate()], [Replicate()])
+            else:
+                test_placement_comb([placement], [placement], [placement])
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    @parametrize(
+        "rotary_mode,input_layout,sin_cos_layout",
+        [
+            ("half", "BNSD", "11SD"),
+            ("half", "BNSD", "B1SD"),
+            ("half", "BNSD", "BNSD"),
+            ("half", "BSND", "1S1D"),
+            ("half", "BSND", "BS1D"),
+            ("half", "BSND", "BSND"),
+            ("half", "SBND", "S11D"),
+            ("half", "SBND", "SB1D"),
+            ("half", "SBND", "SBND"),
+            ("interleave", "BNSD", "11SD"),
+            ("interleave", "BSND", "1S1D"),
+            ("interleave", "SBND", "S11D"),
+        ]
+    )
+    def test_npu_rotary_mul_backward(self, rotary_mode, input_layout, sin_cos_layout):
+        device_mesh = self.build_device_mesh()
+
+        B = 8
+        N = 8
+        S = 64
+        D = 32
+        x_shape = get_shape_from_layout(B, N, S, D, input_layout)
+        x = torch.randn(x_shape, dtype=torch.float32, device="npu", requires_grad=True)
+        sin_cos_shape = get_shape_from_layout(B, N, S, D, sin_cos_layout)
+        sin = torch.randn(sin_cos_shape, dtype=torch.float32, device="npu") * 2 - 1
+        cos = torch.randn(sin_cos_shape, dtype=torch.float32, device="npu") * 2 - 1
+        sin.requires_grad = True
+        cos.requires_grad = True
+
+
+        y = torch_npu.npu_rotary_mul(x, cos, sin, rotary_mode=rotary_mode)
+        grad_y = torch.ones_like(y, dtype=torch.float32, device="npu")
+        y.backward(grad_y)
+
+        def test_placement_comb(x_placements, sin_placements, cos_placements):
+            dist_x = distribute_tensor(x, device_mesh, x_placements)
+            dist_sin = distribute_tensor(sin, device_mesh, sin_placements)
+            dist_cos = distribute_tensor(cos, device_mesh, cos_placements)
+            dist_y = torch_npu.npu_rotary_mul(dist_x, dist_cos, dist_sin, rotary_mode=rotary_mode)
+            dist_grad_y = distribute_tensor(grad_y, device_mesh, dist_y.placements)
+            dist_y.backward(dist_grad_y)
+            self.assertEqual(dist_y.full_tensor(), y)
+            self.assertEqual(dist_x.grad.full_tensor(), x.grad)
+            self.assertEqual(dist_sin.grad.full_tensor(), sin.grad)
+            self.assertEqual(dist_cos.grad.full_tensor(), cos.grad)
+
+        placements = [Shard(0), Shard(1), Shard(2), Replicate()]
+        for placement in placements:
+            if isinstance(placement, Shard) and sin_cos_shape[placement.dim] == 1:
+                test_placement_comb([placement], [Replicate()], [Replicate()])
+            else:
+                test_placement_comb([placement], [placement], [placement])
+
+
+instantiate_parametrized_tests(TestMathOps)
 
 
 if __name__ == "__main__":
