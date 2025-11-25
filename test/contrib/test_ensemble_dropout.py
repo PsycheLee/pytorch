@@ -30,7 +30,6 @@ class NpuMNIST(nn.Module):
         x = x.view(-1, 40)
         return x
 
-
 class TestEnsembleDropout(unittest.TestCase):
     def test_EnsembleDropout(self):
         model = NpuMNIST().to("npu")
