@@ -216,6 +216,7 @@ def _patch_base_view_get_reads(self):
 
 ir.BaseView.get_reads = _patch_base_view_get_reads
 
+
 def try_get_buffer(inp):
     if not hasattr(inp, 'data'):
         return False
@@ -223,13 +224,14 @@ def try_get_buffer(inp):
         return inp.data
     return try_get_buffer(inp.data)
 
+
 def _patch_baseview_realize(self):
     if hasattr(self, 'traced_graph') and self.traced_graph is not None:
         r = self.data.realize()
         buffer = try_get_buffer(self)
         if not buffer:
             return r
-        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut)):
             return r
         traced_graph = buffer.data.get_traced_graph()
         buf_name = buffer.get_name()
@@ -247,13 +249,14 @@ def _patch_baseview_realize(self):
     else:
         return self.data.realize()
 
+
 def _patch_baseview_realize_hint(self):
     if hasattr(self, 'traced_graph') and self.traced_graph is not None:
         r = self.data.realize_hint()
         buffer = try_get_buffer(self)
         if not buffer:
             return r
-        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut)):
             return r
         traced_graph = buffer.data.get_traced_graph()
         buf_name = buffer.get_name()
@@ -271,13 +274,14 @@ def _patch_baseview_realize_hint(self):
     else:
         return self.data.realize_hint()
     
+
 def _patch_mark_reuse(self, users):
     if hasattr(self, 'traced_graph') and self.traced_graph is not None:
         r = self.data.mark_reuse(users)
         buffer = try_get_buffer(self)
         if not buffer:
             return r
-        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut)):
             return r
         traced_graph = buffer.data.get_traced_graph()
         buf_name = buffer.get_name()
@@ -295,9 +299,11 @@ def _patch_mark_reuse(self, users):
     else:
         return self.data.mark_reuse(users)
 
+
 ir.BaseView.realize = _patch_baseview_realize
 ir.BaseView.realize_hint = _patch_baseview_realize_hint
 ir.BaseView.mark_reuse = _patch_mark_reuse
+
 
 @classmethod
 def _patch_expandview_create(cls, x, new_size, traced_graph=None, node_name=None): 

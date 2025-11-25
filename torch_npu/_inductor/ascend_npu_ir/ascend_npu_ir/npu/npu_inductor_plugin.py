@@ -146,9 +146,9 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
             if op == "call_function":
                 # patch start 
                 if 'npu.npu_fusion_attention' in str(node.target):
-                    if 'actual_seq_qlen' in kwargs:
+                    if 'actual_seq_qlen' in kwargs and not torch.is_tensor(kwargs['actual_seq_qlen']):
                         kwargs['actual_seq_qlen'] = list(kwargs['actual_seq_qlen'])
-                    if 'actual_seq_kvlen' in kwargs:
+                    if 'actual_seq_kvlen' in kwargs and not torch.is_tensor(kwargs['actual_seq_kvlen']):
                         kwargs['actual_seq_kvlen'] = list(kwargs['actual_seq_kvlen'])
                 # patch end
                 return node.target(*args, **kwargs)
