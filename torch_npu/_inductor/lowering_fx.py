@@ -133,7 +133,7 @@ from torch._inductor.scheduler import (
     ExternKernelSchedulerNode,
     NopKernelSchedulerNode,
     WhyNoFuse,
-    MemoryDep
+    MemoryDep,
     )
 from torch.utils._ordered_set import OrderedSet
 import collections
@@ -172,7 +172,7 @@ def _npu_prune_redundant_deps(
     In essence this enforces an ordering on fusions. As fusions occur, weakdeps will
     be incrementally removed, enabling other fusions, ensuring they are fused in order.
     """
-    name_to_dep_count: Counter[str] = collections.Counter()
+    name_to_dep_count: collections.Counter[str] = collections.Counter()
 
     for dep in node.unmet_dependencies:
         if not isinstance(dep, WeakDep) and dep.name in name_to_buf:
