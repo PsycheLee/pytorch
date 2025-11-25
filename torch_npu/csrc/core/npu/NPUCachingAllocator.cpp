@@ -1078,10 +1078,11 @@ size_t CachingAllocatorConfig::parseRoundUpPower2Divisions(const std::vector<std
         bool first_value = true;
         size_t last_index = 0;
         // NOLINTNEXTLINE(bugprone-inc-dec-in-conditions)
-        while (++i < config.size() ) {
-            if(config[i] == "]") {
+        while (++i < config.size()) {
+            if (config[i] == "]") {
                 break;
             }
+
             size_t value_index = i;
             consumeToken(config, ++i, ':');
             TORCH_CHECK(++i < config.size(), "Expected a value for roundup_power2_divisions entry",
@@ -1144,7 +1145,7 @@ size_t CachingAllocatorConfig::roundup_power2_divisions(size_t size)
 
     size_t log_size = 63 - c10::llvm::countLeadingZeros(size);
 
-    //our intervals are at 1MB and at 64MB
+    // Our intervals start at 1MB and end at 64GB
     const size_t interval_start = 63 - c10::llvm::countLeadingZeros(kRoundUpPowerOfTwoStart);
     const size_t interval_end = 63 - c10::llvm::countLeadingZeros(kRoundUpPowerOfTwoEnd);
 
@@ -2346,7 +2347,8 @@ public:
         return result;
     }
 
-    static bool should_apply_legacy_round_padding() {
+    static bool should_apply_legacy_round_padding()
+    {
       static bool should_pad = []() -> bool {
         const auto &soc_version = c10_npu::GetSocVersion();
         const bool disable_padding =
@@ -2357,8 +2359,15 @@ public:
       }();
       return should_pad;
     }
-
-    static size_t roundup_power2_next_division(size_t size, size_t divisions) {
+    
+    // This function takes the size and number of divisions argument and rounds
+    // up the size argument for the nearest power-of-2 division.
+    // For example, if we need to round-up 1200 and number of divisions is 4,
+    // the size 1200 lies between 1024 and 2048 and if we do 4 divisions between
+    // them, the values are 1024, 1280, 1536, and 1792. So the function will
+    // return 1280 as the nearest ceiling of power-2 division.
+    static size_t roundup_power2_next_division(size_t size, size_t divisions)
+    {
       if (c10::llvm::isPowerOf2_64(size)) {
         return size;
       }
@@ -2366,6 +2375,8 @@ public:
       constexpr size_t kMinDivisions = 2;
       TORCH_CHECK(divisions >= kMinDivisions, "Only 2 or more divisions are supported");
 
+    // divide the space between these 2's power into equal divisions
+    // If division is zero, return the power-of-2 ceiling.
       size_t power2_floor = c10::llvm::PowerOf2Floor(size);
       size_t power2_division = power2_floor >> (63 - c10::llvm::countLeadingZeros(divisions));
       if (C10_UNLIKELY(power2_division == 0)) {
@@ -2375,9 +2386,12 @@ public:
       return (round_size_floor == size) ? size : round_size_floor + power2_division;
     }
 
-    static size_t round_size(size_t size) {
+    static size_t round_size(size_t size) 
+    {
+        size = size + 32;
+        constexpr size_t kPadSize = 32;
       if (should_apply_legacy_round_padding()) {
-        size += 32;
+        size += kPadSize;
       }
 
       if (size < kMinBlockSize) {
