@@ -6,7 +6,6 @@ def run_test():
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
     suite.addTests(loader.loadTestsFromTestCase(TestStackViewParser))
-
     runner = unittest.TextTestRunner(verbosity=2)
     runner.run(suite)
 
