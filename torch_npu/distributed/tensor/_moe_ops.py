@@ -14,13 +14,10 @@ def npu_moe_token_permute_strategy(tokens, indices, num_out_tokens=None, padded_
     # all replicate strategy
     replicate_strategy = (
         [Replicate(), Replicate()], # output
-        [Replicate(), Replicate(), None, None] #input
+        [Replicate(), Replicate(), None, None] # input
     )
     strategies.append(replicate_strategy)
 
-    # Since offset processing is missing when getting global indices from each rank local results, not support
-    # sharding the num_tokens dim of tokens for now. num_out_tokens decides the clipping size of outputs, which is also
-    # support sharding.
     # hidden_size dim sharding strategy
     hidden_size_sharding_strategy = (
         [Shard(1), Replicate()],
