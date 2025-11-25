@@ -1,3 +1,4 @@
+from torch_npu.npu import matmul
 from torch_npu._inductor.config import num_cube_core
 from .library import *
 from .gemm_operation import GemmOperation
@@ -39,6 +40,7 @@ def CreateGemmOperator(
                         C,
                         element_epilogue,
                         cfg.block_swizzle,
+                        allow_hf32=matmul.allow_hf32,
                     )
                     manifest.append(new_operation, shape_desc)
                     operations.append(new_operation)
