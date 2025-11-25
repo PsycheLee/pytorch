@@ -371,6 +371,9 @@ void disableProfilerInChildThread()
 
 void stopNpuProfiler()
 {
+    if (!torch::autograd::profiler::profilerEnabled()) {
+        return;
+    }
     auto state = c10::ThreadLocalDebugInfo::_pop(c10::DebugInfoKind::PROFILER_STATE);
     auto state_ptr = static_cast<NpuProfilerThreadLocalState *>(state.get());
     if (state_ptr == nullptr) {
