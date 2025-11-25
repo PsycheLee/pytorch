@@ -192,23 +192,21 @@ void HCCLComm::destroyHcclComm()
     }
 }
 
-HcclResult HCCLComm::checkForHcclError()
+std::array<HcclResult,2> HCCLComm::checkForHcclError()
 {
     std::unique_lock<std::mutex> lock(mutex_);
 #ifdef ENABLE_HCCL_ERROR_CHECKING
     if (hcclAsyncErr_ != HCCL_SUCCESS) {
-        return hcclAsyncErr_;
+        return {HCCL_SUCCESS, hcclAsyncErr_};
     }
     if (hcclComm_ != nullptr) {
         HcclResult result = hcclGetCommAsyncError(hcclComm_, &hcclAsyncErr_);
-        if (result != HCCL_SUCCESS) {
-            TORCH_CHECK(false, "Failed to get HCCL error code: ", std::to_string(result), DIST_ERROR(ErrCode::HCCL));
-        }
+        return {result, hcclAsyncErr_};
     }
-    return hcclAsyncErr_;
+    return {HCCL_SUCCESS, hcclAsyncErr_};
 #else
     // Always return success, if error checks are disabled.
-    return HCCL_SUCCESS;
+    return {HCCL_SUCCESS, HCCL_SUCCESS};
 #endif
 }
 
