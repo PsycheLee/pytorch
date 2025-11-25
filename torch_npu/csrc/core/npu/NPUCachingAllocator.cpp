@@ -2351,13 +2351,13 @@ public:
             const auto &soc_version = c10_npu::GetSocVersion();
             const bool disable_padding =
                 (soc_version >= c10_npu::SocVersion::Ascend910B1 &&
-                soc_version <= c10_npu::SocVersion::Ascend910B4_1) ||
+                 soc_version <= c10_npu::SocVersion::Ascend910B4_1) ||
                 (soc_version >= c10_npu::SocVersion::Ascend910_9391);
             return !disable_padding;
         }();
         return should_pad;
     }
-    
+
     // This function takes the size and number of divisions argument and rounds
     // up the size argument for the nearest power-of-2 division.
     // For example, if we need to round-up 1200 and number of divisions is 4,
@@ -2389,20 +2389,20 @@ public:
         size = size + 32;
 
         constexpr size_t kPadSize = 32;
-      if (should_apply_legacy_round_padding()) {
-        size += kPadSize;
-      }
-
-      if (size < kMinBlockSize) {
-        return kMinBlockSize;
-      } else {
-        auto divisions = CachingAllocatorConfig::roundup_power2_divisions(size);
-        if (divisions > 1 && size > (kMinBlockSize * divisions)) {
-          return roundup_power2_next_division(size, divisions);
-        } else {
-          return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
+        if (should_apply_legacy_round_padding()) {
+            size += kPadSize;
         }
-      }
+
+        if (size < kMinBlockSize) {
+            return kMinBlockSize;
+        } else {
+            auto divisions = CachingAllocatorConfig::roundup_power2_divisions(size);
+            if (divisions > 1 && size > (kMinBlockSize * divisions)) {
+            return roundup_power2_next_division(size, divisions);
+            } else {
+            return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
+            }
+        }
     }
 
     // See Note [Interaction with NPU graph capture]
