@@ -1233,10 +1233,8 @@ void setAllocatorSettings(const std::string& settings)
     // Empty NPU task queue before changing the allocator settings.
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
-    // Only support specific settings exposed through python API.
-    CachingAllocatorConfig::instance().parseArgs(
-        settings.c_str(),
-        {"expandable_segments", "roundup_power2_divisions"});
+    // Only support expandable_segments settings.
+    CachingAllocatorConfig::instance().parseArgs(settings.c_str(),{"expandable_segments"});
 }
 
 bool saveDevMemUsageInfo(const int& device)
@@ -2389,6 +2387,7 @@ public:
     static size_t round_size(size_t size) 
     {
         size = size + 32;
+
         constexpr size_t kPadSize = 32;
       if (should_apply_legacy_round_padding()) {
         size += kPadSize;
