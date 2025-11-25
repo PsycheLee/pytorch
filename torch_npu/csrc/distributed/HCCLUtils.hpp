@@ -2,6 +2,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <array>
 
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
@@ -139,7 +140,7 @@ public:
 
     void destroyHcclComm();
 
-    HcclResult checkForHcclError();
+    std::array<HcclResult,2> checkForHcclError();
 
 protected:
     HcclComm hcclComm_;

@@ -1,5 +1,6 @@
 #include <filesystem>
 #include <fstream>
+#include <array>
 
 #include <torch/csrc/distributed/c10d/Utils.hpp>
 
@@ -212,20 +213,22 @@ void HCCLComm::destroyHcclComm()
     }
 }
 
-HcclResult HCCLComm::checkForHcclError()
+std::array<HcclResult,2> HCCLComm::checkForHcclError()
 {
     std::unique_lock<std::mutex> lock(mutex_);
 #ifdef ENABLE_HCCL_ERROR_CHECKING
     if (hcclAsyncErr_ != HCCL_SUCCESS) {
-        return hcclAsyncErr_;
+        return {HCCL_SUCCESS, hcclAsyncErr_};
     }
     if (hcclComm_ != nullptr) {
-        C10D_HCCL_CHECK(hcclGetCommAsyncError(hcclComm_, &hcclAsyncErr_));
+        // legacy: C10D_HCCL_CHECK(hcclGetCommAsyncError(hcclComm_, &hcclAsyncErr_));
+        HcclResult ret = hcclGetCommAsyncError(hcclComm_, &hcclAsyncErr_);
+        return {ret, hcclAsyncErr_};
     }
-    return hcclAsyncErr_;
+    return {HCCL_SUCCESS, hcclAsyncErr_};
 #else
     // Always return success, if error checks are disabled.
-    return HCCL_SUCCESS;
+    return {HCCL_SUCCESS, HCCL_SUCCESS};
 #endif
 }
 

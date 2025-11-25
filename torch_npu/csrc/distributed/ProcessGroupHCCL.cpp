@@ -1,5 +1,7 @@
 #include <ATen/record_function.h>
 #include <algorithm>
+#include <string>
+#include <array>
 #include <map>
 #include <tuple>
 #include <unordered_set>
@@ -1973,11 +1975,19 @@ std::exception_ptr ProcessGroupHCCL::checkForHCCLErrorsInternal(
     const std::vector<std::shared_ptr<HCCLComm>>& hcclComms)
 {
     for (const auto& hcclComm : hcclComms) {
-        HcclResult hcclAsyncErr = hcclComm->checkForHcclError();
-        if (hcclAsyncErr != HCCL_SUCCESS) {
+        std::array<HcclResult,2> hcclErrs = hcclComm->checkForHcclError();
+        if (hcclErrs[0] != HCCL_SUCCESS) {
+            std::string temp_str = std::string("Failed to get HCCL error code: ") + std::to_string(hcclErrs[0]);
+            const char* errmsg = temp_str.c_str();
+            ASCEND_LOGE(errmsg);
+            LOG(ERROR) << c10::str(errmsg);
+            return std::make_exception_ptr(std::runtime_error(errmsg));
+        }
+        if (hcclErrs[1] != HCCL_SUCCESS) {
             return std::make_exception_ptr(std::runtime_error(
                 "HCCL error: " + getHcclErrorDetailStr(hcclAsyncErr)));
         }
+
     }
     return nullptr;
 }
