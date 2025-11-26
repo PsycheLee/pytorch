@@ -1,6 +1,6 @@
+from torch.library import triton_op, wrap_triton
 import torch
 import triton
-from torch.library import triton_op, wrap_triton
 from triton import language as tl
 from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import (
