@@ -309,7 +309,7 @@ def npu_rotary_mul_backward_strategy(grad, x, r1, r2, rotary_mode='half'):
 
 @register_sharding(npu.npu_gather_backward.default)
 def custom_npu_gather_backward_strategy(grad, input_shape, dim, index, sparse_grad=False):
-    dim = normalize_dim(dim, len(input))
+    dim = normalize_dim(dim, len(input_shape))
     index_shape = index.shape
     grad_shape = grad.shape
 
@@ -336,7 +336,7 @@ def custom_npu_gather_backward_strategy(grad, input_shape, dim, index, sparse_gr
 
 @register_sharding(npu.npu_swiglu.default)
 def custom_npu_swiglu_strategy(input, dim=-1):
-    dim = normalize_dim(dim, len(input))
+    dim = normalize_dim(dim, input.ndim)
 
     acceptable_sharding = []
 
@@ -356,7 +356,7 @@ def custom_npu_swiglu_strategy(input, dim=-1):
 
 @register_sharding(npu.npu_swiglu_backward.default)
 def custom_npu_swiglu_strategy(grad, input, dim=-1):
-    dim = normalize_dim(dim, len(input))
+    dim = normalize_dim(dim, input.ndim)
 
     acceptable_sharding = []
 
