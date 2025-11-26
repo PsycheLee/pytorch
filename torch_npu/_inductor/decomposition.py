@@ -7,6 +7,7 @@ from .lowering import _init_set
 aten = torch.ops.aten
 
 DECOMPOSITION_OVERLOAD_OP = [
+    aten.max_pool2d_with_indices,
     aten._log_softmax,
     aten.nll_loss_forward,
     # aten.gelu_backward,
