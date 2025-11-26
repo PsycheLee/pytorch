@@ -6,7 +6,6 @@ import torch_npu
 from torch_npu.testing.testcase import run_tests
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 
-import torch.utils._pytree as pytree
 
 class TestRegisterSharding(NPUDTensorTestBase):
     @with_comms
@@ -14,7 +13,7 @@ class TestRegisterSharding(NPUDTensorTestBase):
         mesh = self.build_device_mesh()
         
         input_tensor = torch.randn(1024, 1024, device="npu", requires_grad=True)
-        grad_tensor = torch.randn(1024, 1024//2, device="npu")
+        grad_tensor = torch.randn(1024, 512, device="npu")
         dim = -1
         out_tensor = torch_npu.npu_swiglu(input_tensor, dim)
         out_tensor.backward(grad_tensor)
@@ -32,7 +31,7 @@ class TestRegisterSharding(NPUDTensorTestBase):
         mesh = self.build_device_mesh()
 
         input_tensor = torch.randn(1024, 1024, device="npu", requires_grad=True)
-        grad_tensor = torch.randn(1024, 1024//2, device="npu")
+        grad_tensor = torch.randn(1024, 512, device="npu")
         dim = -1
         out_tensor = torch_npu.npu_swiglu(input_tensor, dim)
         out_tensor.backward(grad_tensor)
@@ -51,7 +50,7 @@ class TestRegisterSharding(NPUDTensorTestBase):
         mesh = self.build_device_mesh()
 
         input_tensor = torch.randn(1024, 1024, device="npu", requires_grad=True)
-        grad_tensor = torch.randn(1024, 1024//2, device="npu")
+        grad_tensor = torch.randn(1024, 512, device="npu")
         dim = -1  
         out_tensor = torch_npu.npu_swiglu(input_tensor, dim)
         out_tensor.backward(grad_tensor)
