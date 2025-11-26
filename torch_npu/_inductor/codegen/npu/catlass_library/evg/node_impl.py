@@ -161,7 +161,7 @@ class RowBroadCastImpl(ImplBase):
         layout_name, layout_str = self.make_layout()
         self._type_decl = layout_str
         self._type_decl += f"""
-using {self.type_name} = Catlass::Epilogue::Fusion::VisitorRowBroadCast<
+using {self.type_name} = Catlass::Epilogue::Fusion::VisitorRowBroadcast<
     {DataTypeTag[self.element]}, decltype({layout_name})
 >;
 """

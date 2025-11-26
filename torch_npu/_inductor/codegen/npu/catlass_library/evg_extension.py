@@ -431,29 +431,15 @@ class PythonEVGParser(EpilogueVisitorGraph, ast.NodeVisitor):
                 )
 
         # reverse it to get correct shape
-        return s1, s2, tuple(reversed(result_shape))
+        return tuple(reversed(s1)), tuple(reversed(s2)), tuple(reversed(result_shape))
 
     def _add_broadcast_node(
         self, input_node: NodeBase, broadcast_type: str, target_shape: Tuple[int, ...]
     ) -> NodeBase:
         """Create Broadcast node"""
-
-        broadcast_metadata = NodeMetadata(
-            op=broadcast_type,
-            element=input_node.metadata.element,
-            layout=LayoutType.RowMajor,
-            shape=target_shape,
-        )
-
-        broadcast_node = BroadcastNode(
-            f"{broadcast_type}_{self.node_counter}", broadcast_metadata
-        )
-        self.add_node(broadcast_node)
-        self.operation_node_num += 1
-
-        # Connect InputNode to BroadcastNode
-        self.add_edge(input_node, broadcast_node)
-        return broadcast_node
+        input_node.metadata.op = broadcast_type
+        input_node.metadata.shape = target_shape
+        return input_node
 
     def _get_broadcast_type(self, original_shape, target_shape) -> str:
         """Get the broadcast type, note: No need to broadcast is also presented as unknown"""
@@ -466,9 +452,9 @@ class PythonEVGParser(EpilogueVisitorGraph, ast.NodeVisitor):
         for i, (orig_dim, target_dim) in enumerate(zip(original_shape, target_shape)):
             if orig_dim == 1 and target_dim > 1:
                 if i == 0:
-                    col_broadcast = True
-                elif i == 1:
                     row_broadcast = True
+                elif i == 1:
+                    col_broadcast = True
                 else:
                     return "unknown"
 

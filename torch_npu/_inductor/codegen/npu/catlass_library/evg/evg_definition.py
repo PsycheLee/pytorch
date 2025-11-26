@@ -277,20 +277,15 @@ constexpr uint32_t computeLength = 216*1024 / {self.dag.operation_node_num} / 2 
                 name = node.name.rsplit("_", 1)[0]
                 layout = f"layout{node.type_name}"
                 return "{" + f"{name}_ptr, {layout}" + "}"
+            elif node.metadata.op == "row_broadcast" or node.metadata.op == "col_broadcast":
+                name = node.name.rsplit("_", 1)[0]
+                layout = f"layout{node.type_name}"
+                return "{" + f"{name}_ptr, {layout}" + "}"
         if isinstance(node, StoreNode):
             if node.metadata.op == "AuxStore":
                 name = "deviceC"
                 layout = f"layout{node.type_name}"
                 return "{" + f"{name}, {layout}" + "}"
-        if isinstance(node, BroadcastNode):  # will be eliminated in the future
-            node_input = graph.get_inputs(node)[0]
-            if not (
-                isinstance(node_input, LoadNode) and node_input.metadata.op == "AuxLoad"
-            ):
-                raise ValueError("Broadcast get ptr error")
-            name = node_input.name.rsplit("_", 1)[0]
-            layout = f"layout{node.type_name}"
-            return "{" + f"{name}, {layout}" + "}"
         return "{}"
 
     def generate_node_args(

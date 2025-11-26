@@ -89,7 +89,7 @@ class NPUCPPScheduling(BaseScheduling):
             assert node1.node, "node1.node should not be None"
             assert node2.node, "node2.node should not be None"
             fnode1 = cast(FusedSchedulerNode, node1)
-            return self._can_fuse_eplilogue_impl(
+            return self._can_fuse_epilogue_impl(
                 fnode1.get_template_node(),  # type: ignore[arg-type]
                 self._unwrap_epilogue_nodes(fnode1),
                 node2,  # type: ignore[arg-type]
