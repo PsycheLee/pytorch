@@ -335,15 +335,15 @@ def custom_npu_gather_backward_strategy(grad, input_shape, dim, index, sparse_gr
 
 
 @register_sharding(npu.npu_swiglu.default)
-def custom_npu_swiglu_strategy(input, dim=-1):
-    dim = normalize_dim(dim, input.ndim)
+def custom_npu_swiglu_strategy(x, dim=-1):
+    dim = normalize_dim(dim, x.ndim)
 
     acceptable_sharding = []
 
     replicate_strategy = ([Replicate()], [Replicate(), None])
     acceptable_sharding.append(replicate_strategy)
 
-    for i in range(input.ndim):
+    for i in range(x.ndim):
         if i != dim:
             sharding_strategy = (
                 [Shard(i)],
@@ -355,8 +355,8 @@ def custom_npu_swiglu_strategy(input, dim=-1):
 
 
 @register_sharding(npu.npu_swiglu_backward.default)
-def custom_npu_swiglu_backward_strategy(grad, input, dim=-1):
-    dim = normalize_dim(dim, input.ndim)
+def custom_npu_swiglu_backward_strategy(grad, x, dim=-1):
+    dim = normalize_dim(dim, x.ndim)
 
     acceptable_sharding = []
 
@@ -366,7 +366,7 @@ def custom_npu_swiglu_backward_strategy(grad, input, dim=-1):
     )
     acceptable_sharding.append(replicate_strategy)
 
-    for i in range(input.ndim):
+    for i in range(x.ndim):
         if i != dim:
             sharding_strategy = (
                 [Shard(i), None],
