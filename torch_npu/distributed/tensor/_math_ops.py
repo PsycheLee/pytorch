@@ -319,7 +319,7 @@ def custom_npu_gather_backward_strategy(grad, input_shape, dim, index, sparse_gr
     acceptable_sharding.append(replicate_strategy)
 
     if len(input_shape) == len(index_shape) == len(grad_shape):
-        for d in range(len(input_shape)):
+        for d in range(index.ndim):
             if d != dim and input_shape[d] == index_shape[d] == grad_shape[d]:
                 sharding_strategy = (
                     [Shard(d)],    # output(grad_input)
