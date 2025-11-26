@@ -125,7 +125,11 @@ __all__ = [
     "obfuscation_initialize",
     "obfuscation_finalize",
     "obfuscation_calculate",
-    "set_op_timeout_ms"
+    "set_op_timeout_ms",
+    "host_empty_cache",
+    "host_memory_stats",
+    "host_memory_allocated",
+    "host_memory_reserved"
 ]
 
 from typing import Tuple, Union, List, cast, Optional
