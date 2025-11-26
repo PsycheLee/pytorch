@@ -23,7 +23,7 @@ triton_helpers.minimum = minimum
 
 
 @triton.jit
-def gather_load(source, index, index_bound, index_size, tile_offset, tile_size, src_shape, ): 
+def index_select(source, index, index_bound, index_size, tile_offset, tile_size, src_shape, ): 
     base_x1 = tl.arange(0, tile_size)
     tmp1 = tl.full([index_size], index_bound, tl.int32)
     tmp2 = index + tmp1

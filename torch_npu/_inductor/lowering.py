@@ -267,9 +267,35 @@ def _register_npu_inductor_fallbacks():
     def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
         node = V._current_node
         if node.meta.get("skip_lowering", False):
-            return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False)
+            return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
 
-        return inductor_embedding(weight, indices, padding_idx, scale_grad_by_freq, sparse)
+        assert not sparse
+        assert isinstance(weight, TensorBox)
+        assert isinstance(indices, TensorBox)
+        assert "int" in str(indices.get_dtype())
+
+        indices_loader = indices.make_loader()
+        indices_ndim = len(indices.get_size())
+        weight_size = weight.get_size()
+        new_size = [*indices.get_size(), *weight_size[1:]]
+        from torch._inductor.virtualized import ops, OpsValue
+
+        def fn(idx):
+            assert len(idx) == len(new_size), f"{idx} != {new_size}"
+            var_index = indices_loader(idx[:indices_ndim])
+            set_indirect = ops.indirect_indexing(var_index, weight_size[0])
+            weight_idx = [set_indirect] + [*idx[indices_ndim:]]
+            index_loader = weight.data.make_indexer()
+            loader_name = weight.data.get_name()
+            return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[0]), [int(size) for size in new_size])
+
+        return Pointwise.create(
+            device=weight.get_device(),
+            dtype=weight.get_dtype(),
+            inner_fn=fn,
+            ranges=new_size,
+        )
+
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):

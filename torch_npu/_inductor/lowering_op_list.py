@@ -122,6 +122,7 @@ LOWERING_OVERLOAD_OP = [
 if os.getenv("TRITON_INDEX_FUSION"):
     GENERATE_LIST.append(aten.gather)
     GENERATE_LIST.append(aten.index)
+    GENERATE_LIST.append(aten._unsafe_index)
 
 if os.getenv("TRITON_EMBEDDING_FUSION"):
     GENERATE_LIST.append(aten.embedding)    
