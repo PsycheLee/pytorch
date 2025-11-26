@@ -211,7 +211,7 @@ def custom_npu_swiglu_strategy(input, dim=-1):
 
 
 @register_sharding(npu.npu_swiglu_backward.default)
-def custom_npu_swiglu_strategy(grad, input, dim=-1):
+def custom_npu_swiglu_backward_strategy(grad, input, dim=-1):
     dim = normalize_dim(dim, input.ndim)
 
     acceptable_sharding = []
