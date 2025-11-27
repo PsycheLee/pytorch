@@ -103,7 +103,6 @@ class TestStep(TestCase):
         del os.environ["MASTER_PORT"]
 
     def test_is_loss_module(self):
-        import torch.nn.modules.loss
         loss_module = torch.nn.CrossEntropyLoss()
         self.assertTrue(_is_loss_module(loss_module))
 
