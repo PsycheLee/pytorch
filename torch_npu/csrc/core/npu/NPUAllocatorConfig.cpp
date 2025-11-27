@@ -160,6 +160,95 @@ namespace c10_npu {
             return i;
         }
 
+        size_t CachingAllocatorConfig::parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i)
+        {
+            consumeToken(config, ++i, ':');
+            TORCH_CHECK(i + 1 < config.size(), "Error, expecting roundup_power2_divisions value",
+                OPS_ERROR(ErrCode::VALUE));
+            if (config[++i] == "[") {
+                bool first_value = true;
+                size_t last_index = 0;
+                // NOLINTNEXTLINE(bugprone-inc-dec-in-conditions)
+                while (++i < config.size()) {
+                    if (config[i] == "]") {
+                        break;
+                    }
+
+                    size_t value_index = i;
+                    consumeToken(config, ++i, ':');
+                    TORCH_CHECK(++i < config.size(), "Expected a value for roundup_power2_divisions entry",
+                        OPS_ERROR(ErrCode::VALUE));
+                    size_t value = static_cast<size_t>(stoull(config[i]));
+                    TORCH_CHECK(value == 0 || c10::llvm::isPowerOf2_64(value),
+                        "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
+                        OPS_ERROR(ErrCode::VALUE));
+                    if (config[value_index] == ">") {
+                        std::fill(
+                            m_roundup_power2_divisions.begin() +
+                                static_cast<std::vector<size_t>::difference_type>(last_index + 1),
+                            m_roundup_power2_divisions.end(),
+                            value);
+                    } else {
+                        size_t boundary = static_cast<size_t>(stoull(config[value_index]));
+                        TORCH_CHECK(c10::llvm::isPowerOf2_64(boundary),
+                            "For roundups, the intervals have to be power of 2 ",
+                            OPS_ERROR(ErrCode::VALUE));
+                        size_t index = 63 - c10::llvm::countLeadingZeros(boundary);
+                        index = std::clamp(index, size_t{0}, m_roundup_power2_divisions.size() - 1);
+
+                        if (first_value) {
+                            std::fill(
+                                m_roundup_power2_divisions.begin(),
+                                m_roundup_power2_divisions.begin() +
+                                    static_cast<std::vector<size_t>::difference_type>(index),
+                                value);
+                            first_value = false;
+                        }
+                        m_roundup_power2_divisions[index] = value;
+                        last_index = index;
+                    }
+
+                    if (i + 1 < config.size() && config[i + 1] != "]") {
+                        consumeToken(config, ++i, ',');
+                    }
+                }
+                TORCH_INTERNAL_ASSERT(
+                    i < config.size(),
+                    "Expected closing bracket ']' while parsing roundup_power2_divisions");
+            } else {
+                size_t value = static_cast<size_t>(stoull(config[i]));
+                TORCH_CHECK(value == 0 || c10::llvm::isPowerOf2_64(value),
+                    "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
+                    OPS_ERROR(ErrCode::VALUE));
+                std::fill(
+                    m_roundup_power2_divisions.begin(),
+                    m_roundup_power2_divisions.end(),
+                    value);
+            }
+            return i;
+        }
+
+        size_t CachingAllocatorConfig::roundup_power2_divisions(size_t size)
+        {
+            if (size == 0 || instance().m_roundup_power2_divisions.empty()) {
+                return 0;
+            }
+
+            size_t log_size = 63 - c10::llvm::countLeadingZeros(size);
+
+            // Our intervals start at 1MB and end at 64GB
+            const size_t interval_start = 63 - c10::llvm::countLeadingZeros(kRoundUpPowerOfTwoStart);
+            const size_t interval_end = 63 - c10::llvm::countLeadingZeros(kRoundUpPowerOfTwoEnd);
+
+            TORCH_INTERNAL_ASSERT(
+                interval_end - interval_start == kRoundUpPowerOfTwoIntervals,
+                "kRoundUpPowerOfTwoIntervals mismatch");
+
+            size_t index = (log_size > interval_start) ? (log_size - interval_start) : 0ul;
+            index = std::min(index, kRoundUpPowerOfTwoIntervals - 1);
+            return instance().m_roundup_power2_divisions[index];
+        }
+
         void CachingAllocatorConfig::parseArgs(const char *env, const std::set<std::string> supported_settings)
         {
             // If empty, set the default values

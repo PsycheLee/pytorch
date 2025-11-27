@@ -47,6 +47,8 @@ namespace c10_npu {
                 return instance().m_segment_size_mb;
             }
 
+            static size_t roundup_power2_divisions(size_t size);
+
             static CachingAllocatorConfig &instance()
             {
                 static CachingAllocatorConfig *s_instance = ([]() {
@@ -77,13 +79,16 @@ namespace c10_npu {
 
             size_t m_segment_size_mb;
 
+            std::vector<size_t> m_roundup_power2_divisions;
+
             CachingAllocatorConfig()
                 : m_max_split_size(std::numeric_limits<size_t>::max()),
                   m_garbage_collection_threshold(0),
                   m_expandable_segments(false),
                   m_pin_memory_expandable_segments(false),
                   m_base_addr_aligned_size(kAlignRoundLarge),
-                  m_segment_size_mb(0)
+                  m_segment_size_mb(0),
+                  m_roundup_power2_divisions(kRoundUpPowerOfTwoIntervals, 0)
             {}
 
             void lexArgs(const char *env, std::vector<std::string> &config);
@@ -103,6 +108,8 @@ namespace c10_npu {
             size_t parsePageSize(const std::vector<std::string> &config, size_t i);
 
             size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
+
+            size_t parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i);
         };
     } // namespace NPUCachingAllocator
 } // namespace c10_npu
