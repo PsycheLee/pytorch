@@ -284,6 +284,8 @@ namespace c10_npu {
                     i = parsePageSize(config, i);
                 } else if (config[i] == "segment_size_mb") {
                     i = parseSegmentSizeMb(config, i);
+                } else if (config[i] == "roundup_power2_divisions") {
+                    i = parseRoundUpPower2Divisions(config, i);
                 } else {
                     TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], OPS_ERROR(ErrCode::PARAM));
                 }
