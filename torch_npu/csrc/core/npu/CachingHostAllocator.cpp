@@ -99,7 +99,8 @@ private:
     std::vector<PerDevicePool> pools_;
 };
 
-struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event> {
+template <typename B = at::HostBlock<c10_npu::NPUStream>>
+struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event, B> {
 public:
     bool ptr_check(void* ptr)
     {
@@ -222,17 +223,13 @@ struct ExpandableBlock : at::HostBlock<c10_npu::NPUStream>{
 //          event_count(0)
 //        {}
     ExpandableBlock(const size_t size, void *ptr)
-        : size(size),
-          ptr(ptr),
-          allocated(false),
-          event_count(0)
+        : HostBlock(size, ptr),
+          prev(nullptr),
+          next(nullptr)
         {}
+
     ExpandableBlock(const size_t size, BlockPool *pool, void *ptr)
-        : size(size),
-          ptr(ptr),
-          allocated(false),
-          event_count(0),
-          requested_size(0),
+        : HostBlock(size, ptr),
           pool(pool),
           prev(nullptr),
           next(nullptr)
@@ -240,12 +237,7 @@ struct ExpandableBlock : at::HostBlock<c10_npu::NPUStream>{
 
     // constructor for search key
     explicit ExpandableBlock(const size_t size)
-        : size(size),
-          ptr(ptr),
-          allocated(false),
-          event_count(0),
-          requested_size(0),
-          pool(),
+        : HostBlock(size),
           prev(nullptr),
           next(nullptr)
     {}
@@ -272,15 +264,15 @@ struct ExpandableBlock : at::HostBlock<c10_npu::NPUStream>{
 
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b)
 {
-    if (a->size != b->size) {
-        return a->size < b->size;
+    if (a->size_ != b->size_) {
+        return a->size_ < b->size_;
     }
-    return reinterpret_cast<uintptr_t>(a->ptr) < reinterpret_cast<uintptr_t>(b->ptr);
+    return reinterpret_cast<uintptr_t>(a->ptr_) < reinterpret_cast<uintptr_t>(b->ptr_);
 }
 
 static bool BlockComparatorAddress(const ExpandableBlock *a, const ExpandableBlock *b)
 {
-    return reinterpret_cast<uintptr_t>(a->ptr) < reinterpret_cast<uintptr_t>(b->ptr);
+    return reinterpret_cast<uintptr_t>(a->ptr_) < reinterpret_cast<uintptr_t>(b->ptr_);
 }
 
 struct SegmentRange {
@@ -467,22 +459,22 @@ struct AllocParams {
 
     size_t size() const
     {
-        return search_key.size;
+        return search_key.size_;
     }
 
     ExpandableBlock search_key;
 
-    ExpandableBlock *pool;
+    BlockPool *pool;
 
     ExpandableBlock *block{};
 
     aclError err;
 };
 
-struct NPUExpandableHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event, ExpandableBlock> {
+struct NPUExpandableHostAllocatorImpl : public NPUCachingHostAllocatorImpl<ExpandableBlock> {
 
 public:
-    std::pair<void*, void*> malloc(size_t orig_size) override
+    std::pair<void*, void*> allocate(size_t orig_size) override
     {
         std::lock_guard<std::mutex> lock(mutex);
         // process outstanding npu events which may have occurred
@@ -513,9 +505,9 @@ public:
             return {nullptr, nullptr};
         }
 
-        auto found_block = alloc_found_block(std::move(params), orig_size);
+        auto found_block = alloc_found_block(params, orig_size);
         //*ptr = found_block->ptr;
-        return {found_block->ptr, reinterpret_cast<void *>(found_block)};
+        return {found_block->ptr_, reinterpret_cast<void *>(found_block)};
     }
 
     void free(void *ctx) override
@@ -524,12 +516,12 @@ public:
             return;
         }
         std::lock_guard<std::mutex> lock(mutex);
-        ExpandableBlock *block = get_active_block(ptr);
+        ExpandableBlock *block = get_active_block(ctx);
         AT_ASSERT(block, PTA_ERROR(ErrCode::VALUE));
         block_free(block);
     }
 
-    void emptyCache() override
+    void empty_cache() override
     {
         std::lock_guard<std::mutex> lock(mutex);
         release_cached_blocks(false, true);
@@ -541,9 +533,9 @@ public:
 
         auto it = ptr_to_block_.find(ptr);
         if (it == ptr_to_block_.end()) {
-            if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
-                return ACL_ERROR_NONE;
-            }
+//            if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
+//                return ACL_ERROR_NONE;
+//            }
             // Sync when host memory is allocated by malloc
             aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
             if (error != ACL_ERROR_NONE) {
@@ -556,9 +548,9 @@ public:
         }
 
         ExpandableBlock *block = it->second;
-        AT_ASSERT(block->allocated, PTA_ERROR(ErrCode::VALUE));
+        AT_ASSERT(block->allocated_, PTA_ERROR(ErrCode::VALUE));
 
-        block->streams.insert(stream);
+        block->streams_.insert(stream);
         return ACL_ERROR_NONE;
     }
 
@@ -580,7 +572,7 @@ private:
     std::mutex mutex;
 
     // allocated or in use by a stream
-//    ska::flat_hash_map<void *, Block *> active_blocks;   use ptr_to_block_
+    ska::flat_hash_map<void *, ExpandableBlock *> ptr_to_block_;
 
     // all live expandable segments
     std::vector<ExpandableSegment *> expandable_segments_;
@@ -588,11 +580,11 @@ private:
     // pin memory statistics
     PinMemoryStats stats;
 
-    void block_free(Block *block)
+    void block_free(ExpandableBlock *block)
     {
-        block->allocated = false;
+        block->allocated_ = false;
 
-        if(block->streams.empty()) {
+        if(block->streams_.empty()) {
             free_block(block);
             return;
         }
@@ -615,7 +607,7 @@ private:
 
     void release_blocks(BlockPool &pool, bool free_physical)
     {
-        std::vector<Block *> to_unmap;
+        std::vector<ExpandableBlock *> to_unmap;
         auto it = pool.blocks.begin();
         while (it != pool.blocks.end()) {
             ExpandableBlock *block = *it;
@@ -627,7 +619,7 @@ private:
                 to_unmap.push_back(block);
             }
         }
-        for (Block *block : to_unmap) {
+        for (ExpandableBlock *block : to_unmap) {
             unmap_block(block, free_physical);
             if (!block->prev && !block->next) {
                 release_expandable_segment(block);
@@ -643,25 +635,25 @@ private:
         }
     }
 
-    void unmap_block(Block *block, bool free_physical)
+    void unmap_block(ExpandableBlock *block, bool free_physical)
     {
         auto pool = free_physical ? nullptr : block->pool;
-        auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr, block->size }, pool);
+        auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr_, block->size_ }, pool);
         if (unmapped.size == 0) {
             return;
         }
         block->pool->blocks.erase(block);
 
-        ptrdiff_t before_size = static_cast<char *>(unmapped.ptr) - static_cast<char *>(block->ptr);
+        ptrdiff_t before_size = static_cast<char *>(unmapped.ptr) - static_cast<char *>(block->ptr_);
         if (before_size > 0) {
             // prev? -> before_free -> block
-            ExpandableBlock *before_free = new ExpandableBlock(before_size, block->pool, block->ptr);
+            ExpandableBlock *before_free = new ExpandableBlock(before_size, block->pool, block->ptr_);
             before_free->expandable_segment_ = block->expandable_segment_;
             before_free->splice(block->prev, block);
             block->pool->blocks.insert(before_free);
         }
 
-        auto after_size = block->size - (before_size + unmapped.size);
+        auto after_size = block->size_ - (before_size + unmapped.size);
         if (after_size > 0) {
             // block -> after_free -> next?
             ExpandableBlock *after_free = new ExpandableBlock(after_size, block->pool, static_cast<char *>(unmapped.ptr) + unmapped.size);
@@ -670,8 +662,8 @@ private:
             block->pool->blocks.insert(after_free);
         }
 
-        block->ptr = unmapped.ptr;
-        block->size = unmapped.size;
+        block->ptr_ = unmapped.ptr;
+        block->size_ = unmapped.size;
         block->mapped = false;
         update_stat(stats.reserved_bytes, -static_cast<std::int64_t>(unmapped.size));
 
@@ -680,9 +672,9 @@ private:
         block->pool->unmapped.insert(block);
     }
 
-    void release_expandable_segment(Block *block)
+    void release_expandable_segment(ExpandableBlock *block)
     {
-        TORCH_INTERNAL_ASSERT(block->size == block->expandable_segment_->size(), "block disagrees with segment",
+        TORCH_INTERNAL_ASSERT(block->size_ == block->expandable_segment_->size(), "block disagrees with segment",
             PTA_ERROR(ErrCode::INTERNAL));
         TORCH_INTERNAL_ASSERT(!block->mapped, PTA_ERROR(ErrCode::INTERNAL));
         auto it = std::find(expandable_segments_.begin(), expandable_segments_.end(), block->expandable_segment_);
@@ -696,16 +688,16 @@ private:
     }
 
     /* * combine previously split blocks. returns the size of the subsumed block, or 0 on failure. * */
-    size_t try_merge_blocks(Block *dst, Block *src, BlockPool &pool)
+    size_t try_merge_blocks(ExpandableBlock *dst, ExpandableBlock *src, BlockPool &pool)
     {
-        if (!src || src->allocated || src->event_count > 0 || !src->streams.empty() || dst->mapped != src->mapped) {
+        if (!src || src->allocated_ || src->event_count_ > 0 || !src->streams_.empty() || dst->mapped != src->mapped) {
             return 0;
         }
 
         AT_ASSERT(dst->is_split() && src->is_split(), PTA_ERROR(ErrCode::VALUE));
 
         if (dst->prev == src) {
-            dst->ptr = src->ptr;
+            dst->ptr_ = src->ptr_;
             dst->prev = src->prev;
             if (dst->prev) {
                 dst->prev->next = dst;
@@ -717,8 +709,8 @@ private:
             }
         }
 
-        const size_t subsumed_size = src->size;
-        dst->size += subsumed_size;
+        const size_t subsumed_size = src->size_;
+        dst->size_ += subsumed_size;
         auto erased = src->mapped ? pool.blocks.erase(src) : pool.unmapped.erase(src);
         delete src;
         src = nullptr;
@@ -727,17 +719,17 @@ private:
     }
 
     /* * moves a block into a pool of cached free blocks * */
-    void free_block(Block *block)
+    void free_block(ExpandableBlock *block)
     {
-        AT_ASSERT(!block->allocated && block->event_count == 0, PTA_ERROR(ErrCode::VALUE));
+        AT_ASSERT(!block->allocated_ && block->event_count_ == 0, PTA_ERROR(ErrCode::VALUE));
 
-        update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block->size));
+        update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block->size_));
         auto &pool = *block->pool;
-        const std::array<Block *, 2> merge_candidates = { block->prev, block->next };
-        for (Block *merge_candidate : merge_candidates) {
+        const std::array<ExpandableBlock *, 2> merge_candidates = { block->prev, block->next };
+        for (ExpandableBlock *merge_candidate : merge_candidates) {
             try_merge_blocks(block, merge_candidate, pool);
         }
-        ptr_to_block_.erase(block->ptr);
+        ptr_to_block_.erase(block->ptr_);
         pool.blocks.insert(block);
     }
 
@@ -757,8 +749,8 @@ private:
             }
 
             ExpandableBlock *block = ptr_to_block_.at(e.second);
-            block->event_count--;
-            if (block->event_count == 0 && !block->allocated) {
+            block->event_count_--;
+            if (block->event_count_ == 0 && !block->allocated_) {
                 free_block(block);
             }
             npu_events.pop_front();
@@ -790,8 +782,8 @@ private:
             // can expand to, not the size it currently is. This means that we
             // sometimes have to search for blocks with bigger 'size' before
             // choosing this segment.
-            auto expandable_size = [](Block *b) {
-                return b->size + (b->next && !b->next->mapped ? b->next->size : 0);
+            auto expandable_size = [](ExpandableBlock *b) {
+                return b->size_ + (b->next && !b->next->mapped ? b->next->size_ : 0);
             };
             auto next = it;
             next++;
@@ -826,13 +818,13 @@ private:
         ExpandableBlock key(0);
 
         auto allocatable = [](Block *b) {
-            return b && !b->allocated && b->event_count == 0 && b->streams.empty();
+            return b && !b->allocated_ && b->event_count_ == 0 && b->streams_.empty();
         };
 
-        auto has_available_address_space = [&](Block *b) {
+        auto has_available_address_space = [&](ExpandableBlock *b) {
             size_t bytes = 0;
             while (bytes < size && allocatable(b)) {
-                bytes += b->size;
+                bytes += b->size_;
                 b = b->next;
             }
             return bytes >= size;
@@ -859,7 +851,7 @@ private:
         expandable_segments_.emplace_back(segment);
 
         ExpandableSegment *es = expandable_segments_.back();
-        ExpandableBlock *candidate = new (std::nothrow) Block(es->size(), pool, es->ptr());
+        ExpandableBlock *candidate = new (std::nothrow) ExpandableBlock(es->size(), pool, es->ptr());
         if (!candidate) {
             ASCEND_LOGE("Failed to allocate Block.");
             return nullptr;
@@ -870,31 +862,31 @@ private:
         return candidate;
     }
 
-    bool map_block(Block *to_map, size_t size, BlockPool *map_pool)
+    bool map_block(ExpandableBlock *to_map, size_t size, BlockPool *map_pool)
     {
-        TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size, PTA_ERROR(ErrCode::VALUE));
+        TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size_, PTA_ERROR(ErrCode::VALUE));
 
-        auto mapped_range = to_map->expandable_segment_->map(SegmentRange{ to_map->ptr, size }, map_pool);
+        auto mapped_range = to_map->expandable_segment_->map(SegmentRange{ to_map->ptr_, size }, map_pool);
         // failed to map the memory
         if (mapped_range.size == 0) {
             return false;
         }
-        TORCH_INTERNAL_ASSERT(mapped_range.ptr == to_map->ptr && mapped_range.size >= size,
+        TORCH_INTERNAL_ASSERT(mapped_range.ptr == to_map->ptr_ && mapped_range.size >= size,
             PTA_ERROR(ErrCode::INTERNAL));
 
         BlockPool &pool = *to_map->pool;
         pool.unmapped.erase(to_map);
         to_map->mapped = true;
 
-        if (mapped_range.size < to_map->size) {
+        if (mapped_range.size < to_map->size_) {
             // to_map -> remaining -> to_map->next(?)
-            ExpandableBlock *remaining = new ExpandableBlock(to_map->size - mapped_range.size, &pool,
-                static_cast<char *>(to_map->ptr) + mapped_range.size);
+            ExpandableBlock *remaining = new ExpandableBlock(to_map->size_ - mapped_range.size, &pool,
+                static_cast<char *>(to_map->ptr_) + mapped_range.size);
             remaining->mapped = false;
             remaining->expandable_segment_ = to_map->expandable_segment_;
             remaining->splice(to_map, to_map->next);
             pool.unmapped.insert(remaining);
-            to_map->size = mapped_range.size;
+            to_map->size = mapped_range.size_;
         }
 
         try_merge_blocks(to_map, to_map->prev, pool);
@@ -912,20 +904,20 @@ private:
         // unmapped -> free -> *
         // free -> unmapped -> *
 
-        if (!candidate->mapped && !map_block(candidate, std::min(candidate->size, size), pool)) {
+        if (!candidate->mapped && !map_block(candidate, std::min(candidate->size_, size), pool)) {
             return nullptr;
         }
         TORCH_INTERNAL_ASSERT(candidate->mapped, PTA_ERROR(ErrCode::INTERNAL));
 
-        while (candidate->size < size) {
+        while (candidate->size_ < size) {
             // invariant: free -> unmapped -> *
             // map_block will map some of unmapped and merge with free
-            auto remaining = size - candidate->size;
+            auto remaining = size - candidate->size_;
             auto new_candidate = candidate->next;
             if (C10_UNLIKELY(new_candidate == nullptr)) {
                 return nullptr;
             }
-            if (!map_block(new_candidate, std::min(remaining, candidate->next->size), pool)) {
+            if (!map_block(new_candidate, std::min(remaining, candidate->next->size_), pool)) {
                 return nullptr;
             }
             candidate = new_candidate;
@@ -951,28 +943,28 @@ private:
             }
 
             ExpandableBlock *block = ptr_to_block_.at(e.second);
-            block->event_count--;
-            if (block->event_count == 0 && !block->allocated) {
+            block->event_count_--;
+            if (block->event_count_ == 0 && !block->allocated_) {
                 free_block(block);
             }
             npu_events.pop_front();
         }
     }
 
-    ExpandableBlock *alloc_found_block(const AllocParams params, const size_t orig_size)
+    ExpandableBlock *alloc_found_block(const AllocParams &params, const size_t orig_size)
     {
         auto size = params.size();
         auto pool = params.pool;
 
-        TORCH_INTERNAL_ASSERT(params.err == ACL_ERROR_NONE && params.block != nullptr && params.block->ptr != nullptr,
+        TORCH_INTERNAL_ASSERT(params.err == ACL_ERROR_NONE && params.block != nullptr && params.block->ptr_ != nullptr,
             PTA_ERROR(ErrCode::PTR));
         ExpandableBlock *block = params.block;
         ExpandableBlock *remaining = nullptr;
 
-        if (params.block->size - params.size() >= kMinBlockSize) {
+        if (params.block->size_ - params.size() >= kMinBlockSize) {
             remaining = block;
 
-            block = new ExpandableBlock(size, pool, block->ptr);
+            block = new ExpandableBlock(size, pool, block->ptr_);
             block->expandable_segment_ = remaining->expandable_segment_;
             block->prev = remaining->prev;
             if (block->prev) {
@@ -981,15 +973,15 @@ private:
             block->next = remaining;
 
             remaining->prev = block;
-            remaining->ptr = static_cast<char *>(remaining->ptr) + size;
-            remaining->size -= size;
+            remaining->ptr_ = static_cast<char *>(remaining->ptr_) + size;
+            remaining->size_ -= size;
             pool->blocks.insert(remaining);
         }
 
-        block->allocated = true;
+        block->allocated_ = true;
         block->requested_size = orig_size;
-        ptr_to_block_[block->ptr] = block;
-        update_stat(stats.allocated_bytes, static_cast<std::int64_t>(block->size));
+        ptr_to_block_[block->ptr_] = block;
+        update_stat(stats.allocated_bytes, static_cast<std::int64_t>(block->size_));
         return block;
     }
 
@@ -1010,8 +1002,8 @@ private:
 // Note : we do not use the macro DECLARE_HOST_ALLOCATOR here, because we need to access caching_host_allocator with ptr_exist function
 void raw_local_deleter(void* ptr);
 
-struct NPUCachingHostAllocator final
-    : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl> {
+struct NPUCachingHostAllocator
+    : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl<>, raw_local_deleter> {
     at::DataPtr allocate(size_t size) override
     {
         auto ptr_and_ctx = impl_->allocate(size);
@@ -1024,23 +1016,12 @@ struct NPUCachingHostAllocator final
 };
 
 
-struct NPUExpandableHostAllocator final
-    : public at::CachingHostAllocatorInterface<NPUExpandableHostAllocatorImpl> {
-    at::DataPtr allocate(size_t size) override
-    {
-        auto ptr_and_ctx = impl_->allocate(size);
-        return {
-            ptr_and_ctx.first,
-            ptr_and_ctx.second,
-            &raw_local_deleter,
-            at::DeviceType::CPU};
-    }
-};
+struct NPUExpandableHostAllocator final : public NPUCachingHostAllocator {};
 
 NPUCachingHostAllocator caching_host_allocator;
 NPUExpandableHostAllocator allocator;
 
-static inline at::Allocator* getNPUCachingHostAllocator()
+static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
 {
     if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::host_expandable_segments()) {
         return allocator;
