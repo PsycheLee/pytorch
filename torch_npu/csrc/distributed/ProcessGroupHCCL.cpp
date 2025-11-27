@@ -613,7 +613,7 @@ void ProcessGroupHCCL::WorkHCCL::setException(std::exception_ptr exception_ptr)
     std::unique_lock<std::mutex> lock(mutex_);
     exception_ = exception_ptr;
 }
-s
+
 // Helper that checks if the HCCL kernels are completed on the NPU
 bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecution()
 {
