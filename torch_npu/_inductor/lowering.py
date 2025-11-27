@@ -3,7 +3,7 @@ import torch._ops
 from torch._inductor import ir
 from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
-from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper
+from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper, StorageBox, View
 from torch._inductor.ir import Reduction, Pointwise
 from torch._inductor.lowering import sum_
 from torch._inductor.utils import sympy_product
@@ -43,7 +43,7 @@ from torch._inductor.lowering import embedding as inductor_embedding
 import torch._inductor.virtualized as V
 import torch_npu
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
-
+from torch_npu._inductor.ir import ConcatKernel
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
     if op in decompositions and not override_decomp:
@@ -299,8 +299,15 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        from torch_npu._inductor.ir import ConcatKernel
-        return ConcatKernel.lowering_cat(inputs, dim)
+        input_dims = len(inputs[0].get_size())
+
+        if input_dims > 1:
+            if dim == -1 or dim == input_dims - 1:
+                return TensorBox(ConcatKernel.create(inputs, dim, False))
+            else:
+                return fallback_handler(aten.cat.default)(inputs, dim)
+
+        return lowering.cat(inputs, dim=dim)
 
     @register_lowering(aten.native_layer_norm)
     def native_layer_norm(
