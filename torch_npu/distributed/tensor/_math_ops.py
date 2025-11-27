@@ -19,7 +19,6 @@ from torch.distributed.tensor._ops._math_ops import (
     _infer_reduce_dims_map,
     map_placements_after_reduction)
 from torch.distributed.tensor._utils import normalize_to_torch_size
-from torch.distributed.tensor._utils import normalize_to_torch_size
 from torch.distributed.tensor import Replicate, Shard
 from torch.distributed.tensor.experimental import register_sharding
 
