@@ -1,6 +1,7 @@
 #pragma once
 
 #include <c10/util/Registry.h>
+#include <set>
 
 namespace c10_npu {
     namespace NPUCachingAllocator {
