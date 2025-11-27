@@ -2292,7 +2292,7 @@ def _register_npu_inductor_fallbacks():
 
         if input_dims > 1:
             if dim == -1 or dim == input_dims - 1:
-                out = TensorBox(ConcatKernel.create(inputs, dim, False))
+                out = ConcatKernel.lowering_cat(inputs, dim)
             else:
                 out = lowering.fallback_handler(aten.cat.default)(inputs, dim)
         else:
