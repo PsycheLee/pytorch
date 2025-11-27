@@ -2,8 +2,9 @@ import tempfile
 import os
 import warnings
 import logging
-import torch
 from unittest.mock import patch
+
+import torch
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.utils._step import (
     PerfDumpState,
