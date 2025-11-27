@@ -7,7 +7,7 @@ from torch.distributed.tensor._dtensor_spec import DTensorSpec
 from torch.distributed.tensor._op_schema import (
     OpSchema,
     OpStrategy,
-    OpSpec,
+    PlacementStrategy,
 )
 from torch.distributed.tensor._ops.utils import (
     generate_redistribute_costs,
@@ -72,7 +72,7 @@ def npu_rms_norm_strategy(op_schema: OpSchema) -> OpStrategy:
         # the output spec is the same as input spec
         output_target_spec = input_target_spec
         output_strategy.strategies.append(
-            OpSpec(
+            PlacementStrategy(
                 output_specs=output_target_spec,
                 input_specs=op_args_target_specs,
                 redistribute_cost=redistribute_costs,
@@ -153,7 +153,7 @@ def npu_rms_norm_backward_strategy(op_schema: OpSchema) -> OpStrategy:
         redistribute_costs.append([0.0 for _ in rstd_strategy.strategies])
 
         out_tuple_strategy.strategies.append(
-            OpSpec(
+            PlacementStrategy(
                 output_specs=tuple(output_specs_list),
                 input_specs=input_specs_list,
                 redistribute_cost=redistribute_costs,
