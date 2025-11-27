@@ -613,7 +613,7 @@ void ProcessGroupHCCL::WorkHCCL::setException(std::exception_ptr exception_ptr)
     std::unique_lock<std::mutex> lock(mutex_);
     exception_ = exception_ptr;
 }
-
+s
 // Helper that checks if the HCCL kernels are completed on the NPU
 bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecution()
 {
@@ -646,12 +646,12 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal(ErrorHandlingMode e
         }
 
         if (exceptionMsg.find("driver shutting down") == std::string::npos) {
-            logger->error("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
             std::call_once(print_flag, [&exceptionMsg](){
+                logger->error("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
                 ASCEND_LOGE("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
                 LOG(ERROR) << "Find exception when startedNPUExecutionInternal, " << exceptionMsg.c_str();
             });
-            if (SHOULD_TEAR_DOWN(errorHandling)) { // 这里正常来说就teardown才throw
+            if (SHOULD_TEAR_DOWN(errorHandling)) {
                 throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
             }
         }
