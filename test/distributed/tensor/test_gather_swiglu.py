@@ -8,8 +8,9 @@ from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMult
 
 
 class TestRegisterSharding(DTensorTestBase):
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
-    def torch_npu_npu_swiglu_replicate(self):
+    def test_torch_npu_npu_swiglu_replicate(self):
         mesh = self.build_device_mesh()
         
         input_tensor = torch.randn(1024, 1024, device="npu", requires_grad=True)
@@ -25,7 +26,8 @@ class TestRegisterSharding(DTensorTestBase):
         output.backward(grad_dtensor)
         self.assertEqual(output.full_tensor(), out_tensor)
         self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
-
+    
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_torch_npu_npu_swiglu_shard0(self):
         mesh = self.build_device_mesh()
@@ -44,7 +46,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(output.full_tensor(), out_tensor)
         self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
 
-    
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_torch_npu_npu_swiglu_shard1(self):
         mesh = self.build_device_mesh()
@@ -62,7 +64,8 @@ class TestRegisterSharding(DTensorTestBase):
         output.backward(grad_dtensor)
         self.assertEqual(output.full_tensor(), out_tensor)
         self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
-
+    
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_torch_gather_replicate(self):
         mesh = self.build_device_mesh()
@@ -85,7 +88,8 @@ class TestRegisterSharding(DTensorTestBase):
         out.backward(grad)
         self.assertEqual(out.full_tensor(), out_tensor)
         self.assertEqual(x.grad.full_tensor(), input_tensor.grad)
-
+    
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_torch_gather_shard0(self):
         mesh = self.build_device_mesh()
@@ -108,7 +112,8 @@ class TestRegisterSharding(DTensorTestBase):
         out.backward(grad)
         self.assertEqual(out.full_tensor(), out_tensor)
         self.assertEqual(x.grad.full_tensor(), input_tensor.grad)
-
+    
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_torch_gather_shard1(self):
         mesh = self.build_device_mesh()
