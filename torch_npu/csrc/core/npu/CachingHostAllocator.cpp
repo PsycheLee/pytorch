@@ -154,6 +154,7 @@ private:
         }
     }
 
+protected:
     void record_stream(std::optional<std::vector<EventPool::Event>>& events, c10_npu::NPUStream stream) override
     {
         auto event = create_event_internal(stream.device_index());
@@ -284,12 +285,10 @@ struct SegmentRange {
 struct ExpandableSegment {
     explicit ExpandableSegment(size_t size) : segment_size_(size)
     {
-        if (max_handles_ == 0) {
-            // we allocate enough address space for 1 1/8 the total memory on the NPU.
-            // This allows for some cases where we have to unmap pages earlier in the
-            // segment to put them at the end.
-            max_handles_ = numSegments(deviceTotalSize + deviceTotalSize / 8);
-        }
+        // we allocate enough address space for 1 1/8 the total memory on the NPU.
+        // This allows for some cases where we have to unmap pages earlier in the
+        // segment to put them at the end.
+        max_handles_ = numSegments(deviceTotalSize + deviceTotalSize / 8);
 
         NPU_CHECK_ERROR(
             c10_npu::acl::AclrtReserveMemAddress(&ptr_, segment_size_ * max_handles_, 0, nullptr, 1, nullptr));
@@ -457,7 +456,7 @@ struct AllocParams {
           err(ACL_ERROR_NONE)
     {}
 
-    size_t size() const
+    [[nodiscard]] size_t size() const
     {
         return search_key.size_;
     }
@@ -476,12 +475,14 @@ struct NPUExpandableHostAllocatorImpl : public NPUCachingHostAllocatorImpl<Expan
 public:
     std::pair<void*, void*> allocate(size_t orig_size) override
     {
-        std::lock_guard<std::mutex> lock(mutex);
-        // process outstanding npu events which may have occurred
-        aclError err = process_events();
         if (err != ACL_ERROR_NONE) {
             return {nullptr, nullptr};
         }
+
+        std::lock_guard<std::mutex> lock(mutex);
+
+        process_events();
+
         const auto size = round_size(orig_size);
 
         AllocParams params(size, &blocks_pool);
@@ -493,14 +494,14 @@ public:
 
         if (!block_found) {
             ASCEND_LOGE("Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
-            block_found = release_cached_blocks(true, true) && alloc_block(params);
+            block_found = release_cached_blocks() && alloc_block(params);
         }
 
         if (!block_found) {
             if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 AT_ERROR("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
                  ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
-                 ". You might be able to retry after freeing up memory using torch_npu.npu.host_empty_cache().");
+                 ". You might be able to retry after freeing up memory using torch_npu.npu.empty_pin_memory_cache().");
             }
             return {nullptr, nullptr};
         }
@@ -512,7 +513,7 @@ public:
 
     void free(void *ctx) override
     {
-        if (!ptr) {
+        if (!ctx) {
             return;
         }
         std::lock_guard<std::mutex> lock(mutex);
@@ -524,34 +525,7 @@ public:
     void empty_cache() override
     {
         std::lock_guard<std::mutex> lock(mutex);
-        release_cached_blocks(false, true);
-    }
-
-    bool record_event(void *ptr, void * ctx, c10_npu::NPUStream stream) override
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-
-        auto it = ptr_to_block_.find(ptr);
-        if (it == ptr_to_block_.end()) {
-//            if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
-//                return ACL_ERROR_NONE;
-//            }
-            // Sync when host memory is allocated by malloc
-            aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
-            if (error != ACL_ERROR_NONE) {
-                CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(error);
-                C10_NPU_SHOW_ERR_MSG();
-                AT_ERROR("ACL stream synchronize failed.");
-                return error;
-            }
-            return ACL_ERROR_NONE;
-        }
-
-        ExpandableBlock *block = it->second;
-        AT_ASSERT(block->allocated_, PTA_ERROR(ErrCode::VALUE));
-
-        block->streams_.insert(stream);
-        return ACL_ERROR_NONE;
+        release_cached_blocks();
     }
 
     bool ptr_check(void *ptr)
@@ -580,6 +554,21 @@ private:
     // pin memory statistics
     PinMemoryStats stats;
 
+    alignas(64) std::mutex blocks_mutex_;
+
+    ska::flat_hash_set<ExpandableBlock*> blocks_;
+
+    // We keep free list as a vector of free lists, one for each power of two
+    // size. This allows us to quickly find a free block of the right size.
+    // We use deque to store per size free list and guard the list with its own
+    // mutex.
+    alignas(64) std::vector<at::FreeBlockList<ExpandableBlock>> free_list_ =
+        std::vector<at::FreeBlockList<ExpandableBlock>>(at::MAX_SIZE_INDEX);
+
+    alignas(64) std::mutex events_mutex_;
+
+    std::deque<std::pair<EventPool::Event, ExpandableBlock*>> events_; // event queue paired with block
+
     void block_free(ExpandableBlock *block)
     {
         block->allocated_ = false;
@@ -589,9 +578,37 @@ private:
             return;
         }
 
-        aclError err = insertEvents(*block);
-        if (err != ACL_ERROR_NONE) {
-            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+        // Note: we can assume that free is correctly paired with alloc, and thus we
+        // do not need to look up the ctx in blocks_.
+        std::optional<std::vector<EventPool::Event>> events;
+        {
+            std::lock_guard<std::mutex> g(block->mutex_);
+            block->allocated_ = false;
+            if (block->streams_.empty()) {
+                TORCH_INTERNAL_ASSERT(block->event_count_ == 0);
+            } else {
+                events = std::vector<EventPool::Event>();
+                events->reserve(block->streams_.size());
+                for (const auto& stream : block->streams_) {
+                    record_stream(events, c10_npu::NPUStream(stream));
+                }
+                block->event_count_ += events->size();
+                block->streams_.clear();
+            }
+        }
+
+        if (!events) {
+            auto index = size_index(block->size_);
+            std::lock_guard<std::mutex> g(free_list_[index].mutex_);
+            free_list_[index].list_.push_back(block);
+            stats_.allocation_bucket_stats[index].decrease(1);
+            stats_.allocated_bytes_bucket_stats[index].decrease(block->size_);
+        } else {
+            // restore these events that record by used streams.
+            std::lock_guard<std::mutex> g(events_mutex_);
+            for (auto&& event : *events) {
+                events_.emplace_front(std::move(event), block);
+            }
         }
     }
 
@@ -733,29 +750,88 @@ private:
         pool.blocks.insert(block);
     }
 
-    aclError process_events()
+    void process_events() override
     {
-        // Process outstanding npuEvents. Events that are completed are removed
-        // from the queue, and the 'event_count' for the corresponding allocation
-        // is decremented. Stops at the first event which has not been completed.
-        // Since events on different devices or streams may occur out of order,
-        // the processing of some events may be delayed.
-        while (!npu_events.empty()) {
-            auto &e = npu_events.front();
-            EventPool::Event event = std::move(e.first);
+        while (true) {
+          // Avoid calling cudaEventDestroy while holding a mutex, so move
+          // intermediate events out of the lock into this object.
+          // process the last event
+          std::optional<std::pair<EventPool::Event, ExpandableBlock*>> processed;
+          {
+            std::lock_guard<std::mutex> g(events_mutex_);
+            if (!events_.empty()) {
+              processed = std::move(events_.back());
+              events_.pop_back();
+            }
+          }
+
+            if (!processed) {
+                return;
+            }
+            // now, see if we can handle this element
+            auto& event = processed->first;
             if (!event->query()) {
-                e.first = std::move(event);
-                break;
+              // push the event onto the back if it's not ready.
+              {
+                  std::lock_guard<std::mutex> g(events_mutex_);
+                  events_.push_back(std::move(*processed));
+              }
             }
 
-            ExpandableBlock *block = ptr_to_block_.at(e.second);
+
+          // Process the events.
+          TORCH_INTERNAL_ASSERT(processed);
+          auto* block = processed->second;
+          bool available = false;
+          {
+            std::lock_guard<std::mutex> g(block->mutex_);
+            TORCH_INTERNAL_ASSERT(!block->allocated_)
             block->event_count_--;
-            if (block->event_count_ == 0 && !block->allocated_) {
-                free_block(block);
+            if (block->event_count_ == 0) {
+              available = true;
             }
-            npu_events.pop_front();
+          }
+
+          if (available) {
+            auto index = size_index(block->size_);
+            std::lock_guard<std::mutex> g(free_list_[index].mutex_);
+            free_list_[index].list_.push_back(block);
+            stats_.allocation_bucket_stats[index].decrease(1);
+            stats_.allocated_bytes_bucket_stats[index].decrease(-1);
+          }
         }
-        return ACL_ERROR_NONE;
+    }
+
+    bool record_event(void* ptr, void* ctx, c10::Stream s) override
+    {
+        c10_npu::NPUStream stream = c10_npu::NPUStream(s);
+
+        auto* block = reinterpret_cast<ExpandableBlock*>(ctx);
+
+        // Note: we need to check if the passed-in `ctx` is valid. This is because
+        // `record_event` (via `CachingHostAllocator_recordEvent`) can be invoked on
+        // an arbitrary tensor, and is not guaranteed to correspond to a pinned
+        // memory allocation. Therefore, we need to check that `ctx` is valid before
+        // proceeding.
+        {
+            std::lock_guard<std::mutex> g(blocks_mutex_);
+            if (blocks_.find(block) != blocks_.end()) {
+                // Now we know this object is safe to access.
+                std::lock_guard<std::mutex> gb(block->mutex_);
+                TORCH_INTERNAL_ASSERT(block->allocated_);
+                block->streams_.insert(stream);
+                return true;
+            }
+            auto it = ptr_to_block_.find(ptr);
+            if (it != ptr_to_block_.end()) {
+                block = it->second;
+                std::lock_guard<std::mutex> g(block->mutex_);
+                TORCH_INTERNAL_ASSERT(block->allocated_);
+                block->streams_.insert(stream);
+                return true;
+            }
+        }
+        return false;
     }
 
     static size_t round_size(size_t size)
@@ -886,7 +962,7 @@ private:
             remaining->expandable_segment_ = to_map->expandable_segment_;
             remaining->splice(to_map, to_map->next);
             pool.unmapped.insert(remaining);
-            to_map->size = mapped_range.size_;
+            to_map->size_ = mapped_range.size;
         }
 
         try_merge_blocks(to_map, to_map->prev, pool);
@@ -926,30 +1002,30 @@ private:
         return candidate;
     }
 
-    void synchronize_and_free_events(const bool check_error)
-    {
-        while (!npu_events.empty()) {
-            auto &e = npu_events.front();
-            EventPool::Event event = std::move(e.first);
-            auto err = aclrtSynchronizeEvent(*event);
-            if (err != ACL_ERROR_NONE) {
-                if (check_error) {
-                    NPU_CHECK_ERROR(err);
-                } else {
-                    ASCEND_LOGE("Event: aclrtSynchronizeEvent failed, event = %p", event.get());
-                }
-            } else {
-                ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
-            }
-
-            ExpandableBlock *block = ptr_to_block_.at(e.second);
-            block->event_count_--;
-            if (block->event_count_ == 0 && !block->allocated_) {
-                free_block(block);
-            }
-            npu_events.pop_front();
-        }
-    }
+//    void synchronize_and_free_events(const bool check_error)
+//    {
+//        while (!npu_events.empty()) {
+//            auto &e = npu_events.front();
+//            EventPool::Event event = std::move(e.first);
+//            auto err = aclrtSynchronizeEvent(*event);
+//            if (err != ACL_ERROR_NONE) {
+//                if (check_error) {
+//                    NPU_CHECK_ERROR(err);
+//                } else {
+//                    ASCEND_LOGE("Event: aclrtSynchronizeEvent failed, event = %p", event.get());
+//                }
+//            } else {
+//                ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
+//            }
+//
+//            ExpandableBlock *block = ptr_to_block_.at(e.second);
+//            block->event_count_--;
+//            if (block->event_count_ == 0 && !block->allocated_) {
+//                free_block(block);
+//            }
+//            npu_events.pop_front();
+//        }
+//    }
 
     ExpandableBlock *alloc_found_block(const AllocParams &params, const size_t orig_size)
     {
@@ -986,14 +1062,14 @@ private:
     }
 
     // npuSynchronizeDevice must be executed before this function can be called
-    bool release_cached_blocks(bool check_error, bool free_physical)
+    bool release_cached_blocks()
     {
         // First ensure that all blocks that can't currently be allocated due to
         // outstanding events are returned to the pool.
-        synchronize_and_free_events(check_error);
+        process_events();
 
         // Free all non-split cached blocks
-        release_blocks(blocks_pool, free_physical);
+        release_blocks(blocks_pool, true);
         return true;
     }
 
@@ -1023,7 +1099,7 @@ NPUExpandableHostAllocator allocator;
 
 static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
 {
-    if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::host_expandable_segments()) {
+    if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
         return allocator;
     }
     return caching_host_allocator;
