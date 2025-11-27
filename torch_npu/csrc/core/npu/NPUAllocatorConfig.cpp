@@ -1,5 +1,6 @@
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include <set>
 
 namespace c10_npu {
     namespace NPUCachingAllocator {
@@ -159,7 +160,7 @@ namespace c10_npu {
             return i;
         }
 
-        void CachingAllocatorConfig::parseArgs(const char *env)
+        void CachingAllocatorConfig::parseArgs(const char *env, const std::set<std::string> supported_settings)
         {
             // If empty, set the default values
             m_max_split_size = std::numeric_limits<size_t>::max();
@@ -173,6 +174,12 @@ namespace c10_npu {
             lexArgs(env, config);
 
             for (size_t i = 0; i < config.size(); i++) {
+                // If supported_settings is not empty,
+                // check if the setting is supported by torch_npu.npu.memory._set_allocator_settings().
+                if (!supported_settings.empty() && supported_settings.count(config[i]) == 0) {
+                    TORCH_CHECK(false, "torch_npu.npu.memory._set_allocator_settings() unsupported setting: ", config[i],
+                        OPS_ERROR(ErrCode::VALUE));
+                }
                 if (config[i].compare("max_split_size_mb") == 0) {
                     i = parseMaxSplitSize(config, i);
                 } else if (config[i].compare("garbage_collection_threshold") == 0) {
