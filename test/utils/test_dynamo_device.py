@@ -23,7 +23,7 @@ class DynamoDevice(TestCase):
 
     def test_worker_get_device_properties_string(self):
         with self.assertRaises(AssertionError):
-            NpuInterface.Worker.get_device_properties("npu:0")
+            NpuInterface.Worker.get_device_properties("cuda:0")
 
     def test_worker_current_device_npu_cached(self):
         if "npu" in caching_worker_current_devices:
