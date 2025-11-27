@@ -2046,15 +2046,27 @@ class NPUIndexTritonKernel(TritonKernel):
                 output_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.golden_var_list[::-1]]
                 strides = ["1"] * len(self.tiling_axis)
 
+                from torch._inductor.utils import triton_type
+
                 for index, line in enumerate(self.compute._lines):
                     if line == f"{dst} = {output_size}.0":
-                        dtype = triton_compute_type(src.dtype)
+                        dtype = triton_type(src.dtype)
                         self.compute._lines[index] = f"{dst} = tl.zeros(({', '.join(output_sizes)}, ), dtype={dtype})"
 
-                extract_offsets = ["0"] * len(self.tiling_axis)
-                extract_slice = f"tl.extract_slice({src}, [{', '.join(extract_offsets)}], " \
-                                    f"[{', '.join(insert_sizes)}], [{', '.join(strides)}])"
-                src = self.cse.generate(self.compute, extract_slice, dtype=src.dtype)
+                axis_name = self.golden_var_list[::-1][-1].name
+                for index, line in enumerate(self.loads._lines):
+                    if "_index_" not in line:
+                        new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
+                        self.loads._lines[index] = new_line
+
+                suffix = ["None"] * len(self.sorted_axis)
+                suffix[-1] = ":"
+                axis_name = self.golden_var_list[::-1][-1].name
+                line = f"{axis_name}_index_{size}= tl.arange(0, {size})[{','.join(suffix)}]"
+                self.body.writeline(line)
+
+                code = f"tl.broadcast_to({src}, [{', '.join(insert_sizes)}])"
+                src = self.cse.generate(self.compute, code, dtype=src.dtype)
 
                 insert_slice = f"tl.insert_slice({dst}, {src}, [{', '.join(insert_offsets)}], " \
                                f"[{', '.join(insert_sizes)}], [{', '.join(strides)}])"
