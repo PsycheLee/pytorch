@@ -2129,6 +2129,7 @@ class NPUIndexTritonKernel(TritonKernel):
                                         embedding_dim = int(v)
                                         break
                         numels_axis_var[-1] = str(embedding_dim)
+                        tile_size = str(embedding_dim)
 
                     numels_val = ", ".join(numels_axis_var)
                     index_shape = ",".join(dense_list[0:-1])
