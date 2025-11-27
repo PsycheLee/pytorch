@@ -1633,9 +1633,6 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         fusion_type = 0
         if op.gemm_kind in {
             catlass_lib.GemmKind.BasicMatmulTla,
-            catlass_lib.GemmKind.StreamkMatmulTla,
-            catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
-            catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla,
         }:
             # support fast fusion
             fusion_type = 1
