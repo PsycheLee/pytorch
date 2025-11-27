@@ -27,9 +27,9 @@ namespace c10_npu {
                 return instance().m_expandable_segments;
             }
 
-            static bool host_expandable_segments()
+            static bool pin_memory_expandable_segments()
             {
-                return instance().m_host_expandable_segments;
+                return instance().m_pin_memory_expandable_segments;
             }
 
             static size_t base_addr_aligned_size()
@@ -67,7 +67,7 @@ namespace c10_npu {
 
             bool m_expandable_segments;
 
-            bool m_host_expandable_segments;
+            bool m_pin_memory_expandable_segments;
 
             bool set_expandable_segments_flag = false;
 
@@ -81,7 +81,7 @@ namespace c10_npu {
                 : m_max_split_size(std::numeric_limits<size_t>::max()),
                   m_garbage_collection_threshold(0),
                   m_expandable_segments(false),
-                  m_host_expandable_segments(false),
+                  m_pin_memory_expandable_segments(false),
                   m_base_addr_aligned_size(kAlignRoundLarge),
                   m_segment_size_mb(0)
             {}
@@ -96,7 +96,7 @@ namespace c10_npu {
 
             size_t parseExpandableSegments(const std::vector<std::string> &config, size_t i);
 
-            size_t parseHostExpandableSegments(const std::vector<std::string> &config, size_t i);
+            size_t parsePinMemoryExpandableSegments(const std::vector<std::string> &config, size_t i);
 
             size_t parseAddrAlignSize(const std::vector<std::string> &config, size_t i);
 

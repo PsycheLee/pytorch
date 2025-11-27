@@ -41,10 +41,10 @@ __all__ = [
     "MemPool",
     "MemPoolContext",
     "use_mem_pool",
-    "host_empty_cache",
-    "host_memory_stats",
-    "host_memory_allocated",
-    "host_memory_reserved",
+    "empty_pin_memory_cache",
+    "pin_memory_stats",
+    "pin_memory_allocated",
+    "pin_memory_reserved",
 ]
 
 if not hasattr(torch_npu._C, "_npu_NPUAllocator"):
@@ -163,29 +163,29 @@ def empty_cache():
         torch_npu._C._npu_emptyCache()
 
 
-def host_empty_cache():
+def empty_pin_memory_cache():
     r"""
     Releases all unoccupied cached memory currently held by the caching
     allocator so that those can be used in other NPU application.
     """
-    torch_npu._C._npu_hostEmptyCache()
+    torch_npu._C._npu_emptyPinMemoryCache()
 
 
-def host_memory_reserved():
+def pin_memory_reserved():
     r"""
     Returns the current pin memory managed by the caching allocator in bytes.
     """
-    return host_memory_stats().get('reserved_bytes.current', 0)
+    return pin_memory_stats().get('reserved_bytes.current', 0)
 
 
-def host_memory_allocated():
+def pin_memory_allocated():
     r"""
     Returns the current pin memory occupied by tensors in bytes.
     """
-    return host_memory_stats().get('allocated_bytes.current', 0)
+    return pin_memory_stats().get('allocated_bytes.current', 0)
 
 
-def host_memory_stats():
+def pin_memory_stats():
     """Returns a dictionary of pin memory allocator statistics.
     The return value of this function is a dictionary of statistics, each of
     which is a non-negative integer.
@@ -209,7 +209,7 @@ def host_memory_stats():
         else:
             result.append((prefix, obj))
 
-    stats = torch_npu._C._npu_hostMemoryStats()
+    stats = torch_npu._C._npu_pinMemoryStats()
     _recurse_add_to_result("", stats)
     result.sort()
     return collections.OrderedDict(result)

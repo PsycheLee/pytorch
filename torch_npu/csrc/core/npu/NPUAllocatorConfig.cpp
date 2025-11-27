@@ -87,14 +87,14 @@ namespace c10_npu {
             return i;
         }
 
-        size_t CachingAllocatorConfig::parseHostExpandableSegments(const std::vector<std::string> &config, size_t i)
+        size_t CachingAllocatorConfig::parsePinMemoryExpandableSegments(const std::vector<std::string> &config, size_t i)
         {
             consumeToken(config, ++i, ':');
             if (++i < config.size()) {
                 TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
-                    "Expected a single True/False argument for host_expandable_segments", OPS_ERROR(ErrCode::PARAM));
-                m_host_expandable_segments = (config[i] == "True");
-                if (m_host_expandable_segments) {
+                    "Expected a single True/False argument for pin_memory_expandable_segments", OPS_ERROR(ErrCode::PARAM));
+                m_pin_memory_expandable_segments = (config[i] == "True");
+                if (m_pin_memory_expandable_segments) {
                     // 待补充CANN包兼容性相关校验
                     void *ptr = nullptr;
                     auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
@@ -102,12 +102,12 @@ namespace c10_npu {
                         NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
                     } else {
                         NPU_CHECK_ERROR(status, "aclrtReserveMemAddress");
-                        TORCH_NPU_WARN_ONCE("host_expandable_segments setting failure, now change to `False`.");
-                        m_host_expandable_segments = false;
+                        TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, now change to `False`.");
+                        m_pin_memory_expandable_segments = false;
                     }
                 }
             } else {
-                TORCH_CHECK(false, "Error, expecting host_expandable_segments value", OPS_ERROR(ErrCode::VALUE));
+                TORCH_CHECK(false, "Error, expecting m_pin_memory_expandable_segments value", OPS_ERROR(ErrCode::VALUE));
             }
             return i;
         }
