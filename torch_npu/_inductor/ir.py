@@ -175,6 +175,10 @@ class ConcatKernel(NopKernel):
                 return True
             return False
 
+        for inp in inputs:
+            if is_reindex_view(inp):
+                return TensorBox(cls.create(inputs, dim, True))
+
         input_dims = len(inputs[0].get_size())
 
         if input_dims > 1 and (dim == -1 or dim == input_dims - 1):
