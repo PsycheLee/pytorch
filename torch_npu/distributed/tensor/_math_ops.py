@@ -7,17 +7,20 @@ from torch.distributed.tensor._dtensor_spec import DTensorSpec
 from torch.distributed.tensor._op_schema import (
     OpSchema,
     OpStrategy,
-    PlacementStrategy,
+    OpSpec,
 )
 from torch.distributed.tensor._ops.utils import (
     generate_redistribute_costs,
     register_op_strategy,
+    normalize_dim
 )
 from torch.distributed.tensor._ops._math_ops import (
     _replicate_dims_start_at,
     _infer_reduce_dims_map,
     map_placements_after_reduction)
 from torch.distributed.tensor._utils import normalize_to_torch_size
+from torch.distributed.tensor import Replicate, Shard
+from torch.distributed.tensor.experimental import register_sharding
 
 npu = torch.ops.npu
 
@@ -69,7 +72,7 @@ def npu_rms_norm_strategy(op_schema: OpSchema) -> OpStrategy:
         # the output spec is the same as input spec
         output_target_spec = input_target_spec
         output_strategy.strategies.append(
-            PlacementStrategy(
+            OpSpec(
                 output_specs=output_target_spec,
                 input_specs=op_args_target_specs,
                 redistribute_cost=redistribute_costs,
@@ -150,7 +153,7 @@ def npu_rms_norm_backward_strategy(op_schema: OpSchema) -> OpStrategy:
         redistribute_costs.append([0.0 for _ in rstd_strategy.strategies])
 
         out_tuple_strategy.strategies.append(
-            PlacementStrategy(
+            OpSpec(
                 output_specs=tuple(output_specs_list),
                 input_specs=input_specs_list,
                 redistribute_cost=redistribute_costs,
@@ -158,3 +161,73 @@ def npu_rms_norm_backward_strategy(op_schema: OpSchema) -> OpStrategy:
         )
 
     return out_tuple_strategy
+
+
+@register_sharding(npu.npu_gather_backward.default)
+def custom_npu_gather_backward_strategy(grad, input_shape, dim, index, sparse_grad=False):
+    dim = normalize_dim(dim, len(input_shape))
+    index_shape = index.shape
+    grad_shape = grad.shape
+
+    acceptable_sharding = []
+
+    replicate_strategy = ([Replicate()], [Replicate(), None, None, Replicate(), None])
+    acceptable_sharding.append(replicate_strategy)
+
+    if len(input_shape) == len(index_shape) == len(grad_shape):
+        for d in range(index.ndim):
+            if d != dim and input_shape[d] == index_shape[d] == grad_shape[d]:
+                sharding_strategy = (
+                    [Shard(d)],    # output(grad_input)
+                    [Shard(d),    # grad
+                     None,    # input
+                     None,    # dim
+                     Shard(d),    # index
+                     None]    # sparse_grad
+                )
+                acceptable_sharding.append(sharding_strategy)
+
+    return acceptable_sharding
+
+
+@register_sharding(npu.npu_swiglu.default)
+def custom_npu_swiglu_strategy(x, dim=-1):
+    dim = normalize_dim(dim, x.ndim)
+
+    acceptable_sharding = []
+
+    replicate_strategy = ([Replicate()], [Replicate(), None])
+    acceptable_sharding.append(replicate_strategy)
+
+    for i in range(x.ndim):
+        if i != dim:
+            sharding_strategy = (
+                [Shard(i)],
+                [Shard(i), None]
+            )
+            acceptable_sharding.append(sharding_strategy)
+
+    return acceptable_sharding
+
+
+@register_sharding(npu.npu_swiglu_backward.default)
+def custom_npu_swiglu_backward_strategy(grad, x, dim=-1):
+    dim = normalize_dim(dim, x.ndim)
+
+    acceptable_sharding = []
+
+    replicate_strategy = (
+        [Replicate(), None],
+        [Replicate(), Replicate(), None]
+    )
+    acceptable_sharding.append(replicate_strategy)
+
+    for i in range(x.ndim):
+        if i != dim:
+            sharding_strategy = (
+                [Shard(i), None],
+                [Shard(i), Shard(i), None]
+            )
+            acceptable_sharding.append(sharding_strategy)
+
+    return acceptable_sharding
