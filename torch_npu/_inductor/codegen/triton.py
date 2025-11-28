@@ -2059,9 +2059,8 @@ class NPUIndexTritonKernel(TritonKernel):
                         new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
                         self.loads._lines[index] = new_line
 
-                suffix = ["None"] * len(self.sorted_axis)
+                suffix = ["None"] * len(self.tiling_axis)
                 suffix[-1] = ":"
-                axis_name = self.golden_var_list[::-1][-1].name
                 line = f"{axis_name}_index_{size}= tl.arange(0, {size})[{','.join(suffix)}]"
                 self.body.writeline(line)
 
