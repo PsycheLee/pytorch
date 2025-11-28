@@ -107,6 +107,11 @@ public:
         return npu_ptrs_.find(ptr) != npu_ptrs_.end();
     }
 
+    at::HostStats getHostStats()
+    {
+        return getStats();
+    }
+
 private:
     void allocate_host_memory(size_t size, void** ptr) override
     {
@@ -518,7 +523,7 @@ public:
     }
 
     /* * Returns a copy of the memory allocator stats * */
-    at::HostStats getStats() const
+    at::HostStats getHostStats()
     {
         return stats;
     }
@@ -1024,7 +1029,7 @@ struct NPUExpandableHostAllocator final : public at::CachingHostAllocatorInterfa
 NPUCachingHostAllocator caching_host_allocator;
 NPUExpandableHostAllocator allocator;
 
-static inline at::Allocator& getNPUCachingHostAllocator()
+static inline auto getNPUCachingHostAllocator()
 {
     if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
         return allocator;
@@ -1077,17 +1082,17 @@ bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream s
 
 at::HostStats CachingHostAllocator_getStats()
 {
-    return getNPUCachingHostAllocator().getStats();
+    return getNPUCachingHostAllocator().impl_->getHostStats();
 }
 
 void CachingHostAllocator_resetAccumulatedStats()
 {
-    return getNPUCachingHostAllocator().resetAccumulatedStats();
+    return getNPUCachingHostAllocator().reset_accumulated_stats();
 }
 
 void CachingHostAllocator_resetPeakStats()
 {
-    return getNPUCachingHostAllocator().resetPeakStats();
+    return getNPUCachingHostAllocator().reset_peak_stats();
 }
 
 } // namespace at_npu::native
