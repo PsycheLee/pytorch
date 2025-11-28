@@ -1053,17 +1053,14 @@ PyObject* THNPModule_npu_pinMemoryStats(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
 
-    using at_npu::native::Stat;
-    using at_npu::native::PinMemoryStats;
-
-    const auto statToDict = [](const Stat& stat) {
+    const auto statToDict = [](const c10::CachingAllocator::Stat& stat) {
         py::dict dict;
         dict["current"] = stat.current;
         dict["peak"] = stat.peak;
         return dict;
     };
 
-    const PinMemoryStats stats = at_npu::native::CachingHostAllocator_stats();
+    const at::HostStats stats = at_npu::native::CachingHostAllocator_getStats();
 
     py::dict result;
     result["allocated_bytes"] = statToDict(stats.allocated_bytes);
