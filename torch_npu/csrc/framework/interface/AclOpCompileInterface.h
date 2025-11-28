@@ -5,6 +5,7 @@
 
 namespace at_npu {
 namespace native {
+typedef struct aclOpExecutor aclOpExecutor;
 
 /**
  * @ingroup AscendCL
