@@ -584,13 +584,7 @@ private:
             }
         }
 
-        if (!events) {
-            auto index = size_index(block->size_);
-            std::lock_guard<std::mutex> g(free_list_[index].mutex_);
-            free_list_[index].list_.push_back(block);
-            stats_.allocation_bucket_stats[index].decrease(1);
-            stats_.allocated_bytes_bucket_stats[index].decrease(block->size_);
-        } else {
+        if (events) {
             // restore these events that record by used streams.
             std::lock_guard<std::mutex> g(events_mutex_);
             for (auto&& event : *events) {
@@ -609,7 +603,7 @@ private:
         return block;
     }
 
-    void release_blocks(BlockPool &pool, bool free_physical)
+    void release_blocks(BlockPool &pool)
     {
         std::vector<ExpandableBlock *> to_unmap;
         auto it = pool.blocks.begin();
@@ -624,18 +618,16 @@ private:
             }
         }
         for (ExpandableBlock *block : to_unmap) {
-            unmap_block(block, free_physical);
+            unmap_block(block, true);
             if (!block->prev && !block->next) {
                 release_expandable_segment(block);
             }
         }
         // free cached physical handles
-        if (free_physical) {
-            while (!pool.free_physical_handles_.empty()) {
-                aclrtDrvMemHandle handle = pool.free_physical_handles_.back();
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(handle));
-                pool.free_physical_handles_.pop_back();
-            }
+        while (!pool.free_physical_handles_.empty()) {
+            aclrtDrvMemHandle handle = pool.free_physical_handles_.back();
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(handle));
+            pool.free_physical_handles_.pop_back();
         }
     }
 
@@ -740,52 +732,38 @@ private:
     void process_events() override
     {
         while (true) {
-          // Avoid calling cudaEventDestroy while holding a mutex, so move
-          // intermediate events out of the lock into this object.
-          // process the last event
-          std::optional<std::pair<EventPool::Event, ExpandableBlock*>> processed;
-          {
-            std::lock_guard<std::mutex> g(events_mutex_);
-            if (!events_.empty()) {
-              processed = std::move(events_.back());
-              events_.pop_back();
+            // Avoid calling cudaEventDestroy while holding a mutex, so move
+            // intermediate events out of the lock into this object.
+            // process the last event
+            std::optional<std::pair<EventPool::Event, ExpandableBlock*>> processed;
+            {
+                std::lock_guard<std::mutex> g(events_mutex_);
+                if (!events_.empty()) {
+                  processed = std::move(events_.back());
+                  events_.pop_back();
+                }
             }
-          }
 
             if (!processed) {
                 return;
             }
-            // now, see if we can handle this element
             auto& event = processed->first;
             if (!event->query()) {
-              // push the event onto the back if it's not ready.
               {
                   std::lock_guard<std::mutex> g(events_mutex_);
                   events_.push_back(std::move(*processed));
               }
             }
 
-
-          // Process the events.
-          TORCH_INTERNAL_ASSERT(processed);
-          auto* block = processed->second;
-          bool available = false;
-          {
-            std::lock_guard<std::mutex> g(block->mutex_);
-            TORCH_INTERNAL_ASSERT(!block->allocated_)
-            block->event_count_--;
-            if (block->event_count_ == 0) {
-              available = true;
+            TORCH_INTERNAL_ASSERT(processed);
+            auto* block = processed->second;
+            {
+                std::lock_guard<std::mutex> g(block->mutex_);
+                block->event_count_--;
+                if (block->event_count_ == 0 && !block->allocated_) {
+                    free_block(block);
+                }
             }
-          }
-
-          if (available) {
-            auto index = size_index(block->size_);
-            std::lock_guard<std::mutex> g(free_list_[index].mutex_);
-            free_list_[index].list_.push_back(block);
-            stats_.allocation_bucket_stats[index].decrease(1);
-            stats_.allocated_bytes_bucket_stats[index].decrease(-1);
-          }
         }
     }
 
@@ -1044,7 +1022,7 @@ private:
         process_events();
 
         // Free all non-split cached blocks
-        release_blocks(blocks_pool, true);
+        release_blocks(blocks_pool);
         return true;
     }
 
@@ -1056,9 +1034,6 @@ void raw_local_deleter(void* ptr);
 struct NPUCachingHostAllocator final : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {};
 
 struct NPUExpandableHostAllocator final : public at::CachingHostAllocatorInterface<NPUExpandableHostAllocatorImpl, raw_local_deleter> {};
-
-
-struct NPUExpandableHostAllocator final : public NPUCachingHostAllocator {};
 
 NPUCachingHostAllocator caching_host_allocator;
 NPUExpandableHostAllocator allocator;
