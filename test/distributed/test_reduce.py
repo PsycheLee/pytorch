@@ -33,6 +33,19 @@ class HcclReduceTest(TestCase):
         c2p.put((rank, dst, input1.cpu()))
         p2c.get()
 
+    @classmethod
+    # pylint:disable=huawei-too-many-arguments
+    def _test_reduce_with_internal_format_and_offset(cls, rank, input1, world_size, init_pg):
+        pg = init_pg(rank, world_size)
+        dst = 0
+        first_dim = input1.shape[0]
+        other_dims = input1.shape[1:]
+        input1 = torch_npu.npu_format_cast(input1.repeat(2, *[1 for i in other_dims]).npu(), 29)[first_dim:]
+        test_case = TestCase()
+        error_expect = "For a tensor of internal format, it's storage_offset must be 0"
+        with test_case.assertRaisesRegex(RuntimeError, error_expect):
+            pg.reduce(input1, dst)
+
     # pylint:disable=huawei-too-many-arguments
     def _test_multiprocess(self, f, init_pg, expected, input1, world_size, reduce_op=dist.ReduceOp.SUM):
         ctx = mp.get_context('spawn')
@@ -60,18 +73,21 @@ class HcclReduceTest(TestCase):
         for p in ps:
             p.join()
 
-    def _construct_excepted_result(self, inputs, world_size, dtype=np.float32, reduce_op=dist.ReduceOp.SUM):
-        expected = 0
-        for _ in range(world_size):
-            expected += inputs
+    # pylint:disable=huawei-too-many-arguments
+    def _test_multiprocess_with_error(self, f, init_pg, input1, world_size):
+        ctx = mp.get_context('spawn')
+        ps = []
 
-        if reduce_op == dist.ReduceOp.AVG:
-            if dtype in [np.int32, np.int8, np.int64, np.uint8]:
-                expected //= world_size
-            else:
-                expected /= world_size
+        for i in range(world_size):
+            p = ctx.Process(
+                target=f,
+                args=(i, input1.cpu(), world_size, init_pg))
+            p.start()
+            ps.append(p)
 
-        return expected
+        for p in ps:
+            p.join()
+            self.assertEqual(p.exitcode, 0, "subprocess exit with abnormal code.")
 
     @skipIfUnsupportMultiNPU(2)
     def test_reduce_dist(self):
@@ -91,6 +107,16 @@ class HcclReduceTest(TestCase):
                 expected = self._construct_excepted_result(exp_input, world_size)
                 self._test_multiprocess(HcclReduceTest._test_reduce,
                                         HcclReduceTest._init_dist_hccl, expected, input1, world_size)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_reduce_dist_with_internal_format_and_offset(self):
+        ranks = [2]
+        shape_format = [[np.float32, 2, [32, 32]]]
+        for world_size in ranks:
+            for shape in shape_format:
+                _, input1 = create_common_tensor(shape, -10, 10)
+                self._test_multiprocess_with_error(HcclReduceTest._test_reduce_with_internal_format_and_offset,
+                                                   HcclReduceTest._init_dist_hccl, input1, world_size)
 
     @skipIfUnsupportMultiNPU(2)
     def test_reduce_uint8_dist(self):
