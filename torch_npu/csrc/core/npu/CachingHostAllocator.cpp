@@ -99,10 +99,9 @@ private:
     std::vector<PerDevicePool> pools_;
 };
 
-template <typename B = at::HostBlock<c10_npu::NPUStream>>
-struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event, B> {
+struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event> {
 public:
-    bool ptr_check(void* ptr)
+    virtual bool ptr_check(void* ptr)
     {
         std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
         return npu_ptrs_.find(ptr) != npu_ptrs_.end();
@@ -154,7 +153,6 @@ private:
         }
     }
 
-protected:
     void record_stream(std::optional<std::vector<EventPool::Event>>& events, c10_npu::NPUStream stream) override
     {
         auto event = create_event_internal(stream.device_index());
@@ -178,7 +176,7 @@ private:
     ska::flat_hash_set<void*> npu_ptrs_;
 };
 
-void update_stat(Stat &stat, int64_t amount)
+void update_stat(c10::CachingAllocator::Stat &stat, int64_t amount)
 {
     stat.current += amount;
     stat.peak = std::max(stat.current, stat.peak);
@@ -202,10 +200,6 @@ struct BlockPool {
 struct ExpandableSegment;
 
 struct ExpandableBlock : at::HostBlock<c10_npu::NPUStream>{
-//    size_t size; // allocation size
-//    void *ptr;   // host memory pointer
-//    bool allocated;  // true if the block is currently allocated
-//    int event_count; // number of outstanding npu events
     size_t requested_size{};  // memory originally requested
     BlockPool *pool{};        // owning memory pool
     bool mapped{ true };    // is the virtual address range this Block references
@@ -216,13 +210,6 @@ struct ExpandableBlock : at::HostBlock<c10_npu::NPUStream>{
     ExpandableBlock *prev{};            // prev block if split from a larger allocation
     ExpandableBlock *next{};            // next block if split from a larger allocation
     ExpandableSegment *expandable_segment_{ nullptr };
-//    std::unordered_set<c10_npu::NPUStream> streams;
-//    ExpandableBlock(const size_t size, void *ptr, const bool allocated)
-//        : size(size),
-//          ptr(ptr),
-//          allocated(allocated),
-//          event_count(0)
-//        {}
     ExpandableBlock(const size_t size, void *ptr)
         : HostBlock(size, ptr),
           prev(nullptr),
@@ -470,12 +457,12 @@ struct AllocParams {
     aclError err;
 };
 
-struct NPUExpandableHostAllocatorImpl : public NPUCachingHostAllocatorImpl<ExpandableBlock> {
+struct NPUExpandableHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event, ExpandableBlock> {
 
 public:
     std::pair<void*, void*> allocate(size_t orig_size) override
     {
-        if (err != ACL_ERROR_NONE) {
+        if (orig_size == 0) {
             return {nullptr, nullptr};
         }
 
@@ -535,7 +522,7 @@ public:
     }
 
     /* * Returns a copy of the memory allocator stats * */
-    PinMemoryStats getStats() const
+    at::HostStats getStats() const
     {
         return stats;
     }
@@ -552,7 +539,7 @@ private:
     std::vector<ExpandableSegment *> expandable_segments_;
 
     // pin memory statistics
-    PinMemoryStats stats;
+    at::HostStats stats;
 
     alignas(64) std::mutex blocks_mutex_;
 
@@ -834,6 +821,19 @@ private:
         return false;
     }
 
+    void record_stream(std::optional<std::vector<EventPool::Event>>& events, c10_npu::NPUStream stream) override
+    {
+        static auto* event_pool = new EventPool();
+        auto event = event_pool->get(stream.device_index());
+        event->record(stream);
+        events->push_back(std::move(event));
+    }
+
+    bool query_event(EventPool::Event& event) override
+    {
+        return event->query();
+    }
+
     static size_t round_size(size_t size)
     {
         size = size + 32;
@@ -1002,31 +1002,6 @@ private:
         return candidate;
     }
 
-//    void synchronize_and_free_events(const bool check_error)
-//    {
-//        while (!npu_events.empty()) {
-//            auto &e = npu_events.front();
-//            EventPool::Event event = std::move(e.first);
-//            auto err = aclrtSynchronizeEvent(*event);
-//            if (err != ACL_ERROR_NONE) {
-//                if (check_error) {
-//                    NPU_CHECK_ERROR(err);
-//                } else {
-//                    ASCEND_LOGE("Event: aclrtSynchronizeEvent failed, event = %p", event.get());
-//                }
-//            } else {
-//                ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
-//            }
-//
-//            ExpandableBlock *block = ptr_to_block_.at(e.second);
-//            block->event_count_--;
-//            if (block->event_count_ == 0 && !block->allocated_) {
-//                free_block(block);
-//            }
-//            npu_events.pop_front();
-//        }
-//    }
-
     ExpandableBlock *alloc_found_block(const AllocParams &params, const size_t orig_size)
     {
         auto size = params.size();
@@ -1078,18 +1053,9 @@ private:
 // Note : we do not use the macro DECLARE_HOST_ALLOCATOR here, because we need to access caching_host_allocator with ptr_exist function
 void raw_local_deleter(void* ptr);
 
-struct NPUCachingHostAllocator
-    : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl<>, raw_local_deleter> {
-    at::DataPtr allocate(size_t size) override
-    {
-        auto ptr_and_ctx = impl_->allocate(size);
-        return {
-            ptr_and_ctx.first,
-            ptr_and_ctx.second,
-            &raw_local_deleter,
-            at::DeviceType::CPU};
-    }
-};
+struct NPUCachingHostAllocator final : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {};
+
+struct NPUExpandableHostAllocator final : public at::CachingHostAllocatorInterface<NPUExpandableHostAllocatorImpl, raw_local_deleter> {};
 
 
 struct NPUExpandableHostAllocator final : public NPUCachingHostAllocator {};
@@ -1097,7 +1063,7 @@ struct NPUExpandableHostAllocator final : public NPUCachingHostAllocator {};
 NPUCachingHostAllocator caching_host_allocator;
 NPUExpandableHostAllocator allocator;
 
-static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
+static inline at::Allocator& getNPUCachingHostAllocator()
 {
     if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
         return allocator;
@@ -1141,11 +1107,6 @@ c10::Allocator* getPinnedMemoryAllocator()
 void CachingHostAllocator_emptyCache()
 {
     getNPUCachingHostAllocator().empty_cache();
-}
-
-PinMemoryStats CachingHostAllocator_stats()
-{
-    return getNPUCachingHostAllocator().getStats();
 }
 
 bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream)
