@@ -35,6 +35,23 @@ class HcclScatterTest(TestCase):
         pg.barrier()
         p2c.get()
 
+    @classmethod
+    def _test_scatter_with_internal_format_and_offset(cls, rank, input_list, world_size, init_pg):
+        pg = init_pg(rank, world_size)
+        input_list_npu = [input.npu() for input in input_list]
+        output = torch.empty_like(input_list_npu[rank])
+        first_dim = output.shape[0]
+        other_dims = output.shape[1:]
+        output = torch_npu.npu_format_cast(output.repeat(2, *[1 for i in other_dims]), 29)[first_dim:]
+        input_list_npu[rank] = torch_npu.npu_format_cast(output.repeat(2, *[1 for i in other_dims]), 29)[first_dim:]
+        if rank != 0:
+            input_list_npu = []
+
+        test_case = TestCase()
+        error_expect = "For a tensor of internal format, it's storage_offset must be 0"
+        with test_case.assertRaisesRegex(RuntimeError, error_expect):
+            pg.scatter(output, input_list_npu)
+
     def _test_multiprocess(self, fn, init_pg, expected, input1, world_size):
         ctx = mp.get_context('spawn')
         c2p = ctx.Queue(world_size)
@@ -56,6 +73,20 @@ class HcclScatterTest(TestCase):
 
         for p in ps:
             p.join()
+
+    def _test_multiprocess_with_error(self, fn, init_pg, input1, world_size):
+        ctx = mp.get_context('spawn')
+        ps = []
+        for i in range(world_size):
+            p = ctx.Process(
+                target=fn,
+                args=(i, input1, world_size, init_pg))
+            p.start()
+            ps.append(p)
+
+        for p in ps:
+            p.join()
+            self.assertEqual(p.exitcode, 0, "subprocess exit with abnormal code.")
 
     def _construct_expected_result(self, inputs, op=dist.scatter):
         if op not in [dist.scatter]:
@@ -80,6 +111,20 @@ class HcclScatterTest(TestCase):
                 expected = self._construct_expected_result(input_list, dist.scatter)
                 self._test_multiprocess(HcclScatterTest._test_scatter,
                                         HcclScatterTest._init_dist_hccl, expected, input_list, world_size)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_scatter_with_internal_format_and_offset(self):
+        ranks = [2]
+        shape_format = [[np.float32, 2, [32, 32]]]
+
+        for world_size in ranks:
+            for shape in shape_format:
+                input_list = []
+                for _ in range(world_size):
+                    _, npu_input = create_common_tensor(shape, -10, 10)
+                    input_list.append(npu_input.cpu())
+                self._test_multiprocess_with_error(HcclScatterTest._test_scatter_with_internal_format_and_offset,
+                                                   HcclScatterTest._init_dist_hccl, input_list, world_size)
 
 
 if __name__ == '__main__':
