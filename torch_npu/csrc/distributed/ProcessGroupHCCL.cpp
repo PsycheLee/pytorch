@@ -646,7 +646,7 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal(ErrorHandlingMode e
         }
 
         if (exceptionMsg.find("driver shutting down") == std::string::npos) {
-            std::call_once(print_flag, [&exceptionMsg](){
+            std::call_once(print_flag, [&exceptionMsg]() {
                 logger->error("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
                 ASCEND_LOGE("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
                 LOG(ERROR) << "Find exception when startedNPUExecutionInternal, " << exceptionMsg.c_str();
