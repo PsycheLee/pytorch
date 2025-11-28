@@ -528,6 +528,38 @@ public:
         return stats;
     }
 
+    bool record_event(void* ptr, void* ctx, c10::Stream s) override
+    {
+        c10_npu::NPUStream stream = c10_npu::NPUStream(s);
+
+        auto* block = reinterpret_cast<ExpandableBlock*>(ctx);
+
+        // Note: we need to check if the passed-in `ctx` is valid. This is because
+        // `record_event` (via `CachingHostAllocator_recordEvent`) can be invoked on
+        // an arbitrary tensor, and is not guaranteed to correspond to a pinned
+        // memory allocation. Therefore, we need to check that `ctx` is valid before
+        // proceeding.
+        {
+            std::lock_guard<std::mutex> g(blocks_mutex_);
+            if (ptr_to_block_.find(block) != ptr_to_block_.end()) {
+                // Now we know this object is safe to access.
+                std::lock_guard<std::mutex> gb(block->mutex_);
+                TORCH_INTERNAL_ASSERT(block->allocated_);
+                block->streams_.insert(stream);
+                return true;
+            }
+            auto it = ptr_to_block_.find(ptr);
+            if (it != ptr_to_block_.end()) {
+                block = it->second;
+                std::lock_guard<std::mutex> g(block->mutex_);
+                TORCH_INTERNAL_ASSERT(block->allocated_);
+                block->streams_.insert(stream);
+                return true;
+            }
+        }
+        return false;
+    }
+
 private:
     BlockPool blocks_pool;
 
@@ -756,38 +788,6 @@ private:
                 }
             }
         }
-    }
-
-    bool record_event(void* ptr, void* ctx, c10::Stream s) override
-    {
-        c10_npu::NPUStream stream = c10_npu::NPUStream(s);
-
-        auto* block = reinterpret_cast<ExpandableBlock*>(ctx);
-
-        // Note: we need to check if the passed-in `ctx` is valid. This is because
-        // `record_event` (via `CachingHostAllocator_recordEvent`) can be invoked on
-        // an arbitrary tensor, and is not guaranteed to correspond to a pinned
-        // memory allocation. Therefore, we need to check that `ctx` is valid before
-        // proceeding.
-        {
-            std::lock_guard<std::mutex> g(blocks_mutex_);
-            if (ptr_to_block_.find(block) != ptr_to_block_.end()) {
-                // Now we know this object is safe to access.
-                std::lock_guard<std::mutex> gb(block->mutex_);
-                TORCH_INTERNAL_ASSERT(block->allocated_);
-                block->streams_.insert(stream);
-                return true;
-            }
-            auto it = ptr_to_block_.find(ptr);
-            if (it != ptr_to_block_.end()) {
-                block = it->second;
-                std::lock_guard<std::mutex> g(block->mutex_);
-                TORCH_INTERNAL_ASSERT(block->allocated_);
-                block->streams_.insert(stream);
-                return true;
-            }
-        }
-        return false;
     }
 
     void record_stream(std::optional<std::vector<EventPool::Event>>& events, c10_npu::NPUStream stream) override
@@ -1029,12 +1029,10 @@ struct NPUExpandableHostAllocator final : public at::CachingHostAllocatorInterfa
 NPUCachingHostAllocator caching_host_allocator;
 NPUExpandableHostAllocator allocator;
 
-static inline auto getNPUCachingHostAllocator()
+static inline auto& getNPUCachingHostAllocator()
 {
-    if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
-        return allocator;
-    }
-    return caching_host_allocator;
+    bool expandable_segments = c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments();
+    return expandable_segments ? allocator : caching_host_allocator;
 }
 
 void raw_local_deleter(void* ptr)
