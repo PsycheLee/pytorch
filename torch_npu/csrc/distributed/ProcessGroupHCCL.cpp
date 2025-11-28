@@ -1797,27 +1797,12 @@ int ProcessGroupHCCL::Watchdog::getSignalSrcRank(
 
 void ProcessGroupHCCL::Watchdog::checkAndSetRemoteError()
 {
-  // if the error is already set, no need to check again
-  if (pg_->getError() != ErrorType::SUCCESS) {
-    return;
-  }
-  // key/signal to read from the tcpstore is a string and pg specific:
-  // format is: remote_error:pg_uid
-  int remoteErrorRank = getSignalSrcRank(
-      pg_->store_, std::string(kStoreErrorSignalKey) + ':' + pg_->pg_uid_);
-  if (remoteErrorRank != -1) {
-    std::lock_guard<std::mutex> lock(pg_->errorMutex_);
-    pg_->error_ = ErrorType::REMOTE_ERROR;
-    LOG(ERROR) << c10::str(
-        pg_->logPrefix(),
-        " remote error detected from rank: ",
-        remoteErrorRank);
-  }
-}
-
-void ProcessGroupHCCL::Watchdog::checkAndSetRemoteError()
-{
+    ;
     // TODO: check with workcleanloop from HCCL vs runloop from nccl
+    // The propagatePgError_ variable is needed to check if we want to
+    // start this method on hccl, which is set by the environment variable
+    // TORCH_NCCL_PROPAGATE_ERROR. However, currently we do not
+    // check remote errors in pg via TCPStore.
 }
 
 void ProcessGroupHCCL::Watchdog::setDesyncDebug(bool desyncDebug) 
@@ -1946,6 +1931,10 @@ void ProcessGroupHCCL::Watchdog::runLoop()
         // milliseconds as long as the atomic is True.
         pg_->workMetaListCV_.wait_for(lock, std::chrono::milliseconds(kWatchdogThreadSleepMillis),
                                     [&]() -> bool { return terminateProcessGroup_.load(); });
+
+        // Bump up heart beat by one.
+        heartbeat_++;
+
         if (watchdogStatus == WatchdogStatus::STOP) {
             continue;
         }
@@ -1974,7 +1963,12 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                     logger->info("Find FORCE STOP when runloop setDevice.");
                 }
             }
-            work.checkAndSetException();
+            
+            // check NCCL errors first
+            if (!pg_->terminateProcessGroup_.load()) {
+                work.checkAndSetException();
+            }
+
             work.checkDispatch();
             bool exec_timeout = work.checkExec();
             if (dumpOnException_ && exec_timeout) {
