@@ -36,6 +36,32 @@ class HcclAlltoAllSingleTest(TestCase):
         c2p.put((rank, output.cpu(), cout, ""))
 
     @classmethod
+    def _test_alltoall_single_2p_with_input_internal_format_and_offset(
+            cls, rank, world_size, init_pg):
+        pg = init_pg(rank, world_size)
+        input1 = torch.empty(8, 4).float().npu()
+        input1 = torch_npu.npu_format_cast(input1, 29)
+        input1 = input1[4:]
+        output = torch.empty(4, 4).float().npu()
+        error_expect = "For a tensor of internal format, it's storage_offset must be 0"
+        test_case = TestCase()
+        with test_case.assertRaisesRegex(RuntimeError, error_expect):
+            pg.all_to_all_single(output, input1)
+
+    @classmethod
+    def _test_alltoall_single_2p_with_output_internal_format_and_offset(
+            cls, rank, world_size, init_pg):
+        pg = init_pg(rank, world_size)
+        input1 = torch.empty(4, 4).float().npu()
+        output = torch.empty(8, 4).float().npu()
+        output = torch_npu.npu_format_cast(output, 29)
+        output = output[4:]
+        error_expect = "For a tensor of internal format, it's storage_offset must be 0"
+        test_case = TestCase()
+        with test_case.assertRaisesRegex(RuntimeError, error_expect):
+            pg.all_to_all_single(output, input1)
+
+    @classmethod
     def _test_alltoall_single_2p_size(
             cls, rank, data, world_size, init_pg, c2p, p2c):
         pg = init_pg(rank, world_size)
@@ -127,10 +153,38 @@ class HcclAlltoAllSingleTest(TestCase):
         for p in ps:
             p.join(2)
 
+    def _test_multiprocess_2p_with_error(self, f, init_pg):
+        ws = self.world_size_2p
+        # file store will delete the test file on destruction
+        ctx = mp.get_context('spawn')
+        ps = []
+        for i in range(ws):
+            p = ctx.Process(
+                target=f,
+                args=(i, ws, init_pg))
+            p.start()
+            ps.append(p)
+
+        for p in ps:
+            p.join()
+            self.assertEqual(p.exitcode, 0, "subprocess exit with abnormal code.")
+
     @skipIfUnsupportMultiNPU(2)
     def test_alltoall_single_2p_dist(self):
         self._test_multiprocess_2p(
             HcclAlltoAllSingleTest._test_alltoall_single_2p,
+            HcclAlltoAllSingleTest._init_dist_hccl)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_alltoall_single_2p_dist_with_input_internal_format_and_offset(self):
+        self._test_multiprocess_2p_with_error(
+            HcclAlltoAllSingleTest._test_alltoall_single_2p_with_input_internal_format_and_offset,
+            HcclAlltoAllSingleTest._init_dist_hccl)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_alltoall_single_2p_dist_with_output_internal_format_and_offset(self):
+        self._test_multiprocess_2p_with_error(
+            HcclAlltoAllSingleTest._test_alltoall_single_2p_with_output_internal_format_and_offset,
             HcclAlltoAllSingleTest._init_dist_hccl)
 
     @skipIfUnsupportMultiNPU(2)
