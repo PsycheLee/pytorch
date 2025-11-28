@@ -340,14 +340,14 @@ struct ExpandableSegment {
     // unmaps all the completely empty segment_size_ segments between
     // [begin, begin + size), returns the offset where the range begin,
     // and the actual size unmapped (multiple of segment_size_)
-    SegmentRange unmap(const SegmentRange range, BlockPool *pool)
+    SegmentRange unmap(const SegmentRange range)
     {
         auto begin = segmentRight(range.ptr);
         auto end = segmentLeft(range.ptr + range.size);
         if (begin >= end) {
             return SegmentRange{ range.ptr, 0 };
         }
-        unmapHandles(begin, end, pool);
+        unmapHandles(begin, end);
         return rangeFromHandles(begin, end);
     }
 
@@ -369,17 +369,13 @@ struct ExpandableSegment {
     }
 
 private:
-    void unmapHandles(size_t begin, size_t end, BlockPool *pool = nullptr)
+    void unmapHandles(size_t begin, size_t end)
     {
         for (auto i : c10::irange(begin, end)) {
             Handle h = handles_.at(i).value();
             handles_.at(i) = std::nullopt;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem(static_cast<char *>(ptr_) + segment_size_ * i, nullptr));
-            if (!pool) {
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
-            } else {
-                pool->free_physical_handles_.push_back(h.handle);
-            }
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
         }
         ASCEND_LOGD("NPUExpandableHostAllocator unmap: segment_size=%zu", segment_size_);
         trimHandles();
@@ -543,15 +539,6 @@ private:
 
     alignas(64) std::mutex blocks_mutex_;
 
-    ska::flat_hash_set<ExpandableBlock*> blocks_;
-
-    // We keep free list as a vector of free lists, one for each power of two
-    // size. This allows us to quickly find a free block of the right size.
-    // We use deque to store per size free list and guard the list with its own
-    // mutex.
-    alignas(64) std::vector<at::FreeBlockList<ExpandableBlock>> free_list_ =
-        std::vector<at::FreeBlockList<ExpandableBlock>>(at::MAX_SIZE_INDEX);
-
     alignas(64) std::mutex events_mutex_;
 
     std::deque<std::pair<EventPool::Event, ExpandableBlock*>> events_; // event queue paired with block
@@ -603,11 +590,11 @@ private:
         return block;
     }
 
-    void release_blocks(BlockPool &pool)
+    void release_blocks()
     {
         std::vector<ExpandableBlock *> to_unmap;
-        auto it = pool.blocks.begin();
-        while (it != pool.blocks.end()) {
+        auto it = blocks_pool.blocks.begin();
+        while (it != blocks_pool.blocks.end()) {
             ExpandableBlock *block = *it;
             ++it;
             if (block->expandable_segment_) {
@@ -618,23 +605,22 @@ private:
             }
         }
         for (ExpandableBlock *block : to_unmap) {
-            unmap_block(block, true);
+            unmap_block(block);
             if (!block->prev && !block->next) {
                 release_expandable_segment(block);
             }
         }
         // free cached physical handles
-        while (!pool.free_physical_handles_.empty()) {
-            aclrtDrvMemHandle handle = pool.free_physical_handles_.back();
+        while (!blocks_pool.free_physical_handles_.empty()) {
+            aclrtDrvMemHandle handle = blocks_pool.free_physical_handles_.back();
             NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(handle));
-            pool.free_physical_handles_.pop_back();
+            blocks_pool.free_physical_handles_.pop_back();
         }
     }
 
-    void unmap_block(ExpandableBlock *block, bool free_physical)
+    void unmap_block(ExpandableBlock *block)
     {
-        auto pool = free_physical ? nullptr : block->pool;
-        auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr_, block->size_ }, pool);
+        auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr_, block->size_ });
         if (unmapped.size == 0) {
             return;
         }
@@ -652,7 +638,7 @@ private:
         auto after_size = block->size_ - (before_size + unmapped.size);
         if (after_size > 0) {
             // block -> after_free -> next?
-            ExpandableBlock *after_free = new ExpandableBlock(after_size, block->pool, static_cast<char *>(unmapped.ptr) + unmapped.size);
+            ExpandableBlock *after_free = new ExpandableBlock(after_size, block->pool, unmapped.ptr + unmapped.size);
             after_free->expandable_segment_ = block->expandable_segment_;
             after_free->splice(block, block->next);
             block->pool->blocks.insert(after_free);
@@ -780,7 +766,7 @@ private:
         // proceeding.
         {
             std::lock_guard<std::mutex> g(blocks_mutex_);
-            if (blocks_.find(block) != blocks_.end()) {
+            if (ptr_to_block_.find(block) != ptr_to_block_.end()) {
                 // Now we know this object is safe to access.
                 std::lock_guard<std::mutex> gb(block->mutex_);
                 TORCH_INTERNAL_ASSERT(block->allocated_);
@@ -1022,7 +1008,7 @@ private:
         process_events();
 
         // Free all non-split cached blocks
-        release_blocks(blocks_pool);
+        release_blocks();
         return true;
     }
 
