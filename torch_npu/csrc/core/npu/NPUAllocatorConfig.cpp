@@ -1,6 +1,7 @@
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include <set>
+#include <c10/util/llvmMathExtras.h>
 
 namespace c10_npu {
     namespace NPUCachingAllocator {
@@ -249,7 +250,7 @@ namespace c10_npu {
             return instance().m_roundup_power2_divisions[index];
         }
 
-        void CachingAllocatorConfig::parseArgs(const char *env, const std::set<std::string> supported_settings)
+        void CachingAllocatorConfig::parseArgs(const char *env, const std::set<std::string>& supported_settings)
         {
             // If empty, set the default values
             m_max_split_size = std::numeric_limits<size_t>::max();
@@ -277,7 +278,7 @@ namespace c10_npu {
                     set_expandable_segments_flag = true;
                     i = parseExpandableSegments(config, i);
                 } else if (config[i] == "host_expandable_segments") {
-                    i = parseHostExpandableSegments(config, i);
+                    i = parsePinMemoryExpandableSegments(config, i);
                 } else if (config[i] == "base_addr_aligned_kb") {
                     i = parseAddrAlignSize(config, i);
                 } else if (config[i] == "page_size") {

@@ -64,7 +64,7 @@ namespace c10_npu {
                 return *s_instance;
             }
 
-            void parseArgs(const char *env);
+            void parseArgs(const char *env, const std::set<std::string>& supported_settings = {});
 
         private:
             size_t m_max_split_size;
