@@ -37,6 +37,28 @@ class HcclGatherTest(TestCase):
         p2c.get()
 
     @classmethod
+    def _test_gather_with_internal_format_and_offset(cls, test_data, world_size, init_pg):
+        rank, input1, output1 = test_data
+        pg = init_pg(rank, world_size)
+        dst = 0
+        input1 = input1.npu()
+        output1 = [i.npu() for i in output1]
+
+        test_case = TestCase()
+        error_expect = "For a tensor of internal format, it's storage_offset must be 0"
+        with test_case.assertRaisesRegex(RuntimeError, error_expect):
+            if rank == dst:
+                first_dim = output1[0].shape[0]
+                other_dims = output1[0].shape[1:]
+                output1[-1] = torch_npu.npu_format_cast(output1[-1].repeat(2, *[1 for i in other_dims]), 29)[first_dim:]
+                pg.gather(input1, output1, dst=dst)
+            else:
+                first_dim = input1.shape[0]
+                other_dims = input1.shape[1:]
+                input1 = torch_npu.npu_format_cast(input1.repeat(2, *[1 for i in other_dims]), 29)[first_dim:]
+                pg.gather(input1, [], dst=dst)
+
+    @classmethod
     def _test_gather_object(cls, test_data, world_size, init_pg, c2p, p2c):
         rank, input1, output1 = test_data
         pg = init_pg(rank, world_size)
@@ -79,6 +101,21 @@ class HcclGatherTest(TestCase):
         for p in ps:
             p.join()
 
+    def _test_multiprocess_with_error(self, f, init_pg, proc_data, world_size):
+        input1, output1, expected = proc_data
+        ctx = mp.get_context('spawn')
+        ps = []
+        for i in range(world_size):
+            p = ctx.Process(
+                target=f,
+                args=((i, input1, output1), world_size, init_pg))
+            p.start()
+            ps.append(p)
+
+        for p in ps:
+            p.join()
+            self.assertEqual(p.exitcode, 0, "subprocess exit with abnormal code.")
+
     @skipIfUnsupportMultiNPU(2)
     def test_gather_dist(self):
         ranks = [2]
@@ -91,6 +128,19 @@ class HcclGatherTest(TestCase):
                 proc_data = (_input, _output, _expected)
                 self._test_multiprocess(HcclGatherTest._test_gather,
                                         HcclGatherTest._init_dist_hccl, proc_data, rank)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_gather_dist_with_internal_format_and_offset(self):
+        ranks = [2]
+        dtypes = [torch.float32]
+        for rank in ranks:
+            for _dtype in dtypes:
+                _input = torch.ones(32, 32, dtype=_dtype) * rank
+                _output = [torch.empty_like(_input) for _ in range(rank)]
+                _expected = [torch.ones(32, 32, dtype=_dtype) for _ in range(rank)]
+                proc_data = (_input, _output, _expected)
+                self._test_multiprocess_with_error(HcclGatherTest._test_gather_with_internal_format_and_offset,
+                                                   HcclGatherTest._init_dist_hccl, proc_data, rank)
 
     @skipIfUnsupportMultiNPU(2)
     def test_gather_object_dist(self):
