@@ -375,7 +375,7 @@ public:
         // work has completed
         c10::optional<uint64_t> trace_id_;
         
-        std::once_flag print_flag;
+        mutable std::once_flag print_flag;
 
         friend class ProcessGroupHCCL;
     };
