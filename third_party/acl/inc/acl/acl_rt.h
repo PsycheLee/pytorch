@@ -63,6 +63,8 @@ extern "C" {
 #define ACL_RT_VMM_EXPORT_FLAG_DEFAULT                0x0UL
 #define ACL_RT_VMM_EXPORT_FLAG_DISABLE_PID_VALIDATION 0x1UL
 
+#define ACL_VALUE_WAIT_EQ                0x1
+
 constexpr int32_t DEVICE_UTILIZATION_NOT_SUPPORT = -1;
 
 typedef enum aclrtRunMode {
