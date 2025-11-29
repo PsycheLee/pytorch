@@ -277,7 +277,7 @@ namespace c10_npu {
                 } else if (config[i] == "expandable_segments") {
                     set_expandable_segments_flag = true;
                     i = parseExpandableSegments(config, i);
-                } else if (config[i] == "host_expandable_segments") {
+                } else if (config[i] == "pin_memory_expandable_segments") {
                     i = parsePinMemoryExpandableSegments(config, i);
                 } else if (config[i] == "base_addr_aligned_kb") {
                     i = parseAddrAlignSize(config, i);

@@ -10,7 +10,7 @@ class TestHostCachingAllocator(TestCase):
 
     @classmethod
     def setUpClass(cls):
-        os.environ['PYTORCH_NPU_ALLOC_CONF'] = 'host_expandable_segments:True'
+        os.environ['PYTORCH_NPU_ALLOC_CONF'] = 'pin_memory_expandable_segments:True'
 
     
     def test_allocate_with_block_cut(self):
