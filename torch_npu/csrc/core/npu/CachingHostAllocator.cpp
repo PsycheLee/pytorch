@@ -1043,16 +1043,16 @@ struct NPUCachingHostAllocator final
 };
 
 std::unique_ptr<NPUCachingHostAllocatorImpl> cachingHostAllocatorImpl = std::unique_ptr<NPUCachingHostAllocatorImpl>();
-std::unique_ptr<NPUCachingHostAllocatorImpl> expandableHostAllocatorImpl = std::unique_ptr<NPUCachingHostAllocatorImpl>();
+std::unique_ptr<NPUCachingHostAllocatorImpl> expandableHostAllocatorImpl = std::unique_ptr<NPUExpandableHostAllocatorImpl>();
 
 NPUCachingHostAllocator hostAllocator;
 
 static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
 {
     if(c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
-        hostAllocator.setAllocator(expandableHostAllocatorImpl);
+        hostAllocator.setAllocator(std::move(expandableHostAllocatorImpl));
     } else {
-        hostAllocator.setAllocator(cachingHostAllocatorImpl);
+        hostAllocator.setAllocator(std::move(cachingHostAllocatorImpl));
     }
 
     return hostAllocator;
