@@ -115,6 +115,28 @@ Tensor maybe_multiply(const Tensor& t, const Scalar& s)
     }
 }
 
+Tensor cholesky_jvp(const Tensor& dA, const Tensor& L, bool upper) {
+    at::NoTF32Guard disable_tf32;
+    auto L_ = upper ? L.mH() : L;
+    auto dL = at::linalg_solve_triangular(L_, dA, /*upper=*/false, /*left=*/true);
+    dL = at::linalg_solve_triangular(L_.mH(), dL, /*upper=*/true, /*left=*/false);
+    dL = dL.tril() - dL.diagonal(0, -2, -1).mul(0.5).diag_embed();
+    dL = L_.matmul(dL);
+    return upper ? dL.mH() : std::move(dL);
+}
+
+Tensor cholesky_backward(const Tensor& gL, bool upper, const Tensor& L) {
+    at::NoTF32Guard disable_tf32;
+    auto L_ = upper ? L.mH() : L;
+    auto gL_ = upper ? gL.mH() : gL;
+
+    auto gA = L_.mH().matmul(gL_).tril();
+    gA = 0.5 * (gA + gA.tril(-1).mH());
+    gA = at::linalg_solve_triangular(L_.mH(), gA, /*upper=*/true, /*left=*/true);
+    gA = at::linalg_solve_triangular(L_, gA, /*upper=*/false, /*left=*/false);
+    return gA;
+}
+
 } // namespace details
 } // namespace generated
 } // namespace autograd
