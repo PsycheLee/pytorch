@@ -265,8 +265,8 @@ class EVGArg:
         Return the compute length arg for the given DAG, which is used as tiling infos
         """
         return f"""
-// constexpr uint32_t computeLength = ArchTag::UB_SIZE / operation_node_num / 2 / sizeof(ElementC);
-constexpr uint32_t computeLength = 216*1024 / {self.dag.operation_node_num} / 2 / sizeof(ElementC);
+// constexpr uint32_t computeLength = ArchTag::UB_SIZE / operation_node_num / 2 / sizeof(ElementC) / 32 * 32;
+constexpr uint32_t computeLength = 216*1024 / {self.dag.operation_node_num} / 2 / sizeof(ElementC) / 32 * 32;
 """
 
     def _get_node_args(
