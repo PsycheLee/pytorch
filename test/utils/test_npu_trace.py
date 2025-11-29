@@ -41,6 +41,7 @@ class TestNpuTrace(TestCase):
     def test_callback_registry_exception(self):
         registry = CallbackRegistry("test registry")
         call_args = []
+
         def failing_callback(arg):
             raise ValueError("Test exception")
 

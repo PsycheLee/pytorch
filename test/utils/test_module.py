@@ -1,6 +1,7 @@
+import warnings
+
 import numpy as np
 import torch
-import warnings
 import torch_npu._C
 
 from torch_npu.testing.testcase import TestCase, run_tests
