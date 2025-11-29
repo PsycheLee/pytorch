@@ -2059,10 +2059,16 @@ class NPUIndexTritonKernel(TritonKernel):
                         new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
                         self.loads._lines[index] = new_line
 
+                for index, line in enumerate(self.compute._lines):
+                    if "_index_" not in line:
+                        new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
+                        self.compute._lines[index] = new_line
+
                 suffix = ["None"] * len(self.tiling_axis)
                 suffix[-1] = ":"
                 line = f"{axis_name}_index_{size}= tl.arange(0, {size})[{','.join(suffix)}]"
-                self.body.writeline(line)
+                if line not in self.body._lines:
+                    self.body.writeline(line)
 
                 code = f"tl.broadcast_to({src}, [{', '.join(insert_sizes)}])"
                 src = self.cse.generate(self.compute, code, dtype=src.dtype)
