@@ -282,7 +282,7 @@ def _register_npu_inductor_fallbacks():
             weight_idx = [set_indirect] + [*idx[indices_ndim:]]
             index_loader = weight.data.make_indexer()
             loader_name = weight.data.get_name()
-            return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[0]), [int(size) for size in new_size])
+            return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[0]))
 
         return Pointwise.create(
             device=weight.get_device(),

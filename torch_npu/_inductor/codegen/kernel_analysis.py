@@ -117,14 +117,16 @@ class IndexAnalysis:
         if all(x in self.var_list for x in self.tiling_axis):
             self.need_reshape = False
             return
+        if not self.similar:
+            self.similar = self.var_list
         self.need_reshape = True
-        reversed_similar = reversed(self.similar)
-        similar = [x for x in reversed_similar]
-        var_list = [x for x in reversed(self.var_list)]
-        self.reshape_sizes = ["1"] * len(similar)
-        for _, x in enumerate(var_list):
-            index = similar.index(x)
-            self.reshape_sizes[index] = f"{x.name.upper()}BLOCK_SUB"
+        similar = set(x for x in reversed(self.similar))
+        var_list = [x for x in reversed(self.gold)]
+        self.reshape_sizes = ["1"] * len(var_list)
+        for i, x in enumerate(var_list):
+            if x in similar:
+                self.reshape_sizes[i] = f"{x.name.upper()}BLOCK_SUB"
+
 
     def analyze_var_direction(self):
         if self.var_list == self.gold:
