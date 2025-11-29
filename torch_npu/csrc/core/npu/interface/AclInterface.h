@@ -10,6 +10,7 @@
 #include "third_party/acl/inc/acl/acl.h"
 
 struct aclrtMemUsageInfo;
+struct aclOpExecutor;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
