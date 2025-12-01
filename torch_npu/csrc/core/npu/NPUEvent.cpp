@@ -110,6 +110,7 @@ void NPUEvent::block(const NPUStream& stream)
         NPUGuard guard(stream.device_index());
         if (flags_ == ACL_EVENT_EXTERNAL) {
             c10_npu::queue::LaunchValueWaitTask(event_, stream);
+            NPU_CHECK_ERROR(aclrtValueWrite(event_, 0, 0, stream.stream()));
         }else {
             c10_npu::queue::LaunchWaitEventTask(event_, stream);
         }
