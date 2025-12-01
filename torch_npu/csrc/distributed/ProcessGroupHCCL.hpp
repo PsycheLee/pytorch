@@ -456,10 +456,6 @@ public:
         // cached rank for logging inside Watchdog
         int rank_ = -1;
 
-        // Whether the HCCL watchdog should rethrow CUDA errors.
-        // TODO: check if got replacement
-        //bool rethrowCUDAErrors_ = false;
-
         std::exception_ptr watchDogException_ = nullptr;
 
         // Condition Variable for watchdog thread sleep
@@ -469,9 +465,7 @@ public:
         std::atomic_uint64_t heartbeat_{};
 
         // Whether or not to propagate detected errors to all ranks in the same PG
-        // through TCPStore.
-        // TODO: check if needed
-        // bool propagatePgError_;
+        // through TCPStore. Check for the variable propagatePgError_
 
         // Whether or not to enable timeout root cause analysis.
         bool desyncDebug_;

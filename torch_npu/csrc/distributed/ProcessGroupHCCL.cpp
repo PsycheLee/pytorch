@@ -1036,7 +1036,6 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     asyncErrorHandling_ =
         static_cast<ErrorHandlingMode>(c10_npu::option::OptionsManager::CheckUseHcclAsyncErrorHandleEnable());
     desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
-
     if (blockingWait_) {
         if (asyncErrorHandling_ != NoHandling || desyncDebug_) {
 
@@ -1676,64 +1675,43 @@ void ProcessGroupHCCL::heartbeatMonitor()
     }
 }
 
-ProcessGroupHCCL::Watchdog::Watchdog(ProcessGroupHCCL* pg) {
-  pg_ = pg;
-  rank_ = pg_->getRank();
-  // heartbeat_ = 1ULL;
-  desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
-  // rethrowCUDAErrors_ = getCvarBool(TORCH_NCCL_RETHROW_CUDA_ERRORS, true);
-  // propagatePgError_ = getCvarBool(TORCH_NCCL_PROPAGATE_ERROR, false);
-//   desyncDebug_ = getCvarBool(TORCH_NCCL_DESYNC_DEBUG, false) ||
-//       (pg_->dist_debug_level_ >= DebugLevel::Detail);
-
-  // print out ENV settings for the watchdog thread.
-//   LOG(INFO) << pg_->logPrefix() << "PGNCCL Watchdog environments: "
-//             // << "TORCH_NCCL_RETHROW_CUDA_ERRORS: " << rethrowCUDAErrors_
-//             // << ", TORCH_NCCL_PROPAGATE_ERROR: " << propagatePgError_
-//             << ", TORCH_NCCL_DESYNC_DEBUG: " << desyncDebug_;
-
-  // Enable Desync Debugger per user setting
-//   if (desyncDebug_) {
-//     desyncDebugger_.init(
-//         pg_->getRank(),
-//         pg_->getSize(),
-//         pg_->globalRank(),
-//         pg_->getUid(),
-//         pg_->store_);
-//   }
+ProcessGroupHCCL::Watchdog::Watchdog(ProcessGroupHCCL* pg) 
+{
+    pg_ = pg;
+    rank_ = pg_->getRank();
+    desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
 }
 
 void ProcessGroupHCCL::Watchdog::notify()
 {
-  pg_->workMetaListCV_.notify_one();
+    pg_->workMetaListCV_.notify_one();
 }
 
-void ProcessGroupHCCL::Watchdog::start() 
+void ProcessGroupHCCL::Watchdog::start()
 {
-  TORCH_CHECK(
-      !hcclCommWatchdogThread_.joinable(), "Watchdog thread already started");
-  hcclCommWatchdogThread_ = std::thread(&ProcessGroupHCCL::Watchdog::run, this);
+    TORCH_CHECK(
+        !hcclCommWatchdogThread_.joinable(), "Watchdog thread already started");
+    hcclCommWatchdogThread_ = std::thread(&ProcessGroupHCCL::Watchdog::run, this);
 }
 
 void ProcessGroupHCCL::Watchdog::join()
 {
-  if (hcclCommWatchdogThread_.joinable()) {
-    hcclCommWatchdogThread_.join();
-    LOG(INFO) << pg_->logPrefix() << "ProcessGroupHCCL watchdog thread joined.";
-  }
+    if (hcclCommWatchdogThread_.joinable()) {
+        hcclCommWatchdogThread_.join();
+        LOG(INFO) << pg_->logPrefix() << "ProcessGroupHCCL watchdog thread joined.";
+    }
 }
 
 void ProcessGroupHCCL::Watchdog::run()
 {
     c10_npu::SetThreadType(c10_npu::ThreadType::WATCHDOG_THREAD);
     try {
-        VLOG(2) << "[Rank " << rank_ << "] HCCL watchdog thread started!";
+        LOG(INFO) << "[Rank " << rank_ << "] HCCL watchdog thread started!";
         if (ProcessGroupHCCL::monitorThreadEnabled_.load()) {
             pg_->hcclHeartbeatMonitorThread_ = std::thread(&ProcessGroupHCCL::heartbeatMonitor, pg_);
         }
         runLoop();
-        // TODO: to be replaced by a runLoop function
-        VLOG(2) << "[Rank " << rank_
+        LOG(INFO) << "[Rank " << rank_
                 << "] HCCL watchdog thread terminated normally";
     } catch (std::exception& e) {
         // Append error message reported from workCleanupLoop
@@ -1802,58 +1780,17 @@ int ProcessGroupHCCL::Watchdog::getSignalSrcRank(
 void ProcessGroupHCCL::Watchdog::checkAndSetRemoteError()
 {
     ;
-    // TODO: check with workcleanloop from HCCL vs runloop from nccl
+    // check with workcleanloop from HCCL vs runloop from nccl
     // The propagatePgError_ variable is needed to check if we want to
     // start this method on hccl, which is set by the environment variable
     // TORCH_NCCL_PROPAGATE_ERROR. However, currently we do not
     // check remote errors in pg via TCPStore.
 }
 
-void ProcessGroupHCCL::Watchdog::setDesyncDebug(bool desyncDebug) 
+void ProcessGroupHCCL::Watchdog::setDesyncDebug(bool desyncDebug)
 {
-  desyncDebug_ = desyncDebug;
+    desyncDebug_ = desyncDebug;
 }
-
-// void ProcessGroupHCCL::hcclCommWatchdog()
-// {
-//     c10_npu::SetThreadType(c10_npu::ThreadType::WATCHDOG_THREAD);
-//     try {
-//         VLOG(2) << "[Rank " << rank_ << "] HCCL watchdog thread started!";
-//         if (monitorThreadEnabled_.load()) {
-//             hcclHeartbeatMonitorThread_ = std::thread(&ProcessGroupHCCL::heartbeatMonitor, this);
-//         }
-//         workCleanupLoop();
-//         VLOG(2) << "[Rank " << rank_
-//                 << "] HCCL watchdog thread terminated normally";
-//     } catch (std::exception& e) {
-//         // Append error message reported from workCleanupLoop
-//         const auto exitMsg = c10::str(
-//             "[Rank ",
-//             rank_,
-//             "] HCCL watchdog thread terminated with exception: ",
-//             e.what());
-//         LOG(ERROR) << exitMsg;
-//         if (status_save_enable) {
-//             if (exceptionMessage_.empty()) {
-//                 exceptionMessage_ = e.what();
-//             }
-//             recordHcclStatus(status_save_path, true, true);
-//         }
-//         watchDogException_ = std::make_exception_ptr(std::runtime_error(exitMsg));
-//         std::rethrow_exception(watchDogException_);
-//     } catch (...) {
-//         const auto exitMsg = c10::str(
-//             "[Rank ",
-//             rank_,
-//             "] HCCL watchdog thread terminated with exception: unknown");
-//         LOG(ERROR) << exitMsg;
-//         if (status_save_enable) {
-//             recordHcclStatus(status_save_path, true);
-//         }
-//         watchDogException_ = std::make_exception_ptr(std::runtime_error(exitMsg));
-//         std::rethrow_exception(watchDogException_);
-//     }
-// }
 
 void ProcessGroupHCCL::logWorkStart(WorkHCCL& work)
 {
@@ -1959,7 +1896,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
         // We busy-poll the work vector every kWatchdogThreadSleepMillis
         // milliseconds as long as the atomic is True.
         pg_->workMetaListCV_.wait_for(lock, std::chrono::milliseconds(kWatchdogThreadSleepMillis),
-                                    [&]() -> bool { return pg_->terminateProcessGroup_.load(); });
+            [&]() -> bool { return pg_->terminateProcessGroup_.load(); });
 
         // Bump up heart beat by one.
         pg_->heartbeat_++;
