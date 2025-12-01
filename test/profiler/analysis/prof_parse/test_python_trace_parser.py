@@ -7,7 +7,6 @@ class TestFwkFileParser(TestCase):
     def test_python_trace_parser_edge_cases(self):
         mock_call_data = []
         parser = PythonTraceParser(
-            torch_tids={1001},
             hash_data=[],
             python_call_data=mock_call_data,
             param_data=None
@@ -31,7 +30,6 @@ class TestFwkFileParser(TestCase):
 
         mock_call_data = [MockCallBean(999, "test_func")]
         parser = PythonTraceParser(
-            torch_tids={1001},
             hash_data=[],
             python_call_data=mock_call_data,
             param_data=None
@@ -44,7 +42,6 @@ class TestFwkFileParser(TestCase):
         mock_call_data[0].trace_tag = 999
 
         parser = PythonTraceParser(
-            torch_tids={1001},
             hash_data=[],
             python_call_data=mock_call_data,
             param_data=None
@@ -68,7 +65,6 @@ class TestFwkFileParser(TestCase):
         mock_param_data = None
 
         parser = PythonTraceParser(
-            torch_tids={1001},
             hash_data=[],
             python_call_data=mock_call_data,
             param_data=mock_param_data
@@ -78,7 +74,6 @@ class TestFwkFileParser(TestCase):
         self.assertEqual(parser._param_map, {})
         mock_param_data = [MockParamBean("test_kty", {"param1": "value1"})]
         parser = PythonTraceParser(
-            torch_tids={1001},
             hash_data=[],
             python_call_data=mock_call_data,
             param_data=mock_param_data
@@ -108,7 +103,7 @@ class TestFwkFileParser(TestCase):
     def test_py_trace_event_properties(self):
         event = PyTraceEvent(
             start_time=1000, end_time=2000, name="test_func", thread_id=1, process_id=2,
-            self_id=3, parent_id=4, call_type=CallType.kPyCallm, module_id=5,
+            self_id=3, parent_id=4, call_type=CallType.kPyCall, module_id=5,
             call_idx=6, return_idx=7, params={"arg1": "value1"}
         )
 
