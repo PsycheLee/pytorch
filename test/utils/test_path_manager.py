@@ -15,7 +15,7 @@ class TestPathManager(TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             symlink_path = os.path.join(temp_dir, "symlink_to_file")
             target_file = os.path.join(temp_dir, "target_file")
-            os.makedirs(target_file, exist_os=True)
+            os.makedirs(target_file, exist_ok=True)
             os.symlink(target_file, symlink_path)
 
             with self.assertRaises(RuntimeError) as context:
