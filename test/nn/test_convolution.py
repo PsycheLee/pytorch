@@ -66,7 +66,7 @@ from torch.testing._internal.common_utils import (
 
 from url import get_url
 from torch_npu.testing.common_utils import SupportedDevices
-
+   
 AMPERE_OR_ROCM = TEST_WITH_ROCM
 
 DEVICE_NAME = torch_npu.npu.get_device_name(0)
