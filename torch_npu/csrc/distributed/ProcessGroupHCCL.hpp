@@ -437,7 +437,7 @@ public:
         // A helper function to get the src rank of a signal from the Store. This is
         // nonblocking function returning -1 if the signal is not available yet.
         int getSignalSrcRank(
-            c10::intrusive_ptr<Store>& store,
+            c10::intrusive_ptr<c10d::Store>& store,
             const std::string& signal);
 
         uint64_t getHeartbt() const;
@@ -452,6 +452,9 @@ public:
         // purpose because the watchdog thread now still lives within the
         // lifetime of the PG instance.
         ProcessGroupHCCL* pg_;
+
+        // cached rank for logging inside Watchdog
+        int rank_ = -1;
 
         // Whether the HCCL watchdog should rethrow CUDA errors.
         // TODO: check if got replacement

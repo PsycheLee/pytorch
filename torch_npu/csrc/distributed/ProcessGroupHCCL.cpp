@@ -1938,7 +1938,7 @@ void ProcessGroupHCCL::checkHcclComms()
     }
 }
 
-void ProcessGroupHCCL::runLoop()
+void ProcessGroupHCCL::Watchdog::runLoop()
 {
     bool needSetDevice = true;
     bool done = false;
@@ -1968,7 +1968,7 @@ void ProcessGroupHCCL::runLoop()
             continue;
         }
 
-        checkHcclComms();
+        pg_->checkHcclComms();
 
         for (auto it = pg_->workMetaList_.begin(); it != pg_->workMetaList_.end();
              /* no increment */) {
