@@ -288,3 +288,15 @@ def loop_body_block_indexput_template(self, name, index, value, indirect_var):
 
 def simplify_indexing_indexput_template(self, name, index, value, indirect_var):
     return self._inner.indexput_template(name, self._simplify(index), value, str(indirect_var))
+
+
+def loop_body_block_scatter_template(self, name, index, value, indirect_var, boundary):
+    index = self._simplify(index)
+    index = self._add_index(
+        index, MemoryUsageType.STORE, buffer_name=name
+    )
+    return self._inner.scatter_template(name, index, value, str(indirect_var), boundary)
+
+
+def simplify_indexing_scatter_template(self, name, index, value, indirect_var, boundary):
+    return self._inner.scatter_template(name, self._simplify(index), value, str(indirect_var), boundary)

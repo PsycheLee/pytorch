@@ -222,3 +222,29 @@ class IndexputTemplate(Scatter):
             loader(store_vars),
             indirect_indexer,
         )
+
+
+class ScatterTemplate(Scatter):
+    def store_output(
+        self,
+        output_name: Optional[str],
+        indexer: Callable[[Sequence[Expr]], Never],
+        vars: Sequence[Expr],
+    ) -> None:
+        loader = self.make_loader()
+        if output_name is None:
+            output_name = "unnamed"
+        output_indexer, boundary = self.output_indexer(vars)
+        indirect_indexer = None
+        for var in output_indexer:
+            if str(var).startswith("indirect"):
+                indirect_indexer = var
+                break
+
+        return ops.scatter_template(
+            output_name,
+            indexer(output_indexer),
+            loader(vars),
+            indirect_indexer,
+            int(boundary),
+        )
