@@ -20,6 +20,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -102,7 +103,7 @@ struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu
 public:
     bool ptr_check(void* ptr)
     {
-        std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+        std::shared_lock g(npu_ptrs_mutex_);
         return npu_ptrs_.find(ptr) != npu_ptrs_.end();
     }
 
@@ -117,7 +118,7 @@ private:
         if (get_reserve_segment().initialized()) {
             *ptr = get_reserve_segment().allocate(size);
             if (*ptr != nullptr) {
-                std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+                std::unique_lock g(npu_ptrs_mutex_);
                 npu_ptrs_.insert(*ptr);
                 return;
             }
@@ -134,7 +135,7 @@ private:
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
         }
         if (*ptr != nullptr) { // we add the segment pointer here when initialization, but it does not matter
-            std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+            std::unique_lock g(npu_ptrs_mutex_);
             npu_ptrs_.insert(*ptr);
         }
         auto end = std::chrono::steady_clock::now();
@@ -150,7 +151,7 @@ private:
     {
         if (get_reserve_segment().initialized()) {
             if (get_reserve_segment().owns(block->ptr_)) {
-                std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+                std::unique_lock g(npu_ptrs_mutex_);
                 npu_ptrs_.erase(block->ptr_);
                 return;
             }
@@ -167,7 +168,7 @@ private:
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
         }
         if (ptr != nullptr) {
-            std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+            std::unique_lock g(npu_ptrs_mutex_);
             npu_ptrs_.erase(block->ptr_);
         }
         auto end = std::chrono::steady_clock::now();
@@ -213,7 +214,7 @@ private:
     }
 
 private:
-    std::mutex npu_ptrs_mutex_;
+    std::shared_mutex npu_ptrs_mutex_;
     ska::flat_hash_set<void*> npu_ptrs_;
 };
 
