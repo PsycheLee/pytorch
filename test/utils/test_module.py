@@ -1,11 +1,10 @@
 import warnings
+from unittest.mock import patch
 
-import numpy as np
 import torch
 import torch_npu._C
 
 from torch_npu.testing.testcase import TestCase, run_tests
-from unittest.mock import patch
 
 
 class TestMudule(TestCase):
