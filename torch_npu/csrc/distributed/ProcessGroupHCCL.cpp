@@ -1676,7 +1676,8 @@ void ProcessGroupHCCL::heartbeatMonitor()
 ProcessGroupHCCL::Watchdog::Watchdog(ProcessGroupHCCL* pg) {
   pg_ = pg;
   rank_ = pg_->getRank();
-  heartbeat_ = 1ULL;
+  // heartbeat_ = 1ULL;
+  desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
   // rethrowCUDAErrors_ = getCvarBool(TORCH_NCCL_RETHROW_CUDA_ERRORS, true);
   // propagatePgError_ = getCvarBool(TORCH_NCCL_PROPAGATE_ERROR, false);
 //   desyncDebug_ = getCvarBool(TORCH_NCCL_DESYNC_DEBUG, false) ||
@@ -1724,7 +1725,7 @@ void ProcessGroupHCCL::Watchdog::run()
     c10_npu::SetThreadType(c10_npu::ThreadType::WATCHDOG_THREAD);
     try {
         VLOG(2) << "[Rank " << rank_ << "] HCCL watchdog thread started!";
-        if (monitorThreadEnabled_.load()) {
+        if (ProcessGroupHCCL::monitorThreadEnabled_.load()) {
             pg_->hcclHeartbeatMonitorThread_ = std::thread(&ProcessGroupHCCL::heartbeatMonitor, pg_);
         }
         runLoop();
@@ -1740,10 +1741,10 @@ void ProcessGroupHCCL::Watchdog::run()
             e.what());
         LOG(ERROR) << exitMsg;
         if (status_save_enable) {
-            if (exceptionMessage_.empty()) {
-                exceptionMessage_ = e.what();
+            if (ProcessGroupHCCL::exceptionMessage_.empty()) {
+                ProcessGroupHCCL::exceptionMessage_ = e.what();
             }
-            recordHcclStatus(status_save_path, true, true);
+            pg_->recordHcclStatus(status_save_path, true, true);
         }
         watchDogException_ = std::make_exception_ptr(std::runtime_error(exitMsg));
         std::rethrow_exception(watchDogException_);
@@ -1754,7 +1755,7 @@ void ProcessGroupHCCL::Watchdog::run()
             "] HCCL watchdog thread terminated with exception: unknown");
         LOG(ERROR) << exitMsg;
         if (status_save_enable) {
-            recordHcclStatus(status_save_path, true);
+            pg_->recordHcclStatus(status_save_path, true);
         }
         watchDogException_ = std::make_exception_ptr(std::runtime_error(exitMsg));
         std::rethrow_exception(watchDogException_);
@@ -1918,7 +1919,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
     auto timenow = std::chrono::steady_clock::now();
     bool recordflag = false;
     
-    while (!done || !terminateProcessGroup_.load()) {
+    while (!done || !pg_->terminateProcessGroup_.load()) {
         if (status_save_enable) {
             checkAndMakePath(status_save_path.c_str(), "Open shared directory failed. Please check whether input path is valid.");
             timenow = std::chrono::steady_clock::now();
@@ -1926,16 +1927,16 @@ void ProcessGroupHCCL::Watchdog::runLoop()
         }
 
         {
-        std::unique_lock<std::mutex> lock(workMetaListMutex_);
+        std::unique_lock<std::mutex> lock(pg_->workMetaListMutex_);
         // We busy-poll the work vector every kWatchdogThreadSleepMillis
         // milliseconds as long as the atomic is True.
         pg_->workMetaListCV_.wait_for(lock, std::chrono::milliseconds(kWatchdogThreadSleepMillis),
-                                    [&]() -> bool { return terminateProcessGroup_.load(); });
+                                    [&]() -> bool { return pg_->terminateProcessGroup_.load(); });
 
         // Bump up heart beat by one.
-        heartbeat_++;
+        pg_->heartbeat_++;
 
-        if (watchdogStatus == WatchdogStatus::STOP) {
+        if (pg_->watchdogStatus == WatchdogStatus::STOP) {
             continue;
         }
 
@@ -1947,7 +1948,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                     c10::DeviceIndex device = static_cast<int>(work.devices_[0].index());
                     c10_npu::SetThreadAffinity(device);
                     NPU_CHECK_ERROR(c10_npu::SetDevice(device));
-                    deviceId_ = static_cast<int>(work.devices_[0].index());
+                    ProcessGroupHCCL::deviceId_ = static_cast<int>(work.devices_[0].index());
                     needSetDevice = false;
                 }
             } catch (const std::exception& e) {
@@ -1971,20 +1972,20 @@ void ProcessGroupHCCL::Watchdog::runLoop()
 
             work.checkDispatch();
             bool exec_timeout = work.checkExec();
-            if (dumpOnException_ && exec_timeout) {
+            if (pg_->dumpOnException_ && exec_timeout) {
                 try {
-                    auto rank = globalRank();
+                    auto rank = pg_->globalRank();
                     auto vec = std::vector<uint8_t>(
                         reinterpret_cast<uint8_t *>(&rank),
                         reinterpret_cast<uint8_t *>(&rank) + sizeof(rank));
-                    globalStore_->set(std::string(EXCEPTION_DUMP), vec);
-                    if (!shouldDump_.load()) {
-                        LOG(ERROR) << logPrefix()
+                    pg_->globalStore_->set(std::string(EXCEPTION_DUMP), vec);
+                    if (!ProcessGroupHCCL::shouldDump_.load()) {
+                        LOG(ERROR) << pg_->logPrefix()
                             << "First watchdog exec timeout to set the dump signal.";
                     }
-                    shouldDump_.store(true);
+                    ProcessGroupHCCL::shouldDump_.store(true);
                 } catch (const std::exception &e) {
-                    LOG(ERROR) << logPrefix()
+                    LOG(ERROR) << pg_->logPrefix()
                                << "Failed to set exec timeout dump signal in tcpstore. "
                                << "Error: " << e.what();
                 }
@@ -1995,25 +1996,25 @@ void ProcessGroupHCCL::Watchdog::runLoop()
             if (work.exception()) {
                 // try to dump flight records if exception happens.
                 // Flight recorder behavior should be independent of desync Debug
-                if (dumpOnException_) {
+                if (pg_->dumpOnException_) {
                     try {
-                        auto rank = globalRank();
+                        auto rank = pg_->globalRank();
                         auto vec = std::vector<uint8_t>(
                             reinterpret_cast<uint8_t *>(&rank),
                             reinterpret_cast<uint8_t *>(&rank) + sizeof(rank));
-                        globalStore_->set(std::string(EXCEPTION_DUMP), vec);
-                        if (!shouldDump_.load()) {
-                            LOG(ERROR) << logPrefix()
+                        pg_->globalStore_->set(std::string(EXCEPTION_DUMP), vec);
+                        if (!ProcessGroupHCCL::shouldDump_.load()) {
+                            LOG(ERROR) << pg_->logPrefix()
                                        << "First watchdog to set the dump signal.";
                         }
                         // signal the monitor thread to start dumping
-                        shouldDump_.store(true);
+                        ProcessGroupHCCL::shouldDump_.store(true);
                         // This sleep is used to give time for dumping before throwing
                         // exception
                         std::this_thread::sleep_for(
-                            std::chrono::seconds(heartbeatTimeoutInSec_));
+                            std::chrono::seconds(pg_->heartbeatTimeoutInSec_));
                     } catch (const std::exception &e) {
-                        LOG(ERROR) << logPrefix()
+                        LOG(ERROR) << pg_->logPrefix()
                                    << "Failed to set dump signal in tcpstore. "
                                    << "Error: " << e.what();
                     }
@@ -2022,7 +2023,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                 // Report desync state in case of timeout
                 if (desyncDebug_ && timedOut) {
                     try {
-                        auto desyncMsg = retrieveDesyncReport(store_, "HCCL", rank_, size_);
+                        auto desyncMsg = retrieveDesyncReport(pg_->store_, "HCCL", pg_->getRank(), pg_->getSize());
                         LOG(ERROR) << desyncMsg;
                     } catch (const std::exception& e) {
                         LOG(ERROR) << "Failed to retrieve HCCL_DESYNC_DEBUG report. "
@@ -2033,28 +2034,28 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                     }
                 }
                 // Throw exception
-                work.handleException(asyncErrorHandling_);
+                work.handleException(pg_->asyncErrorHandling_);
             }
 
             // Work status logging for desync debug
-            if (desyncDebug_) {
+            if (pg_->desyncDebug_) {
                 if (work.isStarted()) {
-                    logWorkStart(work);
+                    pg_->logWorkStart(work);
                 }
                 if (work.isCompleted()) {
-                    logWorkEnd(work);
+                    pg_->logWorkEnd(work);
                 }
             }
 
             // a work could be started but not completed, so we should not update
             // lastStartedSeq and lastStartedOpName if the work state is checked
             // multiple times after the start
-            if (monitorThreadEnabled_.load() && pgStatus_->lastStartedSeq < static_cast<int64_t>(work.seq_) &&
+            if (ProcessGroupHCCL::monitorThreadEnabled_.load() && pg_->pgStatus_->lastStartedSeq < static_cast<int64_t>(work.seq_) &&
                 work.isStarted()) {
-                pgStatus_->lastStartedSeq = static_cast<int64_t>(work.seq_);
-                pgStatus_->lastStartedWorkName = opTypeToString(work.opType_);
-                pgStatus_->lastStartedNumelIn = work.numelIn_;
-                pgStatus_->lastStartedNumelOut = work.numelOut_;
+                pg_->pgStatus_->lastStartedSeq = static_cast<int64_t>(work.seq_);
+                pg_->pgStatus_->lastStartedWorkName = opTypeToString(work.opType_);
+                pg_->pgStatus_->lastStartedNumelIn = work.numelIn_;
+                pg_->pgStatus_->lastStartedNumelOut = work.numelOut_;
             }
 
             // Clean up completed work
@@ -2065,18 +2066,18 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                 }
 
                 if (status_save_enable) {
-                    is_refreshed = refreshStatusInfo(work, "end"); // Update Statusinfo，but not write into the map
+                    pg_->is_refreshed = pg_->refreshStatusInfo(work, "end"); // Update Statusinfo，but not write into the map
                 }
-                pgStatus_->lastCompletedSeq = static_cast<int64_t>(work.seq_);
-                pgStatus_->lastCompletedWorkName = opTypeToString(work.opType_);
-                pgStatus_->lastCompletedNumelIn = work.numelIn_;
-                pgStatus_->lastCompletedNumelOut = work.numelOut_;
+                pg_->pgStatus_->lastCompletedSeq = static_cast<int64_t>(work.seq_);
+                pg_->pgStatus_->lastCompletedWorkName = opTypeToString(work.opType_);
+                pg_->pgStatus_->lastCompletedNumelIn = work.numelIn_;
+                pg_->pgStatus_->lastCompletedNumelOut = work.numelOut_;
                 HCCLTraceBuffer::get()->retire_id(work.trace_id_, true);
                 it = pg_->workMetaList_.erase(it);
                 c10_npu::NPUGraph::dec_pending_event_queries();
             } else {
                 if (status_save_enable && work.isStarted()) {
-                    is_refreshed = refreshStatusInfo(work, "start"); // Update Statusinfo，but not write into the map
+                    pg_->is_refreshed = pg_->refreshStatusInfo(work, "start"); // Update Statusinfo，but not write into the map
                 }
                 // Increment the iterator if the current WorkHCCL object is not
                 // completed.
@@ -2085,28 +2086,28 @@ void ProcessGroupHCCL::Watchdog::runLoop()
 
             // Increment heartbeat after each work processed,
             // in case processing is slowed down (but not hung) by cuda api contention
-            heartbeat_++;
+            pg_->heartbeat_++;
         }
         }
 
-        if (status_save_enable && is_refreshed) {
-            updateStatusOutput();
+        if (status_save_enable && pg_->is_refreshed) {
+            pg_->updateStatusOutput();
         }
 
-        if (recordflag && recordHcclStatus(status_save_path)) {
+        if (recordflag && pg_->recordHcclStatus(status_save_path)) {
             lastrecordtime = std::chrono::steady_clock::now();
         }
     }
 
     if (status_save_enable) {
-        recordHcclStatus(status_save_path);
+        pg_->recordHcclStatus(status_save_path);
     }
 
-    if (terminateProcessGroup_.load()) {
+    if (pg_->terminateProcessGroup_.load()) {
         if (status_save_enable) {
-            recordHcclStatus(status_save_path, true);
+            pg_->recordHcclStatus(status_save_path, true);
         }
-        std::unique_lock<std::mutex> lock(workMetaListMutex_);
+        std::unique_lock<std::mutex> lock(pg_->workMetaListMutex_);
         pg_->workMetaList_.clear();
     }
     done = pg_->workMetaList_.empty();

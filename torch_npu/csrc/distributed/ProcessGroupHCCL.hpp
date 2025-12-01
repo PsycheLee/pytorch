@@ -453,7 +453,7 @@ public:
         ProcessGroupHCCL* pg_;
 
         // Whether the HCCL watchdog should rethrow CUDA errors.
-        // TODO: check if needed
+        // TODO: check if got replacement
         //bool rethrowCUDAErrors_ = false;
 
         std::exception_ptr watchDogException_ = nullptr;
@@ -471,8 +471,6 @@ public:
 
         // Whether or not to enable timeout root cause analysis.
         bool desyncDebug_;
-
-        DesyncDebugger desyncDebugger_;
     };
 
     // If you wish to create multiple process groups, each with a potentially
