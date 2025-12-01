@@ -242,9 +242,9 @@ class ExternalEvent(torch_npu._C._NPUEventBase):
         Users need to make sure to wait for the tasks in the Stream
         to complete before resetting the Event.
         """
-        if stream is None:
-            stream = torch_npu.npu.current_stream()
-        super(ExternalEvent, self).reset(stream)
+        # if stream is None:
+        #     stream = torch_npu.npu.current_stream()
+        # super(ExternalEvent, self).reset(stream)
 
     @property
     def _as_parameter_(self):
