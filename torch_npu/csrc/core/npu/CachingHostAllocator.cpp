@@ -103,7 +103,7 @@ struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu
 public:
     bool ptr_check(void* ptr)
     {
-        std::shared g(npu_ptrs_mutex_);
+        std::shared_lock g(npu_ptrs_mutex_);
         return npu_ptrs_.find(ptr) != npu_ptrs_.end();
     }
 
