@@ -1038,7 +1038,6 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
     if (blockingWait_) {
         if (asyncErrorHandling_ != NoHandling || desyncDebug_) {
-
         LOG(INFO) << "[Rank " << rank_ << "] HCCL_BLOCKING_WAIT and "
                     << "HCCL_ASYNC_ERROR_HANDLING|HCCL_DESYNC_DEBUG"
                     << "should not both be enabled. "
@@ -1675,7 +1674,7 @@ void ProcessGroupHCCL::heartbeatMonitor()
     }
 }
 
-ProcessGroupHCCL::Watchdog::Watchdog(ProcessGroupHCCL* pg) 
+ProcessGroupHCCL::Watchdog::Watchdog(ProcessGroupHCCL *pg) 
 {
     pg_ = pg;
     rank_ = pg_->getRank();
@@ -1883,12 +1882,13 @@ void ProcessGroupHCCL::Watchdog::runLoop()
     auto lastrecordtime = std::chrono::steady_clock::now();
     auto timenow = std::chrono::steady_clock::now();
     bool recordflag = false;
+    int kThousandMillis = 1000;
     
     while (!done || !pg_->terminateProcessGroup_.load()) {
         if (status_save_enable) {
             checkAndMakePath(status_save_path.c_str(), "Open shared directory failed. Please check whether input path is valid.");
             timenow = std::chrono::steady_clock::now();
-            recordflag = (std::chrono::duration_cast<std::chrono::milliseconds>(timenow - lastrecordtime).count() > (c10_npu::option::OptionsManager::GetStatusSaveInterval() * 1000));
+            recordflag = (std::chrono::duration_cast<std::chrono::milliseconds>(timenow - lastrecordtime).count() > (c10_npu::option::OptionsManager::GetStatusSaveInterval() * kThousandMillis));
         }
 
         {
@@ -1974,10 +1974,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                             LOG(ERROR) << pg_->logPrefix()
                                        << "First watchdog to set the dump signal.";
                         }
-                        // signal the monitor thread to start dumping
                         ProcessGroupHCCL::shouldDump_.store(true);
-                        // This sleep is used to give time for dumping before throwing
-                        // exception
                         std::this_thread::sleep_for(
                             std::chrono::seconds(pg_->heartbeatTimeoutInSec_));
                     } catch (const std::exception &e) {
