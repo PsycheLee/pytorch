@@ -264,7 +264,8 @@ std::atomic<bool> DebugInfoWriter::hasWriterRegistered_(false);
 struct HcclBufferNameKey {
     c10::DeviceIndex device_index;
     std::string name;
-    bool operator<(const HcclBufferNameKey& other) const {
+    bool operator<(const HcclBufferNameKey& other) const
+    {
         if (device_index != other.device_index) {
             return device_index < other.device_index;
         }
@@ -284,7 +285,7 @@ c10::optional<c10_npu::NPUStream> getHcclStreamByBufferName(const std::string &n
     auto it = map.find({device_index, name});
     if (it == map.end()) {
         return {};
-    } 
+    }
     return it->second;
 }
 
