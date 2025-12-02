@@ -2160,9 +2160,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
 
             @staticmethod
-            def gather_template(src_name: str, gather_index: CSEVariable, indirect_var, set_indirect, index_stride,
-                                indirect_dim,
-                                index_boundary):
+            def gather_template(src_name: str, gather_index: CSEVariable, indirect_var: CSEVariable, set_indirect: str, index_boundary: int):
                 var = self.args.input(src_name)
                 dtype = V.graph.get_dtype(src_name)
 
@@ -2171,8 +2169,6 @@ class NPUIndexTritonKernel(TritonKernel):
                     raise RuntimeError("assert indirect indice_index is not None")
 
                 indice_index_analyzer = IndexAnalysis(self, indice_index)
-                index_codegen_stride = tuple(reversed(indice_index_analyzer.all_stride_list))
-
                 indirect_output_analyzer = IndexAnalysis(self, gather_index)
                 indirect_output_vars = tuple(reversed(indirect_output_analyzer.all_var_list))
                 indirect_dim = next(
@@ -2216,20 +2212,21 @@ class NPUIndexTritonKernel(TritonKernel):
                     reshape_var = self.cse.generate(self.compute,
                                                     line,
                                                     dtype=dtype)
-                    line = f"libdevice.gather_out_to_ub({var}, {reshape_var}, {index_boundary}, {indirect_dim}, {tuple(src_stride)}, ({numels_val},), ({tiling_offset_val},))"
+                    line = f"libdevice.gather_out_to_ub({var}, {reshape_var}, {index_boundary}, {indirect_dim}, {src_stride}, ({numels_val},), ({tiling_offset_val},))"
                     gather_var = self.cse.generate(self.compute,
                                                    line,
                                                    dtype=dtype)
                     after_gather_shape = ",".join([var for var in reshape_list if var != "1"])
                     line = f"tl.reshape({gather_var}, ({after_gather_shape}))"
                 else:
-                    line = f"libdevice.gather_out_to_ub({var}, {indirect_var}, {index_boundary}, {indirect_dim}, {tuple(src_stride)}, ({numels_val},), ({tiling_offset_val},))"
+                    line = f"libdevice.gather_out_to_ub({var}, {indirect_var}, {index_boundary}, {indirect_dim}, {src_stride}, ({numels_val},), ({tiling_offset_val},))"
                 return self.cse.generate(self.compute,
                                          line,
                                          dtype=dtype)
 
+
             @staticmethod
-            def indexput_template(name: str, output_index: CSEVariable, store_var, set_indirect):
+            def indexput_template(name: str, output_index: CSEVariable, store_var: CSEVariable, set_indirect: str):
                 indirect_indexing = self.is_indirect_indexing(output_index)
                 # Fallback to tl.store
                 if not indirect_indexing:
@@ -2273,8 +2270,9 @@ class NPUIndexTritonKernel(TritonKernel):
                                         line,
                                         dtype=var_dtype)
 
+
             @staticmethod
-            def scatter_template(name: str, output_index: CSEVariable, store_var, set_indirect, boundary):
+            def scatter_template(name: str, output_index: CSEVariable, store_var: CSEVariable, set_indirect: str, boundary: int):
                 var = self.args.output(name)
                 dtype = V.graph.get_dtype(name)
 
@@ -2283,8 +2281,6 @@ class NPUIndexTritonKernel(TritonKernel):
                     raise RuntimeError("assert indirect indice_index is not None")
 
                 indice_index_analyzer = IndexAnalysis(self, indice_index)
-                index_codegen_stride = tuple(reversed(indice_index_analyzer.all_stride_list))
-
                 indirect_output_analyzer = IndexAnalysis(self, output_index)
                 indirect_output_vars = tuple(reversed(indirect_output_analyzer.all_var_list))
                 indirect_dim, indirect_var = next(((dim, var) for dim, var in enumerate(indirect_output_vars) if symbol_is_type(var, SymT.TMP)), None)
@@ -2320,8 +2316,8 @@ class NPUIndexTritonKernel(TritonKernel):
                 numels_val = ", ".join(numels_axis_var)
 
                 if need_reshape:
-                    before_gather_shape = ",".join(reshape_list)
-                    line = f"tl.reshape({indirect_var}, ({before_gather_shape}))"
+                    before_scatter_shape = ",".join(reshape_list)
+                    line = f"tl.reshape({indirect_var}, ({before_scatter_shape}))"
                     reshape_var = self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
@@ -2329,8 +2325,8 @@ class NPUIndexTritonKernel(TritonKernel):
                     gather_var = self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
-                    after_gather_shape = ",".join([var for var in reshape_list if var != "1"])
-                    line = f"tl.reshape({gather_var}, ({after_gather_shape}))"
+                    after_scatter_shape = ",".join([var for var in reshape_list if var != "1"])
+                    line = f"tl.reshape({gather_var}, ({after_scatter_shape}))"
                 else:
                     line = f"libdevice.scatter_ub_to_out({var}, {store_var}, {indirect_var}, {boundary}, {indirect_dim}, ({dst_stride}), ({numels_val}), ({tiling_offset_val}))"
                 return self.cse.generate(self.compute,

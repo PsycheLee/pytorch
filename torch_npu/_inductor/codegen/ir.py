@@ -268,14 +268,14 @@ def simplify_indexing_index_select(self, name: str, index: sympy.Expr, indirect_
     return self._inner.index_select(name, self._simplify(index), indirect_var, str(set_indirect), bound, src_shape)
 
 
-def loop_body_block_gather_template(self, name: str, index: sympy.Expr, indirect_var, set_indirect, index_stride, indirect_dim, index_boundary):
+def loop_body_block_gather_template(self, name: str, index: sympy.Expr, indirect_var, set_indirect, index_boundary):
     index = self._simplify(index)
     index = self._add_index(index, MemoryUsageType.LOAD, buffer_name=name)
-    return self._inner.gather_template(name, index, indirect_var, str(set_indirect), index_stride, indirect_dim, index_boundary)
+    return self._inner.gather_template(name, index, indirect_var, str(set_indirect), index_boundary)
 
 
-def simplify_indexing_gather_template(self, name: str, index: sympy.Expr, indirect_var, set_indirect, index_stride, indirect_dim, index_boundary):
-    return self._inner.gather_template(name, self._simplify(index), indirect_var, str(set_indirect), index_stride, indirect_dim, index_boundary)
+def simplify_indexing_gather_template(self, name: str, index: sympy.Expr, indirect_var, set_indirect, index_boundary):
+    return self._inner.gather_template(name, self._simplify(index), indirect_var, str(set_indirect), index_boundary)
 
 
 def loop_body_block_indexput_template(self, name, index, value, indirect_var):

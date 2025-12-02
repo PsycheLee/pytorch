@@ -333,7 +333,7 @@ def _register_npu_inductor_fallbacks():
             else:
                 idx[dim] = gather_idx
             
-            return ops.gather_template(loader_name, x_loader(idx), index_value, gather_idx, index_stride, int(dim), int(index_boundary))
+            return ops.gather_template(loader_name, x_loader(idx), index_value, gather_idx, int(index_boundary))
 
         return Pointwise.create(
             device=x.get_device(),
