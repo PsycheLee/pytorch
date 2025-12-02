@@ -9,7 +9,7 @@ from torch._inductor.utils import sympy_subs, sympy_index_symbol
 from torch._inductor.virtualized import V
 from torch._inductor.loop_body import MemoryUsageType
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
-from .triton_utils import get_indirect_var, get_index_select_var
+from .triton_utils import get_indirect_var, get_indirect_mem_var
 from ..config import log
 
 
@@ -231,11 +231,11 @@ def generate_indirect_replacements(self):
     indirect_node_map = {}
     for node in self.root_block.graph.nodes:
         node_map[node.name] = node
-        index_select_var = get_index_select_var(node.name)
+        index_select_var = get_indirect_mem_var(node.name)
         if index_select_var:
             indirect_var = node.args[4]
             if indirect_var in indirect_node_map:
-                indirect_node_map[indirect_var].meta['index_select'] = True
+                indirect_node_map[indirect_var].meta['indirect_template'] = True
             continue
         indirect_var = get_indirect_var(node.name)
         if indirect_var is None:
@@ -266,3 +266,25 @@ def loop_body_block_index_select(self, name: str, index: sympy.Expr, indirect_va
 
 def simplify_indexing_index_select(self, name: str, index: sympy.Expr, indirect_var, set_indirect, bound, src_shape):
     return self._inner.index_select(name, self._simplify(index), indirect_var, str(set_indirect), bound, src_shape)
+
+
+def loop_body_block_gather_template(self, name: str, index: sympy.Expr, indirect_var, set_indirect, index_stride, indirect_dim, index_boundary):
+    index = self._simplify(index)
+    index = self._add_index(index, MemoryUsageType.LOAD, buffer_name=name)
+    return self._inner.gather_template(name, index, indirect_var, str(set_indirect), index_stride, indirect_dim, index_boundary)
+
+
+def simplify_indexing_gather_template(self, name: str, index: sympy.Expr, indirect_var, set_indirect, index_stride, indirect_dim, index_boundary):
+    return self._inner.gather_template(name, self._simplify(index), indirect_var, str(set_indirect), index_stride, indirect_dim, index_boundary)
+
+
+def loop_body_block_indexput_template(self, name, index, value, indirect_var):
+    index = self._simplify(index)
+    index = self._add_index(
+        index, MemoryUsageType.STORE, buffer_name=name
+    )
+    return self._inner.indexput_template(name, index, value, str(indirect_var))
+
+
+def simplify_indexing_indexput_template(self, name, index, value, indirect_var):
+    return self._inner.indexput_template(name, self._simplify(index), value, str(indirect_var))

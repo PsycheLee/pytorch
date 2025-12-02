@@ -1,12 +1,23 @@
+from typing import (
+    Any,
+    Callable,
+    ClassVar,
+    Literal,
+    Optional,
+    overload,
+    TYPE_CHECKING,
+    TypeVar,
+    Union,
+)
+
 from collections.abc import Sequence
-
 import torch
-from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox, FlexibleLayout, FixedLayout, NonOwningLayout,
-                                Pointwise, TensorBox, ComputedBuffer, View)
+from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox, FlexibleLayout, FixedLayout, NonOwningLayout, Pointwise, TensorBox, ComputedBuffer, View, log, Layout, Scatter)
 from torch._inductor.virtualized import ops, OpsValue, V
-from torch._inductor.ir import log, Layout
-
+from torch._inductor.utils import ir_dataclass
 from torch._inductor import lowering
+from typing_extensions import assert_never, Never, TypeAlias
+from sympy import Expr, Integer, Symbol
 
 
 def patch_fallback_kernel_codegen():
@@ -185,3 +196,29 @@ class ConcatKernel(NopKernel):
             return TensorBox(cls.create(inputs, dim, False))
 
         return lowering.cat(inputs, dim=dim)
+
+
+@ir_dataclass
+class IndexputTemplate(Scatter):
+    def store_output(
+        self,
+        output_name: Optional[str],
+        indexer: Callable[[Sequence[Expr]], Never],
+        store_vars: Sequence[Expr],
+    ) -> None:
+        loader = self.make_loader()
+        if output_name is None:
+            output_name = "unnamed"
+        output_indexer = self.output_indexer(store_vars)
+        indirect_indexer = None
+        for var in output_indexer:
+            if str(var).startswith("indirect"):
+                indirect_indexer = var
+                break
+
+        return ops.indexput_template(
+            output_name,
+            indexer(output_indexer),
+            loader(store_vars),
+            indirect_indexer,
+        )
