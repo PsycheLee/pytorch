@@ -27,6 +27,8 @@ import numpy as np
 
 import torch
 import torch.utils.data
+from torch.testing._internal.common_mkldnn import bf32_on_and_off
+from torch.testing._internal.two_tensor import TwoTensor
 from url import get_url
 import torch_npu
 import torch_npu.testing
@@ -60,13 +62,11 @@ import torch.testing._internal.data
 from torch.testing._internal.common_cuda import (
     tf32_on_and_off, tf32_is_not_fp32, TEST_CUDNN,
     _create_scaling_case, _create_scaling_models_optimizers)
-from torch.testing._internal.common_mkldnn import bf32_on_and_off
 from torch.testing._internal.common_dtype import (
     floating_types_and, get_all_math_dtypes, all_types_and_complex_and, complex_types,
     all_types_and, floating_types, floating_and_complex_types, integral_types_and,
     get_all_qint_dtypes, all_types_complex_float8_and,
 )
-from torch.testing._internal.two_tensor import TwoTensor
 
 TEST_MULTINPU = torch.npu.is_available() and torch.npu.device_count() >= 2
 if TEST_WITH_TORCHINDUCTOR:
@@ -4331,6 +4331,7 @@ class TestTorchDeviceType(TestCase):
             ind.index_add_(0, ind, ind.clone())
         with self.assertRaisesRegex(RuntimeError, 'unsupported operation'):
             ind.index_add_(0, ind.clone(), ind)
+
     @onlyPRIVATEUSE1
     @skipCUDAIfNotRocm  # This UT throws an OOM error on CUDA
     def test_index_add_large_inputs(self, device):
@@ -4350,7 +4351,7 @@ class TestTorchDeviceType(TestCase):
         x.index_add_(0, index.view(-1), output.view(-1, D))
 
         self.assertEqual(x_before, x)
-    # (but have to extend ErrorInputs to handle inplace-only errors!)
+
     @onlyNativeDeviceTypes
     def test_index_copy_mem_overlap(self, device):
         x = torch.rand((1,), device=device).expand((6,))
@@ -8559,6 +8560,7 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
 
         test_helper((3, 3), (3, 3, 3, 3), torch.channels_last)
         test_helper((3, 3, 3), (3, 3, 3, 3, 3), torch.channels_last_3d)
+
     @skipIfCrossRef
     def test_dim_order(self):
         shape = (2, 3, 5, 7)
