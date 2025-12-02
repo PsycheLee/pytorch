@@ -440,6 +440,7 @@ inline void HcclCommConfigInit(HcclCommConfig *config)
     config->hcclRdmaServiceLevel = HCCL_COMM_SERVICE_LEVEL_CONFIG_NOT_SET;
     config->hcclWorldRankID = 0;
     config->hcclJobID = 0;
+    config->hcclBufferName[0] = '\0';
 }
 
 /**
