@@ -1715,9 +1715,9 @@ class TestTorchDeviceType(TestCase):
 
             res_cpu = input_.cpu().cumsum(dim)
             self.assertEqual(res0, res_cpu, atol=1e-3, rtol=1e-2)
-            num_sms = 132
+            num_sm = 132
             elems_per_cta = 256 * 16
-            N = num_sms * elems_per_cta
+            N = num_sm * elems_per_cta
             input = torch.rand(N, dtype=torch.complex128, device=device)
             with DeterministicGuard(True):
                 res0 = input.cumsum(dim)
@@ -10104,7 +10104,7 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
         self.assertTrue(m[0])
     
     def test_tensor_ressurecting_clear(self):
-        # Regression test for https://github.com/pytorch/pytorch/issues/136358
+        # Regression test for github.com/pytorch/pytorch/issues/136358
         # A Tensor with custom __dict__
         # Autograd here is for the c++ reference later
         t = torch.rand(2, requires_grad=True).clone()
@@ -10771,9 +10771,9 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
         self.assertFalse(torch.npu.is_bf16_supported())
 
     def test_tensor_with_grad_to_scalar_warning(self) -> None:
-        with (warnings.catch_warnings(record=True) as w,
-                set_warn_always_context(True)):
-            warnings.simplefilter("always")
+        with warnings.catch_warnings(record=True) as w:
+            with set_warn_always_context(True):
+                warnings.simplefilter("always")
 
             x = torch.tensor(2.0, requires_grad=True)
             math.pow(x, 3)  # calling this results in a warning
