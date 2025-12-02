@@ -97,7 +97,6 @@ constexpr size_t kRoundLarge = 2097152;               // round up large allocs t
 constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
 constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
 constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
-constexpr size_t kMB = 1024 * 1024;                   // 1 MB
 constexpr size_t k20MB = 20;                          // 20 MB for segmemt_size
 constexpr size_t k512MB = 512;                        // 512 MB for segmemt_size
 constexpr size_t kRoundUpPowerOfTwoStart = 1ULL << 20; // 1 MB
