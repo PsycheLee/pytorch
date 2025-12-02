@@ -1042,18 +1042,22 @@ struct NPUCachingHostAllocator final
     }
 };
 
-std::unique_ptr<NPUCachingHostAllocatorImpl> cachingHostAllocatorImpl = std::unique_ptr<NPUCachingHostAllocatorImpl>();
-std::unique_ptr<NPUCachingHostAllocatorImpl> expandableHostAllocatorImpl = std::unique_ptr<NPUExpandableHostAllocatorImpl>();
+static auto cachingHostAllocatorImpl = std::make_unique<NPUCachingHostAllocatorImpl>();
+static auto expandableHostAllocatorImpl = std::make_unique<NPUExpandableHostAllocatorImpl>();
 
-NPUCachingHostAllocator hostAllocator;
+static NPUCachingHostAllocator hostAllocator;
+
+static std::once_flag initConfig;
 
 static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
 {
-    if(c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
-        hostAllocator.setAllocator(std::move(expandableHostAllocatorImpl));
-    } else {
-        hostAllocator.setAllocator(std::move(cachingHostAllocatorImpl));
-    }
+    std::call_once(initConfig, [] {
+        if(c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
+            hostAllocator.setAllocator(std::move(expandableHostAllocatorImpl));
+        } else {
+            hostAllocator.setAllocator(std::move(cachingHostAllocatorImpl));
+        }
+    });
 
     return hostAllocator;
 }
