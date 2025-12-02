@@ -932,8 +932,11 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             assert isinstance(op, GemmOperation)
             if not self._is_op_kind_supported(op.gemm_kind):
                 continue
-
-            filter_res = self.filter_op(op)
+            try:
+                filter_res = self.filter_op(op)
+            except Exception as e:
+                log.debug(f"{op.procedural_name()} filter op Failed: {e}")
+                continue
             if (
                 filter_res is not None
                 and res.get(filter_res.configuration_name(), None) is None
