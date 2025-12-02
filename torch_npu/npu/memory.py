@@ -186,7 +186,33 @@ def pin_memory_allocated():
 
 
 def pin_memory_stats():
-    
+    """Returns a dictionary of pin memory allocator statistics.
+    The return value of this function is a dictionary of statistics, each of
+    which is a non-negative integer.
+    Core statistics:
+    - ``"allocated_bytes.{current,peak}"``:
+      amount of allocated memory.
+    - ``"reserved_bytes.{current,peak}"``:
+      amount of reserved memory.
+    For these core statistics, values are broken down as follows.
+    Pool type:
+    - ``current``: current value of this metric.
+    - ``peak``: maximum value of this metric.
+    """
+    result = []
+    def _recurse_add_to_result(prefix, obj):
+        if isinstance(obj, dict):
+            if len(prefix) > 0:
+                prefix += "."
+            for k, v in obj.items():
+                _recurse_add_to_result(prefix + k, v)
+        else:
+            result.append((prefix, obj))
+
+    stats = torch_npu._C._npu_pinMemoryStats()
+    _recurse_add_to_result("", stats)
+    result.sort()
+    return collections.OrderedDict(result)
 
 def empty_virt_addr_cache():
     r"""Light-weight version of empty_cache(). It only unmaps virtual address,
