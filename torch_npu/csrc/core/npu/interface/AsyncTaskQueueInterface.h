@@ -43,7 +43,7 @@ enum QueueParamType {
     EXECUTE_OPAPI = 7,
     EXECUTE_OPAPI_V2 = 8,
     WRITE_VALUE = 9,
-    WAIT_VALUE = 10,  
+    WAIT_VALUE = 10,
 };
 
 struct QueueParas {
