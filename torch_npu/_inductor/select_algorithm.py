@@ -471,8 +471,8 @@ def patch_algorithm_selector():
                     shutil.rmtree(base_path)
 
             experimental_config = torch_npu.profiler._ExperimentalConfig(
-                aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization,
-                profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
+                aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
+                profiler_level=torch_npu.profiler.ProfilerLevel.Level0,
                 l2_cache=False,
                 data_simplification=False,
             )
@@ -489,7 +489,7 @@ def patch_algorithm_selector():
             torch.npu.synchronize()  # shake out of any npu error
             with torch_npu.profiler.profile(
                 activities=[torch_npu.profiler.ProfilerActivity.NPU],
-                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(torch_path),
+                on_trace_ready=torch_npu.profiler.simple_trace_handler(torch_path),
                 record_shapes=False,
                 profile_memory=False,
                 with_stack=False,

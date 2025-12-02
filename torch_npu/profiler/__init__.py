@@ -3,7 +3,8 @@ from torch_npu._C._profiler import ProfilerActivity
 from .profiler import (
     profile,
     _KinetoProfile,
-    tensorboard_trace_handler)
+    tensorboard_trace_handler,
+    simple_trace_handler)
 from .profiler_interface import supported_activities
 from .scheduler import Schedule as schedule
 from .scheduler import ProfilerAction
