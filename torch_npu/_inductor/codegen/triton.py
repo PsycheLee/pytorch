@@ -2163,7 +2163,6 @@ class NPUIndexTritonKernel(TritonKernel):
             def gather_template(src_name: str, gather_index: CSEVariable, indirect_var: CSEVariable, set_indirect: str, index_boundary: int):
                 var = self.args.input(src_name)
                 dtype = V.graph.get_dtype(src_name)
-
                 indice_index = self.find_indirect_axis(set_indirect)
                 if not (indice_index):
                     raise RuntimeError("assert indirect indice_index is not None")
@@ -2181,7 +2180,17 @@ class NPUIndexTritonKernel(TritonKernel):
                 numels_axis_var = []
                 reshape_list = []
                 need_reshape = False
-                for axis_key in reversed(indice_index_analyzer.all_var_list):
+                dst_var_list = indice_index_analyzer.all_var_list
+                # if indice is [16, 1, 16], src is [16, 16, 16], indice_index will remove axis 1
+                if len(indirect_output_analyzer.all_var_list) > len(indice_index_analyzer.all_var_list):
+                    dst_var_list = indirect_output_analyzer.all_var_list
+                for axis_key in reversed(dst_var_list):
+                    if symbol_is_type(axis_key, SymT.TMP):
+                        tiling_offset.append("0")
+                        reshape_list.append("1")
+                        numels_axis_var.append("1")
+                        need_reshape = True
+                        continue
                     axis = self.range_tree_nodes[axis_key]
                     BLOCK_NAME = f"{axis.name.upper()}BLOCK"
                     BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
