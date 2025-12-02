@@ -345,5 +345,6 @@ class TestTensor(TestCase):
                         continue
                 self.fail(f"Printing tensor with dtype {dtype} raised an exception: {e}")
 
+
 if __name__ == '__main__':
     run_tests()
