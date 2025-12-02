@@ -334,6 +334,7 @@ class TestTensor(TestCase):
         for name in float8_names:
             if hasattr(torch, name):
                 dtype = getattr(torch, name)
+
                 def _float8_factory(d=dtype):
                     return torch.zeros(shape, dtype=d, device=device) + 1
                 dtype_factories[dtype] = _float8_factory
