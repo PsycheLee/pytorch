@@ -60,8 +60,11 @@ ReuseMode OptionsManager::GetMultiStreamMemoryReuse()
             case 2:
                 mode = AVOID_RECORD_STREAM;
                 break;
+            case 3:
+                mode = ERASE_RECORD_STREAM_WITH_OPTIMIZE;
+                break;
             default:
-                TORCH_CHECK(false, "MULTI_STREAM_MEMORY_REUSE should be 0, 1 or 2", PTA_ERROR(ErrCode::VALUE));
+                TORCH_CHECK(false, "MULTI_STREAM_MEMORY_REUSE should be 0, 1, 2 or 3", PTA_ERROR(ErrCode::VALUE));
         }
         return mode;
     }();
@@ -549,6 +552,20 @@ uint32_t OptionsManager::GetTaskQueueEnable()
         return static_cast<uint32_t>(task_queue_enable);
     }();
     return task_queue_enable;
+}
+
+uint32_t OptionsManager::GetPerStreamQueue()
+{
+    if (CheckBlockingEnable() || GetTaskQueueEnable() == 0) {
+        return 0;
+    }
+
+    const static uint32_t per_stream_queue = []() -> uint32_t {
+        char* env_val = std::getenv("PER_STREAM_QUEUE");
+        int64_t per_stream_queue = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
+        return static_cast<uint32_t>(per_stream_queue);
+    }();
+    return per_stream_queue;
 }
 
 bool OptionsManager::CheckForceUncached()

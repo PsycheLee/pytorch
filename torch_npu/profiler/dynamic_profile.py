@@ -40,6 +40,7 @@ class _DynamicProfile:
         self._step_record_time = None
         self._step_time = 0
         self._min_poll_interval = 1
+        self._max_poll_interval = 50
         self._step_mstx_range_id = 0
 
     def init(self):
@@ -78,7 +79,8 @@ class _DynamicProfile:
         if self.cur_step == self.RECORD_TIME_STEP:
             self._step_record_time = time.time()
         elif self.cur_step - self.RECORD_TIME_STEP == 1:
-            self._step_time = max(self._min_poll_interval, int(time.time() - self._step_record_time))
+            self._step_time = min(self._max_poll_interval,
+                max(self._min_poll_interval, int(time.time() - self._step_record_time)))
             self._dynamic_monitor.modify_step_time(self._step_time)
         if self._step_mstx_range_id:
             mstx.range_end(self._step_mstx_range_id)
@@ -98,6 +100,7 @@ class _DynamicProfile:
                 print_warn_msg(f"Dynamic Profiler config is not effective. The start_step={self.cfg_ctx.start_step()}, "
                                f"current_step={self.cur_step}")
                 self._dynamic_monitor.update_profiler_status(DynamicProfilerUtils.ProfilerStatus.IDLE)
+                self.cfg_ctx = None
             elif self.cur_step == self.cfg_ctx.start_step() or self.cfg_ctx.start():
                 self.step_num = step_num
                 self._dynamic_monitor.update_step_info(self.cur_step, DynamicProfilerUtils.START_STEP)
