@@ -883,7 +883,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 **copied_kwargs,
             )
 
-        if hasattr(self.launchers[0], "fallback"):
+        if len(self.launchers) == 1 and hasattr(self.launchers[0], "fallback"):
             return self.launchers[0](
                 *args,
                 **kwargs,

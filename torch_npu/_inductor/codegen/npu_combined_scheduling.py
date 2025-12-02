@@ -10,7 +10,8 @@ from torch._inductor.scheduler import (
     Scheduler,
     SchedulerNode,
 )
-from torch._inductor.ir import ComputedBuffer
+
+from ..autotune_process import FusedCatlassBenchmarkRequest
 from .npu.npu_cpp_scheduling import NPUCPPScheduling
 from .scheduling import NPUTritonScheduling
 
@@ -64,10 +65,7 @@ class NPUCombinedScheduling(BaseScheduling):
         """
         Fuse two nodes
         """
-        if self._npu_cpp_scheduling.is_npu_cpp_template(node1) and isinstance(node2.node, ComputedBuffer):
-            return self._npu_cpp_scheduling.fuse(node1, node2)
-        else:
-            return super().fuse(node1, node2)
+        return super().fuse(node1, node2)
 
     def codegen_template(
         self,
@@ -101,9 +99,15 @@ class NPUCombinedScheduling(BaseScheduling):
         return self._triton_scheduling.benchmark_fused_nodes(nodes)
     
     def benchmark_codegened_module(self, module):
+        if isinstance(module, FusedCatlassBenchmarkRequest):
+            return module.benchmark()
         return self._triton_scheduling.benchmark_codegened_module(module)
 
     def generate_kernel_code_from_nodes(self, nodes, benchmark_kernel=False):
+        if self._npu_cpp_scheduling.is_npu_cpp_template(nodes[0]):
+            return self._npu_cpp_scheduling.generate_kernel_code_from_nodes(
+                nodes, benchmark_kernel
+            )
         return self._triton_scheduling.generate_kernel_code_from_nodes(
             nodes, benchmark_kernel
         )

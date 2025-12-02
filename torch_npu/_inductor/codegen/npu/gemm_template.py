@@ -1779,8 +1779,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         output_dtype: torch.dtype,
         accumulator_dtype: torch.dtype,
     ) -> tuple[str, str, str, EVGArgRenames]:  # type: ignore[name-defined]  # noqa: F821
-        from .catlass_library.evg_extension import create_example_tensors
-        from .catlass_library.evg.evg_definition import trace
+        from .catlass_library.evg_extension import create_example_tensors, trace
 
         acc_dtype = torch_dtype_to_catlass_type(accumulator_dtype)
         output_dtype = torch_dtype_to_catlass_type(output_dtype)
