@@ -1702,17 +1702,17 @@ class TestTorchDeviceType(TestCase):
 
             res_cpu = input_.cpu().cumsum(dim)
             self.assertEqual(res0, res_cpu, atol=1e-3, rtol=1e-2)
-            num_sms = 132
+            num_sm = 132
             elems_per_cta = 256 * 16
-            N = num_sms * elems_per_cta
-            input = torch.rand(N, dtype=torch.complex128, device=device)
+            N = num_sm * elems_per_cta
+            input_ = torch.rand(N, dtype=torch.complex128, device=device)
             with DeterministicGuard(True):
-                res0 = input.cumsum(dim)
+                res0 = input_.cumsum(dim)
                 for _ in range(3):
-                    res1 = input.cumsum(dim)
+                    res1 = input_.cumsum(dim)
                     self.assertEqual(res0, res1, atol=0, rtol=0)
 
-            res_cpu = input.cpu().cumsum(dim)
+            res_cpu = input_.cpu().cumsum(dim)
             self.assertEqual(res0, res_cpu, atol=1e-3, rtol=1e-2)
 
     @onlyPRIVATEUSE1
@@ -6344,9 +6344,9 @@ class TestTorchDeviceType(TestCase):
         self.assertEqual(1, t.item())
 
     def test__local_scalar_dense_with_empty_tensor(self, device):
-        input = torch.randn(0, device=device)
+        input_ = torch.randn(0, device=device)
         with self.assertRaisesRegex(RuntimeError, "Empty tensor not supported"):
-            torch.ops.aten._local_scalar_dense(input)
+            torch.ops.aten._local_scalar_dense(input_)
 
     @onlyNativeDeviceTypes
     def test_masked_scatter_inplace_noncontiguous(self, device):
@@ -9995,16 +9995,16 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
         self.assertTrue(m[0])
 
     def test_tensor_ressurecting_clear(self):
-        # Regression test for https://github.com/pytorch/pytorch/issues/136358
+        # Regression test for github.com/pytorch/pytorch/issues/136358
         # A Tensor with custom __dict__
         # Autograd here is for the c++ reference later
         t = torch.rand(2, requires_grad=True).clone()
         t.foo = 2
 
         # that is part of a cycle
-        l = []
-        l.append(l)
-        l.append(t)
+        list_d = []
+        list_d.append(list_d)
+        list_d.append(t)
 
         # Keep the Tensor alive from c++
         # Using autograd graph here (any other mean would work)
@@ -10012,7 +10012,7 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
         self.assertIs(t2.grad_fn._saved_self, t)
 
         # Clear all python references and trigger the gc
-        del t, l
+        del t, list_d
         gc.collect()
 
         # We used to loose the dict!
@@ -10253,7 +10253,7 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
 
         # At this point, we know the finalizer ran and the weakref
         # was cleared. But is the object really gone?
-        self.assertFalse(any(isinstance(o, SlotTensor1) for o in gc.get_objects()))
+        self.assertFalse(any(isinstance(ele, SlotTensor1) for ele in gc.get_objects()))
 
     def test_storage_cycle_via_slots(self):
         m1 = [False]
