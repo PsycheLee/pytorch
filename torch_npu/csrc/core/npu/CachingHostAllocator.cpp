@@ -31,6 +31,7 @@
 #include <ATen/core/CachingHostAllocator.h>
 #include <c10/util/flat_hash_map.h>
 
+#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 
 using Block = at::HostBlock<c10_npu::NPUStream>;
@@ -529,7 +530,7 @@ public:
         return stats;
     }
 
-    bool record_event(void* ptr, void* ctx, c10_npu::NPUStream s) override
+    bool record_event(void* ptr, void* ctx, c10::Stream s) override
     {
         c10_npu::NPUStream stream = c10_npu::NPUStream(s);
 
@@ -1024,7 +1025,7 @@ private:
 void raw_local_deleter(void* ptr);
 
 struct NPUCachingHostAllocator final
-    : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl> {
+    : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {
     at::DataPtr allocate(size_t size) override
     {
         auto ptr_and_ctx = impl_->allocate(size);
@@ -1045,7 +1046,7 @@ std::unique_ptr<NPUCachingHostAllocatorImpl> cachingHostAllocatorImpl = std::mak
 std::unique_ptr<NPUCachingHostAllocatorImpl> expandableHostAllocatorImpl = std::make_unique<NPUExpandableHostAllocatorImpl>();
 
 static NPUCachingHostAllocator hostAllocator;
-static std::onec_flag init_config;
+static std::once_flag init_config;
 
 static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
 {
