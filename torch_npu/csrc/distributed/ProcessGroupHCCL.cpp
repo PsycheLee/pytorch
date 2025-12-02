@@ -1674,7 +1674,7 @@ void ProcessGroupHCCL::heartbeatMonitor()
     }
 }
 
-ProcessGroupHCCL::Watchdog::Watchdog(ProcessGroupHCCL *pg) 
+ProcessGroupHCCL::Watchdog::Watchdog(ProcessGroupHCCL *pg)
 {
     pg_ = pg;
     rank_ = pg_->getRank();
