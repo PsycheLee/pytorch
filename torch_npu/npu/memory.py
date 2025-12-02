@@ -41,6 +41,10 @@ __all__ = [
     "MemPool",
     "MemPoolContext",
     "use_mem_pool",
+    "empty_pin_memory_cache",
+    "pin_memory_stats",
+    "pin_memory_allocated",
+    "pin_memory_reserved",
 ]
 
 if not hasattr(torch_npu._C, "_npu_NPUAllocator"):
@@ -158,6 +162,31 @@ def empty_cache():
     if is_initialized():
         torch_npu._C._npu_emptyCache()
 
+
+def empty_pin_memory_cache():
+    r"""
+    Releases all unoccupied cached memory currently held by the caching
+    allocator so that those can be used in other NPU application.
+    """
+    torch_npu._C._npu_emptyPinMemoryCache()
+
+
+def pin_memory_reserved():
+    r"""
+    Returns the current pin memory managed by the caching allocator in bytes.
+    """
+    return pin_memory_stats().get('reserved_bytes.current', 0)
+
+
+def pin_memory_allocated():
+    r"""
+    Returns the current pin memory occupied by tensors in bytes.
+    """
+    return pin_memory_stats().get('allocated_bytes.current', 0)
+
+
+def pin_memory_stats():
+    
 
 def empty_virt_addr_cache():
     r"""Light-weight version of empty_cache(). It only unmaps virtual address,
