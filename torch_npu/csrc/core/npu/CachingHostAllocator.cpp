@@ -177,11 +177,23 @@ struct HostAllocator {
 
     aclError recordEvent(void *ptr, c10_npu::NPUStream stream)
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        bool need_sync = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
 
-        auto it = blocks.find(ptr);
-        if (it == blocks.end()) {
-            // Sync when host memory is allocated by malloc
+            auto it = blocks.find(ptr);
+            if (it == blocks.end()) {
+                // Sync when host memory is allocated by malloc
+                need_sync = true;
+            }
+
+            Block &block = it->second;
+            AT_ASSERT(block.allocated, PTA_ERROR(ErrCode::VALUE));
+
+            block.streams.insert(stream);
+        }
+
+        if(need_sync) {
             aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
             if (error != ACL_ERROR_NONE) {
                 CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(error);
@@ -189,13 +201,7 @@ struct HostAllocator {
                 AT_ERROR("ACL stream synchronize failed.");
                 return error;
             }
-            return ACL_ERROR_NONE;
         }
-
-        Block &block = it->second;
-        AT_ASSERT(block.allocated, PTA_ERROR(ErrCode::VALUE));
-
-        block.streams.insert(stream);
         return ACL_ERROR_NONE;
     }
 
