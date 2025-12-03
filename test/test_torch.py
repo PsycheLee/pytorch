@@ -83,8 +83,6 @@ assert torch.get_default_dtype() is torch.float32
 # sharding on sandcastle. This line silences flake warnings
 load_tests = load_tests
 
-AMPERE_OR_ROCM = TEST_WITH_ROCM or torch.npu.is_tf32_supported()
-
 DEVICE_NAME = torch_npu.npu.get_device_name(0)
 
 device_is_910A = False
