@@ -1,5 +1,6 @@
 import traceback
 import typing
+from collections.abc import Sequence
 from typing import (
     Any,
     Callable,
@@ -13,10 +14,14 @@ import sympy
 import torch
 from sympy import Expr
 from torch._inductor import config
-from torch._inductor import ir
-from torch._inductor.virtualized import ops, V
+from torch._inductor import ir, lowering
+from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox, FlexibleLayout, FixedLayout, NonOwningLayout,
+                                Pointwise, TensorBox, ComputedBuffer, View, log, Layout)
+from torch._inductor.virtualized import ops, OpsValue, V
 from torch.utils._ordered_set import OrderedSet
 
+import torch_npu
+from torch_npu._inductor import ir as npu_ir
 from ..lowering_fx import (
     fetch_graphs,
     merge_traced_graphs,
@@ -133,7 +138,9 @@ def _patch_reduction_create(
                 return inner_fn(index, reduction_index)
 
         return ir.Pointwise.create(
-            device=device, dtype=dst_dtype, inner_fn=fn, ranges=ranges
+            device=device, dtype=dst_dtype, inner_fn=fn, ranges=ranges,
+            traced_graph=traced_graph,
+            node_name=node_name
         )
 
     if (
@@ -182,7 +189,7 @@ def _patch_reduction_create(
             raise RuntimeError("assert new_ranges cannot be None")
         if new_reduction_ranges is None:
             raise RuntimeError("assert new_reduction_ranges cannot be None")
-        return cls.create_multilayer_existing_ranges(
+        r = cls.create_multilayer_existing_ranges(
             device,
             dst_dtype,
             src_dtype,
@@ -194,9 +201,12 @@ def _patch_reduction_create(
             reduction_type,
             reduction_hint,
         )
+        r._post_init_setattr("traced_graph", traced_graph)
+        r._post_init_setattr("node_name", node_name)
+        return r
     elif split > 1:
         # triton doesn't support reduce to single element well, so break it up
-        return cls.create_multilayer(
+        r = cls.create_multilayer(
             device,
             dst_dtype,
             src_dtype,
@@ -207,6 +217,9 @@ def _patch_reduction_create(
             split,
             reduction_hint,
         )
+        r._post_init_setattr("traced_graph", traced_graph)
+        r._post_init_setattr("node_name", node_name)
+        return r
 
     r = ir.Reduction(
         device=device,
@@ -258,17 +271,21 @@ def has_buffer(inp):
     return has_buffer(inp.data)
 
 
-def get_buffer(inp):
+def try_get_buffer(inp):
+    if not hasattr(inp, 'data'):
+        return False
     if isinstance(inp.data, ir.Buffer):
         return inp.data
-    return get_buffer(inp.data)
+    return try_get_buffer(inp.data)
 
 
 def _patch_baseview_realize(self):
     if hasattr(self, 'traced_graph') and self.traced_graph is not None:
         r = self.data.realize()
-        buffer = get_buffer(self)
-        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
+        buffer = try_get_buffer(self)
+        if not buffer:
+            return r
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, npu_ir.ConcatKernel, ir.ExternKernelOut)):
             return r
         traced_graph = buffer.data.get_traced_graph()
         buf_name = buffer.get_name()
@@ -290,10 +307,10 @@ def _patch_baseview_realize(self):
 def _patch_baseview_realize_hint(self):
     if hasattr(self, 'traced_graph') and self.traced_graph is not None:
         r = self.data.realize_hint()
-        if not has_buffer(self):
+        buffer = try_get_buffer(self)
+        if not buffer:
             return r
-        buffer = get_buffer(self)
-        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, npu_ir.ConcatKernel, ir.ExternKernelOut)):
             return r
         traced_graph = buffer.data.get_traced_graph()
         buf_name = buffer.get_name()
@@ -313,28 +330,26 @@ def _patch_baseview_realize_hint(self):
 
 
 def _patch_mark_reuse(self, users):
-    if isinstance(self.data, ir.StorageBox):
-        if self.data.should_realize_on_reuse(users):
-            if hasattr(self, 'traced_graph') and self.traced_graph is not None:
-                r = self.data.realize()
-                buffer = get_buffer(self)
-                if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
-                    return r
-                traced_graph = buffer.data.get_traced_graph()
-                buf_name = buffer.get_name()
-                new_traced_graph, placeholder = subtract_graph(self.traced_graph, traced_graph, node_name=buf_name)
-                if placeholder is not None:
-                    placeholder.name = buf_name
-                    device = buffer.get_device()
-                    dtype = buffer.get_dtype()
-                    size = buffer.get_size()
-                    stride = buffer.get_stride()
-                    fake_input = create_fake_input(size, stride, device, dtype)
-                    placeholder.meta['val'] = fake_input
-                self._post_init_setattr("traced_graph", new_traced_graph)
-                return r
-            else:
-                return self.data.realize()
+    if hasattr(self, 'traced_graph') and self.traced_graph is not None:
+        r = self.data.mark_reuse(users)
+        buffer = try_get_buffer(self)
+        if not buffer:
+            return r
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, npu_ir.ConcatKernel, ir.ExternKernelOut)):
+            return r
+        traced_graph = buffer.data.get_traced_graph()
+        buf_name = buffer.get_name()
+        new_traced_graph, placeholder = subtract_graph(self.traced_graph, traced_graph, node_name=buf_name)
+        if placeholder is not None:
+            placeholder.name = buf_name
+            device = buffer.get_device()
+            dtype = buffer.get_dtype()
+            size = buffer.get_size()
+            stride = buffer.get_stride()
+            fake_input = create_fake_input(size, stride, device, dtype)
+            placeholder.meta['val'] = fake_input
+        self._post_init_setattr("traced_graph", new_traced_graph)
+        return r
     else:
         return self.data.mark_reuse(users)
 
@@ -650,6 +665,114 @@ def _patch_concatkernel_realize_into(cls, src, dst):
     return cls.realize_into(pw, dst)
 
 
+@classmethod
+def _patch_npu_concatkernel_create(cls, inputs, dim, is_reindex):
+    new_size = list(inputs[0].get_size())
+    offsets_start = [0]
+    offsets_end = [new_size[dim]]
+
+    for i in range(1, len(inputs)):
+        input_size = inputs[i].get_size()
+        offsets_start.append(new_size[dim])
+        new_size[dim] = new_size[dim] + input_size[dim]
+        offsets_end.append(new_size[dim])
+    
+    output_stride: Sequence[int] = FlexibleLayout.contiguous_strides(new_size)
+
+    concat_kernel = npu_ir.ConcatKernel(
+        name=None,
+        layout=FixedLayout(
+            device=inputs[0].get_device(),
+            dtype=inputs[0].get_dtype(),
+            size=new_size,
+            stride=output_stride,
+        ),
+        inputs=[],
+    )
+    kernel = StorageBox(concat_kernel)
+
+    if is_reindex:
+        for i, inp in enumerate(inputs):
+            input_buffer = cls.single_realize_into(inp, SliceView.create(
+                kernel, dim, offsets_start[i], offsets_end[i], clamp=False))
+            concat_kernel.inputs.append(input_buffer)
+    else:
+        MAX_SIZE_IN_PER_KERNEL = 1024
+
+        input_sub = []
+        prev = 0
+        for i, inp in enumerate(inputs):
+            input_sub.append(inp)
+            if i == len(inputs) - 1 or offsets_end[i + 1] - offsets_start[prev] > MAX_SIZE_IN_PER_KERNEL:
+                input_buffer = cls.realize_into(input_sub, SliceView.create(
+                    kernel, dim, offsets_start[prev], offsets_end[i], clamp=False
+                ), dim)
+                concat_kernel.inputs.append(input_buffer)
+                input_sub = []
+                prev = i + 1
+
+    concat_kernel.name = V.graph.register_buffer(concat_kernel)
+    concat_kernel.inputs = cls.unwrap_storage(concat_kernel.inputs)
+    V.graph.register_operation(concat_kernel)
+
+    cat_inputs = [ir.TensorBox(ir.StorageBox(inp)) for inp in concat_kernel.inputs]
+    input_graphs = fetch_graphs([cat_inputs])
+    node_name = f'cat_{next(node_id)}'
+    new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.cat, node_name, dim=dim)
+
+    concat_kernel._post_init_setattr("traced_graph", new_graph)
+    concat_kernel._post_init_setattr("node_name", node_name)
+    return kernel
+
+
+@classmethod
+def _patch_npu_concatkernel_realize_into(cls, inputs: Sequence[IRNode], dst: IRNode, dim) -> IRNode:
+    if len(inputs) == 1:
+        return cls.single_realize_into(inputs[0], dst)
+
+    inputs_ranges = [0]
+    prev_end = 0
+    for inp in inputs:
+        inputs_ranges.append((prev_end + inp.get_size()[dim]))
+        prev_end = inputs_ranges[-1]
+
+    output_size = list(inputs[0].get_size())
+    output_size[dim] = inputs_ranges[-1]
+
+    def inner_fn(idx):
+        idx_load = list(idx)
+        output = ops.index_expr(output_size[dim], inputs[0].get_dtype())
+        for i, inp in enumerate(inputs):
+            output = ops.cat(output, inp.make_loader()(idx_load), int(inputs_ranges[i]),
+                             int(inp.get_size()[dim]), int(output_size[dim]))
+        return output
+
+    input_graphs = fetch_graphs([inputs])
+    node_name = f'cat_{next(node_id)}'
+    new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.cat, node_name, dim=dim)
+
+    pw = Pointwise.create(
+        device=inputs[0].get_device(),
+        dtype=inputs[0].get_dtype(),
+        inner_fn=inner_fn,
+        ranges=output_size,
+        traced_graph=new_graph,
+        node_name=node_name,
+    )
+
+    pw.realize()
+    pw.data.data.layout = NonOwningLayout(dst)
+    return pw.data.data
+
+
+@classmethod
+def _patch_npu_concatkernel_single_realize_into(cls, src, dst):
+    pw = clone(src, memory_format=torch.contiguous_format)
+    pw.realize()
+    pw.data.data.layout = NonOwningLayout(dst)
+    return pw.data.data
+
+
 def _patch_externkernel_copy_input(x):
     traced_graph = x.get_traced_graph()
     node_name = x.get_name()
@@ -862,3 +985,7 @@ def _patch_npu_inductor_ir():
     ir.Loops.create = _patch_loops_create
     ir.Pointwise.constant_to_device = _patch_pointwise_constant_to_device
     ir.MutationLayoutSHOULDREMOVE.realize_into = _patch_mutationlayout_realize_into
+    npu_ir.ConcatKernel.create = _patch_npu_concatkernel_create
+    npu_ir.ConcatKernel.get_traced_graph = _patch_concatkernel_get_traced_graph
+    npu_ir.ConcatKernel.realize_into = _patch_npu_concatkernel_realize_into
+    npu_ir.ConcatKernel.single_realize_into = _patch_npu_concatkernel_single_realize_into
