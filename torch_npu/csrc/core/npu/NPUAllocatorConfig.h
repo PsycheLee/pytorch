@@ -93,6 +93,7 @@ private:
     size_t parseMaxSplitSize(const std::vector<std::string> &config, size_t i);
     size_t parseGarbageCollectionThreshold(const std::vector<std::string> &config, size_t i);
     size_t parseExpandableSegments(const std::vector<std::string> &config, size_t i);
+    size_t parsePinMemoryExpandableSegments(const std::vector<std::string> &config, size_t i);
     size_t parseAddrAlignSize(const std::vector<std::string> &config, size_t i);
     size_t parsePageSize(const std::vector<std::string> &config, size_t i);
     size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
