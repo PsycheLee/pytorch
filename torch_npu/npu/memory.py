@@ -200,6 +200,7 @@ def pin_memory_stats():
     - ``peak``: maximum value of this metric.
     """
     result = []
+
     def _recurse_add_to_result(prefix, obj):
         if isinstance(obj, dict):
             if len(prefix) > 0:
@@ -213,6 +214,7 @@ def pin_memory_stats():
     _recurse_add_to_result("", stats)
     result.sort()
     return collections.OrderedDict(result)
+
 
 def empty_virt_addr_cache():
     r"""Light-weight version of empty_cache(). It only unmaps virtual address,
