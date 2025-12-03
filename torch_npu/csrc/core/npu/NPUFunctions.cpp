@@ -49,7 +49,7 @@ c10::DeviceIndex device_count() noexcept
 bool hasPrimaryContext(c10::DeviceIndex device_index)
 {
     TORCH_CHECK(device_index >= 0 && device_index < device_count(),
-                "hasPrimaryContext expects a valid device index, but got device_index=", device_index, PTA_ERROR(ErrCode::VALUE));
+        "hasPrimaryContext expects a valid device index, but got device_index=", device_index, PTA_ERROR(ErrCode::VALUE));
     int32_t ctx_is_active = 0;
     NPU_CHECK_ERROR_WITHOUT_UCE(acl::AclrtGetPrimaryCtxState(device_index, nullptr, &ctx_is_active));
     return ctx_is_active == 1;
