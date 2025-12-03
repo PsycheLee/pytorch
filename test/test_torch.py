@@ -5035,7 +5035,7 @@ class TestTorchDeviceType(TestCase):
             s = t.untyped_storage()
             s_cpu = s.to(device='cpu', non_blocking=non_blocking)
             if non_blocking:
-                torch.cuda.synchronize()
+                torch.npu.synchronize()
                 self.assertTrue(s_cpu.is_pinned())
             else:
                 self.assertFalse(s_cpu.is_pinned())
