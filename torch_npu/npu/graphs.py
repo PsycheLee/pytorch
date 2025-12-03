@@ -336,9 +336,9 @@ class graph:
         self.npu_graph.auto_dispatch_capture = auto_dispatch_capture
 
     def __enter__(self):
-        # Free as much memory as we can for the graph
         torch.npu.synchronize()
-        gc.collect()
+        if torch_npu.compiler.config.force_npugraph_gc:
+            gc.collect()
         torch.npu.empty_cache()
 
         # Stackoverflow seems comfortable with this pattern
