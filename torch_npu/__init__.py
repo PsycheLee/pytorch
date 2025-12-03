@@ -19,6 +19,8 @@ from torch.distributed.fsdp import sharded_grad_scaler
 from torch.utils.checkpoint import DefaultDeviceType
 import torch_npu
 
+from . import compiler
+
 acc = torch._C._get_accelerator()
 if acc.type != "cpu":
     import time
