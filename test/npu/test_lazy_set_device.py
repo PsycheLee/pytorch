@@ -1,3 +1,4 @@
+import os
 import threading
 from ctypes import byref, c_int, c_void_p, CDLL
 
@@ -37,9 +38,10 @@ class TestDevice(MultiProcessTestCase):
         self._check_not_npu()
 
     def test_is_support_inf_nan(self):
-        torch.npu.is_support_inf_nan()
+        torch.npu.utils.is_support_inf_nan()
         self._check_not_npu()
 
 
 if __name__ == "__main__":
+    os.environ["ACL_OP_INIT_MODE"] = "1"
     run_tests()
