@@ -170,6 +170,7 @@ class TileGenerator:
                         self.candidate_blocks.append(tuple(self.blocks))
                     break
                 program_threshold = config.num_vector_core // 8 if self.tiny_kernel else config.num_vector_core // 2
+                program_threshold = 0 if self.max_total_numel < 128 else program_threshold
                 if total_programs > program_threshold or self.dual_reduction:
                     if len(self.candidate_blocks) > 2:
                         self.candidate_blocks.pop(0)
