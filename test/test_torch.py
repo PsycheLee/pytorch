@@ -54,7 +54,7 @@ from torch.testing._internal.common_device_type import (
     instantiate_device_type_tests,
     onlyPRIVATEUSE1, onlyCPU,
     dtypes, dtypesIfPRIVATEUSE1, dtypesIfCPU, deviceCountAtLeast,
-    skipMeta, PYTORCH_CUDA_MEMCHECK, largeTensorTest, skipCUDAIfNotRocm,
+    skipMeta, PYTORCH_CUDA_MEMCHECK, largeTensorTest, onlyNativeDeviceTypes, skipCUDAIfNotRocm,
     get_all_device_types, skipXLA)
 import torch.backends.quantized
 import torch.testing._internal.data
