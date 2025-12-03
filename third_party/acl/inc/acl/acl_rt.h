@@ -2042,6 +2042,34 @@ ACL_FUNC_VISIBILITY aclError aclrtGetResInCurrentThread(aclrtDevResLimitType typ
  */
 ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOutV2(uint64_t timeout, uint64_t *actualTimeout);
 
+/**
+ * @ingroup AscendCL
+ * @brief Write data to the specified memory. Asynchronous Interface.
+ *
+ * @param devAddr [IN]  Memory address on the Device side.
+ * @param value [IN]   The data to be written into the memory.
+ * @param flag [IN]   Reserved parameter, currently fixed to 0.
+ * @param stream [IN]   stream handle
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtValueWrite(void* devAddr, uint64_t value, uint32_t flag, aclrtStream stream);
+
+/**
+ * @ingroup AscendCL
+ * @brief Unblock after the data in the specified memory meets certain conditions. Asynchronous Interface.
+ *
+ * @param devAddr [IN]  Memory address on the Device side.
+ * @param value [IN]   The value to be compared with the data in the memory.
+ * @param flag [IN]    comparison logic.
+ * @param stream [IN]  stream handle
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtValueWait(void* devAddr, uint64_t value, uint32_t flag, aclrtStream stream);
+
 #ifdef __cplusplus
 }
 #endif
