@@ -317,7 +317,7 @@ class TestTensor(TestCase):
 
         def _uint_factory(target_dtype):
             def _factory():
-                return torch.randint(low=0, high=1000, size=shape, dtype=target_dtype, device=device)
+                return torch.randint(low=0, high=1000, size=shape, dtype=target_dtype).npu()
             return _factory
 
         dtype_factories[torch.uint16] = _uint_factory(torch.uint16)
