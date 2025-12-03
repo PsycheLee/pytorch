@@ -200,6 +200,8 @@ class ConcatKernel(NopKernel):
 
 @ir_dataclass
 class IndexputTemplate(Scatter):
+    boundary: Optional[int] = None
+
     def store_output(
         self,
         output_name: Optional[str],
@@ -221,6 +223,7 @@ class IndexputTemplate(Scatter):
             indexer(output_indexer),
             loader(store_vars),
             indirect_indexer,
+            self.boundary
         )
 
 
@@ -229,12 +232,12 @@ class ScatterTemplate(Scatter):
         self,
         output_name: Optional[str],
         indexer: Callable[[Sequence[Expr]], Never],
-        vars: Sequence[Expr],
+        store_vars: Sequence[Expr],
     ) -> None:
         loader = self.make_loader()
         if output_name is None:
             output_name = "unnamed"
-        output_indexer, boundary = self.output_indexer(vars)
+        output_indexer, boundary = self.output_indexer(store_vars)
         indirect_indexer = None
         for var in output_indexer:
             if str(var).startswith("indirect"):
@@ -244,7 +247,7 @@ class ScatterTemplate(Scatter):
         return ops.scatter_template(
             output_name,
             indexer(output_indexer),
-            loader(vars),
+            loader(store_vars),
             indirect_indexer,
             int(boundary),
         )

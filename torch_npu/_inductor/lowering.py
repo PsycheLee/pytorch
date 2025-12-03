@@ -318,11 +318,24 @@ def _register_npu_inductor_fallbacks():
             x = expand(x, [1])
             size = [1]
 
+        def should_use_temlate():
+            src_size = x.get_size()
+            index_size = index.get_size()
+            if any([x == 1 for x in src_size]) or any([x == 1 for x in index_size]):
+                return False
+            if isinstance(x.data, ir.BaseView) or \
+                isinstance(index.data, ir.BaseView):
+                return False
+            
+            return True
+
+        if not should_use_temlate():
+            return lowering.gather(x, dim, index, sparse_grad)
+
         index_loader = index.make_loader()
         loader_name = x.data.get_name()
         x_loader = x.data.make_indexer()
         index_boundary = size[dim]
-        index_stride = [int(s) for s in index.data.layout.stride]
 
         def fn(idx):
             idx = list(idx)
@@ -447,7 +460,28 @@ def _register_npu_inductor_fallbacks():
 
         values = expand(values, expected_vals_size)
         # all guards are set above during broadcast_tensors and expand
-        if len(indices_loaders) == 1 and not accumulate:
+
+        def should_use_template():
+            if accumulate:
+                return False
+
+            # indices have same dim with self, last dim is indice
+            if len(indices_loaders) == x_ndim and indices_loaders[-1] is not None:
+                return False
+            # self dims is 1 or self 1 in size or indice is 1
+            if x_ndim == 1 or 1 in x_size or tensor_size[0] == 1:
+                return False
+            valid_indices = [indice for indice in indices if indice]
+            if len(valid_indices) != 1:
+                return False
+            if not isinstance(valid_indices[0].data.data, ir.InputBuffer):
+                return False
+
+            return True
+
+        if should_use_template():
+            valid_index = next(i for i, indice in enumerate(indices_loaders) if indice)
+            boundary = int(x_size[valid_index])
             scatter = IndexputTemplate(
                 device=self.get_device(),
                 dtype=self.get_dtype(),
@@ -455,6 +489,7 @@ def _register_npu_inductor_fallbacks():
                 ranges=expected_vals_size,  # iter_ranges,
                 output_indexer=inner_fn, # store values
                 scatter_mode=None,
+                boundary=boundary
             )
         else:
             scatter = ir.Scatter(
@@ -582,7 +617,6 @@ def _register_npu_inductor_fallbacks():
             if reduce == "sum":
                 return "atomic_add"
             else:
-                # TODO: Need to support more reduction type
                 assert reduce is None
                 return None
 
@@ -604,9 +638,6 @@ def _register_npu_inductor_fallbacks():
             buffer.name = V.graph.register_buffer(buffer)
             V.graph.register_operation(buffer)
 
-        # self[index[i][j][k]][j][k] += src[i][j][k]  # if dim == 0
-        # self[i][index[i][j][k]][k] += src[i][j][k]  # if dim == 1
-        # self[i][j][index[i][j][k]] += src[i][j][k]  # if dim == 2
         if not reduce:
             from .ir import ScatterTemplate
             scatter = ScatterTemplate(
