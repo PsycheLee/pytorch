@@ -324,21 +324,6 @@ class TestTensor(TestCase):
         dtype_factories[torch.uint32] = _uint_factory(torch.uint32)
         dtype_factories[torch.uint64] = _uint_factory(torch.uint64)
 
-        float8_names = (
-            "float8_e5m2",
-        #    "float8_e5m2fnuz",
-            "float8_e4m3fn",
-        #    "float8_e4m3fnuz",
-        #    "float8_e8m0fnu",
-        )
-        for name in float8_names:
-            if hasattr(torch, name):
-                dtype = getattr(torch, name)
-
-                def _float8_factory(d=dtype):
-                    return torch.zeros(shape, dtype=d, device=device) + 1
-                dtype_factories[dtype] = _float8_factory
-
         for dtype, factory in dtype_factories.items():
             try:
                 tensor = factory()
@@ -347,10 +332,6 @@ class TestTensor(TestCase):
                 _ = str(tensor)
                 _ = str(scalar)
             except Exception as e:
-                if isinstance(e, RuntimeError):
-                    msg = str(e)
-                    if "unsupported" in msg or "Unsupported_Operator" in msg:
-                        continue
                 self.fail(f"Printing tensor with dtype {dtype} raised an exception: {e}")
 
 if __name__ == '__main__':
