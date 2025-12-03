@@ -1876,14 +1876,13 @@ void ProcessGroupHCCL::checkHcclComms()
 void ProcessGroupHCCL::Watchdog::runLoop()
 {
     bool needSetDevice = true;
-    bool done = false;
     std::list<ProcessGroupHCCL::WorkHCCL> completedWorkList;
     auto lastrecordtime = std::chrono::steady_clock::now();
     auto timenow = std::chrono::steady_clock::now();
     bool recordflag = false;
     int kThousandMillis = 1000;
     
-    while (!done || !pg_->terminateProcessGroup_.load()) {
+    while (!pg_->terminateProcessGroup_.load()) {
         if (status_save_enable) {
             checkAndMakePath(status_save_path.c_str(), "Open shared directory failed. Please check whether input path is valid.");
             timenow = std::chrono::steady_clock::now();
@@ -2073,7 +2072,6 @@ void ProcessGroupHCCL::Watchdog::runLoop()
         std::unique_lock<std::mutex> lock(pg_->workMetaListMutex_);
         pg_->workMetaList_.clear();
     }
-    done = pg_->workMetaList_.empty();
 }
 
 std::exception_ptr ProcessGroupHCCL::WorkHCCL::checkForHCCLErrors(
