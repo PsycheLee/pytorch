@@ -2063,7 +2063,10 @@ class NPUIndexTritonKernel(TritonKernel):
 
                 for index, line in enumerate(self.compute._lines):
                     if line == f"{dst} = {output_size}.0":
-                        dtype = triton_type(src.dtype)
+                        if src.dtype == torch.bfloat16:
+                            dtype = triton_type(torch.float32)
+                        else:
+                            dtype = triton_type(src.dtype)
                         self.compute._lines[index] = f"{dst} = tl.zeros(({', '.join(output_sizes)}, ), dtype={dtype})"
 
                 axis_name = self.golden_var_list[::-1][-1].name
