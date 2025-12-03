@@ -1229,7 +1229,6 @@ void ProcessGroupHCCL::shutdown(c10::optional<std::string> reason)
     // heartbeat monitoring thread.
     terminateHeartbeatMonitorThread_.store(true);
     watchdog_->notify();
-    watchdog_->join();
     monitorWakeUpCV_.notify_one();
 }
 
