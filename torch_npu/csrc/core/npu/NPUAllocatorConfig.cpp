@@ -1,7 +1,7 @@
-#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
-#include "torch_npu/csrc/core/npu/NPUException.h"
 #include <set>
 #include <c10/util/llvmMathExtras.h>
+#include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
