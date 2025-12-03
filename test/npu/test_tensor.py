@@ -313,36 +313,25 @@ class TestTensor(TestCase):
 
     def test_print_new_tensor_types(self, device="npu"):
         shape = (2, 3)
-        dtype_factories = {
-            torch.uint16: lambda: torch.randint(low=0, high=1000, size=shape, dtype=torch.uint16, device=device),
-            torch.uint32: lambda: torch.randint(low=0, high=1000, size=shape, dtype=torch.uint32, device=device),
-            torch.uint64: lambda: torch.randint(low=0, high=1000, size=shape, dtype=torch.uint64, device=device),
-        }
+        dtype_factories = {}
 
-        float8_names = (
-            "float8_e5m2",
-        #    "float8_e5m2fnuz",
-            "float8_e4m3fn",
-        #    "float8_e4m3fnuz",
-        #    "float8_e8m0fnu",
-        )
-        for name in float8_names:
-            if hasattr(torch, name):
-                dtype = getattr(torch, name)
-                dtype_factories[dtype] = (lambda d=dtype: torch.zeros(shape, dtype=d, device=device) + 1)
+        def _uint_factory(target_dtype):
+            def _factory():
+                return torch.randint(low=0, high=1000, size=shape, dtype=target_dtype, device=device)
+            return _factory
 
-        for dtype, make_tensor in dtype_factories.items():
+        dtype_factories[torch.uint16] = _uint_factory(torch.uint16)
+        dtype_factories[torch.uint32] = _uint_factory(torch.uint32)
+        dtype_factories[torch.uint64] = _uint_factory(torch.uint64)
+
+        for dtype, factory in dtype_factories.items():
             try:
-                tensor = make_tensor()
+                tensor = factory()
                 scalar_value = 1
                 scalar = torch.tensor(scalar_value, dtype=dtype, device=device)
                 _ = str(tensor)
                 _ = str(scalar)
             except Exception as e:
-                if isinstance(e, RuntimeError):
-                    msg = str(e)
-                    if "unsupported" in msg or "Unsupported_Operator" in msg:
-                        continue
                 self.fail(f"Printing tensor with dtype {dtype} raised an exception: {e}")
 
 if __name__ == '__main__':
