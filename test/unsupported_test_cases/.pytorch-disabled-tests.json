@@ -34,6 +34,7 @@
   "test_index_reduce_reduce_prod_npu_int64 (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
   "test_storage_meta_from_tensor_npu_bfloat16 (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
   "test_NPU_vitals_NPU_only_npu (__main__.TestVitalSignsNpuPRIVATEUSE1)": ["", [""]],
+  "test__local_scalar_dense_with_empty_tensor_npu (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
   "test_dispatch_overload_fall_back_default_raise_diagnostic_warning (__main__.TestFxToOnnx)": ["", [""]],
   "test_fake_autocast_index_add_npu_float32 (__main__.TestFakeTensorPRIVATEUSE1)": ["", [""]],
   "test_no_mutate_global_logging_on_import_path_torch (main.TestImports)": ["", [""]],

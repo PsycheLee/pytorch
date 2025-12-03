@@ -3239,9 +3239,10 @@ class TestTorchDeviceType(TestCase):
         # should retain permutation after densification
         self.assertTrue(y.stride() == (1, 4))
 
-    @dtypesIfPRIVATEUSE1(*set(get_all_math_dtypes('npu')))
+    @parametrize("use_cpu_scalar", [True, False])
+    @dtypesIfPRIVATEUSE1(*set(get_all_math_dtypes('cuda')))
     @dtypes(*set(get_all_math_dtypes('cpu')))
-    def test_addcmul(self, device, dtype):
+    def test_addcmul(self, device, dtype, use_cpu_scalar):
         # Returns floating or integral scalar corresponding to dtype
         def _number(floating, integer, dtype):
             if dtype in [torch.half, torch.float, torch.double, torch.bfloat16]:
@@ -5026,6 +5027,7 @@ class TestTorchDeviceType(TestCase):
 
     @deviceCountAtLeast(1)
     @onlyPRIVATEUSE1
+    @parametrize("non_blocking", (True, False))
     def test_storage_all_devices(self, devices, non_blocking):
         for device in devices:
             t = torch.randn(6, device=device)
@@ -10230,6 +10232,7 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
                 m2[0] = True
 
         x = SlotTensor1(torch.empty(2))
+        x_ref = weakref.ref(x)
         y = SlotTensor2(torch.empty(2))
 
         x.slot1 = y
