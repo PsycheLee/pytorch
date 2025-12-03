@@ -2073,8 +2073,9 @@ class NPUIndexTritonKernel(TritonKernel):
                         self.loads._lines[index] = new_line
 
                 for index, line in enumerate(self.compute._lines):
-                    if "_index_" not in line:
+                    if "_index_" not in line and 'tl.zeros' not in line:
                         new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
+                        new_line = new_line.replace(f"{axis_name.upper()}BLOCK_SUB", f"{size}", 1)
                         self.compute._lines[index] = new_line
 
                 suffix = ["None"] * len(self.tiling_axis)
