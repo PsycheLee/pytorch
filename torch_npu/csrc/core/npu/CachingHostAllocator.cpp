@@ -175,7 +175,7 @@ private:
     std::vector<PerDevicePool> pools_;
 };
 
-struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event> {
+struct NPUCachingHostAllocatorImpl : public at::CachingHostAllocatorImpl<c10_npu::NPUStream, EventPool::Event, ExpandableBlock> {
 public:
     virtual bool ptr_check(void* ptr)
     {
@@ -214,7 +214,7 @@ private:
         }
     }
 
-    void free_block(Block* block) override
+    void free_block(ExpandableBlock* block) override
     {
         auto start = std::chrono::steady_clock::now();
         void* ptr = block->ptr_;
@@ -506,8 +506,10 @@ public:
         if (!ctx) {
             return;
         }
+        auto* ptr_block = static_cast<ExpandableBlock*>(ctx);
+        AT_ASSERT(ptr_block, PTA_ERROR(ErrCode::VALUE));
         std::lock_guard<std::mutex> lock(mutex);
-        ExpandableBlock *block = get_active_block(ctx);
+        ExpandableBlock *block = get_active_block(ptr_block->ptr_);
         AT_ASSERT(block, PTA_ERROR(ErrCode::VALUE));
         block_free(block);
     }
