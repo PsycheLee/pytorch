@@ -30,24 +30,33 @@ def fold_slice(graph: torch.fx.Graph) -> None:
 
 
 def _fold_slice(node: fx.Node, graph: torch.fx.Graph) -> bool:
-
-    src_node, dim, start, end = node.args[0], node.args[1], node.args[2], node.args[3]
-
-    if "val" not in src_node.meta:
+    if len(node.args) < 4:
         return False
+    src_node, dim, start, end = node.args[0], node.args[1], node.args[2], node.args[3]
+    
+    if not isinstance(start, int) or start != 0:
+        return False
+    
+    if end is not None and end != MAX_INT64:
+        return False
+
+    if "val" not in src_node.meta or "val" not in node.meta:
+        return False
+
     src_shape = src_node.meta["val"].shape
     if dim >= len(src_shape):
         return False
 
+    if src_shape != node.meta["val"].shape:
+        return False
     dim_length = src_shape[dim]
+    
+    is_full_slice = (
+        isinstance(start, int) and start == 0 and
+        (end is None or end >= MAX_INT64 or end >= dim_length)
+    )
 
-    is_noop = False
-    if start == 0 and end >= MAX_INT64:
-        is_noop = True
-    if start == 0 and end >= dim_length:
-        is_noop = True
-
-    if is_noop:
+    if is_full_slice:
         node.replace_all_uses_with(src_node)
         graph.erase_node(node)
         return True

@@ -44,7 +44,7 @@ def is_loop_pattern(graph: torch.fx.Graph):
 
 
 @register_pre_pass
-def dlrm_loop_pass(graph: torch.fx.Graph) -> None:
+def fold_loop_pass(graph: torch.fx.Graph) -> None:
     changed = False
     patterns, cat_node = is_loop_pattern(graph)
     if cat_node is None or not patterns:
@@ -123,4 +123,4 @@ def dlrm_loop_pass(graph: torch.fx.Graph) -> None:
     graph.lint()
     graph.eliminate_dead_code()
     if changed:
-        log.info("dlrm_loop_pass pass works")
+        log.info("fold_loop_pass pass works")

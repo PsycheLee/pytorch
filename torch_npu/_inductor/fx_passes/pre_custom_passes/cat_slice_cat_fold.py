@@ -21,11 +21,12 @@ def get_slice_dim(slice_args, cat_dim):
     for i, sl in enumerate(slice_args):
         if sl is None:
             return None
-        is_slice = isinstance(sl, slice)
-        has_bound = sl.start is not None or sl.stop is not None
-        has_nontrivial_step = sl.step not in (1, None)
-        if is_slice and (has_bound or has_nontrivial_step):
-            return i
+        if hasattr(sl, 'start') and hasattr(sl, 'stop') and hasattr(sl, 'step'):
+            is_slice = isinstance(sl, slice)
+            has_bound = sl.start is not None or sl.stop is not None
+            has_nontrivial_step = sl.step not in (1, None)
+            if is_slice and (has_bound or has_nontrivial_step):
+                return i
     return None
 
 
