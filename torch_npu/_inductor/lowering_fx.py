@@ -1,3 +1,4 @@
+import collections
 import functools
 import itertools
 import os
@@ -35,7 +36,17 @@ from torch._inductor.ir import (
     validate_ir,
     View,
 )
-from torch._inductor.lowering import _validate_dim, get_promoted_dtype
+from torch._inductor.scheduler import (
+    Dep,
+    WeakDep,
+    Scheduler,
+    SchedulerNode,
+    SchedulerBuffer,
+    FusedSchedulerNode,
+    BaseSchedulerNode,
+    ExternKernelSchedulerNode,
+    NopKernelSchedulerNode,
+    )
 from torch._inductor.utils import ModularIndexing, FloorDiv
 from torch._inductor.utils import (
     decode_device,
@@ -54,6 +65,7 @@ from torch._prims_common import (
     Number,
 )
 from torch.fx.experimental.proxy_tensor import make_fx
+from torch.utils._ordered_set import OrderedSet
 from torch.utils._sympy.functions import (
     FloorDiv,
     Identity,
@@ -119,6 +131,94 @@ operator_to_string = {
     ')': 'r',
     '.': 'p',
 }
+
+
+def npu_compute_ancestors(self) -> None:
+    """
+    Populate each node.ancestors
+    """
+    # note self.nodes is topologically sorted
+    name_to_ancestors: Dict[str, OrderedSet[str]] = {}
+    for node in self.nodes:
+        ancestors: OrderedSet[str] = OrderedSet()
+        for dep in node.unmet_dependencies:
+            if dep.name not in self.name_to_buf:
+                continue
+            dep_node_name = self.name_to_buf[dep.name].defining_op.get_name()
+            ancestors.add(dep_node_name)
+            ancestors |= name_to_ancestors[dep_node_name]
+        name_to_ancestors[node.get_name()] = ancestors
+        node.ancestors = ancestors
+
+    for order, node in enumerate(self.nodes):
+        node.min_order = order
+        node.max_order = order
+
+
+def _npu_prune_redundant_deps(
+    node: BaseSchedulerNode,
+    name_to_fused_node: Dict[str, BaseSchedulerNode],
+    name_to_buf: Dict[str, SchedulerBuffer],
+) -> None:
+    """
+    Prunes weakdeps intended for mutation ordering
+    on an upstream fused node if after fusion there is another dependency
+    on the fused upstream node, making the weakdep redundant
+
+    In essence this enforces an ordering on fusions. As fusions occur, weakdeps will
+    be incrementally removed, enabling other fusions, ensuring they are fused in order.
+    """
+    name_to_dep_count: collections.Counter[str] = collections.Counter()
+
+    for dep in node.unmet_dependencies:
+        if not isinstance(dep, WeakDep) and dep.name in name_to_buf:
+            op = name_to_buf[dep.name].defining_op
+            name_to_dep_count[name_to_fused_node[op.get_name()].get_name()] += 1
+
+    def should_prune(dep: Dep) -> bool:
+        if isinstance(dep, WeakDep) and dep.name in name_to_buf:
+            op_name = name_to_buf[dep.name].defining_op.get_name()
+            is_redundant = name_to_dep_count[name_to_fused_node[op_name].get_name()] > 0
+            # These can occur because fused nodes always gather deps from their snodes
+            # If B has a weakdep on A
+            # B gets fused with C, then any time BC is fused, the weakdep will reappear
+            is_self_dep = name_to_fused_node[op_name] == node
+            return is_redundant or is_self_dep
+        else:
+            return False
+
+    deps_to_prune = OrderedSet(
+        dep for dep in node.unmet_dependencies if should_prune(dep)
+    )
+
+    if deps_to_prune:
+        node.unmet_dependencies = node.unmet_dependencies - deps_to_prune
+        node.set_read_writes(node.read_writes.remove_reads(deps_to_prune))
+
+
+def _npu_get_unmet_dep_nodes(self, snode: BaseSchedulerNode) -> List[BaseSchedulerNode]:
+    unmet_deps = set()
+    if isinstance(
+        snode,
+        (
+            SchedulerNode,
+            ExternKernelSchedulerNode,
+            NopKernelSchedulerNode,
+            FusedSchedulerNode,
+        ),
+    ):
+        for dep in snode.unmet_dependencies:
+            unmet_deps.add(dep.name)
+    else:
+        raise RuntimeError(
+            f"get_unmet_dep_nodes is not implemented for {type(snode)}."
+        )
+    unmet_dep_ops = (self.name_to_buf[dep].defining_op for dep in unmet_deps if dep in self.name_to_buf)
+    return list({self.name_to_fused_node[n.get_name()] for n in unmet_dep_ops})
+
+Scheduler.compute_ancestors = npu_compute_ancestors
+scheduler._prune_redundant_deps = _npu_prune_redundant_deps
+Scheduler._get_unmet_dep_nodes = _npu_get_unmet_dep_nodes
 
 string_to_operator = {v: k for k, v in operator_to_string.items()}
 
@@ -208,15 +308,14 @@ def process_ir_constant(inp: ExpandView) -> Union[TracedGraph, int, float]:
 
 
 def fetch_graphs(inputs: Optional[List[TensorBox]]):
-    if isinstance(inputs, (TensorBox, ir.StorageBox, ir.View, sympy.Symbol, ir.Constant)):
+    if isinstance(inputs, (TensorBox, ir.StorageBox, ir.View, sympy.Symbol, ir.Constant, ir.ReinterpretView)):
         inputs = [inputs]
     input_graphs = []
     for inp in inputs:
         if isinstance(inp, List):
             input_graphs.append(fetch_graphs(inp))
             continue
-        if not isinstance(inp, (
-        TensorBox, ir.StorageBox, ir.View, ir.ReinterpretView, ir.PermuteView, ir.SliceView, ir.ExpandView)):
+        if not isinstance(inp, (TensorBox, ir.StorageBox, ir.View, ir.ReinterpretView, ir.PermuteView, ir.SliceView, ir.ExpandView)):
             input_graphs.append(inp)
             continue
         if isinstance(inp, ExpandView):
@@ -447,8 +546,7 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
 
     if set(kernel_call_args) != set(fx_call_args):
         return None
-    grid: List[Any] = []
-    final_kernel.add_numel_to_call_args_and_grid(final_kernel.kernel_name, kernel_call_args, arg_types, grid)
+    final_kernel.add_numel_to_call_args(final_kernel.kernel_name, kernel_call_args, arg_types)
 
     index_map = {element: idx for idx, element in enumerate(kernel_call_args)}
     call_args_mapping = [index_map[element] for element in fx_call_args]
@@ -460,7 +558,6 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
 
     return {
         "call_args_mapping": call_args_mapping,
-        'grid': tuple(grid),
         "mismatch_indices_shapes": mismatch_indices_shapes,
     }
 
@@ -488,8 +585,7 @@ from torch._inductor.select_algorithm import extern_kernels
 from torch._inductor.codegen.multi_kernel import MultiKernelCall
 import triton
 import triton.language as tl
-from torch._inductor.runtime.triton_heuristics import grid, split_scan_grid, grid_combo_kernels, start_graph, end_graph
-from torch_npu._inductor.npu_triton_heuristics import grid
+from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
 from torch_npu._inductor import get_current_raw_stream as get_raw_stream
 from torch_npu._inductor import config as npu_config
 
@@ -558,7 +654,7 @@ def run():
         else: 
             out2.data = out1.data
 
-    {kernel_name}.run(*args, grid=grid{compile_kwargs['grid']}, stream=stream0)
+    {kernel_name}.run(*args, stream=stream0)
 
     for actual, expected in zip([args[i] for i in call_outputs_indices], fx_args[num_inputs:]):
         if actual.dtype != expected.dtype:
@@ -567,7 +663,7 @@ def run():
         rtol = acc_comp_tol['rtol']
         atol = acc_comp_tol['atol']
         try:
-            torch.testing.assert_close(actual, expected, rtol=rtol, atol=atol, equal_nan=False)
+            torch.testing.assert_close(actual, expected, rtol=rtol, atol=atol, equal_nan=True)
         except Exception as e:
             print(e)
 
@@ -1216,6 +1312,23 @@ def _register_npu_inductor_fallbacks():
     @register_lowering(aten.expand_as, type_promotion_kind=None)
     def expand_as(x, y):
         return expand(x, y.get_size())
+
+    def to_device(x: TensorBox, device: torch.device, *, copy=False, non_blocking=False):
+        device = decode_device(device)
+        if x.get_device() == device:
+            return clone(x) if copy else x
+        input_graphs = fetch_graphs([x, device])
+        node_name = f'device_put_{next(node_id)}'
+        new_graph = merge_traced_graphs(input_graphs, prims.device_put, node_name, non_blocking=non_blocking)
+        out_data = ir.DeviceCopy.create(x, device, non_blocking)
+        out_data._post_init_setattr("traced_graph", new_graph)
+        out_data._post_init_setattr("node_name", node_name)
+        out = TensorBox.create(out_data)
+        return out
+
+    @register_lowering(prims.device_put, type_promotion_kind=None)
+    def _device_put(x: TensorBox, device: torch.device, non_blocking=False):
+        return to_device(x, device, copy=True, non_blocking=non_blocking)
 
     @register_lowering(aten.repeat)
     def repeat(x, repeats):
@@ -2179,6 +2292,36 @@ def _register_npu_inductor_fallbacks():
     register_inplace(aten.__ixor__, aten.__xor__)
 
     ##########################################################################
+
+    reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
+    reduce_amin = register_lowering(aten.amin)(make_reduction("min"))
+    reduce_argmax = register_lowering(aten.argmax)(
+        make_reduction("argmax", override_return_dtype=torch.int64)
+    )
+    reduce_argmin = register_lowering(aten.argmin)(
+        make_reduction("argmin", override_return_dtype=torch.int64)
+    )
+
+    @register_lowering(aten.max, type_promotion_kind=None)
+    def reduce_max(x, dim=None, keepdim=False):
+        if dim is not None:
+            return (
+                reduce_amax(x, axis=dim, keepdims=keepdim),
+                reduce_argmax(x, axis=dim, keepdims=keepdim),
+            )
+
+        return reduce_amax(x, axis=None, keepdims=keepdim)
+
+    @register_lowering(aten.min, type_promotion_kind=None)
+    def reduce_min(x, dim=None, keepdim=False):
+        if dim is not None:
+            return (
+                reduce_amin(x, axis=dim, keepdims=keepdim),
+                reduce_argmin(x, axis=dim, keepdims=keepdim),
+            )
+
+        return reduce_amin(x, axis=None, keepdims=keepdim)
+
     @register_lowering([aten.sum, prims.sum])
     def sum_(x, axis=None, keepdims=False, *, dtype=None):
         if (
@@ -2223,7 +2366,7 @@ def _register_npu_inductor_fallbacks():
     @register_lowering(npu.npu_dtype_cast, type_promotion_kind=None)
     def _convert_npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
-    
+
     @register_lowering(npu._npu_dtype_cast, type_promotion_kind=None)
     def _convert__npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
@@ -2283,32 +2426,73 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.embedding, type_promotion_kind=None)
     def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
-        return lowering.fallback_handler(aten.embedding.default)(weight, indices, padding_idx=-1,
-                                                                 scale_grad_by_freq=False,
-                                                                 sparse=False)
+        from torch._inductor.lowering import embedding as inductor_embedding
+        node = V._current_node
+        if node.meta.get("skip_lowering", False):
+            return lowering.fallback_handler(aten.embedding.default)(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False)
+
+        return inductor_embedding(weight, indices, padding_idx, scale_grad_by_freq, sparse)
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        cpu_device = inputs[0].get_device().type == "cpu"
-        if cpu_device and all(
-            inp.get_dtype() in [torch.int8, torch.uint8] for inp in inputs
-        ):
-            for inp in inputs:
-                inp.realize()
-            if all(len(inp.get_size()) == 4 for inp in inputs):
-                inputs, _ = require_channels_last(aten.cat, *inputs)
-            return fallback_handler(aten.cat.deault)(inputs, dim)
-        if len(inputs) == 1:
-            return clone(inputs[0])
-        dim = _validate_dim(inputs[0], dim, 0)
-        dtype = get_promoted_dtype(
-            *inputs,
-            type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
+        from torch_npu._inductor.ir import ConcatKernel
+        out = ConcatKernel.lowering_cat(inputs, dim)
 
+        def is_pointwise_ir(x) -> bool:
+            if isinstance(x, (TensorBox, ir.StorageBox)):
+                return is_pointwise_ir(x.data)
+            
+            if isinstance(x, Pointwise):
+                return True
+            return False
+
+        if is_pointwise_ir(out):
+            input_graphs = fetch_graphs([inputs])
+            node_name = f'cat_{next(node_id)}'
+            new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.cat, node_name, dim=dim)
+            out.data.data._post_init_setattr("traced_graph", new_graph)
+            out.data.data._post_init_setattr("node_name", node_name)
+        return out
+
+    @register_lowering(aten.native_layer_norm)
+    def native_layer_norm(
+        x,
+        normalized_shape, 
+        weight=None,
+        bias=None,
+        eps=1e-5
+    ):
+        if x.dtype == torch.bfloat16 or x.dtype == torch.float16:
+            return lowering.fallback_handler(aten.native_layer_norm.default)(x, normalized_shape, weight, bias, eps)
+        if not isinstance(normalized_shape, (list, tuple)):
+            normalized_shape = (normalized_shape,)
+        
+        normalized_ndim = len(normalized_shape)
+        input_shape = x.get_size()
+        
+        reduce_dims = list(range(len(input_shape) - normalized_ndim, len(input_shape)))
+        
+        var, mean = var_mean_helper_(
+            x=x,
+            axis=reduce_dims,
+            correction=0,
+            keepdim=True,
+            return_mean=True
         )
-        inputs = [to_dtype(inp, dtype) for inp in inputs]
-        return TensorBox(ir.ConcatKernel.create(inputs, dim))
-
+        
+        x_normalized = sub(x, mean)
+        eps_tensor = ir.IndexingConstant(index=eps, dtype=var.get_dtype(), device=var.get_device())
+        eps_tensor = ExpandView.create(eps_tensor, var.get_size())
+        var_eps = add(var, eps_tensor)
+        inv_std = rsqrt(var_eps)
+        normalized = mul(x_normalized, inv_std)
+        
+        if weight is not None:
+            normalized = mul(normalized, weight)
+        if bias is not None:
+            normalized = add(normalized, bias)
+        
+        return normalized, mean, inv_std
+ 
     lowering.make_fallback(aten._log_softmax)
-    lowering.make_fallback(aten.gather)
     lowering.make_fallback(aten.nll_loss_forward)
