@@ -1,11 +1,14 @@
+import os
+import numpy as np
+
 import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
-import numpy as np
-import os
 
 element_size = torch.tensor([]).element_size()
+
+
 class TestHostCachingAllocator(TestCase):
 
     @classmethod

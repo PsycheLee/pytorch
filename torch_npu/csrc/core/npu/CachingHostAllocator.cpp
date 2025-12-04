@@ -57,7 +57,6 @@ struct BlockPool {
     // store unmapped handles
     std::vector<aclrtDrvMemHandle> free_physical_handles_;
     BlockPool() : blocks(BlockComparatorSize), unmapped(BlockComparatorAddress) {
-
     }
 };
 
@@ -111,7 +110,6 @@ struct ExpandableBlock : at::HostBlock<c10_npu::NPUStream>{
         }
         next = after;
     }
-
 };
 
 void innerInitNPU()
@@ -461,7 +459,6 @@ struct AllocParams {
 };
 
 struct NPUExpandableHostAllocatorImpl : public NPUCachingHostAllocatorImpl {
-
 public:
     std::pair<void*, void*> allocate(size_t orig_size) override
     {
@@ -480,8 +477,6 @@ public:
         // First, try to get a block from the existing pool.
         // If the block cannot be got from pool.blocks, try to get a block from the pool.unmapped.
         bool block_found = get_free_block(params) || alloc_block(params);
-
-
         if (!block_found) {
             ASCEND_LOGE("Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
             block_found = release_cached_blocks() && alloc_block(params);
@@ -490,8 +485,8 @@ public:
         if (!block_found) {
             if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 AT_ERROR("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
-                 ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
-                 ". You might be able to retry after freeing up memory using torch_npu.npu.empty_pin_memory_cache().");
+                    ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
+                    ". You might be able to retry after freeing up memory using torch_npu.npu.empty_pin_memory_cache().");
             }
             return {nullptr, nullptr};
         }
@@ -506,8 +501,10 @@ public:
         if (!ctx) {
             return;
         }
+        auto* ptr_block = static_cast<ExpandableBlock*>(ctx);
+        AT_ASSERT(ptr_block, PTA_ERROR(ErrCode::VALUE));
         std::lock_guard<std::mutex> lock(mutex);
-        ExpandableBlock *block = get_active_block(ctx);
+        ExpandableBlock *block = get_active_block(ptr_block->ptr_);
         AT_ASSERT(block, PTA_ERROR(ErrCode::VALUE));
         block_free(block);
     }
@@ -586,7 +583,7 @@ private:
     {
         block->allocated_ = false;
 
-        if(block->streams_.empty()) {
+        if (block->streams_.empty()) {
             free_block(block);
             return;
         }
@@ -764,8 +761,8 @@ private:
             {
                 std::lock_guard<std::mutex> g(events_mutex_);
                 if (!events_.empty()) {
-                  processed = std::move(events_.back());
-                  events_.pop_back();
+                    processed = std::move(events_.back());
+                    events_.pop_back();
                 }
             }
 
@@ -774,10 +771,11 @@ private:
             }
             auto& event = processed->first;
             if (!event->query()) {
-              {
-                  std::lock_guard<std::mutex> g(events_mutex_);
-                  events_.push_back(std::move(*processed));
-              }
+                {
+                    std::lock_guard<std::mutex> g(events_mutex_);
+                    events_.push_back(std::move(*processed));
+                    return;
+                }
             }
 
             TORCH_INTERNAL_ASSERT(processed);
@@ -844,7 +842,6 @@ private:
         pool.blocks.erase(it);
         return true;
     }
-
 
     bool alloc_block(AllocParams &p)
     {
@@ -1018,7 +1015,6 @@ private:
         release_blocks();
         return true;
     }
-
 };
 
 // Note : we do not use the macro DECLARE_HOST_ALLOCATOR here, because we need to access caching_host_allocator with ptr_exist function
@@ -1052,7 +1048,7 @@ static std::once_flag initConfig;
 static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
 {
     std::call_once(initConfig, [] {
-        if(c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
+        if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
             hostAllocator.setAllocator(std::move(expandableHostAllocatorImpl));
         } else {
             hostAllocator.setAllocator(std::move(cachingHostAllocatorImpl));
