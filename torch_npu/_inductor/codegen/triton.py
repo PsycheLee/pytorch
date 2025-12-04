@@ -1226,23 +1226,13 @@ class NPUIndexTritonKernel(TritonKernel):
                 if mask_var.startswith(node_name):
                     mask_vars.discard(mask_var)
 
-        # 当前对low_dims的tiling策略：非切分tiling轴按照2的幂次(numel >= 128)，或者2的倍数寻找tiling(其他情况)
-        # 在轴的长度与low_dims的tiling策略对齐时，可以去掉对应mask
-        def is_aligned_axis(node):
-            length_expr = node.length
-            if ((node.sorted_order not in self.low_dims)
-                or (not isinstance(length_expr, sympy.Integer))
-                or node.is_split_axis):
-                return False
-            return length_expr >= 128 and is_power_of_2(length_expr)
-
         for node in self.sorted_axis:
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
-            no_load_mask_axis = node.is_no_loop_axis or is_aligned_axis(node)
             if ((not node.is_tiling_axis) or
                 is_persistent_reduction_axis or
-                no_load_mask_axis):
+                node.is_no_loop_axis):
                 remove_mask_from_node(node.name)
+
 
     def numof_reduction_axis(self):
         root = self.range_trees[-1]
@@ -1447,12 +1437,16 @@ class NPUIndexTritonKernel(TritonKernel):
             i == 1 for i in self.get_strides_of_load(original_index).values()
         )
         ep = ""
+        current_node = V.interpreter.current_node
         if (
                 (has_tmpmask or has_rindex)
                 and V.graph.get_dtype(name) != torch.bool
                 and indexing.has_mask()
         ):
             other = ", other=0.0"
+            if current_node and current_node.meta.get("indirect_template", False):
+                max_bound = 2**31 - 1 if dtype == torch.int32 else 2**63 - 1
+                other = f", other={max_bound}"
         else:
             other = ""
 
@@ -1460,7 +1454,6 @@ class NPUIndexTritonKernel(TritonKernel):
         append_broadcast = None
         directions = None
         dtype = V.graph.get_dtype(name)
-        current_node = V.interpreter.current_node
 
         if V.graph.is_unspec_arg(name):
             line = var
@@ -2166,19 +2159,14 @@ class NPUIndexTritonKernel(TritonKernel):
 
 
             @staticmethod
-            def gather_template(src_name: str, gather_index: CSEVariable, indirect_var, set_indirect, index_stride,
-                                indirect_dim,
-                                index_boundary):
+            def gather_template(src_name: str, gather_index: CSEVariable, indirect_var: CSEVariable, set_indirect: str, index_boundary: int):
                 var = self.args.input(src_name)
                 dtype = V.graph.get_dtype(src_name)
-
                 indice_index = self.find_indirect_axis(set_indirect)
                 if not (indice_index):
                     raise RuntimeError("assert indirect indice_index is not None")
 
                 indice_index_analyzer = IndexAnalysis(self, indice_index)
-                index_codegen_stride = tuple(reversed(indice_index_analyzer.all_stride_list))
-
                 indirect_output_analyzer = IndexAnalysis(self, gather_index)
                 indirect_output_vars = tuple(reversed(indirect_output_analyzer.all_var_list))
                 indirect_dim = next(
@@ -2191,7 +2179,17 @@ class NPUIndexTritonKernel(TritonKernel):
                 numels_axis_var = []
                 reshape_list = []
                 need_reshape = False
-                for axis_key in reversed(indice_index_analyzer.all_var_list):
+                dst_var_list = indice_index_analyzer.all_var_list
+                # if indice is [16, 1, 16], src is [16, 16, 16], indice_index will remove axis 1
+                if len(indirect_output_analyzer.all_var_list) > len(indice_index_analyzer.all_var_list):
+                    dst_var_list = indirect_output_analyzer.all_var_list
+                for axis_key in reversed(dst_var_list):
+                    if symbol_is_type(axis_key, SymT.TMP):
+                        tiling_offset.append("0")
+                        reshape_list.append("1")
+                        numels_axis_var.append("1")
+                        need_reshape = True
+                        continue
                     axis = self.range_tree_nodes[axis_key]
                     BLOCK_NAME = f"{axis.name.upper()}BLOCK"
                     BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
@@ -2222,26 +2220,27 @@ class NPUIndexTritonKernel(TritonKernel):
                     reshape_var = self.cse.generate(self.compute,
                                                     line,
                                                     dtype=dtype)
-                    line = f"libdevice.gather_out_to_ub({var}, {reshape_var}, {index_boundary}, {indirect_dim}, {tuple(src_stride)}, ({numels_val},), ({tiling_offset_val},))"
+                    line = f"libdevice.gather_out_to_ub({var}, {reshape_var}, {index_boundary}, {indirect_dim}, {src_stride}, ({numels_val},), ({tiling_offset_val},))"
                     gather_var = self.cse.generate(self.compute,
                                                    line,
                                                    dtype=dtype)
                     after_gather_shape = ",".join([var for var in reshape_list if var != "1"])
                     line = f"tl.reshape({gather_var}, ({after_gather_shape}))"
                 else:
-                    line = f"libdevice.gather_out_to_ub({var}, {indirect_var}, {index_boundary}, {indirect_dim}, {tuple(src_stride)}, ({numels_val},), ({tiling_offset_val},))"
+                    line = f"libdevice.gather_out_to_ub({var}, {indirect_var}, {index_boundary}, {indirect_dim}, {src_stride}, ({numels_val},), ({tiling_offset_val},))"
                 return self.cse.generate(self.compute,
                                          line,
                                          dtype=dtype)
 
+
             @staticmethod
-            def indexput_template(src_name: str, output_index: CSEVariable, store_var, set_indirect):
+            def indexput_template(name: str, output_index: CSEVariable, store_var: CSEVariable, set_indirect: str, boundary: int):
                 indirect_indexing = self.is_indirect_indexing(output_index)
                 # Fallback to tl.store
                 if not indirect_indexing:
-                    return self.store(src_name, output_index, store_var, None)
-                var_ptr = self.args.input(src_name)
-                var_dtype = V.graph.get_dtype(src_name)
+                    return self.store(name, output_index, store_var, None)
+                var_ptr = self.args.output(name)
+                var_dtype = V.graph.get_dtype(name)
 
                 indirect_info = IndexAnalysis.analyze_indirect_dim(self, output_index)
                 if not indirect_info:
@@ -2270,14 +2269,71 @@ class NPUIndexTritonKernel(TritonKernel):
                         if (not axis.is_no_loop_axis) and (not axis_persistent_reduction):
                             axis_offset = f"(loop_{axis.name} * {BLOCK_NAME_SUB})"
                     dst_offset.append(axis_offset)
+                value_shape_var[indirect_dim] = str(boundary)
 
                 dst_offset[indirect_dim] = "-1"
                 dst_offset = ", ".join(dst_offset)
                 dst_shape = ", ".join(value_shape_var)
-                line = f"libdevice.index_put({var_ptr}, {index_var}, {store_var}, {indirect_dim}, ({dst_shape}), ({dst_offset}))"
+                line = f"libdevice.index_put({var_ptr}, {index_var}, {store_var}, {indirect_dim}, ({dst_shape},), ({dst_offset},))"
                 return self.cse.generate(self.compute,
                                         line,
                                         dtype=var_dtype)
+
+
+            @staticmethod
+            def scatter_template(name: str, output_index: CSEVariable, store_var: CSEVariable, set_indirect: str, boundary: int):
+                var = self.args.output(name)
+                dtype = V.graph.get_dtype(name)
+
+                indice_index = self.find_indirect_axis(set_indirect)
+                if not (indice_index):
+                    raise RuntimeError("assert indirect indice_index is not None")
+
+                indice_index_analyzer = IndexAnalysis(self, indice_index)
+                indirect_output_analyzer = IndexAnalysis(self, output_index)
+                indirect_output_vars = tuple(reversed(indirect_output_analyzer.all_var_list))
+                indirect_dim, indirect_var = next(((dim, var) for dim, var in enumerate(indirect_output_vars) if symbol_is_type(var, SymT.TMP)), None)
+                if not indirect_dim:
+                    raise RuntimeError("indirect_dim is None in {output_index}")
+                dst_stride = tuple(reversed(indirect_output_analyzer.all_stride_list))
+
+                tiling_offset = []
+                var_list = [str(var) for var in reversed(indice_index_analyzer.all_var_list)]
+                numels_axis_var = [var + "_numel" for var in var_list]
+                reshape_list = []
+                need_reshape = False
+                for axis_key in reversed(indice_index_analyzer.all_var_list):
+                    axis = self.range_tree_nodes[axis_key]
+                    BLOCK_NAME = f"{axis.name.upper()}BLOCK"
+                    BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
+                    axis_offset = "0"
+                    if axis.is_tiling_axis:
+                        if axis.is_split_axis:
+                            offset = f"{axis.name}_offset"
+                            axis_offset = f"{offset} + (loop_{axis.name} * {BLOCK_NAME_SUB})"
+                        else:
+                            axis_persistent_reduction = axis.name[0] == 'r' and self.persistent_reduction
+                            if (not axis.is_no_loop_axis) and (not axis_persistent_reduction):
+                                axis_offset = f"(loop_{axis.name} * {BLOCK_NAME_SUB})"
+                        reshape_list.append(BLOCK_NAME_SUB)
+                    else:
+                        axis_offset = f"{axis.name}"
+                        need_reshape = True
+                        reshape_list.append("1")
+                    tiling_offset.append(axis_offset)
+                tiling_offset_val = ", ".join(tiling_offset)
+                numels_val = ", ".join(numels_axis_var)
+
+                if need_reshape:
+                    before_scatter_shape = ",".join(reshape_list)
+                    line = f"tl.reshape({indirect_var}, ({before_scatter_shape}))"
+                    indirect_var = self.cse.generate(self.compute,
+                                        line,
+                                        dtype=dtype)
+                line = f"libdevice.scatter_ub_to_out({var}, {store_var}, {indirect_var}, {boundary}, {indirect_dim}, ({dst_stride},), ({numels_val},), ({tiling_offset_val}))"
+                return self.cse.generate(self.compute,
+                                        line,
+                                        dtype=dtype)
 
         # Use mypy to check protocol implemented correctly
         def _typecheck_CSEProxy(h: CSEProxy) -> OpsHandler[CSEVariable]:

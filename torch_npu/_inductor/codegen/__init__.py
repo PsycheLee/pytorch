@@ -13,7 +13,9 @@ from torch_npu._inductor.codegen._sizevars import simplify
 from torch_npu._inductor.codegen.ir import (num_splits, loopbody__call__, transform_dims_in_indexing,
                                             substituted_dims_in_indexing, generate_indirect_replacements, substitube_indirect_index,
                                             loop_body_block_index_select, simplify_indexing_index_select, loop_body_block_gather_template,
-                                            simplify_indexing_gather_template, loop_body_block_indexput_template, simplify_indexing_indexput_template)
+                                            simplify_indexing_gather_template, loop_body_block_indexput_template, simplify_indexing_indexput_template,
+                                            loop_body_block_scatter_template,
+                                            simplify_indexing_scatter_template)
 from torch_npu._inductor.codegen.scheduling import create_tiling, are_long_distant_nodes
 from torch_npu._inductor.codegen.triton import group_fn, select_index_dtype
 from torch_npu._inductor.codegen.triton import is_compatible
@@ -47,3 +49,5 @@ setattr(CaptureIndexing, 'gather_template', loop_body_block_gather_template)
 setattr(sizevars.SimplifyIndexing, 'gather_template', simplify_indexing_gather_template)
 setattr(CaptureIndexing, 'indexput_template', loop_body_block_indexput_template)
 setattr(sizevars.SimplifyIndexing, 'indexput_template', simplify_indexing_indexput_template)
+setattr(CaptureIndexing, 'scatter_template', loop_body_block_scatter_template)
+setattr(sizevars.SimplifyIndexing, 'scatter_template', simplify_indexing_scatter_template)

@@ -129,11 +129,26 @@ if os.getenv("TRITON_STORE_FUSION"):
     GENERATE_LIST.append(aten.index_put_)
     GENERATE_LIST.append(aten.index_put)
     GENERATE_LIST.append(aten._unsafe_index_put)
+    LOWERING_OVERLOAD_OP.append(aten.index_put_)
+    LOWERING_OVERLOAD_OP.append(aten.index_put)
+    LOWERING_OVERLOAD_OP.append(aten._unsafe_index_put)
+
+
+if os.getenv("TRITON_SCATTER_FUSION"):
+    GENERATE_LIST.append(aten.scatter)
+    GENERATE_LIST.append(aten.scatter_)
+    GENERATE_LIST.append(aten.scatter_reduce)
+    GENERATE_LIST.append(aten.scatter_reduce_)
+    LOWERING_OVERLOAD_OP.append(aten.scatter)
+    LOWERING_OVERLOAD_OP.append(aten.scatter_)
+    LOWERING_OVERLOAD_OP.append(aten.scatter_reduce)
+    LOWERING_OVERLOAD_OP.append(aten.scatter_reduce_)
 
 
 if os.getenv("TRITON_INDEX_FUSION"):
     GENERATE_LIST.append(aten.index)
     GENERATE_LIST.append(aten._unsafe_index)
+
 
 if os.getenv("TRITON_EMBEDDING_FUSION"):
     GENERATE_LIST.append(aten.embedding)    
