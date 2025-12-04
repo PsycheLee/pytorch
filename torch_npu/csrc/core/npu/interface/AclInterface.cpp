@@ -27,6 +27,8 @@ LOAD_FUNCTION(aclrtCreateEventWithFlag)
 LOAD_FUNCTION(aclrtCreateEventExWithFlag)
 LOAD_FUNCTION(aclrtQueryEventWaitStatus)
 LOAD_FUNCTION(aclrtQueryEventStatus)
+LOAD_FUNCTION(aclrtIpcGetEventHandle)
+LOAD_FUNCTION(aclrtIpcOpenEventHandle)
 LOAD_FUNCTION(aclprofCreateStepInfo)
 LOAD_FUNCTION(aclprofGetStepTimestamp)
 LOAD_FUNCTION(aclprofDestroyStepInfo)
@@ -285,6 +287,76 @@ bool IsExistQueryEventRecordedStatus()
     } else {
         return false;
     }
+}
+
+aclError AclIpcGetEventHandle(aclrtEvent event, aclrtIpcEventHandle *handle)
+{
+    typedef aclError (*aclIpcGetEventHandle)(aclrtEvent event, aclrtIpcEventHandle *handle);
+    static aclIpcGetEventHandle func = nullptr;
+    if (func == nullptr) {
+        func = (aclIpcGetEventHandle)GET_FUNC(aclrtIpcGetEventHandle);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtIpcGetEventHandle", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(event, handle);
+}
+
+aclError AclIpcOpenEventHandle(aclrtIpcEventHandle handle, aclrtEvent *event)
+{
+    typedef aclError (*aclIpcOpenEventHandle)(aclrtIpcEventHandle handle, aclrtEvent *event);
+    static aclIpcOpenEventHandle func = nullptr;
+    if (func == nullptr) {
+        func = (aclIpcOpenEventHandle)GET_FUNC(aclrtIpcOpenEventHandle);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtIpcOpenEventHandle", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(handle, event);
+}
+
+bool IsSupportIpcEvent()
+{
+    const static bool is_support = []() -> bool {
+        std::string env = std::string(std::getenv("ENABLE_IPC_EVENT"));
+        if (!env.empty()) {
+            std::cout << "xxx in IsSupportIpcEvent: ENABLE_IPC_EVENT: " << env << std::endl;
+            return env == "1";
+        }
+
+        if (!IsExistCreateEventExWithFlag()) {
+            ASCEND_LOGD("IsSupportIpcEvent return false because aclrtCreateEventExWithFlag does not exist.");
+            return false;
+        }
+
+        auto func = GET_FUNC(aclrtIpcGetEventHandle);
+        if (func == nullptr) {
+            ASCEND_LOGD("IsSupportIpcEvent return false because aclrtIpcGetEventHandle does not exist.");
+            return false;
+        }
+
+        const auto &soc_version = c10_npu::GetSocVersion();
+        const bool is_soc_support =
+            (soc_version >= c10_npu::SocVersion::Ascend910B1 &&
+                soc_version <= c10_npu::SocVersion::Ascend910B4_1) ||
+            (soc_version >= c10_npu::SocVersion::Ascend910_9391);
+        if (!is_soc_support) {
+            ASCEND_LOGD("IsSupportIpcEvent return false because soc version is not supported.");
+            return false;
+        }
+
+        c10::DeviceIndex device_index = c10_npu::current_device();
+        c10_npu::LazySetDevice(device_index);
+
+        aclrtEvent npu_event = nullptr;
+        auto ret = c10_npu::acl::AclrtCreateEventWithFlag(&npu_event, ACL_EVENT_IPC);
+        if (ret != ACL_SUCCESS) {
+            ASCEND_LOGD("IsSupportIpcEvent return false because create event with flag ACL_EVENT_IPC failed.");
+            return false;
+        }
+        (void)aclrtDestroyEvent(npu_event);
+
+            ASCEND_LOGD("IsSupportIpcEvent return true.");
+        return true;
+    }();
+
+    return is_support;
 }
 
 aclError AclProfilingInit(const char *profilerResultPath, size_t length) {
