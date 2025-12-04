@@ -39,7 +39,7 @@ class CatlassEVGOpsMixIn:
         src_dtype: Optional[torch.dtype] = None,
         use_compute_types: bool = False,
     ) -> str:
-        return x
+        raise NotImplementedError
 
     @staticmethod
     def constant(value: Any, dtype: Any) -> str:

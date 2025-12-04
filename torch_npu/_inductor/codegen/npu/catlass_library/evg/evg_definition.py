@@ -343,6 +343,8 @@ def BroadcastPropagation(dag: EpilogueVisitorGraph):
             )
         if row_broadcast:
             node.metadata.broadcast = BroadcastType.RowBroadcast
+            if len(node.metadata.shape) == 1:
+                node.metadata.shape = (1, node.metadata.shape[0])
 
 
 def SetNodeImpl(dag: EpilogueVisitorGraph):
