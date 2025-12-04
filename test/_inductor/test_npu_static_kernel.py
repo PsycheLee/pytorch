@@ -3,10 +3,10 @@ import subprocess
 import datetime
 from pathlib import Path
 import stat
+from torch.testing._internal.common_utils import TestCase, run_tests
 import torch_npu
 from torch_npu._inductor.config import log
 from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
-from torch.testing._internal.common_utils import TestCase, run_tests
 from torch_npu._inductor.npu_static_kernel import safe_resolve_output_dir
 
 
