@@ -4,7 +4,7 @@ from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_dev
 from torch_npu.utils._inductor import NPUDeviceOpOverrides
 from torch_npu._inductor.config import config as npu_config
 from torch_npu._inductor.npu_device import NewNPUDeviceOpOverrides
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch.testing._internal.common_utils import TestCase, run_tests
 
 
 class TestNpuDevice(TestCase):
