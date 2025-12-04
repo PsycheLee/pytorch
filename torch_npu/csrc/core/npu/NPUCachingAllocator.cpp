@@ -2389,7 +2389,7 @@ public:
     static size_t round_size(size_t size)
     {
         constexpr size_t kPadSize = 32;
-        if (should_apply_legacy_round_padding()) {
+        if (true) {
             size += kPadSize;
         }
 
