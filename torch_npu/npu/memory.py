@@ -200,6 +200,7 @@ def pin_memory_stats():
     - ``peak``: maximum value of this metric.
     """
     result = []
+    
     def _recurse_add_to_result(prefix, obj):
         if isinstance(obj, dict):
             if len(prefix) > 0:
