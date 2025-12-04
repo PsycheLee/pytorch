@@ -1233,12 +1233,6 @@ class NPUIndexTritonKernel(TritonKernel):
                 node.is_no_loop_axis):
                 remove_mask_from_node(node.name)
 
-        sorted_axis_names = [axis.name for axis in self.sorted_axis]
-        for mask_var in mask_vars_copy:
-            axis_name = mask_var.removesuffix('mask')
-            
-            if axis_name not in sorted_axis_names:
-                remove_mask_from_node(axis_name)
 
     def numof_reduction_axis(self):
         root = self.range_trees[-1]
@@ -2072,8 +2066,9 @@ class NPUIndexTritonKernel(TritonKernel):
                         self.loads._lines[index] = new_line
 
                 for index, line in enumerate(self.compute._lines):
-                    if "_index_" not in line:
+                    if "_index_" not in line and 'tl.zeros' not in line:
                         new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
+                        new_line = new_line.replace(f"{axis_name.upper()}BLOCK_SUB", f"{size}", 1)
                         self.compute._lines[index] = new_line
 
                 suffix = ["None"] * len(self.tiling_axis)
@@ -2089,70 +2084,72 @@ class NPUIndexTritonKernel(TritonKernel):
                                f"[{', '.join(insert_sizes)}], [{', '.join(strides)}])"
                 return self.cse.generate(self.compute, insert_slice, dtype=src.dtype)
 
+
             @staticmethod
-            def index_select(src_name: str, weight_index: CSEVariable, indirect_var, set_indirect, bound, src_shape) -> CSEVariable:
+            def index_select(src_name: str, weight_index: CSEVariable, indirect_var, set_indirect, bound) -> CSEVariable:
+                def fallback_index_select_sotre(name, weight_index, indirect_var, bound):
+                    new_indirect_var = V.indirect_indexing(indirect_var, bound)
+                    new_index = sympy_subs(weight_index, {sympy_index_symbol(new_indirect_var.name): sympy_index_symbol(indirect_var.name)})
+                    return V.load(name, new_index)
+
+                indirect_indexing = self.is_indirect_indexing(weight_index)
+                # Fallback to tl.load
+                if not indirect_indexing:
+                    return fallback_index_select_sotre(src_name, weight_index, indirect_var, bound)
                 var = self.args.input(src_name)
                 dtype = V.graph.get_dtype(src_name)
+                key_index = self.find_indirect_axis(set_indirect)
+                if not (key_index):
+                    return fallback_index_select_sotre(src_name, weight_index, indirect_var, bound)
+                output_index = sympy_subs(weight_index, {sympy_index_symbol(indirect_var.name): key_index})
+                output_index_analysier = IndexAnalysis(self, output_index)
+                output_index_analysier.analyze_index()
 
-                dense_list = self.dense_size_list()
-                tile_size = dense_list[-1]
-                var_list = [str(var) for var in reversed(self.golden_var_list)]
-                numels = [self.numels[var[0]] for var in var_list]
+                var_list = [str(var) for var in reversed(output_index_analysier.var_list)]
+                tiling_offset = []
+                numels_axis_var = []
+                for axis_key in reversed(output_index_analysier.var_list):
+                    axis = self.range_tree_nodes[axis_key]
+                    BLOCK_NAME = f"{axis.name.upper()}BLOCK"
+                    BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
+                    axis_offset = "0"
+                    if axis.is_split_axis:
+                        offset = f"{axis.name}_offset"
+                        axis_offset = f"{offset} + (loop_{axis.name} * {BLOCK_NAME_SUB})"
+                    else:
+                        axis_persistent_reduction = axis.name[0] == 'r' and self.persistent_reduction
+                        if (not axis.is_no_loop_axis) and (not axis_persistent_reduction):
+                            axis_offset = f"(loop_{axis.name} * {BLOCK_NAME_SUB})"
+                    tiling_offset.append(axis_offset)
 
-                # A2/A3 use npu_triton_helpers, else use SIMT libdevice.index_select
-                # Current indirect_indexing only can handle index_select, if use other indirect op, need modify.
-                if inductor_npu_config.target.arch in ('Ascend910B', 'Ascend910_9382'):
-                    index_size = "*".join(dense_list[0:-1])
-                    line = f"tl.reshape({indirect_var}, [{index_size}])"
-                    index_var = self.cse.generate(self.compute, line, dtype=indirect_var.dtype)
-                    line = f"npu_triton_helpers.index_select({var}, {index_var}, {bound}, {index_size}, 0, {tile_size}, {(bound,  numels[-1])})"
-                    if len(dense_list) == 3:
-                        gather_var = self.cse.generate(self.compute, line, dtype=indirect_var.dtype)
-                        gather_out_shape = ",".join(dense_list)
-                        line = f"tl.reshape({gather_var}, [{gather_out_shape}])"
-                else:
-                    tiling_offset = []
-                    numels_axis_var = []
-                    for axis_key in reversed(self.golden_var_list):
-                        axis = self.range_tree_nodes[axis_key]
-                        BLOCK_NAME = f"{axis.name.upper()}BLOCK"
-                        BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
-                        axis_offset = "0"
-                        mask_offset = None
-                        if axis.is_split_axis:
-                            offset = f"{axis.name}_offset"
-                            mask_offset = f"{BLOCK_NAME}+{offset}"
-                            axis_offset = f"{offset} + (loop_{axis.name} * {BLOCK_NAME_SUB})"
-                        else:
-                            axis_persistent_reduction = axis.name[0] == 'r' and self.persistent_reduction
-                            if (not axis.is_no_loop_axis) and (not axis_persistent_reduction):
-                                axis_offset = f"(loop_{axis.name} * {BLOCK_NAME_SUB})"
-                        tiling_offset.append(axis_offset)
-                        if mask_offset:
-                            axis_range = f"min({mask_offset}, {axis.name}_numel)"
-                        else:
-                            axis_range = f"{axis.name}_numel"
-                        numels_axis_var.append(axis_range)
+                    if axis.is_split_axis:
+                        axis_range = f"min({BLOCK_NAME}+{axis.name}_offset, {axis.name}_numel)"
+                    else:
+                        axis_range = f"{axis.name}_numel"
+                    numels_axis_var.append(axis_range)
 
-                    tiling_offset_val = ", ".join(tiling_offset)
-                    tile_size = var_list[-1].upper() + "BLOCK_SUB"
+                tile_size = var_list[-1].upper() + "BLOCK_SUB"
+                if self.contains_cat_node():
+                    stride_list = tuple(reversed(output_index_analysier.stride_list))
+                    embedding_dim = stride_list[-2] if len(stride_list) > 1 else 1
+                    numels_axis_var[-1] = str(embedding_dim)
+                    tile_size = str(embedding_dim)
 
-                    if self.contains_cat_node():
-                        embedding_dim = -1
-                        for axis_val in weight_index.as_ordered_terms():
-                            if '*' in str(axis_val) and 'tmp' in str(axis_val):
-                                for v in axis_val.atoms():
-                                    if v.is_Integer:
-                                        embedding_dim = int(v)
-                                        break
-                        numels_axis_var[-1] = str(embedding_dim)
-                        tile_size = str(embedding_dim)
-
-                    numels_val = ", ".join(numels_axis_var)
-                    index_shape = ",".join(dense_list[0:-1])
+                tiling_offset_val = ", ".join(tiling_offset)
+                numels_val = ", ".join(numels_axis_var)
+                if len(var_list) > 1:
+                    index_shape = ",".join([var.upper() + "BLOCK_SUB" for var in var_list[0:-1]])
                     line = f"tl.reshape({indirect_var}, [{index_shape}])"
-                    index_var = self.cse.generate(self.compute, line, dtype=indirect_var.dtype)
-                    line = f"tl.index_select({var}, {index_var}, {bound}, {tile_size}, ({tiling_offset_val}), ({numels_val}))"
+                    indirect_var = self.cse.generate(self.compute, line, dtype=indirect_var.dtype)
+                line = f"tl.index_select({var}, {indirect_var}, {bound}, {tile_size}, ({tiling_offset_val}, ), ({numels_val}, ))"
+
+                output_index_analysier.analyze_reshape_sizes()
+                if output_index_analysier.need_reshape:
+                    reshape_shape = output_index_analysier.reshape_sizes
+                    reshape_shape[-1] = tile_size
+                    reshape_shape = ", ".join(reshape_shape)
+                    load_var = self.cse.generate(self.compute, line, dtype=dtype)
+                    line = f"tl.reshape({load_var}, ({reshape_shape}))"
                 return self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)

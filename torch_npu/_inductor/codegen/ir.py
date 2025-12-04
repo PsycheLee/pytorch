@@ -208,22 +208,37 @@ def substitube_indirect_index(self, index):
 
     if indirect_index:
         return sympy_subs(index, self.indirect_replacements)
-    return None 
+    return None
 
 
-def get_load_index_key(find_node, node_map):
-    load_index_node = None
+def get_load_index_from_subblock(loop_body, subblock):
+    node_map = {}
+    for node in subblock.graph.nodes:
+        node_map[node.name] = node
+        load_index = get_load_index_key(loop_body, node, node_map)
+        if load_index:
+            return load_index
+    
+    return None
+
+
+def get_load_index_key(loop_body, find_node, node_map):
     for node in find_node.args:
         if not isinstance(node, torch.fx.node.Node):
             continue
         node = node_map[node.name]
         if 'load' in node.name:
             return node
-        load_node = get_load_index_key(node, node_map)
+        if 'masked_subblock' in node.name:
+            if node.name not in loop_body.subblocks:
+                raise RuntimeError(f"can't find {node.name} in loopbody")
+            load_node = get_load_index_from_subblock(loop_body, loop_body.subblocks[node.name])
+        else:
+            load_node = get_load_index_key(loop_body, node, node_map)
         if load_node:
             return load_node
 
-    return load_index_node
+    return None
 
 
 def generate_indirect_replacements(self):
@@ -254,7 +269,7 @@ def generate_indirect_replacements(self):
         indirect_var_symbol = sympy_index_symbol(indirect_var)
         V.kernel.force_simt_template_choice = True
 
-        load_node = get_load_index_key(node, node_map)
+        load_node = get_load_index_key(self, node, node_map)
         if not load_node:
             continue
         indirect_node_map[indirect_var] = (node, load_node)
@@ -274,14 +289,14 @@ def loopbody__call__(self, *indices):
     return result
 
 
-def loop_body_block_index_select(self, name: str, index: sympy.Expr, indirect_var, set_indirect, bound, src_shape):
+def loop_body_block_index_select(self, name: str, index: sympy.Expr, indirect_var, set_indirect, bound):
     index = self._simplify(index)
     index = self._add_index(index, MemoryUsageType.LOAD, buffer_name=name)
-    return self._inner.index_select(name, index, indirect_var, str(set_indirect), bound, src_shape)
+    return self._inner.index_select(name, index, indirect_var, str(set_indirect), bound)
 
 
-def simplify_indexing_index_select(self, name: str, index: sympy.Expr, indirect_var, set_indirect, bound, src_shape):
-    return self._inner.index_select(name, self._simplify(index), indirect_var, str(set_indirect), bound, src_shape)
+def simplify_indexing_index_select(self, name: str, index: sympy.Expr, indirect_var, set_indirect, bound):
+    return self._inner.index_select(name, self._simplify(index), indirect_var, str(set_indirect), bound)
 
 
 def loop_body_block_gather_template(self, name: str, index: sympy.Expr, indirect_var, set_indirect, index_boundary):

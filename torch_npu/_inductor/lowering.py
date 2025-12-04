@@ -283,7 +283,7 @@ def _register_npu_inductor_fallbacks():
             weight_idx = [set_indirect] + [*idx[indices_ndim:]]
             index_loader = weight.data.make_indexer()
             loader_name = weight.data.get_name()
-            return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[0]), [int(size) for size in new_size])
+            return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[0]))
 
         return Pointwise.create(
             device=weight.get_device(),
@@ -298,7 +298,20 @@ def _register_npu_inductor_fallbacks():
         if node.meta.get("skip_lowering", False):
             return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
 
-        return lowering_index_select(weight, 0, indices)
+        def should_use_template():
+            weight_size = weight.get_size()
+            indice_size = indices.get_size()
+            if any([x == 1 for x in weight_size]) or any([x == 1 for x in indice_size]):
+                return False
+            if isinstance(weight.data, ir.BaseView) or \
+                isinstance(indices.data, ir.BaseView):
+                return False
+
+            return True
+        if should_use_template():
+            return lowering_index_select(weight, 0, indices)
+        
+        return lowering.embedding(weight, indices)
 
     @register_lowering(aten.gather, type_promotion_kind=None)
     def gather(x, dim, index, sparse_grad=False):
