@@ -3300,7 +3300,7 @@ class TestTorchDeviceType(TestCase):
             out = torch.addcmul(a, b, c, value=-1)
             self.assertTrue(not (out.isnan() or out.isinf()))
     
-    @onlyCUDA
+    @onlyPRIVATEUSE1
     def test_addcmul_cuda_errors_with_cpu_scalars(self, device):
         # Logic is dtype agnostic, so dtype isn't tested
         alpha = 0.5
