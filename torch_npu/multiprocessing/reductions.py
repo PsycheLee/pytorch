@@ -17,6 +17,15 @@ from torch.multiprocessing.reductions import (
 import torch_npu
 
 
+def rebuild_npu_event(device, handle):
+    return torch.npu.Event.from_ipc_handle(device, handle)
+
+
+def _npu_reduce_event(event):
+    handle = event.ipc_handle()
+    return (rebuild_npu_event, (event.device, handle))
+
+
 def rebuild_npu_tensor(
     tensor_cls,
     tensor_size,
@@ -186,6 +195,8 @@ def _npu_reduce_storage(storage):
 
 
 def _add_reductions_methods():
+    multiprocessing.reduction.register(torch.npu.Event, _npu_reduce_event)
+
     torch.multiprocessing.reductions.reduce_tensor = _npu_reduce_tensor
     torch.multiprocessing.reductions.reduce_storage = _npu_reduce_storage
 
