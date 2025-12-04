@@ -3,7 +3,7 @@ import torch._ops
 from torch._inductor import ir
 from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
-from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper
+from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper, StorageBox, View
 from torch._inductor.ir import Reduction, Pointwise
 from torch._inductor.lowering import sum_
 from torch._inductor.utils import sympy_product
@@ -39,11 +39,14 @@ from torch._inductor.lowering import (
     rsqrt,
     mul
 )
+from torch._inductor.lowering import (unsqueeze, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view, check_and_broadcast_indices, index_output_size_and_inner_fn, expand, clone, new_empty)
 from torch._inductor.lowering import embedding as inductor_embedding
-import torch._inductor.virtualized as V
+from torch._inductor.virtualized import V, ops, OpsValue
 import torch_npu
-from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 
+from .ir import IndexputTemplate
+from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
+from torch_npu._inductor.ir import ConcatKernel
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
     if op in decompositions and not override_decomp:
@@ -204,10 +207,14 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(npu.npu_dtype_cast, type_promotion_kind=None)
     def _convert_npu_type(x: TensorBox, dtype: torch.dtype):
+        if x.dtype == torch.float64 and dtype == torch.int64:
+            return fallback_handler(aten.to.dtype)(x, dtype, copy=True)
         return to_dtype(x, dtype, copy=True)
 
     @register_lowering(npu._npu_dtype_cast, type_promotion_kind=None)
     def _convert__npu_type(x: TensorBox, dtype: torch.dtype):
+        if x.dtype == torch.float64 and dtype == torch.int64:
+            return fallback_handler(aten.to.dtype)(x, dtype, copy=True)
         return to_dtype(x, dtype, copy=True)
 
     def var_mean_sum_(x, axis, correction, keepdim, return_mean):
@@ -263,18 +270,264 @@ def _register_npu_inductor_fallbacks():
             x, axis=axis, correction=correction, keepdim=keepdim, return_mean=False
         )
 
+    def lowering_index_select(weight, dim, indices):
+        assert isinstance(weight, TensorBox)
+        assert isinstance(indices, TensorBox)
+        assert "int" in str(indices.get_dtype())
+        indices_loader = indices.make_loader()
+        indices_ndim = len(indices.get_size())
+        weight_size = weight.get_size()
+        new_size = [*indices.get_size(), *weight_size[1:]]
+
+        def fn(idx):
+            assert len(idx) == len(new_size), f"{idx} != {new_size}"
+            var_index = indices_loader(idx[:indices_ndim])
+            set_indirect = ops.indirect_indexing(var_index, weight_size[0])
+            weight_idx = [set_indirect] + [*idx[indices_ndim:]]
+            index_loader = weight.data.make_indexer()
+            loader_name = weight.data.get_name()
+            return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[0]), [int(size) for size in new_size])
+
+        return Pointwise.create(
+            device=weight.get_device(),
+            dtype=weight.get_dtype(),
+            inner_fn=fn,
+            ranges=new_size,
+        )
+
     @register_lowering(aten.embedding, type_promotion_kind=None)
     def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
-        node = V._current_node
+        node = V.current_node
         if node.meta.get("skip_lowering", False):
-            return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False)
+            return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
 
-        return inductor_embedding(weight, indices, padding_idx, scale_grad_by_freq, sparse)
+        return lowering_index_select(weight, 0, indices)
+
+    @register_lowering(aten.gather, type_promotion_kind=None)
+    def gather(x, dim, index, sparse_grad=False):
+        # sparse_grad doesn't affect forward computation,
+        # and backward tracing is taken care of by AOT Autograd
+        assert isinstance(x, TensorBox)
+        if index.get_numel() == 0:
+            # Empty index case. Return an empty array with the same shape
+            return new_empty(x, index.get_size())
+
+        assert index.get_dtype() == torch.int64
+        size = x.get_size()
+        offset = len(size) == 0
+        dim = _validate_dim(x, dim, offset)
+
+        if offset:
+            x = expand(x, [1])
+            size = [1]
+
+        index_loader = index.make_loader()
+        loader_name = x.data.get_name()
+        x_loader = x.data.make_indexer()
+        index_boundary = size[dim]
+        index_stride = [int(s) for s in index.data.layout.stride]
+
+        def fn(idx):
+            idx = list(idx)
+            index_value = index_loader(idx)
+            gather_idx = ops.indirect_indexing(index_value, size[dim])
+            if len(idx) == 0:
+                idx = [gather_idx]
+            else:
+                idx[dim] = gather_idx
+            
+            return ops.gather_template(loader_name, x_loader(idx), index_value, gather_idx, index_stride, int(dim), int(index_boundary))
+
+        return Pointwise.create(
+            device=x.get_device(),
+            dtype=x.get_dtype(),
+            inner_fn=fn,
+            ranges=index.get_size(),
+        )
+
+    
+    def index_put_impl_(self, indices, values, accumulate, check, may_realize=False):
+        if may_realize:
+
+            def try_get_name(x):
+                if isinstance(x, ir.TensorBox):
+                    x = x.data
+                if isinstance(x, ir.BaseView):
+                    x = x.unwrap_view()
+                if isinstance(x, ir.StorageBox):
+                    x = x.data
+                return x.get_name() if isinstance(x, ir.Buffer) else None
+
+            def indice_slice_from_randperm(indice):
+                # Refer to: https://github.com/pytorch/pytorch/pull/139366#discussion_r1825424660
+                # For this specific pattern, indices is unique as coming from torch.randperm.
+                # However, as the content of the indices is unknown, we have to check this specific pattern.
+                if isinstance(indice, TensorBox) and isinstance(indice.data, ir.BaseView):
+                    indice = indice.data.unwrap_view()
+                    return (
+                        isinstance(indice, ir.StorageBox)
+                        and isinstance(indice.data, ir.ExternKernel)
+                        and getattr(indice.data, "fx_node", None)
+                        and indice.data.fx_node.target == torch.ops.aten.randperm.default
+                    )
+                return False
+
+            if try_get_name(self) in values.get_read_names() and not all(
+                indice_slice_from_randperm(indice) for indice in indices
+            ):
+                # Fix issue: https://github.com/pytorch/pytorch/issues/138908
+                # When self and values have memory overlapping, indices may
+                # contain duplicate values, potentially causing incorrect results since
+                # the load of `values` might contain modified value from the store of `self`.
+                # To address this, store values in a temporary buffer in such cases.
+                values.realize()
+
+        # Dispatch to masked fill for single boolean index with single value
+        if (
+            values.get_numel() == 1
+            and len(indices) == 1
+            and indices[0].get_dtype() in (torch.bool, torch.uint8)
+        ):
+            mask = indices[0]
+            for _ in range(len(mask.get_size()), len(self.get_size())):
+                mask = unsqueeze(mask, -1)
+            return index_put_as_masked_fill(self, [mask], values, accumulate)
+
+        # Fallback in torch deterministic mode
+        if torch.are_deterministic_algorithms_enabled():
+            return index_put_fallback(self, indices, values, accumulate)
+
+        # Fallback if there is a boolean index
+        for index in indices:
+            if index is not None and index.get_dtype() in (torch.bool, torch.uint8):
+                return index_put_fallback(self, indices, values, accumulate)
+
+        x_size = self.get_size()
+        x_ndim = len(x_size)
+
+        if accumulate and needs_fallback_due_to_atomic_add_limitations(self.get_dtype()):
+            # self is an scalar Tensor
+            if x_ndim == 0:
+                self = view(self, [1])
+            self = index_put_fallback(self, indices, values, accumulate)
+            if x_ndim == 0:
+                self = view(self, [])
+            return self
+
+        values = to_dtype(values, self.get_dtype())
+
+        try:
+            # Note that code will only get here when dtype is uint32
+            indices, tensor_indices = check_and_broadcast_indices(
+                indices, self.get_device()
+            )
+        except NotImplementedError:
+            return index_put_fallback(self, indices, values, accumulate)
+
+        indices_loaders = [i.make_loader() if i is not None else None for i in indices]
+
+        assert isinstance(self, TensorBox)
+        self.realize()
+
+        # self is an scalar Tensor
+        if x_ndim == 0:
+            self = view(self, [1])
+
+        # We can use the first one since they are all required to be the same size
+        tensor_size = list(indices[tensor_indices[0]].get_size())
+        indexed_size = [x_size[i] for i in range(len(indices))]
+
+        expected_vals_size, inner_fn = index_output_size_and_inner_fn(
+            x_size,
+            indices,
+            tensor_indices,
+            tensor_size,
+            indices_loaders,
+            indexed_size,
+            None,
+            check=check,
+        )
+
+        values = expand(values, expected_vals_size)
+        # all guards are set above during broadcast_tensors and expand
+        if len(indices_loaders) == 1 and not accumulate:
+            scatter = IndexputTemplate(
+                device=self.get_device(),
+                dtype=self.get_dtype(),
+                inner_fn=values.make_loader(), # load values
+                ranges=expected_vals_size,  # iter_ranges,
+                output_indexer=inner_fn, # store values
+                scatter_mode=None,
+            )
+        else:
+            scatter = ir.Scatter(
+                device=self.get_device(),
+                dtype=self.get_dtype(),
+                inner_fn=values.make_loader(), # load values
+                ranges=expected_vals_size,  # iter_ranges,
+                output_indexer=inner_fn, # store values
+                scatter_mode="atomic_add" if accumulate else None,
+            )
+        buffer = ir.ComputedBuffer(
+            name=None,
+            layout=ir.MutationLayoutSHOULDREMOVE(self),
+            data=scatter,
+        )
+        buffer.name = V.graph.register_buffer(buffer)
+        V.graph.register_operation(buffer)
+
+        if x_ndim == 0:
+            self = view(self, [])
+        return self
+    
+    # All the indexing decompositions are written in terms of index, index_put, and index_put_
+    # We cannot have this lowering as a decomposition as it introduces
+    # mutation in the graph, which is bad for Aot Autograd. Aot Autograd runs dead
+    # code elimination and common subexpression elimination optimizations, which
+    # assume graphs to be side-effect free. More details at
+    # https://github.com/pytorch/torchdynamo/issues/1235
+    # and
+    # https://github.com/pytorch/torchdynamo/issues/1863
+    @register_lowering(aten.index_put)
+    def index_put(x, indices, values, accumulate=False):
+        return index_put_impl_(
+            clone(x), indices, values, accumulate, check=True, may_realize=False
+        )
+
+
+    @register_lowering(aten._unsafe_index_put)
+    def _unsafe_index_put(x, indices, values, accumulate=False):
+        return index_put_impl_(
+            clone(x), indices, values, accumulate, check=False, may_realize=False
+        )
+
+    @register_lowering(aten.index_put_, type_promotion_kind=None)
+    def index_put_(self, indices, values, accumulate=False):
+        return index_put_impl_(
+            self, indices, values, accumulate, check=True, may_realize=True
+        )
+
+    @register_lowering(aten.index, type_promotion_kind=None)
+    def index(x, indices):
+        # check whether is high dim index_select
+        valid_indices = [indice for indice in indices if indice]
+        if (len(valid_indices) == 1 and indices.index(valid_indices[0]) == 0):
+            dim = indices.index(valid_indices[0])
+            return lowering_index_select(x, dim, valid_indices[0])
+
+        return lowering.index(x, indices)
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        from torch_npu._inductor.ir import ConcatKernel
-        return ConcatKernel.lowering_cat(inputs, dim)
+        input_dims = len(inputs[0].get_size())
+
+        if input_dims > 1:
+            if dim == -1 or dim == input_dims - 1:
+                return ConcatKernel.lowering_cat(inputs, dim)
+            else:
+                return fallback_handler(aten.cat.default)(inputs, dim)
+
+        return lowering.cat(inputs, dim=dim)
 
     @register_lowering(aten.native_layer_norm)
     def native_layer_norm(

@@ -18,6 +18,7 @@ class GemmOperation:
         block_swizzle=None,
         block_epilogue=None,
         D=None,
+        allow_hf32=False,
     ):
         self.gemm_kind = gemm_kind
         self.arch = arch
@@ -31,6 +32,13 @@ class GemmOperation:
         if self.D is None:
             self.D = self.C
 
+        self.hf32_mode = False
+        if (
+            allow_hf32
+            and self.A.element == DataType.f32
+            and self.B.element == DataType.f32
+        ):
+            self.hf32_mode = True
         self.element_epilogue = element_epilogue
         self.block_swizzle = block_swizzle
         self.block_epilogue = block_epilogue
@@ -49,7 +57,10 @@ class GemmOperation:
         )
 
     def dispatch_policy_name(self):
-        return f"{ShortDispatchPolicyNames[self.dispatch_policy]}"
+        res = f"{ShortDispatchPolicyNames[self.dispatch_policy]}"
+        if self.hf32_mode:
+            res += "-hf32"
+        return res
 
     def block_swizzle_name(self):
         return f"{ShortBlockSwizzleNames[self.block_swizzle]}"
@@ -98,7 +109,11 @@ class GemmOperation:
 
     def dispatch_policy_typename(self):
         # TODO: maybe we could replace the "ArchTag" with the actual arch tag here
-        return DispatchPolicyTag[self.dispatch_policy]
+        res = DispatchPolicyTag[self.dispatch_policy]
+        if "HF32_MODE" in res:
+            hf32_str = "true" if self.hf32_mode else "false"
+            res = res.replace("HF32_MODE", hf32_str)
+        return res
 
     def swap_as_evg_kernel(self):
         if self.gemm_kind not in EVGGemmKindMap:

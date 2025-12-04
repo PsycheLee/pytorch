@@ -31,6 +31,7 @@ from torch_npu._inductor.codegen.npu.catlass_python_evg import (
     MockCatlassHandler,
 )
 
+from ...autotune_process import FusedCatlassBenchmarkRequest
 from ... import config as npu_config
 from ...lowering import _init_set
 from .npu_kernel import NPUTemplateBuffer
@@ -89,7 +90,7 @@ class NPUCPPScheduling(BaseScheduling):
             assert node1.node, "node1.node should not be None"
             assert node2.node, "node2.node should not be None"
             fnode1 = cast(FusedSchedulerNode, node1)
-            return self._can_fuse_eplilogue_impl(
+            return self._can_fuse_epilogue_impl(
                 fnode1.get_template_node(),  # type: ignore[arg-type]
                 self._unwrap_epilogue_nodes(fnode1),
                 node2,  # type: ignore[arg-type]
@@ -141,6 +142,7 @@ class NPUCPPScheduling(BaseScheduling):
         template_node: BaseSchedulerNode,
         epilogue_nodes: Sequence[BaseSchedulerNode],
         prologue_nodes: Sequence[BaseSchedulerNode],
+        only_src_code=False,
     ):
         """
         Codegen a NPU template, possibly with fused epilogues
@@ -176,20 +178,41 @@ class NPUCPPScheduling(BaseScheduling):
 
         with V.set_kernel_handler(kernel):
             src_code = render()
-            node_schedule = [template_node, *epilogue_nodes]
-            kernel_name = self.define_kernel(src_code, node_schedule)
+            if not only_src_code:
+                node_schedule = [template_node, *epilogue_nodes]
+                kernel_name = self.define_kernel(src_code, node_schedule)
 
         # debug printing values of intermediate tensors
-        _, call_args, arg_signatures, _ = kernel.args.python_argdefs()
-        debug_printer_manager = V.graph.wrapper_code.debug_printer
-        debug_printer_manager.set_printer_args(
-            call_args, kernel_name, arg_signatures, kernel
-        )
-        with debug_printer_manager:
-            kernel.call_kernel(kernel_name, ctb)
+        if not only_src_code:
+            _, call_args, arg_signatures, _ = kernel.args.python_argdefs()
+            debug_printer_manager = V.graph.wrapper_code.debug_printer
+            debug_printer_manager.set_printer_args(
+                call_args, kernel_name, arg_signatures, kernel
+            )
+            with debug_printer_manager:
+                kernel.call_kernel(kernel_name, ctb)
 
-        V.graph.removed_buffers |= kernel.removed_buffers
-        self.free_buffers_in_scheduler()
+            V.graph.removed_buffers |= kernel.removed_buffers
+            self.free_buffers_in_scheduler()
+
+        size_args = V.graph.sizevars.size_hints(kernel.get_layout_args())
+        return src_code, size_args
+
+    def generate_kernel_code_from_nodes(self, nodes, benchmark_kernel=False):
+        template_node = nodes[0]
+        epilogue_nodes = nodes[1:]
+        src_code, extra_args = self.codegen_template(
+            template_node, epilogue_nodes, [], only_src_code=True
+        )
+        # FIXME: use a clear way to set kernel name
+        kernel_name = "npu_fused_catlass_tmp"
+        src_code = src_code.replace("KERNEL_NAME", kernel_name)
+        if benchmark_kernel:
+            return FusedCatlassBenchmarkRequest(
+                kernel_name, src_code, template_node, epilogue_nodes, extra_args
+            )
+        else:
+            return src_code
 
     @staticmethod
     def _unwrap_epilogue_nodes(

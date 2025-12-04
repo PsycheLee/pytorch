@@ -45,6 +45,8 @@ class TileGenerator:
                 self.block_name[axis] = f"{name.upper()}BLOCK"
             if axis in self.tiling_axis:
                 self.sub_block_name[axis] = f"{name.upper()}BLOCK_SUB"
+        self.program_threshold = config.num_vector_core // 8 if self.tiny_kernel else config.num_vector_core // 2
+        self.program_threshold = 0 if self.max_total_numel < 128 else self.program_threshold
 
     def calcu_last_split_blocks(self, axis):
         splits = 1
@@ -169,8 +171,8 @@ class TileGenerator:
                         self.blocks[axis] = last_blocks
                         self.candidate_blocks.append(tuple(self.blocks))
                     break
-                program_threshold = config.num_vector_core // 8 if self.tiny_kernel else config.num_vector_core // 2
-                if total_programs > program_threshold or self.dual_reduction:
+
+                if total_programs > self.program_threshold or self.dual_reduction:
                     if len(self.candidate_blocks) > 2:
                         self.candidate_blocks.pop(0)
                     self.candidate_blocks.append(tuple(self.blocks))
@@ -186,7 +188,7 @@ class TileGenerator:
                     self.blocks[axis] = numel - step
                     self.sub_blocks[axis] = self.blocks[axis]
                 total_programs = calc_total_programs()
-                if self.blocks[axis] == 1 and (total_programs > program_threshold or self.dual_reduction):
+                if self.blocks[axis] == 1 and (total_programs > self.program_threshold or self.dual_reduction):
                     self.candidate_blocks.append(tuple(self.blocks))
             else:
                 if numel >= 32:
@@ -238,6 +240,15 @@ class TileGenerator:
 
         return total_numel < self.stop_numel
 
+    def add_multibuffer(self):
+        new_cfg = []
+        for self_config in self.configs:
+            self_config.kwargs['multibuffer'] = False
+            config_copied = copy.deepcopy(self_config)
+            config_copied.kwargs['multibuffer'] = True
+            new_cfg.append(config_copied)
+        self.configs.extend(new_cfg)
+
     def descend_split_tiling(self):
 
         tiling_not_low_dims = [x for x in self.tiling_axis if x not in self.low_dims]
@@ -276,3 +287,4 @@ class TileGenerator:
                 # descend low dims, need to descend all axis at the same time
             self.descend_all_low_dims()
             break
+        self.add_multibuffer()

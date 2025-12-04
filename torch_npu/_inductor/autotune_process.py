@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import ctypes
 import dataclasses
 import functools
@@ -23,6 +24,8 @@ from torch._inductor.autotune_process import (
     BenchmarkRequest, NonzeroWorkspaceNotSupportedError, TensorMeta)
 from torch._inductor.codecache import DLLWrapper
 from torch._inductor.runtime.benchmarking import benchmarker
+from torch._inductor.select_algorithm import AlgorithmSelectorCache
+from torch._inductor.virtualized import V
 
 from .codecache import NPUCodeCache
 
@@ -62,6 +65,57 @@ def patch_tuning_process_pool():
         return list(range(count))
 
     TuningProcessPool.get_device_list = get_device_list
+
+
+class FusedCatlassBenchmarkRequest():
+    def __init__(
+        self,
+        kernel_name,
+        src_code,
+        template_node,
+        epilogue_nodes,
+        extra_args,
+    ):
+        self.kernel_name = kernel_name
+        self.src_code = src_code
+        self.template_node = template_node
+        self.epilogue_nodes = epilogue_nodes
+        self.extra_args = extra_args
+        self.bmreq = None
+
+    def get_intput_outputs(self):
+        kernel_inputs = copy.copy(self.template_node.node.inputs)
+        kernel_outputs = self.template_node.node
+
+        for epi_node in self.epilogue_nodes:
+            for name in epi_node.node.get_read_names():
+                if name == self.template_node.node.get_name():
+                    continue
+                inp_buf = None
+                if name in V.graph.name_to_buffer:
+                    inp_buf = V.graph.name_to_buffer[name]
+                elif name in V.graph.graph_inputs:
+                    inp_buf = V.graph.graph_inputs[name]
+                if inp_buf in kernel_inputs:
+                    continue
+                assert inp_buf is not None
+                kernel_inputs.append(inp_buf)
+        return kernel_inputs, kernel_outputs
+
+    def benchmark(self):
+        kernel_inputs, kernel_outputs = self.get_intput_outputs()
+
+        self.bmreq = NPUBenchmarkRequest(
+            kernel_name=self.kernel_name,
+            input_tensor_meta=TensorMeta.from_irnodes(kernel_inputs),
+            output_tensor_meta=TensorMeta.from_irnodes(kernel_outputs),
+            extra_args=self.extra_args,
+            source_code=self.src_code,
+            is_mix=self.template_node.node.is_mix,
+        )
+        example_inputs = ()
+        res = self.bmreq.benchmark(*example_inputs)
+        return res, None
 
 
 class NPUDeviceBenchmarkMixin:

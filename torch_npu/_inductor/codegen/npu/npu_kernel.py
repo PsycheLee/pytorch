@@ -519,6 +519,7 @@ class NPUTemplateCaller(ChoiceCaller):
         self.category = category
         self.make_kernel_render = make_kernel_render
         self.bmreq = bmreq
+        self.fbmreq = None  # Store FusedCatlassBenchmarkRequest
         self.epilogue_fusion_type = epilogue_fusion_type
         self.template = template
         self.is_mix = is_mix
@@ -579,3 +580,6 @@ class NPUTemplateCaller(ChoiceCaller):
                 is_mix=self.is_mix,
             )
         )
+
+    def get_make_kernel_render(self):
+        return self.make_kernel_render

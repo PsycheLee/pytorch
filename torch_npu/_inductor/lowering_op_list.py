@@ -119,9 +119,21 @@ LOWERING_OVERLOAD_OP = [
     aten.addmm,
 ]
 
-if os.getenv("TRITON_INDEX_FUSION"):
+
+if os.getenv("TRITON_GATHER_FUSION"):
     GENERATE_LIST.append(aten.gather)
+    LOWERING_OVERLOAD_OP.append(aten.gather)
+
+
+if os.getenv("TRITON_STORE_FUSION"):
+    GENERATE_LIST.append(aten.index_put_)
+    GENERATE_LIST.append(aten.index_put)
+    GENERATE_LIST.append(aten._unsafe_index_put)
+
+
+if os.getenv("TRITON_INDEX_FUSION"):
     GENERATE_LIST.append(aten.index)
+    GENERATE_LIST.append(aten._unsafe_index)
 
 if os.getenv("TRITON_EMBEDDING_FUSION"):
     GENERATE_LIST.append(aten.embedding)    

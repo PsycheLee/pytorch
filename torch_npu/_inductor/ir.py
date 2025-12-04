@@ -1,12 +1,23 @@
+from typing import (
+    Any,
+    Callable,
+    ClassVar,
+    Literal,
+    Optional,
+    overload,
+    TYPE_CHECKING,
+    TypeVar,
+    Union,
+)
+
 from collections.abc import Sequence
-
 import torch
-from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox, FlexibleLayout, FixedLayout, NonOwningLayout,
-                                Pointwise, TensorBox, ComputedBuffer, View)
+from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox, FlexibleLayout, FixedLayout, NonOwningLayout, Pointwise, TensorBox, ComputedBuffer, View, log, Layout, Scatter)
 from torch._inductor.virtualized import ops, OpsValue, V
-from torch._inductor.ir import log, Layout
-
+from torch._inductor.utils import ir_dataclass
 from torch._inductor import lowering
+from typing_extensions import assert_never, Never, TypeAlias
+from sympy import Expr, Integer, Symbol
 
 
 def patch_fallback_kernel_codegen():
@@ -97,7 +108,8 @@ class ConcatKernel(NopKernel):
                     kernel, dim, offsets_start[i], offsets_end[i], clamp=False))
                 concat_kernel.inputs.append(input_buffer)
         else:
-            MAX_SIZE_IN_PER_KERNEL = 1024
+            from torch_npu._inductor.codegen.triton_utils import get_byte_per_numel
+            MAX_SIZE_IN_PER_KERNEL = 4 * 1024 // get_byte_per_numel(inputs[0].get_dtype())
 
             input_sub = []
             prev = 0
@@ -145,7 +157,7 @@ class ConcatKernel(NopKernel):
 
         def inner_fn(idx):
             idx_load = list(idx)
-            output = ops.index_expr(output_size[dim], inputs[0].get_dtype())
+            output = ops.index_expr(output_size[dim], torch.float32)
             for i, inp in enumerate(inputs):
                 output = ops.cat(output, inp.make_loader()(idx_load), int(inputs_ranges[i]),
                                  int(inp.get_size()[dim]), int(output_size[dim]))
@@ -174,79 +186,39 @@ class ConcatKernel(NopKernel):
                 return True
             return False
 
-        inputs_ranges = [0]
-        prev_end = 0
         for inp in inputs:
             if is_reindex_view(inp):
                 return TensorBox(cls.create(inputs, dim, True))
-            inputs_ranges.append((prev_end + inp.get_size()[dim]))
-            prev_end = inputs_ranges[-1]
 
-        inputs_loaders = [inp.make_loader() for inp in inputs]
-        new_size = list(inputs[0].get_size())
-        new_size[dim] = inputs_ranges[-1]
-
-        def insert_slice_inner_fn(idx):
-            idx_load = list(idx)
-            output = ops.index_expr(new_size[dim], inputs[0].get_dtype())
-            for i, inp in enumerate(inputs):
-                output = ops.cat(output, inputs_loaders[i](idx_load), int(inputs_ranges[i]),
-                                 int(inp.get_size()[dim]), int(new_size[dim]))
-            return output
-
-        def where_inner_fn(idx):
-            from torch.utils._sympy.functions import Identity
-
-            idx_dim = ops.index_expr(idx[dim], torch.int64)
-
-            masks = []
-            masked_loads = []
-            for i in range(len(inputs)):
-                end = ops.index_expr(inputs_ranges[i + 1], torch.int32)
-                end_cond = ops.lt(idx_dim, end)
-                mask = end_cond
-
-                masks.append(mask)
-                idx_load = list(idx)
-
-                idx_load[dim] = Identity(idx_load[dim] - inputs_ranges[i])
-
-                masked_loads.append(
-                    ops.masked(
-                        mask,
-                        lambda: inputs_loaders[i](idx_load),
-                        0.0,  # this value should be unused
-                    ),
-                )
-
-            next_val = masked_loads[-1]
-            for i in range((len(inputs)) - 2, -1, -1):
-                next_val = ops.where(
-                    masks[i],
-                    masked_loads[i],
-                    next_val,
-                )
-            return next_val
-
-        MAX_SIZE_IN_PER_KERNEL = 1024
         input_dims = len(inputs[0].get_size())
 
         if input_dims > 1 and (dim == -1 or dim == input_dims - 1):
             return TensorBox(cls.create(inputs, dim, False))
 
-        output = lowering.cat(inputs, dim=dim)
+        return lowering.cat(inputs, dim=dim)
 
-        def is_pointwise_ir(x) -> bool:
-            if isinstance(x, (TensorBox, StorageBox)):
-                return is_pointwise_ir(x.data)
 
-            if isinstance(x, Pointwise):
-                return True
-            return False
+@ir_dataclass
+class IndexputTemplate(Scatter):
+    def store_output(
+        self,
+        output_name: Optional[str],
+        indexer: Callable[[Sequence[Expr]], Never],
+        store_vars: Sequence[Expr],
+    ) -> None:
+        loader = self.make_loader()
+        if output_name is None:
+            output_name = "unnamed"
+        output_indexer = self.output_indexer(store_vars)
+        indirect_indexer = None
+        for var in output_indexer:
+            if str(var).startswith("indirect"):
+                indirect_indexer = var
+                break
 
-        if not is_pointwise_ir(output):
-            return output
-
-        return Pointwise.create(device=inputs[0].get_device(), dtype=inputs[0].get_dtype(),
-                                inner_fn=where_inner_fn,
-                                ranges=new_size, )
+        return ops.indexput_template(
+            output_name,
+            indexer(output_indexer),
+            loader(store_vars),
+            indirect_indexer,
+        )

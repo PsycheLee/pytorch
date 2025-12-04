@@ -16,6 +16,10 @@ class ImplBase:
     def type_name(self):
         return sub(r"(_|-)+", " ", self.name).title().replace(" ", "")
 
+    @property
+    def args_decl(self):
+        return "{}"
+
     def make_layout(self):
         shape_str = ", ".join(str(x) for x in self.shape)
         t_name = self.type_name
@@ -61,6 +65,14 @@ class ReductionImplBase(ImplBase):
         self.reduce_fn = self.node.reduce_fn
 
 
+class NoOpImpl(ImplBase):
+    """
+    The NoOpImpl does nothing but forward its inputs to users.
+    """
+    def __init__(self, node):
+        super().__init__(node)
+
+
 class AccLoadImpl(ImplBase):
     @property
     def type_decl(self):
@@ -77,6 +89,10 @@ using {self.type_name} = Catlass::Epilogue::Fusion::VisitorAccLoad<{DataTypeTag[
 
 
 class AuxLoadImpl(ImplBase):
+    def __init__(self, node):
+        super().__init__(node)
+        self.layout_name = None
+
     @property
     def type_decl(self):
         """
@@ -85,17 +101,27 @@ class AuxLoadImpl(ImplBase):
         if self._type_decl is not None:
             return self._type_decl
 
-        layout_name, layout_str = self.make_layout()
+        self.layout_name, layout_str = self.make_layout()
         self._type_decl = layout_str
         self._type_decl += f"""
 using {self.type_name} = Catlass::Epilogue::Fusion::VisitorAuxLoad<
-    {DataTypeTag[self.element]}, decltype({layout_name})
+    {DataTypeTag[self.element]}, decltype({self.layout_name})
 >;
 """
         return self._type_decl
 
+    @property
+    def args_decl(self):
+        if not self.layout_name:
+            self.layout_name, _ = self.make_layout()
+        return f"{{{self.name}_ptr, {self.layout_name}}}"
+
 
 class AuxStoreImpl(ImplBase):
+    def __init__(self, node):
+        super().__init__(node)
+        self.layout_name = None
+
     @property
     def type_decl(self):
         """
@@ -104,14 +130,21 @@ class AuxStoreImpl(ImplBase):
         if self._type_decl is not None:
             return self._type_decl
 
-        layout_name, layout_str = self.make_layout()
+        self.layout_name, layout_str = self.make_layout()
         self._type_decl = layout_str
         self._type_decl += f"""
 using {self.type_name} = Catlass::Epilogue::Fusion::VisitorAuxStore<
-    {DataTypeTag[self.element]}, decltype({layout_name})
+    {DataTypeTag[self.element]}, decltype({self.layout_name})
 >;
 """
         return self._type_decl
+
+    @property
+    def args_decl(self):
+        if not self.layout_name:
+            self.layout_name, _ = self.make_layout()
+        # TODO: make it more general for the name of addr ptr
+        return f"{{deviceC, {self.layout_name}}}"
 
 
 class CastImpl(CastImplBase):
@@ -149,7 +182,11 @@ using {self.type_name} = Catlass::Epilogue::Fusion::VisitorCompute<
         return self._type_decl
 
 
-class RowBroadCastImpl(ImplBase):
+class ScalarComputeImpl(ComputeImplBase):
+    def __init__(self, node, values):
+        super().__init__(node)
+        self.scalar_values = values
+
     @property
     def type_decl(self):
         """
@@ -158,17 +195,31 @@ class RowBroadCastImpl(ImplBase):
         if self._type_decl is not None:
             return self._type_decl
 
-        layout_name, layout_str = self.make_layout()
-        self._type_decl = layout_str
+        self._type_decl = ""
+        for name, item in self.scalar_values.items():
+            self._type_decl += f"""
+{DataTypeTag[item[1]]} {name} = {item[0]};
+"""
+
         self._type_decl += f"""
-using {self.type_name} = Catlass::Epilogue::Fusion::VisitorRowBroadCast<
-    {DataTypeTag[self.element]}, decltype({layout_name})
+using {self.type_name} = Catlass::Epilogue::Fusion::VisitorCompute<
+    {EpilogueOpTag[self.fn]}, {DataTypeTag[self.compute_element]},"""
+        self._type_decl +=  ", ".join([DataTypeTag[item[1]] for _, item in self.scalar_values.items()])
+        self._type_decl += """
 >;
 """
         return self._type_decl
 
+    @property
+    def args_decl(self):
+        return f"{{{{{', '.join([name for name in self.scalar_values])}}}}}"
 
-class ColBroadCastImpl(ImplBase):
+
+class RowBroadcastImpl(ImplBase):
+    def __init__(self, node):
+        super().__init__(node)
+        self.layout_name = None
+
     @property
     def type_decl(self):
         """
@@ -177,33 +228,20 @@ class ColBroadCastImpl(ImplBase):
         if self._type_decl is not None:
             return self._type_decl
 
-        layout_name, layout_str = self.make_layout()
+        self.layout_name, layout_str = self.make_layout()
         self._type_decl = layout_str
         self._type_decl += f"""
-using {self.type_name} = Catlass::Epilogue::Fusion::VisitorColBroadCast<
-    {DataTypeTag[self.element]}, decltype({layout_name})
+using {self.type_name} = Catlass::Epilogue::Fusion::VisitorRowBroadcast<
+    {DataTypeTag[self.element]}, decltype({self.layout_name})
 >;
 """
         return self._type_decl
 
-
-class RowReduceImpl(ReductionImplBase):
     @property
-    def type_decl(self):
-        """
-        Return the string defining the type
-        """
-        if self._type_decl is not None:
-            return self._type_decl
-
-        layout_name, layout_str = self.make_layout()
-        self._type_decl = layout_str
-        self._type_decl += f"""
-using {self.type_name} = Catlass::Epilogue::Fusion::VisitorRowReduce<
-    {EpilogueOpTag[self.reduce_fn]}, {DataTypeTag[self.element]}, decltype({layout_name})
->;
-"""
-        return self._type_decl
+    def args_decl(self):
+        if not self.layout_name:
+            self.layout_name, _ = self.make_layout()
+        return f"{{{self.name}_ptr, {self.layout_name}}}"
 
 
 class TopoVisitorImpl(ImplBase):

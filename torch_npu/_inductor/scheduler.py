@@ -1,3 +1,5 @@
+import contextlib
+import copy
 import itertools
 import logging
 import math
@@ -10,11 +12,14 @@ from torch._inductor.codecache import LambdaFuture, PyCodeCache
 from torch._inductor.metrics import get_metric_table, is_metric_table_enabled
 from torch._inductor.runtime.runtime_utils import green_text, red_text
 from torch._inductor.scheduler import (
+    SchedulerNode,
     BaseSchedulerNode,
+    FusedSchedulerNode,
     Scheduler,
     WhyNoFuse,
     fusion_log,
 )
+from torch._inductor.ir import ChoiceCaller, MultiTemplateBuffer
 from torch._inductor.virtualized import V
 from torch.utils._ordered_set import OrderedSet
 
@@ -22,6 +27,41 @@ from .codegen.npu.npu_kernel import NPUTemplateCaller
 
 
 def patch_scheduler():
+    def patch_multi_template_buffer():
+
+        @contextlib.contextmanager
+        def swap_as_caller(self, caller: ChoiceCaller):  # type: ignore[no-untyped-def]
+            assert isinstance(
+                caller, (
+                    torch._inductor.select_algorithm.TritonTemplateCaller,
+                    NPUTemplateCaller,
+                )
+            ), type(caller)
+            assert self.layout == caller.layout
+
+            render = self.make_kernel_render
+            self.make_kernel_render = caller.get_make_kernel_render()
+            try:
+                yield
+            finally:
+                self.make_kernel_render = render
+
+        def finalize_as_caller(self, caller: ChoiceCaller) -> None:
+            assert isinstance(
+                caller, (
+                    torch._inductor.select_algorithm.TritonTemplateCaller,
+                    NPUTemplateCaller,
+                )
+            ), type(caller)
+            assert self.get_size() == caller.layout.size
+            assert self.get_stride() == caller.layout.stride
+            self.make_kernel_render = caller.get_make_kernel_render()
+
+        MultiTemplateBuffer.swap_as_caller = swap_as_caller
+        MultiTemplateBuffer.finalize_as_caller = finalize_as_caller
+
+    patch_multi_template_buffer()
+
     def fuse_nodes_once(
         self, nodes: list[BaseSchedulerNode]
     ) -> list[BaseSchedulerNode]:
@@ -181,39 +221,28 @@ def patch_scheduler():
         device = node_list_fused[0].get_device()
         assert device is not None
 
-        def log_fusion(ms_fused: float, ms1: float, ms2: float) -> None:
+        def log_fusion(ms_fused: float, ms1: float, ms2: float, choice_name="") -> None:
             if fusion_log.isEnabledFor(logging.DEBUG):
                 if ms_fused < ms1 + ms2:
                     fusion_log.debug(
-                        "can fuse (benchmark): fusing %s with %s cause %sx speedup",
+                        "choice: [%s], can fuse (benchmark): fusing %s with %s cause %sx speedup, %s",
+                        choice_name,
                         node1.get_buffer_names(),
                         node2.get_buffer_names(),
                         green_text(f"{(ms1 + ms2) / ms_fused:.3f}"),
+                        f"ms1: {ms1}, ms2: {ms2}, ms_fused:{ms_fused}",
                     )
                 else:
                     fusion_log.debug(
-                        "cannot fuse (benchmark): fusing %s with %s cause %sx slowdown",
+                        "choice: [%s], cannot fuse (benchmark): fusing %s with %s cause %sx slowdown, %s",
+                        choice_name,
                         node1.get_buffer_names(),
                         node2.get_buffer_names(),
                         red_text(f"{ms_fused / (ms1 + ms2):.3f}"),
+                        f"ms1: {ms1}, ms2: {ms2}, ms_fused:{ms_fused}",
                     )
 
         async_compile = torch._inductor.async_compile.AsyncCompile()
-
-        def compile_kernel(
-            nodes: Sequence[BaseSchedulerNode],
-        ) -> tuple[Optional[LambdaFuture], ModuleType]:
-            src_code = self.generate_kernel_code_from_nodes(
-                nodes, benchmark_kernel=True
-            )
-            mod = PyCodeCache.load(src_code)
-            if not async_compile.use_process_pool():
-                fut = None
-            else:
-                fut = async_compile.triton(kernel_name="triton_", source_code=src_code)
-                assert isinstance(fut, LambdaFuture)
-
-            return (fut, mod)
 
         def replace_operation_buffer(
             orig_node: ir.MultiTemplateBuffer, new_node: ir.OperationBuffer
@@ -241,6 +270,29 @@ def patch_scheduler():
             V.graph.operations.remove(new_node)
             V.graph.operations[orig] = new_node
             V.graph.name_to_op[orig_op_name] = new_node
+
+        def compile_kernel(
+            nodes: Sequence[BaseSchedulerNode]
+        ) -> tuple[Optional[LambdaFuture], ModuleType]:
+            src_code_or_mod = self.generate_kernel_code_from_nodes(
+                nodes, benchmark_kernel=True
+            )
+
+            if self.get_backend(device)._npu_cpp_scheduling.is_npu_cpp_template(
+                nodes[0]
+            ):
+                return None, src_code_or_mod
+
+            if not async_compile.use_process_pool():
+                fut = None
+            else:
+                mod = PyCodeCache.load(src_code_or_mod)
+                fut = async_compile.triton(
+                    kernel_name="triton_", source_code=src_code_or_mod
+                )
+                assert isinstance(fut, LambdaFuture)
+
+            return (fut, mod)
 
         # After the succesful fusion with Template, we finalize its config.
         # Subsequently we benchmark but dont update. Checking for SchedulerNode, instead of FusedSchedulerNode
@@ -294,11 +346,10 @@ def patch_scheduler():
                 ):
                     continue
 
-                # If 1) ms1 / unfused_time >= 0.95 and
-                #    2) NPUCPPScheduling._can_fuse_epilogue_impl(npu_template_buffer, node2)
+                if unfused_time >= ms1 + ms2:
+                    break
+
                 if isinstance(choice, NPUTemplateCaller):
-                    if ms1 / unfused_time < 0.95:
-                        continue
                     out_tensorbox = choice.output_node()
                     out_storage = out_tensorbox.data
                     assert isinstance(out_storage, ir.StorageBox)
@@ -307,11 +358,84 @@ def patch_scheduler():
                     # hack out_buffer's name to judge if can fuse
                     out_buffer.name = multi_node.get_name()
 
-                    if self.get_backend(
+                    # Since current can_fuse does not check NPUCppScheduling.can_fuse
+                    # for MultiTemplateBuffer, we hack here to check if can_fuse again
+                    if not self.get_backend(
                         device
                     )._npu_cpp_scheduling._can_fuse_epilogue_impl(
                         out_buffer, [], node2
                     ):
+                        del out_buffer
+                        continue
+
+                template_choices += 1
+                if template_choices > config.max_epilogue_benchmarked_choices:
+                    break
+
+                with multi_node.swap_as_caller(choice):
+                    new_node_list_fused = node_list_fused
+                    if isinstance(choice, NPUTemplateCaller):
+                        # hack for the template node
+                        new_node = self.create_scheduler_node(out_buffer)
+                        for new_out, old_out in zip(
+                            new_node.get_outputs(), node1.get_outputs()
+                        ):
+                            new_out.users = old_out.users
+                        new_node_list_fused = copy.copy(node_list_fused)
+                        new_node_list_fused[0] = new_node
+                    future_choices.append(
+                        (choice, *compile_kernel(new_node_list_fused))
+                    )
+
+            if len(future_choices) == 0:
+                return False
+
+            def benchmark_when_ready() -> bool:
+                min_ms_fused = float("inf")
+                ms_fused_choice = None
+                ms_fused_mod = None
+
+                new_timings = {}
+                # Benchmark each choice after compilation completes
+                for choice, future, mod_fused in future_choices:
+                    try:
+                        if future is not None:
+                            future.result()
+
+                    # Ideally we would more narrowly catch Exceptions here but
+                    # triton  will unpredictably error with valid prologue fusions
+                    except Exception as e:
+                        if fusion_log.isEnabledFor(logging.DEBUG):
+                            fusion_log.debug(
+                                "Exception in compiling %s: %s",
+                                "prologue" if not epilogue_fusion else "epilogue",
+                                str(e),
+                            )
+                        continue
+                    with multi_node.swap_as_caller(choice):
+                        ms_fused, path = self.benchmark_codegened_module(
+                            mod_fused, device
+                        )
+                        new_timings[choice] = ms_fused
+                        if ms_fused < min_ms_fused:
+                            min_ms_fused = ms_fused
+                            ms_fused_choice = choice
+                            ms_fused_mod = mod_fused
+
+                if ms_fused_choice:
+                    log_fusion(min_ms_fused, ms1, ms2, ms_fused_choice.name)
+
+                if min_ms_fused < (ms1 + ms2) and ms_fused_choice is not None:
+                    multi_node.finalize_as_caller(ms_fused_choice)
+                    multi_node._choice_timings = new_timings
+                    if isinstance(ms_fused_choice, NPUTemplateCaller):
+                        out_tensorbox = ms_fused_choice.output_node()
+                        out_storage = out_tensorbox.data
+                        assert isinstance(out_storage, ir.StorageBox)
+                        out_buffer = out_storage.data
+                        assert isinstance(out_buffer, ir.OperationBuffer)
+                        # hack out_buffer's name to judge if can fuse
+                        out_buffer.name = multi_node.get_name()
                         replace_operation_buffer(multi_node, out_buffer)
                         # NB: We have created a new scheduler node that replaced the original node,
                         # but the outer loop that called fuse_two_nodes(node1, node2) use the original
@@ -331,110 +455,9 @@ def patch_scheduler():
                         new_scheduler_node.min_order = node1.min_order
                         new_scheduler_node.max_order = node1.max_order
                         new_scheduler_node.last_usage = node1.last_usage
-
-                        # since we have decide to fuse, we need to update choice's source code
-                        # and workspace size according to new fused kernel
-                        # FIXME: this is for hack workspace size updating after fusion
-                        from torch._inductor.autotune_process import TensorMeta
-                        from torch._inductor.utils import get_fused_kernel_name
-                        from torch_npu._inductor.codegen.npu.catlass_python_evg import (
-                            CatlassEVGCodegen,
-                            MockCatlassHandler,
-                        )
-
-                        tmp_kernel, render = out_buffer.make_kernel_render(
-                            out_buffer, epilogue_nodes=[node2]
-                        )
-                        with tmp_kernel:
-                            for node in [new_scheduler_node, node2]:
-                                node.mark_run()
-                            out_buffer.emulate_store_fn()
-                            with V.set_ops_handler(MockCatlassHandler(V.get_ops_handler())):
-                                node2.node.get_store_function()(CatlassEVGCodegen.get_index_vars(node2.node))
-                        with V.set_kernel_handler(tmp_kernel):
-                            src_code = render()
-                            node_schedule = [new_scheduler_node, node2]
-                            fused_name = (
-                                get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
-                                if config.triton.descriptive_names
-                                else ""
-                            )
-                            kernel_name = "_".join([
-                                "npu", fused_name, V.graph.wrapper_code.next_kernel_suffix()
-                            ])
-                            src_code = src_code.replace("KERNEL_NAME", kernel_name)
-                            choice.bmreq.source_code = src_code
-                            choice.bmreq.kernel_name = kernel_name
-                            choice.bmreq.is_mix = out_buffer.is_mix
-                            choice.bmreq._workspace_size_updated = False
-                            choice.bmreq.cleanup_run_fn()
-                            for name in node2.node.get_read_names():
-                                if name == out_buffer.get_name():
-                                    continue
-                                inp_buf = None
-                                if name in V.graph.name_to_buffer:
-                                    inp_buf = V.graph.name_to_buffer[name]
-                                elif name in V.graph.graph_inputs:
-                                    inp_buf = V.graph.graph_inputs[name]
-                                assert inp_buf is not None
-                                choice.bmreq.input_tensor_meta.append(
-                                    TensorMeta.from_irnodes(inp_buf)
-                                )
-                            choice.bmreq.update_workspace_size()
-                            out_buffer.workspace_size = choice.bmreq.workspace_size
-                        return True
-                    else:
-                        del out_buffer
-                        continue
-
-                if unfused_time >= ms1 + ms2:
-                    break
-
-                template_choices += 1
-                if template_choices > config.max_epilogue_benchmarked_choices:
-                    break
-
-                with multi_node.swap_as_triton_caller(choice):
-                    future_choices.append((choice, *compile_kernel(node_list_fused)))
-
-            if len(future_choices) == 0:
-                return False
-
-            def benchmark_when_ready() -> bool:
-                min_ms_fused = float("inf")
-                ms_fused_choice = None
-
-                new_timings = {}
-                # Benchmark each choice after compilation completes
-                for choice, future, mod_fused in future_choices:
-                    try:
-                        if future is not None:
-                            future.result()
-
-                    # Ideally we would more narrowly catch Exceptions here but
-                    # triton  will unpredictably error with valid prologue fusions
-                    except Exception as e:
-                        if fusion_log.isEnabledFor(logging.DEBUG):
-                            fusion_log.debug(
-                                "Exception in compiling %s: %s",
-                                "prologue" if not epilogue_fusion else "epilogue",
-                                str(e),
-                            )
-                        continue
-                    with multi_node.swap_as_triton_caller(choice):
-                        ms_fused, path = self.benchmark_codegened_module(
-                            mod_fused, device
-                        )
-                        new_timings[choice] = ms_fused
-                        if ms_fused < min_ms_fused:
-                            min_ms_fused = ms_fused
-                            ms_fused_choice = choice
-
-                log_fusion(min_ms_fused, ms1, ms2)
-
-                if min_ms_fused < (ms1 + ms2) and ms_fused_choice is not None:
-                    multi_node.finalize_as_triton_caller(ms_fused_choice)
-                    multi_node._choice_timings = new_timings
+                        # update workspace_size
+                        choice.fbmreq = ms_fused_mod.bmreq
+                        out_buffer.workspace_size = ms_fused_mod.bmreq.workspace_size
                     return True
                 else:
                     return False

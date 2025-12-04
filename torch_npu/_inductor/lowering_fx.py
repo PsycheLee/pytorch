@@ -33,7 +33,7 @@ from torch._inductor.ir import (
     TensorBox,
     IRNode,
     validate_ir,
-    View,
+    View, StorageBox,
 )
 from torch._inductor.utils import ModularIndexing, FloorDiv
 from torch._inductor.utils import (
@@ -59,6 +59,7 @@ from torch.utils._sympy.functions import (
     ModularIndexing,
 )
 from .config import log
+from .ir import ConcatKernel
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 
 aten = torch.ops.aten
@@ -2287,13 +2288,19 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        from torch_npu._inductor.ir import ConcatKernel
-        out = ConcatKernel.lowering_cat(inputs, dim)
+        input_dims = len(inputs[0].get_size())
+
+        if input_dims > 1:
+            if dim == -1 or dim == input_dims - 1:
+                out = ConcatKernel.lowering_cat(inputs, dim)
+            else:
+                out = lowering.fallback_handler(aten.cat.default)(inputs, dim)
+        else:
+            out = lowering.cat(inputs, dim=dim)
 
         def is_pointwise_ir(x) -> bool:
             if isinstance(x, (TensorBox, ir.StorageBox)):
                 return is_pointwise_ir(x.data)
-
             if isinstance(x, Pointwise):
                 return True
             return False

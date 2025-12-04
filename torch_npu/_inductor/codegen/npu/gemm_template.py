@@ -932,8 +932,11 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             assert isinstance(op, GemmOperation)
             if not self._is_op_kind_supported(op.gemm_kind):
                 continue
-
-            filter_res = self.filter_op(op)
+            try:
+                filter_res = self.filter_op(op)
+            except Exception as e:
+                log.debug(f"{op.procedural_name()} filter op Failed: {e}")
+                continue
             if (
                 filter_res is not None
                 and res.get(filter_res.configuration_name(), None) is None
@@ -1189,6 +1192,12 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                 (relu_enabled, bias_buffer, output_buffer) = self._try_fast_fusion(
                     epilogue_nodes, Y.get_name()
                 )
+
+                from .catlass_library.gemm_autotune import may_adjust_l1_tile_for_bias
+
+                # Add bias for fusion may exceed L1 tile
+                # so we will try to adjust l1 tiling before rendering
+                may_adjust_l1_tile_for_bias(op)
                 Bias = bias_buffer
                 Y = output_buffer
                 evg_name = ""
@@ -1627,9 +1636,6 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         fusion_type = 0
         if op.gemm_kind in {
             catlass_lib.GemmKind.BasicMatmulTla,
-            catlass_lib.GemmKind.StreamkMatmulTla,
-            catlass_lib.GemmKind.MultiCoreSplitkMatmulTla,
-            catlass_lib.GemmKind.TailMultiCoreSplitkMatmulTla,
         }:
             # support fast fusion
             fusion_type = 1
@@ -1713,7 +1719,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
     ):
         if len(epilogue_nodes) > 1:
             raise NotImplementedError(
-                "Can not fuse more than one epilogue node on-fly."
+                "Do not support more than one epilogue nodes for fast-fusion."
             )
 
         node = epilogue_nodes[0]
@@ -1728,11 +1734,11 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         supported_on_fly_ops = {"add", "relu"}
         if len(used_ops.difference(supported_on_fly_ops)) != 0:
             raise NotImplementedError(
-                "There are ops that are not supported to fuse on-fly."
+                "There are ops that are not supported for fast-fusion."
             )
         if len(used_ops) > 2 or len(used_ops) != num_ops:
             raise NotImplementedError(
-                "Do not support fuse more than one add or relu on-fly."
+                "Do not support more than one add or relu for fast-fusion."
             )
 
         # Only support biasAdd, Relu, biasAdd+Relu on fly
@@ -1757,7 +1763,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
                 if len(buf_stride) > 1 or not V.graph.sizevars.statically_known_equals(
                     buf_stride[0], 1
                 ):
-                    raise NotImplementedError("Only support biasAdd for fusing on-fly.")
+                    raise NotImplementedError("Do not support matrix-Add for fast-fusion.")
                 assert bias_buffer is None
                 bias_buffer = buf
         if "relu" in used_ops:
@@ -1776,8 +1782,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         output_dtype: torch.dtype,
         accumulator_dtype: torch.dtype,
     ) -> tuple[str, str, str, EVGArgRenames]:  # type: ignore[name-defined]  # noqa: F821
-        from .catlass_library.evg_extension import create_example_tensors
-        from .catlass_library.evg.evg_definition import trace
+        from .catlass_library.evg_extension import create_example_tensors, trace
 
         acc_dtype = torch_dtype_to_catlass_type(accumulator_dtype)
         output_dtype = torch_dtype_to_catlass_type(output_dtype)
@@ -1803,7 +1808,6 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             evg_code,
             arg_renames,
         )
-
 
     def render_gemm_arguments(
         self,

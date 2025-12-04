@@ -145,12 +145,12 @@ DispatchPolicyTag = {
     DispatchPolicyType.GemmA2EUnitFlagEShuffleKEABBA: "Catlass::Gemm::GemmAtlasA2<true, true, true>",
     # A5
     # TODO: need to make sure that arch is defined as "ArchTag" in source code
-    DispatchPolicyType.MmadPingpongDUnitFlag: "Catlass::Gemm::MmadPingpong<ArchTag, false, true>",
-    DispatchPolicyType.MmadPingpongEUnitFlag: "Catlass::Gemm::MmadPingpong<ArchTag, true, true>",
+    DispatchPolicyType.MmadPingpongDUnitFlag: "Catlass::Gemm::MmadPingpong<ArchTag, false, HF32_MODE>",
+    DispatchPolicyType.MmadPingpongEUnitFlag: "Catlass::Gemm::MmadPingpong<ArchTag, true, HF32_MODE>",
     DispatchPolicyType.MmadPreloadAsyncWithCallback_12221EUnitFlagDShuffleK: "Catlass::Gemm::MmadPreloadAsyncWithCallback<ArchTag, 1, 2, 2, 2, 1, true, false>",
     DispatchPolicyType.MmadPreloadAsyncWithCallback_12221EUnitFlagEShuffleK: "Catlass::Gemm::MmadPreloadAsyncWithCallback<ArchTag, 1, 2, 2, 2, 1, true, true>",
     # BatchedMatmul
-    DispatchPolicyType.MmadMultiBatch: "Catlass::Gemm::MmadMultiBatch<ArchTag, true>",
+    DispatchPolicyType.MmadMultiBatch: "Catlass::Gemm::MmadMultiBatch<ArchTag, HF32_MODE>",
 }
 
 ShortDispatchPolicyNames = {
@@ -362,36 +362,79 @@ FloatRoundTypeTag = {
 }
 
 
+class BroadcastType(enum.Enum):
+    RowBroadcast = enum_auto()
+    ColBroadcast = enum_auto()
+    RowColBroadcast = enum_auto()
+    NoBroadcast = enum_auto()
+
+
+BroadcastTag = {
+    BroadcastType.RowBroadcast: "RowBroadcast",
+    BroadcastType.ColBroadcast: "ColBroadcast",
+    BroadcastType.RowColBroadcast: "RowAndColBroadcast",
+    BroadcastType.NoBroadcast: "NoBroadcast",
+}
+
+
 class EpilogueOp(enum.Enum):
+    # unary op
+    Cast = enum_auto()
+    Exp = enum_auto()
+    # binary op
     Add = enum_auto()
-    Divides = enum_auto()
-    Minus = enum_auto()
-    Multiplies = enum_auto()
-    Maximum = enum_auto()
-    Minimum = enum_auto()
+    Adds = enum_auto()  # scalar ver
+    Div = enum_auto()
+    Max = enum_auto()
+    Min = enum_auto()
+    Mul = enum_auto()
+    Muls = enum_auto()  # scalar ver
+    Sub = enum_auto()
 
     # activation op
     Gelu = enum_auto()
     LeakyRelu = enum_auto()
+    Prelu = enum_auto()
     Relu = enum_auto()
+    Rsqrt = enum_auto()
     Sigmoid = enum_auto()
     Silu = enum_auto()
     Tanh = enum_auto()
-    Unknown = enum_auto()
 
 
 EpilogueOpTag = {
+    # unary op
+    EpilogueOp.Cast: "Catlass::Epilogue::Fusion::Cast",
+    EpilogueOp.Exp: "Catlass::Epilogue::Fusion::Exp",
+    # binary op
     EpilogueOp.Add: "Catlass::Epilogue::Fusion::Add",
-    EpilogueOp.Divides: "Catlass::Epilogue::Fusion::Divides",
-    EpilogueOp.Minus: "Catlass::Epilogue::Fusion::Minus",
-    EpilogueOp.Multiplies: "Catlass::Epilogue::Fusion::Mul",
-    EpilogueOp.Maximum: "Catlass::Epilogue::Fusion::Maximum",
-    EpilogueOp.Minimum: "Catlass::Epilogue::Fusion::Mininum",
+    EpilogueOp.Adds: "Catlass::Epilogue::Fusion::Adds",
+    EpilogueOp.Div: "Catlass::Epilogue::Fusion::Div",
+    EpilogueOp.Max: "Catlass::Epilogue::Fusion::Max",
+    EpilogueOp.Min: "Catlass::Epilogue::Fusion::Min",
+    EpilogueOp.Mul: "Catlass::Epilogue::Fusion::Mul",
+    EpilogueOp.Muls: "Catlass::Epilogue::Fusion::Muls",
+    EpilogueOp.Sub: "Catlass::Epilogue::Fusion::Sub",
+
+    # activation op
     EpilogueOp.Gelu: "Catlass::Epilogue::Fusion::Gelu",
     EpilogueOp.LeakyRelu: "Catlass::Epilogue::Fusion::LeakyRelu",
+    EpilogueOp.Prelu: "Catlass::Epilogue::Fusion::Prelu",
     EpilogueOp.Relu: "Catlass::Epilogue::Fusion::Relu",
+    EpilogueOp.Rsqrt: "Catlass::Epilogue::Fusion::Rsqrt",
     EpilogueOp.Sigmoid: "Catlass::Epilogue::Fusion::Sigmoid",
     EpilogueOp.Silu: "Catlass::Epilogue::Fusion::Silu",
     EpilogueOp.Tanh: "Catlass::Epilogue::Fusion::Tanh",
-    EpilogueOp.Unknown: "Invalid",
+}
+
+
+EpilogueOpVectorToScalar = {
+    EpilogueOp.Add: EpilogueOp.Adds,
+    EpilogueOp.Mul: EpilogueOp.Muls,
+}
+
+
+EpilogueScalarOp = {
+    EpilogueOp.Adds,
+    EpilogueOp.Muls,
 }

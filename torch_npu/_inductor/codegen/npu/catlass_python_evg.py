@@ -13,6 +13,7 @@ from torch._inductor.ops_handler import DefaultHandler, WrapperHandler
 from torch._inductor.scheduler import BaseSchedulerNode
 from torch._inductor.utils import DelayReplaceLine, IndentedBuffer, OrderedSet
 from torch._inductor.virtualized import OpsValue, V
+from .catlass_utils import torch_dtype_to_catlass_type
 
 
 _ACCUMULATOR_ARG_NAME = "accum"
@@ -38,11 +39,12 @@ class CatlassEVGOpsMixIn:
         src_dtype: Optional[torch.dtype] = None,
         use_compute_types: bool = False,
     ) -> str:
-        return x
+        raise NotImplementedError
 
     @staticmethod
     def constant(value: Any, dtype: Any) -> str:
-        raise NotImplementedError
+        element = torch_dtype_to_catlass_type(dtype).value
+        return CatlassEVGOpsMixIn._prefix_bin_op("constant", value, element)
 
     @staticmethod
     def mul(x0: str, x1: str) -> str:

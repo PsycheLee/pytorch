@@ -4,6 +4,10 @@ from torch._inductor import ir
 from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import sympy_index_symbol
 from torch._inductor.virtualized import V
+from torch.utils._sympy.symbol import (
+    symbol_is_type,
+    SymT,
+)
 
 
 class IndexAnalysis:
@@ -32,6 +36,8 @@ class IndexAnalysis:
         # only contains tiing axis var
         self.var_list = tuple([x[0] for x in self.var_stride if x[0] in self.tiling_axis])
         self.stride_list = tuple([x[1] for x in self.var_stride if x[0] in self.tiling_axis])
+        self.all_var_list = tuple([x[0] for x in self.var_stride])
+        self.all_stride_list = tuple([x[1] for x in self.var_stride])
         self.is_store_index = is_store_index
         self.is_index_expr = is_index_expr
 
@@ -187,6 +193,27 @@ class IndexAnalysis:
         if self.need_permute:
             statement = f"{statement}.permute({self.permute_shape})"
         return statement
+    
+    @staticmethod
+    def analyze_indirect_dim(kernel, output_index):
+        if not kernel.is_indirect_indexing(output_index):
+            return None
+        var_stride = [
+            (key, coeff)
+            for key, coeff in output_index.as_coefficients_dict().items()
+            if not isinstance(key, sympy.Integer)
+        ]
+        # sort by stride 
+        var_stride.sort(key=lambda x: x[1])
+        # only contains tiing axis var
+        var_list = tuple([x[0] for x in reversed(var_stride)])
+        stride_list = tuple([x[1] for x in reversed(var_stride)])
+        indirect_info = next(([dim, var] for dim, var in enumerate(var_list) if symbol_is_type(var, SymT.TMP)), None)
+
+        if not indirect_info:
+            return None
+
+        return indirect_info + [stride_list]
 
 
 class ReductionAnalysis:

@@ -7,8 +7,9 @@ from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv
 from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import sympy_subs, sympy_index_symbol
 from torch._inductor.virtualized import V
+from torch._inductor.loop_body import MemoryUsageType
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
-from .triton_utils import get_indirect_var, get_load_var
+from .triton_utils import get_indirect_var, get_indirect_mem_var
 from ..config import log
 
 
@@ -146,36 +147,6 @@ def rebuild_flattened_dims(indexing):
             indexing[key] = new_index
 
 
-# 1. nogahter dims not in index
-# 2. just one indirect index var
-def setup_index_select_load(self, load_node, node_map, indirect_node_map):
-    load_index_str = node_map[load_node.args[2].name].args[0]
-    load_index_var = self.indexing[load_index_str]
-    indirect_var = None
-    for sym in load_index_var.free_symbols:
-        # only exist one indirect axis in gather_load
-        if "indirect" in str(sym):
-            if indirect_var:
-                return
-            else:
-                indirect_var = sym
-
-    if not indirect_var:
-        return
-
-    origin_index = self.indirect_replacements[indirect_var]
-    gather_dims = set(var for var in origin_index.expr_free_symbols if var.is_Symbol)
-    gather_aixs_var = set(var for var in load_index_var.expr_free_symbols if var.is_Symbol)
-    nogather_dims = set(var for var in gather_aixs_var if not str(var).startswith('indirect'))
-    indirect_load_vars = set(var for var in gather_aixs_var if str(var).startswith('indirect'))
-
-    index_dims_pattern = len(gather_dims & nogather_dims) == 0
-    only_one_indirect_axis = len(indirect_load_vars) == 1
-    if only_one_indirect_axis and index_dims_pattern:
-        load_node.meta['gather_load'] = True
-        indirect_node_map[str(indirect_var)].meta['gather_load'] = True
-
-
 def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substituted):
     substituted = False
     for var, candidates in range_tree_nodes_substituted.items():
@@ -260,6 +231,12 @@ def generate_indirect_replacements(self):
     indirect_node_map = {}
     for node in self.root_block.graph.nodes:
         node_map[node.name] = node
+        index_select_var = get_indirect_mem_var(node.name)
+        if index_select_var:
+            indirect_var = node.args[4]
+            if indirect_var in indirect_node_map:
+                indirect_node_map[indirect_var].meta['indirect_template'] = True
+            continue
         indirect_var = get_indirect_var(node.name)
         if indirect_var is None:
             continue
@@ -271,25 +248,6 @@ def generate_indirect_replacements(self):
         orig_index = self.indexing[load_index_key]
         self.indirect_replacements[indirect_var_symbol] = orig_index
 
-    embedding_snode = True
-    if V.kernel is not None and isinstance(V.kernel, NPUIndexTritonKernel): 
-        for snode in V.kernel.node_schedule:
-            if not isinstance(snode, SchedulerNode):
-                continue
-            for origin_node in snode.node.get_origins():
-                if 'gather' in str(origin_node.target):
-                    embedding_snode = False
-
-    if not embedding_snode:
-        return
-
-    for node in self.root_block.graph.nodes:
-        load_var = get_load_var(node.name)
-        if load_var is None:
-            continue
-
-        setup_index_select_load(self, node, node_map, indirect_node_map)
-
 
 # select tiling axis, recover missing dimensions,
 def loopbody__call__(self, *indices):
@@ -298,3 +256,35 @@ def loopbody__call__(self, *indices):
     result = self.root_block()
     self.indexing = None
     return result
+
+
+def loop_body_block_index_select(self, name: str, index: sympy.Expr, indirect_var, set_indirect, bound, src_shape):
+    index = self._simplify(index)
+    index = self._add_index(index, MemoryUsageType.LOAD, buffer_name=name)
+    return self._inner.index_select(name, index, indirect_var, str(set_indirect), bound, src_shape)
+
+
+def simplify_indexing_index_select(self, name: str, index: sympy.Expr, indirect_var, set_indirect, bound, src_shape):
+    return self._inner.index_select(name, self._simplify(index), indirect_var, str(set_indirect), bound, src_shape)
+
+
+def loop_body_block_gather_template(self, name: str, index: sympy.Expr, indirect_var, set_indirect, index_stride, indirect_dim, index_boundary):
+    index = self._simplify(index)
+    index = self._add_index(index, MemoryUsageType.LOAD, buffer_name=name)
+    return self._inner.gather_template(name, index, indirect_var, str(set_indirect), index_stride, indirect_dim, index_boundary)
+
+
+def simplify_indexing_gather_template(self, name: str, index: sympy.Expr, indirect_var, set_indirect, index_stride, indirect_dim, index_boundary):
+    return self._inner.gather_template(name, self._simplify(index), indirect_var, str(set_indirect), index_stride, indirect_dim, index_boundary)
+
+
+def loop_body_block_indexput_template(self, name, index, value, indirect_var):
+    index = self._simplify(index)
+    index = self._add_index(
+        index, MemoryUsageType.STORE, buffer_name=name
+    )
+    return self._inner.indexput_template(name, index, value, str(indirect_var))
+
+
+def simplify_indexing_indexput_template(self, name, index, value, indirect_var):
+    return self._inner.indexput_template(name, self._simplify(index), value, str(indirect_var))
