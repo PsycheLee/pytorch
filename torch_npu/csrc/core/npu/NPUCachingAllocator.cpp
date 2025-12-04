@@ -1381,8 +1381,18 @@ public:
             (trigger_free_memory_callbacks(params) && get_free_block(params));
         // Can't reuse an existing block; try to get a new one.
         if (!block_found) {
+            ASCEND_LOGE("Can not find block from caching memory pool");
+            size_t device_free;
+            size_t device_total;
+            NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+            ASCEND_LOGE("Tried to allocate %s", format_size(alloc_size).c_str());
+            ASCEND_LOGE("NPU total capacity %s, free %s", format_size(device_total).c_str(), format_size(device_free).c_str());
+            ASCEND_LOGE("%s already allocated by PyTorch", format_size(stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current).c_str());
+            ASCEND_LOGE("%s current active by PyTorch", format_size(stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current).c_str());
+            ASCEND_LOGE("%s reserved in total by PyTorch", format_size(stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current).c_str());
             // Do garbage collection if the flag is set.
             if (C10_UNLIKELY(set_fraction && CachingAllocatorConfig::garbage_collection_threshold() > 0.0)) {
+                ASCEND_LOGE("try garbage_collect_cached_blocks to find block");
                 garbage_collect_cached_blocks(context, lock);
             }
             // Attempt allocate
@@ -1393,12 +1403,20 @@ public:
         }
 
         if (!block_found && C10_LIKELY(captures_underway.empty())) {
-            ASCEND_LOGE(
-                "Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
+            ASCEND_LOGE("Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
+            size_t device_free;
+            size_t device_total;
+            NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+            ASCEND_LOGE("Tried to allocate %s", format_size(alloc_size).c_str());
+            ASCEND_LOGE("NPU total capacity %s, free %s", format_size(device_total).c_str(), format_size(device_free).c_str());
+            ASCEND_LOGE("%s already allocated by PyTorch", format_size(stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current).c_str());
+            ASCEND_LOGE("%s current active by PyTorch", format_size(stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current).c_str());
+            ASCEND_LOGE("%s reserved in total by PyTorch", format_size(stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current).c_str());
             // Free all non-split cached blocks and retry alloc.
             {
                 UnlockGuard guard(lock);
                 // Make sure taskqueue is empty, then execute release_cached_blocks
+                ASCEND_LOGE("npuSynchronizeDevice is happend");
                 c10_npu::npuSynchronizeDevice(true);
             }
             c10_npu::NPUWorkspaceAllocator::emptyCache(device, true);
@@ -1406,6 +1424,7 @@ public:
         }
 
         if (!block_found) {
+            ASCEND_LOGE("Can not find block anyway");
             if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 size_t device_free;
                 size_t device_total;
@@ -2652,6 +2671,7 @@ private:
         if (total_allocated_memory <= gc_threshold) {
             return;
         }
+        ASCEND_LOGE("try to do gc");
         const auto target_size = total_allocated_memory - gc_threshold;
         size_t gc_reclaimed = 0;
 
@@ -2667,11 +2687,13 @@ private:
         }
         // No free-able blocks?
         if (freeable_block_count == 0) {
+            ASCEND_LOGE("no freeable_block_count and return garbage_collection_threshold");
             return;
         }
 
         {
             UnlockGuard guard(lock);
+            ASCEND_LOGE("npuSynchronizeDevice happend in garbage_collection_threshold");
             c10_npu::npuSynchronizeDevice(true);
         }
 
@@ -2696,7 +2718,7 @@ private:
                     freeable_block_count--;       // One less block that can be freed
                     release_block(block, ctx);
 
-                    ASCEND_LOGD("PTA CachingAllocator gc: free = %zu, cached = %lu, allocated = %lu", block->size,
+                    ASCEND_LOGE("PTA CachingAllocator gc: free = %zu, cached = %lu, allocated = %lu", block->size,
                         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
                         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
                 }
