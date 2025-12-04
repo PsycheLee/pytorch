@@ -935,6 +935,9 @@
   "torch_npu.npu.Event": {
     "signature": "(enable_timing=False, blocking=False, interprocess=False)"
   },
+  "torch_npu.npu.Event.from_ipc_handle": {
+    "signature": "(device, handle)"
+  },
   "torch_npu.npu.Event.record": {
     "signature": "(self, stream=None)"
   },
@@ -948,6 +951,9 @@
     "signature": "(self, end_event)"
   },
   "torch_npu.npu.Event.synchronize": {
+    "signature": "(self)"
+  },
+  "torch_npu.npu.Event.ipc_handle": {
     "signature": "(self)"
   },
   "torch_npu.npu.ExternalEvent": {
@@ -2389,6 +2395,9 @@
   },
   "torch_npu.distributed.all_gather_into_tensor_uneven": {
     "signature": "(output, input, output_split_sizes=None, group=None, async_op=False)"
+  },
+  "torch_npu.multiprocessing.reductions.rebuild_npu_event": {
+    "signature": "(device, handle)"
   },
   "torch_npu.multiprocessing.reductions.rebuild_npu_tensor": {
     "signature": "(tensor_cls, tensor_size, tensor_stride, tensor_offset, storage_cls, dtype, storage_device, storage_handle, storage_size_bytes, storage_offset_bytes, requires_grad, ref_counter_handle, ref_counter_offset, event_handle, event_sync_required)"
