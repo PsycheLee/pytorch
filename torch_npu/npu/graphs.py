@@ -13,8 +13,8 @@ import torch
 import torch_npu._C
 from torch_npu._C import _weak_ref_tensor as TensorWeakRef
 from torch_npu.utils._error_code import ErrCode, pta_error
-from .utils import _dummy_type
 from torch_npu.compiler.config import force_npugraph_gc
+from .utils import _dummy_type
 
 if not hasattr(torch_npu._C, "_NPUStreamBase"):
     # Define dummy base classes
