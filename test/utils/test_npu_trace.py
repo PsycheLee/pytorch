@@ -23,21 +23,6 @@ from torch_npu.utils._npu_trace import (
 
 class TestNpuTrace(TestCase):
 
-    def test_register_callback_functions(self):
-        def dummy_callback(*args):
-            register_callback_for_acl_start_execution(dummy_callback, "acl_start")
-            register_callback_for_acl_finish_execution(dummy_callback, "acl_finish")
-            register_callback_for_npu_event_creation(dummy_callback, "event_create")
-            register_callback_for_npu_event_deletion(dummy_callback, "event_delete")
-            register_callback_for_npu_event_record(dummy_callback, "event_record")
-            register_callback_for_npu_event_wait(dummy_callback, "event_wait")
-            register_callback_for_npu_memory_allocation(dummy_callback, "mem_alloc")
-            register_callback_for_npu_memory_deallocation(dummy_callback, "mem_dealloc")
-            register_callback_for_npu_stream_creation(dummy_callback, "stream_create")
-            register_callback_for_npu_device_synchronization(dummy_callback, "device_sync")
-            register_callback_for_npu_stream_synchronization(dummy_callback, "stream_sync")
-            register_callback_for_npu_event_synchronization(dummy_callback, "event_sync")
-
     def test_callback_registry_exception(self):
         registry = CallbackRegistry("test registry")
         call_args = []
