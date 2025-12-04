@@ -1896,9 +1896,6 @@ void ProcessGroupHCCL::Watchdog::runLoop()
         pg_->workMetaListCV_.wait_for(lock, std::chrono::milliseconds(kWatchdogThreadSleepMillis),
             [&]() -> bool { return pg_->terminateProcessGroup_.load(); });
 
-        // Bump up heart beat by one.
-        pg_->heartbeat_++;
-
         if (pg_->watchdogStatus == WatchdogStatus::STOP) {
             continue;
         }
