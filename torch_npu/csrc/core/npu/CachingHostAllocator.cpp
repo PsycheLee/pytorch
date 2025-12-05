@@ -185,12 +185,7 @@ public:
     {
         at::HostStats ori_stats = getStats();
         NPUExpandableHostStats stats;
-        for (const auto& s : ori_stats.active_bytes_bucket_stats) {
-            stats.allocated_bytes.current += s.current;
-            if (stats.allocated_bytes.peak < s.peak) {
-                stats.allocated_bytes.peak = s.peak;
-            }
-        }
+        stats.allocated_bytes = ori_stats.active_bytes;
         stats.reserved_bytes = ori_stats.allocated_bytes;
         return stats;
     }
