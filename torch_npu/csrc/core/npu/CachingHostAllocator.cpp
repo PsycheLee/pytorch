@@ -500,6 +500,11 @@ struct AllocParams {
     aclError err;
 };
 
+struct NPUExpandableHostStats : public at::HostStats {
+    // SUM: bytes reserved by this memory allocator
+    c10::CachingAllocator::Stat reserved_bytes;
+}
+
 struct NPUExpandableHostAllocatorImpl : public NPUCachingHostAllocatorImpl {
 public:
     std::pair<void*, void*> allocate(size_t orig_size) override
@@ -613,7 +618,7 @@ private:
     std::vector<ExpandableSegment *> expandable_segments_;
 
     // pin memory statistics
-    at::HostStats stats;
+    NPUExpandableHostStats stats;
 
     alignas(64) std::mutex blocks_mutex_;
 
