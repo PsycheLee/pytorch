@@ -5,19 +5,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 from torch_npu.utils._npu_trace import (
     print_check_msg,
-    CallbackRegistry,
-    register_callback_for_acl_start_execution,
-    register_callback_for_acl_finish_execution,
-    register_callback_for_npu_event_creation,
-    register_callback_for_npu_event_deletion,
-    register_callback_for_npu_event_record,
-    register_callback_for_npu_event_wait,
-    register_callback_for_npu_memory_allocation,
-    register_callback_for_npu_memory_deallocation,
-    register_callback_for_npu_stream_creation,
-    register_callback_for_npu_device_synchronization,
-    register_callback_for_npu_stream_synchronization,
-    register_callback_for_npu_event_synchronization
+    CallbackRegistry
 )
 
 
