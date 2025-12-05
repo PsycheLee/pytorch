@@ -215,14 +215,14 @@ def get_load_index_from_subblock(loop_body, subblock):
     node_map = {}
     for node in subblock.graph.nodes:
         node_map[node.name] = node
-        load_index = get_load_index_key(loop_body, node, node_map)
+        load_index = get_load_node(loop_body, node, node_map)
         if load_index:
             return load_index
     
     return None
 
 
-def get_load_index_key(loop_body, find_node, node_map):
+def get_load_node(loop_body, find_node, node_map):
     for node in find_node.args:
         if not isinstance(node, torch.fx.node.Node):
             continue
@@ -234,7 +234,7 @@ def get_load_index_key(loop_body, find_node, node_map):
                 raise RuntimeError(f"can't find {node.name} in loopbody")
             load_node = get_load_index_from_subblock(loop_body, loop_body.subblocks[node.name])
         else:
-            load_node = get_load_index_key(loop_body, node, node_map)
+            load_node = get_load_node(loop_body, node, node_map)
         if load_node:
             return load_node
 
@@ -269,7 +269,7 @@ def generate_indirect_replacements(self):
         indirect_var_symbol = sympy_index_symbol(indirect_var)
         V.kernel.force_simt_template_choice = True
 
-        load_node = get_load_index_key(self, node, node_map)
+        load_node = get_load_node(self, node, node_map)
         if not load_node:
             continue
         indirect_node_map[indirect_var] = (node, load_node)

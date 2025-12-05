@@ -45,7 +45,7 @@ from torch._inductor.lowering import embedding as inductor_embedding
 from torch._inductor.virtualized import V, ops, OpsValue
 import torch_npu
 
-from .ir import IndexputTemplate
+from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 from torch_npu._inductor.ir import ConcatKernel
 
@@ -296,26 +296,23 @@ def _register_npu_inductor_fallbacks():
             ranges=new_size,
         )
 
+    def invalid_template_input(x):
+        x_size = x.get_size()
+        if 1 in x_size:
+            return True
+        if isinstance(x.data, ir.BaseView):
+            return True
+        return False
+
     @register_lowering(aten.embedding, type_promotion_kind=None)
     def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
         node = V.current_node
         if node.meta.get("skip_lowering", False):
             return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
 
-        def should_use_template():
-            weight_size = weight.get_size()
-            indice_size = indices.get_size()
-            if any([x == 1 for x in weight_size]) or any([x == 1 for x in indice_size]):
-                return False
-            if isinstance(weight.data, ir.BaseView) or \
-                isinstance(indices.data, ir.BaseView):
-                return False
-
-            return True
-        if should_use_template():
-            return lowering_index_select(weight, 0, indices)
-        
-        return lowering.embedding(weight, indices)
+        if invalid_template_input(weight) or invalid_template_input(indices):
+            return lowering.embedding(weight, indices)
+        return lowering_index_select(weight, 0, indices)
 
     @register_lowering(aten.gather, type_promotion_kind=None)
     def gather(x, dim, index, sparse_grad=False):
@@ -335,18 +332,7 @@ def _register_npu_inductor_fallbacks():
             x = expand(x, [1])
             size = [1]
 
-        def should_use_temlate():
-            src_size = x.get_size()
-            index_size = index.get_size()
-            if any([x == 1 for x in src_size]) or any([x == 1 for x in index_size]):
-                return False
-            if isinstance(x.data, ir.BaseView) or \
-                isinstance(index.data, ir.BaseView):
-                return False
-            
-            return True
-
-        if not should_use_temlate():
+        if invalid_template_input(x) or invalid_template_input(index):
             return lowering.gather(x, dim, index, sparse_grad)
 
         index_loader = index.make_loader()
@@ -655,8 +641,14 @@ def _register_npu_inductor_fallbacks():
             buffer.name = V.graph.register_buffer(buffer)
             V.graph.register_operation(buffer)
 
-        if not reduce:
-            from .ir import ScatterTemplate
+        def should_use_template():
+            if invalid_template_input(index) or \
+                invalid_template_input(self) or invalid_template_input(src):
+                return False
+
+            return True
+
+        if not reduce and should_use_template():
             scatter = ScatterTemplate(
                 device=self.get_device(),
                 dtype=self.get_dtype(),
