@@ -119,7 +119,7 @@ class TestDevice(MultiProcessTestCase):
 
     @skipIfUnsupportMultiNPU(2)
     def test_storage1(self):
-        s = torch.UnTypedStorage(10, device='npu:1')
+        s = torch.UntypedStorage(10, device='npu:1')
         self._check_not_npu()
 
     @skipIfUnsupportMultiNPU(2)
