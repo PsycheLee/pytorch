@@ -1418,7 +1418,8 @@ public:
                 // Make sure taskqueue is empty, then execute release_cached_blocks
                 ASCEND_LOGE("npuSynchronizeDevice is happend in second");
                 c10_npu::npuSynchronizeDevice(true);
-            }
+            } 
+            ASCEND_LOGE("NPUWorkspaceAllocator emptyCache in !block_found && C10_LIKELY(captures_underway.empty())");
             c10_npu::NPUWorkspaceAllocator::emptyCache(device, true);
             block_found = (release_cached_blocks(true, context, true) && alloc_block(params, true, context, lock));
         }
@@ -1769,12 +1770,13 @@ public:
     /* * returns cached blocks to the system allocator * */
     void emptyCache(int device, bool check_error, bool free_physical)
     {
-        ASCEND_LOGE("emptyCache");
+        ASCEND_LOGE("do emptyCache");
         std::shared_ptr<c10::GatheredContext> context = maybeGatherContext(RecordContext::ALL);
         // Make sure event deque from taskqueue, then synchronize Event
         ASCEND_LOGE("npuSynchronizeDevice in emptyCache");
         c10_npu::npuSynchronizeDevice(check_error);
         std::lock_guard<std::recursive_mutex> lock(mutex);
+        ASCEND_LOGE("do emptyCache workspace");
         c10_npu::NPUWorkspaceAllocator::emptyCache(device, check_error);
         release_cached_blocks(check_error, context, free_physical);
     }

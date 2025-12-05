@@ -86,7 +86,8 @@ public:
         WorkspaceBlock* block = blocks[stream];
         if (block->size < alloc_size) {
             if (block->data_ptr != nullptr) {
-                ASCEND_LOGI("NPUWorkspaceAllocator free by aclrtFree: size=%zu", block->size);
+                ASCEND_LOGE("NPUWorkspaceAllocator AclrtSynchronizeDeviceWithTimeout");
+                ASCEND_LOGE("NPUWorkspaceAllocator free by aclrtFree: size=%zu", block->size);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeDeviceWithTimeout());
                 NPU_CHECK_ERROR(aclrtFree(block->data_ptr));
                 update_stat(stats.reserved_bytes, -block->size);
@@ -222,11 +223,11 @@ public:
     // return to the system allocator
     void empty_cache(bool check_error)
     {
-        ASCEND_LOGD("NPUWorkspaceAllocator begin empty cache with check_error = %d", check_error);
+        ASCEND_LOGE("NPUWorkspaceAllocator begin empty cache with check_error = %d", check_error);
 
         for (const auto& block_pair : blocks) {
             if (block_pair.second->data_ptr != nullptr) {
-                ASCEND_LOGI("NPUWorkspaceAllocator free by aclrtFree: size=%zu", block_pair.second->size);
+                ASCEND_LOGE("NPUWorkspaceAllocator free by aclrtFree: size=%zu", block_pair.second->size);
                 NPU_CHECK_ERROR(aclrtFree(block_pair.second->data_ptr));
                 update_stat(stats.reserved_bytes, -block_pair.second->size);
 #ifndef BUILD_LIBTORCH
@@ -261,7 +262,7 @@ public:
         }
 
         blocks.clear();
-        ASCEND_LOGD("NPUWorkspaceAllocator end empty cache with check_error = %d", check_error);
+        ASCEND_LOGE("NPUWorkspaceAllocator end empty cache with check_error = %d", check_error);
     }
 
     void record_history(bool enabled, CreateContextFn context_recorder, RecordContext when)
