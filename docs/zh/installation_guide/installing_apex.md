@@ -77,7 +77,7 @@ APEX混合精度模块是一个集优化性能、精度收敛于一身的综合�
 
     选择编译安装方式安装时需要安装系统依赖，根据不同类型的操作系统，选择对应的命令安装所需依赖。
 
-    -   openEuler、CentOS、Kylin、BCLinux、UOS V20、AntOS、AliOS、CTyunOS、CULinux、Tlinux、MTOS：
+    -   openEuler、CentOS、Kylin、BCLinux、UOS V20、AntOS、AliOS、CTyunOS、CULinux、Tlinux、MTOS、vesselOS：
         1.  安装依赖（除gcc和cmake以外）。
 
             ```
