@@ -503,7 +503,7 @@ struct AllocParams {
 struct NPUExpandableHostStats : public at::HostStats {
     // SUM: bytes reserved by this memory allocator
     c10::CachingAllocator::Stat reserved_bytes;
-}
+};
 
 struct NPUExpandableHostAllocatorImpl : public NPUCachingHostAllocatorImpl {
 public:
