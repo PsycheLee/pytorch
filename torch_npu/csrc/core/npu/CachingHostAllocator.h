@@ -21,6 +21,11 @@
 
 namespace at_npu::native {
 
+struct NPUExpandableHostStats : public at::HostStats {
+    // SUM: bytes reserved by this memory allocator
+    c10::CachingAllocator::Stat reserved_bytes;
+};
+
 bool ptr_exist(void* ptr);
 
 inline TORCH_NPU_API c10::Allocator* getCachingHostAllocator() {

@@ -183,7 +183,16 @@ public:
 
     virtual at::HostStats getHostStats()
     {
-        return getStats();
+        at::HostStats ori_stats = getStats();
+        NPUExpandableHostStats stats;
+        for (const auto& s : ori_stats.active_bytes_bucket_stats) {
+            stats.allocated_bytes.current += s.current;
+            if (stats.allocated_bytes.peak < s.peak) {
+                stats.allocated_bytes.peak = s.peak;
+            }
+        }
+        stats.reserved_bytes = ori_stats.allocated_bytes;
+        return stats;
     }
 
 private:
@@ -498,11 +507,6 @@ struct AllocParams {
     ExpandableBlock *block{};
 
     aclError err;
-};
-
-struct NPUExpandableHostStats : public at::HostStats {
-    // SUM: bytes reserved by this memory allocator
-    c10::CachingAllocator::Stat reserved_bytes;
 };
 
 struct NPUExpandableHostAllocatorImpl : public NPUCachingHostAllocatorImpl {
