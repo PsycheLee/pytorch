@@ -73,6 +73,7 @@ public:
     
     void* malloc(size_t size, aclrtStream stream)
     {
+        ASCEND_LOGE("malloc workspace in workspace pool");
         auto context = maybeGatherContext(RecordContext::STATE);
 
         size_t alloc_size = size + 32;
@@ -133,7 +134,7 @@ public:
             block->context_when_allocated = std::move(context);
             block->requested_size = static_cast<int64_t>(size);
 
-            ASCEND_LOGD("NPUWorkspaceAllocator malloc by AclrtMallocAlign32: size=%zu", block->size);
+            ASCEND_LOGE("NPUWorkspaceAllocator malloc by AclrtMallocAlign32: size=%zu", block->size);
             update_stat(stats.reserved_bytes, block->size);
 #ifndef BUILD_LIBTORCH
             if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {

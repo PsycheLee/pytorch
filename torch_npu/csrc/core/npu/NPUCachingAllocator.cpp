@@ -1416,7 +1416,7 @@ public:
             {
                 UnlockGuard guard(lock);
                 // Make sure taskqueue is empty, then execute release_cached_blocks
-                ASCEND_LOGE("npuSynchronizeDevice is happend");
+                ASCEND_LOGE("npuSynchronizeDevice is happend in second");
                 c10_npu::npuSynchronizeDevice(true);
             }
             c10_npu::NPUWorkspaceAllocator::emptyCache(device, true);
@@ -1769,8 +1769,10 @@ public:
     /* * returns cached blocks to the system allocator * */
     void emptyCache(int device, bool check_error, bool free_physical)
     {
+        ASCEND_LOGE("emptyCache");
         std::shared_ptr<c10::GatheredContext> context = maybeGatherContext(RecordContext::ALL);
         // Make sure event deque from taskqueue, then synchronize Event
+        ASCEND_LOGE("npuSynchronizeDevice in emptyCache");
         c10_npu::npuSynchronizeDevice(check_error);
         std::lock_guard<std::recursive_mutex> lock(mutex);
         c10_npu::NPUWorkspaceAllocator::emptyCache(device, check_error);
@@ -2729,6 +2731,7 @@ private:
     bool alloc_block(AllocParams &p, bool isRetry, const std::shared_ptr<c10::GatheredContext> &ctx,
         std::unique_lock<std::recursive_mutex> &lock)
     {
+        ASCEND_LOGE("alloc_block");
         size_t size = p.alloc_size;
         void *ptr = nullptr;
 
@@ -2737,9 +2740,11 @@ private:
         }
 
         if (set_fraction && total_allocated_memory + size > allowed_memory_maximum) {
+            ASCEND_LOGE("set_fraction, allowed_memory_maximun %s ", format_size(allowed_memory_maximum).c_str());
             p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
             return false;
         } else if (CachingAllocatorConfig::expandable_segments()) {
+            ASCEND_LOGE("expandable_segments for alloc");
             p.block = try_allocate_expandable_block(p.device(), p.stream(), p.pool, p.size(), ctx);
             if (p.block) {
                 p.err = ACL_ERROR_NONE;
@@ -2752,11 +2757,13 @@ private:
             }
             return bool(p.block);
         } else {
+            
             auto active_pool = MemPoolContext::getActiveMemPool();
             if (active_pool && active_pool->allocator() && p.pool->owner_PrivatePool) {
                 ptr = active_pool->allocator()->raw_alloc(size);
                 p.err = ptr ? ACL_ERROR_NONE : ACL_ERROR_RT_MEMORY_ALLOCATION;
             } else {
+                ASCEND_LOGE("malloc by AclrtMallocAlign32");
                 auto policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST;
                 if (IsMallocPage1GMem(p.pool->is_small)) {
                     policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE1G_ONLY;
@@ -2768,7 +2775,7 @@ private:
             }
         }
 
-        ASCEND_LOGD("NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu", size);
+        ASCEND_LOGE("NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu", size);
 
         if (p.pool->owner_PrivatePool) {
             // The block is for a NPU graph's PrivatePool.
@@ -2784,7 +2791,7 @@ private:
         if (size >= CachingAllocatorConfig::max_split_size()) {
             update_stat(stats.oversize_segments, 1);
         }
-        ASCEND_LOGD("pta_memory acl_malloc: malloc = %zu, ret = %d", size, p.err);
+        ASCEND_LOGE("pta_memory acl_malloc: malloc = %zu, ret = %d", size, p.err);
 
         // p.block came from new, not npuMalloc. It should not be nullptr here.
         TORCH_INTERNAL_ASSERT(p.block != nullptr && p.block->ptr != nullptr);
@@ -2798,6 +2805,7 @@ private:
     bool release_available_cached_blocks(const AllocParams& p, const std::shared_ptr<c10::GatheredContext>& ctx,
                                          std::unique_lock<std::recursive_mutex>& lock)
     {
+        ASCEND_LOGE("release_available_cached_blocks");
         if (CachingAllocatorConfig::max_split_size() == std::numeric_limits<size_t>::max()) {
             return false;
         }
@@ -2809,6 +2817,7 @@ private:
 
         {
             UnlockGuard guard(lock);
+            ASCEND_LOGE("npuSynchronizeDevice in release_available_cached_blocks");
             c10_npu::npuSynchronizeDevice(true);
         }
 
@@ -2846,6 +2855,7 @@ private:
     {
         // First ensure that all blocks that can't currently be allocated due to
         // outstanding events are returned to the pool.
+        ASCEND_LOGE("release_cached_blocks");
         synchronize_and_free_events(check_error, context);
 
         // Free all non-split cached blocks
@@ -3029,6 +3039,7 @@ private:
                 EventPool::Event event = std::move(e.first);
                 Block *block = e.second;
                 auto err = aclrtSynchronizeEvent(*event);
+                 ASCEND_LOGE("Event: aclrtSynchronizeEvent")
                 if (err != ACL_ERROR_NONE) {
                     if (check_error) {
                         NPU_CHECK_ERROR(err);
