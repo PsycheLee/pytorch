@@ -353,15 +353,6 @@ class TileDescription:
         )
 
 
-class FloatRoundType(enum.Enum):
-    CastNone = enum_auto()
-
-
-FloatRoundTypeTag = {
-    FloatRoundType.CastNone: "AscendC::RoundMode::CAST_NONE",
-}
-
-
 class BroadcastType(enum.Enum):
     RowBroadcast = enum_auto()
     ColBroadcast = enum_auto()
@@ -437,4 +428,24 @@ EpilogueOpVectorToScalar = {
 EpilogueScalarOp = {
     EpilogueOp.Adds,
     EpilogueOp.Muls,
+}
+
+
+class CastType(enum.Enum):
+    NONE = enum_auto()    # When there is precision loss in conversion, it means RINT mode; when there is no precision loss, it means no rounding
+    RINT = enum_auto()    # round to nearest even (bankers' rounding)
+    FLOOR = enum_auto()   # round towards negative infinity
+    CEIL = enum_auto()    # round towards positive infinity 
+    ROUND = enum_auto()   # round half away from zero
+    TRUNC = enum_auto()   # round half away from zero
+    ODD = enum_auto()     # Von Neumann rounding, round to nearest odd
+
+CastTypeTag = {
+    CastType.NONE: "AscendC::RoundMode::CAST_NONE",
+    CastType.RINT: "AscendC::RoundMode::CAST_RINT",
+    CastType.FLOOR: "AscendC::RoundMode::CAST_FLOOR",
+    CastType.CEIL: "AscendC::RoundMode::CAST_CEIL",
+    CastType.ROUND: "AscendC::RoundMode::CAST_ROUND",
+    CastType.TRUNC: "AscendC::RoundMode::CAST_TRUNC",
+    CastType.ODD: "AscendC::RoundMode::CAST_ODD",
 }

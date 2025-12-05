@@ -25,12 +25,16 @@ class CatlassEVGOpsMixIn:
         return f"{a} {op} {b}"
 
     @staticmethod
+    def _prefix_un_op(op: str, a: str) -> str:
+        return f"{op}({a})"
+
+    @staticmethod
     def _prefix_bin_op(op: str, a: str, b: str) -> str:
         return f"{op}({a}, {b})"
 
     @staticmethod
-    def _prefix_un_op(op: str, a: str) -> str:
-        return f"{op}({a})"
+    def _prefix_tri_op(op: str, a: str, b: str, c: str) -> str:
+        return f"{op}({a}, {b}, {c})"
 
     @staticmethod
     def to_dtype(
@@ -39,7 +43,9 @@ class CatlassEVGOpsMixIn:
         src_dtype: Optional[torch.dtype] = None,
         use_compute_types: bool = False,
     ) -> str:
-        raise NotImplementedError
+        dst_dtype = torch_dtype_to_catlass_type(dtype).value
+        src_dtype = torch_dtype_to_catlass_type(src_dtype).value
+        return CatlassEVGOpsMixIn._prefix_tri_op("cast", x, dst_dtype, src_dtype)
 
     @staticmethod
     def constant(value: Any, dtype: Any) -> str:

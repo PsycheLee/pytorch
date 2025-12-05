@@ -8,28 +8,12 @@ import networkx as nx
 from torch_npu._inductor.codegen.npu.catlass_library.evg.node_impl import \
     NoOpImpl
 
-from ..library import BroadcastType, DataType, EpilogueOpVectorToScalar
+from ..library import BroadcastType, DataType, DataTypeTag, EpilogueOpVectorToScalar
 from .node import (CastNode, ComputeNode, ConstantNode, LoadNode, NodeBase,
                    StoreNode, TopoVisitorNode)
 
 if TYPE_CHECKING:
     from ..evg_extension import EpilogueVisitorGraph
-
-
-DTYPE_PRECEDENCE = {
-    DataType.u8: 1,
-    DataType.u16: 2,
-    DataType.u32: 3,
-    DataType.u64: 4,
-    DataType.s8: 5,
-    DataType.s16: 6,
-    DataType.s32: 7,
-    DataType.s64: 8,
-    DataType.f16: 9,
-    DataType.bf16: 10,
-    DataType.f32: 11,
-    DataType.f64: 12,
-}
 
 
 # ============ Graph Passes ============
@@ -178,24 +162,12 @@ def ScalarOpsIdentification(dag: EpilogueVisitorGraph):
                     dag.remove_node(input_node)
 
 
-def InferShapeAndType(dag: EpilogueVisitorGraph):
+def InferShape(dag: EpilogueVisitorGraph):
     """
-    Infer each node's output shape and dtype from its input nodes.
+    Infer each node's output shape from its input nodes.
     - Uses lexicographical topological order so inputs are inferred before users.
     - Broadcasts shapes using left-padding with 1s, then matching dimensions from the end.
-    - Chooses the lower-precision dtype according to DTYPE_PRECEDENCE.
     """
-    # local copy of precedence map so we don't call other helpers
-    dtype_prec = DTYPE_PRECEDENCE
-
-    def lowest_dtype(a, b):
-        # If either isn't in precedence map, prefer the other
-        if a not in dtype_prec:
-            return b
-        if b not in dtype_prec:
-            return a
-        return a if dtype_prec[a] <= dtype_prec[b] else b
-
     def pad_left(shape_list, target_len):
         # returns a new list padded on the left with 1s to target_len
         if shape_list is None:
@@ -213,13 +185,11 @@ def InferShapeAndType(dag: EpilogueVisitorGraph):
         if not inputs:
             continue
 
-        # Collect source shapes and dtypes
+        # Collect source shapes
         src_shapes = []
-        src_dtypes = []
         for src in inputs:
             meta = src.metadata
             src_shapes.append(meta.shape)
-            src_dtypes.append(meta.element)
 
         # Infer broadcasted shape
         shape = None
@@ -252,16 +222,7 @@ def InferShapeAndType(dag: EpilogueVisitorGraph):
 
         final_shape = tuple(shape) if shape is not None else ()
 
-        # Infer dtype by selecting the "lowest precision" (lowest precedence number)
-        dtype = DataType.invalid
-        for dt in src_dtypes:
-            if dtype is None:
-                dtype = dt
-            else:
-                dtype = lowest_dtype(dtype, dt)
-
         node.metadata.shape = final_shape
-        node.metadata.element = dtype
 
 
 def BroadcastPropagation(dag: EpilogueVisitorGraph):
@@ -464,7 +425,7 @@ class EVGDef:
         self.dag = dag
         EliminateDupAndDeadNodes(self.dag)
         ScalarOpsIdentification(self.dag)
-        InferShapeAndType(self.dag)
+        InferShape(self.dag)
         BroadcastPropagation(self.dag)
         SetNodeImpl(self.dag)
         DAG2Tree(self.dag)
@@ -594,9 +555,13 @@ class EVGArg:
         """
         Return the compute length arg for the given DAG, which is used as tiling infos
         """
+        nodes_dict = {}
+        self.dag.get_storage_nodes(nodes_dict)
+        nodes_length_str = "(" + " + ".join([f"({num} * sizeof({DataTypeTag[element]}))" for element, num in nodes_dict.items()]) + ")"
         return f"""
-constexpr uint32_t computeLength = 216 * 1024 / {self.dag.get_storage_node_num()} / 2 / sizeof(ElementC) / 32 * 32;
+constexpr uint32_t computeLength = 216 * 1024 / {nodes_length_str} / 2 / 32 * 32;
 """
+
 
     def generate_node_args(
         self, node: NodeBase, graph: EpilogueVisitorGraph, hierarchical_count=0

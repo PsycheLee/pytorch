@@ -24,10 +24,9 @@ class EpilogueVisitorGraph:
     """
     Helper class for constructing a DAG from Python EVG function
     """
-    def __init__(self, compute_element=DataType.f32):
+    def __init__(self):
         self._graph = nx.DiGraph()
         self.nodes_map = {}  # a little fragile
-        self.compute_element = compute_element
         self.compute_counter = itertools.count()
 
     def add_node(self, node: NodeBase) -> None:
@@ -74,7 +73,7 @@ class EpilogueVisitorGraph:
         if not self.has_node(self.get_node(node)):
             raise SyntaxError(f"Variable '{str(node)}' is used before definiton")
 
-    def get_storage_node_num(self) -> int:
+    def get_storage_nodes(self, nodes_dict):
         """
         Count the node that will allocate UB storage
         """
@@ -83,10 +82,13 @@ class EpilogueVisitorGraph:
             if node.disabled or isinstance(node, StoreNode):
                 continue
             if isinstance(node, TopoVisitorNode):
-                node_num += node.subgraph.get_storage_node_num()
+                node.subgraph.get_storage_node_num(nodes_dict)
                 continue
-            node_num += 1
-        return node_num
+            element = node.metadata.element
+            if element in nodes_dict:
+                nodes_dict[element] += 1
+            else:
+                nodes_dict[element] = 1
 
     def to_networkx(self) -> nx.DiGraph:
         return self._graph
@@ -144,17 +146,20 @@ class EpilogueVisitorGraph:
         self.add_node(load_node)
         return name
 
-    def add_store_node(self, name: str):
-        metadata = NodeMetadata(op="store")
+    def add_store_node(self, element: DataType, name: str):
+        metadata = NodeMetadata(
+            op="store",
+            element=element,
+        )
         node = StoreNode(name, metadata)
         self.add_node(node)
 
-    def add_compute_node(self, op, name=None):
+    def add_compute_node(self, op, element: DataType, name=None):
         if name is None:
             name = f"compute_{next(self.compute_counter)}"
         metadata = NodeMetadata(
             op="compute",
-            element=self.compute_element,
+            element=element,
         )
         compute_node = ComputeNode(
             name=name,
@@ -162,13 +167,10 @@ class EpilogueVisitorGraph:
             fn=op,
         )
         self.add_node(compute_node)
-        return compute_node.name
+        return name
 
     def add_constant_node(self, value, dtype):
-        if dtype:
-            element = DataType(dtype)
-        else:
-            element = self.compute_element
+        element = DataType(dtype)
         name = f"constant_{value}_{next(self.compute_counter)}"
         metadata = NodeMetadata(
             op="constant",
@@ -180,21 +182,39 @@ class EpilogueVisitorGraph:
             value=value,
         )
         self.add_node(constant_node)
-        return constant_node.name
+        return name
+
+    def add_cast_node(self, dst_type, src_type):
+        dst_element = DataType(dst_type)
+        src_element = DataType(src_type)
+        name = f"cast_{next(self.compute_counter)}"
+        metadata = NodeMetadata(
+            op="cast",
+            element=dst_element,
+        )
+        cast_node = CastNode(
+            name=name,
+            metadata=metadata,
+            from_element=src_element,
+            to_element=dst_element,
+        )
+        self.add_node(cast_node)
+        return name
+
 
 
 class PythonEVGParser(EpilogueVisitorGraph, ast.NodeVisitor):
     """
     Transform a Python EVG function to DAG
     """
-    def __init__(self, compute_element=DataType.f32):
+    def __init__(self):
         """
         e.g. example_inputs = {
             "accum": CatlassTensor(),
             ...
         }
         """
-        super().__init__(compute_element)
+        super().__init__()
         self.identity_inplace_dict: Dict[str, str] = {}
         self.visiting_return = False
 
@@ -275,7 +295,9 @@ class PythonEVGParser(EpilogueVisitorGraph, ast.NodeVisitor):
         rhs = self.visit(node.right)
         op = self.ast_op_bindings(type(node.op))
 
-        name = self.add_compute_node(op)
+        # all elements of args should be same for a single compute node.
+        input_element = self.get_node(lhs).metadata.element
+        name = self.add_compute_node(op, input_element)
         self.add_edge(lhs, name, pos=0)
         self.add_edge(rhs, name, pos=1)
         return name
@@ -284,7 +306,8 @@ class PythonEVGParser(EpilogueVisitorGraph, ast.NodeVisitor):
         target = self.visit(node.targets[0])
         value = self.visit(node.value)
         # Create store node
-        self.add_store_node(target)
+        input_element = self.get_node(value).metadata.element
+        self.add_store_node(input_element, target)
         self.add_edge(value, target)
         return target
 
@@ -299,8 +322,16 @@ class PythonEVGParser(EpilogueVisitorGraph, ast.NodeVisitor):
             name = self.add_constant_node(args[0], args[1])
             return name
 
+        if func == "cast":
+            # cast ops look like cast(input, dst_type: DataType.value, src_type: DataType.value)
+            name = self.add_cast_node(args[1], args[2])
+            self.add_edge(args[0], name, pos=0)
+            return name
+
         op = self.ast_op_bindings(func)
-        name = self.add_compute_node(op)
+        # all elements of args should be same for a single compute node.
+        input_element = self.get_node(args[0]).metadata.element
+        name = self.add_compute_node(op, input_element)
 
         # add edges
         for idx, arg in enumerate(args):

@@ -3,12 +3,22 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Tuple, Dict
 
-from ..library import BroadcastType, BroadcastTag, DataType, DataTypeTag, LayoutType, EpilogueOp, EpilogueScalarOp
+from ..library import (
+    BroadcastType,
+    BroadcastTag,
+    CastType,
+    DataType,
+    DataTypeTag,
+    EpilogueOp,
+    EpilogueScalarOp,
+    LayoutType,
+)
 from .node_impl import (
     AccLoadImpl,
     AuxLoadImpl,
     AuxStoreImpl,
     ComputeImpl,
+    CastImpl,
     NoOpImpl,
     RowBroadcastImpl,
     ScalarComputeImpl,
@@ -86,12 +96,15 @@ class ComputeNode(NodeBase):
 
 class CastNode(NodeBase):
     def __init__(
-        self, name: str, metadata: NodeMetadata, from_element, to_element, round_type
+        self, name: str, metadata: NodeMetadata, from_element, to_element, round_type=CastType.NONE
     ):
         super().__init__(name, metadata)
         self.from_element = from_element
         self.to_element = to_element
         self.round_type = round_type
+
+    def get_impl(self):
+        self.impl = CastImpl(self)
 
 
 class ReduceNode(NodeBase):

@@ -159,7 +159,7 @@ class CastImpl(CastImplBase):
         self._type_decl = f"""
 using {self.type_name} = Catlass::Epilogue::Fusion::VisitorCast<
     {DataTypeTag[self.to_element]}, {DataTypeTag[self.from_element]},
-    {FloatRoundTypeTag[self.round_type]}
+    {CastTypeTag[self.round_type]}
 >;
 """
         return self._type_decl
