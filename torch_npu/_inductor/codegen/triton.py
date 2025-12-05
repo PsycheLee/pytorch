@@ -2095,16 +2095,19 @@ class NPUIndexTritonKernel(TritonKernel):
                         else:
                             dtype = triton_type(src.dtype)
                         self.compute._lines[index] = f"{dst} = tl.zeros(({', '.join(output_sizes)}, ), dtype={dtype})"
+                        break
 
                 axis_name = self.golden_var_list[::-1][-1].name
                 for index, line in enumerate(self.loads._lines):
                     if "_index_" not in line:
                         new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
+                        new_line = new_line.replace(f"{axis_name}_mask", f"{axis_name}_index_mask_{size}", 1)
                         self.loads._lines[index] = new_line
 
                 for index, line in enumerate(self.compute._lines):
                     if "_index_" not in line and 'tl.zeros' not in line:
                         new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
+                        new_line = new_line.replace(f"{axis_name}_mask", f"{axis_name}_index_mask_{size}", 1)
                         new_line = new_line.replace(f"{axis_name.upper()}BLOCK_SUB", f"{size}", 1)
                         self.compute._lines[index] = new_line
 
@@ -2113,6 +2116,8 @@ class NPUIndexTritonKernel(TritonKernel):
                 line = f"{axis_name}_index_{size}= tl.arange(0, {size})[{','.join(suffix)}]"
                 if line not in self.body._lines:
                     self.body.writeline(line)
+                    mask_line = f"{axis_name}_index_mask_{size}= {axis_name}_index_{size} < {size}"
+                    self.body.writeline(mask_line)
 
                 code = f"tl.broadcast_to({src}, [{', '.join(insert_sizes)}])"
                 src = self.cse.generate(self.compute, code, dtype=src.dtype)
