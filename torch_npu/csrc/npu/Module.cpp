@@ -1059,13 +1059,10 @@ PyObject* THNPModule_npu_pinMemoryStats(PyObject *_unused, PyObject *noargs)
         return dict;
     };
 
+    const at::HostStats stats = at_npu::native::CachingHostAllocator_getStats();
     py::dict result;
-    const at::HostStats& stats = at_npu::native::CachingHostAllocator_getStats();
-    if (typeid(stats) == typeid(at_npu::native::NPUExpandableHostStats)) {
-        const auto& expStats = static_cast<const at_npu::native::NPUExpandableHostStats&>(stats);
-        result["allocated_bytes"] = statToDict(expStats.allocated_bytes);
-        result["reserved_bytes"] = statToDict(expStats.reserved_bytes);
-    }
+    result["allocated_bytes"] = statToDict(stats.active_bytes);
+    result["reserved_bytes"] = statToDict(stats.allocated_bytes);
 
     return result.release().ptr();
     END_HANDLE_TH_ERRORS

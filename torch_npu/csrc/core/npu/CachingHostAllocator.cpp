@@ -183,11 +183,7 @@ public:
 
     virtual at::HostStats getHostStats()
     {
-        at::HostStats ori_stats = getStats();
-        NPUExpandableHostStats stats;
-        stats.allocated_bytes = ori_stats.active_bytes;
-        stats.reserved_bytes = ori_stats.allocated_bytes;
-        return stats;
+        return getStats();
     }
 
 private:
@@ -531,7 +527,7 @@ public:
         if (!block_found) {
             if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 AT_ERROR("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
-                    ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
+                    ", total_allocated_memory: ", stats.active_bytes.current, ", total_reserved_memory: ", stats.allocated_bytes.current,
                     ". You might be able to retry after freeing up memory using torch_npu.npu.empty_pin_memory_cache().");
             }
             return {nullptr, nullptr};
@@ -617,7 +613,7 @@ private:
     std::vector<ExpandableSegment *> expandable_segments_;
 
     // pin memory statistics
-    NPUExpandableHostStats stats;
+    at::HostStats stats;
 
     alignas(64) std::mutex blocks_mutex_;
 
@@ -729,7 +725,7 @@ private:
         block->ptr_ = unmapped.ptr;
         block->size_ = unmapped.size;
         block->mapped = false;
-        update_stat(stats.reserved_bytes, -static_cast<std::int64_t>(unmapped.size));
+        update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(unmapped.size));
 
         try_merge_blocks(block, block->prev, *block->pool);
         try_merge_blocks(block, block->next, *block->pool);
@@ -787,7 +783,7 @@ private:
     {
         AT_ASSERT(!block->allocated_ && block->event_count_ == 0, PTA_ERROR(ErrCode::VALUE));
 
-        update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block->size_));
+        update_stat(stats.active_bytes, -static_cast<std::int64_t>(block->size_));
         auto &pool = *block->pool;
         const std::array<ExpandableBlock *, 2> merge_candidates = { block->prev, block->next };
         for (ExpandableBlock *merge_candidate : merge_candidates) {
@@ -981,7 +977,7 @@ private:
 
         try_merge_blocks(to_map, to_map->prev, pool);
         try_merge_blocks(to_map, to_map->next, pool);
-        update_stat(stats.reserved_bytes, static_cast<std::int64_t>(mapped_range.size));
+        update_stat(stats.allocated_bytes, static_cast<std::int64_t>(mapped_range.size));
         pool.blocks.insert(to_map);
         return true;
     }
@@ -1046,7 +1042,7 @@ private:
         block->allocated_ = true;
         block->requested_size = orig_size;
         ptr_to_block_[block->ptr_] = block;
-        update_stat(stats.allocated_bytes, static_cast<std::int64_t>(block->size_));
+        update_stat(stats.active_bytes, static_cast<std::int64_t>(block->size_));
         return block;
     }
 
