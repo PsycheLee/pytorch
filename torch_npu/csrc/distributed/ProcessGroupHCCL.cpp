@@ -115,17 +115,13 @@ int64_t physical_numel(const at::Tensor& self)
 // use tensor numel when the format is ACL_FORMAT_ND or ACL_FORMAT_NCHW
 uint64_t getNumelForHCCL(const at::Tensor& self)
 {
-    aclFormat format = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.npu_format_;
-    if (!at_npu::native::FormatHelper::IsBaseFormatType(format)) {
+    if (!at_npu::native::FormatHelper::IsBaseFormatType(self)) {
         if (self.storage().data_ptr().get() != self.data_ptr()) {
-            TORCH_NPU_WARN_ONCE(
-                "The storage data_ptr is different from tensor data_ptr."
-                "Maybe this tensor is not suitable for HCCL.");
+            TORCH_CHECK(false, "For a tensor of internal format, it's storage_offset must be 0", DIST_ERROR(ErrCode::NOT_SUPPORT));
         }
         return physical_numel(self);
-    } else {
-        return self.numel();
     }
+    return self.numel();
 }
 
 HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
@@ -2670,6 +2666,9 @@ void check_npu_tensors_different_devices(const std::vector<at::Tensor>& tensors)
         if (!t.is_contiguous(t.suggest_memory_format())) {
             TORCH_CHECK(false, "Tensors must be contiguous", DIST_ERROR(ErrCode::TYPE));
         }
+        if (!at_npu::native::FormatHelper::IsBaseFormatType(t) && (t.storage().data_ptr().get() != t.data_ptr())) {
+            TORCH_CHECK(false, "For a tensor of internal format, it's storage_offset must be 0", DIST_ERROR(ErrCode::NOT_SUPPORT));
+        }
         const auto inserted = usedDevices.insert(t.get_device()).second;
         if (!inserted) {
             TORCH_CHECK(false, "Tensors must be on distinct NPU devices", DIST_ERROR(ErrCode::TYPE));
@@ -2705,6 +2704,9 @@ void check_npu_tensors_same_device(const std::vector<at::Tensor>& tensors)
             t.get_device() == first.get_device(),
             "Tensors must be on same NPU device",
             DIST_ERROR(ErrCode::TYPE));
+        if (!at_npu::native::FormatHelper::IsBaseFormatType(t) && (t.storage().data_ptr().get() != t.data_ptr())) {
+            TORCH_CHECK(false, "For a tensor of internal format, it's storage_offset must be 0", DIST_ERROR(ErrCode::NOT_SUPPORT));
+        }
     }
 }
 
@@ -2716,6 +2718,9 @@ void check_npu_single_tensor(const at::Tensor& tensor)
     }
     if (!tensor.is_contiguous(tensor.suggest_memory_format())) {
         TORCH_CHECK(false, "Tensors must be contiguous", DIST_ERROR(ErrCode::TYPE));
+    }
+    if (!at_npu::native::FormatHelper::IsBaseFormatType(tensor) && (tensor.storage().data_ptr().get() != tensor.data_ptr())) {
+            TORCH_CHECK(false, "For a tensor of internal format, it's storage_offset must be 0", DIST_ERROR(ErrCode::NOT_SUPPORT));
     }
 }
 
@@ -3460,7 +3465,19 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         // See [Sync Streams].
         auto multi_stream_memory_reuse_mode = c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse();
         if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
-            work->stashed_for_allocator_safety_.push_back(inputs[i]);
+            // AVOID_RECORD_STREAM note:
+            // batch_isend_irecv should be ok with avoidRecordStreams,
+            // However, for batch_isend_irecv, I don't think the API requires the user
+            // to wait() on the returned handle, so ProcessGroupHCCL can't know
+            // when it's safe to release the input back to the allocator,
+            // and the present call has no way to know it's not an batch_isend_irecv.
+            // Therefore, we warn and fall back to the typical recordStream logic:
+            if (opType == c10d::OpType::UNKNOWN) {
+                c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
+                work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
+            } else {
+                work->stashed_for_allocator_safety_.push_back(inputs[i]);
+            }
         } else {
             c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
             if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
@@ -3709,6 +3726,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     PreProcess pre,
     PostProcess post)
 {
+    // AVOID_RECORD_STREAM note:
+    // send, recv, and irecv should be ok with avoidRecordStreams,
+    // However, for isend, I don't think the API requires the user
+    // to wait() on the returned handle, so ProcessGroupHCCL can't know
+    // when it's safe to release the input back to the allocator,
+    // and the present call has no way to know it's not an isend.
+    // Therefore, we warn and fall back to the typical recordStream logic:
+    if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
+        TORCH_NPU_WARN_ONCE("MULTI_STREAM_MEMORY_REUSE=2 has no effect for point-to-point collectives.");
+    }
     c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
     const auto devices = getDeviceList(tensors);
     int p2pRank = 0;
@@ -3829,18 +3856,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         //
         // See [Sync Streams].
         auto multi_stream_memory_reuse_mode = c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse();
-        if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
-            work->stashed_for_allocator_safety_.push_back(tensors[i]);
-        } else {
-            c10_npu::NPUCachingAllocator::recordStream(tensors[i].storage().data_ptr(), hcclStream);
-            if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
-                multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                work->recorded_inputs_.push_back(std::make_pair(tensors[i].storage().getWeakStorageImpl(), hcclStream));
-                if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                    auto block_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(tensors[i].storage().data_ptr());
-                    work->recorded_block_ptr_for_inputs_.push_back(block_ptr);
-                    c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(block_ptr, static_cast<void*>(work.get()));
-                }
+        c10_npu::NPUCachingAllocator::recordStream(tensors[i].storage().data_ptr(), hcclStream);
+        if (multi_stream_memory_reuse_mode != c10_npu::option::CLOSE) {
+            work->recorded_inputs_.push_back(std::make_pair(tensors[i].storage().getWeakStorageImpl(), hcclStream));
+            if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                auto block_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(tensors[i].storage().data_ptr());
+                work->recorded_block_ptr_for_inputs_.push_back(block_ptr);
+                c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(block_ptr, static_cast<void*>(work.get()));
             }
         }
     }
@@ -4222,6 +4244,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
     at::Tensor& inputTensor,
     const c10d::ReduceOptions& opts)
 {
+    check_npu_single_tensor(outputTensor);
     if (outputTensor.numel() != inputTensor.numel()) {
         TORCH_CHECK(false, "output tensor must have the same numel as input tensor", DIST_ERROR(ErrCode::PARAM));
     }
@@ -4477,6 +4500,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
     std::vector<at::Tensor>& inputTensors,
     const c10d::AllgatherOptions& opts)
 {
+    check_npu_tensors_same_device(outputTensors.back());
     check_npu_tensors_different_devices(inputTensors);
 
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
@@ -4824,6 +4848,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
     const c10d::ReduceScatterOptions& opts)
 {
     check_npu_tensors_different_devices(outputTensors);
+    check_npu_tensors_same_device(inputTensors.back());
 
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
         at_npu::native::OpHook::GetInstance().PreHook("reduce_scatter", outputTensors, inputTensors);
@@ -5019,6 +5044,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
     at::Tensor& inputTensor,
     const c10d::ReduceScatterOptions& opts)
 {
+    check_npu_single_tensor(inputTensor);
     if (inputTensor.dtype() != outputTensor.dtype()) {
         TORCH_CHECK(false, "input tensor must be the same type as the output tensor.", DIST_ERROR(ErrCode::TYPE));
     }
@@ -5078,6 +5104,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
     std::vector<at::Tensor>& inputTensors,
     const c10d::ReduceScatterOptions& opts)
 {
+    check_npu_tensors_same_device(outputTensors);
+    check_npu_tensors_same_device(inputTensors);
     std::string functionName = __FUNCTION__;
     return collectiveCoalesced(
         inputTensors,
@@ -5311,9 +5339,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
         tensors_,
         [&](at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched, int src_rank) {
             RECORD_FUNCTION("HcclRecv", std::vector<c10::IValue>({output}));
-            if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() != c10_npu::option::AVOID_RECORD_STREAM) {
-                c10_npu::NPUCachingAllocator::recordStream(output.storage().data_ptr(), stream);
-            }
+            c10_npu::NPUCachingAllocator::recordStream(output.storage().data_ptr(), stream);
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
             auto hcclType = getHcclDataType(output.scalar_type());
@@ -5334,16 +5360,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
             for (size_t i = 0; i < tensors_.size(); ++i) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[i]);
-                if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() ==
-                    c10_npu::option::AVOID_RECORD_STREAM) {
-                    work->stashed_for_allocator_safety_.push_back(tensors_[i]);
-                } else {
-                    c10_npu::NPUCachingAllocator::recordStream(tensors_[i].storage().data_ptr(), hcclStreams[i]);
-                    if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() ==
-                        c10_npu::option::ERASE_RECORD_STREAM) {
-                        work->recorded_outputs_.push_back(
-                            std::make_pair(tensors_[i].storage().getWeakStorageImpl(), hcclStreams[i]));
-                    }
+                c10_npu::NPUCachingAllocator::recordStream(tensors_[i].storage().data_ptr(), hcclStreams[i]);
+                if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() != c10_npu::option::CLOSE) {
+                    work->recorded_outputs_.push_back(
+                        std::make_pair(tensors_[i].storage().getWeakStorageImpl(), hcclStreams[i]));
                 }
                 if (!at_npu::native::FormatHelper::IsBaseFormatType(tensors[i])) {
                     tensors[i].copy_(tensors_[i], true);
