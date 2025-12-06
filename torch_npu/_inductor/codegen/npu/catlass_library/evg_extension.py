@@ -11,7 +11,7 @@ import textwrap
 from typing import Callable, Dict, List, Optional, Set, Tuple, Union
 
 import networkx as nx
-from sympy import Expr
+from sympy import Expr, Symbol
 
 from ..catlass_utils import torch_dtype_to_catlass_type
 from .evg.evg_definition import EVGArg, EVGDef
@@ -28,6 +28,9 @@ class EpilogueVisitorGraph:
         self._graph = nx.DiGraph()
         self.nodes_map = {}  # a little fragile
         self.compute_counter = itertools.count()
+
+        # used for dynamic shape, should be reimplemented with more mathematics if permute kind ops are supported
+        self.symbol_shape_substitution_dict = {}
 
     def add_node(self, node: NodeBase) -> None:
         self.check_not_exist(node)
@@ -73,22 +76,22 @@ class EpilogueVisitorGraph:
         if not self.has_node(self.get_node(node)):
             raise SyntaxError(f"Variable '{str(node)}' is used before definiton")
 
-    def get_storage_nodes(self, nodes_dict):
+    def get_storage_nodes(self, nodes_element_dict):
         """
-        Count the node that will allocate UB storage
+        Returns a dict, containing the infos of the total number of nodes for each type of element
         """
         node_num = 0
         for node in self.topological_nodes():
             if node.disabled or isinstance(node, StoreNode):
                 continue
             if isinstance(node, TopoVisitorNode):
-                node.subgraph.get_storage_node_num(nodes_dict)
+                node.subgraph.get_storage_node_num(nodes_element_dict)
                 continue
             element = node.metadata.element
-            if element in nodes_dict:
-                nodes_dict[element] += 1
+            if element in nodes_element_dict:
+                nodes_element_dict[element] += 1
             else:
-                nodes_dict[element] = 1
+                nodes_element_dict[element] = 1
 
     def to_networkx(self) -> nx.DiGraph:
         return self._graph
@@ -137,6 +140,15 @@ class EpilogueVisitorGraph:
             raise ValueError(f"Input for {name} is not provided")
 
         op = "accload" if name == "accum" else "auxload"
+        if op == "accload":
+            # Within dynamic shape mode, the symbolic shape shoule be sympy.Symbol type
+            # Even in dynamic shape mode, the input shape might be (s1, 1) which is (sympy.Symbol, sympy.Int)
+            # Obviously, we do not suppose to subtitute all 1s to "n"
+            if isinstance(traced_tensor.shape[0], Symbol):
+                self.symbol_shape_substitution_dict[str(traced_tensor.shape[0])] = "m"
+            if isinstance(traced_tensor.shape[1], Symbol):
+                self.symbol_shape_substitution_dict[str(traced_tensor.shape[1])] = "n"
+        
         metadata = NodeMetadata(
             op=op,
             shape=traced_tensor.shape,
@@ -352,10 +364,8 @@ def create_example_tensors(
     size_hint_fn: Callable[[Union[Expr, int]], int],
 ) -> dict[str, CatlassTensor]:
     def catlass_tensor_from_buffer(buffer: Buffer) -> CatlassTensor:
-        shape = buffer.get_layout().size
-        stride = buffer.get_layout().stride
-        shape = tuple(size_hint_fn(x) for x in shape)
-        stride = tuple(size_hint_fn(x) for x in stride)
+        shape = tuple(buffer.get_layout().size)
+        stride = tuple(buffer.get_layout().stride)
         return CatlassTensor(
             element=torch_dtype_to_catlass_type(buffer.get_layout().dtype),
             shape=shape,

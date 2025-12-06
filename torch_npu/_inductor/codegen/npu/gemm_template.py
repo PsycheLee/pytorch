@@ -735,7 +735,8 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             if isinstance(x, (int, sympy.Integer)):
                 shape_desc[i] = int(x)
             elif isinstance(x, (sympy.Symbol, sympy.Expr)):
-                shape_desc[i] = x.subs(V.graph.sizevars.var_to_val)
+                x = x.subs(V.graph.sizevars.var_to_val)
+                shape_desc[i] = int(x)
             else:
                 raise ValueError(f"Unknown shape dim type: {type(x)}, value: {x}")
         return tuple(shape_desc)

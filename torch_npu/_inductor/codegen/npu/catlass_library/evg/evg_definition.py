@@ -4,6 +4,7 @@ from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Callable, List, Set, Union
 
 import networkx as nx
+from sympy import Symbol
 
 from torch_npu._inductor.codegen.npu.catlass_library.evg.node_impl import \
     NoOpImpl
@@ -220,7 +221,7 @@ def InferShape(dag: EpilogueVisitorGraph):
             # reverse result_rev to get normal order
             shape = list(reversed(result_rev))
 
-        final_shape = tuple(shape) if shape is not None else ()
+        final_shape = tuple(shape) if shape else ()
 
         node.metadata.shape = final_shape
 
@@ -306,6 +307,23 @@ def BroadcastPropagation(dag: EpilogueVisitorGraph):
             node.metadata.broadcast = BroadcastType.RowBroadcast
             if len(node.metadata.shape) == 1:
                 node.metadata.shape = (1, node.metadata.shape[0])
+
+
+def DynamicShapeTransfer(dag: EpilogueVisitorGraph):
+    """
+    Subtitutes all shape infos into a experssion of m & n, which aims to support dynamic shape.
+    """
+    for node in dag.topological_nodes():
+        # Within dynamic shape mode, the symbolic shape shoule be sympy.Symbol type
+        if all(not isinstance(shape_i, Symbol) for shape_i in node.metadata.shape):
+            continue
+        symbolic_shape = []
+        for shape_i in node.metadata.shape:
+            shape_i = str(shape_i)
+            for key, item in dag.symbol_shape_substitution_dict.items():
+                shape_i = str(shape_i).replace(key, item)
+            symbolic_shape.append(shape_i)
+        node.metadata.shape = tuple(symbolic_shape) if symbolic_shape else ()
 
 
 def SetNodeImpl(dag: EpilogueVisitorGraph):
@@ -427,6 +445,7 @@ class EVGDef:
         ScalarOpsIdentification(self.dag)
         InferShape(self.dag)
         BroadcastPropagation(self.dag)
+        DynamicShapeTransfer(self.dag)
         SetNodeImpl(self.dag)
         DAG2Tree(self.dag)
 
@@ -555,9 +574,9 @@ class EVGArg:
         """
         Return the compute length arg for the given DAG, which is used as tiling infos
         """
-        nodes_dict = {}
-        self.dag.get_storage_nodes(nodes_dict)
-        nodes_length_str = "(" + " + ".join([f"({num} * sizeof({DataTypeTag[element]}))" for element, num in nodes_dict.items()]) + ")"
+        nodes_element_dict = {}
+        self.dag.get_storage_nodes(nodes_element_dict)
+        nodes_length_str = "(" + " + ".join([f"({num} * sizeof({DataTypeTag[element]}))" for element, num in nodes_element_dict.items()]) + ")"
         return f"""
 constexpr uint32_t computeLength = 216 * 1024 / {nodes_length_str} / 2 / 32 * 32;
 """
