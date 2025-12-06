@@ -260,8 +260,6 @@ def generate_indirect_replacements(self):
             if indirect_var in indirect_node_map:
                 indirect_node, load_node = indirect_node_map[indirect_var]
                 indirect_node.meta['indirect_template'] = True
-            if load_node and 'indexput_template' in node.name:
-                load_node.meta['indirect_template'] = True
             continue
         indirect_var = get_indirect_var(node.name)
         if indirect_var is None:
