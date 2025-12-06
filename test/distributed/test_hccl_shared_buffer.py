@@ -1,12 +1,12 @@
 import unittest
 import os
+from functools import wraps
 
 import numpy as np
 import torch
 import torch.distributed as dist
 import torch.multiprocessing as mp
 import torch_npu
-from functools import wraps
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -15,10 +15,11 @@ from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 # Default buffer size is 200
 DEFAULT_BUFFER_SIZE = 200
 
+
 class HcclSharedBufferTest(TestCase):
 
     @classmethod
-    def _init_dist_hccl(cls, rank, world_size,seq):
+    def _init_dist_hccl(cls, rank, world_size, seq):
         os.environ['MASTER_ADDR'] = '127.0.0.1'
         os.environ['MASTER_PORT'] = str(seq + 29500)
         os.environ['HCCL_WHITELIST_DISABLE'] = '1'
@@ -26,7 +27,7 @@ class HcclSharedBufferTest(TestCase):
         options = torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()
         hccl_config1 = {"hccl_buffer_name": "sharedBuffer"}
         options.hccl_config = hccl_config1
-        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank, pg_options = options)
+        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank, pg_options=options)
         return dist
 
     @classmethod
@@ -130,7 +131,7 @@ class HcclSharedBufferTest(TestCase):
 
         hccl_config1 = {"hccl_buffer_name": "shared0"} # 创建一个共享buffer
         options.hccl_config = hccl_config1
-        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank, pg_options = options)
+        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank, pg_options=options)
         dist.all_reduce(input1)
 
         hccl_config2 = {"hccl_buffer_name": "shared2"} # 注释1：只在创建pg的时候指定参数。后续修改不影响创建的名字,当前pg保持创建时的名字。
@@ -199,7 +200,7 @@ class HcclSharedBufferTest(TestCase):
         options = torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()
         hccl_config = {"hccl_buffer_name": "sharedBuffer"} # 创建一个共享buffer
         options.hccl_config = hccl_config
-        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank, pg_options = options)
+        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank, pg_options=options)
 
         ranks = range(world_size)
         hccl_config1 = {"hccl_buffer_name": "subSharedBuffer"}
@@ -208,7 +209,7 @@ class HcclSharedBufferTest(TestCase):
         pg1 = dist.new_group(backend='hccl', ranks=ranks, pg_options=options)
         dist.all_reduce(input1, group=pg1)
 
-        dist.all_reduce(input1) #全局通讯
+        dist.all_reduce(input1)
 
         hccl_config2 = {"hccl_buffer_name": "sharedBuffer"}
         options.hccl_config = hccl_config2
@@ -254,8 +255,8 @@ class HcclSharedBufferTest(TestCase):
         device_id = torch.npu.current_device()
         reserved = torch.npu.memory_reserved(device_id)
         max_allocated = torch.npu.max_memory_allocated(device_id)
-        pta_reserved_MB = reserved/1024/1024
-        pta_activated_MB = max_allocated/1024/1024
+        pta_reserved_MB = reserved / 1024 / 1024
+        pta_activated_MB = max_allocated / 1024 / 1024
         memory_info_after = torch.npu.mem_get_info(device_id)
         return pta_reserved_MB, pta_activated_MB, memory_info_after
 
@@ -278,12 +279,12 @@ class HcclSharedBufferTest(TestCase):
 
         # set buffer size per group
         if hccl_buffsize:
-            buffer_size = int(hccl_buffsize)*2
+            buffer_size = int(hccl_buffsize) * 2
         else:
-            buffer_size = DEFAULT_BUFFER_SIZE*2
+            buffer_size = DEFAULT_BUFFER_SIZE * 2
 
         # set a small tol for inputs and other memory use, make sure its less than a normal buffer size
-        tol = buffer_size*0.25
+        tol = buffer_size * 0.25
 
         num_different_buffer_group = 0
         torch.npu.set_device(rank)
@@ -293,7 +294,7 @@ class HcclSharedBufferTest(TestCase):
         hccl_config = {"hccl_buffer_name": "newBuffer"}  # global pg options
         options.hccl_config = hccl_config
 
-        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank, pg_options = options)
+        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank, pg_options=options)
 
         # reset the memory stats
         memory_info_before = cls.reset_memory_info()
@@ -308,9 +309,9 @@ class HcclSharedBufferTest(TestCase):
 
         # get pg1 mem info
         _, _, mem_after = cls.get_memory_info()
-        diff = (memory_info_before[0]-mem_after[0])/1024/1024
+        diff = (memory_info_before[0]-mem_after[0]) / 1024 / 1024
         num_different_buffer_group += 1
-        expected = buffer_size*num_different_buffer_group+tol
+        expected = buffer_size * num_different_buffer_group + tol
         mem_diff["pg1"] = [diff, expected]
 
         # create pg2 with the same buffer
@@ -321,8 +322,8 @@ class HcclSharedBufferTest(TestCase):
 
         # get pg2 mem info
         _, _, mem_after = cls.get_memory_info()
-        diff = (memory_info_before[0]-mem_after[0])/1024/1024
-        expected = buffer_size*num_different_buffer_group+tol
+        diff = (memory_info_before[0] - mem_after[0]) / 1024 / 1024
+        expected = buffer_size * num_different_buffer_group + tol
         mem_diff["pg2"] = [diff, expected]
 
         # create pg3 with a different buffer
@@ -357,12 +358,12 @@ class HcclSharedBufferTest(TestCase):
 
         # set buffer size per group
         if hccl_buffsize:
-            buffer_size = int(hccl_buffsize)*2
+            buffer_size = int(hccl_buffsize) * 2
         else:
-            buffer_size = DEFAULT_BUFFER_SIZE*2
+            buffer_size = DEFAULT_BUFFER_SIZE * 2
 
         # set a small tol for inputs and other memory use, make sure its less than a normal buffer size
-        tol = buffer_size*0.25
+        tol = buffer_size * 0.25
 
         num_different_buffer_group = 0
         torch.npu.set_device(rank)
@@ -372,7 +373,7 @@ class HcclSharedBufferTest(TestCase):
         hccl_config = {"hccl_buffer_name": "newBuffer"}  # global pg options
         options.hccl_config = hccl_config
 
-        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank, pg_options = options)
+        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank, pg_options=options)
 
         # reset the memory stats
         memory_info_before = cls.reset_memory_info()
@@ -387,9 +388,9 @@ class HcclSharedBufferTest(TestCase):
 
         # get pg1 mem info
         _, _, mem_after = cls.get_memory_info()
-        diff = (memory_info_before[0]-mem_after[0])/1024/1024
+        diff = (memory_info_before[0] - mem_after[0]) / 1024 / 1024
         num_different_buffer_group += 1
-        expected = buffer_size*num_different_buffer_group+tol
+        expected = buffer_size * num_different_buffer_group + tol
         mem_diff["pg1"] = [diff, expected]
 
         # create pg2 with the same buffer
@@ -400,8 +401,8 @@ class HcclSharedBufferTest(TestCase):
 
         # get pg2 mem info
         _, _, mem_after = cls.get_memory_info()
-        diff = (memory_info_before[0]-mem_after[0])/1024/1024
-        expected = buffer_size*num_different_buffer_group+tol
+        diff = (memory_info_before[0] - mem_after[0]) / 1024 / 1024
+        expected = buffer_size * num_different_buffer_group + tol
         mem_diff["pg2"] = [diff, expected]
 
         # delete the first two pg
@@ -418,9 +419,9 @@ class HcclSharedBufferTest(TestCase):
 
         # get pg3 mem info
         _, _, mem_after = cls.get_memory_info()
-        diff = (memory_info_before[0]-mem_after[0])/1024/1024
+        diff = (memory_info_before[0] - mem_after[0]) / 1024 / 1024
         num_different_buffer_group = 1
-        expected = buffer_size*num_different_buffer_group+tol
+        expected = buffer_size * num_different_buffer_group + tol
         mem_diff["pg3"] = [diff, expected]
 
         output = input1
