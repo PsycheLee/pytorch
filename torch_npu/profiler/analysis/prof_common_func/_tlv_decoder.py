@@ -1,5 +1,6 @@
 import struct
 from warnings import warn
+from collections import defaultdict
 
 from ._constant import Constant
 
@@ -29,6 +30,7 @@ class TLVDecoder:
         result_data = {} if is_field else []
         index = 0
         all_bytes_len = len(tlv_bytes)
+        decode_failed_dict = defaultdict(list)
         while index < all_bytes_len:
             if index + cls.T_LEN > all_bytes_len:
                 warn("The collected data has been lost")
@@ -49,8 +51,12 @@ class TLVDecoder:
                 try:
                     result_data[type_id] = bytes.decode(value)
                 except UnicodeDecodeError:
-                    warn(f"The collected data can't decode by bytes.decode: {value}")
+                    decode_failed_dict.setdefault(type_id, []).append(value)
                     result_data[type_id] = 'N/A'
             else:
                 result_data.append(value)
+        if decode_failed_dict:
+            warn_msg = ("The collected data can't decode by bytes.decode, "
+                        "set type_id {} data to 'N/A'").format([tid for tid in decode_failed_dict.keys()])
+            warn(warn_msg)
         return result_data
