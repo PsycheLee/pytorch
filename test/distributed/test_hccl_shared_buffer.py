@@ -104,8 +104,8 @@ class HcclSharedBufferTest(TestCase):
         dtype_list = [np.float32, np.float16]
         format_list = [3, 29]
         shape_format = [
-            [i, j, [12, 56, 256]] for i in dtype_list for j in format_list
-        ]
+                           [i, j, [12, 56, 256]] for i in dtype_list for j in format_list
+                       ]
         seq = 0
         for world_size in ranks:
             if torch.npu.device_count() < world_size:
@@ -309,7 +309,7 @@ class HcclSharedBufferTest(TestCase):
 
         # get pg1 mem info
         _, _, mem_after = cls.get_memory_info()
-        diff = (memory_info_before[0]-mem_after[0]) / 1024 / 1024
+        diff = (memory_info_before[0] - mem_after[0]) / 1024 / 1024
         num_different_buffer_group += 1
         expected = buffer_size * num_different_buffer_group + tol
         mem_diff["pg1"] = [diff, expected]
@@ -334,9 +334,9 @@ class HcclSharedBufferTest(TestCase):
 
         # get pg3 mem info
         _, _, mem_after = cls.get_memory_info()
-        diff = (memory_info_before[0]-mem_after[0])/1024/1024
+        diff = (memory_info_before[0] - mem_after[0]) / 1024 / 1024
         num_different_buffer_group += 1
-        expected = buffer_size*num_different_buffer_group+tol
+        expected = buffer_size * num_different_buffer_group + tol
         mem_diff["pg3"] = [diff, expected]
         torch_npu.npu.synchronize()
 
