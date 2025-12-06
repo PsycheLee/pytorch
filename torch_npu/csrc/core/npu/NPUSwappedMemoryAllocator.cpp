@@ -64,6 +64,12 @@ void* mallocHostSwapMemory(size_t size)
 
 static void svm_deleter(void* ptr)
 {
+    auto it = memBlocks.find(ptr);
+    if (it != memBlocks.end()) {
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtHostUnregister(it->second.alignedPtr));
+        NPU_CHECK_ERROR(aclrtFreeHost(it->second.ptr));
+        memBlocks.erase(it);
+    }
 }
 
 namespace c10_npu {
