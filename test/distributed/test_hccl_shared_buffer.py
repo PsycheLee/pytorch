@@ -104,7 +104,7 @@ class HcclSharedBufferTest(TestCase):
         dtype_list = [np.float32, np.float16]
         format_list = [3, 29]
         shape_format = [
-            [i, j, [12, 56, 256]] 
+            [i, j, [12, 56, 256]]
             for i in dtype_list
             for j in format_list
         ]
