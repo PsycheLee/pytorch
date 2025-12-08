@@ -473,6 +473,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.load_store_indexing = None
         self.force_simt_template_choice = False
         self.value_index_map = {}
+        self.skip_store = False
 
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
@@ -2011,6 +2012,9 @@ class NPUIndexTritonKernel(TritonKernel):
             def store(
                     name: str, index: sympy.Expr, value: CSEVariable, mode: StoreMode = None
             ) -> None:
+                if self.skip_store:
+                    return None
+
                 self.store_buffer_names.add(name)
                 if mode is None:
                     CSEProxy._update_store_cache(name, value)
@@ -2078,7 +2082,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 )
 
             @staticmethod
-            def cat(dst: CSEVariable, src: CSEVariable, offset, size, output_size) -> CSEVariable:
+            def cat_insert_slice(dst: CSEVariable, src: CSEVariable, offset, size, output_size) -> CSEVariable:
                 insert_offsets = ["0"] * len(self.tiling_axis)
                 insert_offsets[-1] = str(offset)
                 insert_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.golden_var_list[::-1]]
@@ -2090,6 +2094,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
                 for index, line in enumerate(self.compute._lines):
                     if line == f"{dst} = {output_size}.0":
+                        # load bf16时会在load语句后加.to(float32)，这里需要做个dtype转换
                         if src.dtype == torch.bfloat16:
                             dtype = triton_type(torch.float32)
                         else:
@@ -2126,6 +2131,44 @@ class NPUIndexTritonKernel(TritonKernel):
                                f"[{', '.join(insert_sizes)}], [{', '.join(strides)}])"
                 return self.cse.generate(self.compute, insert_slice, dtype=src.dtype)
 
+
+            @staticmethod
+            def cat_store(dst: CSEVariable, src: CSEVariable, size, output_index) -> CSEVariable:
+                self.skip_store = True
+                insert_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.golden_var_list[::-1]]
+                insert_sizes[-1] = str(size)
+
+                axis_name = self.golden_var_list[::-1][-1].name
+                for index, line in enumerate(self.loads._lines):
+                    if "_index_" not in line:
+                        new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
+                        new_line = new_line.replace(f"{axis_name}_mask", f"{axis_name}_index_mask_{size}", 1)
+                        self.loads._lines[index] = new_line
+
+                for index, line in enumerate(self.compute._lines):
+                    if "_index_" not in line:
+                        new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
+                        new_line = new_line.replace(f"{axis_name}_mask", f"{axis_name}_index_mask_{size}", 1)
+                        new_line = new_line.replace(f"{axis_name.upper()}BLOCK_SUB", f"{size}", 1)
+                        self.compute._lines[index] = new_line
+
+                suffix = ["None"] * len(self.tiling_axis)
+                suffix[-1] = ":"
+                line = f"{axis_name}_index_{size}= tl.arange(0, {size})[{','.join(suffix)}]"
+                if line not in self.body._lines:
+                    self.body.writeline(line)
+                    mask_line = f"{axis_name}_index_mask_{size}= {axis_name}_index_{size} < {size}"
+                    self.body.writeline(mask_line)
+
+                code = f"tl.broadcast_to({src}, [{', '.join(insert_sizes)}])"
+                src = self.cse.generate(self.compute, code, dtype=src.dtype)
+
+                indexing = V.kernel.indexing(output_index, block_ptr=True)
+                code = f"tl.store({self.args.output(dst)} + {indexing.index_str}, {src}, {indexing.mask_str})"
+                code = code.replace(axis_name, f"{axis_name}_index_{size}", 1)
+                code = code.replace(f"{axis_name}_mask", f"{axis_name}_index_mask_{size}", 1)
+                self.compute.writeline(code)
+                return src
 
             @staticmethod
             def index_select(src_name: str, weight_index: CSEVariable, indirect_var, set_indirect, bound) -> CSEVariable:

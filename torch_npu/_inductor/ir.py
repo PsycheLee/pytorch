@@ -19,6 +19,9 @@ from torch._inductor import lowering
 from typing_extensions import assert_never, Never, TypeAlias
 from sympy import Expr, Integer, Symbol
 
+from torch.utils._sympy.functions import Identity
+from torch_npu._inductor import config
+
 
 def patch_fallback_kernel_codegen():
     def codegen_npu(self, wrapper) -> None:  # type: ignore[no-untyped-def]
@@ -155,18 +158,28 @@ class ConcatKernel(NopKernel):
         output_size = list(inputs[0].get_size())
         output_size[dim] = inputs_ranges[-1]
 
-        def inner_fn(idx):
+        def inner_fn_insert_slice(idx):
             idx_load = list(idx)
             output = ops.index_expr(output_size[dim], torch.float32)
             for i, inp in enumerate(inputs):
-                output = ops.cat(output, inp.make_loader()(idx_load), int(inputs_ranges[i]),
+                output = ops.cat_insert_slice(output, inp.make_loader()(idx_load), int(inputs_ranges[i]),
                                  int(inp.get_size()[dim]), int(output_size[dim]))
+            return output
+
+        def inner_fn_store(idx):
+            idx_load = list(idx)
+            output = ops.index_expr(output_size[dim], torch.float32)
+            for i, inp in enumerate(inputs):
+                idx_output = list(idx)
+                idx_output[dim] = Identity(idx_output[dim] + inputs_ranges[i])
+                output = ops.cat_store(dst.get_name(), inp.make_loader()(idx_load), int(inp.get_size()[dim]),
+                                 dst.make_indexer()(idx_output))
             return output
 
         pw = Pointwise.create(
             device=inputs[0].get_device(),
             dtype=inputs[0].get_dtype(),
-            inner_fn=inner_fn,
+            inner_fn=inner_fn_store if config.use_store_in_cat else inner_fn_insert_slice,
             ranges=output_size,
         )
 

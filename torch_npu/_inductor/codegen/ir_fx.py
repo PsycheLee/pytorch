@@ -19,6 +19,7 @@ from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox, Flexib
                                 Pointwise, TensorBox, ComputedBuffer, View, log, Layout)
 from torch._inductor.virtualized import ops, OpsValue, V
 from torch.utils._ordered_set import OrderedSet
+from torch.utils._sympy.functions import Identity
 
 import torch_npu
 from torch_npu._inductor import ir as npu_ir
@@ -740,25 +741,29 @@ def _patch_npu_concatkernel_realize_into(cls, inputs: Sequence[IRNode], dst: IRN
     output_size = list(inputs[0].get_size())
     output_size[dim] = inputs_ranges[-1]
 
-    def inner_fn(idx):
+    def inner_fn_insert_slice(idx):
         idx_load = list(idx)
         output = ops.index_expr(output_size[dim], inputs[0].get_dtype())
         for i, inp in enumerate(inputs):
-            output = ops.cat(output, inp.make_loader()(idx_load), int(inputs_ranges[i]),
-                             int(inp.get_size()[dim]), int(output_size[dim]))
+            output = ops.cat_insert_slice(output, inp.make_loader()(idx_load), int(inputs_ranges[i]),
+                                          int(inp.get_size()[dim]), int(output_size[dim]))
         return output
 
-    input_graphs = fetch_graphs([inputs])
-    node_name = f'cat_{next(node_id)}'
-    new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.cat, node_name, dim=dim)
+    def inner_fn_store(idx):
+        idx_load = list(idx)
+        output = ops.index_expr(output_size[dim], torch.float32)
+        for i, inp in enumerate(inputs):
+            idx_output = list(idx)
+            idx_output[dim] = Identity(idx_output[dim] + inputs_ranges[i])
+            output = ops.cat_store(dst.get_name(), inp.make_loader()(idx_load), int(inp.get_size()[dim]),
+                                   dst.make_indexer()(idx_output))
+        return output
 
     pw = Pointwise.create(
         device=inputs[0].get_device(),
         dtype=inputs[0].get_dtype(),
-        inner_fn=inner_fn,
+        inner_fn=inner_fn_store if config.use_store_in_cat else inner_fn_insert_slice,
         ranges=output_size,
-        traced_graph=new_graph,
-        node_name=node_name,
     )
 
     pw.realize()

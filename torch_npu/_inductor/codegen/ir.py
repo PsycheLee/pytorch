@@ -392,3 +392,13 @@ def loop_body_block_scatter_template(self, name, index, value, indirect_var, bou
 
 def simplify_indexing_scatter_template(self, name, index, value, indirect_var, boundary):
     return self._inner.scatter_template(name, self._simplify(index), value, str(indirect_var), boundary)
+
+
+def loop_body_block_cat_store(self, dst, src, size, output_index: sympy.Expr):
+    index = self._simplify(output_index)
+    index = self._add_index(index, MemoryUsageType.STORE, buffer_name=dst)
+    return self._inner.cat_store(dst, src, size, index)
+
+
+def simplify_indexing_cat_store(self, dst, src, size, output_index: sympy.Expr):
+    return self._inner.cat_store(dst, src, size, self._simplify(output_index))
