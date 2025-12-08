@@ -1045,7 +1045,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         asyncErrorHandling_ = NoHandling;
         desyncDebug_ = false;
         LOG(INFO) << logPrefix()
-        << "TORCH_NCCL_BLOCKING_WAIT is enabled, NO watchdog thread is created.";
+        << "HCCL_BLOCKING_WAIT is enabled, NO watchdog thread is created.";
         }
     } else {
         if (desyncDebug_ && asyncErrorHandling_ == NoHandling) {
@@ -1223,7 +1223,6 @@ void ProcessGroupHCCL::shutdown(c10::optional<std::string> reason)
     // communicators and signal the threads to exit. Joining on the threads could
     // potentially block and hence avoid it in this method.
     terminateProcessGroup_.store(true);
-    workMetaListCV_.notify_one();
 
     // We need to wait for abort to finish before we can safely shut down
     // heartbeat monitoring thread.
@@ -1778,7 +1777,7 @@ int ProcessGroupHCCL::Watchdog::getSignalSrcRank(
 void ProcessGroupHCCL::Watchdog::checkAndSetRemoteError()
 {
     ;
-    // check with workcleanloop from HCCL vs runloop from nccl
+    // check with workcleanloop from HCCL vs runloop from hccl
     // The propagatePgError_ variable is needed to check if we want to
     // start this method on hccl, which is set by the environment variable
     // TORCH_NCCL_PROPAGATE_ERROR. However, currently we do not
