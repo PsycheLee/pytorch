@@ -39,6 +39,8 @@ _inductor_register_backend_for_device()
 
 def _inductor_register_device_op_overrides():
     register_device_op_overrides('npu', NewNPUDeviceOpOverrides())
+    # Also register cpu for pytorch smoke test
+    from torch._inductor.codegen import cpu_device_op_overrides  # noqa: F401
 
 
 _inductor_register_device_op_overrides()
