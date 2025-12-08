@@ -5,11 +5,15 @@
 #include <c10/util/Deprecated.h>
 
 #include "third_party/acl/inc/acl/acl_base.h"
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
+const std::string pinMemoryExpandableMinCannVersion = "8.5.0";
+const std::string pinMemoryExpandableMinDriverVersion = "25.4.0";
+const std::string cannModule = "CANN";
 
 void NPUAllocatorConfig::parseArgs(const std::string& env)
 {
@@ -129,6 +133,16 @@ size_t CachingAllocatorConfig::parsePinMemoryExpandableSegments(const std::vecto
             "Expected a single True/False argument for pin_memory_expandable_segments", OPS_ERROR(ErrCode::PARAM));
         m_pin_memory_expandable_segments = (config[i] == "True");
         if (m_pin_memory_expandable_segments) {
+            if (!IsGteCANNVersion(pinMemoryExpandableMinCannVersion, cannModule)) {
+                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current cann version does not support this feature, now change to `False`.");
+                m_pin_memory_expandable_segments = false;
+                return i;
+            }
+            if (!IsGteDriverVersion(pinMemoryExpandableMinDriverVersion)) {
+                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current driver version does not support this feature, now change to `False`.");
+                m_pin_memory_expandable_segments = false;
+                return i;
+            }
             // 待补充CANN包兼容性相关校验
             void *ptr = nullptr;
             auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
