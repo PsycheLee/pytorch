@@ -1,5 +1,6 @@
 #include <set>
 #include <c10/util/llvmMathExtras.h>
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 
@@ -96,7 +97,16 @@ size_t CachingAllocatorConfig::parsePinMemoryExpandableSegments(const std::vecto
             "Expected a single True/False argument for pin_memory_expandable_segments", OPS_ERROR(ErrCode::PARAM));
         m_pin_memory_expandable_segments = (config[i] == "True");
         if (m_pin_memory_expandable_segments) {
-            // 待补充CANN包兼容性相关校验
+            if (!IsGteCANNVersion(pinMemoryExpandableMinCannVersion, cannModule)) {
+                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current cann version does not support this feature, now change to `False`.");
+                m_pin_memory_expandable_segments = false;
+                return i;
+            }
+            if (!IsGteDriverVersion(pinMemoryExpandableMinDriverVersion)) {
+                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current driver version does not support this feature, now change to `False`.");
+                m_pin_memory_expandable_segments = false;
+                return i;
+            }
             void *ptr = nullptr;
             auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
             if (status == ACL_ERROR_NONE && ptr != nullptr) {
