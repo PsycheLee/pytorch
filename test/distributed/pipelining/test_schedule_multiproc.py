@@ -190,8 +190,6 @@ class ScheduleTest(MultiProcContinousTest):
         else:
             schedule.step()
 
-        # dist.barrier()
-
         # Last rank checks result
         if self.rank == group_size - 1:
             ref_out = mod(x, y=y)
@@ -390,14 +388,10 @@ class ScheduleTest(MultiProcContinousTest):
             ref_loss.backward()
 
         # Get a submodule, e.g. `layers.0` or `layers.1`
-        stage_indices = [
-            self.rank + i * self.world_size for i in range(stages_per_rank)
-        ]
+        stage_indices = [self.rank + i * self.world_size for i in range(stages_per_rank)]
         print(f"Rank {self.rank} stages: {stage_indices}")
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [
-            full_mod.get_submodule(submod_name) for submod_name in submod_names
-        ]
+        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
         # Create a pipeline stage to wrap that submodule
         num_microbatches = (
             ScheduleClass.num_microbatches
@@ -539,12 +533,10 @@ class ScheduleTest(MultiProcContinousTest):
         loss_fn = torch.nn.MSELoss(reduction="sum")
 
         # Create a pipeline stage to wrap that submodule
-        stage_indices = rank_stages[self.rank]
+        stage_indices = rank_stages.get(self.rank)
         print(f"Rank {self.rank} stages: {stage_indices}")
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [
-            full_mod.get_submodule(submod_name) for submod_name in submod_names
-        ]
+        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
         stages = [
             PipelineStage(
                 stage_module,
@@ -552,7 +544,7 @@ class ScheduleTest(MultiProcContinousTest):
                 n_stages,
                 self.device,
             )
-            for stage_module, stage_idx in zip(stage_modules, rank_stages[self.rank])
+            for stage_module, stage_idx in zip(stage_modules, rank_stages.get(self.rank))
         ]
 
         # We set scale_grads=False since we use a loss function that sums instead of mean-reduces
@@ -632,14 +624,10 @@ class ScheduleTest(MultiProcContinousTest):
             ref_loss.backward()
 
         # Get a submodule, e.g. `layers.0` or `layers.1`
-        stage_indices = [
-            self.rank + i * self.world_size for i in range(stages_per_rank)
-        ]
+        stage_indices = [self.rank + i * self.world_size for i in range(stages_per_rank)]
         print(f"Rank {self.rank} stages: {stage_indices}")
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [
-            full_mod.get_submodule(submod_name) for submod_name in submod_names
-        ]
+        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
         # Create a pipeline stage to wrap that submodule
         num_microbatches = (
             ScheduleClass.num_microbatches
@@ -741,12 +729,10 @@ class ScheduleTest(MultiProcContinousTest):
 
         # Create a pipeline stage to wrap that submodule
         num_microbatches = 1
-        stage_indices = rank_stages[self.rank]
+        stage_indices = rank_stages.get(self.rank)
         print(f"Rank {self.rank} stages: {stage_indices}")
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [
-            full_mod.get_submodule(submod_name) for submod_name in submod_names
-        ]
+        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
         stages = [
             PipelineStage(
                 stage_module,
@@ -754,7 +740,7 @@ class ScheduleTest(MultiProcContinousTest):
                 n_stages,
                 self.device,
             )
-            for stage_module, stage_idx in zip(stage_modules, rank_stages[self.rank])
+            for stage_module, stage_idx in zip(stage_modules, rank_stages.get(self.rank))
         ]
 
         schedule = schedule_class(
@@ -830,19 +816,13 @@ class ScheduleTest(MultiProcContinousTest):
         full_mod.toggle()
 
         # Get a submodule, e.g. `layers.0` or `layers.1`
-        stage_indices = [
-            self.rank + i * self.world_size for i in range(stages_per_rank)
-        ]
+        stage_indices = [self.rank + i * self.world_size for i in range(stages_per_rank)]
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [
-            full_mod.get_submodule(submod_name) for submod_name in submod_names
-        ]
+        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
 
         # Run reference
         for _ in range(2):
-            ref_stage_modules = [
-                ref_mod.get_submodule(submod_name) for submod_name in submod_names
-            ]
+            ref_stage_modules = [ref_mod.get_submodule(submod_name) for submod_name in submod_names]
             for stage_module in ref_stage_modules:
                 stage_module.zero_grad()
 
@@ -947,18 +927,12 @@ class ScheduleTest(MultiProcContinousTest):
         loss_fn = torch.nn.MSELoss(reduction="sum")
 
         # Get a submodule, e.g. `layers.0` or `layers.1`
-        stage_indices = [
-            self.rank + i * self.world_size for i in range(stages_per_rank)
-        ]
+        stage_indices = [self.rank + i * self.world_size for i in range(stages_per_rank)]
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [
-            full_mod.get_submodule(submod_name) for submod_name in submod_names
-        ]
+        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
         # Run reference
         for _ in range(2):
-            ref_stage_modules = [
-                ref_mod.get_submodule(submod_name) for submod_name in submod_names
-            ]
+            ref_stage_modules = [ref_mod.get_submodule(submod_name) for submod_name in submod_names]
             for stage_module in ref_stage_modules:
                 stage_module.zero_grad()
 
