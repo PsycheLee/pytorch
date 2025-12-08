@@ -1022,17 +1022,6 @@ void raw_local_deleter(void* ptr);
 
 struct NPUCachingHostAllocator final
     : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {
-
-    at::DataPtr allocate(size_t size) override
-    {
-        auto ptr_and_ctx = impl_->allocate(size);
-        return {
-            ptr_and_ctx.first,
-            ptr_and_ctx.second,
-            &raw_local_deleter,
-            at::DeviceType::CPU};
-    }
-
     void setAllocator(std::unique_ptr<NPUCachingHostAllocatorImpl> hostAllocatorImpl)
     {
         impl_ = std::unique_ptr(std::move(hostAllocatorImpl));
