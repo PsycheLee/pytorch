@@ -80,12 +80,11 @@ class EpilogueVisitorGraph:
         """
         Returns a dict, containing the infos of the total number of nodes for each type of element
         """
-        node_num = 0
         for node in self.topological_nodes():
             if node.disabled or isinstance(node, StoreNode):
                 continue
             if isinstance(node, TopoVisitorNode):
-                node.subgraph.get_storage_node_num(nodes_element_dict)
+                node.subgraph.get_storage_nodes(nodes_element_dict)
                 continue
             element = node.metadata.element
             if element in nodes_element_dict:
