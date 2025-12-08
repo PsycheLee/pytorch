@@ -21,7 +21,7 @@
     ```
 
 > [!NOTE]  
-> 如需要保存卸载日志，可在pip3 uninstall命令后面加上参数--log  _<path\>_，并对您指定的目录 _<path\>_ 做好权限管控。
+> 如需要保存卸载日志，可在pip3 uninstall命令后面加上参数--log <path\>，并对您指定的目录<path\>做好权限管控。
 
 ## 卸载CANN软件
 
@@ -33,7 +33,7 @@
     cd <path>/ascend-toolkit/<version>/{arch}-linux/script
     ```
 
-    其中_<path\>_为软件包的安装路径，_<version\>_为软件包版本，_\{arch\}_-linux为CPU架构，请用户根据实际情况替换。
+    其中 _<path\>_ 为软件包的安装路径，_<version\>_ 为软件包版本，\{arch\}-linux为CPU架构，请用户根据实际情况替换。
 
 2.  执行 **./uninstall.sh** 命令运行脚本，完成卸载。
 
@@ -43,7 +43,7 @@
     [INFO] xxx uninstall success
     ```
 
-    _xxx_表示卸载的实际软件包名。
+    _xxx_ 表示卸载的实际软件包名。
 
 ## 卸载驱动固件
 
@@ -71,7 +71,7 @@
         ```
 
     > [!NOTE]  
-    > _<install\_path\>_表示软件包安装路径，可以执行**cat /etc/ascend\_install.info**命令查询安装路径，请根据实际情况替换。
+    > _<install\_path\>_ 表示软件包安装路径，可以执行**cat /etc/ascend\_install.info**命令查询安装路径，请根据实际情况替换。
 
 4.  根据系统提示信息决定是否重启服务器，若需要重启系统，请执行以下命令；否则，请跳过此步骤。
 

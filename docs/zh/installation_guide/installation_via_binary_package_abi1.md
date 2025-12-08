@@ -28,7 +28,7 @@ pip3 install torch-2.6.0+cpu.cxx11.abi-cp39-cp39-linux_x86_64.whl
 
 > [!NOTE]   
 > -   **x**表示9、10、11或12，即当前支持Python 3.9、Python 3.10、Python 3.11和Python 3.12。
-> -   <version\>表示PyTorch框架版本，当前指2.6.0。
+> -   _<version\>_ 表示PyTorch框架版本，当前指2.6.0。
 > -   当前暂不支持AArch64架构的abi1版本安装。
 
 ## 安装torch\_npu插件

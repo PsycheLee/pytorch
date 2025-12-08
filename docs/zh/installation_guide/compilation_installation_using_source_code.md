@@ -29,7 +29,7 @@
         ```
 
         > [!NOTE]
-        > -   _{arch}_表示CPU架构（X86或ARM）。
+        > -   _{arch}_ 表示CPU架构（X86或ARM）。
         > -   注意不要遗漏命令结尾的“.“。
 
     3.  进入Docker容器，并将torch\_npu源代码挂载至容器内。
@@ -38,7 +38,7 @@
         docker run -it -v /{code_path}/pytorch:/home/pytorch manylinux-builder:v1 bash
         ```
 
-        _{code_path}_表示torch\_npu源代码路径，请根据实际情况进行替换。
+        _{code_path}_ 表示torch\_npu源代码路径，请根据实际情况进行替换。
 
     4.  编译生成二进制安装包。
 
@@ -84,8 +84,7 @@
 
                 根据实际情况，安装对应gcc和cmake版本，版本信息及安装指导请参见[表1](#gcc_cmake)。
 
-        <a id="gcc_cmake"></a>
-        **表 1**  gcc和cmake版本要求
+        **表 1**  gcc和cmake版本要求<a id="gcc_cmake"></a>
 
         |PyTorch版本|系统架构|gcc版本|cmake版本|
         |--|--|--|--|
@@ -99,7 +98,7 @@
         |2.9.0|AArch64|13.3.0|3.31.0版本及以上|
 
         > [!NOTE]  
-        > 安装指导可参见[安装11.2.0版本gcc](installing_gcc_11-2-0.md)完和[安装3.18.0版本cmake](installing_cmake_3-18-0.md)。
+        > 安装指导可参见[安装11.2.0版本gcc](installing_gcc_11-2-0.md)和[安装3.18.0版本cmake](installing_cmake_3-18-0.md)。
 
 
     2.  编译生成torch\_npu插件的二进制安装包。

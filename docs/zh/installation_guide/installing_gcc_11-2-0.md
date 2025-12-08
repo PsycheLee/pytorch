@@ -17,7 +17,7 @@
     ```
 
 3.  执行如下命令安装依赖。
-    -   openEuler、CentOS、Kylin、BCLinux、UOS V20、AntOS、AliOS、CTyunOS、CULinux、Tlinux、MTOS：
+    -   openEuler、CentOS、Kylin、BCLinux、UOS V20、AntOS、AliOS、CTyunOS、CULinux、Tlinux、MTOS、vesselOS：
 
         ```
         yum install bzip2    
