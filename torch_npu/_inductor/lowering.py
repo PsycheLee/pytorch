@@ -310,7 +310,13 @@ def _register_npu_inductor_fallbacks():
         if node.meta.get("skip_lowering", False):
             return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
 
-        if invalid_template_input(weight) or invalid_template_input(indices):
+        def invalid_embedding_input(x):
+            x_size = x.get_size()
+            if 1 in x_size:
+                return True
+            return False
+
+        if invalid_embedding_input(weight) or invalid_embedding_input(indices):
             return lowering.embedding(weight, indices)
         return lowering_index_select(weight, 0, indices)
 
