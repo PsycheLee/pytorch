@@ -1188,6 +1188,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         # handle the fake output buffer during lowering
         name_to_buffer[Y.get_name()] = Y  # type: ignore[assignment]
         # Fuse the epilogue nodes on-fly or using Catlass Epilogue Visitor Graph (EVG)
+        is_evg_fusion = False
         if epilogue_nodes:
             try:
                 (relu_enabled, bias_buffer, output_buffer) = self._try_fast_fusion(
@@ -1235,8 +1236,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                 op.D.element = catlass_utils.torch_dtype_to_catlass_type(
                     D_output_buffer.get_dtype()
                 )
-                op.swap_as_evg_kernel()  # use EVG kernel version
-                template_buffer_node.is_mix = True  # EVG template is mix template
+                is_evg_fusion = True
 
                 assert output_names, "There should be at least one write"
 
@@ -1289,6 +1289,9 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             # This might have been set to void during filtering, when the assumption was still that there's no C
             # operand
             op.C.element = op.A.element
+        if is_evg_fusion:
+            op.swap_as_evg_kernel()  # use EVG kernel version
+            template_buffer_node.is_mix = True  # EVG template is mix template
 
         kernel_call_signature = kernel.def_kernel(
             inputs=inputs,
