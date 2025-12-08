@@ -413,10 +413,17 @@ void reportMemoryDataToNpuProfiler(const MemoryUsage& data)
     if (!ProfilerMgr::GetInstance()->ReportMemEnable().load()) {
         return;
     }
-    int32_t stream_id;
-    if (c10_npu::acl::AclrtStreamGetId(data.stream, &stream_id) != ACL_ERROR_NONE) {
-        stream_id = -1;
+
+    int32_t stream_id = 0;
+    int64_t stream_ptr = 0;
+    if (c10_npu::acl::IsExistRtGetStreamId()) {
+        if (c10_npu::acl::AclrtStreamGetId(data.stream, &stream_id) != ACL_ERROR_NONE) {
+            stream_id = -1;
+        }
+    } else {
+        stream_ptr = reinterpret_cast<int64_t>(data.stream);
     }
+
     ProfilerMgr::GetInstance()->UploadWithLock(std::make_unique<torch_npu::toolkit::profiler::MemoryData>(
         data.ptr,
         static_cast<int64_t>(Utils::GetClockTime()),
@@ -424,7 +431,7 @@ void reportMemoryDataToNpuProfiler(const MemoryUsage& data)
         data.total_allocated,
         data.total_reserved,
         data.total_active,
-        stream_id,
+        stream_id ? stream_id : stream_ptr,
         data.device_type,
         data.device_index,
         data.component_type,
