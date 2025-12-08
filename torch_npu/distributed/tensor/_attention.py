@@ -454,10 +454,8 @@ def _npu_fusion_attention_handler(
             else:
                 raise RuntimeError(f"{spec} has no tensor metadata.")
 
-        assert isinstance(spec, Sequence)
-        local_results = [
-            default_tensor(s) if s is not None else 0 for s in spec # only have Tensor and int outputs here
-        ]
+        # only have Tensor and int outputs here
+        local_results = [default_tensor(s) if s is not None else 0 for s in spec]
 
     return DTensor._op_dispatcher.wrap(local_results, output_sharding.output_spec)
 

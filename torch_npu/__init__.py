@@ -56,7 +56,7 @@ except ImportError as e:
         # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
         e.msg += ". Please check that the runtime package is installed. "\
                    "Please run 'source set_env.sh' in the CANN installation path."\
-                   + pta_error(ErrCode.NOT_FOUND) 
+                   + pta_error(ErrCode.NOT_FOUND)
     raise
 
 import torch_npu.npu.amp
@@ -82,6 +82,7 @@ import torch_npu.op_plugin
 from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
 from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
+from torch_npu.distributed.tensor._dtensor_patch import _apply_dtensor_patch
 from torch_npu.utils import _cann_package_check, _add_intercept_methods
 from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
@@ -185,6 +186,7 @@ def _apply_class_patches():
     _apply_npu_format_patch()
     _apply_fsdp_patch()
     _apply_npugraph_tree_methods()
+    _apply_dtensor_patch()
 
 
 def _apply_distributed_methods_patch():
@@ -197,7 +199,7 @@ def _apply_distributed_methods_patch():
     torch.distributed.distributed_c10d.gather_object = torch_npu.distributed.distributed_c10d._gather_object
     torch.distributed.is_hccl_available = torch_npu.distributed.is_hccl_available
     torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
-    torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)    
+    torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)
     torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
     torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
         torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
