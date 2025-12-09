@@ -243,7 +243,7 @@ void CachingHostAllocator_emptyCache()
     getNPUCachingHostAllocator().empty_cache();
 }
 
-void CachingHostAllocator_emptyCache()
+void CachingHostAllocator_markEnd()
 {
     getCachingHostAllocator().impl_->mark_end();
 }
