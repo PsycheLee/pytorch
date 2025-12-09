@@ -1157,7 +1157,40 @@ class NPUIndexTritonKernel(TritonKernel):
             return axis_shape, tiling_offset, reshape_list
 
         return axis_shape, tiling_offset, None
+    
+    def get_template_offset(self, analyzer):
+        axis_start_offset = []
+        axis_end_offset = []
+        reshape_list = []
+        need_reshape = False
+        for axis_key in reversed(analyzer.all_var_list):
+            axis = self.range_tree_nodes[axis_key]
+            BLOCK_NAME = f"{axis.name.upper()}BLOCK"
+            BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
+            start_offset = "0"
+            end_offset = f"{axis.name}_numel"
+            if axis.is_tiling_axis:
+                if axis.is_split_axis:
+                    offset = f"{axis.name}_offset"
+                    start_offset = f"{offset} + (loop_{axis.name} * {BLOCK_NAME_SUB})"
+                    end_offset = f"min({BLOCK_NAME} + {offset}, {axis.name}_numel)"
+                else:
+                    axis_persistent_reduction = axis.name[0] == 'r' and self.persistent_reduction
+                    if (not axis.is_no_loop_axis) and (not axis_persistent_reduction):
+                        start_offset = f"(loop_{axis.name} * {BLOCK_NAME_SUB})"
+                reshape_list.append(BLOCK_NAME_SUB)
+            else:
+                start_offset = f"{axis.name}"
+                end_offset = f"{axis.name} + 1"
+                need_reshape = True
+                reshape_list.append("1")
+            axis_start_offset.append(start_offset)
+            axis_end_offset.append(end_offset)
 
+        if need_reshape:
+            return axis_start_offset, axis_end_offset, reshape_list
+
+        return axis_start_offset, axis_end_offset, None
 
     def parse_golden_from_load_store_index(self):
         sybol_stride_map = {}
@@ -1479,9 +1512,6 @@ class NPUIndexTritonKernel(TritonKernel):
                 and indexing.has_mask()
         ):
             other = ", other=0.0"
-            if current_node and current_node.meta.get("indirect_template", False):
-                max_bound = 2**31 - 1 if dtype == torch.int32 else 2**63 - 1
-                other = f", other={max_bound}"
         else:
             other = ""
 
@@ -1512,9 +1542,6 @@ class NPUIndexTritonKernel(TritonKernel):
                 mask_str = indexing.mask_str
                 line = f"tl.load({var} + ({index_str}), {mask_str}{ep}{other})"
 
-            dtype = V.graph.get_dtype(name)
-            if dtype in (torch.bfloat16,):
-                line += ".to(tl.float32)"
         if has_tmpmask:
             # Masked loads must come after the mask is computed
             load_buffer = self.compute
@@ -2302,10 +2329,10 @@ class NPUIndexTritonKernel(TritonKernel):
                 output_codegen_index = sympy_subs(output_index, {sympy_index_symbol(indirect_var.name): indirect_axis})
                 output_index_analyzer = IndexAnalysis(self, output_codegen_index)
 
-                axis_shape, tiling_offset, reshape_list = self.get_template_shape_offset(output_index_analyzer)
-                axis_shape[indirect_dim] = str(boundary)
-                axis_shape_val = ", ".join(axis_shape)
-                tiling_offset_val = ", ".join(tiling_offset)
+                dst_stride = tuple(reversed(indirect_output_analyzer.all_stride_list))
+                start_offset, end_offset, reshape_list = self.get_template_offset(output_index_analyzer)
+                start_offset_val = ", ".join(start_offset)
+                end_offset_val = ", ".join(end_offset)
 
                 if reshape_list:
                     before_indexput_shape = ",".join(reshape_list)
@@ -2314,7 +2341,7 @@ class NPUIndexTritonKernel(TritonKernel):
                                         line,
                                         dtype=dtype)
 
-                line = f"libdevice.index_put({var_ptr}, {indirect_var}, {store_var}, {indirect_dim}, ({axis_shape_val},), ({tiling_offset_val},))"
+                line = f"libdevice.index_put({var_ptr}, {indirect_var}, {store_var}, {indirect_dim}, {boundary}, ({end_offset_val},), ({start_offset_val},), {dst_stride})"
                 return self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
