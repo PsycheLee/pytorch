@@ -1290,9 +1290,8 @@ class NPUIndexTritonKernel(TritonKernel):
         mask_vars_copy = mask_vars.copy()
 
         def remove_mask_from_node(node_name):
-            for mask_var in mask_vars_copy:
-                if mask_var.startswith(node_name):
-                    mask_vars.discard(mask_var)
+            mask_var = f"{node_name}_mask" if len(node_name) != 1 else f"{node_name}mask"
+            mask_vars.discard(mask_var)
 
         for node in self.sorted_axis:
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
@@ -1300,6 +1299,13 @@ class NPUIndexTritonKernel(TritonKernel):
                 is_persistent_reduction_axis or
                 node.is_no_loop_axis):
                 remove_mask_from_node(node.name)
+
+        sorted_axis_names = [axis.name for axis in self.sorted_axis]
+        for mask_var in mask_vars_copy:
+            mask_suffix = '_mask' if '_mask' in mask_var else 'mask'
+            axis_name = mask_var.removesuffix(mask_suffix)
+            if axis_name not in sorted_axis_names:
+                mask_vars.discard(mask_var)
 
 
     def numof_reduction_axis(self):
