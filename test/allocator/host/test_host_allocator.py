@@ -1,14 +1,36 @@
 import os
 import numpy as np
+import unittest
 
 import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.npu.utils import get_cann_version, _is_gte_cann_version
 
-element_size = torch.tensor([]).element_size()
+def get_skip():
+    if not _is_gte_cann_version("8.5.0", "CANN"):
+        return True
+
+    driver_version = get_cann_version(module="DRIVER")
+    parts = [int(x) for x in driver_version.split('.') if x.isdigit()]
+    if len(parts) < 2:
+        return True
+
+    major = parts[0]
+    minor = parts[1]
+    if major < 25:
+        return True
+
+    if major > 25:
+        return False
+
+    return minor < 4
 
 
+skip = get_skip()
+
+@unittest.skipIf(skip, "cann or driver version not supported")
 class TestHostCachingAllocator(TestCase):
 
     @classmethod
@@ -99,6 +121,22 @@ class TestHostCachingAllocator(TestCase):
         cpu_output = cpu_copy_op_exec(cpu_input1, cpu_out1)
         npu_output = npu_copy_op_exec(npu_input1, cpu_out2)
         self.assertRtolEqual(cpu_output, npu_output)
+
+    
+    def test_event_free(self):
+        tensor = torch.ones([1024, 1024, 16]).npu()
+        tensor_cpu = torch.ones([1024, 1024, 16]).pin_memory()
+        tensor_cpu.copy_(tensor, non_blocking=True)
+        tensor_cpu = None
+
+        torch_npu.npu.empty_pin_memory_cache()
+        self.assertEqual(torch_npu.npu.pin_memory_allocated(), 64 * 1024 * 1024 + 512)
+        self.assertEqual(torch_npu.npu.pin_memory_reserved(), 80 * 1024 * 1024)
+
+        torch.npu.synchronize()
+        torch_npu.npu.empty_pin_memory_cache()
+        self.assertEqual(torch_npu.npu.pin_memory_allocated(), 0)
+        self.assertEqual(torch_npu.npu.pin_memory_reserved(), 0)
 
 
     @classmethod
