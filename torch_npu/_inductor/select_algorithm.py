@@ -45,6 +45,8 @@ from torch._inductor.select_algorithm import (
 from torch._inductor.exc import CppCompileError
 from torch.utils._ordered_set import OrderedSet
 
+from .profiler import simple_trace_handler
+
 
 log = logging.getLogger("torch._inductor")
 
@@ -489,7 +491,7 @@ def patch_algorithm_selector():
             torch.npu.synchronize()  # shake out of any npu error
             with torch_npu.profiler.profile(
                 activities=[torch_npu.profiler.ProfilerActivity.NPU],
-                on_trace_ready=torch_npu.profiler.simple_trace_handler(torch_path),
+                on_trace_ready=simple_trace_handler(torch_path),
                 record_shapes=False,
                 profile_memory=False,
                 with_stack=False,
