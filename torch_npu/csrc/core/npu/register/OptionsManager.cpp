@@ -40,6 +40,7 @@ constexpr const char* kNpuRelatedEnvKeys[] = {
     "ASCEND_GLOBAL_LOG_LEVEL",  // CANN全局日志等级
     "ASCEND_SLOG_PRINT_TO_STDOUT", // CANN日志打印到标准输出
     "ASCEND_LAUNCH_BLOCKING",   // 同步执行模式
+    "TASK_QUEUE_ENABLE",
     // ... 可以根据需要继续添加其他环境变量，例如昇腾社区文档中提到的更多配置
 };
 
@@ -55,6 +56,7 @@ void OptionsManager::DumpNpuEnvForInit() {
 
         // 可选：检查INFO级别是否启用，避免不必要的字符串拼接
         // if (!logger->isEnabledFor(npu_logging::LogLevel::INFO)) return;
+        ASCEND_LOGE("DumpNpuEnvForInit call_once, about to dump env.");
 
         logger->info("=== Non-empty NPU-related Environment Variables ===");
 
