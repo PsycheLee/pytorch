@@ -6,8 +6,8 @@
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
-#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
