@@ -1,12 +1,13 @@
 import os
-import numpy as np
 import unittest
+import numpy as np
 
 import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.npu.utils import get_cann_version, _is_gte_cann_version
+
 
 def get_skip():
     try:
@@ -32,6 +33,7 @@ def get_skip():
 
 
 skip = get_skip()
+
 
 @unittest.skipIf(skip, "cann or driver version not supported")
 class TestHostCachingAllocator(TestCase):
