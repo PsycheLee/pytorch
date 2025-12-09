@@ -1,4 +1,6 @@
 #include <set>
+#include <string>
+
 #include <c10/util/llvmMathExtras.h>
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
