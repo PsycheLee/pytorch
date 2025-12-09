@@ -14,7 +14,7 @@ class Proxy {
 public:
     explicit Proxy(const std::string& localSocketPath, const std::string& host, uint16_t port,
         const std::chrono::milliseconds timeout) noexcept;
-    void Start() noexcept;
+    void Start();
     void Stop() noexcept;
     int SyncCall(const torch_npu::StoreMessage &request, torch_npu::StoreMessage &response) noexcept;
     StoreMessage HandleLocalServerMessage(const int &fd, const torch_npu::StoreMessage &message) noexcept;
