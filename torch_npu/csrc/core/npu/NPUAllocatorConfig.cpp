@@ -55,12 +55,12 @@ namespace c10_npu {
             if (++i < config.size()) {
                 TORCH_CHECK(isDigit(config[i]), "CachingAllocator option max_split_size_mb is invalid.");
                 size_t val1 = static_cast<size_t>(stoi(config[i]));
-                TORCH_CHECK(val1 > minMaxSplitSizeMb / (1024 * 1024),
-                    "CachingAllocator option max_split_size_mb too small, must be > ", minMaxSplitSizeMb / (1024 * 1024),
+                TORCH_CHECK(val1 > minMaxSplitSizeMb / kMB
+                    "CachingAllocator option max_split_size_mb too small, must be > ", minMaxSplitSizeMb / kMB,
                     OPS_ERROR(ErrCode::VALUE));
-                val1 = std::max(val1, minMaxSplitSizeMb / (1024 * 1024));
-                val1 = std::min(val1, (std::numeric_limits<size_t>::max() / (1024 * 1024)));
-                m_max_split_size = val1 * 1024 * 1024;
+                val1 = std::max(val1, minMaxSplitSizeMb / kMB);
+                val1 = std::min(val1, (std::numeric_limits<size_t>::max() / kMB));
+                m_max_split_size = val1 * kMB;
             } else {
                 TORCH_CHECK(false, "Error, expecting max_split_size_mb value", OPS_ERROR(ErrCode::VALUE));
             }
@@ -120,7 +120,7 @@ namespace c10_npu {
                     }
                     if (!IsGteDriverVersion(pinMemoryExpandableMinDriverVersion)) {
                         TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current driver version does not support this feature, now change to `False`.");
-                     m_pin_memory_expandable_segments = false;
+                        m_pin_memory_expandable_segments = false;
                         return i;
                     }
                     void *ptr = nullptr;
