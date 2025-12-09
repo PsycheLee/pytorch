@@ -584,6 +584,7 @@ static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs)
         if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
             throw python_error();
         }
+        c10_npu::option::OptionsManager::DumpNpuEnvForInit();
     }
     auto m = THPObjectPtr(PyImport_ImportModule("torch.npu"));
     if (!m) {

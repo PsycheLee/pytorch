@@ -136,6 +136,7 @@ public:
     static bool ShouldPrintWarning();
     static bool IsCompactErrorOutput();
     static uint64_t GetShmemSymmetricSize();
+    static void DumpNpuEnvForInit();
 
 private:
     static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);
