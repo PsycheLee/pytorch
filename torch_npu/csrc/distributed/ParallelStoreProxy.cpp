@@ -18,7 +18,7 @@ Proxy::Proxy(const std::string &localSocketPath, const std::string &host, uint16
       port_{ port }
 {}
 
-void Proxy::Start() noexcept
+void Proxy::Start()
 {
     {
         std::unique_lock<std::mutex> localGuard{ localMutex_ };
