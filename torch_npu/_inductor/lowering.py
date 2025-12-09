@@ -330,6 +330,10 @@ def _register_npu_inductor_fallbacks():
             x = expand(x, [1])
             size = [1]
 
+        template_x_dtypes = [torch.float32, torch.float16, torch.bfloat16]
+        if x.get_dtype() not in template_x_dtypes:
+            return lowering.gather(x, dim, index, sparse_grad)
+
         index_loader = index.make_loader()
         loader_name = x.data.get_name()
         x_loader = x.data.make_indexer()
