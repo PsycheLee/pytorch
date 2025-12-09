@@ -245,7 +245,7 @@ void CachingHostAllocator_emptyCache()
 
 void CachingHostAllocator_markEnd()
 {
-    getCachingHostAllocator().impl_->mark_end();
+    getNPUCachingHostAllocator().impl_->mark_end();
 }
 
 bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream)
