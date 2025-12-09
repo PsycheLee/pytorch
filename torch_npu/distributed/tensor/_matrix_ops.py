@@ -1,9 +1,24 @@
-from typing import List
+import itertools
+from typing import cast, Any, Dict, List, Sequence, Tuple
 
 import torch
-from torch.distributed._tensor import Partial, Replicate, Shard
 from torch.distributed._tensor.experimental import register_sharding
 from torch.distributed._tensor.placement_types import DTensorSpec
+from torch.distributed.device_mesh import DeviceMesh
+from torch.distributed.tensor._redistribute import redistribute_local_tensor
+from torch.distributed.tensor import DTensor, Replicate, Shard
+from torch.distributed.tensor._op_schema import (
+    OpInfo,
+    OpSchema,
+    OutputSharding
+)
+
+try:
+    from torch.utils import _cxx_pytree as pytree
+except ImportError:
+    from torch.utils import _pytree as pytree
+
+import torch_npu
 
 aten = torch.ops.aten
 npu = torch.ops.npu
@@ -18,6 +33,39 @@ def _get_max_shardable_dim(tensor):
         return idx
     else:
         return -1
+
+
+def _convert_input_to_dtensor(
+    args: Tuple[object, ...],
+    kwargs: Dict[str, object]
+) -> Tuple[Tuple[object, ...], Dict[str, object]]:
+    args_leaves, args_spec = pytree.tree_flatten(args)
+    kwargs_leaves, kwargs_spec = pytree.tree_flatten(kwargs)
+    mesh = args_leaves[0].device_mesh
+
+    all_leaves = []
+    for arg in itertools.chain(args_leaves, kwargs_leaves):
+        if isinstance(arg, torch.Tensor) and not isinstance(arg, DTensor):
+            arg = DTensor.from_local(arg, mesh, [Replicate()], run_check=False)
+        all_leaves.append(arg)
+    new_args_leaves = all_leaves[0: len(args_leaves)]
+    new_kwargs_leaves = all_leaves[len(args_leaves):]
+
+    new_args = pytree.tree_unflatten(new_args_leaves, args_spec)
+    new_kwargs = pytree.tree_unflatten(new_kwargs_leaves, kwargs_spec)
+    return new_args, new_kwargs
+
+
+def _handle_tensor_list_in_kwargs(kwargs: Dict[str, object], op_info: OpInfo) -> None:
+    for key, value in kwargs.items():
+        if isinstance(value, list) and len(value) > 0 and isinstance(value[0], DTensor):
+            new_schema = []
+            new_local_tensors = []
+            for dtensor in value:
+                new_schema.append(dtensor._spec)
+                new_local_tensors.append(dtensor._local_tensor)
+            op_info.schema.kwargs_schema[key] = new_schema
+            op_info.local_kwargs[key] = new_local_tensors
 
 
 @register_sharding(aten.matmul.default)
@@ -131,3 +179,124 @@ def custom_matmul_backward_sharding(
 
     acceptable_shardings.append(strategy)
     return acceptable_shardings
+
+
+@register_sharding(npu.npu_grouped_matmul.default)
+def npu_grouped_matmul_strategy(x, weight, bias=None, scale=None, offset=None, antiquant_scale=None,
+                                antiquant_offset=None, per_token_scale=None, group_list=None,
+                                activation_input=None, activation_quant_scale=None, activation_quant_offset=None,
+                                split_item=0, group_type=None, group_list_type=0, act_type=0, tuning_config=None,
+                                output_dtype=None, x_dtype=None, weight_dtype=None,  scale_dtype=None,
+                                per_token_scale_dtype=None):
+    # func: npu_grouped_matmul(Tensor[] x, Tensor[] weight, *, Tensor[]? bias=None, Tensor[]? scale=None,
+    #                          Tensor[]? offset=None, Tensor[]? antiquant_scale=None, Tensor[]? antiquant_offset=None,
+    #                          Tensor[]? per_token_scale=None, Tensor? group_list=None, Tensor[]? activation_input=None,
+    #                          Tensor[]? activation_quant_scale=None, Tensor[]? activation_quant_offset=None,
+    #                          int? split_item=0, int? group_type=None, int? group_list_type=0, int? act_type=0,
+    #                          int[]? tuning_config=None, int? output_dtype=None, int? x_dtype=None,
+    #                          int? weight_dtype=None, int? scale_dtype=None, int? per_token_scale_dtype=None)
+    #                         -> Tensor[]
+    strategies = []
+
+    # all replicate strategy
+    input_strategy = [
+        [Replicate()] * len(x),
+        [Replicate()] * len(weight),
+        [Replicate()] * len(bias) if bias is not None else None,
+        [Replicate()] * len(scale) if scale is not None else None,
+        [Replicate()] * len(offset) if offset is not None else None,
+        [Replicate()] * len(antiquant_scale) if antiquant_scale is not None else None,
+        [Replicate()] * len(antiquant_offset) if antiquant_offset is not None else None,
+        [Replicate()] * len(per_token_scale) if per_token_scale is not None else None,
+        Replicate() if group_list is not None else None,
+        [Replicate()] * len(activation_input) if activation_input is not None else None,
+        [Replicate()] * len(activation_quant_scale) if activation_quant_scale is not None else None,
+        [Replicate()] * len(activation_quant_offset) if activation_quant_offset is not None else
+        None, None, None, None, None, None, None, None, None, None
+    ]
+    # expand_to_full_mesh_op_strategy uses flatten args_schema and kwargs_schema
+    input_strategy = pytree.tree_flatten(input_strategy)[0]
+    replicate_strategy = (
+        [[Replicate()] * len(x)], # output
+        input_strategy
+    )
+    strategies.append(replicate_strategy)
+
+    return strategies
+
+def _npu_grouped_matmul_handler(
+        op_call: torch._ops.OpOverload,
+        args: Tuple[object, ...],
+        kwargs: Dict[str, object],
+) -> object:
+    # convert args and kwargs to DTensor, internal process of api may generate new Tensors?
+    args, kwargs = _convert_input_to_dtensor(args, kwargs)
+
+    # extract local tensor and sharding infos to a OpInfo
+    op_info = DTensor._op_dispatcher.unwrap_to_op_info(op_call, args, kwargs)
+    # since upwrap_to_op_info does not process List[DTensor] in kwargs, we need to handle it here
+    _handle_tensor_list_in_kwargs(kwargs, op_info)
+
+    # sharding propagation
+    DTensor._op_dispatcher.sharding_propagator.propagate(op_info)
+    output_sharding = op_info.output_sharding
+
+    mesh = op_info.compute_mesh
+    participating = mesh.get_coordinate() is not None
+    if participating:
+        # computation that happens in the current rank of the mesh, normal case
+        if output_sharding.needs_redistribute:
+            DTensor._op_dispatcher.redistribute_local_args(
+                op_info,
+                output_sharding.redistribute_schema,
+                output_sharding.use_val_from_redistribute_schema,
+            )
+        local_args = (
+                pytree.tree_unflatten(
+                    cast(list[object], op_info.local_args), op_info.args_tree_spec
+                )
+                if op_info.args_tree_spec
+                else op_info.local_args
+            )
+
+        if op_call == npu.npu_grouped_matmul.default:
+            # run local op computation with potentially modified args/kwargs
+            local_args = cast(tuple[object, ...], local_args)
+            local_results = torch_npu.grouped_matmul(
+                *local_args, **op_info.local_kwargs
+            )
+        else:
+            raise NotImplementedError(
+                "_npu_grouped_matmul_handler only supports npu.npu_grouped_matmul.default now."
+            )
+    else:
+        # For a non-participating device (happens on rank that does not belong to the device mesh),
+        # return empty tensor(s) with correct dtype.
+        spec = output_sharding.output_spec
+
+        def default_tensor(spec: DTensorSpec) -> torch.Tensor:
+            if spec.tensor_meta is not None:
+                shape = spec.tensor_meta.shape
+                dtype = spec.tensor_meta.dtype
+                if len(shape) == 0:
+                    # scalar tensor
+                    return torch.zeros((), dtype=dtype)
+                else:
+                    # non-scalar tensor
+                    return torch.tensor([], dtype=dtype)
+            else:
+                raise RuntimeError(f"{spec} has no tensor metadata.")
+
+        assert isinstance(spec, Sequence)
+        local_results = [
+            default_tensor(s) if s is not None else 0 for s in spec # only have Tensor and int outputs here
+        ]
+
+    return DTensor._op_dispatcher.wrap(local_results, output_sharding.output_spec)
+
+customized_ops = {
+    npu.npu_grouped_matmul.default: _npu_grouped_matmul_handler,
+}
+
+old_handlers = DTensor._op_dispatcher._custom_op_handlers
+DTensor._op_dispatcher._custom_op_handlers = {**old_handlers, **customized_ops}
