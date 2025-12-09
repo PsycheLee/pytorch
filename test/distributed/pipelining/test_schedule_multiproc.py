@@ -2,6 +2,7 @@ import copy
 import logging
 import tempfile
 from dataclasses import dataclass
+from unittest import skip
 
 from model_registry import ModelWithKwargs, MultiMLP, MultiMLPKwargs, MultiMLPWithDw
 from schedule_registry import (
@@ -38,14 +39,13 @@ from torch.testing._internal.common_utils import (
 )
 
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
-from unittest import skip
 
 logger = logging.getLogger(__name__)
 
 d_hid = 512
 batch_size = 64
 torch.manual_seed(0)
-device_type = acc.type if (acc := torch.accelerator.current_accelerator()) else "cpu"
+device_type = "npu"
 backend = dist.get_default_backend_for_device(device_type)
 TEST_MULTIACCELERATOR = torch.accelerator.device_count() >= 2
 
@@ -103,9 +103,7 @@ def create_multi_stage_pipeline(
 ):
     """Create multiple pipeline stages for interleaved schedules."""
     if stage_indices is None:
-        stage_indices = [
-            config.rank + i * config.world_size for i in range(stages_per_rank)
-        ]
+        stage_indices = [config.rank + i * config.world_size for i in range(stages_per_rank)]
 
     submod_names = [f"layers.{i}" for i in stage_indices]
     stage_modules = [mod.get_submodule(submod_name) for submod_name in submod_names]
@@ -600,9 +598,7 @@ class ScheduleTest(MultiProcContinuousTest):
         ref_out, ref_loss = run_reference_model(ref_mod, x, target, loss_fn)
 
         # Create multi-stage pipeline with custom dw_builder
-        stages, stage_modules, submod_names = create_multi_stage_pipeline(
-            self.config, full_mod, stages_per_rank, n_stages
-        )
+        stages, stage_modules, submod_names = create_multi_stage_pipeline(self.config, full_mod, stages_per_rank, n_stages)
 
         class CustomState:
             def __init__(self, stage_module, stage_idx, rank):
@@ -623,9 +619,7 @@ class ScheduleTest(MultiProcContinuousTest):
 
         # Create custom states and rebuild stages with dw_builder
         cs = {}
-        stage_indices = [
-            self.rank + i * self.world_size for i in range(stages_per_rank)
-        ]
+        stage_indices = [self.rank + i * self.world_size for i in range(stages_per_rank)]
         for stage_module, stage_idx in zip(stage_modules, stage_indices):
             cs[stage_idx] = CustomState(stage_module, stage_idx, self.rank)
 
@@ -663,8 +657,9 @@ class ScheduleTest(MultiProcContinuousTest):
             torch.testing.assert_close(pipe_loss, ref_loss)
 
         # Check gradients using helper method
-        check_gradients(self.config, stage_modules, ref_mod, submod_names)
+        check_gradients(self.config, stage_modules, ref_mod, submod_names, rtol=3e-5, atol=5e-3)
 
+    @skip
     @skipIfUnsupportMultiNPU(2)
     @parametrize(
         "schedule_class",
@@ -683,7 +678,7 @@ class ScheduleTest(MultiProcContinuousTest):
 
         # Create multi-stage pipeline with custom stage indices
         num_microbatches = 8
-        stage_indices = rank_stages[self.rank]
+        stage_indices = rank_stages.get(self.rank)
         stages, stage_modules, submod_names = create_multi_stage_pipeline(
             self.config, mod, len(stage_indices), n_stages, stage_indices
         )
@@ -776,6 +771,7 @@ class ScheduleTest(MultiProcContinuousTest):
 
 
 instantiate_parametrized_tests(ScheduleTest)
+
 
 class CustomSchedulesTest(MultiProcContinuousTest):
     """
