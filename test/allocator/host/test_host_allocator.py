@@ -11,21 +11,23 @@ from torch_npu.npu.utils import get_cann_version, _is_gte_cann_version
 def get_skip():
     if not _is_gte_cann_version("8.5.0", "CANN"):
         return True
+    try:
+        driver_version = get_cann_version(module="DRIVER")
+        parts = [int(x) for x in driver_version.split('.') if x.isdigit()]
+        if len(parts) < 2:
+            return True
 
-    driver_version = get_cann_version(module="DRIVER")
-    parts = [int(x) for x in driver_version.split('.') if x.isdigit()]
-    if len(parts) < 2:
+        major = parts[0]
+        minor = parts[1]
+        if major < 25:
+            return True
+
+        if major > 25:
+            return False
+
+        return minor < 4
+    except Exception:
         return True
-
-    major = parts[0]
-    minor = parts[1]
-    if major < 25:
-        return True
-
-    if major > 25:
-        return False
-
-    return minor < 4
 
 
 skip = get_skip()
