@@ -296,14 +296,6 @@ def _register_npu_inductor_fallbacks():
             ranges=new_size,
         )
 
-    def invalid_template_input(x):
-        x_size = x.get_size()
-        if 1 in x_size:
-            return True
-        if isinstance(x.data, ir.BaseView):
-            return True
-        return False
-
     @register_lowering(aten.embedding, type_promotion_kind=None)
     def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
         node = V.current_node
@@ -338,7 +330,8 @@ def _register_npu_inductor_fallbacks():
             x = expand(x, [1])
             size = [1]
 
-        if invalid_template_input(x) or invalid_template_input(index):
+        template_x_dtypes = [torch.float32, torch.float16, torch.bfloat16]
+        if x.get_dtype() not in template_x_dtypes:
             return lowering.gather(x, dim, index, sparse_grad)
 
         index_loader = index.make_loader()
@@ -647,14 +640,7 @@ def _register_npu_inductor_fallbacks():
             buffer.name = V.graph.register_buffer(buffer)
             V.graph.register_operation(buffer)
 
-        def should_use_template():
-            if invalid_template_input(index) or \
-                invalid_template_input(self) or invalid_template_input(src):
-                return False
-
-            return True
-
-        if not reduce and should_use_template():
+        if not reduce:
             scatter = ScatterTemplate(
                 device=self.get_device(),
                 dtype=self.get_dtype(),

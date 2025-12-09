@@ -1129,8 +1129,23 @@ class NPUIndexTritonKernel(TritonKernel):
         tiling_offset = []
         axis_shape = []
         reshape_list = []
-        need_reshape = False
-        for axis_key in reversed(analyzer.all_var_list):
+        reshape_type = None
+
+        # analyzer.all_var_list have no tiling axis
+        # self.golden_var_list may have broadcast axis
+        # eg: analyzer.all_var_list: [z0, y1], golden_var_list[z0, y1, x2], insert x2
+        total_var_list = list(reversed(analyzer.all_var_list))
+        prev_var = None
+        for var in reversed(self.golden_var_list):
+            if var not in total_var_list:
+                insert_pos = 0
+                if prev_var:
+                    insert_pos = total_var_list.index(prev_var) + 1
+                total_var_list.insert(insert_pos, var)
+                reshape_type = 'broadcast_to'
+            prev_var = var
+
+        for axis_key in total_var_list:
             axis = self.range_tree_nodes[axis_key]
             BLOCK_NAME = f"{axis.name.upper()}BLOCK"
             BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
@@ -1148,15 +1163,13 @@ class NPUIndexTritonKernel(TritonKernel):
                 reshape_list.append(BLOCK_NAME_SUB)
             else:
                 axis_offset = f"{axis.name}"
-                need_reshape = True
+                if not reshape_type:
+                    reshape_type = 'reshape'
                 reshape_list.append("1")
             axis_shape.append(axis_numel)
             tiling_offset.append(axis_offset)
 
-        if need_reshape:
-            return axis_shape, tiling_offset, reshape_list
-
-        return axis_shape, tiling_offset, None
+        return axis_shape, tiling_offset, reshape_type, reshape_list
     
     def get_template_offset(self, analyzer):
         axis_start_offset = []
@@ -2290,13 +2303,13 @@ class NPUIndexTritonKernel(TritonKernel):
                     raise RuntimeError(f"indirect_dim is None in {gather_index}")
                 src_stride = tuple(reversed(indirect_output_analyzer.all_stride_list))
 
-                axis_shape, tiling_offset, reshape_list = self.get_template_shape_offset(indice_index_analyzer)
+                axis_shape, tiling_offset, reshape_type, reshape_list = self.get_template_shape_offset(indice_index_analyzer)
                 axis_shape_val = ", ".join(axis_shape)
                 tiling_offset_val = ", ".join(tiling_offset)
 
-                if reshape_list:
+                if reshape_type:
                     before_gather_shape = ",".join(reshape_list)
-                    line = f"tl.reshape({indirect_var}, ({before_gather_shape}))"
+                    line = f"tl.{reshape_type}({indirect_var}, ({before_gather_shape}))"
                     reshape_var = self.cse.generate(self.compute,
                                                     line,
                                                     dtype=dtype)
@@ -2370,13 +2383,13 @@ class NPUIndexTritonKernel(TritonKernel):
                     raise RuntimeError(f"indirect_dim is None in {output_index}")
                 dst_stride = tuple(reversed(indirect_output_analyzer.all_stride_list))
 
-                axis_shape, tiling_offset, reshape_list = self.get_template_shape_offset(indice_index_analyzer)
+                axis_shape, tiling_offset, reshape_type, reshape_list = self.get_template_shape_offset(indice_index_analyzer)
                 tiling_offset_val = ", ".join(tiling_offset)
                 axis_shape_val = ", ".join(axis_shape)
 
-                if reshape_list:
+                if reshape_type:
                     before_scatter_shape = ",".join(reshape_list)
-                    line = f"tl.reshape({indirect_var}, ({before_scatter_shape}))"
+                    line = f"tl.{reshape_type}({indirect_var}, ({before_scatter_shape}))"
                     indirect_var = self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
