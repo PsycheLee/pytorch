@@ -473,7 +473,6 @@ class NPUIndexTritonKernel(TritonKernel):
         self.load_store_indexing = None
         self.force_simt_template_choice = False
         self.value_index_map = {}
-        self.skip_store = False
 
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
@@ -2045,9 +2044,6 @@ class NPUIndexTritonKernel(TritonKernel):
             def store(
                     name: str, index: sympy.Expr, value: CSEVariable, mode: StoreMode = None
             ) -> None:
-                if self.skip_store:
-                    return None
-
                 self.store_buffer_names.add(name)
                 if mode is None:
                     CSEProxy._update_store_cache(name, value)
@@ -2167,39 +2163,25 @@ class NPUIndexTritonKernel(TritonKernel):
 
             @staticmethod
             def cat_store(dst: CSEVariable, src: CSEVariable, size, output_index) -> CSEVariable:
-                self.skip_store = True
-                insert_sizes = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.golden_var_list[::-1]]
-                insert_sizes[-1] = str(size)
-
                 axis_name = self.golden_var_list[::-1][-1].name
+                line = f"{axis_name}_index_mask_{size} = {axis_name} < {size}"
+                if line not in self.indexing_code._lines:
+                    self.indexing_code.writeline(line)
+
                 for index, line in enumerate(self.loads._lines):
-                    if "_index_" not in line:
-                        new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
-                        new_line = new_line.replace(f"{axis_name}_mask", f"{axis_name}_index_mask_{size}", 1)
+                    if "_index_mask_" not in line:
+                        new_line = f"{line[:-1]} & {axis_name}_index_mask_{size})"
+                        new_line = new_line.replace("None & ", "")
                         self.loads._lines[index] = new_line
 
-                for index, line in enumerate(self.compute._lines):
-                    if "_index_" not in line:
-                        new_line = line.replace(axis_name, f"{axis_name}_index_{size}", 1)
-                        new_line = new_line.replace(f"{axis_name}_mask", f"{axis_name}_index_mask_{size}", 1)
-                        new_line = new_line.replace(f"{axis_name.upper()}BLOCK_SUB", f"{size}", 1)
-                        self.compute._lines[index] = new_line
-
-                suffix = ["None"] * len(self.tiling_axis)
-                suffix[-1] = ":"
-                line = f"{axis_name}_index_{size}= tl.arange(0, {size})[{','.join(suffix)}]"
-                if line not in self.body._lines:
-                    self.body.writeline(line)
-                    mask_line = f"{axis_name}_index_mask_{size}= {axis_name}_index_{size} < {size}"
-                    self.body.writeline(mask_line)
-
-                code = f"tl.broadcast_to({src}, [{', '.join(insert_sizes)}])"
+                broadcast_size = [f"{axis.name.upper()}BLOCK_SUB" for axis in self.golden_var_list[::-1]]
+                code = f"tl.broadcast_to({src}, [{', '.join(broadcast_size)}])"
                 src = self.cse.generate(self.compute, code, dtype=src.dtype)
 
                 indexing = V.kernel.indexing(output_index, block_ptr=True)
-                code = f"tl.store({self.args.output(dst)} + {indexing.index_str}, {src}, {indexing.mask_str})"
-                code = code.replace(axis_name, f"{axis_name}_index_{size}", 1)
-                code = code.replace(f"{axis_name}_mask", f"{axis_name}_index_mask_{size}", 1)
+                mask = f"{axis_name}_index_mask_{size} & {indexing.mask_str}"
+                code = f"tl.store({self.args.output(dst)} + {indexing.index_str}, {src}, {mask})"
+                code = code.replace(f"{axis_name}_mask &", "", 1)
                 self.compute.writeline(code)
                 return src
 

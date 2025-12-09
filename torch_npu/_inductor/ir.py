@@ -176,12 +176,22 @@ class ConcatKernel(NopKernel):
                                  dst.make_indexer()(idx_output))
             return output
 
-        pw = Pointwise.create(
-            device=inputs[0].get_device(),
-            dtype=inputs[0].get_dtype(),
-            inner_fn=inner_fn_store if config.use_store_in_cat else inner_fn_insert_slice,
-            ranges=output_size,
-        )
+        is_split_inputs = all(inp.get_stride()[dim - 1] == output_size[dim] for inp in inputs if
+                              inp.maybe_get_stride() is not None)
+        if config.use_store_in_cat or is_split_inputs:
+            pw = ConcatOutputKernel.create(
+                device=inputs[0].get_device(),
+                dtype=inputs[0].get_dtype(),
+                inner_fn=inner_fn_store,
+                ranges=output_size,
+            )
+        else:
+            pw = Pointwise.create(
+                device=inputs[0].get_device(),
+                dtype=inputs[0].get_dtype(),
+                inner_fn=inner_fn_insert_slice,
+                ranges=output_size,
+            )
 
         pw.realize()
         pw.data.data.layout = NonOwningLayout(dst)
@@ -209,6 +219,19 @@ class ConcatKernel(NopKernel):
             return TensorBox(cls.create(inputs, dim, False))
 
         return lowering.cat(inputs, dim=dim)
+
+
+@ir_dataclass
+class ConcatOutputKernel(Pointwise):
+    def store_output(
+        self,
+        output_name: Optional[str],
+        indexer: Callable[[Sequence[Expr]], Never],
+        store_vars: Sequence[Expr],
+    ) -> None:
+        loader = self.make_loader()
+        loader(store_vars)
+        return None
 
 
 @ir_dataclass
