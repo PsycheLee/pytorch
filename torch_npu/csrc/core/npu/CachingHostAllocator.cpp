@@ -518,7 +518,7 @@ public:
 
         // First, try to get a block from the existing pool.
         // If the block cannot be got from pool.blocks, try to get a block from the pool.unmapped.
-        bool block_found = get_free_block(params) || alloc_block(params);
+        bool block_found = get_free_expandable_block(params) || alloc_block(params);
         if (!block_found) {
             ASCEND_LOGE("Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
             block_found = release_cached_blocks() && alloc_block(params);
@@ -626,7 +626,7 @@ private:
         block->allocated_ = false;
 
         if (block->streams_.empty()) {
-            free_block(block);
+            free_expandable_block(block);
             return;
         }
 
@@ -779,7 +779,7 @@ private:
     }
 
     /* * moves a block into a pool of cached free blocks * */
-    void free_block(ExpandableBlock *block)
+    void free_expandable_block(ExpandableBlock *block)
     {
         AT_ASSERT(!block->allocated_ && block->event_count_ == 0, PTA_ERROR(ErrCode::VALUE));
 
@@ -826,7 +826,7 @@ private:
                 std::lock_guard<std::mutex> g(block->mutex_);
                 block->event_count_--;
                 if (block->event_count_ == 0 && !block->allocated_) {
-                    free_block(block);
+                    free_expandable_block(block);
                 }
             }
         }
@@ -855,7 +855,7 @@ private:
         return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
     }
 
-    bool get_free_block(AllocParams &p)
+    bool get_free_expandable_block(AllocParams &p)
     {
         BlockPool &pool = *p.pool;
         auto it = pool.blocks.lower_bound(&p.search_key);
