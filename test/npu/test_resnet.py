@@ -165,7 +165,7 @@ def train(model, criterion, optimizer, epoch):
     def fake_train_data(num):
         while num < 11:
             num += 1
-            yield (torch.randn([128, 3, 224, 224]).npu() + torch.randint(-2, 2, [128, 3, 224, 224]).npu()).cpu(), \
+            yield (torch.randn([128, 3, 224, 224]) + torch.randint(-2, 2, [128, 3, 224, 224])), \
                     torch.randint(1, 1000, [128])
     
     # switch to train mode
