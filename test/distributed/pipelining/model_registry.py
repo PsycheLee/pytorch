@@ -144,9 +144,7 @@ class MultiMLPKwargs(torch.nn.Module):
             [MLPKWargModule(d_hid, i) for i in range(n_layers)]
         )
         # For testing purpose only, this should be defined by user
-        self.split_spec = {
-            f"layers.{i}": SplitPoint.BEGINNING for i in range(1, n_layers)
-        }
+        self.split_spec = {f"layers.{i}": SplitPoint.BEGINNING for i in range(1, n_layers)}
 
     def forward(self, x, unused_kwarg: torch.Tensor = torch.zeros(1)):
         for layer in self.layers:
