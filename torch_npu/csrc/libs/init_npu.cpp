@@ -59,7 +59,8 @@ void finalize_npu()
         } catch (std::exception& e) {
             TORCH_CHECK(false, "NPU SynchronizeDevice failed err=:%s", e.what(), PTA_ERROR(ErrCode::ACL));
         }
-
+        
+        at_npu::native::CachingHostAllocator_markEnd();
         at_npu::native::CachingHostAllocator_emptyCache();
         try {
             c10_npu::NPUCachingAllocator::emptyCache();

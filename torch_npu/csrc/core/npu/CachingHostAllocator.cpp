@@ -16,6 +16,7 @@
 #include <Python.h>
 #endif
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -102,6 +103,13 @@ public:
         return npu_ptrs_.find(ptr) != npu_ptrs_.end();
     }
 
+    void mark_end()
+    {
+        end_flag_.store(true);
+    }
+private:
+    std::atomic<bool> end_flag_{false};
+
 private:
     void allocate_host_memory(size_t size, void** ptr) override
     {
@@ -150,6 +158,9 @@ private:
 
     void record_stream(std::optional<std::vector<EventPool::Event>>& events, c10_npu::NPUStream stream) override
     {
+        if (end_flag_.load()) {
+            return;
+        }
         auto event = create_event_internal(stream.device_index());
         event->record(stream);
         events->push_back(std::move(event));
@@ -230,6 +241,11 @@ c10::Allocator* getPinnedMemoryAllocator()
 void CachingHostAllocator_emptyCache()
 {
     getNPUCachingHostAllocator().empty_cache();
+}
+
+void CachingHostAllocator_emptyCache()
+{
+    getCachingHostAllocator().impl_->mark_end();
 }
 
 bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream)
