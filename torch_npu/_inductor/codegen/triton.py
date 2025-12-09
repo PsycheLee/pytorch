@@ -2169,6 +2169,8 @@ class NPUIndexTritonKernel(TritonKernel):
                     self.body.writeline(line)
                     mask_line = f"{axis_name}_index_mask_{size}= {axis_name}_index_{size} < {size}"
                     self.body.writeline(mask_line)
+                    numel_line = f"{axis_name}_index_{size}_numel = {size}"
+                    self.body.writeline(numel_line)
 
                 code = f"tl.broadcast_to({src}, [{', '.join(insert_sizes)}])"
                 src = self.cse.generate(self.compute, code, dtype=src.dtype)
@@ -2219,27 +2221,25 @@ class NPUIndexTritonKernel(TritonKernel):
             @staticmethod
             def index_select(src_name: str, weight_index: CSEVariable, indirect_var, set_indirect, bound) -> CSEVariable:
                 def fallback_index_select_sotre(name, weight_index, indirect_var, bound):
-                    new_indirect_var = V.indirect_indexing(indirect_var, bound)
+                    new_indirect_var = V.ops.indirect_indexing(indirect_var, bound)
                     new_index = sympy_subs(weight_index, {sympy_index_symbol(new_indirect_var.name): sympy_index_symbol(indirect_var.name)})
-                    return V.load(name, new_index)
+                    return V.ops.load(name, new_index)
 
                 indirect_indexing = self.is_indirect_indexing(weight_index)
                 # Fallback to tl.load
                 if not indirect_indexing:
                     return fallback_index_select_sotre(src_name, weight_index, indirect_var, bound)
+                
                 var = self.args.input(src_name)
                 dtype = V.graph.get_dtype(src_name)
                 key_index = self.find_indirect_axis(set_indirect)
                 if not (key_index):
                     return fallback_index_select_sotre(src_name, weight_index, indirect_var, bound)
-                output_index = sympy_subs(weight_index, {sympy_index_symbol(indirect_var.name): key_index})
-                output_index_analyzer = IndexAnalysis(self, output_index)
-                output_index_analyzer.analyze_index()
 
-                var_list = [str(var) for var in reversed(output_index_analyzer.var_list)]
+                var_list = [str(var) for var in reversed(self.golden_var_list)]
                 tiling_offset = []
                 numels_axis_var = []
-                for axis_key in reversed(output_index_analyzer.var_list):
+                for axis_key in reversed(self.golden_var_list):
                     axis = self.range_tree_nodes[axis_key]
                     BLOCK_NAME = f"{axis.name.upper()}BLOCK"
                     BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
@@ -2260,12 +2260,6 @@ class NPUIndexTritonKernel(TritonKernel):
                     numels_axis_var.append(axis_range)
 
                 tile_size = var_list[-1].upper() + "BLOCK_SUB"
-                if self.contains_cat_node():
-                    stride_list = tuple(reversed(output_index_analyzer.stride_list))
-                    embedding_dim = stride_list[-2] if len(stride_list) > 1 else 1
-                    numels_axis_var[-1] = str(embedding_dim)
-                    tile_size = str(embedding_dim)
-
                 tiling_offset_val = ", ".join(tiling_offset)
                 numels_val = ", ".join(numels_axis_var)
                 if len(var_list) > 1:
@@ -2274,13 +2268,6 @@ class NPUIndexTritonKernel(TritonKernel):
                     indirect_var = self.cse.generate(self.compute, line, dtype=indirect_var.dtype)
                 line = f"tl.index_select({var}, {indirect_var}, {bound}, {tile_size}, ({tiling_offset_val}, ), ({numels_val}, ))"
 
-                output_index_analyzer.analyze_reshape_sizes()
-                if output_index_analyzer.need_reshape:
-                    reshape_shape = output_index_analyzer.reshape_sizes
-                    reshape_shape[-1] = tile_size
-                    reshape_shape = ", ".join(reshape_shape)
-                    load_var = self.cse.generate(self.compute, line, dtype=dtype)
-                    line = f"tl.reshape({load_var}, ({reshape_shape}))"
                 return self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
