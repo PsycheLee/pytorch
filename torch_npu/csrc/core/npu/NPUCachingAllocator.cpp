@@ -855,16 +855,6 @@ struct MempoolIdHash {
         return mempool_id.first != 0 ? mempool_id.first : mempool_id.second;
     }
 };
-
-bool isDigit(std::string str)
-{
-    if (str.empty()) {
-        return false;
-    }
-    return std::all_of(str.begin(), str.end(), [](unsigned char c) {
-        return std::isdigit(c);
-    });
-}
 } // namespace
 
 bool checkConfigExpandableSegments()
