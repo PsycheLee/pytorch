@@ -9,7 +9,7 @@
 
 ## Python调用栈和异常信息
 
-Python报错时，会将当时的堆栈打印在屏幕上，用户可通过搜索关键字“Traceback“查看Python应用程序的堆栈。如果存在多个堆栈信息时，优先查看第一个Traceback，如[图1](#fig192891624113314)所示。
+Python报错时，会将当时的堆栈打印在屏幕上，用户可通过搜索关键字"Traceback"查看Python应用程序的堆栈。如果存在多个堆栈信息时，优先查看第一个Traceback，如[图1](#fig192891624113314)所示。
 
 **图 1**  查看Python应用程序的堆栈信息<a id="fig192891624113314"></a>  
 ![](../figures/viewing_tack_information_python_applications.png "查看Python应用程序的堆栈信息")
