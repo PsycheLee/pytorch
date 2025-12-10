@@ -208,3 +208,10 @@ void THNPEvent_init(PyObject *module)
         throw python_error();
     }
 }
+
+c10_npu::NPUEvent* THNPUtils_PyObject_to_NPUEvent(PyObject* py_event)
+{
+    TORCH_CHECK(PyObject_IsInstance(py_event, THNPEventClass), "Need torch_npu.npu.Event argument type.");
+    THNPEvent* th_event = reinterpret_cast<THNPEvent *>(py_event);
+    return &th_event->npu_event;
+}
