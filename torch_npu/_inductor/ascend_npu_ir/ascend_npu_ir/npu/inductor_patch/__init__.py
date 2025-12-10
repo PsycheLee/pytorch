@@ -38,3 +38,5 @@ lowering.inplaceable_foreach_ops = npu_lowering.inplaceable_foreach_ops
 
 from torch._inductor import graph
 importlib.reload(graph)
+from .scheduler import _patch_scheduler
+_patch_scheduler()

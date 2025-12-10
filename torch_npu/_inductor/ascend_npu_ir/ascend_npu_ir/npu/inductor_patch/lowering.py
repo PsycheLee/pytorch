@@ -2095,23 +2095,19 @@ def _warn_complex_not_supported():
 
 # There are some types (CPU) which we accept as input but not as
 # output.
-def unsupported_input_tensor(t: torch.Tensor, parent=None):
-    "Do not support reading or writing to this tensor"
-    if t.is_complex():
-        # Complex views are supported with IR ComplexView
-        if parent and parent.target in (
-            torch.ops.aten.view.dtype,
-            torch.ops.prims.convert_element_type.default,
-        ):
-            return False
-        _warn_complex_not_supported()
-        return True
-    return False
+def unsupported_input_tensor(t: torch.Tensor, parent=None, node=None):
+    if parent.target in [aten.where.default, aten.where.self, prims.convert_element_type.default,
+                         torch.ops.npu.npu_dtype_cast.default,
+                         torch.ops.npu.npu_dtype_cast_backward.default,
+                         torch.ops.npu._npu_dtype_cast.default,
+                         torch.ops.npu._npu_dtype_cast_backward.default]:
+        return t.dtype not in [torch.bfloat16, torch.float32, torch.int32, torch.float16, torch.bool]
+    return t.dtype not in [torch.bfloat16, torch.float32, torch.int32, torch.float16]
 
 
 def unsupported_output_tensor(t: torch.Tensor, parent=None):
     "Do not support writing tensor but can read from it"
-    if unsupported_input_tensor(t, parent):
+    if t.dtype not in [torch.bfloat16, torch.float32, torch.int32, torch.float16, torch.bool]:
         return True
     return t.is_cpu and config.disable_cpp_codegen
 
@@ -6143,13 +6139,14 @@ def sum_(x, axis=None, keepdims=False, *, dtype=None):
     ) and dtype is None:
         dtype = torch.int64
 
-    if anir_config.disable_any_pbr and axis and len(x.get_size()) > 1 and axis[0] < len(x.get_size()) - len(axis):
-        fn = fallback_handler(
-            aten.sum.dim_IntList, add_to_fallback_set=False
-        )
-    else:
-        fn = make_reduction("sum", override_return_dtype=dtype)
-    r = fn(x, axis, keepdims, dtype=dtype)
+    out_dtype = x.get_dtype() if dtype is None else dtype
+
+    fn = make_reduction("sum", override_return_dtype=torch.float32)
+    r = fn(x, axis, keepdims, dtype=torch.float32)
+
+    if out_dtype != torch.float32:
+        r = to_dtype(r, out_dtype)
+
     return r
     
 
