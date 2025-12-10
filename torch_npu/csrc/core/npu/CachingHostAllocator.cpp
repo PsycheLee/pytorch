@@ -218,8 +218,7 @@ bool ptr_exist(void* ptr)
     return caching_host_allocator.impl_->ptr_check(ptr);
 }
 
-void mark_end()
-{
+void CachingHostAllocator_markEnd() {
     caching_host_allocator.impl_->mark_end();
 }
 
