@@ -97,12 +97,22 @@ void TORCH_NPU_API THDVM_init(PyObject *module) {
       .def_static("set_online_tuning", &KernelPy::SetTuning,
                   "set online tuning");
 
-  pybind11::class_<GraphSplitKernelPy, KernelPy, std::shared_ptr<GraphSplitKernelPy>>(torch_C_m, "GraphSplitKernel")
-      .def(py::init<bool>())
+  pybind11::class_<GraphSplitKernelPy, KernelPy,
+                   std::shared_ptr<GraphSplitKernelPy>>(torch_C_m,
+                                                        "GraphSplitKernel")
+      .def(py::init<>())
       .def("setup", &GraphSplitKernelPy::Setup, "setup")
       .def("__call__", &GraphSplitKernelPy::Call, "call kernel");
 
-  pybind11::class_<DynKernelPy, KernelPy, std::shared_ptr<DynKernelPy>>(torch_C_m, "DynKernel")
+  pybind11::class_<DynGraphSplitKernelPy, DynKernelPy,
+                   std::shared_ptr<DynGraphSplitKernelPy>>(
+      torch_C_m, "DynGraphSplitKernel")
+      .def(py::init<>())
+      .def("setup", &GraphSplitKernelPy::Setup, "setup")
+      .def("__call__", &GraphSplitKernelPy::Call, "call kernel");
+
+  pybind11::class_<DynKernelPy, KernelPy, std::shared_ptr<DynKernelPy>>(
+      torch_C_m, "DynKernel")
       .def(py::init<const KernelType &>())
       .def("intref", &DynKernelPy::MakeNDSymInt, "setup");
 }
@@ -306,37 +316,42 @@ py::object KernelPy::OneHot(py::object indices, int depth, int axis,
   return py::cast(std::make_shared<NDObjectPy>(op));
 }
 
-py::object KernelPy::Load(at::IntArrayRef shape,
-                          at::ScalarType dtype) {
-  ShapeRef *shape_ref;
-  if (dyn_shape_) {
-    auto ref = GetDynLoadShapeRef(shape.size());
-    shape_ref = &ref->shape;
-  } else {
-    shape_ref = SymIntArraytoShapeRef(shape);
-  }
+py::object KernelPy::Load(at::IntArrayRef shape, at::ScalarType dtype) {
+  ShapeRef *shape_ref = SymIntArraytoShapeRef(shape);
   auto op = kernel_.Load(nullptr, shape_ref, TorchDtype2DvmDType(dtype));
   loads_.emplace_back(op);
   return py::cast(std::make_shared<NDObjectPy>(op));
 }
 
-py::object KernelPy::ViewLoad(at::IntArrayRef shape,
-                              at::IntArrayRef stride,
+py::object KernelPy::ViewLoad(at::IntArrayRef shape, at::IntArrayRef stride,
                               at::ScalarType dtype) {
-  ShapeRef *shape_ref;
-  ShapeRef *stride_ref;
-  if (dyn_shape_) {
-    auto ref = GetDynLoadShapeRef(shape.size());
-    ref->stride = ref->shape;
-    shape_ref = &ref->shape;
-    stride_ref = &ref->stride;
-  } else {
-    shape_ref = SymIntArraytoShapeRef(shape);
-    stride_ref = SymIntArraytoShapeRef(stride);
-  }
+  ShapeRef *shape_ref = SymIntArraytoShapeRef(shape);
+  ShapeRef *stride_ref = SymIntArraytoShapeRef(stride);
   const int64_t *offset_ptr = nullptr;
   auto op = kernel_.Load(nullptr, shape_ref, stride_ref, offset_ptr,
-                          TorchDtype2DvmDType(dtype));
+                         TorchDtype2DvmDType(dtype));
+  loads_.emplace_back(op);
+  return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object DynKernelPy::Load(at::IntArrayRef shape, at::ScalarType dtype) {
+  ShapeRef *shape_ref;
+  auto ref = GetDynLoadShapeRef(shape.size());
+  shape_ref = &ref->shape;
+  auto op = kernel_.Load(nullptr, shape_ref, TorchDtype2DvmDType(dtype));
+  loads_.emplace_back(op);
+  return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object DynKernelPy::ViewLoad(at::IntArrayRef shape, at::IntArrayRef stride,
+                                 at::ScalarType dtype) {
+  auto ref = GetDynLoadShapeRef(shape.size());
+  ref->stride = ref->shape;
+  ShapeRef *shape_ref = &ref->shape;
+  ShapeRef *stride_ref = &ref->stride;
+  const int64_t *offset_ptr = nullptr;
+  auto op = kernel_.Load(nullptr, shape_ref, stride_ref, offset_ptr,
+                         TorchDtype2DvmDType(dtype));
   loads_.emplace_back(op);
   return py::cast(std::make_shared<NDObjectPy>(op));
 }
@@ -437,74 +452,103 @@ void KernelPy::Run(py::args args) {
   }
 }
 
-static void *GraphSplitWsAlloc(uint64_t size, void *user_data) {
-  return static_cast<GraphSplitKernelPy *>(user_data)->AllocWorkspace(size);
-}
-
-void GraphSplitKernelPy::Setup() {
-  relocs_.resize(loads_.size() + stores_.size());
-  RelocEntry *reloc = relocs_.data();
-  for (auto op : loads_) {
-    reloc->io = op;
-    reloc->addr = nullptr;
-    reloc++;
-  }
-  for (auto op : stores_) {
-    reloc->io = op;
-    reloc->addr = nullptr;
-    reloc++;
-  }
-  kernel_.SetWsAlloc(GraphSplitWsAlloc, this);
-}
-
-py::object GraphSplitKernelPy::Call(py::args inputs) {
-  AT_ASSERT(inputs.size() == loads_.size());
-  RelocEntry *reloc = relocs_.data();
-  for (size_t i = 0; i < inputs.size(); ++i) {
-    auto tensor = inputs[i].cast<at::Tensor>();
-    if (dyn_shape_) {
-      auto ref = dyn_load_shapes_[i];
-      if (ref->stride.data) {
-        if (tensor.strides().back() != 1 || tensor.sizes().back() == 1) {
-          tensor = tensor.contiguous();
-        }
-        ref->stride.data = tensor.strides().data();
-      }
-      ref->shape.data = tensor.sizes().data();
-    }
-    reloc->addr = tensor.data_ptr();
-    reloc++;
-  }
-  kernel_.Infer();
-  py::object ret;
-  auto options = inputs[0].cast<at::Tensor>().options();
+py::object KernelPy::CreateOutputs(const at::TensorOptions &options, void** addr) {
   auto create_output = [this, options](NDObject *store) -> at::Tensor {
     auto shape_ref = kernel_.GetShape(store);
     c10::IntArrayRef shape = c10::IntArrayRef(shape_ref->data, shape_ref->size);
     at::ScalarType dtype = DvmDType2TorchDtype(kernel_.GetDType(store));
-    return at_npu::native::OpPreparation::apply_tensor_without_format(shape, options.dtype(dtype));
+    return at_npu::native::OpPreparation::apply_tensor_without_format(
+        shape, options.dtype(dtype));
   };
   if (stores_.size() == 1) {
     at::Tensor tensor = create_output(stores_.front());
-    reloc->addr = tensor.data_ptr();
-    ret = py::cast(tensor);
-  } else {
-    py::tuple tuple_ret(stores_.size());
-    for (size_t i = 0; i < stores_.size(); ++i) {
-      at::Tensor tensor = create_output(stores_[i]);
-      reloc->addr = tensor.data_ptr(); 
-      reloc++;
-      tuple_ret[i] = py::cast(tensor);
-    }
-    ret = tuple_ret; 
+    addr = tensor.data_ptr();
+    addr++;
+    return py::cast(tensor);
+  }
+  py::tuple tuple_ret(stores_.size());
+  for (size_t i = 0; i < stores_.size(); ++i) {
+    at::Tensor tensor = create_output(stores_[i]);
+    addr = tensor.data_ptr();
+    addr++;
+    tuple_ret[i] = py::cast(tensor);
+  }
+  return tuple_ret;
+}
+
+void GraphSplitKernelPy::Setup() {
+  SetupRelocs(loads_, stores_);
+  kernel_.SetWsAlloc(GraphSplitBase::WsAllocThunk<GraphSplitKernelPy>, this);
+  kernel_.Infer();
+}
+
+void DynGraphSplitKernelPy::Setup() {
+  SetupRelocs(loads_, stores_);
+  kernel_.SetWsAlloc(GraphSplitBase::WsAllocThunk<DynGraphSplitKernelPy>, this);
+}
+
+int GraphSplitBase::Launch(Kernel *kernel, void **addr, aclrtStream stream) {
+  stream_ = stream;
+  for (size_t i = 0; i < relocs_.size(); i++) {
+    relocs_[i]->addr = (*addr)[i]
   }
   kernel_.CodeGen(relocs_.data(), relocs_.size());
+  ret = kernel_.Launch(stream);
+  wss_.clear();
+  return ret;
+}
+
+py::object GraphSplitKernelPy::Call(py::args inputs) {
+  TORCH_CHECK(inputs.size() == loads_.size());
+  auto addr = std::make_shared<vector<void *>>();
+  addr->resize(relocs_.size());
+  for (size_t i = 0; i < inputs.size(); i++) {
+    auto tensor = inputs[i].cast<at::Tensor>();
+    (*addr)[i] = tensor.data_ptr();
+  }
+  auto options = inputs[0].cast<at::Tensor>().options();
+  auto ret = CreateOutputs(options, addr->data() + loads_.size());
   auto stream = c10_npu::getCurrentNPUStream().stream(false);
-  auto launch_call = [this, stream]() -> int {
-    return kernel_.Launch(stream);
+  auto launch_call = [this, stream, addr]() -> int {
+    return GraphSplitBase::Launch(kernel, addr, stream);
   };
   at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
-  wss_.clear();
+  return ret;
+}
+
+py::object DynGraphSplitKernelPy::Call(py::args inputs) {
+  TORCH_CHECK(inputs.size() == loads_.size());
+  auto addr = std::make_shared<vector<void *>>();
+  addr->resize(relocs_.size());
+  size_t input_index = 0;
+  size_t sym_index = 0;
+  for (size_t i = 0; i < inputs.size(); i++) {
+    if (THPVariable_Check(inputs[i].ptr())) {
+      auto tensor = inputs[i].cast<at::Tensor>();
+      (*addr)[input_index] = tensor.data_ptr();
+      auto ref = dyn_load_shapes_[input_index++];
+      if (ref->stride.data) {
+        ref->stride.data = tensor.strides().data();
+      }
+      ref->shape.data = tensor.sizes().data();
+    } else {
+      sym_input_[sym_index++]->data_ =
+          inputs[i].cast<c10::SymInt>().expect_int();
+    }
+  }
+  for (size_t i = 0; i < sym_shape_.size(); i++) {
+    for (size_t j = 0; j < shapes_[i]->size; j++) {
+      shapes_[i]->shape_data[j] = sym_shape_[i][j]->data_;
+    }
+  }
+  kernel_.Infer();
+  auto options = inputs[0].cast<at::Tensor>().options();
+  auto ret = CreateOutputs(options, addr->data() + loads_.size());
+  auto stream = c10_npu::getCurrentNPUStream().stream(false);
+  auto launch_call = [this, stream, addr]() -> int {
+    return GraphSplitBase::Launch(kernel, addr, stream);
+  };
+  at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
   return ret;
 }
 
