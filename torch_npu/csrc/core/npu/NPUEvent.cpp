@@ -90,6 +90,7 @@ void NPUEvent::record(const NPUStream& stream)
     NPUGuard guard(device_index_);
     if (flags_ == ACL_EVENT_EXTERNAL) {
         c10_npu::queue::LaunchValueWriteTask(event_, stream);
+        is_waited_ = false;
     } else {
         c10_npu::queue::LaunchRecordEventTask(event_, stream);
     }
@@ -109,6 +110,10 @@ void NPUEvent::block(const NPUStream& stream)
         }
         NPUGuard guard(stream.device_index());
         if (flags_ == ACL_EVENT_EXTERNAL) {
+            TORCH_CHECK(!is_waited_, 
+                "External event: wait and record operations must be one-to-one.",
+                PTA_ERROR(ErrCode::INTERNAL));
+            is_waited_ = true;
             c10_npu::queue::LaunchValueWaitTask(event_, stream);
             NPU_CHECK_ERROR(aclrtValueWrite(event_, 0, 0, stream.stream()));
         } else {
