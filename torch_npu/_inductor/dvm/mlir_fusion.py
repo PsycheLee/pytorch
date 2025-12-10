@@ -170,7 +170,7 @@ def _write_dvm_header(self) -> None:
             from torch._inductor.codegen.multi_kernel import MultiKernelCall
             from torch.utils._sympy.functions import FloatTrueDiv
             from torch.utils._sympy.functions import IntTrueDiv
-            from torch_npu._C import Kernel, KernelType, DynKernel
+            from torch_npu._inductor.dvm import Kernel, KernelType, DynKernel, kStaticMix, kDynMix
             from torch_npu._inductor.dvm.graph_build import DvmCompilerKernel
 
 
