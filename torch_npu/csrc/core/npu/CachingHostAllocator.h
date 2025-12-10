@@ -38,7 +38,7 @@ inline TORCH_NPU_API void CachingHostAllocator_emptyCache() {
 }
 
 inline TORCH_NPU_API void CachingHostAllocator_markEnd() {
-    return at_npu::native::mark_end();
+    at_npu::native::mark_end();
 }
 
 inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
