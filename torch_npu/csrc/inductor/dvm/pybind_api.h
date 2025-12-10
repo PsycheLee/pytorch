@@ -13,12 +13,12 @@
 
 #ifndef _DVM_PYBIND_API_H_
 #define _DVM_PYBIND_API_H_
-#include <memory>
-#include <vector>
+#include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/inductor/dvm/dvm.h"
+#include <memory>
 #include <torch/csrc/jit/python/pybind.h>
 #include <torch/csrc/python_headers.h>
-#include "torch_npu/csrc/framework/utils/OpPreparation.h"
+#include <vector>
 
 namespace dvm {
 class NDObjectPy {
@@ -43,24 +43,21 @@ public:
   KernelPy(const KernelType &kernel_type);
   ~KernelPy();
 
-  py::object Load(at::IntArrayRef shape, at::ScalarType dtype);
-  py::object ViewLoad(at::IntArrayRef shape,
-                      at::IntArrayRef stride, at::ScalarType dtype);
+  virtual py::object Load(at::IntArrayRef shape, at::ScalarType dtype);
+  virtual py::object ViewLoad(at::IntArrayRef shape, at::IntArrayRef stride,
+                              at::ScalarType dtype);
   py::object Store(py::object obj, py::object dtype);
   void SetStoreInplace(py::object store);
-  template<UnaryOpType op_type>
-  py::object Unary(py::object input);
-  template<BinaryOpType op_type>
+  template <UnaryOpType op_type> py::object Unary(py::object input);
+  template <BinaryOpType op_type>
   py::object Binary(py::object lhs, py::object rhs);
   py::object Broadcast(py::object input, py::object shape);
-  py::object BroadcastScalar(py::object scalar,
-                             py::object shape,
+  py::object BroadcastScalar(py::object scalar, py::object shape,
                              at::ScalarType dtype);
   py::object Reshape(py::object input, py::object shape);
   py::object Cast(py::object input, at::ScalarType dtype);
   template <ReduceOpType op_type>
-  py::object Reduce(py::object input, py::object dims,
-                    bool keepdims);
+  py::object Reduce(py::object input, py::object dims, bool keepdims);
   py::object Select(py::object cond, py::object lhs, py::object rhs);
   py::object ElementAny(py::object input);
   py::object Copy(py::object input);
@@ -86,15 +83,16 @@ public:
     kernel_.SetOpName(op_name_.c_str(), op_fullname_.c_str());
   }
 
-  int Launch(void** addr, aclrtStream stream);
-  virtual void Run(py::args tensor_args);
+  int Launch(void **addr, aclrtStream stream);
+  virtual void Run(py::args args);
   std::string DisAssemble();
   std::string DumpGraph();
 
   static void SetDeterm(bool enable) { SetDeterministic(enable); }
   static void SetTuning(bool enable) { SetOnlineTuning(enable); }
-  virtual ShapeRef* SymIntArraytoShapeRef(py::object shape);
-  ShapeRef* SymIntArraytoShapeRef(at::IntArrayRef shape_array);
+  virtual ShapeRef *SymIntArraytoShapeRef(py::object shape);
+  ShapeRef *SymIntArraytoShapeRef(at::IntArrayRef shape_array);
+  py::object CreateOutputs(const at::TensorOptions &options, void **addr);
 
   struct ShapeWithRef : public ShapeRef {
     enum { MAX_SIZE = 8 };
@@ -105,18 +103,11 @@ public:
     int64_t shape_data[MAX_SIZE];
   };
 
-  struct LoadShapeRef {
-    ShapeRef shape;
-    ShapeRef stride;
-  };
-
 protected:
-  LoadShapeRef *GetDynLoadShapeRef(size_t dim_size);
   Kernel kernel_;
   RelocTable reloc_table_;
 
   std::vector<ShapeWithRef *> shapes_;
-  std::vector<LoadShapeRef *> dyn_load_shapes_;
   std::vector<NDObject *> loads_;
   std::vector<NDObject *> stores_;
   std::vector<bool> contiguity_flags_;
@@ -124,49 +115,84 @@ protected:
   std::string op_name_;
   std::string op_fullname_;
   bool empty_input_{true};
-  bool dyn_shape_{false};
 };
 
-class DynKernelPy : public KernelPy {
- public:
-  DynKernelPy(const KernelType& kernel_type) : KernelPy(kernel_type) {}
+class GraphSplitBase {
+public:
+  virtual ~GraphSplitBase() = default;
+  void SetupRelocs(const std::vector<NDObject *> &loads,
+                   const std::vector<NDObject *> &stores) {
+    relocs_.resize(loads.size() + stores.size());
+    RelocEntry *reloc = relocs_.data();
+    for (auto op : loads) {
+      reloc->io = op;
+      reloc->addr = nullptr;
+      ++reloc;
+    }
+    for (auto op : stores) {
+      reloc->io = op;
+      reloc->addr = nullptr;
+      ++reloc;
+    }
+  }
+  int Launch(Kernel &kernel, void **addr, aclrtStream stream);
+  void *AllocWorkspaceImpl(uint64_t size);
 
-  void Run(py::args args) override;
-  ShapeRef* SymIntArraytoShapeRef(py::object shape) override;
+  template <typename Impl>
+  static void *WsAllocThunk(uint64_t size, void *user_data) {
+    return static_cast<Impl *>(user_data)->AllocWorkspace(size);
+  }
+
+protected:
+  std::vector<RelocEntry> relocs_;
+  std::vector<at::Tensor> wss_;
+  aclrtStream stream_;
+};
+class DynKernelPy : public KernelPy {
+public:
+  DynKernelPy(const KernelType &kernel_type) : KernelPy(kernel_type) {}
+  ~DynKernelPy();
+  py::object Load(at::IntArrayRef shape, at::ScalarType dtype) override;
+  py::object ViewLoad(at::IntArrayRef shape, at::IntArrayRef stride,
+                      at::ScalarType dtype) override;
+  struct LoadShapeRef {
+    ShapeRef shape;
+    ShapeRef stride;
+  };
+  LoadShapeRef *
+  GetDynLoadShapeRef(size_t dim_size) void Run(py::args args) override;
+  ShapeRef *SymIntArraytoShapeRef(py::object shape) override;
 
   py::object MakeNDSymInt() {
     return py::cast(sym_input_.emplace_back(std::make_shared<NDSymInt>(-1)));
   }
 
   struct DynamicInfo {
-    std::vector<void*> addr;
+    std::vector<void *> addr;
     std::vector<int64_t> symint;
     std::vector<std::vector<int64_t>> shape;
     std::vector<std::vector<int64_t>> strides;
   };
 
- protected:
+protected:
+  std::vector<LoadShapeRef *> dyn_load_shapes_;
   std::vector<NDSymIntPtr> sym_input_;
   std::vector<NDSymIntPtr> const_input_;
   std::vector<std::vector<NDSymIntPtr>> sym_shape_;
 };
 
-class GraphSplitKernelPy : public KernelPy {
- public:
-  GraphSplitKernelPy(bool dyn_shape) : KernelPy(dyn_shape ? KernelType::kDynSplit : KernelType::kStaticSplit) {} 
-
+class GraphSplitKernelPy : public KernelPy, public GraphSplitBase {
+public:
+  GraphSplitKernelPy() : KernelPy(KernelType::kStaticSplitW) {}
   void Setup();
   py::object Call(py::args inputs);
+};
 
-  void *AllocWorkspace(uint64_t size) {
-    at::Tensor tensor = at_npu::native::OpPreparation::unsafe_empty_workspace(size);
-    wss_.push_back(tensor);
-    return const_cast<void *>(tensor.storage().data());
-  }
-
- protected:
-  std::vector<RelocEntry> relocs_;
-  std::vector<at::Tensor> wss_;
+class DynGraphSplitKernelPy : public DynKernelPy, public GraphSplitBase {
+public:
+  DynGraphSplitKernelPy() : DynKernelPy(KernelType::kDynSplitW) {}
+  void Setup();
+  py::object Call(py::args inputs);
 };
 } // namespace dvm
 #endif // _DVM_PYBIND_API_H_
