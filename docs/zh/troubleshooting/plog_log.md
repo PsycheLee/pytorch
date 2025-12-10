@@ -2,7 +2,7 @@
 
 应用程序运行完成后，默认可在“$HOME/ascend/log”下查看其应用类日志，如下图所示。
 
-**图 1**  应用类日志
+**图 1**  应用类日志  
 ![](../figures/application_logs.png)
 
 其中，plog日志可在“$HOME/ascend/log/debug/plog”下查看，如下图所示。该路径下存放了Host侧运行应用程序产生的调试日志，主要包括compiler中各组件（如GE、FE、AI CPU、TBE、HCCL等）、Runtime中各组件（如AscendCL、GE、Runtime等）、AI框架（如torch\_npu）和Driver用户态日志。
