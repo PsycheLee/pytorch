@@ -16,6 +16,7 @@
 #include <Python.h>
 #endif
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -104,6 +105,14 @@ public:
         std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
         return npu_ptrs_.find(ptr) != npu_ptrs_.end();
     }
+
+    void mark_end()
+    {
+        end_flag_.store(true);
+    }
+
+private:
+    std::atomic<bool> end_flag_{false};
 
 private:
     void allocate_host_memory(size_t size, void** ptr) override
@@ -207,6 +216,11 @@ REGISTER_HOST_ALLOCATOR(
 bool ptr_exist(void* ptr)
 {
     return caching_host_allocator.impl_->ptr_check(ptr);
+}
+
+void CachingHostAllocator_markEnd()
+{
+    caching_host_allocator.impl_->mark_end();
 }
 
 c10::Allocator* getPinnedMemoryAllocator()
