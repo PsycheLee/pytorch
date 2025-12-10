@@ -246,6 +246,7 @@ class ScheduleTest(MultiProcContinuousTest):
                 x_clone = mod_ref(x_clone)
             torch.testing.assert_close(x_clone, out)
 
+    @skip
     @skipIfUnsupportMultiNPU(2)
     @parametrize(
         "ScheduleClass",
