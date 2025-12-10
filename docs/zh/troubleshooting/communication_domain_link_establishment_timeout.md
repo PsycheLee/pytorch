@@ -4,7 +4,7 @@
 
 关键词"Socket Timeout"
 
-![](figures/socket_timeout.png)
+![](../figures/socket_timeout.png)
 
 ## 故障根因
 
