@@ -1,0 +1,285 @@
+from __future__ import annotations
+
+import copy
+from collections import defaultdict
+from typing import Dict, List, Optional
+
+import torch
+from torch.fx import Graph, GraphModule, Node
+from torch.library import custom_op
+from torch.utils._pytree import tree_map
+from torch._inductor import config as inductor_config
+from torch._inductor.codegen.common import IndentedBuffer
+from torch._inductor.virtualized import V
+
+from torch.fx.passes.infra.partitioner import CapabilityBasedPartitioner
+from torch.fx.passes.tools_common import legalize_graph
+from torch.fx.passes.utils.fuser_utils import (
+    topo_sort,
+    fuse_as_graphmodule,
+    erase_nodes,
+)
+
+from .graph_build import DvmOpSupport, DvmCodegenInterpreter
+from .generate_fx_test import generate_dvm_fx_case
+from . import config 
+from .fx_pass import (
+    insert_promote_cast_by_pos_prims,
+    insert_sum_fp32_prepost_cast_prims,
+    expand_to_reshape,
+    need_fallback_gm,
+)
+
+
+class UnionFind:
+    def __init__(self) -> None:
+        self.parent: Dict[Node, Node] = {}
+        self.rank: Dict[Node, int] = {}
+
+    def find(self, x: Node) -> Node:
+        p = self.parent.get(x, x)
+        if p != x:
+            self.parent[x] = self.find(p)
+        else:
+            self.parent[x] = x
+        return self.parent[x]
+
+    def union(self, a: Node, b: Node) -> None:
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return
+
+        rka = self.rank.get(ra, 0)
+        rkb = self.rank.get(rb, 0)
+        if rka < rkb:
+            ra, rb = rb, ra
+            rka, rkb = rkb, rka
+
+        self.parent[rb] = ra
+        if rka == rkb:
+            self.rank[ra] = rka + 1
+
+
+def split_partition_with_union_find(
+    partition_nodes: Dict[Node, None],
+) -> List[Dict[Node, None]]:
+    """
+    Split a partition into connected components based on data-dependency edges
+    within the partition: if u is an input of v and both are in partition,
+    they belong to the same component.
+    """
+    nodes = list(partition_nodes.keys())
+    node_set = set(nodes)
+
+    uf = UnionFind()
+    for n in nodes:
+        uf.find(n)
+
+    for v in nodes:
+        for u in v.all_input_nodes:
+            if u in node_set:
+                uf.union(u, v)
+
+    groups: Dict[Node, Dict[Node, None]] = defaultdict(dict)
+    for n in nodes:
+        root = uf.find(n)
+        groups[root][n] = None
+
+    return list(groups.values())
+
+
+class _FusedMeta:
+    def __init__(self, name: str, gm: GraphModule, input_nodes: List[Node]):
+        self.name = name
+        self.gm = gm
+
+    def codegen(self):
+        """
+        Return (codegen_interpreter, python_source_string).
+        """
+        if config.dump_fx_test:
+            generate_dvm_fx_case(self.gm)
+        cg = DvmCodegenInterpreter(self.gm, outside_kernel=True)
+        ib = IndentedBuffer()
+        ib.splice(f'\n"""\n{self.gm.print_readable(print_output=False)}\n"""')
+    
+        ib.splice(f"@dvm.kernel(dyn_shape={cg.is_dynamic})")
+
+        ib.splice(f"def {self.name}(k):")
+
+        code = cg.run()
+
+        ib.do_indent()
+        ib.splice(code)
+        return cg, ib.getvalue()
+
+
+# fused_id -> meta
+_fused_metas: Dict[int, _FusedMeta] = {}
+
+
+def _fused_run_stub(*args, **kwargs):
+    raise AssertionError("This op should never run at eager runtime.")
+
+
+def _fused_run_fake(*args, **kwargs):
+    """
+    Fake implementation for custom_op. The last arg is fused_id.
+    We execute sub_gm.forward on meta tensors and return contiguous meta outputs.
+    """
+    fused_id = int(args[-1])
+    meta = _fused_metas[fused_id]
+    out = meta.gm.forward(*args[:-1])
+    return tree_map(lambda t: t if t.is_contiguous() else t.contiguous(), out)
+
+
+class GraphFusionPartitioner(CapabilityBasedPartitioner):
+    fused_op_map_: Dict[str, object] = {}
+    fused_id_: int = 0
+
+    def _build_schema(self, input_len: int, output_len: int) -> str:
+        if input_len > 0:
+            input_schema = ", ".join(f"Tensor x{i}" for i in range(input_len))
+            input_schema = f"{input_schema}, int fused_id"
+        else:
+            # Todo
+            input_schema = f"int fused_id"
+
+        if output_len == 1:
+            output_schema = "Tensor"
+        else:
+            output_schema = f'({", ".join(["Tensor"] * output_len)})'
+        return f"({input_schema}) -> {output_schema}"
+
+    def _get_or_create_custom_op(self, input_len: int, output_len: int):
+        op_def = f"{input_len}_{output_len}"
+        custom = self.fused_op_map_.get(op_def, None)
+        if custom is not None:
+            return custom
+        assert input_len > 0
+        schema = self._build_schema(input_len, output_len)
+
+        custom = custom_op(
+            "dvm::fused_graph_" + op_def,
+            _fused_run_stub,
+            mutates_args=(),
+            device_types="npu",
+            schema=schema,
+        )
+        custom.register_fake(_fused_run_fake)
+        self.fused_op_map_[op_def] = custom
+        return custom
+
+    def partition_and_fuse(self) -> GraphModule:
+        partitions = self.propose_partitions()
+
+        # further split each proposed partition by union-find connectivity
+        partition_nodes_list: List[Dict[Node, None]] = [
+            sp_nodes
+            for partition in partitions
+            for sp_nodes in split_partition_with_union_find(partition.nodes)
+        ]
+
+        for partition_nodes in partition_nodes_list:
+            fused_id = self.fused_id_
+            self.fused_id_ += 1
+
+            fused_name = f"dvm_graph_fused_{fused_id}"
+            sorted_nodes = topo_sort(list(partition_nodes))
+
+            sub_gm, orig_inputs, orig_outputs = fuse_as_graphmodule(
+                self.graph_module,
+                sorted_nodes,
+                fused_name,
+                partition_nodes,
+            )
+
+            # post-processing inside sub graph
+            insert_promote_cast_by_pos_prims(sub_gm)
+            insert_sum_fp32_prepost_cast_prims(sub_gm)
+            expand_to_reshape(sub_gm)
+
+            # policy: skip fusion for fallback graphs
+            if need_fallback_gm(sub_gm):
+                continue
+
+            _fused_metas[fused_id] = _FusedMeta(fused_name, sub_gm, orig_inputs)
+
+            input_len, output_len = len(orig_inputs), len(orig_outputs)
+            custom = self._get_or_create_custom_op(input_len, output_len)
+
+            # create fused call node in original graph
+            args = (*orig_inputs, fused_id)
+            new_node = self.graph_module.graph.call_function(
+                custom._opoverload, tuple(args), None
+            )
+
+            if output_len == 1:
+                orig_outputs[0].replace_all_uses_with(new_node)
+                new_node.meta["val"] = orig_outputs[0].meta.get("val", None)
+            else:
+                for i, orig_output in enumerate(orig_outputs):
+                    proxy_out = torch.fx.Proxy(new_node)[i].node
+                    proxy_out.meta["val"] = copy.copy(orig_output.meta["val"])
+                    orig_output.replace_all_uses_with(proxy_out)
+                new_node.meta["val"] = tuple(
+                    copy.copy(o.meta["val"]) for o in orig_outputs
+                )
+
+            # erase old nodes
+            erase_nodes(self.graph_module, sorted_nodes)
+
+        legalize_graph(self.graph_module)
+        return self.graph_module
+
+
+def dvm_graph_fusion(graph: Graph):
+    gm: GraphModule = graph.owning_module
+
+    dvm_support = DvmOpSupport()
+    fusion_part = GraphFusionPartitioner(
+        gm,
+        dvm_support,
+        allows_single_node_partition=True,
+    )
+    fusion_part.partition_and_fuse()
+
+
+def _dvm_generate_fallback_kernel(self, fallback_kernel, args):
+    """
+    Patch point: PythonWrapperCodegen.generate_fallback_kernel
+    If it's our custom op, pop meta and emit dvm kernel code.
+    """
+    if not fallback_kernel.op_overload._name.startswith("dvm::fused_graph_"):
+        self.generate_extern_kernel_alloc(fallback_kernel, args)
+        return
+
+    fused_id = int(args[-1])
+    meta = _fused_metas.pop(fused_id)
+
+    cg, code = meta.codegen()
+    self.header.splice(code)
+
+    buf_name = fallback_kernel.get_name()
+
+    args_list = list(args[:-1])
+    # cont/trans handling based on codegen interpreter
+    for i, no_trans in enumerate(cg.cont_flag_input):
+        if not no_trans:
+            args_list[i] += ".contiguous()"
+    for i, trans in enumerate(cg.need_trans_input):
+        if trans:
+            args_list[i] += ".mT"
+
+    self.writeline(f"{buf_name} = {meta.name}({', '.join(args_list)})")
+    self.add_import_once("from torch_npu._inductor import dvm")
+
+
+def _dvm_graph_fusion_patch():
+    from torch._inductor.codegen.wrapper import PythonWrapperCodegen
+
+    PythonWrapperCodegen.generate_fallback_kernel = _dvm_generate_fallback_kernel
+    inductor_config.post_grad_custom_post_pass = dvm_graph_fusion
+
+
+_dvm_graph_fusion_patch()
