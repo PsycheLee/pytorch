@@ -111,6 +111,8 @@ LOAD_FUNCTION(aclrtUnuseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtGetResInCurrentThread)
 LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
 LOAD_FUNCTION(aclrtPointerGetAttributes)
+LOAD_FUNCTION(aclrtSetStreamAttribute)
+LOAD_FUNCTION(aclrtGetPrimaryCtxState)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -1166,6 +1168,13 @@ bool IsExistMemcpyBatch()
     return func != nullptr;
 }
 
+bool IsExistRtGetStreamId()
+{
+    typedef aclError(*AclrtStreamGetIdFunc)(aclrtStream, int32_t*);
+    static AclrtStreamGetIdFunc func = (AclrtStreamGetIdFunc) GET_FUNC(aclrtStreamGetId);
+    return func != nullptr;
+}
+
 bool IsExistMemcpyBatchAsync()
 {
     typedef aclError(*AclrtMemcpyBatchAsyncFunc)(void **, size_t *, void **, size_t *,
@@ -1352,6 +1361,37 @@ aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attribut
 
     TORCH_CHECK(func, "Failed to find function aclrtPointerGetAttributes", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(ptr, attributes);
+}
+
+aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value)
+{
+    typedef aclError (*AclrtSetStreamAttribute)(aclrtStream, aclrtStreamAttr, aclrtStreamAttrValue*);
+    static AclrtSetStreamAttribute func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtSetStreamAttribute) GET_FUNC(aclrtSetStreamAttribute);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtSetStreamAttribute", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(stream, stmAttrType, value);
+}
+
+bool IsExistAclrtGetPrimaryCtxState()
+{
+    typedef aclError (*AclrtGetPrimaryCtxState)(int32_t, uint32_t*, int32_t*);
+    static AclrtGetPrimaryCtxState func = (AclrtGetPrimaryCtxState) GET_FUNC(aclrtGetPrimaryCtxState);
+    return func != nullptr;
+}
+
+aclError AclrtGetPrimaryCtxState(int32_t deviceId, uint32_t* flags, int32_t* activate)
+{
+    typedef aclError (*AclrtGetPrimaryCtxState)(int32_t, uint32_t*, int32_t*);
+    static AclrtGetPrimaryCtxState func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetPrimaryCtxState) GET_FUNC(aclrtGetPrimaryCtxState);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtGetPrimaryCtxState", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceId, flags, activate);
 }
 
 } // namespace acl

@@ -275,6 +275,8 @@ aclError AclrtMemcpyBatch(void **dsts, size_t *destMax, void **srcs, size_t *siz
 
 bool IsExistMemcpyBatch();
 
+bool IsExistRtGetStreamId();
+
 bool IsExistMemcpyBatchAsync();
 
 aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream);
@@ -301,6 +303,12 @@ aclError AclrtUnuseStreamResInCurrentThread(aclrtStream stream);
 aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value);
 
 aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes);
+
+aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value);
+
+bool IsExistAclrtGetPrimaryCtxState();
+
+aclError AclrtGetPrimaryCtxState(int32_t deviceId, uint32_t* flags, int32_t* activate);
 
 } // namespace acl
 } // namespace c10_npu
