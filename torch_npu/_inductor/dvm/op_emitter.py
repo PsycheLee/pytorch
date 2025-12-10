@@ -206,3 +206,8 @@ def full(size,
     assert layout == torch.strided
     assert pin_memory == False
     return f"k.broadcast_scalar({fill_value}, {to_shape(size)}, {dtype})"
+
+
+@register_dvm_op(aten.mm.default, aten.bmm.default)
+def matmul(x, y, transA, transB):
+    return f"k.matmul({x}, {y}, {transA}, {transB})"
