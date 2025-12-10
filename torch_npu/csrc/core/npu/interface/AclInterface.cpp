@@ -1374,7 +1374,7 @@ aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType
 bool IsExistAclrtGetPrimaryCtxState()
 {
     typedef aclError (*AclrtGetPrimaryCtxState)(int32_t, uint32_t*, int32_t*);
-    static AclrtGetPrimaryCtxState func = (AclrtGetPrimaryCtxState) GET_FUNC(aclrtGetPrimaryCtxState);
+    static AclrtGetPrimaryCtxState func = (AclrtGetPrimaryCtxState) GET_FUNC(aclrtGetPrimaryCtxState);;
     return func != nullptr;
 }
 
