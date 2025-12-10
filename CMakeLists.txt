@@ -300,6 +300,12 @@ if (DEFINED BUILD_TORCHAIR)
   add_dependencies(${PLUGIN_NAME} copy_torchair_pyfiles)
 endif()
 
+if (DEFINED BUILD_DVM)
+  add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/dvm)
+  add_dependencies(${PLUGIN_NAME} dvm_build)
+  target_link_libraries(${PLUGIN_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/third_party/dvm/dvm/libdvm.a)
+endif()
+
 link_directories(${PYTORCH_INSTALL_DIR}/lib)
 link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
 
