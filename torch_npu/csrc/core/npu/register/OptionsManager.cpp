@@ -16,9 +16,69 @@
 #include "torch_npu/csrc/npu/memory_snapshot.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/logging/LogContext.h"
+
 
 namespace c10_npu {
 namespace option {
+namespace {
+// 一次性打印控制
+std::once_flag g_dump_env_once_flag;
+
+// 核心：集中维护“NPU 相关环境变量”列表。
+// 新增或删除环境变量，只需修改这个数组。
+constexpr const char* kNpuRelatedEnvKeys[] = {
+    "TORCH_NPU_LOGS",           // 控制NPU日志开关
+    "TORCH_NPU_LOG_LEVEL",      // 控制NPU日志级别
+    "RESUME_MODE_ENABLE",       // 恢复模式
+    "ACL_DUMP_DATA",            // 数据dump开关
+    "NPU_VISIBLE_DEVICES",      // 可见NPU设备
+    "NPU_DEVICE_NAME",          // 设备名称
+    "NPU_BATCH_MODE",           // 批处理模式
+    "HCCL_CONNECT_TIMEOUT",     // HCCL连接超时
+    "HCCL_EXEC_TIMEOUT",        // HCCL执行超时
+    "ASCEND_GLOBAL_LOG_LEVEL",  // CANN全局日志等级
+    "ASCEND_SLOG_PRINT_TO_STDOUT", // CANN日志打印到标准输出
+    "ASCEND_LAUNCH_BLOCKING",   // 同步执行模式
+    "TASK_QUEUE_ENABLE",
+    // ... 可以根据需要继续添加其他环境变量，例如昇腾社区文档中提到的更多配置
+};
+
+} // anonymous namespace
+
+void OptionsManager::DumpNpuEnvForInit() {
+    std::call_once(g_dump_env_once_flag, []() {
+        // 获取专门用于记录环境变量的logger，名称需与Python端注册的"torch_npu.env"一致
+        auto logger = npu_logging::logging().getLogger("torch_npu.env");
+        if (!logger) {
+            return; // 如果logger不存在（例如未启用env日志），则直接返回
+        }
+
+        // 可选：检查INFO级别是否启用，避免不必要的字符串拼接
+        // if (!logger->isEnabledFor(npu_logging::LogLevel::INFO)) return;
+        ASCEND_LOGE("DumpNpuEnvForInit call_once, about to dump env.");
+
+        logger->info("=== Non-empty NPU-related Environment Variables ===");
+
+        for (const char* key : kNpuRelatedEnvKeys) {
+            if (key == nullptr || *key == '\0') {
+                continue;
+            }
+            // 主动获取环境变量的值
+            const char* val = std::getenv(key);
+            // 只打印已设置且非空的变量
+            if (val == nullptr || *val == '\0') {
+                continue;
+            }
+
+            // 格式化输出，例如 "HCCL_CONNECT_TIMEOUT=600"
+            std::string line = std::string(key) + "=" + std::string(val);
+            logger->info(line.c_str());
+        }
+
+        logger->info("=== End of Environment Variables ===");
+    });
+}
 
 using namespace std;
 
