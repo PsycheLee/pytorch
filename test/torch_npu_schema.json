@@ -1343,6 +1343,18 @@
   "torch_npu.npu.memory.empty_virt_addr_cache": {
     "signature": "()"
   },
+  "torch_npu.npu.memory.empty_pin_memory_cache": {
+    "signature": "()"
+  },
+  "torch_npu.npu.memory.pin_memory_stats": {
+    "signature": "()"
+  },
+  "torch_npu.npu.memory.pin_memory_allocated": {
+    "signature": "()"
+  },
+  "torch_npu.npu.memory.pin_memory_reserved": {
+    "signature": "()"
+  },
   "torch_npu.npu.memory.get_allocator_backend": {
     "signature": "() -> str"
   },
