@@ -1239,12 +1239,19 @@ aclError AclrtUnSubscribeReport(uint64_t theadId, aclrtStream stream)
 bool AclrtMemcpyAsyncWithConditionExist()
 {
     const static bool isAclrtMemcpyAsyncWithConditionExist = []() -> bool {
+        const std::string baseCANNVersion = "8.1.RC1";
+        std::string currentCANNVersion = GetCANNVersion("CANN");
+        int64_t currentCannNum = versionToNum(currentCANNVersion);
+        int64_t boundaryCannNum = versionToNum(baseCANNVersion);
+        if (currentCannNum < boundaryCannNum) {
+            return false;
+        }
         const std::string kMinDriverVersion = "25.0.RC1";
+        if (!IsGteDriverVersion(kMinDriverVersion)) {
+            return false;
+        }
         auto func = GET_FUNC(aclrtMemcpyAsyncWithCondition);
         if (func != nullptr) {
-            if (!IsGteDriverVersion(kMinDriverVersion)) {
-                return false;
-            }
             ASCEND_LOGI("Successfully to find function aclrtMemcpyAsyncWithCondition");
             return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1;
         }
