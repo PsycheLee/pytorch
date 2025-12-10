@@ -57,6 +57,11 @@ if os.environ.get("_GLIBCXX_USE_CXX11_ABI") is not None and os.environ.get("_GLI
     USE_CXX11_ABI = False
 
 
+ENABLE_DVM = "FALSE"
+if os.environ.get("ENABLE_DVM") is not None:
+    ENABLE_DVM = os.environ.get("ENABLE_DVM")
+
+
 def get_submodule_folders():
     git_modules_path = os.path.join(BASE_DIR, ".gitmodules")
     default_modules_path = [
@@ -347,6 +352,8 @@ class CPPLibBuild(build_clib, object):
                 torchair_install_prefix = os.path.join(build_type_dir, "packages/torch_npu/dynamo/torchair")
                 cmake_args.append(f'-DTORCHAIR_INSTALL_PREFIX={torchair_install_prefix}')
                 cmake_args.append(f'-DTORCHAIR_TARGET_PYTHON={sys.executable}')
+        if ENABLE_DVM == "TRUE":
+            cmake_args.append('-DBUILD_DVM=on')
 
         if DISABLE_RPC == 'FALSE':
             if check_tensorpipe_valid(BASE_DIR):
@@ -684,7 +691,11 @@ setup(
                 extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + ['-D__FILENAME__=\"InitNpuBindings.cpp\"'],
                 library_dirs=["lib"],
                 extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib', '-Wl,-Bsymbolic-functions'],
-                define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'), ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
+                define_macros=[
+                    ("_GLIBCXX_USE_CXX11_ABI", "1" if USE_CXX11_ABI else "0"),
+                    ("GLIBCXX_USE_CXX11_ABI", "1" if USE_CXX11_ABI else "0"),
+                ]
+                + ([("BUILD_DVM", "1")] if ENABLE_DVM == "TRUE" else []),
             ),
     ],
     install_requires=requirements,
