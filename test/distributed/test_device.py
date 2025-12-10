@@ -1,4 +1,3 @@
-import os
 import threading
 from ctypes import byref, c_int, c_void_p, CDLL
 
@@ -115,11 +114,11 @@ class TestDevice(MultiProcessTestCase):
 
     @skipIfUnsupportMultiNPU(2)
     def test_storage0(self):
-        s1 = torch.npu.FloatStorage(10)
+        s1 = torch.npu.FloatStorgae(10)
 
     @skipIfUnsupportMultiNPU(2)
     def test_storage1(self):
-        s = torch.UnTypedStorage(10, device='npu:1')
+        s = torch.UnTypedStorgae(10, device='npu:1')
         self._check_not_npu()
 
     @skipIfUnsupportMultiNPU(2)
@@ -198,5 +197,4 @@ class TestDevice(MultiProcessTestCase):
 
 
 if __name__ == "__main__":
-    os.environ["ACL_OP_INIT_MODE"] = "1"
     run_tests()
