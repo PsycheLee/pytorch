@@ -1187,8 +1187,8 @@ bool AclrtMemcpyAsyncWithConditionExist()
     const static bool isAclrtMemcpyAsyncWithConditionExist = []() -> bool {
         const std::string baseCANNVersion = "8.1.RC1";
         std::string currentCANNVersion = GetCANNVersion("CANN");
-        int64_t currentCannNum = versionToNum(currentCANNVersion);
-        int64_t boundaryCannNum = versionToNum(baseCANNVersion);
+        int64_t currentCannNum = VersionToNum(currentCANNVersion);
+        int64_t boundaryCannNum = VersionToNum(baseCANNVersion);
         if (currentCannNum < boundaryCannNum) {
             return false;
         }
