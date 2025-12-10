@@ -178,8 +178,8 @@ def train(model, criterion, optimizer, epoch):
 
         if 'npu' in CALCULATE_DEVICE:
             target = target.to(torch.int32)
-        images, target = images.to(CALCULATE_DEVICE, non_blocking=True),\
-            target.to(CALCULATE_DEVICE, non_blocking=True)
+        images, target = images.pin_memory().to(CALCULATE_DEVICE, non_blocking=True),\
+            target.pin_memory().to(CALCULATE_DEVICE, non_blocking=True)
 
         # compute output
         output = model(images)
