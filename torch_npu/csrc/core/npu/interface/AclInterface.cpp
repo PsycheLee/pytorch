@@ -1185,11 +1185,8 @@ aclError AclrtMemcpyBatchAsync(void **dsts, size_t *destMax, void **srcs, size_t
 bool AclrtMemcpyAsyncWithConditionExist()
 {
     const static bool isAclrtMemcpyAsyncWithConditionExist = []() -> bool {
-        const std::string baseCANNVersion = "8.1.RC1";
         std::string currentCANNVersion = GetCANNVersion("CANN");
-        int64_t currentCannNum = VersionToNum(currentCANNVersion);
-        int64_t boundaryCannNum = VersionToNum(baseCANNVersion);
-        if (currentCannNum < boundaryCannNum) {
+        if (currentCANNVersion == "") {
             return false;
         }
         const std::string kMinDriverVersion = "25.0.RC1";
