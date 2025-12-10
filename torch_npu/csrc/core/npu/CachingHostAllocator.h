@@ -22,6 +22,7 @@
 namespace at_npu::native {
 
 bool ptr_exist(void* ptr);
+void mark_end();
 
 inline TORCH_NPU_API c10::Allocator* getCachingHostAllocator() {
     return at::getHostAllocator(at::kPrivateUse1);
@@ -34,6 +35,10 @@ inline TORCH_NPU_API bool CachingHostAllocator_recordEvent(void* ptr, void* ctx,
 // Releases cached pinned memory allocations via npuHostFree
 inline TORCH_NPU_API void CachingHostAllocator_emptyCache() {
     return at::getHostAllocator(at::kPrivateUse1)->empty_cache();
+}
+
+inline TORCH_NPU_API void CachingHostAllocator_markEnd() {
+    return at_npu::native::mark_end();
 }
 
 inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
