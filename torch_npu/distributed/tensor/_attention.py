@@ -435,7 +435,7 @@ def _npu_fusion_attention_handler(
         else:
             raise NotImplementedError(
                 "_npu_fusion_attention_handler only supports npu_fusion_attention and npu_fusion_attention_grad now."
-        )
+            )
     else:
         # For a non-participating device (happens on rank that does not belong to the device mesh),
         # return empty tensor(s) with correct dtype.
