@@ -55,7 +55,7 @@ namespace c10_npu {
             if (++i < config.size()) {
                 TORCH_CHECK(isDigit(config[i]), "CachingAllocator option max_split_size_mb is invalid.");
                 size_t val1 = static_cast<size_t>(stoi(config[i]));
-                TORCH_CHECK(val1 > minMaxSplitSizeMb / kMB
+                TORCH_CHECK(val1 > minMaxSplitSizeMb / kMB,
                     "CachingAllocator option max_split_size_mb too small, must be > ", minMaxSplitSizeMb / kMB,
                     OPS_ERROR(ErrCode::VALUE));
                 val1 = std::max(val1, minMaxSplitSizeMb / kMB);
