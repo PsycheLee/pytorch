@@ -57,6 +57,11 @@ if os.environ.get("_GLIBCXX_USE_CXX11_ABI") is not None and os.environ.get("_GLI
     USE_CXX11_ABI = False
 
 
+DISABLE_DVM = "FALSE"
+if os.environ.get("DISABLE_INSTALL_DVM") is not None:
+    DISABLE_DVM = os.environ.get("DISABLE_INSTALL_DVM")
+
+
 def get_submodule_folders():
     git_modules_path = os.path.join(BASE_DIR, ".gitmodules")
     default_modules_path = [
@@ -347,6 +352,8 @@ class CPPLibBuild(build_clib, object):
                 torchair_install_prefix = os.path.join(build_type_dir, "packages/torch_npu/dynamo/torchair")
                 cmake_args.append(f'-DTORCHAIR_INSTALL_PREFIX={torchair_install_prefix}')
                 cmake_args.append(f'-DTORCHAIR_TARGET_PYTHON={sys.executable}')
+        if DISABLE_DVM == 'FALSE':
+            cmake_args.append('-DBUILD_DVM=on')
 
         if DISABLE_RPC == 'FALSE':
             if check_tensorpipe_valid(BASE_DIR):
