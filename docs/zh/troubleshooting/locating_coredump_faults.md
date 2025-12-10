@@ -66,5 +66,5 @@ gdb命令行调试主要针对coredump场景，执行目录下会生成coredump�
     根据回显中的函数堆栈找到出错的位置。
 
     **图 1**  查看堆栈  
-    ![](figures/viewing_stack.png "查看堆栈")
+    ![](../figures/viewing_stack.png "查看堆栈")
 
