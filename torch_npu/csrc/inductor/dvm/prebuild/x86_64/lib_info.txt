@@ -1,0 +1,3 @@
+[lib information]
+git branch: master
+commit  id: 53aee1c6d2d2557f3c36faf5ae1277010bce815d
