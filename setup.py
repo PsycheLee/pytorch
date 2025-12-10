@@ -41,6 +41,9 @@ BUILD_PERMISSION = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRGRP | s
 DISABLE_TORCHAIR = "FALSE"
 if os.environ.get("DISABLE_INSTALL_TORCHAIR") is not None:
     DISABLE_TORCHAIR = os.environ.get("DISABLE_INSTALL_TORCHAIR")
+DISABLE_DVM = "FALSE"
+if os.environ.get("DISABLE_INSTALL_DVM") is not None:
+    DISABLE_DVM = os.environ.get("DISABLE_INSTALL_DVM")
 DISABLE_RPC = "FALSE"
 if os.environ.get("DISABLE_RPC_FRAMEWORK") is not None:
     DISABLE_RPC = os.environ.get("DISABLE_RPC_FRAMEWORK")
@@ -347,6 +350,8 @@ class CPPLibBuild(build_clib, object):
                 torchair_install_prefix = os.path.join(build_type_dir, "packages/torch_npu/dynamo/torchair")
                 cmake_args.append(f'-DTORCHAIR_INSTALL_PREFIX={torchair_install_prefix}')
                 cmake_args.append(f'-DTORCHAIR_TARGET_PYTHON={sys.executable}')
+        if DISABLE_DVM == 'FALSE':
+            cmake_args.append('-DBUILD_DVM=on')
 
         if DISABLE_RPC == 'FALSE':
             if check_tensorpipe_valid(BASE_DIR):
