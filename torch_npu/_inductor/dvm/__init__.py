@@ -7,7 +7,7 @@ def kernel(dyn_shape=False, ktype="split", dump_to_file=""):
         dyn_shape(kobj)
         kobj.setup()
         return kobj
-    kobj = GraphSplitKernel(dyn_shape) # TODO: other ktype
+    kobj = GraphSplitKernel() # TODO: other ktype
     def decorate(func):
         func(kobj)
         kobj.setup()
