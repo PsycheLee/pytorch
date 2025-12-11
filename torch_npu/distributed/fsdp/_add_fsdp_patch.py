@@ -1,4 +1,4 @@
-from typing import cast, Optional, Union
+from typing import Optional, Union, cast
 
 import torch
 from torch import distributed as dist
