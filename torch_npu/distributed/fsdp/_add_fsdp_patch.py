@@ -136,13 +136,13 @@ def _patched_make_nccl_premul_sum(factor: float) -> WarpReduceOPPreMul:
     return WarpReduceOPPreMul(float(factor), ReduceOp.SUM)
 
 
-def _warp_reduce_scatter_tensor_to_support_premul(output, input, op=ReduceOp.SUM, group=None, async_op=False):
+def _warp_reduce_scatter_tensor_to_support_premul(output, inp, op=ReduceOp.SUM, group=None, async_op=False):
     real_op = op
     if isinstance(op, WarpReduceOPPreMul):
         if op.supplement is not None:
             input.div_(op.supplement)
         real_op = op.op
-    torch.distributed.reduce_scatter_tensor(output, input, real_op, group, async_op)
+    torch.distributed.reduce_scatter_tensor(output, inp, real_op, group, async_op)
 
 
 def _apply_fsdp_patch():
