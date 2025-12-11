@@ -1,9 +1,11 @@
 from typing import Any, cast
+from functools import wraps
 import logging
 
 import torch
 import torch.nn as nn
 from torch import distributed as dist
+from torch.distributed.distributed_c10d import ReduceOp
 from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_enabled, TrainingState
 from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
 from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup, AllGatherState
@@ -119,7 +121,28 @@ def _patched_root_pre_forward(
     return args, kwargs
 
 
+def _wrap_collective_reduce_to_support_premul(func, premul_name, premul_index):
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        if kwargs["op"] == ReduceOp.PREMUL_SUM:
+            factor = kwargs["op"].__getstate__()[1]
+            kwargs["op"] = ReduceOp.SUM
+            if factor is not None:
+                premul_tensor = args[premul_index] if len(args) > premul_index else kwargs[premul_name]
+                if isinstance(premul_tensor, list):
+                    for tensor_ in premul_tensor:
+                        tensor_.mul_(factor)
+                else:
+                    premul_tensor.mul_(factor)
+        return func(*args, **kwargs)
+    return wrapper
+
+
 def _apply_fsdp_patch():
     FSDPParamGroup.finalize_backward = _patched_finalize_backward
     torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs = _get_param_all_gather_inputs
     torch.distributed.fsdp._fully_shard._fsdp_state.FSDPState._root_pre_forward = _patched_root_pre_forward
+    torch.distributed.reduce_scatter_tensor = _wrap_collective_reduce_to_support_premul(torch.distributed.reduce_scatter_tensor, "input", 1)
+    torch.distributed.reduce_scatter = _wrap_collective_reduce_to_support_premul(torch.distributed.reduce_scatter, "input_list", 1)
+    torch.distributed.all_reduce = _wrap_collective_reduce_to_support_premul(torch.distributed.all_reduce, "tensor", 0)
