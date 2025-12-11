@@ -95,14 +95,10 @@ void copy_between_host_and_device(
     c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
 
     if (non_blocking) {
-        auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src, nbytes, kind);
+        auto ret = aclrtMemcpyAsync((void*)dst.data_ptr(), (size_t)16*1024*1024*1024, (void*)src.data_ptr(), nbytes, kind, stream);
         NPU_CHECK_ERROR(ret);
         ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
         auto& storage = torch_npu::utils::is_npu(dst) ? src.storage() : dst.storage();
-        if (!at_npu::native::ptr_exist(storage.mutable_data()) && (!c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() || (kind != aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST))) {
-            // Sync when host memory is allocated by malloc
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream), "ACL stream synchronize failed.");
-        }
         CachingHostAllocator_recordEvent(storage.mutable_data(), storage.data_ptr().get_context(), stream);
     } else {
         aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
