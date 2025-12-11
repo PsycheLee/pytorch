@@ -1,6 +1,7 @@
 #include <string>
 #include <unistd.h>
 #include <iomanip>
+#include <map>
 
 #ifndef BUILD_LIBTORCH
 #include <Python.h>
@@ -16,11 +17,101 @@
 #include "torch_npu/csrc/npu/memory_snapshot.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/logging/LogContext.h"
 
 namespace c10_npu {
 namespace option {
+namespace {
+// One-time print control
+std::once_flag g_env_init_once;
+std::map<std::string, std::string> g_initial_env;
+
+// Core: Centrally maintain the NPU-related environment variables list. 
+// To add or remove environment variables, simply modify the array.
+constexpr const char* kNpuRelatedEnvKeys[] = {
+    "TORCH_NPU_LOGS",
+    "TORCH_HCCL_ZERO_COPY",
+    "RESUME_MODE_ENABLE",
+    "MULTI_STREAM_MEMORY_REUSE",
+    "INF_NAN_MODE_ENABLE",
+    "INF_NAN_MODE_FORCE_DISABLE",
+    "ASCEND_LAUNCH_BLOCKING",
+    "COMBINED_ENABLE",
+    "ACL_DUMP_DATA",
+    "HCCL_CONNECT_TIMEOUT",
+    "HCCL_EXEC_TIMEOUT",
+    "HCCL_EVENT_TIMEOUT",
+    "ACL_STREAM_TIMEOUT",
+    "ACL_DEVICE_SYNC_TIMEOUT",
+    "HCCL_ASYNC_ERROR_HANDLING",
+    "HCCL_DESYNC_DEBUG",
+    "ASCEND_GLOBAL_LOG_LEVEL",
+    "RANK",
+    "NSLB_CP",
+    "TORCH_HCCL_STATUS_SAVE_ENABLE",
+    "TORCH_HCCL_STATUS_SAVE_PATH",
+    "TORCH_HCCL_STATUS_SAVE_INTERVAL",
+    "NSLB_MAX_RECORD_NUM",
+    "GE_INIT_DISABLE",
+    "PERF_DUMP_CONFIG",
+    "PERF_DUMP_PATH",
+    "RANK_TABLE_FILE",
+    "NPU_ASD_ENABLE",
+    "NPU_ASD_UPPER_THRESH",
+    "NPU_ASD_SIGMA_THRESH",
+    "HCCL_BUFFSIZE",
+    "P2P_HCCL_BUFFSIZE",
+    "ACL_OP_INIT_MODE",
+    "STREAMS_PER_DEVICE",
+    "CPU_AFFINITY_CONF",
+    "TASK_QUEUE_ENABLE",
+    "PER_STREAM_QUEUE",
+    "PYTORCH_NO_NPU_MEMORY_CACHING",
+    "OOM_SNAPSHOT_PATH",
+    "TORCH_NPU_DISABLED_WARNING",
+    "OOM_SNAPSHOT_ENABLE",
+    "TORCH_NPU_COMPACT_ERROR_OUTPUT",
+    "NPU_SHMEM_SYMMETRIC_SIZE",
+    // You can continue to add additional environment variables as needed,
+    // such as more configurations mentioned in the Ascend community documentation.
+};
+
+void CaptureInitialEnv() {
+    for (const char* key : kNpuRelatedEnvKeys) {
+        if (key == nullptr || *key == '\0') {
+            continue;
+        }
+        const char* val = std::getenv(key);
+        if (val != nullptr && *val != '\0') {
+            g_initial_env[key] = val;
+        }
+    }
+}
+ 
+} // anonymous namespace
 
 using namespace std;
+
+void OptionsManager::DumpNpuEnvForInit() {
+    std::call_once(g_env_init_once, []() {
+        ASCEND_LOGI("DumpNpuEnvForInit call_once, about to dump envirion log.");
+
+        CaptureInitialEnv();
+
+        auto logger = npu_logging::logging().getLogger("torch_npu.env");
+        if (!logger) {
+            return;
+        }
+
+        logger->info("=== Non-empty NPU-related Environment Variables (initial snapshot) ===");
+
+        for (const auto& kv : g_initial_env) {
+           logger->info("{} = {}", kv.first, kv.second);
+        }
+
+        logger->info("=== End of Environment Variables ===");
+    });
+}
 
 bool OptionsManager::IsHcclZeroCopyEnable()
 {

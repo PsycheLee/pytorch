@@ -136,6 +136,8 @@ public:
     static bool ShouldPrintWarning();
     static bool IsCompactErrorOutput();
     static uint64_t GetShmemSymmetricSize();
+    // When the NPU environment is initialized, all current NPU-related environment variables are printed through logs.
+    static void DumpNpuEnvForInit();
 
 private:
     static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);
