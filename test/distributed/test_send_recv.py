@@ -5,6 +5,7 @@ import torch
 import torch.distributed as dist
 import torch.multiprocessing as mp
 import torch_npu
+import pdb
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
@@ -126,6 +127,45 @@ class HcclSendRecvDistTest(TestCase):
         else:
             pg.recv(res, src, tag).wait()
             c2p.put((src, res[0].cpu()))
+
+    @classmethod
+    def _test_isend_irecv_group(
+            cls, rank, shared_tensors, world_size, init_pg, c2p, p2c):
+        pg = init_pg(rank, world_size)
+        tag = 1
+        res = torch.ones(2, 2).to(f"npu:{rank}")
+        xs = shared_tensors.to(f"npu:{rank}")
+        dst = 0
+        src = 1
+        if src == rank:
+            dist.isend(xs, dst, pg).wait()
+            c2p.put((dst, xs.cpu()))
+        else:
+            dist.irecv(res, src, pg).wait()
+            c2p.put((src, res.cpu()))
+
+    @classmethod
+    def _test_batch_isend_irecv_group(
+            cls, rank, shared_tensors, world_size, init_pg, c2p, p2c):
+        pdb.set_trace()
+        pg = init_pg(rank, world_size)
+        tag = 1
+        res = torch.ones(2, 2).to(f"npu:{rank}")
+        xs = shared_tensors.to(f"npu:{rank}")
+        dst = 0
+        src = 1
+        ops = []
+        if src == rank:
+            ops.append(dist.P2POp(dist.irecv, xs, group=pg, group_peer=1))
+            for work in dist.batch_isend_irecv(ops):
+                work.wait()
+            c2p.put((dst, xs.cpu()))
+        else:
+            ops.append(dist.P2POp(dist.isend, res, group=pg, group_peer=0))
+            for work in dist.batch_isend_irecv(ops):
+                work.wait()
+            c2p.put((src, res.cpu()))
+
 
     @classmethod
     def _test_send_recv_group_recv_with_format(
@@ -275,6 +315,21 @@ class HcclSendRecvDistTest(TestCase):
             HcclSendRecvDistTest._test_send_recv_dist,
             torch.randn(2, 2) > 0.5,
             HcclSendRecvDistTest._init_dist_hccl)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_isend_irecv_hccl_group(self):
+        self._test_multiprocess(
+            HcclSendRecvDistTest._test_isend_irecv_group,
+            torch.randn(2, 2),
+            HcclSendRecvDistTest._init_pg_hccl)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_batch_isend_irecv_hccl_group(self):
+        # pdb.set_trace()
+        self._test_multiprocess(
+            HcclSendRecvDistTest._test_batch_isend_irecv_group,
+            torch.randn(2, 2),
+            HcclSendRecvDistTest._init_pg_hccl)
 
 
 if __name__ == '__main__':

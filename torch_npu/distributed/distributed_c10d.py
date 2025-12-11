@@ -15,7 +15,7 @@ from torch.distributed.distributed_c10d import _get_default_group, get_group_ran
     _warn_not_in_group, GatherOptions, _validate_output_list_for_rank, GroupMember, _get_group_size, \
     _get_object_coll_device, _object_to_tensor, get_world_size, _tensor_to_object, all_gather, Backend, \
     get_backend, GatherOptions, _update_default_pg, _world, _unregister_all_process_groups, _pg_map, \
-    ProcessGroup, default_pg_timeout, ReduceScatterOptions, _unregister_process_group
+    ProcessGroup, default_pg_timeout, ReduceScatterOptions, _unregister_process_group, _check_p2p_op_list
 from torch._C._distributed_c10d import ProcessGroup
 
 from torch_npu.utils._error_code import ErrCode, dist_error
