@@ -1,4 +1,6 @@
 from typing import Any, cast
+from dataclasses import dataclass
+import inspect
 import logging
 
 import torch
@@ -8,6 +10,8 @@ from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_e
 from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
 from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup, AllGatherState
 from torch.distributed.utils import _to_kwargs
+from torch.distributed.distributed_c10d import ReduceOp
+
 
 import torch_npu
 
@@ -119,7 +123,31 @@ def _patched_root_pre_forward(
     return args, kwargs
 
 
+@dataclass
+class WarpReduceOPPreMul:
+    """
+    warp a PreMul ReduceOp for collective communication since premul is not supported for hccl
+    """
+    supplement: float = None
+    op: ReduceOp = ReduceOp.SUM
+
+
+def _patched_make_nccl_premul_sum(factor: float) -> WarpReduceOPPreMul:
+    return WarpReduceOPPreMul(float(factor), ReduceOp.SUM)
+
+
+def _warp_reduce_scatter_tensor_to_support_premul(output, inp, op=ReduceOp.SUM, group=None, async_op=False):
+    real_op = op
+    if isinstance(op, WarpReduceOPPreMul):
+        if op.supplement is not None:
+            input.div_(op.supplement)
+        real_op = op.op
+    torch.distributed.reduce_scatter_tensor(output, inp, real_op, group, async_op)
+
+
 def _apply_fsdp_patch():
     FSDPParamGroup.finalize_backward = _patched_finalize_backward
     torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs = _get_param_all_gather_inputs
     torch.distributed.fsdp._fully_shard._fsdp_state.FSDPState._root_pre_forward = _patched_root_pre_forward
+    torch.distributed._make_nccl_premul_sum = _patched_make_nccl_premul_sum
+    torch.distributed.reduce_scatter_tensor = _warp_reduce_scatter_tensor_to_support_premul
