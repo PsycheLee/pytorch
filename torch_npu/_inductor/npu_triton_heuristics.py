@@ -76,6 +76,8 @@ from .codegen.triton_utils import get_aligned_numel
 from .config import aggresive_autotune
 from .config import log
 from . import config as npu_config
+from .profiler import simple_trace_handler, mspti_batch_benchmark
+
 
 kernel_idx = count()
 
@@ -116,7 +118,7 @@ def create_profiler(torch_path):
         profile_memory=False,
         with_stack=False,
         schedule=torch_npu.profiler.schedule(wait=0, warmup=1, active=1, repeat=1, skip_first=1),
-        on_trace_ready=torch_npu.profiler.simple_trace_handler(profile_path),
+        on_trace_ready=simple_trace_handler(profile_path),
         experimental_config=experimental_config) as prof:
         yield prof
 
@@ -1343,7 +1345,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
                     torch_npu.profiler.ProfilerActivity.NPU
                 ],
                 schedule=torch_npu.profiler.schedule(wait=WAIT, warmup=WARMUP, active=ACTIVE, repeat=REPEAT, skip_first=SKIP_FIRST),
-                on_trace_ready=torch_npu.profiler.simple_trace_handler(torch_path),
+                on_trace_ready=simple_trace_handler(torch_path),
                 record_shapes=False,
                 profile_memory=False,
                 with_stack=False,
@@ -1377,8 +1379,19 @@ def _benchmark_all_configs(self, *args, **kwargs):
         delete_file(torch_path)
         return []
 
+    def try_do_benchmark_using_mspti(tilling_kernel_list):
+        try:
+            timinglist = mspti_batch_benchmark(tilling_kernel_list, filter_list=["triton"])
+            if len(timinglist) != len(self.launchers):
+                raise RuntimeError("not len(timinglist) == len(self.launchers)")
+            return timinglist
+        except Exception as e:
+            log.warning(f'Failed to use mspti profiling, error: {e}. Fallback to pta profiling.')
+            timinglist = do_batch_benchmark(tilling_kernel_list)
+            return timinglist
+
     try:
-        timinglist = do_batch_benchmark(tilling_kernel_list)
+        timinglist = try_do_benchmark_using_mspti(tilling_kernel_list)
         if not len(timinglist) == len(self.launchers):
             raise RuntimeError("not len(timinglist) == len(self.launchers)")
         timings = {launcher: timing for launcher, timing in zip(self.launchers, timinglist)}

@@ -1128,8 +1128,23 @@ class NPUIndexTritonKernel(TritonKernel):
         tiling_offset = []
         axis_shape = []
         reshape_list = []
-        need_reshape = False
-        for axis_key in reversed(analyzer.all_var_list):
+        reshape_type = None
+
+        # analyzer.all_var_list have no tiling axis
+        # self.golden_var_list may have broadcast axis
+        # eg: analyzer.all_var_list: [z0, y1], golden_var_list[z0, y1, x2], insert x2
+        total_var_list = list(reversed(analyzer.all_var_list))
+        prev_var = None
+        for var in reversed(self.golden_var_list):
+            if var not in total_var_list:
+                insert_pos = 0
+                if prev_var:
+                    insert_pos = total_var_list.index(prev_var) + 1
+                total_var_list.insert(insert_pos, var)
+                reshape_type = 'broadcast_to'
+            prev_var = var
+
+        for axis_key in total_var_list:
             axis = self.range_tree_nodes[axis_key]
             BLOCK_NAME = f"{axis.name.upper()}BLOCK"
             BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
@@ -1147,15 +1162,13 @@ class NPUIndexTritonKernel(TritonKernel):
                 reshape_list.append(BLOCK_NAME_SUB)
             else:
                 axis_offset = f"{axis.name}"
-                need_reshape = True
+                if not reshape_type:
+                    reshape_type = 'reshape'
                 reshape_list.append("1")
             axis_shape.append(axis_numel)
             tiling_offset.append(axis_offset)
 
-        if need_reshape:
-            return axis_shape, tiling_offset, reshape_list
-
-        return axis_shape, tiling_offset, None
+        return axis_shape, tiling_offset, reshape_type, reshape_list
     
     def get_template_offset(self, analyzer):
         axis_start_offset = []
@@ -2152,6 +2165,8 @@ class NPUIndexTritonKernel(TritonKernel):
                     self.body.writeline(line)
                     mask_line = f"{axis_name}_index_mask_{size}= {axis_name}_index_{size} < {size}"
                     self.body.writeline(mask_line)
+                    numel_line = f"{axis_name}_index_{size}_numel = {size}"
+                    self.body.writeline(numel_line)
 
                 code = f"tl.broadcast_to({src}, [{', '.join(insert_sizes)}])"
                 src = self.cse.generate(self.compute, code, dtype=src.dtype)
@@ -2188,27 +2203,25 @@ class NPUIndexTritonKernel(TritonKernel):
             @staticmethod
             def index_select(src_name: str, weight_index: CSEVariable, indirect_var, set_indirect, bound) -> CSEVariable:
                 def fallback_index_select_sotre(name, weight_index, indirect_var, bound):
-                    new_indirect_var = V.indirect_indexing(indirect_var, bound)
+                    new_indirect_var = V.ops.indirect_indexing(indirect_var, bound)
                     new_index = sympy_subs(weight_index, {sympy_index_symbol(new_indirect_var.name): sympy_index_symbol(indirect_var.name)})
-                    return V.load(name, new_index)
+                    return V.ops.load(name, new_index)
 
                 indirect_indexing = self.is_indirect_indexing(weight_index)
                 # Fallback to tl.load
                 if not indirect_indexing:
                     return fallback_index_select_sotre(src_name, weight_index, indirect_var, bound)
+                
                 var = self.args.input(src_name)
                 dtype = V.graph.get_dtype(src_name)
                 key_index = self.find_indirect_axis(set_indirect)
                 if not (key_index):
                     return fallback_index_select_sotre(src_name, weight_index, indirect_var, bound)
-                output_index = sympy_subs(weight_index, {sympy_index_symbol(indirect_var.name): key_index})
-                output_index_analyzer = IndexAnalysis(self, output_index)
-                output_index_analyzer.analyze_index()
 
-                var_list = [str(var) for var in reversed(output_index_analyzer.var_list)]
+                var_list = [str(var) for var in reversed(self.golden_var_list)]
                 tiling_offset = []
                 numels_axis_var = []
-                for axis_key in reversed(output_index_analyzer.var_list):
+                for axis_key in reversed(self.golden_var_list):
                     axis = self.range_tree_nodes[axis_key]
                     BLOCK_NAME = f"{axis.name.upper()}BLOCK"
                     BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
@@ -2229,12 +2242,6 @@ class NPUIndexTritonKernel(TritonKernel):
                     numels_axis_var.append(axis_range)
 
                 tile_size = var_list[-1].upper() + "BLOCK_SUB"
-                if self.contains_cat_node():
-                    stride_list = tuple(reversed(output_index_analyzer.stride_list))
-                    embedding_dim = stride_list[-2] if len(stride_list) > 1 else 1
-                    numels_axis_var[-1] = str(embedding_dim)
-                    tile_size = str(embedding_dim)
-
                 tiling_offset_val = ", ".join(tiling_offset)
                 numels_val = ", ".join(numels_axis_var)
                 if len(var_list) > 1:
@@ -2243,13 +2250,6 @@ class NPUIndexTritonKernel(TritonKernel):
                     indirect_var = self.cse.generate(self.compute, line, dtype=indirect_var.dtype)
                 line = f"tl.index_select({var}, {indirect_var}, {bound}, {tile_size}, ({tiling_offset_val}, ), ({numels_val}, ))"
 
-                output_index_analyzer.analyze_reshape_sizes()
-                if output_index_analyzer.need_reshape:
-                    reshape_shape = output_index_analyzer.reshape_sizes
-                    reshape_shape[-1] = tile_size
-                    reshape_shape = ", ".join(reshape_shape)
-                    load_var = self.cse.generate(self.compute, line, dtype=dtype)
-                    line = f"tl.reshape({load_var}, ({reshape_shape}))"
                 return self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
@@ -2272,13 +2272,13 @@ class NPUIndexTritonKernel(TritonKernel):
                     raise RuntimeError(f"indirect_dim is None in {gather_index}")
                 src_stride = tuple(reversed(indirect_output_analyzer.all_stride_list))
 
-                axis_shape, tiling_offset, reshape_list = self.get_template_shape_offset(indice_index_analyzer)
+                axis_shape, tiling_offset, reshape_type, reshape_list = self.get_template_shape_offset(indice_index_analyzer)
                 axis_shape_val = ", ".join(axis_shape)
                 tiling_offset_val = ", ".join(tiling_offset)
 
-                if reshape_list:
+                if reshape_type:
                     before_gather_shape = ",".join(reshape_list)
-                    line = f"tl.reshape({indirect_var}, ({before_gather_shape}))"
+                    line = f"tl.{reshape_type}({indirect_var}, ({before_gather_shape}))"
                     reshape_var = self.cse.generate(self.compute,
                                                     line,
                                                     dtype=dtype)
@@ -2352,13 +2352,13 @@ class NPUIndexTritonKernel(TritonKernel):
                     raise RuntimeError(f"indirect_dim is None in {output_index}")
                 dst_stride = tuple(reversed(indirect_output_analyzer.all_stride_list))
 
-                axis_shape, tiling_offset, reshape_list = self.get_template_shape_offset(indice_index_analyzer)
+                axis_shape, tiling_offset, reshape_type, reshape_list = self.get_template_shape_offset(indice_index_analyzer)
                 tiling_offset_val = ", ".join(tiling_offset)
                 axis_shape_val = ", ".join(axis_shape)
 
-                if reshape_list:
+                if reshape_type:
                     before_scatter_shape = ",".join(reshape_list)
-                    line = f"tl.reshape({indirect_var}, ({before_scatter_shape}))"
+                    line = f"tl.{reshape_type}({indirect_var}, ({before_scatter_shape}))"
                     indirect_var = self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
