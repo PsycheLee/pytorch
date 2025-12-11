@@ -9,6 +9,7 @@ from torch._utils import _get_device_index as _torch_get_device_index
 
 import torch_npu
 import torch_npu._C
+from torch_npu import options_manager as _opt
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.npu._backends import get_soc_version
 
@@ -413,9 +414,9 @@ def stress_detect(detect_type='aic'):
             warnings.warn("The torch.distributed should to be initialized for p2p detection.")
             return 1
         global hccl_detect_group
-        rank = int(os.getenv('RANK', -1))
-        local_world_size = int(os.getenv('LOCAL_WORLD_SIZE', -1))
-        world_size = int(os.getenv('WORLD_SIZE', -1))
+        rank = _opt.get_rank(-1)
+        local_world_size = _opt.get_local_world_size(-1)
+        world_size = _opt.get_world_size(-1)
         if rank == -1 or local_world_size == -1 or world_size == -1:
             warnings.warn("Environment variable 'RANK', 'LOCAL_WORLD_SIZE' or 'WORLD_SIZE' is not set.")
             return 1

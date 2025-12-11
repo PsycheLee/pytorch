@@ -584,6 +584,8 @@ static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs)
         if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
             throw python_error();
         }
+        // After the NPU is successfully initialized, print the environment variables once (only print once).
+        c10_npu::option::OptionsManager::DumpNpuEnvForInit();
     }
     auto m = THPObjectPtr(PyImport_ImportModule("torch.npu"));
     if (!m) {

@@ -139,6 +139,7 @@ from torch._utils import classproperty
 from torch_npu.utils import _should_print_warning
 
 import torch_npu
+from ..import options_manager as _opt
 from torch_npu.utils._error_code import ErrCode, pta_error, prof_error
 from .utils import (obfuscation_initialize, obfuscation_calculate, obfuscation_finalize, 
                     synchronize, set_device, current_device, _get_device_index,
@@ -248,7 +249,7 @@ def _lazy_init():
             raise RuntimeError(
                 "Cannot re-initialize NPU in forked subprocess. To use NPU with "
                 "multiprocessing, you must use the 'spawn' start method")
-
+        _opt.dump_env_once()
         torch_npu._C._npu_init()
 
         _original_pid = os.getpid()
@@ -341,7 +342,7 @@ def is_available():
 
 def _parse_visible_devices() -> Union[List[int], List[str]]:
     r"""Parse ASCEND_RT_VISIBLE_DEVICES environment variable."""
-    var = os.getenv("ASCEND_RT_VISIBLE_DEVICES")
+    var = _opt.get_visible_devices_default()
     if var is None:
         return list(range(64))
 
