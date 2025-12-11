@@ -299,6 +299,7 @@ class TestIFAAclgraphUpdate(TestCase):
         self.assertEqual(output.cpu(), res_src[0].cpu())
         self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
 
+
 @dataclass
 class PAAttentionParamsNumpy:
     query: np.ndarray
