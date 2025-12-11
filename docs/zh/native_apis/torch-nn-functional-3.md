@@ -1,4 +1,4 @@
-# torch.nn.functional<a name="ZH-CN_TOPIC_0000002443362429"></a>
+# torch.nn.functional
 
 > [!NOTE]   
 > 若API“是否支持“为“是“，“限制与说明“为“-“，说明此API和原生API支持度保持一致。
