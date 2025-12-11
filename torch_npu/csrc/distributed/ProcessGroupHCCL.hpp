@@ -366,6 +366,7 @@ public:
 
         // save inputs for tensor free when WorkHCCL::wait
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_inputs_;
+        std::vector<void*> recorded_block_ptr_for_inputs_;
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_outputs_;
 
         std::vector<at::Tensor> lazy_destroy_tensors_;
@@ -1057,6 +1058,9 @@ private:
     // Checks for HCCL errors on each of the communicators and returns an
     // appropriate exception_ptr (nullptr if no errors).
     static std::exception_ptr checkForHCCLErrorsInternal(const std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
+
+    // Checks for HCCLL errors via devHCCLCommMap_ instead of WorkHCCL
+    void checkHcclComms();
 
     // Function that runs as part of a separate thread and checks for errors on
     // HCCL communicators. We need a separate thread to check for HCCL errors
