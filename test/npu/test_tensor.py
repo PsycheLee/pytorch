@@ -325,14 +325,14 @@ class TestTensor(TestCase):
         dtype_factories[torch.uint64] = _uint_factory(torch.uint64)
 
         for dtype, factory in dtype_factories.items():
-            try:
-                tensor = factory()
-                scalar_value = 1
-                scalar = torch.tensor(scalar_value, dtype=dtype, device=device)
-                _ = str(tensor)
-                _ = str(scalar)
-            except Exception as e:
-                self.fail(f"Printing tensor with dtype {dtype} raised an exception: {e}")
+            tensor = factory()
+            scalar = torch.tensor(1, dtype=dtype, device=device)
+
+            tensor_repr = repr(tensor)
+            scalar_repr = repr(scalar)
+
+            self.assertIsInstance(tensor_repr, str)
+            self.assertIsInstance(scalar_repr, str)
 
 if __name__ == '__main__':
     run_tests()
