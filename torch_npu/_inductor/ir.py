@@ -176,8 +176,8 @@ class ConcatKernel(NopKernel):
                                  dst.make_indexer()(idx_output))
             return output
 
-        is_split_inputs = all(inp.get_stride()[dim - 1] == output_size[dim] for inp in inputs if
-                              inp.maybe_get_stride() is not None)
+        input_strides = [inp.get_stride()[dim - 1] == output_size[dim] for inp in inputs if inp.maybe_get_stride() is not None]
+        is_split_inputs = input_strides and all(input_strides)
         if config.use_store_in_cat or is_split_inputs:
             pw = ConcatOutputKernel.create(
                 device=inputs[0].get_device(),
