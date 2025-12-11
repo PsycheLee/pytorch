@@ -246,7 +246,11 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
     }
     static AclrtCreateEventWithFlagFunc func = (AclrtCreateEventWithFlagFunc)GET_FUNC(aclrtCreateEventWithFlag);
     TORCH_CHECK(func, "Failed to find function ", "aclrtCreateEventWithFlag", PROF_ERROR(ErrCode::NOT_FOUND));
-    if ((flag == ACL_EVENT_EXTERNAL) || (func_ex == nullptr)) {
+    if (flag == ACL_EVENT_EXTERNAL) {
+        const uint32_t eventMemSize = 32;
+        return AclrtMallocAlign32(event, eventMemSize, ACL_MEM_MALLOC_NORMAL_ONLY);
+    }
+    if (func_ex == nullptr) {
         return func(event, flag);
     }
     return func_ex(event, flag);
