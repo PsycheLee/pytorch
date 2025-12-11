@@ -760,8 +760,7 @@ def _patch_npu_concatkernel_realize_into(cls, inputs: Sequence[IRNode], dst: IRN
                                    dst.make_indexer()(idx_output))
         return output
 
-    input_strides = [inp.get_stride()[dim - 1] == output_size[dim] for inp in inputs if
-                     inp.maybe_get_stride() is not None]
+    input_strides = [inp.get_stride()[dim - 1] == output_size[dim] for inp in inputs if inp.maybe_get_stride() is not None]
     is_split_inputs = input_strides and all(input_strides)
     if npu_config.use_store_in_cat or is_split_inputs:
         pw = npu_ir.ConcatOutputKernel.create(
