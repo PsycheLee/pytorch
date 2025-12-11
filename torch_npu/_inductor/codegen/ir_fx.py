@@ -23,6 +23,7 @@ from torch.utils._sympy.functions import Identity
 
 import torch_npu
 from torch_npu._inductor import ir as npu_ir
+from torch_npu._inductor import config as npu_config
 from ..lowering_fx import (
     fetch_graphs,
     merge_traced_graphs,
@@ -759,12 +760,23 @@ def _patch_npu_concatkernel_realize_into(cls, inputs: Sequence[IRNode], dst: IRN
                                    dst.make_indexer()(idx_output))
         return output
 
-    pw = Pointwise.create(
-        device=inputs[0].get_device(),
-        dtype=inputs[0].get_dtype(),
-        inner_fn=inner_fn_store if config.use_store_in_cat else inner_fn_insert_slice,
-        ranges=output_size,
-    )
+    input_strides = [inp.get_stride()[dim - 1] == output_size[dim] for inp in inputs if
+                     inp.maybe_get_stride() is not None]
+    is_split_inputs = input_strides and all(input_strides)
+    if npu_config.use_store_in_cat or is_split_inputs:
+        pw = npu_ir.ConcatOutputKernel.create(
+            device=inputs[0].get_device(),
+            dtype=inputs[0].get_dtype(),
+            inner_fn=inner_fn_store,
+            ranges=output_size,
+        )
+    else:
+        pw = Pointwise.create(
+            device=inputs[0].get_device(),
+            dtype=inputs[0].get_dtype(),
+            inner_fn=inner_fn_insert_slice,
+            ranges=output_size,
+        )
 
     pw.realize()
     pw.data.data.layout = NonOwningLayout(dst)
