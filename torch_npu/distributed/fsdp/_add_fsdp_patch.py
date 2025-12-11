@@ -123,21 +123,11 @@ def _patched_root_pre_forward(
     return args, kwargs
 
 
-def _patched_set_reduce_scatter_divide_factor(self, factor: float) -> None:
-    """
-    Sets a custom divide factor for the reduce-scatter. This becomes a
-    custom reduce op using NCCL's PreMulSum, which allows multiplying by
-    the factor before reduction.
-
-    Args:
-        factor (float): Custom divide factor.
-    """
-    state = self._get_fsdp_state()
-    if (fsdp_param_group := state._fsdp_param_group) is not None:
-        fsdp_param_group.gradient_divide_factor = factor
-
 @dataclass
 class WarpReduceOPPreMul:
+    """
+    warp a PreMul ReduceOp for collective communication since premul is not supported for hccl
+    """
     supplement: float = None
     op: ReduceOp = ReduceOp.SUM
 
@@ -146,12 +136,14 @@ def _patched_make_nccl_premul_sum(factor: float) -> WarpReduceOPPreMul:
     return WarpReduceOPPreMul(float(factor), ReduceOp.SUM)
 
 
-def _warp_reduce_scatter_tensor_to_support_premul(output, input, op=ReduceOp.SUM, group=None, async_op=False):
+def _warp_reduce_scatter_tensor_to_support_premul(output, inp, op=ReduceOp.SUM, group=None, async_op=False):
+    real_op = op
     if isinstance(op, WarpReduceOPPreMul):
         if op.supplement is not None:
             input.div_(op.supplement)
-        op = op.op
-    torch.distributed.reduce_scatter_tensor(output, input, op, group, async_op)
+        real_op = op.op
+    torch.distributed.reduce_scatter_tensor(output, inp, real_op, group, async_op)
+
 
 def _apply_fsdp_patch():
     FSDPParamGroup.finalize_backward = _patched_finalize_backward
