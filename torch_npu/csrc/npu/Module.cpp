@@ -498,7 +498,8 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             at_npu::native::StorageDescHelper::SetDesc(
                 tensor,
                 metadata["size"].cast<std::vector<int64_t>>(),
-                metadata["stride"].cast<std::vector<int64_t>>());
+                metadata["stride"].cast<std::vector<int64_t>>(),
+                static_cast<aclFormat>(metadata["npu_format"].cast<int64_t>()));
             tensor.unsafeGetTensorImpl()->set_sizes_and_strides(
                 metadata["size"].cast<std::vector<int64_t>>(),
                 metadata["stride"].cast<std::vector<int64_t>>());
