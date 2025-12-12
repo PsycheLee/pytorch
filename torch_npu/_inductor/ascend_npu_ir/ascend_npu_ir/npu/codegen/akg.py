@@ -111,8 +111,8 @@ class NpuMlirKernel(Kernel):
                  snodes: List[scheduler.SchedulerNode], 
                  call_args: List[str],
                  non_contiguous_indices: List[int],
-                 num_outputs: List[int]=None,
-                 mutated_indices: List[int]=None
+                 num_outputs: List[int] = None,
+                 mutated_indices: List[int] = None
                  ):
         super().__init__()
         self._gm = gm
@@ -174,8 +174,8 @@ class AkgKernel(TritonKernel):
 class AkgScheduling(TritonScheduling):
     kernel_type = AkgKernel
 
-    def __init__(self, scheduler: Scheduler):
-        super().__init__(scheduler)
+    def __init__(self,sched: Scheduler):
+        super().__init__(sched)
 
     def define_kernel(self, src_code, node_schedule, mode=None):
         wrapper = V.graph.wrapper_code
