@@ -91,7 +91,7 @@ int64_t VersionToNum(std::string versionStr)
     int64_t major = -1;
     int64_t minor = -1;
     int64_t release = -1;
-    int64_t RCVersion = -51;
+    int64_t RCVersion = -51;  // Ensure that when there is no matching format, the calculation result of the corresponding item is 0.
     int64_t TVersion = -1;
     int64_t alphaVersion = 0;
     int64_t weight = 0;
