@@ -1012,7 +1012,7 @@ struct NPUCachingHostAllocator final
     : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {
     std::once_flag init_config;
 
-    at::DataPtr allocate(size_t size) override 
+    at::DataPtr allocate(size_t size) override
     {
         setAllocator();
         auto ptr_and_ctx = impl_->allocate(size);
@@ -1023,19 +1023,19 @@ struct NPUCachingHostAllocator final
             at::DeviceType::CPU};
     }
 
-    void free(void* ctx) 
+    void free(void* ctx)
     {
         setAllocator();
         impl_->free(ctx);
     }
 
-    bool record_event(void* ptr, void* ctx, c10::Stream stream) override 
+    bool record_event(void* ptr, void* ctx, c10::Stream stream) override
     {
         setAllocator();
         return impl_->record_event(ptr, ctx, stream);
     }
 
-    void empty_cache() override 
+    void empty_cache() override
     {
         setAllocator();
         impl_->empty_cache();
