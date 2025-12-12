@@ -248,7 +248,7 @@ void process_non_blocking_copy(const c10::Storage& storage, void *currentPtr, c1
     ASCEND_LOGD("The ptr is %p, and currentPtr is %p", storage.mutable_data(), currentPtr);
 
     aclrtMemLocationType ptrType = attributes.location.type;
-    ASCEND_LOGD("The aclrtMemLocationType of currentPtr(%p) is %d", currentPtr, ptrType);
+    ASCEND_LOGD("The aclrtMemType of currentPtr(%p) is %d", currentPtr, ptrType);
     if (ptrType == ACL_MEM_LOCATION_TYPE_UNREGISTERED) {
         NPU_CHECK_ERROR(process_unregistered_mem_location_type(stream, kind), "aclrtSynchronizeStreamWithTimeout");
     } else if (ptrType == ACL_MEM_LOCATION_TYPE_HOST) {
