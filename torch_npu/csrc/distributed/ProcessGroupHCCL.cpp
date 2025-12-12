@@ -477,6 +477,36 @@ std::future<bool> launchAsyncGilCheck()
     return resultFuture;
 }
 
+/* Implementation of TensorShelf class */
+
+void TensorShelf::stash(std::vector<at::Tensor>& tensors) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    tVector_.insert(tVector_.end(), tensors.begin(), tensors.end());
+}
+
+void TensorShelf::stash(TensorShelf& other) {
+  std::vector<at::Tensor>& otherVec = other.get();
+  this->stash(otherVec);
+}
+
+void TensorShelf::unstash() {
+  this->clear();
+}
+
+bool TensorShelf::empty() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return tVector_.empty();
+}
+
+void TensorShelf::clear() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  tVector_.clear();
+}
+
+std::vector<at::Tensor>& TensorShelf::get() {
+  return tVector_;
+}
+
 std::ostream& operator<<(std::ostream& output, const ProcessGroupHCCL::WorkHCCL& workHCCL)
 {
     std::string workInfo = c10::str(
@@ -5294,6 +5324,95 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::barrier(const c10d::BarrierOpti
     hcclWork->barrierTensors_ = std::move(barrierTensors);
 
     return work;
+}
+
+static constexpr int CoalActive = 0x01, CoalColl = 0x02, CoalP2P = 0x04;
+
+void ProcessGroupHCCL::startCoalescing() {
+    coalescedDevice_.set_index(-1);
+    coalescedComm_ = nullptr;
+    coalescedTensors_.clear();
+    coalescing_state_ |= CoalActive;
+    groupStart();
+}
+
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType optype) {
+    if (coalescedComm_ == nullptr) {
+        // There is no actual work being coalesced, return here
+        groupEnd();
+        coalescing_state_ = 0;
+        return nullptr;
+    }
+    TORCH_CHECK(
+      coalescedDevice_.index() >= 0,
+      "Something went wrong. Did you call end_coalescing before start_coalescing?");
+
+    // `coalescedComm_` should have same set of comms across collectives
+    auto comm = coalescedComm_;
+    // `coalescedDevice_` should have same set of devices across collectives
+    auto device = coalescedDevice_;
+    std::vector<at::Device> devices = {device};
+
+    const auto key = getKeyFromDevice(devices);
+    auto& hcclStreams = hcclStreams_[key];
+    auto hcclStream = hcclStreams_.at(key)[0];
+
+    auto opProfilerTitle = optype != c10d::OpType::COALESCED
+    ? "hccl:" + opTypeToString(optype) + "_coalesced"
+    : "hccl:coalesced";
+
+    // Create Work object
+    c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
+    bool enqueue = (coalescing_state_) && capture_status == c10_npu::CaptureStatus::None;
+    auto work = initWork(std::vector<c10::Device>{device}, rank_, optype, opProfilerTitle.c_str(), {}, {}, enqueue);
+    work->hcclComms_[0] = comm;
+    work->blockingWait_ = blockingWait_;
+    
+    // Hand over references to tensors during coalescing to work's stash
+    work->stashed_for_allocator_safety_coalescing_->stash(coalescedTensors_);
+
+    // Record start before hcclGroupEnd
+    if (desyncDebug_) {
+        (*(work->hcclStartEvents_))[0].record(hcclStream);
+    }
+
+    groupEnd();
+
+    if (enqueue) {
+        workEnqueue(work);
+    }
+
+    {
+        c10_npu::NPUMultiStreamGuard guard(hcclStreams);
+        work->future_ = c10::make_intrusive<at::ivalue::Future>(
+            c10::ListType::create(c10::TensorType::get()),
+            devices);
+        work->future_->markCompleted(at::IValue(*work->outputs_));
+    }
+
+    // Reset coalescing state
+    coalescing_state_ = 0;
+    coalescedComm_ = nullptr;
+    coalescedTensors_.clear();
+    // If in async mode, return work; otherwise, kernel is enqueued on current
+    // stream, no need to return work
+    return work;
+
+}
+
+void ProcessGroupHCCL::groupStart() {
+    HCCL_CHECK_ERROR(HcclGroupStart());
+    ++hcclActiveGroupCounter_;
+}
+
+void ProcessGroupHCCL::groupEnd() {
+    HCCL_CHECK_ERROR(HcclGroupEnd());
+    --hcclActiveGroupCounter_;
+}
+
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing() {
+  // Default OpType to COALESCED if not specified
+  return endCoalescing(c10d::OpType::COALESCED);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(
