@@ -2045,7 +2045,6 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                 // Increment the iterator if the current WorkHCCL object is not
                 // completed.
                 ++it;
-                }
             }
 
             // Increment heartbeat after each work processed,
