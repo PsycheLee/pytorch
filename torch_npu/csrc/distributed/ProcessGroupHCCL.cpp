@@ -2002,7 +2002,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
 
             // Work status logging for desync debug
             if (pg_->desyncDebug_) {
-                if (work.isStarted(asyncErrorHandling_)) {
+                if (work.isStarted(pg_->asyncErrorHandling_)) {
                     pg_->logWorkStart(work);
                 }
                 if (work.isCompleted()) {
@@ -2014,7 +2014,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
             // lastStartedSeq and lastStartedOpName if the work state is checked
             // multiple times after the start
             if (ProcessGroupHCCL::monitorThreadEnabled_.load() && pg_->pgStatus_->lastStartedSeq < static_cast<int64_t>(work.seq_) &&
-                work.isStarted(asyncErrorHandling_)) {
+                work.isStarted(pg_->asyncErrorHandling_)) {
                 pg_->pgStatus_->lastStartedSeq = static_cast<int64_t>(work.seq_);
                 pg_->pgStatus_->lastStartedWorkName = opTypeToString(work.opType_);
                 pg_->pgStatus_->lastStartedNumelIn = work.numelIn_;
@@ -2039,11 +2039,13 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                 it = pg_->workMetaList_.erase(it);
                 c10_npu::NPUGraph::dec_pending_event_queries();
             } else {
-                if (status_save_enable && work.isStarted(asyncErrorHandling_)) {
+                if (status_save_enable && work.isStarted(pg_->asyncErrorHandling_)) {
                     pg_->is_refreshed = pg_->refreshStatusInfo(work, "start"); // Update Statusinfo，but not write into the map
+                }
                 // Increment the iterator if the current WorkHCCL object is not
                 // completed.
                 ++it;
+                }
             }
 
             // Increment heartbeat after each work processed,
