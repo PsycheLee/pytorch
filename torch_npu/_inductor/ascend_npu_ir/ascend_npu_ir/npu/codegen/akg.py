@@ -7,6 +7,18 @@ import numpy as np
 
 import torch
 import sympy
+import torch_mlir
+from torch_mlir.fx import stateless_fx_import
+from torch_mlir.compiler_utils import OutputType
+from torch._functorch.aot_autograd import (
+    set_model_name,
+    get_aot_compilation_context,
+)
+from torch_mlir.compiler_utils import (
+    run_pipeline_with_repro_report,
+    lower_mlir_module,
+)
+
 from sympy import Expr, Integer
 from torch._dynamo.utils import counters
 
@@ -45,7 +57,7 @@ from torch._inductor.utils import (
     get_kernel_metadata,
 )
 
-from torch._inductor import config, metrics
+from torch._inductor import config, metrics, scheduler, ir
 from torch._inductor.virtualized import V
 from torch._inductor.codecache import get_path
 
@@ -70,7 +82,7 @@ try:
 except ImportError as e:
     logger.warning(f"akg is not installed, install it first.")
 
-from ...npu.codegen.mlir import NpuMlirKernel, create_fx_from_snodes_by_traced_graph
+from ...npu.codegen.mlir import create_fx_from_snodes_by_traced_graph
 
 if anir_config.enable_graph_trace:
     from ...npu.inductor_patch.lowering import (
@@ -91,7 +103,49 @@ class AkgCompiler:
         
     def run(self, *args, **kwargs):
         self.kernel.run(*args, **kwargs)
-       
+
+
+class NpuMlirKernel(Kernel):
+    def __init__(self, 
+                 gm: torch.fx.GraphModule, 
+                 snodes: List[scheduler.SchedulerNode], 
+                 call_args: List[str],
+                 non_contiguous_indices: List[int],
+                 num_outputs: List[int]=None,
+                 mutated_indices: List[int]=None
+                 ):
+        super().__init__()
+        self._gm = gm
+        self._gm_with_prim_cast = self.build_gm_with_prim_cast(gm)
+        self._is_dynamic = is_fx_dynamic(self._gm)
+        if anir_config.online_acc_comp:
+            modify_gm_for_acc_comp(self._gm)
+        self._snodes = snodes
+        self._call_args = call_args
+        self.non_contiguous_indices = non_contiguous_indices
+        self.num_outputs = num_outputs
+        self.mutated_indices = mutated_indices
+    
+    def build_gm_with_prim_cast(self, gm):
+        gm_with_prim_cast = npu_cast_to_prim_cast(gm)
+        return gm_with_prim_cast
+
+    def codegen_kernel(self, name=None):
+        
+        code = IndentedBuffer()
+        scalarize_tensor_ops_on_scalars(self._gm_with_prim_cast)
+        set_model_name(f'MODEL_NAME')
+        *_, model_name, nth_graph = get_aot_compilation_context()
+        mlir_module = stateless_fx_import(
+            self._gm_with_prim_cast, 
+            output_type=OutputType.LINALG_ON_TENSORS,
+            model_name=model_name,
+            )
+
+        code.splice(f'{str(mlir_module)}')
+
+        return code.getvalue()
+
 
 class AkgKernel(TritonKernel):
     def __init__(self,
@@ -138,8 +192,6 @@ class AkgScheduling(TritonScheduling):
             )
             traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(node_schedule, None)
             is_dynamic = is_fx_dynamic(traced_graph)
-            mlir_processor = MLIRProcessor()
-            src_code, kernel_info = mlir_processor.get_named_op_str(src_code, kernel_name, is_dynamic)
             current_device = V.graph.get_current_device_or_throw()
             
             kernel_meta = {
