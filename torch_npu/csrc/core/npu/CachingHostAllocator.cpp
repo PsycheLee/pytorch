@@ -1005,30 +1005,56 @@ private:
 // Note : we do not use the macro DECLARE_HOST_ALLOCATOR here, because we need to access caching_host_allocator with ptr_exist function
 void raw_local_deleter(void* ptr);
 
-struct NPUCachingHostAllocator final
-    : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {
-    void setAllocator(std::unique_ptr<NPUCachingHostAllocatorImpl> hostAllocatorImpl)
-    {
-        impl_ = std::unique_ptr(std::move(hostAllocatorImpl));
-    }
-};
-
 std::unique_ptr<NPUCachingHostAllocatorImpl> cachingHostAllocatorImpl = std::make_unique<NPUCachingHostAllocatorImpl>();
 std::unique_ptr<NPUCachingHostAllocatorImpl> expandableHostAllocatorImpl = std::make_unique<NPUExpandableHostAllocatorImpl>();
 
+struct NPUCachingHostAllocator final
+    : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {
+    std::once_flag init_config;
+
+    at::DataPtr allocate(size_t size) override {
+    setAllocator();
+    auto ptr_and_ctx = impl_->allocate(size);
+    return {
+        ptr_and_ctx.first,
+        ptr_and_ctx.second,
+        raw_local_deleter, // Use the template parameter deleter function
+        at::DeviceType::CPU};
+    }
+
+    void free(void* ctx) {
+        setAllocator();
+        impl_->free(ctx);
+    }
+
+    bool record_event(void* ptr, void* ctx, c10::Stream stream) override {
+        setAllocator();
+        return impl_->record_event(ptr, ctx, stream);
+    }
+
+    void empty_cache() override {
+        setAllocator();
+        impl_->empty_cache();
+    }
+
+    void setAllocator()
+    {
+        std::call_once(init_config, [this] {
+            if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
+                impl_ = std::unique_ptr(std::move(expandableHostAllocatorImpl));
+            } else {
+                impl_ = std::unique_ptr(std::move(cachingHostAllocatorImpl));
+            }
+        });
+    }
+};
+
 static NPUCachingHostAllocator hostAllocator;
-static std::once_flag init_config;
+
 
 static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
 {
-    std::call_once(init_config, [] {
-        if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
-            hostAllocator.setAllocator(std::move(expandableHostAllocatorImpl));
-        } else {
-            hostAllocator.setAllocator(std::move(cachingHostAllocatorImpl));
-        }
-    });
-
+    hostAllocator.setAllocator();
     return hostAllocator;
 }
 

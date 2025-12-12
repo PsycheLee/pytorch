@@ -114,23 +114,14 @@ size_t CachingAllocatorConfig::parsePinMemoryExpandableSegments(const std::vecto
         m_pin_memory_expandable_segments = (config[i] == "True");
         if (m_pin_memory_expandable_segments) {
             if (!IsGteCANNVersion(pinMemoryExpandableMinCannVersion, cannModule)) {
-                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current cann version does not support this feature, now change to `False`.");
+                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current cann version does not support this feature, need " + pinMemoryExpandableMinCannVersion + "+, now change to `False`.");
                 m_pin_memory_expandable_segments = false;
                 return i;
             }
             if (!IsGteDriverVersion(pinMemoryExpandableMinDriverVersion)) {
-                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current driver version does not support this feature, now change to `False`.");
+                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current driver version does not support this feature, need " + pinMemoryExpandableMinDriverVersion + "+, now change to `False`.");
                 m_pin_memory_expandable_segments = false;
                 return i;
-            }
-            void *ptr = nullptr;
-            auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
-            if (status == ACL_ERROR_NONE && ptr != nullptr) {
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
-            } else {
-                NPU_CHECK_ERROR(status, "aclrtReserveMemAddress");
-                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, now change to `False`.");
-                m_pin_memory_expandable_segments = false;
             }
         }
     } else {
