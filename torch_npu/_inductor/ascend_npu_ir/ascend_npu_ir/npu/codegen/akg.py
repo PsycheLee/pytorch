@@ -1,9 +1,9 @@
 import sympy
+import torch_mlir
 
 from typing import List, Optional, Dict
 from itertools import count
 
-import torch_mlir
 from torch_mlir.fx import stateless_fx_import
 from torch_mlir.compiler_utils import OutputType
 from torch._functorch.aot_autograd import (
@@ -114,7 +114,7 @@ class AkgKernel(TritonKernel):
 class AkgScheduling(TritonScheduling):
     kernel_type = AkgKernel
 
-    def __init__(self,sched: Scheduler):
+    def __init__(self, sched : Scheduler):
         super().__init__(sched)
 
     def define_kernel(self, src_code, node_schedule, mode=None):
