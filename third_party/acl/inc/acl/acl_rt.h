@@ -1071,6 +1071,19 @@ ACL_FUNC_VISIBILITY aclError aclrtMallocCached(void **devPtr,
 
 /**
  * @ingroup AscendCL
+ * @brief get memory attribute, host or device
+ *
+ * @param ptr [IN]         memory pointer
+ * @param attributes [OUT] a buffer to store attributes
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtPointerGetAttributes(const void *ptr,
+                                                       aclrtPtrAttributes *attributes);
+
+/**
+ * @ingroup AscendCL
  * @brief flush cache data to ddr
  *
  * @param devPtr [IN]  the pointer that flush data to ddr
