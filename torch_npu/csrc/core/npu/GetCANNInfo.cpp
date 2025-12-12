@@ -19,8 +19,12 @@ constexpr size_t kVersionIndex4 = 4;
 constexpr size_t tokenNum3 = 3;
 constexpr size_t tokenNum4 = 4;
 
-std::unordered_map<std::string, aclCANNPackageName> packageNameMap = 
-{
+constexpr size_t index0 = 0;
+constexpr size_t index1 = 1;
+constexpr size_t index2 = 2;
+constexpr size_t index3 = 3;
+
+std::unordered_map<std::string, aclCANNPackageName> packageNameMap = {
     {"CANN", ACL_PKG_NAME_CANN},
     {"RUNTIME", ACL_PKG_NAME_RUNTIME},
     {"COMPILER", ACL_PKG_NAME_COMPILER},
@@ -31,7 +35,7 @@ std::unordered_map<std::string, aclCANNPackageName> packageNameMap =
     {"DRIVER", ACL_PKG_NAME_DRIVER}
 };
 
-std::vector<std::string> SplitVersionStr(const std::string& str) 
+std::vector<std::string> SplitVersionStr(const std::string& str)
 {
     std::vector<std::string> tokens;
     std::string token;
@@ -51,9 +55,11 @@ std::vector<std::string> SplitVersionStr(const std::string& str)
     return tokens;
 }
 
-bool isDigits(const std::string& s) 
+bool isDigits(const std::string& s)
 {
-    if (s.empty()) return false;
+    if (s.empty()) {
+        return false;
+    }
     for (char c : s) {
         if (!std::isdigit(static_cast<unsigned char>(c))) {
             return false;
@@ -62,7 +68,7 @@ bool isDigits(const std::string& s)
     return true;
 }
 
-int64_t ExtractNumFromStr(const std::string& str) 
+int64_t ExtractNumFromStr(const std::string& str)
 {
     if (!isDigits(str)) {
         return -1;
@@ -74,7 +80,7 @@ int64_t ExtractNumFromStr(const std::string& str)
     }
 }
 
-bool StartsWith(const std::string& str, const std::string& prefix) 
+bool StartsWith(const std::string& str, const std::string& prefix)
 {
     return str.size() >= prefix.size() && str.substr(0, prefix.size()) == prefix;
 }
@@ -98,8 +104,8 @@ int64_t VersionToNum(std::string versionStr)
         return 0;
     }
 
-    major = ExtractNumFromStr(tokens[0]);
-    minor = ExtractNumFromStr(tokens[1]);
+    major = ExtractNumFromStr(tokens[index0]);
+    minor = ExtractNumFromStr(tokens[index1]);
     if (major == -1 || minor == -1) {
         TORCH_NPU_WARN_ONCE("Version: \"" + versionStr + "\" is invalid or not supported yet.");
         return 0;
@@ -107,8 +113,8 @@ int64_t VersionToNum(std::string versionStr)
 
     bool parsed = false;
     if (tokens.size() == tokenNum3) {
-        if (StartsWith(tokens[2], "RC")) {   // ([0-9]+).([0-9]+).RC([0-9]+)
-            std::string rcNumStr = tokens[2].substr(2);  
+        if (StartsWith(tokens[index2], "RC")) {   // ([0-9]+).([0-9]+).RC([0-9]+)
+            std::string rcNumStr = tokens[index2].substr(2);
             RCVersion = ExtractNumFromStr(rcNumStr);
             if (RCVersion != -1) {
                 parsed = true;
@@ -116,15 +122,15 @@ int64_t VersionToNum(std::string versionStr)
                 RCVersion = -51;
             }
         }
-        if (!parsed && StartsWith(tokens[2], "T")) {  // ([0-9]+).([0-9]+).T([0-9]+)
-            std::string tNumStr = tokens[2].substr(1);
+        if (!parsed && StartsWith(tokens[index2], "T")) {  // ([0-9]+).([0-9]+).T([0-9]+)
+            std::string tNumStr = tokens[index2].substr(1);
             TVersion = ExtractNumFromStr(tNumStr);
             if (TVersion != -1) {
                 parsed = true;
             }
         }
-        if (!parsed && isDigits(tokens[2])) {  // ([0-9]+).([0-9]+).([0-9]+)
-            release = ExtractNumFromStr(tokens[2]);
+        if (!parsed && isDigits(tokens[index2])) {  // ([0-9]+).([0-9]+).([0-9]+)
+            release = ExtractNumFromStr(tokens[index2]);
             if (release != -1) {
                 parsed = true;
             }
@@ -132,10 +138,10 @@ int64_t VersionToNum(std::string versionStr)
     }
 
     if (!parsed && tokens.size() == tokenNum4) {
-        if (StartsWith(tokens[2], "RC") && StartsWith(tokens[3], "alpha")) {  // ([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)
-            std::string rcNumStr = tokens[2].substr(2);
+        if (StartsWith(tokens[index2], "RC") && StartsWith(tokens[index3], "alpha")) {  // ([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)
+            std::string rcNumStr = tokens[index2].substr(2);
             RCVersion = ExtractNumFromStr(rcNumStr);
-            std::string alphaNumStr = tokens[3].substr(5);
+            std::string alphaNumStr = tokens[index3].substr(5);
             alphaVersion = ExtractNumFromStr(alphaNumStr);
             if (RCVersion != -1 && alphaVersion != -1) {
                 parsed = true;
@@ -144,10 +150,10 @@ int64_t VersionToNum(std::string versionStr)
                 alphaVersion = 0;
             }
         }
-        if (!parsed && isDigits(tokens[2]) && StartsWith(tokens[3], "alpha")) {  // ([0-9]+).([0-9]+).([0-9]+).alpha([0-9]+)
-            release = ExtractNumFromStr(tokens[2]);
+        if (!parsed && isDigits(tokens[index2]) && StartsWith(tokens[index3], "alpha")) {  // ([0-9]+).([0-9]+).([0-9]+).alpha([0-9]+)
+            release = ExtractNumFromStr(tokens[index2]);
             weight = 300;
-            std::string preNumStr = tokens[3].substr(5);
+            std::string preNumStr = tokens[index3].substr(5);
             prerelease = ExtractNumFromStr(preNumStr);
             if (release != -1 && prerelease != -1) {
                 parsed = true;
