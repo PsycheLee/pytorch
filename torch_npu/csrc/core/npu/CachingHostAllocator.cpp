@@ -419,7 +419,7 @@ void process_non_blocking_copy(void* ptr, void* currentPtr, c10_npu::NPUStream s
     aclrtPtrAttributes attributes;
     NPU_CHECK_ERROR(c10_npu::acl::AclrtPointerGetAttributes(currentPtr, &attributes), "aclrtPointerGetAttributes");
     aclrtMemLocationType ptrType = attributes.location.type;
-    ASCEND_LOGD("The aclrtMemLocationType of currentPtr(%p) is %d", currentPtr, ptrType);
+    ASCEND_LOGD("The aclrtMemType of currentPtr(%p) is %d", currentPtr, ptrType);
     if (ptrType == ACL_MEM_LOCATION_TYPE_UNREGISTERED) {
         NPU_CHECK_ERROR(process_unregistered_mem_location_type(stream, kind), "aclrtSynchronizeStreamWithTimeout");
     } else if (ptrType == ACL_MEM_LOCATION_TYPE_HOST) {
