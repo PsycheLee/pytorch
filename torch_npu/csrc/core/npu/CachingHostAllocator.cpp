@@ -407,7 +407,7 @@ void process_host_mem_location_type(c10_npu::NPUStream stream, aclrtMemcpyKind k
 {
     ASCEND_LOGD("The memory is registered.");
     if (CachingHostAllocator_isPinned(ptr)) {
-        ASCEND_LOGD("The ptr is allocated by torch_npu, the need to record stream.");
+        ASCEND_LOGD("The ptr is allocated by torch_npu, then need to record stream.");
         NPU_CHECK_ERROR(CachingHostAllocator_recordEvent(ptr, kind, stream), "stream record failed.");
     }
 }
