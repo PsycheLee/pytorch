@@ -1,5 +1,4 @@
 #include <ATen/ATen.h>
-#include <ATen/core/CachingHostAllocator.h>
 
 #include "op_plugin/OpInterface.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
