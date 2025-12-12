@@ -54,8 +54,6 @@ static bool BlockComparatorAddress(const ExpandableBlock *a, const ExpandableBlo
 struct BlockPool {
     std::set<ExpandableBlock *, Comparison> blocks;
     std::set<ExpandableBlock *, Comparison> unmapped;
-    // store unmapped handles
-    std::vector<aclrtDrvMemHandle> free_physical_handles_;
     BlockPool() : blocks(BlockComparatorSize), unmapped(BlockComparatorAddress) {
     }
 };
@@ -306,13 +304,6 @@ struct ExpandableSegment {
         for (auto i : c10::irange(begin, end)) {
             TORCH_INTERNAL_ASSERT(!handles_.at(i), PTA_ERROR(ErrCode::VALUE));
             aclrtDrvMemHandle handle = nullptr;
-            if (!pool->free_physical_handles_.empty()) {
-                ASCEND_LOGD("Remap cached physical handles for block %zu", i);
-                handle = pool->free_physical_handles_.back();
-                pool->free_physical_handles_.pop_back();
-                handles_.at(i) = Handle{handle};
-                continue;
-            }
             aclrtPhysicalMemProp prop = {};
             prop.handleType = ACL_MEM_HANDLE_TYPE_NONE;
             prop.allocationType = ACL_MEM_ALLOCATION_TYPE_PINNED;
@@ -645,12 +636,6 @@ private:
             if (!block->prev && !block->next) {
                 release_expandable_segment(block);
             }
-        }
-        // free cached physical handles
-        while (!blocks_pool.free_physical_handles_.empty()) {
-            aclrtDrvMemHandle handle = blocks_pool.free_physical_handles_.back();
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(handle));
-            blocks_pool.free_physical_handles_.pop_back();
         }
     }
 
