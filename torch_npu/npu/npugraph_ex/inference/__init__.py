@@ -5,13 +5,13 @@ __all__ = [
 
 from typing import Optional, Callable
 
-import torchair
-from torchair import CompilerConfig
-from torchair.configs.npugraph_ex_config import _process_kwargs_options
-
 
 def cache_compile(func, *, dynamic: bool = True, cache_dir: Optional[str] = None, global_rank: Optional[int] = None,
                   tp_rank: Optional[int] = None, pp_rank: Optional[int] = None, **kwargs) -> Callable:
+    import torchair
+    from torchair import CompilerConfig
+    from torchair.configs.npugraph_ex_config import _process_kwargs_options
+
     compile_config = CompilerConfig()
     compile_config.mode = "reduce-overhead"
     _process_kwargs_options(compile_config, kwargs)
@@ -20,4 +20,5 @@ def cache_compile(func, *, dynamic: bool = True, cache_dir: Optional[str] = None
 
 
 def readable_cache(cache_bin, print_output=True, file=None):
+    import torchair
     return torchair.inference.readable_cache(cache_bin, print_output=print_output, file=file)
