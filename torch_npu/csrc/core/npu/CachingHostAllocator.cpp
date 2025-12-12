@@ -283,7 +283,7 @@ void CachingHostAllocator_emptyCache()
 
 bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream)
 {
-    return getNPUCachingHostAllocator().record_event(ptr, ctx, stream.unwrap());
+    return getNPUCachingHostAllocator().record_event(ptr, ctx, stream);
 }
 
 at::HostStats CachingHostAllocator_getStats()
