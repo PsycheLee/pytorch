@@ -107,8 +107,8 @@ int64_t VersionToNum(std::string versionStr)
 
     bool parsed = false;
     if (tokens.size() == tokenNum3) {
-        if (StartsWith(tokens[2], "RC")) {
-            std::string rcNumStr = tokens[2].substr(2);
+        if (StartsWith(tokens[2], "RC")) {   // ([0-9]+).([0-9]+).RC([0-9]+)
+            std::string rcNumStr = tokens[2].substr(2);  
             RCVersion = ExtractNumFromStr(rcNumStr);
             if (RCVersion != -1) {
                 parsed = true;
@@ -116,14 +116,14 @@ int64_t VersionToNum(std::string versionStr)
                 RCVersion = -51;
             }
         }
-        if (!parsed && StartsWith(tokens[2], "T")) {
+        if (!parsed && StartsWith(tokens[2], "T")) {  // ([0-9]+).([0-9]+).T([0-9]+)
             std::string tNumStr = tokens[2].substr(1);
             TVersion = ExtractNumFromStr(tNumStr);
             if (TVersion != -1) {
                 parsed = true;
             }
         }
-        if (!parsed && isDigits(tokens[2])) {
+        if (!parsed && isDigits(tokens[2])) {  // ([0-9]+).([0-9]+).([0-9]+)
             release = ExtractNumFromStr(tokens[2]);
             if (release != -1) {
                 parsed = true;
@@ -144,7 +144,7 @@ int64_t VersionToNum(std::string versionStr)
                 alphaVersion = 0;
             }
         }
-        if (!parsed && isDigits(tokens[2]) && StartsWith(tokens[3], "alpha")) {
+        if (!parsed && isDigits(tokens[2]) && StartsWith(tokens[3], "alpha")) {  // ([0-9]+).([0-9]+).([0-9]+).alpha([0-9]+)
             release = ExtractNumFromStr(tokens[2]);
             weight = 300;
             std::string preNumStr = tokens[3].substr(5);
