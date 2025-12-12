@@ -17,11 +17,6 @@ def npu_stream_switch(stream_tag: str):
     return torchair.scope.npu_stream_switch(stream_tag, 0)
 
 
-def super_kernel(scope: str, options: str = ''):
-    import torchair
-    return torchair.scope.super_kernel(scope, options)
-
-
 def limit_core_num(op_aicore_num: int, op_vectorcore_num: int):
     import torchair
     return torchair.scope.limit_core_num(op_aicore_num, op_vectorcore_num)
