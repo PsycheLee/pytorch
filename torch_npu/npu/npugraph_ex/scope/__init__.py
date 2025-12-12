@@ -1,7 +1,6 @@
 __all__ = [
     "npu_wait_tensor",
     "npu_stream_switch",
-    "super_kernel",
     "limit_core_num",
 ]
 
