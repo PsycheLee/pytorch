@@ -1190,6 +1190,9 @@
   "torch_npu.npu.set_option": {
     "signature": "(option)"
   },
+  "torch_npu.npu.CubeMathType": {
+    "signature": "(value, names=None, *, module=None, qualname=None, type=None, start=1)"
+  },
   "torch_npu.npu.set_per_process_memory_fraction": {
     "signature": "(fraction, device=None) -> None"
   },
