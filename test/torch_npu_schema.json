@@ -1523,6 +1523,9 @@
   "torch_npu.npu.npu_config.set_option": {
     "signature": "(option)"
   },
+  "torch_npu.npu.npu_config.CubeMathType": {
+    "signature": "(value, names=None, *, module=None, qualname=None, type=None, start=1)"
+  },
   "torch_npu.npu.random.get_rng_state": {
     "signature": "(device: Union[int, str, torch.device] = 'npu') -> torch.Tensor"
   },
