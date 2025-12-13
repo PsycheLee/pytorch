@@ -57,6 +57,7 @@ __all__ = [
     "Stream",
     "Event",
     "set_option",
+    "CubeMathType",
     "set_aoe",
     "set_compile_mode",
     "set_mm_bmm_format_nd",
