@@ -11,9 +11,12 @@
 
 struct aclrtMemUsageInfo;
 struct aclOpExecutor;
-struct aclrtUuid;
 namespace c10_npu {
 namespace acl {
+typedef struct {
+    char bytes[16];
+} aclrtUuid;
+
 enum aclrtEventWaitStatus {
     ACL_EVENT_WAIT_STATUS_COMPLETE  = 0,
     ACL_EVENT_WAIT_STATUS_NOT_READY = 1,

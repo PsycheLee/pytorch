@@ -1373,6 +1373,7 @@ aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType
 
     TORCH_CHECK(func, "Failed to find function aclrtSetStreamAttribute", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(stream, stmAttrType, value);
+}
 
 bool IsExistDeviceGetUuid()
 {
