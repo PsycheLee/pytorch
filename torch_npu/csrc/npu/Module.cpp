@@ -135,6 +135,7 @@ NPUDeviceProp* GetDeviceProperties(int64_t deviceid)
     int64_t cube_core_num;
     int64_t vector_core_num;
     int64_t L2_cache_size;
+    aclrtUuid uuid;
 
     device_name = c10_npu::acl::AclrtGetSocName();
     if (device_name == nullptr) {
@@ -154,6 +155,21 @@ NPUDeviceProp* GetDeviceProperties(int64_t deviceid)
 
     NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_L2_SIZE, &L2_cache_size));
     prop.L2_cache_size = L2_cache_size;
+
+    if (c10_npu::acl::IsExistDeviceGetUuid()) {
+        aclError err = c10_npu::acl::AclrtDeviceGetUuid(deviceid, &uuid);
+        if (err == ACL_ERROR_NONE) {
+            prop.uuid = uuid.bytes;
+        } else if (err == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
+            TORCH_NPU_WARN_ONCE("DeviceGetUuid Feature is not supported, the uuid will return None. "
+                "If you want to get uuid, please use the matching driver version and supported soc.");
+        } else {
+            NPU_CHECK_ERROR_WITHOUT_UCE(err);
+        }
+    } else {
+        TORCH_NPU_WARN_ONCE("Failed to find function aclrtDeviceGetUuid, the uuid will return None. "
+            "If you want to get uuid, please upgrade CANN to the matching version.");
+    }
 
     return &prop;
 }
