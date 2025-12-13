@@ -1,10 +1,9 @@
-__all__ = []
+from typing import Optional as _Optional
+from typing import Callable as _Callable
 
-from typing import Optional, Callable
 
-
-def cache_compile(func, *, dynamic: bool = True, cache_dir: Optional[str] = None, global_rank: Optional[int] = None,
-                  tp_rank: Optional[int] = None, pp_rank: Optional[int] = None, **kwargs) -> Callable:
+def cache_compile(func, *, dynamic: bool = True, cache_dir: _Optional[str] = None, global_rank: _Optional[int] = None,
+                  tp_rank: _Optional[int] = None, pp_rank: _Optional[int] = None, **kwargs) -> _Callable:
     import torchair
     from torchair import CompilerConfig
     from torchair.configs.npugraph_ex_config import _process_kwargs_options
