@@ -11,6 +11,7 @@
 
 typedef struct aclrtMemUsageInfo aclrtMemUsageInfo;
 typedef struct aclOpExecutor aclOpExecutor;
+struct aclrtUuid;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -302,6 +303,10 @@ aclError AclrtUseStreamResInCurrentThread(aclrtStream stream);
 aclError AclrtUnuseStreamResInCurrentThread(aclrtStream stream);
 
 aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value);
+
+bool IsExistDeviceGetUuid();
+
+aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
 
 } // namespace acl
 } // namespace c10_npu
