@@ -9,6 +9,7 @@ import ctypes
 import warnings
 
 from functools import wraps
+from torch_npu._utils import patch_getenv
 
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
