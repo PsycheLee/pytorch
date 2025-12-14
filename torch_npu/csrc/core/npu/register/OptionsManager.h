@@ -14,6 +14,7 @@ enum ReuseMode {
     CLOSE = 0,
     ERASE_RECORD_STREAM = 1,
     AVOID_RECORD_STREAM = 2,
+    ERASE_RECORD_STREAM_WITH_OPTIMIZE = 3,
 };
 
 enum SilenceCheckMode {
@@ -125,6 +126,7 @@ public:
     static uint32_t GetHcclBufferSize();
     static uint32_t GetP2PBufferSize();
     static uint32_t GetTaskQueueEnable();
+    static uint32_t GetPerStreamQueue();
     static uint32_t GetAclOpInitMode();
     static uint32_t GetStreamsPerDevice();
     static char* GetCpuAffinityConf();
