@@ -110,6 +110,7 @@ LOAD_FUNCTION(aclrtUseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtUnuseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtGetResInCurrentThread)
 LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
+LOAD_FUNCTION(aclrtSetStreamAttribute)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -1161,6 +1162,13 @@ bool IsExistMemcpyBatch()
     return func != nullptr;
 }
 
+bool IsExistRtGetStreamId()
+{
+    typedef aclError(*AclrtStreamGetIdFunc)(aclrtStream, int32_t*);
+    static AclrtStreamGetIdFunc func = (AclrtStreamGetIdFunc) GET_FUNC(aclrtStreamGetId);
+    return func != nullptr;
+}
+
 bool IsExistMemcpyBatchAsync()
 {
     typedef aclError(*AclrtMemcpyBatchAsyncFunc)(void **, size_t *, void **, size_t *,
@@ -1335,6 +1343,18 @@ aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value)
 
     TORCH_CHECK(func, "Failed to find function aclrtGetResInCurrentThread", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(type, value);
+}
+
+aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value)
+{
+    typedef aclError (*AclrtSetStreamAttribute)(aclrtStream, aclrtStreamAttr, aclrtStreamAttrValue*);
+    static AclrtSetStreamAttribute func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtSetStreamAttribute) GET_FUNC(aclrtSetStreamAttribute);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtSetStreamAttribute", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(stream, stmAttrType, value);
 }
 
 } // namespace acl

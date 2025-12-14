@@ -9,7 +9,8 @@
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 
-
+typedef struct aclrtMemUsageInfo aclrtMemUsageInfo;
+typedef struct aclOpExecutor aclOpExecutor;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -275,6 +276,8 @@ aclError AclrtMemcpyBatch(void **dsts, size_t *destMax, void **srcs, size_t *siz
 
 bool IsExistMemcpyBatch();
 
+bool IsExistRtGetStreamId();
+
 bool IsExistMemcpyBatchAsync();
 
 aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream);
@@ -299,6 +302,8 @@ aclError AclrtUseStreamResInCurrentThread(aclrtStream stream);
 aclError AclrtUnuseStreamResInCurrentThread(aclrtStream stream);
 
 aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value);
+
+aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value);
 
 } // namespace acl
 } // namespace c10_npu
