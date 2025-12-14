@@ -1,7 +1,7 @@
 __all__ = []
 
 
-def cache_compile(func, *, dynamic: bool = True, cache_dir = None, global_rank = None, tp_rank = None, pp_rank = None, **kwargs):
+def cache_compile(func, *, dynamic: bool = True, cache_dir=None, global_rank=None, tp_rank=None, pp_rank=None, **kwargs):
     import torchair
     compile_config = torchair.CompilerConfig()
     compile_config.mode = "reduce-overhead"
@@ -10,6 +10,6 @@ def cache_compile(func, *, dynamic: bool = True, cache_dir = None, global_rank =
                                             global_rank=global_rank, tp_rank=tp_rank, pp_rank=pp_rank, **kwargs)
 
 
-def readable_cache(cache_bin, print_output = True, file = None):
+def readable_cache(cache_bin, print_output=True, file=None):
     import torchair
     return torchair.inference.readable_cache(cache_bin, print_output=print_output, file=file)
