@@ -5,6 +5,8 @@
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/npu/Stream.h"
 #include "torch_npu/csrc/npu/Graph.h"
+#include "torch_npu/csrc/npu/Event.h"
+#include "op_plugin/OpApiInterface.h"
 
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
@@ -175,8 +177,7 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                 at::Tensor key = py_args.tensor(1);      // 索引1：key（必选）
                 at::Tensor value = py_args.tensor(2);    // 索引2：value（必选）
 
-                // 5. 必选参数
-
+                // 5. 可选参数
                 c10::optional<at::Tensor> pse_shift = py_args.optionalTensor(3);
                 c10::optional<at::Tensor> atten_mask = py_args.optionalTensor(4);
                 c10::OptionalArray<c10::SymInt> actual_seq_lengths = py_args.symintlistOptional(5);
@@ -217,7 +218,8 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                 c10::optional<at::Tensor> workspace = py_args.optionalTensor(40);
                 std::vector<at::Tensor> out = py_args.tensorlist(41);
                 TORCH_CHECK(out.size() == 2,
-                    "out must have 2 tensors (attention_out, softmax_lse), but got ", out.size());
+                    "out must have 2 tensors (attention_out, softmax_lse), but got ",
+                    out.size(), PTA_ERROR(ErrCode::PARAM));
                 at::Tensor attention_out = out[0];
                 at::Tensor softmax_lse = out[1];
 
@@ -242,13 +244,7 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                 );
 
                 c10_npu::graph_task_update_end(stream);
-                // 解引用后通过对象调用
-                // c10_npu::NPUEvent& event = *event_ptr;
-                // event.record(stream);
-
-                // 直接指针调用
                 event_ptr->record(stream);
-
                 return fia_result;
         });
 
