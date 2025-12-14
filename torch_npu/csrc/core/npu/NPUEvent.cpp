@@ -10,6 +10,8 @@
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
+#include <chrono>
+#include <thread>
 
 
 namespace c10_npu {
@@ -24,7 +26,7 @@ NPUEvent::~NPUEvent()
     try {
         if (is_created_ && (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag())) {
             NPU_CHECK_ERROR(c10_npu::queue::LaunchLazyDestroyEventTask(event_, device_index_));
-            if (!c10_npu::acl::IsExistCreateEventExWithFlag()) {
+            if (!c10_npu::acl::IsExistCreateEventExWithFlag() || c10_npu::option::OptionsManager::GetPerStreamQueue()) {
                 c10_npu::NPUEventManager::GetInstance().QueryAndDestroyEvent();
             }
         }
@@ -96,6 +98,11 @@ void NPUEvent::block(const NPUStream& stream)
         createEvent(stream.device_index());
     }
     if (is_created_) {
+        // If multiple task queues are dequeued, it is necessary to ensure that the record is dequeued before wait
+        while (c10_npu::option::OptionsManager::GetPerStreamQueue() &&
+            !c10_npu::NPUEventManager::GetInstance().IsEventRecorded(event_)) {
+            std::this_thread::sleep_for(std::chrono::microseconds(10)); // 10 us
+        }
         NPUGuard guard(stream.device_index());
         c10_npu::queue::LaunchWaitEventTask(event_, stream);
     }
@@ -151,9 +158,11 @@ uint64_t NPUEvent::recorded_time() const
 void NPUEvent::synchronize() const
 {
     if (is_created_) {
-        NPUStatus ret = c10_npu::emptyAllNPUStream();
-        if (ret != NPU_STATUS_SUCCESS) {
-            ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
+        bool task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
+        if (task_queue_enable) {
+            NPUEventManager& mgr = c10_npu::NPUEventManager::GetInstance();
+            while (!mgr.IsEventRecorded(event_)) {
+            }
         }
         NPU_CHECK_ERROR(aclrtSynchronizeEvent(event_));
         ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event_);
