@@ -2325,7 +2325,7 @@
     "signature": "(model: torch.nn.modules.module.Module)"
   },
   "torch_npu.npu.npugraph_ex.inference.cache_compile": {
-    "signature": "(func, *, dynamic: bool=True, cache_dir=None, global_rank=None, tp_rank=None, pp_rank=None, **kwargs)"
+    "signature": "(func, *, dynamic: bool = True, cache_dir=None, global_rank=None, tp_rank=None, pp_rank=None, **kwargs)"
   },
   "torch_npu.npu.npugraph_ex.inference.readable_cache": {
     "signature": "(cache_bin, print_output=True, file=None)"

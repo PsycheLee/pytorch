@@ -1,4 +1,4 @@
-__all__ = []
+__all__ = ["cache_compile", "readable_cache"]
 
 
 def cache_compile(func, *, dynamic: bool = True, cache_dir=None, global_rank=None, tp_rank=None, pp_rank=None, **kwargs):
