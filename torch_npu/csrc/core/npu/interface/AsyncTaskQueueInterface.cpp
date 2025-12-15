@@ -23,6 +23,8 @@ std::map<int64_t, std::string> EventParas::EVENT_PARAS_MAP{
     { RECORD_EVENT, "record_event" },
     { WAIT_EVENT, "wait_event" },
     { LAZY_DESTROY_EVENT, "destroy_event" },
+    { WRITE_VALUE, "write_value" },
+    { WAIT_VALUE, "wait_value" },
 };
 void CopyParas::Copy(CopyParas &other)
 {
@@ -69,6 +71,18 @@ public:
 
 private:
     EventParas eventParam_;
+};
+
+class ValueTask {
+public:
+    explicit ValueTask(aclrtEvent event, EventAllocatorType allocatorType = RESERVED)
+        : valueParam_(event, allocatorType){};
+    ~ValueTask() = default;
+    void LaunchValueWrite(c10_npu::NPUStream npuStream);
+    void LaunchValueWaitReset(c10_npu::NPUStream npuStream);
+
+private:
+    EventParas valueParam_;
 };
 
 AsyncCopyTask::AsyncCopyTask(void *dst, size_t dstLen, void *src, size_t srcLen, aclrtMemcpyKind kind)
@@ -294,5 +308,92 @@ aclError LaunchLazyDestroyEventTask(aclrtEvent event, c10::DeviceIndex device_in
     lazyDestroyTask.LaunchLazyDestroyTask(device_index);
     return ACL_ERROR_NONE;
 }
+
+aclError LaunchValueWriteTask(aclrtEvent event, c10_npu::NPUStream npuStream)
+{
+    ValueTask writeTask(event);
+    writeTask.LaunchValueWrite(npuStream);
+    
+#ifndef BUILD_LIBTORCH
+    const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
+    if (C10_UNLIKELY(trigger)) {
+        trigger->traceNpuExternalEventWrite(reinterpret_cast<uintptr_t>(event),
+            reinterpret_cast<uintptr_t>(npuStream.stream(false)));
+    }
+#endif
+    return ACL_ERROR_NONE;
+}
+
+
+void ValueTask::LaunchValueWrite(c10_npu::NPUStream npuStream)
+{
+    RECORD_FUNCTION(EventParas::EVENT_PARAS_MAP[WRITE_VALUE], std::vector<c10::IValue>({}));
+    if (!npuStream.isSyncLaunchStream() && c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
+#ifndef BUILD_LIBTORCH
+        at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, EventParas::EVENT_PARAS_MAP[WRITE_VALUE]);
+#endif
+        uint64_t prof_correlation_id = 0;
+        {
+            c10_npu::NPUStreamGuard guard(npuStream);
+            QueueParas params(WRITE_VALUE, sizeof(EventParas), &valueParam_);
+            c10_npu::NPUEventManager::GetInstance().IncreaseUnrecordedCount(valueParam_.event);
+            c10_npu::enCurrentNPUStream(&params);
+            prof_correlation_id = params.correlation_id;
+        }
+        ASCEND_LOGD("External Event: LaunchValueWrite is successfully executed, event=%p", valueParam_.event);
+#ifndef BUILD_LIBTORCH
+        at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, EventParas::EVENT_PARAS_MAP[WRITE_VALUE],
+            prof_correlation_id);
+#endif
+    } else {
+        NPU_CHECK_ERROR(aclrtValueWrite(valueParam_.event, 1, 0, npuStream));
+        ASCEND_LOGI("External Event: aclrtValueWrite is successfully executed, stream=%p, event=%p", npuStream.stream(false),
+            valueParam_.event);
+    }
+}
+
+
+aclError LaunchValueWaitResetTask(aclrtEvent event, c10_npu::NPUStream npuStream)
+{
+    ValueTask waitTask(event);
+    waitTask.LaunchValueWaitReset(npuStream);
+#ifndef BUILD_LIBTORCH
+    const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
+    if (C10_UNLIKELY(trigger)) {
+        trigger->traceNpuExternalEventWait(reinterpret_cast<uintptr_t>(event),
+            reinterpret_cast<uintptr_t>(npuStream.stream(false)));
+    }
+#endif
+    return ACL_ERROR_NONE;
+}
+
+void ValueTask::LaunchValueWaitReset(c10_npu::NPUStream npuStream)
+{
+    RECORD_FUNCTION(EventParas::EVENT_PARAS_MAP[WAIT_VALUE], std::vector<c10::IValue>({}));
+    if (!npuStream.isSyncLaunchStream() && c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
+#ifndef BUILD_LIBTORCH
+        at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, EventParas::EVENT_PARAS_MAP[WAIT_VALUE]);
+#endif
+        uint64_t prof_correlation_id = 0;
+        {
+            c10_npu::NPUStreamGuard guard(npuStream);
+            QueueParas params(WAIT_VALUE, sizeof(EventParas), &valueParam_);
+            c10_npu::NPUEventManager::GetInstance().IncreaseUnwaitedCount(valueParam_.event);
+            c10_npu::enCurrentNPUStream(&params);
+            prof_correlation_id = params.correlation_id;
+        }
+        ASCEND_LOGI("External Event: LaunchValueWaitReset is successfully executed, event=%p", valueParam_.event);
+#ifndef BUILD_LIBTORCH
+        at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, EventParas::EVENT_PARAS_MAP[WAIT_VALUE],
+            prof_correlation_id);
+#endif
+    } else {
+        NPU_CHECK_ERROR(aclrtValueWait(valueParam_.event, 1, ACL_VALUE_WAIT_EQ, npuStream));
+        NPU_CHECK_ERROR(aclrtValueWrite(valueParam_.event, 0, 0, npuStream));
+        ASCEND_LOGI("External Event: aclrtValueWait and aclrtValueWrite is successfully executed, stream=%p, event=%p",
+            npuStream.stream(false), valueParam_.event);
+    }
+}
+
 } // namespace queue
 } // namespace c10
