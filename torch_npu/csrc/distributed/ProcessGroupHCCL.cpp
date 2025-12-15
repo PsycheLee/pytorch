@@ -3448,6 +3448,59 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
         }
     }
 
+    if (options_->hccl_config.find("hccl_exec_time_out")!= options_->hccl_config.end()){
+        if (std::holds_alternative<int32_t>(options_->hccl_config["hccl_exec_time_out"])) {
+            config.hcclExecTimeOut = std::get<int32_t>(options_->hccl_config["hccl_exec_time_out"]);
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_exec_time_out should be int.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
+    if (options_->hccl_config.find("hccl_algo") != options_->hccl_config.end()) {
+        if (std::holds_alternative<std::string>(options_->hccl_config["hccl_algo"])) {
+            auto hcclAlgo = std::get<std::string>(options_->hccl_config["hccl_algo"]);
+            uint32_t length = hcclAlgo.length();
+            if (length >= HCCL_COMMON_ALGO_MAX_LENGTH) {
+                length = HCCL_COMMON_ALGO_MAX_LENGTH - 1;
+                TORCH_NPU_WARN("The length of hccl_buffer_name has exceeded the limit HCCL_COMMON_ALGO_MAX_LENGTH(1600) which will be truncated to HCCL_COMMON_ALGO_MAX_LENGTH - 1.");
+            }
+            strncpy(config.hcclAlgo, hcclAlgo.c_str(), length);
+            config.hcclAlgo[length] = '\0';
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_buffer_name should be string.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
+    if (options_->hccl_config.find("hccl_retry_enable") != options_->hccl_config.end()) {
+        if (std::holds_alternative<std::string>(options_->hccl_config["hccl_retry_enable"])) {
+            auto hcclRetryEnable = std::get<std::string>(options_->hccl_config["hccl_retry_enable"]);
+            uint32_t length = hcclRetryEnable.length();
+            if (length >= HCCL_COMMON_RETRY_ENABLE_MAX_LENGTH) {
+                length = HCCL_COMMON_RETRY_ENABLE_MAX_LENGTH - 1;
+                TORCH_NPU_WARN("The length of hccl_buffer_name has exceeded the limit HCCL_COMMON_RETRY_ENABLE_MAX_LENGTH(50) which will be truncated to HCCL_COMMON_RETRY_ENABLE_MAX_LENGTH - 1.");
+            }
+            strncpy(config.hcclRetryEnable, hcclRetryEnable.c_str(), length);
+            config.hcclRetryEnable[length] = '\0';
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_buffer_name should be string.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
+    if (options_->hccl_config.find("hccl_retry_params") != options_->hccl_config.end()) {
+        if (std::holds_alternative<std::string>(options_->hccl_config["hccl_retry_params"])) {
+            auto hcclRetryParams = std::get<std::string>(options_->hccl_config["hccl_retry_params"]);
+            uint32_t length = hcclRetryParams.length();
+            if (length >= HCCL_COMMON_RETRY_PARAMS_MAX_LENGTH) {
+                length = HCCL_COMMON_RETRY_PARAMS_MAX_LENGTH - 1;
+                TORCH_NPU_WARN("The length of hccl_buffer_name has exceeded the limit HCCL_COMMON_RETRY_PARAMS_MAX_LENGTH(128) which will be truncated to HCCL_COMMON_RETRY_PARAMS_MAX_LENGTH - 1.");
+            }
+            strncpy(config.hcclRetryParams, hcclRetryParams.c_str(), length);
+            config.hcclRetryParams[length] = '\0';
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_buffer_name should be string.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
     if (options_->hccl_config.find("hccl_buffer_name") != options_->hccl_config.end()) {
         if (std::holds_alternative<std::string>(options_->hccl_config["hccl_buffer_name"])) {
             auto bufferName = std::get<std::string>(options_->hccl_config["hccl_buffer_name"]);
