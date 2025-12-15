@@ -537,13 +537,23 @@ class NPUCachingAutotuner(CachingAutotuner):
         if not ASTSource:
             raise RuntimeError("Installed triton version too old, please upgrade")
 
-        compile_args = (
-            ASTSource(
-                self.fn,
-                compile_meta["signature"],
-                compile_meta["constants"],
-            ),
-        )
+        if compile_meta.get("configs", None):
+            compile_args = (
+                ASTSource(
+                    self.fn,
+                    compile_meta["signature"],
+                    compile_meta["constants"],
+                    compile_meta["configs"][0],
+                ),
+            )
+        else:
+            compile_args = (
+                ASTSource(
+                    self.fn,
+                    compile_meta["signature"],
+                    compile_meta["constants"],
+                ),
+            )
 
         cc_warp_size = 32
         target = GPUTarget(

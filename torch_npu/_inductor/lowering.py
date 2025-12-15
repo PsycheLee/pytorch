@@ -715,8 +715,6 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        if not inductor_indirect_memory_simt_template:
-            return lowering.cat(inputs, dim)
         input_dims = len(inputs[0].get_size())
 
         if input_dims > 1:

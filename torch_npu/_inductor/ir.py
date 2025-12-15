@@ -112,7 +112,11 @@ class ConcatKernel(NopKernel):
                 concat_kernel.inputs.append(input_buffer)
         else:
             from torch_npu._inductor.codegen.triton_utils import get_byte_per_numel
+            from .config import inductor_indirect_memory_simt_template
+            
             MAX_SIZE_IN_PER_KERNEL = 4 * 1024 // get_byte_per_numel(inputs[0].get_dtype())
+            if not inductor_indirect_memory_simt_template:
+                MAX_SIZE_IN_PER_KERNEL = 4 * 512 // get_byte_per_numel(inputs[0].get_dtype())
 
             input_sub = []
             prev = 0
