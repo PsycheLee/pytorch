@@ -420,12 +420,10 @@ void process_non_blocking_copy(void* ptr, void* currentPtr, c10_npu::NPUStream s
     NPU_CHECK_ERROR(c10_npu::acl::AclrtPointerGetAttributes(currentPtr, &attributes), "aclrtPointerGetAttributes");
     aclrtMemLocationType ptrType = attributes.location.type;
     ASCEND_LOGD("The aclrtMemType of currentPtr(%p) is %d", currentPtr, ptrType);
-    if (ptrType == ACL_MEM_LOCATION_TYPE_UNREGISTERED) {
-        NPU_CHECK_ERROR(process_unregistered_mem_location_type(stream, kind), "aclrtSynchronizeStreamWithTimeout");
-    } else if (ptrType == ACL_MEM_LOCATION_TYPE_HOST) {
+    if (ptrType == ACL_MEM_LOCATION_TYPE_HOST) {
         process_host_mem_location_type(stream, kind, ptr);
     } else {
-        TORCH_CHECK(false, "The ptrType is illegal.");
+        NPU_CHECK_ERROR(process_unregistered_mem_location_type(stream, kind), "aclrtSynchronizeStreamWithTimeout");
     }
 }
 
