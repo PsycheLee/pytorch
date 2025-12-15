@@ -542,7 +542,7 @@ public:
         return std::string(HCCL_BACKEND_NAME);
     }
 
-    bool supports_coalescing() const override
+    bool supportsCoalescing() const override
     {
         return true;
     }
