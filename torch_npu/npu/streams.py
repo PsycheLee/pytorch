@@ -237,10 +237,14 @@ class ExternalEvent(torch_npu._C._NPUEventBase):
         super(ExternalEvent, self).wait(stream)
 
     def reset(self, stream=None):
-        r"""The reset logic for ExternalEvent is automatically implemented within the wait method; 
-        this reset interface has no effect.
+        r"""Reset an event.
+
+        Users need to make sure to wait for the tasks in the Stream
+        to complete before resetting the Event.
         """
-        pass
+        if stream is None:
+            stream = torch_npu.npu.current_stream()
+        super(ExternalEvent, self).reset(stream)
 
     @property
     def _as_parameter_(self):
