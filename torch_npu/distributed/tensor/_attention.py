@@ -15,12 +15,6 @@ from torch.distributed.tensor._redistribute import redistribute_local_tensor
 
 import torch_npu
 
-from ._common import (
-    get_redistributed_local_args,
-    get_redistributed_local_kwargs,
-    get_empty_local_results
-)
-
 npu = torch.ops.npu
 
 
@@ -30,13 +24,13 @@ def npu_fusion_attention_strategy(query, key, value, head_num, input_layout, pse
                                   atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647,
                                   next_tockens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None,
                                   actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False,
-                                  softmax_layout="", sink=None):
+                                  softmax_layout=""):
     # func: npu_fusion_attention(Tensor query, Tensor key, Tensor value, int head_num, str input_layout,
     #                            Tensor? pse=None, Tensor? padding_mask=None, Tensor? atten_mask=None, float scale=1.,
     #                            float keep_prob=1., int pre_tockens=2147483647, int next_tockens=2147483647,
     #                            int inner_precise=0, int[]? prefix=None, int[]? actual_seq_qlen=None,
     #                            int[]? actual_seq_kvlen=None, int sparse_mode=0, bool gen_mask_parallel=True,
-    #                            bool sync=False, str softmax_layout="", Tensor? sink=None)
+    #                            bool sync=False, str softmax_layout="")
     #                           -> (Tensor, Tensor, Tensor, Tensor, int, int, int)
     strategies = []
 
@@ -58,15 +52,14 @@ def npu_fusion_attention_strategy(query, key, value, head_num, input_layout, pse
             None if pse is None else Replicate(),          # pse
             None if padding_mask is None else Replicate(), # padding_mask
             None if atten_mask is None else Replicate(),   # atten_mask
-            None, None, None, None, None, None, None, None, None, None, None, None, # others
-            None if sink is None else Replicate() # sink
+            None, None, None, None, None, None, None, None, None, None, None, None # others
         ]
     )
     strategies.append(replicate_strategy)
 
     # only support sharding for sdpa currently, in which pse and padding_mask are not used
     # keep_prob < 1.0 may effect different results under sharding
-    unused_args_in_sdpa = [pse, padding_mask, prefix, actual_seq_qlen, actual_seq_kvlen, sink]
+    unused_args_in_sdpa = [pse, padding_mask, prefix, actual_seq_qlen, actual_seq_kvlen]
     if not all(arg is None for arg in unused_args_in_sdpa) or keep_prob < 1.0:
         return strategies
 
@@ -98,8 +91,7 @@ def npu_fusion_attention_strategy(query, key, value, head_num, input_layout, pse
                 None,                # pse
                 None,                # padding_mask
                 atten_mask_sharding, # atten_mask
-                None, None, None, None, None, None, None, None, None, None, None, None, # others
-                None # sink
+                None, None, None, None, None, None, None, None, None, None, None, None # others
             ]
         )
         strategies.append(dp_sharding_strategy)
@@ -130,8 +122,7 @@ def npu_fusion_attention_strategy(query, key, value, head_num, input_layout, pse
                 None,                # pse
                 None,                # padding_mask
                 atten_mask_sharding, # atten_mask
-                None, None, None, None, None, None, None, None, None, None, None, None, # others
-                None # sink
+                None, None, None, None, None, None, None, None, None, None, None, None # others
             ]
         )
         strategies.append(tp_sharding_strategy)
@@ -145,7 +136,7 @@ def npu_fusion_attention_grad_strategy(query, key, value, dy, head_num, input_la
                                        attention_in=None, scale_value=1., keep_prob=1., pre_tockens=2147483647,
                                        next_tockens=2147483647, inner_precise=0, seed=0, offset=0, numels=0,
                                        prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0,
-                                       gen_mask_parallel=True, sync=False, softmax_layout="", sink=None):
+                                       gen_mask_parallel=True, sync=False, softmax_layout=""):
     # npu_fusion_attention_grad(Tensor query, Tensor key, Tensor value, Tensor dy, int head_num, str input_layout, *,
     #                           Tensor? pse=None, Tensor? padding_mask=None, Tensor? atten_mask=None,
     #                           Tensor? softmax_max=None, Tensor? softmax_sum=None, Tensor? softmax_in=None,
@@ -153,8 +144,8 @@ def npu_fusion_attention_grad_strategy(query, key, value, dy, head_num, input_la
     #                           int pre_tockens=2147483647, int next_tockens=2147483647, int inner_precise=0,
     #                           int seed=0, int offset=0, int numels=0, int[]? prefix=None,
     #                           int[]? actual_seq_qlen=None, int[]? actual_seq_kvlen=None, int sparse_mode=0,
-    #                           bool gen_mask_parallel=True, bool sync=False, str softmax_layout="", Tensor? sink=None)
-    #                          -> (Tensor, Tensor, Tensor, Tensor, Tensor)
+    #                           bool gen_mask_parallel=True, bool sync=False, str softmax_layout="")
+    #                          -> (Tensor, Tensor, Tensor, Tensor)
     strategies = []
 
     # all replicate strategy
@@ -163,8 +154,7 @@ def npu_fusion_attention_grad_strategy(query, key, value, dy, head_num, input_la
             Replicate(), # grad_query
             Replicate(), # grad_key
             Replicate(), # grad_value
-            Replicate(), # grad_pse(reserve, unused now)
-            Replicate()  # grad_sink
+            Replicate()  # grad_pse(reserve, unused now)
         ],
         [
             Replicate(), # query
@@ -180,15 +170,14 @@ def npu_fusion_attention_grad_strategy(query, key, value, dy, head_num, input_la
             None if softmax_sum is None else Replicate(),  # softmax_sum
             None if softmax_in is None else Replicate(),   # softmax_in(reserve, unused now)
             None if attention_in is None else Replicate(), # attention_in
-            None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, # others
-            None if sink is None else Replicate() # sink
+            None, None, None, None, None, None, None, None, None, None, None, None, None, None, None # others
         ]
     )
     strategies.append(replicate_strategy)
 
     # only support sharding for sdpa currently, in which pse and padding_mask are not used
     # keep_prob < 1.0 may effect different results under sharding
-    unused_args_in_sdpa = [pse, padding_mask, prefix, actual_seq_qlen, actual_seq_kvlen, sink]
+    unused_args_in_sdpa = [pse, padding_mask, prefix, actual_seq_qlen, actual_seq_kvlen]
     if not all(arg is None for arg in unused_args_in_sdpa) or keep_prob < 1.0:
         return strategies
 
@@ -208,8 +197,7 @@ def npu_fusion_attention_grad_strategy(query, key, value, dy, head_num, input_la
                 Shard(batch_dim), # grad_query
                 Shard(batch_dim), # grad_key
                 Shard(batch_dim), # grad_value
-                Replicate(),      # grad_pse(reserve, unused now)
-                Replicate()       # grad_sink(unsupported now)
+                Replicate()       # grad_pse(reserve, unused now)
             ],
             [
                 Shard(batch_dim),    # query
@@ -225,8 +213,7 @@ def npu_fusion_attention_grad_strategy(query, key, value, dy, head_num, input_la
                 Shard(0) if softmax_sum is not None else None,          # softmax_sum layout: BNS8
                 None if softmax_in is None else Replicate(),            # softmax_in(reserve, unused now)
                 Shard(batch_dim) if attention_in is not None else None, # attention_in
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, # others
-                None # sink
+                None, None, None, None, None, None, None, None, None, None, None, None, None, None, None # others
             ]
         )
         strategies.append(dp_sharding_strategy)
@@ -245,8 +232,7 @@ def npu_fusion_attention_grad_strategy(query, key, value, dy, head_num, input_la
                 Shard(head_dim), # grad_query
                 Shard(head_dim), # grad_key
                 Shard(head_dim), # grad_value
-                Replicate(),     # grad_pse(reserve, unused now)
-                Replicate()      # grad_sink(unsupported now)
+                Replicate()      # grad_pse(reserve, unused now)
             ],
             [
                 Shard(head_dim),     # query
@@ -262,8 +248,7 @@ def npu_fusion_attention_grad_strategy(query, key, value, dy, head_num, input_la
                 Shard(1) if softmax_sum is not None else None,         # softmax_sum layout: BNS8
                 None if softmax_in is None else Replicate(),           # softmax_in(reserve, unused now)
                 Shard(head_dim) if attention_in is not None else None, # attention_in
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, # others
-                None # sink
+                None, None, None, None, None, None, None, None, None, None, None, None, None, None, None # others
             ]
         )
         strategies.append(tp_sharding_strategy)
@@ -271,271 +256,12 @@ def npu_fusion_attention_grad_strategy(query, key, value, dy, head_num, input_la
     return strategies
 
 
-@register_sharding(npu.npu_fusion_attention_v3.default)
-# pylint:disable=huawei-too-many-arguments
-def npu_fusion_attention_v3_strategy(query, key, value, head_num, input_layout, pse=None, padding_mask=None,
-                                  atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647,
-                                  next_tockens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None,
-                                  actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False,
-                                  softmax_layout="", sink=None):
-    strategies = []
-
-    # all replicate strategy
-    replicate_strategy = (
-        [
-            Replicate(),     # attention_out
-            Replicate(),     # softmax_max
-            Replicate(),     # softmax_sum
-            Replicate(),     # softmax_out(reserve, unused now)
-            Replicate(),     # seed
-            Replicate()      # offset
-        ],
-        [
-            Replicate(), # query
-            Replicate(), # key
-            Replicate(), # value
-            None,        # head_num
-            None,        # input_layout
-            None if pse is None else Replicate(),          # pse
-            None if padding_mask is None else Replicate(), # padding_mask
-            None if atten_mask is None else Replicate(),   # atten_mask
-            None, None, None, None, None, None, # others
-            None if actual_seq_qlen is None else Replicate(),    # actual_seq_qlen
-            None if actual_seq_kvlen is None else Replicate(),   # actual_seq_kvlen
-            None, None, None, None, # others
-            None if sink is None else Replicate() # sink
-        ]
-    )
-    strategies.append(replicate_strategy)
-
-    # only support sharding for sdpa currently, in which pse and padding_mask are not used
-    # keep_prob < 1.0 may effect different results under sharding
-    unused_args_in_sdpa = [pse, padding_mask, prefix, actual_seq_qlen, actual_seq_kvlen, sink]
-    if not all(arg is None for arg in unused_args_in_sdpa) or keep_prob < 1.0:
-        return strategies
-
-    # input layout: BSH, SBH, BSND, BNSD, TND
-    # atten_mask layout: BNSS, B1SS, 11SS, SS
-    # dp sharding strategy
-    if 'B' in input_layout:
-        batch_dim = input_layout.index('B')
-        atten_mask_sharding = None
-        if atten_mask is not None:
-            if atten_mask.ndim == 4 and atten_mask.shape[0] != 1: # BNSS, B1SS
-                atten_mask_sharding = Shard(0)
-            else: # 11SS, SS
-                atten_mask_sharding = Replicate()
-        dp_sharding_strategy = (
-            [
-                Shard(batch_dim), # attention_out
-                Shard(0),         # softmax_max layout: BNS8
-                Shard(0),         # softmax_sum layout: BNS8
-                Replicate(),      # softmax_out(reserve, unused now)
-                Replicate(),      # seed
-                Replicate()       # offset
-            ],
-            [
-                Shard(batch_dim),    # query
-                Shard(batch_dim),    # key
-                Shard(batch_dim),    # value
-                None,                # head_num
-                None,                # input_layout
-                None,                # pse
-                None,                # padding_mask
-                atten_mask_sharding, # atten_mask
-                None, None, None, None, None, None, # others
-                None if actual_seq_qlen is None else Replicate(),    # actual_seq_qlen
-                None if actual_seq_kvlen is None else Replicate(),   # actual_seq_kvlen
-                None, None, None, None, # others
-                None # sink
-            ]
-        )
-        strategies.append(dp_sharding_strategy)
-
-    # add tp sharding strategy
-    if 'N' in input_layout:
-        head_dim = input_layout.index('N')
-        atten_mask_sharding = None
-        if atten_mask is not None:
-            if atten_mask.ndim == 4 and atten_mask.shape[1] != 1: # BNSS
-                atten_mask_sharding = Shard(1)
-            else:
-                atten_mask_sharding = Replicate() # B1SS, 11SS, SS
-        tp_sharding_strategy = (
-            [
-                Shard(head_dim), # attention_out
-                Shard(1),        # softmax_max layout: BNS8
-                Shard(1),        # softmax_sum layout: BNS8
-                Replicate(),     # softmax_out(reserve, unused now)
-                Replicate(),     # seed
-                Replicate()      # offset
-            ],
-            [
-                Shard(head_dim),     # query
-                Shard(head_dim),     # key
-                Shard(head_dim),     # value
-                None,                # head_num
-                None,                # input_layout
-                None,                # pse
-                None,                # padding_mask
-                atten_mask_sharding, # atten_mask
-                None, None, None, None, None, None, # others
-                None if actual_seq_qlen is None else Replicate(),    # actual_seq_qlen
-                None if actual_seq_kvlen is None else Replicate(),   # actual_seq_kvlen
-                None, None, None, None, # others
-                None # sink
-            ]
-        )
-        strategies.append(tp_sharding_strategy)
-
-    return strategies
-
-
-@register_sharding(npu.npu_fusion_attention_grad_v3.default)
-def npu_fusion_attention_grad_v3_strategy(query, key, value, dy, head_num, input_layout, pse=None, padding_mask=None,
-                                       atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None,
-                                       attention_in=None, scale_value=1., keep_prob=1., pre_tockens=2147483647,
-                                       next_tockens=2147483647, inner_precise=0, seed=None, offset=None,
-                                       prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0,
-                                       gen_mask_parallel=True, sync=False, softmax_layout="", sink=None):
-    strategies = []
-
-    # all replicate strategy
-    replicate_strategy = (
-        [
-            Replicate(), # grad_query
-            Replicate(), # grad_key
-            Replicate(), # grad_value
-            Replicate(), # grad_pse(reserve, unused now)
-            Replicate()  # grad_sink
-        ],
-        [
-            Replicate(), # query
-            Replicate(), # key
-            Replicate(), # value
-            Replicate(), # dy
-            None,        # head_num
-            None,        # input_layout
-            None if pse is None else Replicate(),          # pse
-            None if padding_mask is None else Replicate(), # padding_mask
-            None if atten_mask is None else Replicate(),   # atten_mask
-            None if softmax_max is None else Replicate(),  # softmax_max
-            None if softmax_sum is None else Replicate(),  # softmax_sum
-            None if softmax_in is None else Replicate(),   # softmax_in(reserve, unused now)
-            None if attention_in is None else Replicate(), # attention_in
-            None, None, None, None, None, # others
-            None if seed is None else Replicate(),        # seed
-            None if offset is None else Replicate(),      # offset
-            None, 
-            None if actual_seq_qlen is None else Replicate(),  # actual_seq_qlen
-            None if actual_seq_kvlen is None else Replicate(), # actual_seq_kvlen
-            None, None, None, None, # others
-            None if sink is None else Replicate() # sink
-        ]
-    )
-    strategies.append(replicate_strategy)
-
-    # only support sharding for sdpa currently, in which pse and padding_mask are not used
-    # keep_prob < 1.0 may effect different results under sharding
-    unused_args_in_sdpa = [pse, padding_mask, prefix, actual_seq_qlen, actual_seq_kvlen, sink]
-    if not all(arg is None for arg in unused_args_in_sdpa) or keep_prob < 1.0:
-        return strategies
-
-    # input layout: BSH, SBH, BSND, BNSD, TND
-    # atten_mask layout: BNSS, B1SS, 11SS, SS
-    # dp sharding strategy
-    if 'B' in input_layout:
-        batch_dim = input_layout.index('B')
-        atten_mask_sharding = None
-        if atten_mask is not None:
-            if atten_mask.ndim == 4 and atten_mask.shape[0] != 1: # BNSS, B1SS
-                atten_mask_sharding = Shard(0)
-            else: # 11SS, SS
-                atten_mask_sharding = Replicate()
-        dp_sharding_strategy = (
-            [
-                Shard(batch_dim), # grad_query
-                Shard(batch_dim), # grad_key
-                Shard(batch_dim), # grad_value
-                Replicate(),      # grad_pse(reserve, unused now)
-                Replicate()       # grad_sink(unsupported now)
-            ],
-            [
-                Shard(batch_dim),    # query
-                Shard(batch_dim),    # key
-                Shard(batch_dim),    # value
-                Shard(batch_dim),    # dy
-                None,                # head_num
-                None,                # input_layout
-                None,                # pse
-                None,                # padding_mask
-                atten_mask_sharding, # atten_mask
-                Shard(0) if softmax_max is not None else None,          # softmax_max layout: BNS8
-                Shard(0) if softmax_sum is not None else None,          # softmax_sum layout: BNS8
-                None if softmax_in is None else Replicate(),            # softmax_in(reserve, unused now)
-                Shard(batch_dim) if attention_in is not None else None, # attention_in
-                None, None, None, None, None, # others
-                None if seed is None else Replicate(),        # seed
-                None if offset is None else Replicate(),      # offset
-                None, 
-                None if actual_seq_qlen is None else Replicate(),  # actual_seq_qlen
-                None if actual_seq_kvlen is None else Replicate(), # actual_seq_kvlen
-                None, None, None, None, # others
-                None # sink
-            ]
-        )
-        strategies.append(dp_sharding_strategy)
-
-    # add tp sharding strategy
-    if 'N' in input_layout:
-        head_dim = input_layout.index('N')
-        atten_mask_sharding = None
-        if atten_mask is not None:
-            if atten_mask.ndim == 4 and atten_mask.shape[1] != 1: # BNSS
-                atten_mask_sharding = Shard(1)
-            else:
-                atten_mask_sharding = Replicate() # B1SS, 11SS, SS
-        tp_sharding_strategy = (
-            [
-                Shard(head_dim), # grad_query
-                Shard(head_dim), # grad_key
-                Shard(head_dim), # grad_value
-                Replicate(),     # grad_pse(reserve, unused now)
-                Replicate()      # grad_sink(unsupported now)
-            ],
-            [
-                Shard(head_dim),     # query
-                Shard(head_dim),     # key
-                Shard(head_dim),     # value
-                Shard(head_dim),     # dy
-                None,                # head_num
-                None,                # input_layout
-                None,                # pse
-                None,                # padding_mask
-                atten_mask_sharding, # atten_mask
-                Shard(1) if softmax_max is not None else None,         # softmax_max layout: BNS8
-                Shard(1) if softmax_sum is not None else None,         # softmax_sum layout: BNS8
-                None if softmax_in is None else Replicate(),           # softmax_in(reserve, unused now)
-                Shard(head_dim) if attention_in is not None else None, # attention_in
-                None, None, None, None, None, # others
-                None if seed is None else Replicate(),        # seed
-                None if offset is None else Replicate(),      # offset
-                None, 
-                None if actual_seq_qlen is None else Replicate(),  # actual_seq_qlen
-                None if actual_seq_kvlen is None else Replicate(), # actual_seq_kvlen
-                None, None, None, None, # others
-                None # sink
-            ]
-        )
-        strategies.append(tp_sharding_strategy)
-
-    return strategies
-
-
-def _infer_npu_fusion_attention_grad_kwargs_spec(
-    op_schema: OpSchema,
-    output_sharding: OutputSharding
-) -> Dict[str, DTensorSpec]:
+def _infer_target_kwargs_spec(op_schema: OpSchema, output_sharding: OutputSharding) -> Dict[str, DTensorSpec]:
+    # in ShardingPropagator.propagate, only the redistribution of args is considered:
+    # 1. if args do not need redistribute, output_sharding.redistribute_schema is None
+    # 2. if args need redistribute, kwargs_schema in output_sharding.redistribute_schema is still from the source input
+    #    schema rather than the selected strategy
+    # therefore we need infer the correct kwargs spec from output spec here
     input_layout = op_schema.args_schema[5]
     batch_dim = input_layout.index('B') if 'B' in input_layout else None
     dp_shard = Shard(batch_dim) if batch_dim is not None else None
@@ -592,6 +318,27 @@ def _infer_npu_fusion_attention_grad_kwargs_spec(
     return kwargs_spec
 
 
+def _redistribute_local_kwargs(op_info: OpInfo):
+    src_kwargs_spec = op_info.schema.kwargs_schema
+    target_kwargs_spec = _infer_target_kwargs_spec(op_info.schema, op_info.output_sharding)
+    new_local_kwargs = {}
+    for key, target_spec in target_kwargs_spec.items():
+        local_tensor = op_info.local_kwargs[key]
+        if isinstance(target_spec, DTensorSpec):
+            src_spec = src_kwargs_spec[key]
+            if src_spec.placements != target_spec.placements:
+                resharded_local_tensor = redistribute_local_tensor(
+                    local_tensor, src_spec, target_spec
+                )
+                new_local_kwargs[key] = resharded_local_tensor
+            else:
+                new_local_kwargs[key] = local_tensor
+        else:
+            new_local_kwargs[key] = local_tensor
+
+    op_info.local_kwargs = new_local_kwargs
+
+
 def _npu_fusion_attention_handler(
         op_call: torch._ops.OpOverload,
         args: Tuple[object, ...],
@@ -642,9 +389,21 @@ def _npu_fusion_attention_handler(
     participating = mesh.get_coordinate() is not None
     if participating:
         # computation that happens in the current rank of the mesh, normal case
-        local_args = get_redistributed_local_args(op_info, output_sharding)
-        local_kwargs = op_info.local_kwargs
-        if op_call == npu.npu_fusion_attention.default or op_call == npu.npu_fusion_attention_v3.default:
+        if output_sharding.needs_redistribute:
+            DTensor._op_dispatcher.redistribute_local_args(
+                op_info,
+                output_sharding.redistribute_schema,
+                output_sharding.use_val_from_redistribute_schema,
+            )
+        local_args = (
+                pytree.tree_unflatten(
+                    cast(list[object], op_info.local_args), op_info.args_tree_spec
+                )
+                if op_info.args_tree_spec
+                else op_info.local_args
+            )
+
+        if op_call == npu.npu_fusion_attention.default:
             # if sharding head_dim in qkv, need recalculate head_num in local args
             input_layout = op_info.local_args[4]
             if 'N' in input_layout:
@@ -655,18 +414,12 @@ def _npu_fusion_attention_handler(
                 local_args = tuple(local_args)
 
             # run local op computation with potentially modified args/kwargs
-            if op_call == npu.npu_fusion_attention.default:
-                local_results = torch_npu.npu_fusion_attention(
-                    *local_args, **local_kwargs
-                )
-            else:
-                local_results = torch_npu.npu_fusion_attention_v3(
-                    *local_args, **local_kwargs
-                )
-        elif op_call == npu.npu_fusion_attention_grad.default or op_call == npu.npu_fusion_attention_grad_v3.default:
-            local_kwargs = get_redistributed_local_kwargs(
-                _infer_npu_fusion_attention_grad_kwargs_spec, op_info, output_sharding
+            local_args = cast(tuple[object, ...], local_args)
+            local_results = torch_npu.npu_fusion_attention(
+                *local_args, **op_info.local_kwargs
             )
+        elif op_call == npu.npu_fusion_attention_grad.default:
+            _redistribute_local_kwargs(op_info)
             # if sharding head_dim in qkv, need recalculate head_num in local args
             input_layout = op_info.local_args[5]
             if 'N' in input_layout:
@@ -675,18 +428,14 @@ def _npu_fusion_attention_handler(
                 local_query = local_args[0]
                 local_args[4] = local_query.size(head_dim)
                 local_args = tuple(local_args)
-            if op_call == npu.npu_fusion_attention_grad.default:
-                local_results = torch_npu.npu_fusion_attention_grad(
-                    *local_args, **local_kwargs
-                )
-            else:
-                local_results = torch_npu.npu_fusion_attention_grad_v3(
-                    *local_args, **local_kwargs
-                )
+            local_args = cast(tuple[object, ...], local_args)
+            local_results = torch_npu.npu_fusion_attention_grad(
+                *local_args, **op_info.local_kwargs
+            )
         else:
             raise NotImplementedError(
                 "_npu_fusion_attention_handler only supports npu_fusion_attention and npu_fusion_attention_grad now."
-            )
+        )
     else:
         # For a non-participating device (happens on rank that does not belong to the device mesh),
         # return empty tensor(s) with correct dtype.
@@ -714,8 +463,6 @@ def _npu_fusion_attention_handler(
 customized_ops = {
     npu.npu_fusion_attention.default: _npu_fusion_attention_handler,
     npu.npu_fusion_attention_grad.default: _npu_fusion_attention_handler,
-    npu.npu_fusion_attention_v3.default: _npu_fusion_attention_handler,
-    npu.npu_fusion_attention_grad_v3.default: _npu_fusion_attention_handler,
 }
 
 old_handlers = DTensor._op_dispatcher._custom_op_handlers
