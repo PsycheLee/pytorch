@@ -3460,9 +3460,9 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
         if (std::holds_alternative<std::string>(options_->hccl_config["hccl_algo"])) {
             auto hcclAlgo = std::get<std::string>(options_->hccl_config["hccl_algo"]);
             uint32_t length = hcclAlgo.length();
-            if (length >= HCCL_COMMON_ALGO_MAX_LENGTH) {
-                length = HCCL_COMMON_ALGO_MAX_LENGTH - 1;
-                TORCH_NPU_WARN("The length of hccl_algo has exceeded the limit HCCL_COMMON_ALGO_MAX_LENGTH(1600) which will be truncated to HCCL_COMMON_ALGO_MAX_LENGTH - 1.");
+            if (length >= HCCL_COMM_ALGO_MAX_LENGTH) {
+                length = HCCL_COMM_ALGO_MAX_LENGTH - 1;
+                TORCH_NPU_WARN("The length of hccl_algo has exceeded the limit HCCL_COMM_ALGO_MAX_LENGTH(1600) which will be truncated to HCCL_COMM_ALGO_MAX_LENGTH - 1.");
             }
             strncpy(config.hcclAlgo, hcclAlgo.c_str(), length);
             config.hcclAlgo[length] = '\0';
@@ -3475,9 +3475,9 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
         if (std::holds_alternative<std::string>(options_->hccl_config["hccl_retry_enable"])) {
             auto hcclRetryEnable = std::get<std::string>(options_->hccl_config["hccl_retry_enable"]);
             uint32_t length = hcclRetryEnable.length();
-            if (length >= HCCL_COMMON_RETRY_ENABLE_MAX_LENGTH) {
-                length = HCCL_COMMON_RETRY_ENABLE_MAX_LENGTH - 1;
-                TORCH_NPU_WARN("The length of hccl_retry_enable has exceeded the limit HCCL_COMMON_RETRY_ENABLE_MAX_LENGTH(50) which will be truncated to HCCL_COMMON_RETRY_ENABLE_MAX_LENGTH - 1.");
+            if (length >= HCCL_COMM_RETRY_ENABLE_MAX_LENGTH) {
+                length = HCCL_COMM_RETRY_ENABLE_MAX_LENGTH - 1;
+                TORCH_NPU_WARN("The length of hccl_retry_enable has exceeded the limit HCCL_COMM_RETRY_ENABLE_MAX_LENGTH(50) which will be truncated to HCCL_COMM_RETRY_ENABLE_MAX_LENGTH - 1.");
             }
             strncpy(config.hcclRetryEnable, hcclRetryEnable.c_str(), length);
             config.hcclRetryEnable[length] = '\0';
@@ -3490,9 +3490,9 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
         if (std::holds_alternative<std::string>(options_->hccl_config["hccl_retry_params"])) {
             auto hcclRetryParams = std::get<std::string>(options_->hccl_config["hccl_retry_params"]);
             uint32_t length = hcclRetryParams.length();
-            if (length >= HCCL_COMMON_RETRY_PARAMS_MAX_LENGTH) {
-                length = HCCL_COMMON_RETRY_PARAMS_MAX_LENGTH - 1;
-                TORCH_NPU_WARN("The length of hccl_retry_params has exceeded the limit HCCL_COMMON_RETRY_PARAMS_MAX_LENGTH(128) which will be truncated to HCCL_COMMON_RETRY_PARAMS_MAX_LENGTH - 1.");
+            if (length >= HCCL_COMM_RETRY_PARAMS_MAX_LENGTH) {
+                length = HCCL_COMM_RETRY_PARAMS_MAX_LENGTH - 1;
+                TORCH_NPU_WARN("The length of hccl_retry_params has exceeded the limit HCCL_COMM_RETRY_PARAMS_MAX_LENGTH(128) which will be truncated to HCCL_COMM_RETRY_PARAMS_MAX_LENGTH - 1.");
             }
             strncpy(config.hcclRetryParams, hcclRetryParams.c_str(), length);
             config.hcclRetryParams[length] = '\0';
