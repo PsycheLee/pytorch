@@ -171,6 +171,14 @@ aclError AclGetCannAttributeList(const aclCannAttr **cannAttrList, size_t *num);
 
 aclError AclGetCannAttribute(aclCannAttr cannAttr, int32_t *value);
 
+bool IsExistAclrtGetErrorVerbose();
+
+aclError AclrtGetErrorVerbose(int32_t deviceId, aclrtErrorInfo *errorInfo);
+
+bool IsExistAclrtRepairError();
+
+aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo);
+
 aclError AclGetDeviceCapability(uint32_t deviceId, aclDeviceInfo deviceInfo, int64_t *value);
 
 aclError AclrtGetMemUceInfo(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, size_t arraySize, size_t *retSize);

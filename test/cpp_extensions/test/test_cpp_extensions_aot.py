@@ -9,6 +9,7 @@ import torch
 import torch.distributed as dist
 import torch.multiprocessing as mp
 import torch_npu
+from torch_npu.npu import _recovery as npu_recovery
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 from torch_npu.testing.common_utils import create_common_tensor
@@ -206,6 +207,38 @@ class TestCppExtensionAOT(TestCase):
         self.assertTrue(os.path.exists(dump_pth + "_py_traceback"))
         os.remove(dump_pth)
         os.remove(dump_pth + "_py_traceback")
+    
+    def test_device_error_verbose_in_exception(self):
+        if not npu_extension.device_error_verbose_supported():
+            self.skipTest("device verbose info not supported on this device")
+        torch_npu.npu.current_device()
+        try:
+            verbose_msg = npu_extension.cache_device_error_verbose()
+        except RuntimeError as exc:
+            self.skipTest(f"unable to fetch device error verbose: {exc}")
+        if "device error type" not in verbose_msg:
+            self.skipTest("device error verbose message unavailable")
+        with self.assertRaisesRegex(RuntimeError, r"device error type \d+"):
+            npu_extension.throw_error_with_device_verbose()
+        npu_extension.clear_device_error_info_for_test()
+
+    def test_restart_device_clears_device_error_info(self):
+        device = torch_npu.npu.current_device()
+        npu_extension.clear_device_error_info_for_test()
+        try:
+            verbose_msg = npu_extension.cache_device_error_verbose()
+        except RuntimeError as exc:
+            self.skipTest(f"unable to fetch device error verbose: {exc}")
+        if "device error type" not in verbose_msg:
+            self.skipTest("device error verbose message unavailable")
+        self.assertGreaterEqual(npu_extension.get_device_error_type_for_test(), 0)
+        try:
+            npu_recovery.restart_device(device)
+        except RuntimeError as exc:
+            self.skipTest(f"restart_device failed on this platform: {exc}")
+        self.assertEqual(npu_extension.get_device_error_type_for_test(), -1)
+        npu_extension.clear_device_error_info_for_test()
+
 
 
 if __name__ == "__main__":
