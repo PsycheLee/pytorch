@@ -307,5 +307,6 @@ aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType
 
 aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes);
 
+bool AclrtPointerGetAttributesExist();
 } // namespace acl
 } // namespace c10_npu

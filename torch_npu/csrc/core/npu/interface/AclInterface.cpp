@@ -1370,5 +1370,13 @@ aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attribut
     return func(ptr, attributes);
 }
 
+bool AclrtPointerGetAttributesExist()
+{
+    const static bool isAclrtPointerGetAttributesExist = []() -> bool {
+        auto func = GET_FUNC(aclrtPointerGetAttributes)
+        return func != nullptr;
+    }();
+    return isAclrtPointerGetAttributesExist;
+}
 } // namespace acl
 } // namespace c10
