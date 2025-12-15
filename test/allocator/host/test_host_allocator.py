@@ -142,6 +142,40 @@ class TestHostCachingAllocator(TestCase):
         self.assertEqual(torch_npu.npu.pin_memory_reserved(), 0)
 
 
+    def test_muti_stream(self):
+        device = torch.device("npu:0")
+        stream1 = torch.npu.Stream(device=device)
+        stream2 = torch.npu.Stream(device=device)
+
+        for i in range(1, 5):
+            tensor = torch.ones([100, 100, i * 10], device=device)
+            event1 = torch.npu.Event()
+
+            with torch.npu.stream(stream1):
+                tensor1 = tensor + 10
+                event1.record()
+                tensor1_cpu = torch.ones([100, 100, i * 10]).pin_memory()
+                tensor1_cpu.copy_(tensor1, non_blocking=True)
+
+            with torch.npu.stream(stream2):
+                stream2.wait_event(event1)
+                tensor2 = tensor1 * 2
+                tensor2_cpu = torch.ones([100, 100, i * 10]).pin_memory()
+                tensor2_cpu.copy_(tensor2, non_blocking=True)
+
+            torch.npu.synchronize()
+            self.assertEqual(tensor1_cpu, tensor1.cpu())
+            self.assertEqual(tensor2_cpu, tensor2.cpu())
+            self.assertEqual(tensor2_cpu, torch.ones([100, 100, i * 10]).cpu() * 22)
+            tensor1_cpu = None
+            tensor2_cpu = None
+
+        torch.npu.synchronize()
+        torch_npu.npu.empty_pin_memory_cache()
+        self.assertEqual(torch_npu.npu.pin_memory_allocated(), 0)
+        self.assertEqual(torch_npu.npu.pin_memory_reserved(), 0)
+
+
     @classmethod
     def tearDownClass(cls):
         instance = cls()
