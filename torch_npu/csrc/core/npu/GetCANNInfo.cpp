@@ -113,7 +113,7 @@ int64_t VersionToNum(std::string versionStr)
 
     bool parsed = false;
     if (tokens.size() == tokenNum3) {
-        if (StartsWith(tokens[index2], "RC")) {   // ([0-9]+).([0-9]+).RC([0-9]+)
+        if (StartsWith(tokens[index2], "RC") && tokens[index2].length() > 2) {   // ([0-9]+).([0-9]+).RC([0-9]+)
             std::string rcNumStr = tokens[index2].substr(2);
             RCVersion = ExtractNumFromStr(rcNumStr);
             if (RCVersion != -1) {
@@ -122,7 +122,7 @@ int64_t VersionToNum(std::string versionStr)
                 RCVersion = -51;
             }
         }
-        if (!parsed && StartsWith(tokens[index2], "T")) {  // ([0-9]+).([0-9]+).T([0-9]+)
+        if (!parsed && StartsWith(tokens[index2], "T") && tokens[index2].length() > 1) {  // ([0-9]+).([0-9]+).T([0-9]+)
             std::string tNumStr = tokens[index2].substr(1);
             TVersion = ExtractNumFromStr(tNumStr);
             if (TVersion != -1) {
@@ -138,7 +138,7 @@ int64_t VersionToNum(std::string versionStr)
     }
 
     if (!parsed && tokens.size() == tokenNum4) {
-        if (StartsWith(tokens[index2], "RC") && StartsWith(tokens[index3], "alpha")) {  // ([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)
+        if (StartsWith(tokens[index2], "RC") && tokens[index2].length() > 2 && StartsWith(tokens[index3], "alpha") && tokens[index3].length() > 5) {  // ([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)
             std::string rcNumStr = tokens[index2].substr(2);
             RCVersion = ExtractNumFromStr(rcNumStr);
             std::string alphaNumStr = tokens[index3].substr(5);
@@ -150,7 +150,7 @@ int64_t VersionToNum(std::string versionStr)
                 alphaVersion = 0;
             }
         }
-        if (!parsed && isDigits(tokens[index2]) && StartsWith(tokens[index3], "alpha")) {  // ([0-9]+).([0-9]+).([0-9]+).alpha([0-9]+)
+        if (!parsed && isDigits(tokens[index2]) && StartsWith(tokens[index3], "alpha") && tokens[index3].length() > 5) {  // ([0-9]+).([0-9]+).([0-9]+).alpha([0-9]+)
             release = ExtractNumFromStr(tokens[index2]);
             weight = 300;
             std::string preNumStr = tokens[index3].substr(5);
