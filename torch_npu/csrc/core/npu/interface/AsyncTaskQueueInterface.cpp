@@ -79,7 +79,7 @@ public:
         : valueParam_(event, allocatorType){};
     ~ValueTask() = default;
     void LaunchValueWrite(c10_npu::NPUStream npuStream);
-    void LaunchValueWait(c10_npu::NPUStream npuStream);
+    void LaunchValueWaitReset(c10_npu::NPUStream npuStream);
 
 private:
     EventParas valueParam_;
@@ -340,23 +340,23 @@ void ValueTask::LaunchValueWrite(c10_npu::NPUStream npuStream)
             c10_npu::enCurrentNPUStream(&params);
             prof_correlation_id = params.correlation_id;
         }
-        ASCEND_LOGD("Event: LaunchValueWrite is successfully executed, event=%p", valueParam_.event);
+        ASCEND_LOGD("External Event: LaunchValueWrite is successfully executed, event=%p", valueParam_.event);
 #ifndef BUILD_LIBTORCH
         at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, EventParas::EVENT_PARAS_MAP[WRITE_VALUE],
             prof_correlation_id);
 #endif
     } else {
         NPU_CHECK_ERROR(aclrtValueWrite(valueParam_.event, 1, 0, npuStream));
-        ASCEND_LOGI("Event: aclrtValueWrite is successfully executed, stream=%p, event=%p", npuStream.stream(false),
+        ASCEND_LOGI("External Event: aclrtValueWrite is successfully executed, stream=%p, event=%p", npuStream.stream(false),
             valueParam_.event);
     }
 }
 
 
-aclError LaunchValueWaitTask(aclrtEvent event, c10_npu::NPUStream npuStream)
+aclError LaunchValueWaitResetTask(aclrtEvent event, c10_npu::NPUStream npuStream)
 {
     ValueTask waitTask(event);
-    waitTask.LaunchValueWait(npuStream);
+    waitTask.LaunchValueWaitReset(npuStream);
 #ifndef BUILD_LIBTORCH
     const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
     if (C10_UNLIKELY(trigger)) {
@@ -367,7 +367,7 @@ aclError LaunchValueWaitTask(aclrtEvent event, c10_npu::NPUStream npuStream)
     return ACL_ERROR_NONE;
 }
 
-void ValueTask::LaunchValueWait(c10_npu::NPUStream npuStream)
+void ValueTask::LaunchValueWaitReset(c10_npu::NPUStream npuStream)
 {
     RECORD_FUNCTION(EventParas::EVENT_PARAS_MAP[WAIT_VALUE], std::vector<c10::IValue>({}));
     if (!npuStream.isSyncLaunchStream() && c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
@@ -378,17 +378,19 @@ void ValueTask::LaunchValueWait(c10_npu::NPUStream npuStream)
         {
             c10_npu::NPUStreamGuard guard(npuStream);
             QueueParas params(WAIT_VALUE, sizeof(EventParas), &valueParam_);
+            c10_npu::NPUEventManager::GetInstance().IncreaseUnwaitedCount(valueParam_.event);
             c10_npu::enCurrentNPUStream(&params);
             prof_correlation_id = params.correlation_id;
         }
-        ASCEND_LOGI("Event: LaunchValueWait is successfully executed, event=%p", valueParam_.event);
+        ASCEND_LOGI("External Event: LaunchValueWaitReset is successfully executed, event=%p", valueParam_.event);
 #ifndef BUILD_LIBTORCH
         at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, EventParas::EVENT_PARAS_MAP[WAIT_VALUE],
             prof_correlation_id);
 #endif
     } else {
         NPU_CHECK_ERROR(aclrtValueWait(valueParam_.event, 1, ACL_VALUE_WAIT_EQ, npuStream));
-        ASCEND_LOGI("Event: aclrtValueWait is successfully executed, stream=%p, event=%p",
+        NPU_CHECK_ERROR(aclrtValueWrite(valueParam_.event, 0, 0, npuStream));
+        ASCEND_LOGI("External Event: aclrtValueWait and aclrtValueWrite is successfully executed, stream=%p, event=%p",
             npuStream.stream(false), valueParam_.event);
     }
 }
