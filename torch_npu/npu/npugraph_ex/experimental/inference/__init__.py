@@ -2,5 +2,5 @@ import torch
 
 
 def use_internal_format_weight(model: torch.nn.Module):
-    import torchair
-    return torchair.experimental.inference.use_internal_format_weight(model)
+    from torch_npu.dynamo.torchair.experimental import inference
+    return inference.use_internal_format_weight(model)
