@@ -100,10 +100,22 @@ LOWERING_OVERLOAD_OP = [
     aten.var_mean,
     aten.var,
 
-    aten.embedding,
     aten.split,
     aten.split_with_sizes,
     aten.nll_loss_forward,
-    aten.gather,
     aten.cat,
+]
+
+INDIRECT_MEM_OPERTION = [
+    aten.embedding,
+    aten.gather,
+    aten.index,
+    aten._unsafe_index,
+    aten.index_put_,
+    aten.index_put,
+    aten._unsafe_index_put,
+    aten.scatter,
+    aten.scatter_,
+    aten.scatter_reduce,
+    aten.scatter_reduce_,
 ]
