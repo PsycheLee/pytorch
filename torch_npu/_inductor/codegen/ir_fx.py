@@ -23,6 +23,7 @@ from torch.utils._sympy.functions import Identity
 
 import torch_npu
 from torch_npu._inductor import ir as npu_ir
+from torch_npu._inductor.codegen.triton_utils import get_byte_per_numel
 from torch_npu._inductor import config as npu_config
 from ..lowering_fx import (
     fetch_graphs,
@@ -699,7 +700,7 @@ def _patch__npu_concatkernel_create(cls, inputs, dim, is_reindex):
                 kernel, dim, offsets_start[i], offsets_end[i], clamp=False))
             concat_kernel.inputs.append(input_buffer)
     else:
-        MAX_SIZE_IN_PER_KERNEL = 1024
+        MAX_SIZE_IN_PER_KERNEL = 4 * 1024 // get_byte_per_numel(inputs[0].get_dtype())
 
         input_sub = []
         prev = 0
@@ -744,7 +745,7 @@ def _patch_npu_concatkernel_realize_into(cls, inputs: Sequence[IRNode], dst: IRN
 
     def inner_fn_insert_slice(idx):
         idx_load = list(idx)
-        output = ops.index_expr(output_size[dim], inputs[0].get_dtype())
+        output = ops.index_expr(output_size[dim], torch.float32)
         for i, inp in enumerate(inputs):
             output = ops.cat_insert_slice(output, inp.make_loader()(idx_load), int(inputs_ranges[i]),
                                           int(inp.get_size()[dim]), int(output_size[dim]))
@@ -762,12 +763,18 @@ def _patch_npu_concatkernel_realize_into(cls, inputs: Sequence[IRNode], dst: IRN
 
     input_strides = [inp.get_stride()[dim - 1] == output_size[dim] for inp in inputs if inp.maybe_get_stride() is not None]
     is_split_inputs = input_strides and all(input_strides)
+    input_graphs = fetch_graphs([inputs])
+    node_name = f'cat_{next(node_id)}'
+    new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.cat, node_name, dim=dim)
+
     if npu_config.use_store_in_cat or is_split_inputs:
         pw = npu_ir.ConcatOutputKernel.create(
             device=inputs[0].get_device(),
             dtype=inputs[0].get_dtype(),
             inner_fn=inner_fn_store,
             ranges=output_size,
+            traced_graph=new_graph,
+            node_name=node_name
         )
     else:
         pw = Pointwise.create(
@@ -775,6 +782,8 @@ def _patch_npu_concatkernel_realize_into(cls, inputs: Sequence[IRNode], dst: IRN
             dtype=inputs[0].get_dtype(),
             inner_fn=inner_fn_insert_slice,
             ranges=output_size,
+            traced_graph=new_graph,
+            node_name=node_name
         )
 
     pw.realize()

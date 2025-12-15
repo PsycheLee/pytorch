@@ -1215,7 +1215,7 @@ def _register_npu_inductor_fallbacks():
         for d, s in enumerate(x.get_size()):
             if not (
                     d in dims
-                    and V.graph.sizevars.evaluate_expr(sympy.Eq(s, 1, size_oblivious=True))
+                    and V.graph.sizevars.evaluate_expr(sympy.Eq(s, 1), size_oblivious=True)
             ):
                 new_shape.append(s)
 
@@ -1428,38 +1428,6 @@ def _register_npu_inductor_fallbacks():
     def select(x, dim, idx):
         idx = View.handle_negative_index(idx, x.get_size()[dim])
         return squeeze(slice_(x, dim, idx, idx + 1), dim)
-
-    @register_lowering(aten.split, type_promotion_kind=None)
-    def split(x, sizes, dim=0):
-        dim = _validate_dim(x, dim, 0)
-        sizes_ = sizes
-
-        # If sizes is an integer (or a SymInt), we turn it into a list of sizes
-        # by computing what the actual size of each chunk should be.
-        if not isinstance(sizes, (list, tuple)):
-            x_size = x.get_size()[dim]
-            chunks = V.graph.sizevars.evaluate_static_shape(
-                FloorDiv(x_size + sizes - 1, sizes)
-            )
-            sizes_ = [sizes] * chunks
-            # The last chunk might have a smaller size than the rest.
-            sizes_[-1] = x_size - (chunks - 1) * sizes
-
-        # From this point, we assume that the sum of the sizes of all chunks
-        # equals the size of the base tensor.
-        result = []
-        start = 0
-        for size in sizes_:
-            end = start + size
-            # No need for clamping here, since we compute the exact
-            # start and end values.
-            result.append(slice_(x, dim, start, end, clamp=False))
-            start = end
-        return result
-
-    @register_lowering(aten.split_with_sizes, type_promotion_kind=None)
-    def split_with_sizes(x, sizes, dim=0):
-        return split(x, sizes, dim)
 
     @register_lowering(aten.unbind, type_promotion_kind=None)
     def unbind(x, dim=0):
@@ -2356,8 +2324,7 @@ def _register_npu_inductor_fallbacks():
         if (
                 is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
         ) and dtype is None:
-            # torch.int64->torch.int32
-            dtype = torch.int32
+            dtype = torch.int64
         if len(x.get_size()) == 0:
             if axis not in [0, -1]:
                 raise ValueError("axis must be 0 or -1")
@@ -2426,18 +2393,95 @@ def _register_npu_inductor_fallbacks():
             x, axis=axis, correction=correction, keepdim=keepdim, return_mean=False
         )
 
+    def inductor_embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
+        if sparse:
+            raise ValueError("Sparse tensors are not supported.")
+        if not isinstance(weight, TensorBox):
+            raise TypeError(f"Expected weight to be a TensorBox, got {type(weight)}.")
+        if not isinstance(indices, TensorBox):
+            raise TypeError(f"Expected indices to be a TensorBox, got {type(indices)}.")
+        if "int" not in str(indices.get_dtype()):
+            raise TypeError(f"indices must have integer dtype, got {indices.get_dtype()}.")
+
+        weight_loader = weight.make_loader()
+        indices_loader = indices.make_loader()
+        indices_ndim = len(indices.get_size())
+        weight_size = weight.get_size()
+        new_size = [*indices.get_size(), *weight_size[1:]]
+
+        def fn(idx):
+            if len(idx) != len(new_size):
+                raise ValueError(f"Length mismatch: len(idx)={len(idx)} != len(new_size)={len(new_size)} ({idx} != {new_size})")
+            var_index = indices_loader(idx[:indices_ndim])
+            weight_idx = [ops.indirect_indexing(var_index, weight_size[0])] + [
+                *idx[indices_ndim:]
+            ]
+            return weight_loader(weight_idx)
+        
+        input_graphs = fetch_graphs([weight, indices])
+        node_name = f'embedding_{next(node_id)}'
+        new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.embedding.default, node_name, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
+
+        return Pointwise.create(
+            device=weight.get_device(),
+            dtype=weight.get_dtype(),
+            inner_fn=fn,
+            ranges=new_size,
+            traced_graph=new_graph,
+            node_name=node_name
+        )
+
+    def lowering_index_select(weight, dim, indices, traced_graph, node_name):
+        if not isinstance(weight, TensorBox):
+            raise TypeError(f"Expected weight to be a TensorBox, got {type(weight)}.")
+        if not isinstance(indices, TensorBox):
+            raise TypeError(f"Expected indices to be a TensorBox, got {type(indices)}.")
+        if "int" not in str(indices.get_dtype()):
+            raise TypeError(f"indices must have integer dtype, got {indices.get_dtype()}.")
+        indices_loader = indices.make_loader()
+        indices_ndim = len(indices.get_size())
+        weight_size = weight.get_size()
+        new_size = [*indices.get_size(), *weight_size[1:]]
+
+        def fn(idx):
+            if len(idx) != len(new_size):
+                raise ValueError(f"Length mismatch: len(idx)={len(idx)} != len(new_size)={len(new_size)} ({idx} != {new_size})")
+            var_index = indices_loader(idx[:indices_ndim])
+            set_indirect = ops.indirect_indexing(var_index, weight_size[0])
+            weight_idx = [set_indirect] + [*idx[indices_ndim:]]
+            index_loader = weight.data.make_indexer()
+            loader_name = weight.data.get_name()
+            return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[0]), [int(size) for size in new_size])
+        return Pointwise.create(
+            device=weight.get_device(),
+            dtype=weight.get_dtype(),
+            inner_fn=fn,
+            ranges=new_size,
+            traced_graph=traced_graph,
+            node_name=node_name
+        )
+
     @register_lowering(aten.embedding, type_promotion_kind=None)
     def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
-        from torch._inductor.lowering import embedding as inductor_embedding
-        node = V._current_node
+        node = V.current_node
         if node.meta.get("skip_lowering", False):
-            return lowering.fallback_handler(aten.embedding.default)(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False)
-
-        return inductor_embedding(weight, indices, padding_idx, scale_grad_by_freq, sparse)
+            return lowering.fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
+        input_graphs = fetch_graphs([weight, indices])
+        node_name = f'embedding_{next(node_id)}'
+        new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.embedding.default, node_name, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
+        return lowering_index_select(weight, 0, indices, new_graph, node_name)
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        out = ConcatKernel.lowering_cat(inputs, dim)
+        input_dims = len(inputs[0].get_size())
+
+        if input_dims > 1:
+            if dim == -1 or dim == input_dims - 1:
+                out = ConcatKernel.lowering_cat(inputs, dim)
+            else:
+                out = lowering.fallback_handler(aten.cat.default)(inputs, dim)
+        else:
+            out = lowering.cat(inputs, dim=dim)
 
         def is_pointwise_ir(x) -> bool:
             if isinstance(x, (TensorBox, ir.StorageBox)):
