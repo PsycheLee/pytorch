@@ -164,9 +164,9 @@ class TestHostCachingAllocator(TestCase):
                 tensor2_cpu.copy_(tensor2, non_blocking=True)
 
             torch.npu.synchronize()
-            self.assertEqual(tensor1_cpu, tensor1.cpu())
-            self.assertEqual(tensor2_cpu, tensor2.cpu())
-            self.assertEqual(tensor2_cpu, torch.ones([100, 100, i * 10]).cpu() * 22)
+            self.assertRtolEqual(tensor1_cpu.numpy(), tensor1.cpu().numpy())
+            self.assertRtolEqual(tensor2_cpu.numpy(), tensor2.cpu().numpy())
+            self.assertRtolEqual(tensor2_cpu.numpy(), (torch.ones([100, 100, i * 10]).cpu() * 22).numpy())
             tensor1_cpu = None
             tensor2_cpu = None
 
