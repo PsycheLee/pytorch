@@ -1360,9 +1360,11 @@ aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attribut
 
 bool AclrtPointerGetAttributesExist()
 {
-    using AclrtPointerGetAttributes = aclError (*)(const void*, aclrtPtrAttributes*);
-    static AclrtPointerGetAttributes func = (AclrtPointerGetAttributes) GET_FUNC(aclrtPointerGetAttributes);
-    return func != nullptr;
+    const static bool isAclrtPointerGetAttributesExist = []() -> bool {
+        auto func = GET_FUNC(aclrtPointerGetAttributes)
+        return func != nullptr;
+    }();
+    return isAclrtPointerGetAttributesExist;
 }
 
 aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value)
