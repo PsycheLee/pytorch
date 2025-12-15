@@ -114,7 +114,7 @@ int64_t VersionToNum(std::string versionStr)
 
     bool parsed = false;
     if (tokens.size() == tokenNum3) {
-       if (StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2) {   // ([0-9]+).([0-9]+).RC([0-9]+)
+        if (StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2) {   // ([0-9]+).([0-9]+).RC([0-9]+)
             std::string rcNumStr = tokens[index2].substr(2);
             RCVersion = ExtractNumFromStr(rcNumStr);
             if (RCVersion != -1) {
