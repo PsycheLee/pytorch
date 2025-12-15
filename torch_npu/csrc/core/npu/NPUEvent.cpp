@@ -92,7 +92,7 @@ void NPUEvent::record(const NPUStream& stream)
         ASCEND_LOGI("External Event: The record is ready to be executed via value write");
         c10_npu::queue::LaunchValueWriteTask(event_, stream);
         is_waited_ = false;
-    }else {
+    } else {
         c10_npu::queue::LaunchRecordEventTask(event_, stream);
     }
     was_recorded_ = true;
@@ -112,12 +112,12 @@ void NPUEvent::block(const NPUStream& stream)
         NPUGuard guard(stream.device_index());
         if (flags_ == ACL_EVENT_EXTERNAL && c10_npu::acl::IsExistValueWaitAndWrite()) {
             ASCEND_LOGI("External Event: The block is ready to be executed via value wait");
-            TORCH_CHECK(!is_waited_, 
+            TORCH_CHECK(!is_waited_,
                 "External event: wait and record operations must be one-to-one.",
                 PTA_ERROR(ErrCode::INTERNAL));
             is_waited_ = true;
             c10_npu::queue::LaunchValueWaitResetTask(event_, stream);
-        }else {
+        } else {
             c10_npu::queue::LaunchWaitEventTask(event_, stream);
         }
     }
