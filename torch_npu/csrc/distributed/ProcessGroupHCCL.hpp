@@ -542,6 +542,11 @@ public:
         return std::string(HCCL_BACKEND_NAME);
     }
 
+    bool supports_coalescing() const override
+    {
+        return true;
+    }
+
     void startCoalescing() override;
 
     c10::intrusive_ptr<c10d::Work> endCoalescing() override;
