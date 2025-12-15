@@ -257,7 +257,7 @@ bool NpuUtils::IsOomError(aclError ret, int index)
             c10_npu::NPUCachingAllocator::FreeDeviceCachedMemory(deviceId);
             return true;
         }
-        AT_ERROR("NPU out of memory. device id: ", deviceId);
+        TORCH_CHECK_WITH(OutOfMemoryError, false, "NPU out of memory. device id: ", deviceId);
     }
     return false;
 }
