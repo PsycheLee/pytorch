@@ -92,6 +92,11 @@ aclError AclrtSetOpWaitTimeout(uint32_t timeout);
 bool IsExistCreateEventExWithFlag();
 
 /**
+ * This API is used to check whether aclrtValueWait and aclrtValueWrite exist
+*/
+bool IsExistValueWaitAndWrite();
+
+/**
  * @ingroup AscendCL
  * @brief create event instance
  *

@@ -70,7 +70,7 @@ aclError LaunchLazyDestroyEventTask(aclrtEvent event, c10::DeviceIndex device_in
 
 aclError LaunchValueWriteTask(aclrtEvent event, c10_npu::NPUStream npuStream);
 
-aclError LaunchValueWaitTask(aclrtEvent event, c10_npu::NPUStream npuStream);
+aclError LaunchValueWaitResetTask(aclrtEvent event, c10_npu::NPUStream npuStream);
 
 } // namespace queue
 } // namespace c10_npu
