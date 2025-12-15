@@ -66,3 +66,4 @@ def get_valid_read_path(path, size_max=MAX_READ_FILE_SIZE_4G, check_user_stat=Tr
     if not is_dir and size_max > 0 and file_stat.st_size > size_max:
         raise ValueError("The file {} exceeds size limitation of {}.".format(path, size_max))
     return real_path
+# ci test
