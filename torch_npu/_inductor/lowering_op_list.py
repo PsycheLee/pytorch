@@ -2,6 +2,8 @@ import os
 
 import torch
 
+from .config import inductor_indirect_memory_simt_template
+
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
@@ -151,5 +153,8 @@ if os.getenv("TRITON_INDEX_FUSION"):
 
 
 if os.getenv("TRITON_EMBEDDING_FUSION"):
-    GENERATE_LIST.append(aten.embedding)    
+    GENERATE_LIST.append(aten.embedding)
+
+
+if inductor_indirect_memory_simt_template and os.getenv("TRITON_EMBEDDING_FUSION"):  
     LOWERING_OVERLOAD_OP.append(aten.embedding)

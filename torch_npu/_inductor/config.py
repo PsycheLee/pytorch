@@ -103,6 +103,9 @@ fallback_warning = os.environ.get("INDUCTOR_ASCEND_FALLBACK_WARNING", False)
 
 use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
 
+# while INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE = 0, use simd and simt_only
+inductor_indirect_memory_simt_template = os.environ.get("INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE", "1") == "1"
+
 # Trace fx graph when lowering and dump.
 dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
                 or check_accuracy \

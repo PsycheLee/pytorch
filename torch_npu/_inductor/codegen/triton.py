@@ -814,6 +814,8 @@ class NPUIndexTritonKernel(TritonKernel):
                 val = int(simplified_tree_numel)
             else:
                 continue
+            if not inductor_npu_config.inductor_indirect_memory_simt_template:
+                val = next_power_of_2(val)
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
         
         for axis in self.sorted_axis:
@@ -1307,10 +1309,15 @@ class NPUIndexTritonKernel(TritonKernel):
 
         for node in self.sorted_axis:
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
-            if ((not node.is_tiling_axis) or
-                is_persistent_reduction_axis or
-                node.is_no_loop_axis):
-                remove_mask_from_node(node.name)
+            if not inductor_npu_config.inductor_indirect_memory_simt_template:
+                if ((not node.is_tiling_axis) or
+                    node.is_no_loop_axis):
+                    remove_mask_from_node(node.name)
+            else:
+                if ((not node.is_tiling_axis) or
+                    is_persistent_reduction_axis or
+                    node.is_no_loop_axis):
+                    remove_mask_from_node(node.name)
 
         sorted_axis_names = [axis.name for axis in self.sorted_axis]
         for mask_var in mask_vars_copy:

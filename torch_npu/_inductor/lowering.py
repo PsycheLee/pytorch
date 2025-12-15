@@ -47,6 +47,7 @@ import torch_npu
 
 from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
+from .config import inductor_indirect_memory_simt_template
 from torch_npu._inductor.ir import ConcatKernel
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
@@ -706,6 +707,8 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
+        if not inductor_indirect_memory_simt_template:
+            return lowering.cat(inputs, dim)
         input_dims = len(inputs[0].get_size())
 
         if input_dims > 1:
