@@ -434,7 +434,7 @@ public:
             size_t device_total;
             NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
 
-            TORCH_CHECK(false,
+            TORCH_CHECK_WITH(OutOfMemoryError, false,
                 "NPU out of memory. NPUWorkspaceAllocator tried to allocate ",
                 format_size(size),
                 "(NPU ", device, "; ",
