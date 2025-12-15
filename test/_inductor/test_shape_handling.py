@@ -18,6 +18,7 @@ import torch_npu.testing
 from torch_npu.testing.common_utils import get_cycles_per_ms
 from torch_npu._inductor.shape_handling import unified_copy
 
+
 class TestShapeHandling(TestCase):
     def test_init_no_input(self):
         shape_handling = torch_npu._inductor.NPUShapeHandling()
@@ -140,6 +141,7 @@ class TestShapeHandling(TestCase):
         outputs = shape_handling.transform([input_tensor], [0])
 
         self.assertTrue(custom_strategy.transform_called)
+
 
 class TestUnifiedCopy(TestCase):
     def test_none_and_simple_types(self):
