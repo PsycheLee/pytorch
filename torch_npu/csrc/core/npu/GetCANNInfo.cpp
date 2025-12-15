@@ -41,17 +41,14 @@ std::vector<std::string> SplitVersionStr(const std::string& str)
     std::string token;
     for (char c : str) {
         if (c == '.') {
-            if (!token.empty()) {
-                tokens.push_back(token);
-                token.clear();
-            }
+            tokens.push_back(token);
+            token.clear();
         } else {
             token += c;
         }
     }
-    if (!token.empty()) {
-        tokens.push_back(token);
-    }
+    tokens.push_back(token);
+
     return tokens;
 }
 
