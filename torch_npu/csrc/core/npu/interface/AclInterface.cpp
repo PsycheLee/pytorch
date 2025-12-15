@@ -112,6 +112,12 @@ LOAD_FUNCTION(aclrtGetResInCurrentThread)
 LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
 LOAD_FUNCTION(aclrtPointerGetAttributes)
 LOAD_FUNCTION(aclrtSetStreamAttribute)
+<<<<<<< HEAD
+=======
+LOAD_FUNCTION(aclrtGetPrimaryCtxState)
+LOAD_FUNCTION(aclrtValueWait)
+LOAD_FUNCTION(aclrtValueWrite)
+>>>>>>> origin/master
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -230,6 +236,15 @@ bool IsExistCreateEventExWithFlag()
     return func != nullptr;
 }
 
+bool IsExistValueWaitAndWrite()
+{
+    typedef aclError(*AclrtValueWaitFunc)(void*, uint64_t, uint32_t, aclrtStream);
+    static AclrtValueWaitFunc funcWait = (AclrtValueWaitFunc)GET_FUNC(aclrtValueWait);
+    typedef aclError(*AclrtValueWriteFunc)(void*, uint64_t, uint32_t, aclrtStream);
+    static AclrtValueWriteFunc funcwrite = (AclrtValueWriteFunc)GET_FUNC(aclrtValueWrite);
+    return funcWait != nullptr && funcwrite != nullptr;
+}
+
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
 {
     typedef aclError(*AclrtCreateEventWithFlagFunc)(aclrtEvent*, uint32_t);
@@ -245,7 +260,8 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
     }
     static AclrtCreateEventWithFlagFunc func = (AclrtCreateEventWithFlagFunc)GET_FUNC(aclrtCreateEventWithFlag);
     TORCH_CHECK(func, "Failed to find function ", "aclrtCreateEventWithFlag", PROF_ERROR(ErrCode::NOT_FOUND));
-    if (flag == ACL_EVENT_EXTERNAL) {
+    if (flag == ACL_EVENT_EXTERNAL && IsExistValueWaitAndWrite()) {
+        ASCEND_LOGI("External Event: Create the external event via AclrtMallocAlign32");
         const uint32_t eventMemSize = 32;
         return AclrtMallocAlign32(event, eventMemSize, ACL_MEM_MALLOC_NORMAL_ONLY);
     }
