@@ -1358,6 +1358,13 @@ aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attribut
     return func(ptr, attributes);
 }
 
+bool AclrtPointerGetAttributesExist()
+{
+    using AclrtPointerGetAttributes = aclError (*)(const void*, aclrtPtrAttributes*);
+    static AclrtPointerGetAttributes func = (AclrtPointerGetAttributes) GET_FUNC(aclrtPointerGetAttributes);
+    return func != nullptr;
+}
+
 aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value)
 {
     typedef aclError (*AclrtSetStreamAttribute)(aclrtStream, aclrtStreamAttr, aclrtStreamAttrValue*);
