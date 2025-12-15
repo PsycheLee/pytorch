@@ -286,7 +286,7 @@ class OptionsTest(TestCase):
                                     input1, world_size)
 
     @skipIfUnsupportMultiNPU(2)
-    def test_all_reduce_with_hccl_options(self):
+    def test_options_hccl_all_reduce_with_hccl_options(self):
         ranks = [2]
         shape = [np.int32, 0, [2, 3, 16]]
         for world_size in ranks:
