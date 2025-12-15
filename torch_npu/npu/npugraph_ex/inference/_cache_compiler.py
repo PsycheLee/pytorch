@@ -2,6 +2,7 @@ import types
 from typing import Optional, Union
 
 import torchair
+from torchair.configs import npugraphex_config
 
 
 class CompiledModel(torchair.inference._cache_compiler.CompiledModel):
@@ -13,7 +14,7 @@ class CompiledModel(torchair.inference._cache_compiler.CompiledModel):
                       tp_rank: Optional[int] = None, pp_rank: Optional[int] = None, **kwargs) -> str:
         compile_config = torchair.CompilerConfig()
         compile_config.mode = "reduce-overhead"
-        torchair.configs.npugraphex_config._process_kwargs_options(compile_config, kwargs)
+        npugraphex_config._process_kwargs_options(compile_config, kwargs)
         return torchair.inference._cache_compiler.CompiledModel.get_cache_bin(func, config=compile_config, dynamic=dynamic, cache_dir=cache_dir,
                                      tp_rank=tp_rank, pp_rank=pp_rank, ge_cache=False, global_rank=global_rank, **kwargs)
 
@@ -23,5 +24,5 @@ class ModelCacheSaver(torchair.inference._cache_compiler.ModelCacheSaver):
                  decompositions: Optional[dict] = None, **kwargs):
         compile_config = torchair.CompilerConfig()
         compile_config.mode = "reduce-overhead"
-        torchair.configs.npugraphex_config._process_kwargs_options(compile_config, kwargs)
+        npugraphex_config._process_kwargs_options(compile_config, kwargs)
         super().__init__(func, config=compile_config, cache_bin=cache_bin, dynamic=dynamic, decompositions=decompositions, ge_cache=False)
