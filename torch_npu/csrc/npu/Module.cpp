@@ -161,15 +161,9 @@ NPUDeviceProp* GetDeviceProperties(int64_t deviceid)
         aclError err = c10_npu::acl::AclrtDeviceGetUuid(deviceid, &uuid);
         if (err == ACL_ERROR_NONE) {
             prop.uuid = uuid.bytes;
-        } else if (err == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
-            TORCH_NPU_WARN_ONCE("DeviceGetUuid Feature is not supported, the uuid will return None. "
-                "If you want to get uuid, please use the matching driver version and supported soc.");
-        } else {
+        } else if (err != ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
             NPU_CHECK_ERROR_WITHOUT_UCE(err);
         }
-    } else {
-        TORCH_NPU_WARN_ONCE("Failed to find function aclrtDeviceGetUuid, the uuid will return None. "
-            "If you want to get uuid, please upgrade CANN to the matching version.");
     }
 
     return &prop;
