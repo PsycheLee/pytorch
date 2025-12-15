@@ -3,9 +3,9 @@
 
 #include "torch_npu/csrc/core/npu/NPUGraph.h"
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
-#include "torch_npu/csrc/npu/Stream.h"
-#include "torch_npu/csrc/npu/Graph.h"
 #include "torch_npu/csrc/npu/Event.h"
+#include "torch_npu/csrc/npu/Graph.h"
+#include "torch_npu/csrc/npu/Stream.
 #include "op_plugin/OpApiInterface.h"
 
 template <typename T>
@@ -140,7 +140,7 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                     "Tensor? value_antiquant_offset=None, "
                     "Tensor? block_table=None, "
                     "Tensor? query_padding_size=None, "
-                    "Tensor? kv_padding_size=None, " //20
+                    "Tensor? kv_padding_size=None, " // 20
                     "Tensor? key_shared_prefix=None, "
                     "Tensor? value_shared_prefix=None, "
                     "SymIntArrayRef actual_shared_prefix_len=None, "
@@ -150,7 +150,7 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                     "int64_t num_heads=1, "
                     "double scale=1.0, "
                     "int64_t pre_tokens=2147483647, "
-                    "int64_t next_tokens=2147483647, " //30
+                    "int64_t next_tokens=2147483647, " // 30
                     "std::string input_layout=\"BSH\", "
                     "int64_t num_key_value_heads=0, "
                     "int64_t sparse_mode=0, "
@@ -160,7 +160,7 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                     "int64_t key_antiquant_mode=0, "
                     "int64_t value_antiquant_mode=0, "
                     "bool softmax_lse_flag=False, "
-                    "Tensor? workspace=None, " //40
+                    "Tensor? workspace=None, " // 40
                     "TensorList out)"
                 });
 
@@ -173,9 +173,9 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                 torch::PythonArgs py_args = parser.parse(args_ptr, kwargs_ptr, parsed);
 
                 // 4. 必选参数
-                at::Tensor query = py_args.tensor(0);    // 索引0：query（必选）
-                at::Tensor key = py_args.tensor(1);      // 索引1：key（必选）
-                at::Tensor value = py_args.tensor(2);    // 索引2：value（必选）
+                at::Tensor query = py_args.tensor(0);
+                at::Tensor key = py_args.tensor(1);
+                at::Tensor value = py_args.tensor(2);
 
                 // 5. 可选参数
                 c10::optional<at::Tensor> pse_shift = py_args.optionalTensor(3);
