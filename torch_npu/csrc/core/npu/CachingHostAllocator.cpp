@@ -255,16 +255,25 @@ void process_host_mem_location_type(const c10::Storage& storage, c10_npu::NPUStr
 // process non_blocking copy between host and device
 void process_non_blocking_copy(const c10::Storage& storage, void *currentPtr, c10_npu::NPUStream stream, aclrtMemcpyKind kind)
 {
-    aclrtPtrAttributes attributes;
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtPointerGetAttributes(currentPtr, &attributes), "aclrtPointerGetAttributes");
-    ASCEND_LOGD("The ptr is %p, and currentPtr is %p", storage.mutable_data(), currentPtr);
-
-    aclrtMemLocationType ptrType = attributes.location.type;
-    ASCEND_LOGD("The aclrtMemType of currentPtr(%p) is %d", currentPtr, ptrType);
-    if (ptrType == ACL_MEM_LOCATION_TYPE_HOST) {
-        process_host_mem_location_type(storage, stream);
+    if (c10_npu::acl::AclrtPointerGetAttributesExist()) {
+        aclrtPtrAttributes attributes;
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtPointerGetAttributes(currentPtr, &attributes), "aclrtPointerGetAttributes");
+        ASCEND_LOGD("The ptr is %p, and currentPtr is %p", storage.mutable_data(), currentPtr);
+        aclrtMemLocationType ptrType = attributes.location.type;
+        ASCEND_LOGD("The aclrtMemType of currentPtr(%p) is %d", currentPtr, ptrType);
+        if (ptrType == ACL_MEM_LOCATION_TYPE_HOST) {
+            process_host_mem_location_type(storage, stream);
+        } else {
+            NPU_CHECK_ERROR(process_unregistered_mem_location_type(stream, kind), "aclrtSynchronizeStreamWithTimeout");
+        }
     } else {
-        NPU_CHECK_ERROR(process_unregistered_mem_location_type(stream, kind), "aclrtSynchronizeStreamWithTimeout");
+        ASCEND_LOGD("The AclrtPointerGetAttributes func does not exist.")
+        if (at_npu::native::ptr_exist(storage.mutable_data())) {
+            ASCEND_LOGD("The ptr is allocated by torch_npu, then need to record stream.");
+            CachingHostAllocator_recordEvent(storage.mutable_data(), storage.data_ptr().get_context(), stream);
+        } else {
+            NPU_CHECK_ERROR(process_unregistered_mem_location_type(stream, kind), "aclrtSynchronizeStreamWithTimeout");
+        }
     }
 }
 
