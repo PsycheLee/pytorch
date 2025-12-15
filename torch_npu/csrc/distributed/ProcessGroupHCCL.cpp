@@ -3448,11 +3448,11 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
         }
     }
 
-    if (options_->hccl_config.find("hccl_exec_time_out") != options_->hccl_config.end()) {
-        if (std::holds_alternative<int32_t>(options_->hccl_config["hccl_exec_time_out"])) {
-            config.hcclExecTimeOut = std::get<int32_t>(options_->hccl_config["hccl_exec_time_out"]);
+    if (options_->hccl_config.find("hccl_exec_timeout") != options_->hccl_config.end()) {
+        if (std::holds_alternative<int32_t>(options_->hccl_config["hccl_exec_timeout"])) {
+            config.hcclExecTimeOut = std::get<int32_t>(options_->hccl_config["hccl_exec_timeout"]);
         } else {
-            TORCH_CHECK(false, "Value type of hccl_exec_time_out should be int.", DIST_ERROR(ErrCode::TYPE));
+            TORCH_CHECK(false, "Value type of hccl_exec_timeout should be int.", DIST_ERROR(ErrCode::TYPE));
         }
     }
 

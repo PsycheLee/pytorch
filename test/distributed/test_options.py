@@ -42,6 +42,26 @@ class OptionsTest(TestCase):
         dist.all_reduce(input1, group=pg)
 
     @classmethod
+    def _test_all_reduce_with_hccl_options(cls, rank, ranks, world_size, input1):
+        options = torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()
+        hccl_config1 = {"hccl_buffer_size": 300, "group_name": "custom"}
+        options.hccl_config = hccl_config1
+        OptionsTest._init_dist_hccl(rank, options, world_size)
+        input1 = input1.npu()
+        dist.all_reduce(input1)
+        hccl_config2 = {"hccl_buffer_size": 200}
+        options.hccl_config = hccl_config2
+        dist.all_reduce(input1)
+        default_pg = c10d._get_default_group()._get_backend(torch.device('npu'))
+        test_case = TestCase()
+        test_case.assertEqual(default_pg.options.hccl_config, hccl_config1,
+                              "Once Options are set for a ProcessGroupHCCL, later changes to Options won't affect "
+                              "that ProcessGroupHCCL.")
+        test_case.assertEqual(default_pg.options.hccl_config.get("group_name", ""), "custom")
+        pg = dist.new_group(backend='hccl', ranks=ranks, pg_options=options)
+        dist.all_reduce(input1, group=pg)
+
+    @classmethod
     def _test_options_wrong_type(cls, rank, hccl_config, error_expect, world_size, input1):
         options = torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()
         options.hccl_config = hccl_config
@@ -66,6 +86,22 @@ class OptionsTest(TestCase):
     @classmethod
     def _test_options_hccl_op_expansion_mode_wrong_types(cls, rank, ranks, world_size, input1):
         cls._test_options_wrong_type(rank, {"hccl_op_expansion_mode": "123"}, "Value type of hccl_op_expansion_mode should be int.", world_size, input1)
+
+    @classmethod
+    def _test_options_hccl_exec_timeout_wrong_type(cls, rank, ranks, world_size, input1):
+        cls._test_options_wrong_type(rank, {"hccl_exec_timeout": "123"}, "Value type of hccl_exec_timeout should be int.", world_size, input1)
+
+    @classmethod
+    def _test_options_hccl_algo_wrong_type(cls, rank, ranks, world_size, input1):
+        cls._test_options_wrong_type(rank, {"hccl_algo": 123}, "Value type of hccl_algo should be string.", world_size, input1)
+
+    @classmethod
+    def _test_options_hccl_retry_enable_wrong_type(cls, rank, ranks, world_size, input1):
+        cls._test_options_wrong_type(rank, {"hccl_retry_enable": 123}, "Value type of hccl_retry_enable should be string.", world_size, input1)
+
+    @classmethod
+    def _test_options_hccl_retry_params_wrong_type(cls, rank, ranks, world_size, input1):
+        cls._test_options_wrong_type(rank, {"hccl_retry_params": 123}, "Value type of hccl_retry_params should be string.", world_size, input1)
 
     def _test_multiprocess(self, f, input1, world_size):
         ctx = mp.get_context('spawn')
@@ -129,6 +165,43 @@ class OptionsTest(TestCase):
             exp_input, input1 = create_common_tensor(shape, -10, 10)
             self._test_multiprocess(OptionsTest._test_options_hccl_op_expansion_mode_wrong_types,
                                     input1, world_size)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_options_hccl_exec_timeout_wrong_type(self):
+        ranks = [2]
+        shape = [np.int32, 0, [2, 3, 16]]
+        for world_size in ranks:
+            exp_input, input1 = create_common_tensor(shape, -10, 10)
+            self._test_multiprocess(OptionsTest._test_options_hccl_exec_timeout_wrong_type,
+                                    input1, world_size)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_options_hccl_algo_wrong_type(self):
+        ranks = [2]
+        shape = [np.int32, 0, [2, 3, 16]]
+        for world_size in ranks:
+            exp_input, input1 = create_common_tensor(shape, -10, 10)
+            self._test_multiprocess(OptionsTest._test_options_hccl_algo_wrong_type,
+                                    input1, world_size)
+    
+    @skipIfUnsupportMultiNPU(2)
+    def test_options_hccl_retry_enable_wrong_type(self):
+        ranks = [2]
+        shape = [np.int32, 0, [2, 3, 16]]
+        for world_size in ranks:
+            exp_input, input1 = create_common_tensor(shape, -10, 10)
+            self._test_multiprocess(OptionsTest._test_options_hccl_retry_enable_wrong_type,
+                                    input1, world_size)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_options_hccl_retry_params_wrong_type(self):
+        ranks = [2]
+        shape = [np.int32, 0, [2, 3, 16]]
+        for world_size in ranks:
+            exp_input, input1 = create_common_tensor(shape, -10, 10)
+            self._test_multiprocess(OptionsTest._test_options_hccl_retry_params_wrong_type,
+                                    input1, world_size)
+
 
 if __name__ == '__main__':
     run_tests()
