@@ -271,6 +271,6 @@ class DistMatrixOpsTest(DTensorTestBase):
         for spec in shard_specs_comb:
             test_placement_comb([spec[0]], [spec[1]])
 
-
+    def test_npu_all_gather_base_mm
 if __name__ == "__main__":
     run_tests()
