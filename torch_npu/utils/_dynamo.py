@@ -1,3 +1,4 @@
+import os
 import inspect
 import sys
 import os	 
@@ -133,7 +134,7 @@ class _InductorNpuRegistry:
         if cls._has_inited:
             return True
         # Maybe initialized by call `import torch_npu._inductor` manually.
-        if 'torch_npu._inductor' in sys.modules:
+        if 'torch_npu._inductor' in sys.modules:	 
             cls._has_inited = True
         return cls._has_inited
 
@@ -209,14 +210,6 @@ def patch_inductor_wrapper():
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
-            try:
-                import torch_mlir
-                from torch_mlir import ir
-            except ImportError as e:
-                raise ImportError("torch_mlir is not installed, install it first.") from e
-
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
 
         elif self.config.get("npu_backend") == "dvm" or torch._inductor.config.npu_backend == "dvm":
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
