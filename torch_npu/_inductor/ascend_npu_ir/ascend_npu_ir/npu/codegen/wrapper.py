@@ -1,6 +1,7 @@
 import sympy
 import functools
 import torch
+import torch_npu
 from torch._inductor.virtualized import V
 from torch._inductor import config, ir
 
