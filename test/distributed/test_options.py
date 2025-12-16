@@ -153,9 +153,12 @@ class OptionsTest(TestCase):
         options.hccl_config = hccl_config
         input1 = input1.npu()
         test_case = TestCase()
-        with test_case.assertRaisesRegex(RuntimeError, error_expect):
+        with test_case.assertRaises(RuntimeError) as cm:
             OptionsTest._init_dist_hccl(rank, options, world_size)
             dist.all_reduce(input1)
+        
+        test_case.assertTrue(error_expect in str(cm.exception),
+            f"Expected error messages '{error_expect}' not found in actual error: {str(cm.exception)}")
 
     @classmethod
     def _test_options_group_name_wrong_types(cls, rank, ranks, world_size, input1):
@@ -216,8 +219,6 @@ class OptionsTest(TestCase):
         except RuntimeError as e:
             if "HCCL function error" or "call hccl api failed" in str(e):
                 test_case.assertTrue(True, "HCCL init failed as expected")
-            else:
-                test_case.fail(f"unexpected error: {str(e)}")
 
         finally:
             if dist.is_initialized():
