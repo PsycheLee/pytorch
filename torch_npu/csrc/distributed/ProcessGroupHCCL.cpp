@@ -3922,9 +3922,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         // When coalescing, we don't create a Work object for individual ops.
         // Instead, we stash the tensors for allocator safety and the Work
         // will be created in endCoalescing.
-        for (const auto& tensor : tensors) {
-            coalescedTensors_.stash(tensor);
-        }
+        coalescedTensors_.stash(tensors);
         // Create a dummy work pointer for pre/post processing
         work = nullptr;
     } else {
