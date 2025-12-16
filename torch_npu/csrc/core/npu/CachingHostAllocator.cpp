@@ -428,9 +428,9 @@ void process_non_blocking_copy(void* ptr, void* currentPtr, c10_npu::NPUStream s
         }
     } else {
         ASCEND_LOGD("The AclrtPointerGetAttributes func does not exist.")
-        if (at_npu::native::ptr_exist(storage.mutable_data())) {
+        if (CachingHostAllocator_isPinned(ptr)) {
             ASCEND_LOGD("The ptr is allocated by torch_npu, then need to record stream.");
-            CachingHostAllocator_recordEvent(storage.mutable_data(), storage.data_ptr().get_context(), stream);
+            NPU_CHECK_ERROR(CachingHostAllocator_recordEvent(ptr, kind, stream), "stream record failed.");
         } else {
             NPU_CHECK_ERROR(process_unregistered_mem_location_type(stream, kind), "aclrtSynchronizeStreamWithTimeout");
         }
