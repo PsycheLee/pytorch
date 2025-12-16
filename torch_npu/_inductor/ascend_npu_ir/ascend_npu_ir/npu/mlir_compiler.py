@@ -192,10 +192,9 @@ class NpuMlirCompiler:
     
     def get_launch_dynamic(self, function, tiling_func, tiling_size):
         block_dim = anir_config.block_dim
+        arg_tiling_device = torch.empty((tiling_size // 8), device='npu', dtype=torch.int64)
         def kernel_call(*args, stream=None):
-            arg_tiling_device = torch.empty((tiling_size // 8), device='npu', dtype=torch.int64)
             self.launch(block_dim, stream, function, tiling_func, tiling_size, arg_tiling_device, None, None, None, *args)
-            del arg_tiling_device
         return kernel_call
     
     def get_launch(self, function):
@@ -231,9 +230,6 @@ class NpuMlirCompiler:
         self.fx_graph_launcher = launcher
         if kernel_path.endswith('_fx_fallback'):
             if auto_fallback:
-                if anir_config.fallback_warning:
-                    print(f"This kernel {self.kernel_name} has been fallback to the eager fx graph mode, ", \
-                    "which will lead to a significant decrease in performance.", flush=True)
                 if anir_config.fallback_dump and not disable_dump:
                     self.fx_subgraph_dump('fallback')
         logger.info(f"register launcher {launcher} {kernel_path} success")
