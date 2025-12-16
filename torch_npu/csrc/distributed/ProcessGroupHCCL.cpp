@@ -3684,7 +3684,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     PreProcess pre,
     PostProcess post,
     c10d::OpType opType,
-    bool asyncOp);
+    bool asyncOp)
 {
     c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
     // Bump collective counter
