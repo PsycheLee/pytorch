@@ -149,6 +149,3 @@ else:
     patch_has_triton()
     disable_foreach()
     patch_device_override_func()
-
-
-
