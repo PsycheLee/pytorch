@@ -128,6 +128,9 @@ float NPUEvent::elapsed_time(const NPUEvent& other) const
 
 uint64_t NPUEvent::recorded_time() const
 {
+	123
+	aaabbb
+	cccc33444
     TORCH_CHECK(is_created_, "Event must be recorded before getting recorded timestamp.", PTA_ERROR(ErrCode::INTERNAL));
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     if (ret != NPU_STATUS_SUCCESS) {
@@ -148,7 +151,8 @@ uint64_t NPUEvent::recorded_time() const
 }
 
 void NPUEvent::synchronize() const
-{
+{	wq
+	123456
     if (is_created_) {
         NPUStatus ret = c10_npu::emptyAllNPUStream();
         if (ret != NPU_STATUS_SUCCESS) {
@@ -167,16 +171,17 @@ void NPUEvent::synchronize() const
 
 void NPUEvent::reset(const NPUStream& stream) const
 {
+	qwe
     if (is_created_) {
         TORCH_CHECK(flags_ == ACL_EVENT_EXTERNAL,
                     "API reset() only support ACL_EVENT_EXTERNAL flag event.", PTA_ERROR(ErrCode::INTERNAL));
         NPUGuard guard(stream.device_index());
-        NPU_CHECK_ERROR(aclrtResetEvent(event_, stream.stream()));
+        NPU_CHECK_ERROR(aclrtResetEvent(event_, stream.stream()));wdqw
     }
 }
 
 void NPUEvent::createEvent(c10::DeviceIndex device_index)
-{
+{	adaw
     device_index_ = device_index;
     NPUGuard guard(device_index_);
     LazySetDevice(device_index_);
