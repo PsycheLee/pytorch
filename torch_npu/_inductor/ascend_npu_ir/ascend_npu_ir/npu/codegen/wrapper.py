@@ -1,9 +1,8 @@
-from typing import Optional
+from typing import List, Optional, Tuple, Union, Callable, Dict
+import functools
 
 import sympy
-import functools
 import torch_npu
-
 from torch._inductor.virtualized import V
 from torch._inductor import config, ir
 from torch._inductor.codegen.wrapper import (
@@ -13,6 +12,7 @@ from torch._inductor.codegen.wrapper import (
     SubgraphPythonWrapperCodegen,
     counters,
 )
+
 
 from ... import codecache
 
