@@ -42,15 +42,13 @@ class TestPatchGetenv(TestCase):
     def test_env_log_when_enabled_env(self):
         rc, out = _run_in_subprocess(enable_env=True)
         self.assertTrue(rc == 0, f"subprocess failed rc={rc}\n{out}")
-        self.assertIn("FOO_TEST = bar", out)
-        self.assertTrue("[os.environ.get]" in out or "[os.getenv]" in out)
+        self.assertIn("get env FOO_TEST = bar", out)
 
     def test_no_env_log_when_disabled_env(self):
         rc, out = _run_in_subprocess(enable_env=False)
         self.assertTrue(rc == 0, f"subprocess failed rc={rc}\n{out}")
         self.assertNotIn("FOO_TEST = bar", out)
-        self.assertNotIn("[os.getenv]", out)
-        self.assertNotIn("[os.environ.get]", out)
+        self.assertNotIn("get env", out)
 
 
 if __name__ == "__main__":
