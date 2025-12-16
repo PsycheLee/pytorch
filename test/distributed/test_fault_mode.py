@@ -146,7 +146,11 @@ class TestMode(TestCase):
         process.terminate()
         process.wait()
         self.assertIn(
-            "The execution of the internal task times out",
+            "wait for compute device to finish failed",
+            message
+        )
+        self.assertIn(
+            "times out",
             message
         )
 
