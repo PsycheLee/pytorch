@@ -146,7 +146,7 @@ class TestMode(TestCase):
         process.terminate()
         process.wait()
         self.assertIn(
-            "The wait execution of the Notify register times out",
+            "The execution of the internal task times out",
             message
         )
 
