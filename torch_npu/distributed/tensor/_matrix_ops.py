@@ -3,21 +3,9 @@ from typing import cast, Any, Dict, List, Sequence, Tuple
 
 import torch
 from torch.distributed._tensor.experimental import register_sharding
-from torch.distributed._tensor.placement_types import DTensorSpec
-from torch.distributed.device_mesh import DeviceMesh
-from torch.distributed.tensor._ops.utils import (
-    generate_redistribute_costs,
-    register_op_strategy,
-    normalize_dim
-)
-from torch.distributed.tensor._ops._math_ops import (
-    _replicate_dims_start_at,
-    _infer_reduce_dims_map,
-    map_placements_after_reduction
-)
-
-from torch.distributed.tensor._redistribute import redistribute_local_tensor
-from torch.distributed.tensor import DTensor, Replicate, Shard
+from torch.distributed.tensor._dtensor_spec import DTensorSpec, TensorMeta
+from torch.distributed.tensor._ops.utils import register_op_strategy
+from torch.distributed.tensor import DTensor, Partial, Replicate, Shard
 from torch.distributed.tensor._op_schema import (
     OpInfo,
     OpSchema,
@@ -32,6 +20,13 @@ except ImportError:
     from torch.utils import _pytree as pytree
 
 import torch_npu
+
+from ._common import (
+    get_redistributed_local_args,
+    get_redistributed_local_kwargs,
+    get_empty_local_results
+)
+
 
 aten = torch.ops.aten
 npu = torch.ops.npu
@@ -398,6 +393,102 @@ def _npu_apply_adam_w_handler(
         return tuple(out_dts) if len(out_dts) > 1 else out_dts[0]
     else:
         return DTensor._op_dispatcher.wrap(local_results, output_sharding.output_spec)
+
+
+@register_sharding(npu.npu_all_gather_base_mm.default)
+def npu_all_gather_base_mm_strategy(x1, x2, hcom, world_size, bias=None, x1_scale=None, x2_scale=None, gather_index=0,
+                                    gather_output=True, comm_turn=0, output_dtype=None, comm_mode=None):
+    # npu_all_gather_base_mm(Tensor input, Tensor x2, str hcom, int world_size, *, Tensor? bias=None,
+    #                        Tensor? x1_scale=None, Tensor? x2_scale=None, int gather_index=0, bool gather_output=True,
+    #                        int comm_turn=0, ScalarType? output_dtype=None, str? comm_mode=None) -> (Tensor, Tensor)
+    strategies = []
+
+    # op only support gather_index=0(i.e. allgather x1) now
+    if gather_index != 0:
+        raise NotImplementedError("npu_all_gather_base_mm only support gather_index=0 now.")
+    # since this op all gather x1 in dim 0, x1 should be S(0) and output is R
+    sharding_strategy = (
+        [
+            Replicate(), # output
+            Replicate()  # gather_out
+        ],
+        [
+            Shard(0),    # x1
+            Replicate(), # x2
+            None,        # hcom
+            None,        # world_size
+            None if bias is None else Replicate(),     # bias, shape(n,)
+            None if x1_scale is None else Shard(0),    # x1_scale, shape(m, 1)
+            None if x2_scale is None else Replicate(), # x2_scale, shape(1, n)
+            None, None, None, None, None # gather_index, gather_output, comm_turn, output_dtype, comm_mode
+        ]
+    )
+    strategies.append(sharding_strategy)
+
+    return strategies
+
+
+def _infer_npu_all_gather_base_mm_kwargs(
+    op_schema: OpSchema,
+    output_sharding: OutputSharding
+) -> Dict[str, DTensorSpec]:
+    kwargs_spec = {}
+    for key, spec in op_schema.kwargs_schema.items():
+        if not isinstance(spec, DTensorSpec):
+            kwargs_spec[key] = spec
+            continue
+        target_placement = []
+        for _ in range(spec.mesh.ndim):
+            if key == 'x1_scale':
+                target_placement.append(Shard(0))
+            else: # bias, x2_scale
+                target_placement.append(Replicate())
+
+        kwargs_spec[key] = DTensorSpec(mesh=spec.mesh, placements=target_placement, tensor_meta=spec.tensor_meta)
+
+    return kwargs_spec
+
+
+def npu_all_gather_base_mm_handler(
+        op_call: torch._ops.OpOverload,
+        args: Tuple[object, ...],
+        kwargs: Dict[str, object],
+) -> object:
+    # extract local tensor and sharding infos to a OpInfo
+    op_info = DTensor._op_dispatcher.unwrap_to_op_info(op_call, args, kwargs)
+
+    # sharding propagation
+    DTensor._op_dispatcher.sharding_propagator.propagate(op_info)
+    output_sharding = op_info.output_sharding
+
+    mesh = op_info.compute_mesh
+    participating = mesh.get_coordinate() is not None
+    if participating:
+        # computation that happens in the current rank of the mesh, normal case
+        local_args = get_redistributed_local_args(op_info, output_sharding)
+        local_kwargs = get_redistributed_local_kwargs(_infer_npu_all_gather_base_mm_kwargs, op_info, output_sharding)
+
+        # in ShardingPropagator.propagate output meta is inferred from dtensor input meta(i.e. meta.shape * world_size)
+        # but for all-gather like ops, actual output shape should local_input.shape * world_size
+        # since this op only support strategy with x1: S(0), we can correct output meta by dividing world_size here
+        def get_output_meta(tensor_meta, dim, world_size):
+            if world_size == 0:
+                return tensor_meta
+            new_shape = list(tensor_meta.shape)
+            new_shape[dim] = new_shape[dim] // world_size
+            return TensorMeta(shape=torch.Size(new_shape), stride=tensor_meta.stride, dtype=tensor_meta.dtype)
+        world_size = args[3]
+        for spec in output_sharding.output_spec:
+            tensor_meta = spec.tensor_meta
+            spec.tensor_meta = get_output_meta(tensor_meta, 0, world_size)
+
+        local_results = op_call(*local_args, **local_kwargs)
+    else:
+        # For a non-participating device (happens on rank that does not belong to the device mesh),
+        # return empty tensor(s) with correct dtype.
+        local_results = get_empty_local_results(op_info, output_sharding)
+
+    return DTensor._op_dispatcher.wrap(local_results, output_sharding.output_spec)
 
 customized_ops = {
     npu.npu_grouped_matmul.default: _npu_grouped_matmul_handler,
