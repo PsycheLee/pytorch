@@ -148,6 +148,10 @@ class TestMode(TestCase):
             "wait for compute device to finish failed",
             message
         )
+        self.assertIn(
+            "times out",
+            message
+        )
 
 
 
