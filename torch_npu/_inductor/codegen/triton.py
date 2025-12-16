@@ -2357,9 +2357,23 @@ class NPUIndexTritonKernel(TritonKernel):
                 indirect_dim, indirect_var = next(((dim, var) for dim, var in enumerate(indirect_output_vars) if symbol_is_type(var, SymT.TMP)), None)
                 if indirect_dim is None:
                     raise RuntimeError(f"indirect_dim is None in {output_index}")
-                dst_stride = tuple(reversed(indirect_output_analyzer.all_stride_list))
 
+                dst_stride = tuple(reversed(indirect_output_analyzer.all_stride_list))
                 axis_shape, tiling_offset, reshape_type, reshape_list = self.get_template_shape_offset(indice_index_analyzer)
+                if dst_stride[-1] != 1:
+                    dst_stride = tuple(V.graph.name_to_buffer[name].layout.stride)
+                    zero_count = len(dst_stride) - len(tiling_offset)
+                    tiling_offset += ['0'] * zero_count
+                    axis_shape += ['1'] * zero_count
+                    before_scatter_shape = ",".join(reshape_list + ['1'] * zero_count)
+                    line = f"tl.reshape({indirect_var}, ({before_scatter_shape}))"
+                    indirect_var = self.cse.generate(self.compute,
+                                        line,
+                                        dtype=dtype)
+                    line = f"tl.reshape({store_var}, ({before_scatter_shape}))"
+                    store_var = self.cse.generate(self.compute,
+                                        line,
+                                        dtype=dtype)
                 tiling_offset_val = ", ".join(tiling_offset)
                 axis_shape_val = ", ".join(axis_shape)
 
