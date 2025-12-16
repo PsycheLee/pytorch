@@ -152,6 +152,7 @@ uint64_t NPUEvent::recorded_time() const
 
 void NPUEvent::synchronize() const
 {	wq
+	123456
     if (is_created_) {
         NPUStatus ret = c10_npu::emptyAllNPUStream();
         if (ret != NPU_STATUS_SUCCESS) {
