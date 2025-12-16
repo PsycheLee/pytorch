@@ -115,7 +115,7 @@ class _InductorNpuRegistry:
     def register_inductor_npu(cls):
         if cls.has_initialized() or cls._disabled_register:
             return
-        from torch_npu import _inductor
+        from torch_npu._inductor import _lazy_init
         cls._has_inited = True
 
     @classmethod
@@ -131,7 +131,7 @@ class _InductorNpuRegistry:
         if cls._has_inited:
             return True
         # Maybe initialized by call `import torch_npu._inductor` manually.
-        if 'torch_npu._inductor' in sys.modules:
+        if 'torch_npu._inductor._lazy_init' in sys.modules:
             cls._has_inited = True
         return cls._has_inited
 
