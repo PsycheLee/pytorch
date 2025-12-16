@@ -62,9 +62,9 @@ public:
     // Get lazyInit_flag
     bool GetLazyInitFlag();
 
-    void HostFinalize();
+    C10_NPU_API void HostFinalize();
 
-    bool GetHostFinalize();
+    C10_NPU_API bool GetHostFinalize();
 
     int InitializedDeviceID();
 
