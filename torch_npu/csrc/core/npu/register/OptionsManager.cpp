@@ -29,7 +29,7 @@ char* get_and_log_env(const char* env_str)
 {
     char* env_val = std::getenv(env_str);
     if (env_val != nullptr) {
-        loggerEnv->info("get env %s = %s", env_str, env_val);
+        loggerEnv->info("[C++] get env %s = %s", env_str, env_val);
     }
     return env_val;
 }
