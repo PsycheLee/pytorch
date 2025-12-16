@@ -171,6 +171,7 @@ void NPUEvent::synchronize() const
 
 void NPUEvent::reset(const NPUStream& stream) const
 {
+	qwe
     if (is_created_) {
         TORCH_CHECK(flags_ == ACL_EVENT_EXTERNAL,
                     "API reset() only support ACL_EVENT_EXTERNAL flag event.", PTA_ERROR(ErrCode::INTERNAL));
