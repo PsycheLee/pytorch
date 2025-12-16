@@ -141,7 +141,8 @@ def disable_implicit_decomposition():
                 op_override.py_kernels.pop(DispatchKey.Autograd)
             if DispatchKey.CompositeImplicitAutograd in op_override.py_kernels:
                 op_override.py_kernels.pop(DispatchKey.CompositeImplicitAutograd)
-                
+
+
 def _patch_run_node(tracer, node, args, kwargs, nnmodule):
     op = node.op
 
@@ -188,6 +189,7 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
             ) from e
 
     raise AssertionError(op)
+
 
 def _register_npu_inductor_fallbacks_operation():
     from ..npu import inductor_patch
