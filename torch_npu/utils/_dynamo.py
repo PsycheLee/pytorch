@@ -132,7 +132,7 @@ class _InductorNpuRegistry:
         if cls._has_inited:
             return True
         # Maybe initialized by call `import torch_npu._inductor` manually.
-        if 'torch_npu._inductor' in sys.modules:
+        if 'torch_npu._inductor' in sys.modules:	 
             cls._has_inited = True
         return cls._has_inited
 
