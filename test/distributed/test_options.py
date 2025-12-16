@@ -153,9 +153,12 @@ class OptionsTest(TestCase):
         options.hccl_config = hccl_config
         input1 = input1.npu()
         test_case = TestCase()
-        with test_case.assertRaisesRegex(RuntimeError, error_expect):
+        with test_case.assertRaises(RuntimeError) as cm:
             OptionsTest._init_dist_hccl(rank, options, world_size)
             dist.all_reduce(input1)
+        
+        test_case.assertTrue(error_expect in str(cm.expection),
+            f"Expected error messages '{error_expect}' not found in actual error: {str(cm.expection)}")
 
     @classmethod
     def _test_options_group_name_wrong_types(cls, rank, ranks, world_size, input1):
