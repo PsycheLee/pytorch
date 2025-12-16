@@ -5,18 +5,6 @@ import functools
 import itertools
 import shutil
 import os
-from torch.utils._ordered_set import OrderedSet
-
-import torch
-import torch.nn.functional as F
-from torch import Tensor
-
-from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
-
-from torch.utils import  _triton
-_triton.has_triton = lambda: False
-_triton.has_triton_package = lambda: False
-
 from typing import (
     Set,
     Dict,
@@ -24,11 +12,23 @@ from typing import (
     Tuple,
     List
 )
+
+import torch
+from torch.utils._ordered_set import OrderedSet
+import torch.nn.functional as F
+from torch import Tensor
+from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
+from torch.utils import  _triton
+
+_triton.has_triton = lambda: False
+_triton.has_triton_package = lambda: False
+
 from torch._dynamo.utils import dynamo_timed
 from torch._inductor.async_compile import shutdown_compile_workers
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
 from torch._inductor.virtualized import V
 from torch._inductor import decomposition as inductor_decomp
+from torch._decomp import decomposition_table
 
 from ..npu.codegen.akg import AkgScheduling
 from ..npu.codegen.mlir import NpuMlirScheduling
@@ -39,13 +39,7 @@ from ..npu.utils import (
     run_once,
     logger,
 )
-
 from .. import config as anir_config
-
-from torch._decomp import (
-    decomposition_table,
-)
-
 from . import npu_patch_deprecated, torch_mlir_patch
 from .npu_meta import npu_patch_meta
 
@@ -182,11 +176,11 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
     raise AssertionError(op)
 
 
-def _register_npu_inductor_fallbacks():
+def _register_npu_inductor_fallbacks_operation():
     from ..npu import inductor_patch
 
 
-_register_npu_inductor_fallbacks()
+_register_npu_inductor_fallbacks_operation()
 disable_implicit_decomposition()
 torch._dynamo.utils.run_node = _patch_run_node
 

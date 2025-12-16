@@ -1,10 +1,11 @@
+from typing import Optional
+
 import sympy
 import functools
-import torch
+import torch_npu
+
 from torch._inductor.virtualized import V
 from torch._inductor import config, ir
-
-from typing import List, Optional, Tuple, Union, Callable, Dict
 from torch._inductor.codegen.wrapper import (
     PythonWrapperCodegen, 
     pexpr, 
@@ -12,10 +13,8 @@ from torch._inductor.codegen.wrapper import (
     SubgraphPythonWrapperCodegen,
     counters,
 )
+
 from ... import codecache
-from torch._inductor.codegen.common import (
-    IndentedBuffer,
-)
 
 class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
     def __init__(self):
