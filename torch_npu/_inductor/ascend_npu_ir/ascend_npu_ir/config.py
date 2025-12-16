@@ -22,6 +22,8 @@ acc_comp_mode = True
 disable_any_pbr = True
 autotune_fx_fallback = False
 cache_named_op = False
+config.inplace_buffers = False
+config.allow_buffer_reuse = False
 
 traced_graph_cache = os.environ.get("ANIR_TRACED_GRAPH_CACHE", None)
 torch_mlir_dump_path = os.environ.get("ANIR_TORCH_MLIR_DUMP", None)
@@ -190,6 +192,8 @@ NON_POINTWISE_OPS = [
     aten.constant_pad_nd,
     aten.unbind,
     aten.lift_fresh_copy,
+    aten._local_scalar_dense,
+    aten.alias
 ]
 
 GENERATE_LIST = POINTWISE_OPS + NON_POINTWISE_OPS
