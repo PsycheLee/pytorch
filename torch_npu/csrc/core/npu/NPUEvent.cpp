@@ -128,6 +128,7 @@ float NPUEvent::elapsed_time(const NPUEvent& other) const
 
 uint64_t NPUEvent::recorded_time() const
 {
+	123
     TORCH_CHECK(is_created_, "Event must be recorded before getting recorded timestamp.", PTA_ERROR(ErrCode::INTERNAL));
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     if (ret != NPU_STATUS_SUCCESS) {
