@@ -174,7 +174,7 @@ async_compile = CustomAsyncCompile()
 
 """
         kernel_wrapper = """
-from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin import get_current_raw_stream as get_raw_stream
+from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_stream import get_current_raw_stream as get_raw_stream
 
 async_compile.wait(globals())
 del async_compile
@@ -267,6 +267,11 @@ def codegen_python_shape_tuple(shape: Tuple[Expr, ...]) -> str:
 def view_to_reshape(gm: torch.fx.GraphModule):
     for nd in gm.graph.find_nodes(
         op="call_function", target=torch.ops.aten.view.default
+    ):
+        nd.target = torch.ops.aten.reshape.default
+
+    for nd in gm.graph.find_nodes(
+        op="call_function", target=torch.ops.aten._unsafe_view.default
     ):
         nd.target = torch.ops.aten.reshape.default
     
@@ -419,7 +424,7 @@ def generate_fake_inputs(name_to_example_inputs):
 def get_num_call_functions(graph):
     num_call_functions = 0
     for node in graph.graph.nodes:
-        if node.op == "call_function" and node.target != torch.ops.aten.reshape.default:
+        if node.op == "call_function" and node.target not in [torch.ops.aten.reshape.default, torch.ops.aten._unsafe_view.default]:
             num_call_functions += 1
         if num_call_functions > 1:
             break
