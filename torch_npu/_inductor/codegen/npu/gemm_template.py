@@ -1160,6 +1160,19 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         ), "op argument is required and has to be an instance of GemmOperation"
 
         assert len(self.input_nodes) >= 2 and self.output_node is not None
+        # check if we can freeze FlexibleLayout
+        # since this operation could make the linearization failed
+        safe_to_freeze_layout = True
+        for input_node in self.input_nodes:
+            if (
+                not isinstance(input_node.layout, FixedLayout)
+                and len(input_node.get_size()) > 2
+            ):
+                safe_to_freeze_layout = False
+                break
+        if not safe_to_freeze_layout:
+            raise NotImplementedError("Layout is not fixed")
+
         for input_node in self.input_nodes:
             if not isinstance(input_node.layout, FixedLayout):
                 input_node.freeze_layout()
