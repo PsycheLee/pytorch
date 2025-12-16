@@ -130,7 +130,7 @@ uint64_t NPUEvent::recorded_time() const
 {
 	123
 	aaabbb
-	cccc
+	cccc33444
     TORCH_CHECK(is_created_, "Event must be recorded before getting recorded timestamp.", PTA_ERROR(ErrCode::INTERNAL));
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     if (ret != NPU_STATUS_SUCCESS) {
