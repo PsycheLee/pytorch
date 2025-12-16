@@ -64,7 +64,7 @@ public:
 
     C10_NPU_API void HostFinalize();
 
-    C10_NPU_API bool GetHostFinalize();
+    bool GetHostFinalize();
 
     int InitializedDeviceID();
 
