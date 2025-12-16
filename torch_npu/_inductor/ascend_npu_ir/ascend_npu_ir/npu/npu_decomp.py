@@ -196,8 +196,9 @@ inductor_decomp.register_decomposition(torch.ops.aten.convolution_backward)(npu_
 inductor_decomp.register_decomposition(torch.ops.aten._softmax_backward_data.default)(npu__softmax_backward_data)
 inductor_decomp.register_decomposition(torch.ops.aten.gelu.default)(gelu)
 inductor_decomp.register_decomposition(torch.ops.aten.gelu_backward.default)(gelu_backward)
-# inductor_decomp.register_decomposition(torch.ops.npu.npu_rms_norm.default)(npu_rms_norm)
-# inductor_decomp.register_decomposition(torch.ops.npu.npu_rms_norm_backward.default)(npu_rms_norm_backward)
+inductor_decomp.register_decomposition(torch.ops.npu.npu_rms_norm.default)(npu_rms_norm)
+inductor_decomp.register_decomposition(torch.ops.npu.npu_rms_norm_backward.default)(npu_rms_norm_backward)
+
 # inductor_decomp.register_decomposition(torch.ops.npu.npu_swiglu.default)(npu_swiglu)
 # inductor_decomp.register_decomposition(torch.ops.npu.npu_swiglu_backward.default)(npu_swiglu_backward)
 # inductor_decomp.register_decomposition(torch.ops.npu.npu_rotary_mul.default)(npu_rotary_mul)
