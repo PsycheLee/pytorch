@@ -231,9 +231,9 @@ def npu_fusion_attention(
         sync=sync
     )
 
-    seed = torch.tensor([seed], device='npu', dtype=torch.int64)
-    offset = torch.tensor([offset], device='npu', dtype=torch.int64)
-    numels = torch.tensor([numels], device='npu', dtype=torch.int64)
+    seed = torch.tensor([seed], dtype=torch.int64)
+    offset = torch.tensor([offset], dtype=torch.int64)
+    numels = torch.tensor([numels], dtype=torch.int64)
 
     return attention_score, softmax_max, softmax_sum, softmax_out, seed, offset, numels
 
@@ -277,9 +277,9 @@ def npu_fusion_attention_fake(
     softmax_max = torch.empty([B, head_num, S1, 8], dtype=torch.float32, device=query.device)
     softmax_sum = torch.empty([B, head_num, S1, 8], dtype=torch.float32, device=query.device)
     softmax_out = torch.empty([0], dtype=query.dtype, device=query.device)
-    seed = torch.empty([1], dtype=torch.int64, device=query.device)
-    offset = torch.empty([1], dtype=torch.int64, device=query.device)
-    numels = torch.empty([1], dtype=torch.int64, device=query.device)
+    seed = torch.empty([1], dtype=torch.int64, device='cpu')
+    offset = torch.empty([1], dtype=torch.int64, device='cpu')
+    numels = torch.empty([1], dtype=torch.int64, device='cpu')
 
     return (attention_score,
             softmax_max,
@@ -288,6 +288,7 @@ def npu_fusion_attention_fake(
             seed,
             offset,
             numels)
+
 
 direct_register_custom_op(
     op_name="npu_fusion_attention",
