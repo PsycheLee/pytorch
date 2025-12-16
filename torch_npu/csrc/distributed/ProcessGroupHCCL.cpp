@@ -3473,7 +3473,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     Fn fn,
     PreProcess pre,
     PostProcess post,
-    c10d::OpType opType)
+    c10d::OpType opType,
+    bool asyncOp)
 {
     c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
 
@@ -3487,10 +3488,23 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     HcclCommConfig config = createHcclCommConfigWithOptions();
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
 
-    // Used many times below, so we stash the unordered_map lookup
-    auto& hcclStreams = hcclStreams_[key];
-    // First let HCCL streams wait for input tensors allocation streams
-    syncStreams(devices, hcclEvents_[key], hcclStreams);
+    // Choose streams based on asyncOp flag:
+    // - If asyncOp=true: use pre-allocated HCCL streams from hcclStreams_[key]
+    // - If asyncOp=false: use the current stream for each device
+    std::vector<c10_npu::NPUStream> hcclStreams;
+    if (asyncOp) {
+        // Use pre-allocated streams for async operations
+        hcclStreams = hcclStreams_[key];
+        syncStreams(devices, hcclEvents_[key], hcclStreams);
+    } else {
+        // For synchronous operations, get the current stream for each device
+        hcclStreams.reserve(devices.size());
+        for (const auto& device : devices) {
+            hcclStreams.push_back(c10_npu::getCurrentNPUStream(device.index()));
+        }
+        // For sync operations, we skip syncStreams since we're using the current stream directly
+    }
+
     // Work itself will create the events on all NPUs of tensors
     auto work = initWork(devices, rank_, opType, "", inputs, outputs, true);
     // Store references to outputs to be used by WorkHCCL::result and operator<<.
@@ -3669,7 +3683,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     Fn fn,
     PreProcess pre,
     PostProcess post,
-    c10d::OpType opType)
+    c10d::OpType opType,
+    bool asyncOp);
 {
     c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
     // Bump collective counter
@@ -3681,10 +3696,23 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     HcclCommConfig config = createHcclCommConfigWithOptions();
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
 
-    // Used many times below, so we stash the unordered_map lookup
-    auto& hcclStreams = hcclStreams_[key];
-    // First let HCCL streams wait for input tensors allocation streams
-    syncStreams(devices, hcclEvents_[key], hcclStreams);
+    // Choose streams based on asyncOp flag:
+    // - If asyncOp=true: use pre-allocated HCCL streams from hcclStreams_[key]
+    // - If asyncOp=false: use the current stream for each device
+    std::vector<c10_npu::NPUStream> hcclStreams;
+    if (asyncOp) {
+        // Use pre-allocated streams for async operations
+        hcclStreams = hcclStreams_[key];
+        syncStreams(devices, hcclEvents_[key], hcclStreams);
+    } else {
+        // For synchronous operations, get the current stream for each device
+        hcclStreams.reserve(devices.size());
+        for (const auto& device : devices) {
+            hcclStreams.push_back(c10_npu::getCurrentNPUStream(device.index()));
+        }
+        // For sync operations, we skip syncStreams since we're using the current stream directly
+    }
+
     // Work itself will create the events on all NPUs of tensors
     auto work = initWork(devices, rank_, opType);
     // Store references to outputs to be used by WorkHCCL::result and operator<<.
@@ -4034,7 +4062,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     std::vector<at::Tensor>& inputs,
     std::vector<at::Tensor>& outputs,
     Fn fn,
-    c10d::OpType opType)
+    c10d::OpType opType,
+    bool asyncOp)
 {
     return collective(
         inputs,
@@ -4042,7 +4071,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         fn,
         [](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         [](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
-        opType);
+        opType,
+        asyncOp);
 }
 
 template <typename Fn>
