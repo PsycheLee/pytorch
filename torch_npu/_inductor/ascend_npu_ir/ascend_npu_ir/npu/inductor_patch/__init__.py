@@ -5,10 +5,11 @@ import pkgutil
 
 __all__ = list(module for _, module, _ in pkgutil.iter_modules([os.path.dirname(__file__)]))
 
-from torch._inductor import lowering, graph
+from torch._inductor import graph
 
 from . import ir
 from . import lowering as npu_lowering
+from torch._inductor import lowering
 from .scheduler import _patch_scheduler
 
 def get_functions_from_module(module):
