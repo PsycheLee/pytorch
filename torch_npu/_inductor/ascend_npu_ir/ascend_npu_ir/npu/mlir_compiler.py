@@ -61,8 +61,6 @@ class NpuMlirCompiler:
         self.mlir_processed = False
         self.fx_graph_launcher = None
         self.mlir_text = None
-        self.non_contiguous_inputs = None
-        self.non_contiguous_outputs = None
         self.autotuned = False
         self.autotune = autotune
 
@@ -565,31 +563,28 @@ class NpuMlirCompiler:
         launcher_fx = self.launchers[-1]
         fx_output = launcher_fx(*args, **kwargs)
         return fx_output
-
-    def make_inputs_contiguous(self, args):
-        args = list(args)
-        for idx in self.non_contiguous_indices['inputs']:
-            args[idx] = args[idx].contiguous()
-        return tuple(args)
         
     def run(self, *args, **kwargs):
         args = list(args)
         
-        if self.non_contiguous_inputs is None:
-            self.non_contiguous_inputs = []
+        non_contiguous_inputs = None
+        non_contiguous_outputs = None
+
+        if non_contiguous_inputs is None:
+            non_contiguous_inputs = []
             if self.num_call_functions > 0:
                 for idx, arg in enumerate(args[:-self.num_outputs]):
                     if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
                         args[idx] = args[idx].contiguous()
-                        self.non_contiguous_inputs.append(idx)
+                        non_contiguous_inputs.append(idx)
         else:
-            for idx in self.non_contiguous_inputs:
+            for idx in non_contiguous_inputs:
                 args[idx] = args[idx].contiguous()
 
         contiguous_outputs = []
         
-        if self.non_contiguous_outputs is None:
-            self.non_contiguous_outputs = []
+        if non_contiguous_outputs is None:
+            non_contiguous_outputs = []
             original_outputs = []
             num_inputs = len(args) - self.num_outputs
             for idx, arg in enumerate(args[num_inputs:]):
@@ -601,11 +596,11 @@ class NpuMlirCompiler:
                     arg_idx = idx - self.num_outputs
                     original_outputs.append(arg)
                     args[arg_idx] = contiguous_output
-                    self.non_contiguous_outputs.append(arg_idx)
+                    non_contiguous_outputs.append(arg_idx)
                     contiguous_outputs.append(contiguous_output)
         else:
             original_outputs = []
-            for idx in self.non_contiguous_outputs:
+            for idx in non_contiguous_outputs:
                 contiguous_output = torch.empty(
                     args[idx].shape, 
                     dtype=args[idx].dtype, 
@@ -633,8 +628,8 @@ class NpuMlirCompiler:
             anir_config.online_acc_comp and \
             not is_fallback_kernel:
             output = self.acc_compare_and_dump(*args, **kwargs)
-            if self.non_contiguous_outputs:
-                for i, idx in enumerate(self.non_contiguous_outputs):
+            if non_contiguous_outputs:
+                for i, idx in enumerate(non_contiguous_outputs):
                     original_outputs[i].copy_(args[idx])
             return output
 
@@ -649,8 +644,8 @@ class NpuMlirCompiler:
 
         output = launcher(*args, **kwargs)
 
-        if self.non_contiguous_outputs:
-            for i, idx in enumerate(self.non_contiguous_outputs):
+        if non_contiguous_outputs:
+            for i, idx in enumerate(non_contiguous_outputs):
                 original_outputs[i].copy_(args[idx])
 
         del contiguous_outputs
