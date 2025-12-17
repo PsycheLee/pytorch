@@ -40,7 +40,7 @@
 
     “ERR00100”即为torch\_npu错误码，如果有明确错误指向，可根据具体故障原因清除故障。
 
-4.  另外此处表明torch\_npu调用底层接口报错，还可以查看plog日志，根据日志中的首报错分析故障原因。
+4.  另外，此处表明torch\_npu调用底层接口报错，还可以查看plog日志，根据日志中的首报错分析故障原因。
 
     **图 4**  plog日志中查找报错组件  
     ![](figures/locate_component_reports_error_plog.png "plog日志中查找报错组件")

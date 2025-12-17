@@ -8,7 +8,7 @@
     |大模型|组件|迁移指导|
     |--|--|--|
     |Megatron-LM分布式大模型|MindSpeed Core亲和加速模块|请参见《[分布式训练加速库迁移指南](https://gitcode.com/Ascend/MindSpeed/blob/2.3.0_core_r0.12.1/docs/user-guide/model-migration.md)》。|
-    |Megatron-LM大语言模型|MindSpeed LLM套件|请参见《[MindSpeed LLM迁移指南（PyTorch框架）](https://gitcode.com/Ascend/MindSpeed-LLM/wiki/MindSpeed-LLM%E8%BF%81%E7%A7%BB%E6%8C%87%E5%8D%97-Pytorch%E6%A1%86%E6%9E%B6.md)》。|
+    |Megatron-LM大语言模型|MindSpeed LLM套件|请参见《[MindSpeed LLM用户使用手册](https://gitcode.com/Ascend/MindSpeed-LLM/wiki/Home.md)》中的“MindSpeed LLM迁移指南（PyTorch框架）”章节。|
     |Megatron-LM多模态模型|MindSpeed MM套件|请参见《[MindSpeed MM迁移调优指南](https://gitcode.com/Ascend/MindSpeed-MM/blob/2.3.0/docs/user-guide/model-migration.md)》。|
     |大语言模型或多模态模型|MindSpeed RL套件|请参见《[MindSpeed RL使用指南](https://gitcode.com/Ascend/MindSpeed-RL/tree/2.3.0/docs/solutions)》。|
 
