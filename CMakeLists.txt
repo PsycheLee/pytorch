@@ -247,7 +247,6 @@ if (DEFINED BUILD_LIBTORCH)
   set(NPU_CPP_LIBS_SRCS)
 endif()
 
-add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/fmt)
 add_subdirectory(${TORCHNPU_ROOT}/aten)
 add_subdirectory(${TORCHNPU_ROOT}/core)
 add_subdirectory(${TORCHNPU_ROOT}/framework)
@@ -313,7 +312,6 @@ add_subdirectory(${TORCHNPU_THIRD_PARTY_ROOT}/fmt EXCLUDE_FROM_ALL)
 link_directories(${PYTORCH_INSTALL_DIR}/lib)
 link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
 
-target_link_libraries(${PLUGIN_NAME} PUBLIC fmt::fmt-header-only)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libhccl.so)
 
 if (NOT DEFINED BUILD_LIBTORCH)
