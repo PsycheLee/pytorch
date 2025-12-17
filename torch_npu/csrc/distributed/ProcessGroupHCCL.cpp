@@ -3458,10 +3458,13 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
     if (options_->hccl_config.find("hccl_exec_timeout") != options_->hccl_config.end()) {
         if (std::holds_alternative<int32_t>(options_->hccl_config["hccl_exec_timeout"])) {
             config.hcclExecTimeOut = std::get<int32_t>(options_->hccl_config["hccl_exec_timeout"]);
+            if (config.hcclExecTimeOut < 0) {
+                TORCH_NPU_WARN_ONCE("Value type of hccl_exec_timeout less than 0.");
+            }
         } else if (std::holds_alternative<uint32_t>(options_->hccl_config["hccl_exec_timeout"])) {
             uint32_t value = std::get<uint32_t>(options_->hccl_config["hccl_exec_timeout"]);
-            if (value > static_cast<uint32_t>(INT32_MAX)) {
-                TORCH_CHECK(false, "Value type of hccl_exec_timeout exceeds the maxmum value of int32_t(2147483647).", DIST_ERROR(ErrCode::TYPE));
+            if (value > INT32_MAX) {
+                TORCH_CHECK(false, "Value type of hccl_exec_timeout exceeds INT32_MAX(2147483647).", DIST_ERROR(ErrCode::TYPE));
             }
             config.hcclExecTimeOut = static_cast<int32_t>(value);
         } else {
