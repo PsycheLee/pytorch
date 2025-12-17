@@ -1013,7 +1013,7 @@ aclError AclrtHostUnregister(void *ptr)
 
 aclError AclrtMallocHostWithCfg(void **ptr, uint64_t size, aclrtMallocConfig *cfg)
 {
-    typedef aclError (*AclrtMallocHostWithCfg)(void *);
+    typedef aclError (*AclrtMallocHostWithCfg)(void **, uint64_t, aclrtMallocConfig *);
     static AclrtMallocHostWithCfg func = nullptr;
     if (func == nullptr) {
         func = (AclrtMallocHostWithCfg) GET_FUNC(aclrtMallocHostWithCfg);
@@ -1030,6 +1030,7 @@ bool AclrtMallocHostWithCfgExist()
         if (currentCANNVersion == "") {
             return false;
         }
+        // TODO 校验runtime版本号 ???
         const std::string kMinDriverVersion = "25.0.RC1"; // TODO
         if (!IsGteDriverVersion(kMinDriverVersion)) {
             return false;
