@@ -182,7 +182,7 @@ class OptionsTest(TestCase):
 
     @classmethod
     def _test_options_hccl_exec_timeout_invalid(cls, rank, ranks, world_size, input1):
-        cls._test_options_wrong_type(rank, {"hccl_exec_timeout": 2147483648}, "Value type of hccl_exec_timeout exceeds the maxmum value of int32_t(2147483647).", world_size, input1)
+        cls._test_options_wrong_type(rank, {"hccl_exec_timeout": 2147483648}, "Value type of hccl_exec_timeout exceeds INT32_MAX(2147483647).", world_size, input1)
 
     @classmethod
     def _test_options_hccl_algo_wrong_type(cls, rank, ranks, world_size, input1):
