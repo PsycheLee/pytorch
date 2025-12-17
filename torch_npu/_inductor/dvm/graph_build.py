@@ -6,7 +6,7 @@ import torch.utils._pytree as pytree
 from torch.fx.node import Argument, Target
 from torch.fx.passes.operator_support import OperatorSupportBase
 from torch._inductor.utils import IndentedBuffer
-from .op_emitter import DVM_OP_REGISTRY
+from .op_emitter import DVM_OP_REGISTRY, DVM_OP_RULER, _is_last2_transpose_tensor
 
 aten = torch.ops.aten
 
@@ -18,54 +18,6 @@ DVM_SUPPORT_TYPE = [
     torch.int32,
 ]
 
-
-def _is_last2_transpose_tensor(t: torch._subclasses.FakeTensor) -> bool:
-    if t.dim() < 2:
-        return False
-
-    if not (t.stride(-2) == 1 and t.stride(-1) == t.size(-2)):
-        return False
-
-    batch = t.size(-1) * t.size(-2)
-    for d in range(t.dim() - 3, -1, -1):
-        if t.stride(d) != batch:
-            return False
-        batch *= t.size(d)
-
-    return True
-
-
-def _is_support_mm(node: torch.fx.Node) -> bool:
-    UINT16_MAX = (1 << 16) - 1
-    UINT8_MAX = (1 << 8) - 1
-    MAX_INNER = UINT16_MAX - UINT8_MAX
-
-    def inner_axis_length(t: torch._subclasses.FakeTensor):
-        if _is_last2_transpose_tensor(t):
-            return t.mT.size(-1)
-        return t.size(-1)
-
-    def check(input_node):
-        t = input_node.meta["val"]
-        inner_axis = inner_axis_length(t)
-        if isinstance(inner_axis, torch.SymInt):
-            return False
-        if t.dim() > 4 or inner_axis > MAX_INNER:
-            return False
-        return True
-
-    if node.target in [aten.mm.default, aten.bmm.default]:
-        lhs = node.args[0]
-        rhs = node.args[1]
-    elif node.target is aten.addmm.default:
-        lhs = node.args[1]
-        rhs = node.args[2]
-    else:
-        return False
-    if node.meta['val'].dtype not in (torch.float16, torch.bfloat16):
-        return False
-    
-    return check(lhs) and check(rhs)
 
 def annotate_mm_transpose_flags(gm: torch.fx.GraphModule):
     flag = False
@@ -228,11 +180,7 @@ class TestOpSupport(OperatorSupportBase):
         super().__init__()
         self.contiguous_only = contiguous_only
 
-    def check_input(self, node: torch.fx.Node):
-        # Todo OP_RULE
-        return _is_support_mm(node)
-
     def is_node_supported(self, submodules, node):
         if node.op == "call_function" and node.target in DVM_OP_REGISTRY:
-            return self.check_input(node)
+            return DVM_OP_RULER[node.target](node)
         return False

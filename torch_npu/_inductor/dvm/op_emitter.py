@@ -1,14 +1,111 @@
 import torch
+from torch import fx
 
 aten = torch.ops.aten
 prims = torch.ops.prims
 DVM_OP_REGISTRY = {}
+DVM_OP_RULER = {}
+
+DVM_SUPPORT_TYPE = [
+    torch.bfloat16,
+    torch.float16,
+    torch.float32,
+    torch.int32,
+    torch.bool,
+]
 
 
-def register_dvm_op(*ops):
+DVM_SUPPORT_FLOAT_TYPE = [
+    torch.bfloat16,
+    torch.float16,
+    torch.float32,
+]
+
+
+def common_ruler(node: fx.Node):
+    for arg in node.args:
+        if isinstance(arg, fx.Node) and arg.meta['val'].dtype not in DVM_SUPPORT_FLOAT_TYPE:
+            return False
+    return True
+
+
+def full_ruler(node):
+    return node.meta['val'].dtype in DVM_SUPPORT_TYPE
+
+
+def cast_ruler(node: fx.Node):
+    for arg in node.args:
+        if isinstance(arg, fx.Node) and arg.meta['val'].dtype not in DVM_SUPPORT_TYPE:
+            return False
+    return node.meta['val'].dtype in DVM_SUPPORT_TYPE
+
+
+def where_ruler(node: fx.Node):
+    for idx, arg in enumerate(node.args):
+        if isinstance(arg, fx.Node):
+            dtype = arg.meta['val'].dtype
+            if idx == 0:
+                if dtype != torch.bool:
+                    return False
+            elif dtype not in DVM_SUPPORT_TYPE:
+                return False
+    return True
+
+
+def _is_last2_transpose_tensor(t: torch._subclasses.FakeTensor) -> bool:
+    if t.dim() < 2:
+        return False
+
+    if not (t.stride(-2) == 1 and t.stride(-1) == t.size(-2)):
+        return False
+
+    batch = t.size(-1) * t.size(-2)
+    for d in range(t.dim() - 3, -1, -1):
+        if t.stride(d) != batch:
+            return False
+        batch *= t.size(d)
+
+    return True
+
+
+def mm_ruler(node: torch.fx.Node) -> bool:
+    UINT16_MAX = (1 << 16) - 1
+    UINT8_MAX = (1 << 8) - 1
+    MAX_INNER = UINT16_MAX - UINT8_MAX
+
+    def inner_axis_length(t: torch._subclasses.FakeTensor):
+        if _is_last2_transpose_tensor(t):
+            return t.mT.size(-1)
+        return t.size(-1)
+
+    def check(input_node):
+        t = input_node.meta["val"]
+        inner_axis = inner_axis_length(t)
+        if isinstance(inner_axis, torch.SymInt):
+            return False
+        if t.dim() > 4 or inner_axis > MAX_INNER:
+            return False
+        return True
+
+    if node.target in [aten.mm.default, aten.bmm.default]:
+        lhs = node.args[0]
+        rhs = node.args[1]
+    elif node.target is aten.addmm.default:
+        lhs = node.args[1]
+        rhs = node.args[2]
+    else:
+        return False
+    if node.meta['val'].dtype not in (torch.float16, torch.bfloat16):
+        return False
+
+    return check(lhs) and check(rhs)
+
+
+def register_dvm_op(*ops, ruler=common_ruler):
     def decorator(func):
         for op in ops:
             DVM_OP_REGISTRY[op] = func
+            DVM_OP_RULER[op] = ruler
         return func
     return decorator
 
@@ -156,7 +253,7 @@ def trunc(x):
                  torch.ops.npu.npu_dtype_cast.default,
                  torch.ops.npu.npu_dtype_cast_backward.default,
                  torch.ops.npu._npu_dtype_cast.default,
-                 torch.ops.npu._npu_dtype_cast_backward.default)
+                 torch.ops.npu._npu_dtype_cast_backward.default, ruler=cast_ruler)
 def cast(x, dtype):
     return f"k.cast({x}, {dtype})"
 
@@ -166,12 +263,12 @@ def broadcast(x, shape):
     return f"k.broadcast({x}, {to_shape(shape)})"
 
 
-@register_dvm_op(aten.where.default, aten.where.self)
+@register_dvm_op(aten.where.default, aten.where.self, ruler=where_ruler)
 def select(x, y, z):
     return f"k.select({x}, {y}, {z})"
 
 
-@register_dvm_op(aten.sum.dim_IntList)
+@register_dvm_op(aten.sum.dim_IntList, aten.sum.default)
 def reduce_sum(x, dim, keepdim=False):
     return f"k.sum({x}, {to_shape(dim)}, {keepdim})"
 
@@ -195,7 +292,7 @@ def copy(x):
     return f"k.copy({x})"
 
 
-@register_dvm_op(aten.full.default)
+@register_dvm_op(aten.full.default, ruler=full_ruler)
 def full(size,
          fill_value,
          dtype=None,
@@ -208,7 +305,7 @@ def full(size,
     return f"k.broadcast_scalar({fill_value}, {to_shape(size)}, {dtype})"
 
 
-@register_dvm_op(aten.mm.default, aten.bmm.default)
+@register_dvm_op(aten.mm.default, aten.bmm.default, ruler=mm_ruler)
 def matmul(x, y, transA, transB):
     return f"k.matmul({x}, {y}, {transA}, {transB})"
 
@@ -217,7 +314,7 @@ def matmul_bias(bias, x, y, transA, transB, beta=1, alpha=1):
     return f"k.matmul({x}, {y}, {transA}, {transB},{bias})"
 
 
-@register_dvm_op(aten.addmm.default)
+@register_dvm_op(aten.addmm.default, ruler=mm_ruler)
 def addmm(z, x, y, transA, transB, use_bias, beta=1, alpha=1):
     if use_bias:
         return matmul_bias(z, x, y, transA, transB)

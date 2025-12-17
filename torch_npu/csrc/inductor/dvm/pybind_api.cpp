@@ -479,6 +479,7 @@ py::object KernelPy::CreateOutputs(const at::TensorOptions &options, void** addr
   for (size_t i = 0; i < stores_.size(); ++i) {
     at::Tensor tensor = create_output(stores_[i]);
     *addr = tensor.data_ptr();
+    addr++;
     tuple_ret[i] = py::cast(tensor);
   }
   return tuple_ret;

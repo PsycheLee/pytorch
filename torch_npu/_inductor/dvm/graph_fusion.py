@@ -1,4 +1,5 @@
 import torch
+import copy
 from torch.library import custom_op
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import IndentedBuffer
@@ -7,6 +8,7 @@ from torch.fx.passes.tools_common import legalize_graph
 from torch.fx.passes.utils.fuser_utils import topo_sort, fuse_as_graphmodule, erase_nodes
 from torch._inductor import config as inductor_config
 from .graph_build import TestOpSupport, DvmCodegenInterpreter
+from .fx_pass import insert_promote_cast_by_pos_prims, insert_sum_fp32_prepost_cast_prims
 
 
 class config:
@@ -83,6 +85,8 @@ class GraphFusionPartitioner(CapabilityBasedPartitioner):
                 partition,
                 always_return_tuple=True
             )
+            insert_promote_cast_by_pos_prims(sub_gm)
+            insert_sum_fp32_prepost_cast_prims(sub_gm)
             _fused_metas[fused_id] = _FusedMeta(
                 fused_name, sub_gm, orig_inputs)
             input_len, output_len = len(orig_inputs), len(orig_outputs)
@@ -104,14 +108,15 @@ class GraphFusionPartitioner(CapabilityBasedPartitioner):
                 custom._opoverload, tuple(args), None)
             if output_len == 1:
                 orig_outputs[0].replace_all_uses_with(new_node)
-                new_node.meta["val"] = orig_outputs[0].meta.get("val", None)
+                new_node.meta = copy.copy(orig_outputs[0].meta)
             else:
                 for i, orig_output in enumerate(orig_outputs):
                     proxy_out = torch.fx.Proxy(
                         new_node)[i].node  # type: ignore[index]
+                    proxy_out.meta = copy.copy(orig_output.meta)
                     orig_output.replace_all_uses_with(proxy_out)
-                new_node.meta["val"] = tuple(orig_output.meta.get(
-                    "val", None) for orig_output in orig_outputs)
+                new_node.meta = tuple(copy.copy(orig_output.meta)
+                                      for orig_output in orig_outputs)
             erase_nodes(self.graph_module, sorted_nodes)
         # topological sort original gm with newly created sub_gm
         legalize_graph(self.graph_module)
