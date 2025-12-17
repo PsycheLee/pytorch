@@ -3935,7 +3935,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         // will be created in endCoalescing.
         std::cout << "coalescing_state_true" << std::endl;
         coalescedTensors_.stash(tensors);
-        std::cout << "coalescedTensors_" << coalescedTensors_ << std::endl;
+        std::cout << "coalescedTensors_complete!!" << std::endl;
         // Create a dummy work pointer for pre/post processing
         work = nullptr;
     } else {
@@ -3993,8 +3993,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     }
 
     static bool perf_dump_enable = c10_npu::option::OptionsManager::CheckPerfDumpEnable();
+    std::cout << "perf_dump_enable" << perf_dump_enable << std::endl;
     if (perf_dump_enable) {
         if (perfdumppath.empty()) {
+            std::cout << "perfdumppath is empty" >> std::endl;
             auto pid = getpid();
             int device_id = c10_npu::current_device();
             std::ostringstream oss;
@@ -4025,9 +4027,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         }
     }
 
+    std::cout << "tensors.size()" << tensors.size() << std::endl;
     for (const auto i : c10::irange(tensors.size())) {
+        std::cout << "devices.index()" << i << devices[i].index() << std::endl;
         npuGuard.set_index(devices[i].index());
         c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
+        std::cout << "hcclStream" << hcclStream << std::endl;
 
         // Both send tensor and recv tensor are created on a worker stream and used
         // in different hcclStreams.  Hence, both must record the hcclStream to
@@ -4047,6 +4052,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     }
     {
         for (const auto i : c10::irange(tensors.size())) {
+            std::cout << "22222devices.index()" << i << devices[i].index() << std::endl;
             npuGuard.set_index(devices[i].index());
             // to avoid to much task pushed to the stream, leading to stream overflow
             // insert sync point fluxLimit(key, i)
