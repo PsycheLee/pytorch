@@ -112,6 +112,7 @@ LOAD_FUNCTION(aclrtGetResInCurrentThread)
 LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
 LOAD_FUNCTION(aclrtPointerGetAttributes)
 LOAD_FUNCTION(aclrtSetStreamAttribute)
+LOAD_FUNCTION(aclrtMallocHostWithCfg)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -1008,6 +1009,39 @@ aclError AclrtHostUnregister(void *ptr)
 
     TORCH_CHECK(func, "Failed to find function aclrtHostUnregister", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(ptr);
+}
+
+aclError AclrtMallocHostWithCfg(void **ptr, uint64_t size, aclrtMallocConfig *cfg)
+{
+    typedef aclError (*AclrtMallocHostWithCfg)(void *);
+    static AclrtMallocHostWithCfg func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtMallocHostWithCfg) GET_FUNC(aclrtMallocHostWithCfg);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtMallocHostWithCfg", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(ptr, size, cfg);
+}
+
+bool AclrtMallocHostWithCfgExist()
+{
+    const static bool isAclrtMallocHostWithCfgExist = []() -> bool {
+        std::string currentCANNVersion = GetCANNVersion("CANN");
+        if (currentCANNVersion == "") {
+            return false;
+        }
+        const std::string kMinDriverVersion = "25.0.RC1"; // TODO
+        if (!IsGteDriverVersion(kMinDriverVersion)) {
+            return false;
+        }
+        auto func = GET_FUNC(aclrtMallocHostWithCfg);
+        if (func != nullptr) {
+            ASCEND_LOGI("Successfully to find function aclrtMallocHostWithCfg");
+            return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1;
+        }
+        return false;
+    }();
+    return isAclrtMallocHostWithCfgExist;
 }
 
 aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t len, uint64_t flag)

@@ -1146,6 +1146,21 @@ ACL_FUNC_VISIBILITY aclError aclrtMallocHost(void **hostPtr, size_t size);
 
 /**
  * @ingroup AscendCL
+ * @brief allocate host memory with config
+ *
+ * @param  ptr [OUT]    pointer to allocated memory
+ * @param  size [IN]    alloc memory size
+ * @param  cfg [IN]     memory alloc config
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtMallocHostWithCfg(void **ptr,
+                                                    uint64_t size,
+                                                    aclrtMallocConfig *cfg);
+
+/**
+ * @ingroup AscendCL
  * @brief free host memory
  *
  * @par Function
