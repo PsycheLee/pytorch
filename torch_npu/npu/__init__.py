@@ -125,7 +125,11 @@ __all__ = [
     "obfuscation_initialize",
     "obfuscation_finalize",
     "obfuscation_calculate",
-    "set_op_timeout_ms"
+    "set_op_timeout_ms",
+    "empty_pin_memory_cache",
+    "pin_memory_stats",
+    "pin_memory_allocated",
+    "pin_memory_reserved"
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -154,6 +158,7 @@ from .autocast_utils import *  # noqa: F403
 from .backends import *  # noqa: F403
 from ._backends import *  # noqa: F403
 from .deterministic import enable_deterministic_with_backward, disable_deterministic_with_backward # noqa: F403
+from . import npugraph_ex
 
 from .graphs import (
     NPUGraph,
