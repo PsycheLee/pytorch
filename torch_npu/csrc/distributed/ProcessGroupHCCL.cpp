@@ -3996,7 +3996,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     std::cout << "perf_dump_enable" << perf_dump_enable << std::endl;
     if (perf_dump_enable) {
         if (perfdumppath.empty()) {
-            std::cout << "perfdumppath is empty" >> std::endl;
+            std::cout << "perfdumppath is empty" << std::endl;
             auto pid = getpid();
             int device_id = c10_npu::current_device();
             std::ostringstream oss;
@@ -4060,7 +4060,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             hcclUs startut = std::chrono::steady_clock::now();
             // For coalescing, we use a dummy is_dispatched pointer
             std::shared_ptr<bool> is_dispatched = coalescing_state_ ? std::make_shared<bool>(false) : work->is_dispatched;
+            std::cout << "is_dispatched" << is_dispatched << std::endl;
             HCCL_CHECK_ERROR(fn(tensors[i], hcclComms[i]->getHcclComm(), hcclStream, is_dispatched, p2pTargetRank), opTypeToString(opType).c_str());
+            std::cout << "fn complete!!!" << std::endl;
         }
     }
     
