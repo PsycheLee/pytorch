@@ -7,6 +7,7 @@ from torch.fx.passes.tools_common import legalize_graph
 from torch.fx.passes.utils.fuser_utils import topo_sort, fuse_as_graphmodule, erase_nodes
 from torch._inductor import config as inductor_config
 from .graph_build import TestOpSupport, DvmCodegenInterpreter
+from .fx_pass import insert_promote_cast_by_pos_prims, insert_sum_fp32_prepost_cast_prims
 
 
 class config:
@@ -83,6 +84,8 @@ class GraphFusionPartitioner(CapabilityBasedPartitioner):
                 partition,
                 always_return_tuple=True
             )
+            insert_promote_cast_by_pos_prims(sub_gm)
+            insert_sum_fp32_prepost_cast_prims(sub_gm)
             _fused_metas[fused_id] = _FusedMeta(
                 fused_name, sub_gm, orig_inputs)
             input_len, output_len = len(orig_inputs), len(orig_outputs)
