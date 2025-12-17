@@ -3846,7 +3846,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     // when it's safe to release the input back to the allocator,
     // and the present call has no way to know it's not an isend.
     // Therefore, we warn and fall back to the typical recordStream logic:
-    cout << "=============ProcessGroupHCCL::pointToPoint=============" << endl;
+    std::cout << "=============ProcessGroupHCCL::pointToPoint=============" << std::endl;
     if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
         TORCH_NPU_WARN_ONCE("MULTI_STREAM_MEMORY_REUSE=2 has no effect for point-to-point collectives.");
     }
@@ -5354,12 +5354,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::barrier(const c10d::BarrierOpti
 
 void ProcessGroupHCCL::startCoalescing() {
     coalescedDevice_.set_index(-1);
-    cout << "=============startCoalescing=============" << endl;
-    cout << "coalescedDevice_.index(): " << coalescedDevice_.index() << endl;
+    std::cout << "=============startCoalescing=============" << std::endl;
+    std::cout << "coalescedDevice_.index(): " << coalescedDevice_.index() << std::endl;
     coalescedComm_ = nullptr;
     coalescedTensors_.clear();
     coalescing_state_ |= CoalActive;
-    cout << "coalescing_state_: " << coalescing_state_ << endl;
+    std::cout << "coalescing_state_: " << coalescing_state_ << std::endl;
     groupStart();
 }
 
@@ -5561,18 +5561,18 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(std::vector<at::Tensor>& tensors, int dstRank, int tag)
 {
-    cout << "=============ProcessGroupHCCL::send=============" << endl;
+    std::cout << "=============ProcessGroupHCCL::send=============" << std::endl;
     check_npu_tensors_different_devices(tensors);
 
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
-        cout << "=============at_npu::native::env::CheckOpHookEnable()=============" << endl;
+        std::cout << "=============at_npu::native::env::CheckOpHookEnable()=============" << std::endl;
         at_npu::native::OpHook::GetInstance().PreHook("send", tensors);
     }
-    cout << "tensors" << tensors << endl;
-    cout << "tensors_size: " << tensors.size() << endl;
+    std::cout << "tensors" << tensors << std::endl;
+    std::cout << "tensors_size: " << tensors.size() << std::endl;
     auto tensors_ = cast_to_origin_format(tensors);
-    cout << "tensors" << tensors << endl;
-    cout << "tensors_size: " << tensors.size() << endl;
+    std::cout << "tensors" << tensors << std::endl;
+    std::cout << "tensors_size: " << tensors.size() << std::endl;
     auto ret = pointToPoint(
         tensors_,
         [&](at::Tensor& input, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched, int dst_rank) {
