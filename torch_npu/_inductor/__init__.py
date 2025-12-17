@@ -67,6 +67,7 @@ def patch_torch_for_aoti():
 
     patch_aot_code_compiler_compile()
 
+
 def patch_get_optimization_cflags(
     cpp_compiler: str, min_optimize: bool = False
 ) -> list[str]: 
@@ -93,10 +94,9 @@ def patch_get_optimization_cflags(
             if not config.is_fbcode(): 
                 if platform.machine() == "ppc64le":
                     cflags.append("mcpu=native")
-                else: 
-                    return cflags
 
             return cflags
+
 
 if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
     patch_torch_for_aoti()
