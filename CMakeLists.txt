@@ -247,7 +247,6 @@ if (DEFINED BUILD_LIBTORCH)
   set(NPU_CPP_LIBS_SRCS)
 endif()
 
-add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/fmt)
 add_subdirectory(${TORCHNPU_ROOT}/aten)
 add_subdirectory(${TORCHNPU_ROOT}/core)
 add_subdirectory(${TORCHNPU_ROOT}/framework)
@@ -301,10 +300,11 @@ if (DEFINED BUILD_TORCHAIR)
   add_dependencies(${PLUGIN_NAME} copy_torchair_pyfiles)
 endif()
 
+add_subdirectory(${TORCHNPU_THIRD_PARTY_ROOT}/fmt EXCLUDE_FROM_ALL)
+
 link_directories(${PYTORCH_INSTALL_DIR}/lib)
 link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
 
-target_link_libraries(${PLUGIN_NAME} PUBLIC fmt::fmt-header-only)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libhccl.so)
 
 if (NOT DEFINED BUILD_LIBTORCH)
@@ -320,7 +320,7 @@ if (DEFINED BUILD_TENSORPIPE)
   target_link_libraries(${PLUGIN_NAME} PUBLIC ${PROJECT_SOURCE_DIR}/build/packages/torch_npu/lib/libtensorpipe.so)
 endif()
 
-target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10)
+target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10 fmt::fmt-header-only)
 
 if (NOT DEFINED BUILD_LIBTORCH)
   set(ATEN_THREADING "OMP" CACHE STRING "ATen parallel backend")
