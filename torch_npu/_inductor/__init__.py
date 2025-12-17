@@ -95,7 +95,7 @@ def patch_get_optimization_cflags(
                 if platform.machine() == "ppc64le":
                     cflags.append("mcpu=native")
 
-            return cflags
+        return cflags
 
 
 if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
