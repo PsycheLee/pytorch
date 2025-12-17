@@ -2,7 +2,7 @@ import os
 
 import torch
 from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
-form torch._inductor import cpp_builder
+from torch._inductor import cpp_builder
 from torch._inductor import lowering as inductor_lowering
 from torch._inductor.choices import InductorChoices
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
