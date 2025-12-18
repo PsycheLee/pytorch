@@ -1,6 +1,4 @@
-from typing import cast
-from dataclasses import dataclass
-from functools import wraps
+from typing import cast, Optional, Union
 
 import torch
 from torch import distributed as dist
@@ -107,36 +105,65 @@ def _patched_all_gather_copy_in(
     return all_gather_input, all_gather_output
 
 
-@dataclass
-class WrapReduceOPPreMul:
-    """
-    warp a ReduceOp.PREMUL for collective communication since ReduceOp.PREMUL is not supported on hccl
-    """
-    supplement: float = None
-    op: ReduceOp = ReduceOp.SUM
+def _patched_get_gradient_divide_factors(
+    reduce_scatter_group: dist.ProcessGroup,
+    all_reduce_group: Optional[dist.ProcessGroup],
+    reduce_dtype: torch.dtype,
+    device_type: str = "",
+    factor: Optional[float] = None,
+    force_sum_reduction_for_comms: bool = False,
+) -> tuple[
+    Optional[float],
+    Optional[float],
+    Union[dist.ReduceOp, dist.ReduceOp.RedOpType],
+    Union[dist.ReduceOp, dist.ReduceOp.RedOpType],
+]:
+    # MTIA appears to only support SUM reduction, hence we force it implicitly
+    if device_type == "mtia":
+        force_sum_reduction_for_comms = True
 
+    # For fp32/bf16, we do not need to worry about overflow/underflow, so we
+    # use NCCL's built-in division to avoid separate div kernels
+    overflow_risk = reduce_dtype not in (torch.float32, torch.bfloat16)
 
-def _patched_make_nccl_premul_sum(factor: float) -> WrapReduceOPPreMul:
-    return WrapReduceOPPreMul(float(factor), ReduceOp.SUM)
+    data_parallel_size = reduce_scatter_group.size()
+    if all_reduce_group is not None:
+        data_parallel_size *= all_reduce_group.size()
 
+    if factor is None:
+        factor = float(data_parallel_size)
 
-def _wrap_reduce_scatter_tensor_to_support_premul(func):
+    if not overflow_risk and not force_sum_reduction_for_comms:
+        if factor == data_parallel_size:
+            # Warning: NCCL ReduceOp.AVG may produce incorrect results with
+            # world size 1.
+            if data_parallel_size == 1:
+                return None, None, ReduceOp.SUM, ReduceOp.SUM
+            return None, None, ReduceOp.AVG, ReduceOp.AVG
+        else:
+            # ascend patch: return factor instead of None since pre_mul is not supported on HCCL
+            return factor, None, reduce_scatter_op, ReduceOp.SUM
 
-    @wraps(func)
-    def wrapper(output, input, op=dist.ReduceOp.SUM, group=None, async_op=False):
-        real_op = op
-        if isinstance(op, WrapReduceOPPreMul):
-            if op.supplement is not None and input is not None:
-                input.mul_(op.supplement)
-            real_op = op.op
-        return func(output, input, real_op, group, async_op)
-    return wrapper
+    pre_factor: Optional[float]
+    if overflow_risk:
+        # Since fp16 has smaller dynamic range than fp32/bf16, we want to avoid
+        # overflow/underflow. For N data parallel workers, each worker computes
+        # g_i, and they collectively reduce (g_1 + ... + g_N) / N. To avoid
+        # overflow/underflow, we divide by ~sqrt(N) before/after the reduction.
+        pre_factor = 1
+        while factor % pre_factor == 0 and factor / pre_factor > pre_factor:
+            pre_factor *= 2
+        post_factor = factor / pre_factor
+    else:
+        # Prefer post-multiplying as it operates on less data and is thus faster
+        pre_factor, post_factor = None, factor
 
+    return pre_factor, post_factor, ReduceOp.SUM, ReduceOp.SUM
 
 def _apply_fsdp_patch():
     FSDPParamGroup.finalize_backward = _patched_finalize_backward
     torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs \
         = _patched_get_param_all_gather_inputs
     torch.ops.fsdp.all_gather_copy_in = _patched_all_gather_copy_in
-    torch.distributed._make_nccl_premul_sum = _patched_make_nccl_premul_sum
-    torch.distributed.reduce_scatter_tensor = _wrap_reduce_scatter_tensor_to_support_premul(torch.distributed.reduce_scatter_tensor)
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.get_gradient_divide_factors \
+        = _patched_get_gradient_divide_factors
