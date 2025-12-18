@@ -5386,6 +5386,7 @@ void ProcessGroupHCCL::startCoalescing() {
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType optype) {
+    std::cout << "coalescedComm_" << coalescedComm_ << std::endl;
     if (coalescedComm_ == nullptr) {
         // There is no actual work being coalesced, return here
         groupEnd();
@@ -5400,37 +5401,49 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
     auto comm = coalescedComm_;
     // `coalescedDevice_` should have same set of devices across collectives
     auto device = coalescedDevice_;
+    std::cout << "device" << device << std::endl;
     std::vector<at::Device> devices = {device};
+    std::cout << "devices" << devices << std::endl;
 
     const auto key = getKeyFromDevice(devices);
+    std::cout << "key" << key << std::endl;
     auto& hcclStreams = hcclStreams_[key];
+    std::cout << "hcclStreams" << hcclStreams << std::endl;
     auto hcclStream = hcclStreams_.at(key)[0];
+    std::cout << "hcclStream" << hcclStream << std::endl;
 
     auto opProfilerTitle = optype != c10d::OpType::COALESCED
     ? "hccl:" + opTypeToString(optype) + "_coalesced"
     : "hccl:coalesced";
+    std::cout << "opProfilerTitle" << opProfilerTitle << std::endl;
 
     // Create Work object
     c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
     bool enqueue = (coalescing_state_) && capture_status == c10_npu::CaptureStatus::None;
+    std::cout << "start initwork" << std::endl;
     auto work = initWork(std::vector<c10::Device>{device}, rank_, optype, opProfilerTitle.c_str(), {}, {}, enqueue);
+    std::cout << "initwork complete!!!" << std::endl;
     work->hcclComms_[0] = comm;
     work->blockingWait_ = blockingWait_;
+    std::cout << "hcclComms_,blockingWait_ complete!!!" << std::endl;
     
     // Hand over references to tensors during coalescing to work's stash
     work->stashed_for_allocator_safety_coalescing_->stash(coalescedTensors_);
+    td::cout << "stashed_for_allocator_safety_coalescing_ complete!!!" << std::endl;
 
     // Record start before hcclGroupEnd
     if (desyncDebug_) {
         (*(work->hcclStartEvents_))[0].record(hcclStream);
     }
-
+    std::cout << "start groupEnd" << std:endl;
     groupEnd();
+    std::cout << "groupEnd complete!!!" << std::endl;
+    std::cout << "enqueue" << enqueue << std::endl;
 
     if (enqueue) {
         workEnqueue(work);
     }
-
+    std::cout << "start guard" << std::endl;
     {
         c10_npu::NPUMultiStreamGuard guard(hcclStreams);
         work->future_ = c10::make_intrusive<at::ivalue::Future>(
@@ -5438,6 +5451,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
             devices);
         work->future_->markCompleted(at::IValue(*work->outputs_));
     }
+    std::cout << "guard complete!!!" << std::endl;
 
     // Reset coalescing state
     coalescing_state_ = 0;
@@ -5445,6 +5459,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
     coalescedTensors_.clear();
     // If in async mode, return work; otherwise, kernel is enqueued on current
     // stream, no need to return work
+    std::cout << "endcoalescing complete!!!!" <<std::endl;
     return work;
 
 }
