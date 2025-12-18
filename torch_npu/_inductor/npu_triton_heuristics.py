@@ -845,6 +845,13 @@ class NPUCachingAutotuner(CachingAutotuner):
         torch.save(dump_args, f"{dump_path}/{idx}_{fn_name}_after.pt")
         return result
 
+    @functools.lru_cache(None)
+    def is_run_debug(self):
+        return (npu_config.dump_fx_graph
+                or npu_config.check_accuracy
+                or npu_config.force_fallback_kernel_id
+                or npu_config.aot_inductor.debug_kernel_in_run)
+
     def maybe_run_debug(self, *args, stream, launcher, **kwargs):
         if npu_config.dump_fx_graph:
             _ = self.data_dump(*args)
@@ -912,10 +919,11 @@ class NPUCachingAutotuner(CachingAutotuner):
         if self.dump_launch_params:
             _dump_launch_params(args, kwargs, launcher, self.fn.__name__)
 
-        debug_mode = self.maybe_run_debug(*args, stream=stream, launcher=launcher, **kwargs)
-        if debug_mode:
-            log.info(f"Kernel {self.get_fn_name()} goes into {debug_mode} and return.")
-            return
+        if self.is_run_debug():
+            debug_mode = self.maybe_run_debug(*args, stream=stream, launcher=launcher, **kwargs)
+            if debug_mode:
+                log.info(f"Kernel {self.get_fn_name()} goes into {debug_mode} and return.")
+                return
 
         # it is faster than entering and exiting a context manager, even if the context
         # manager is a nullcontext.
