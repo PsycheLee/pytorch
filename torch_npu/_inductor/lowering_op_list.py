@@ -1,5 +1,6 @@
 import torch
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
+
 from torch_npu import npu_dtype_cast, _npu_dtype_cast
 
 aten = torch.ops.aten
@@ -7,6 +8,8 @@ tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
 
 GENERATE_LIST = [
+    prims.device_put,
+    triton_kernel_wrapper_mutation,
     prims.iota,
     aten.full,
     aten.mul,
@@ -75,15 +78,17 @@ GENERATE_LIST = [
     aten.bitwise_and,
     aten.squeeze,
     aten.copy,
-    aten.reciprocal,
-    triton_kernel_wrapper_mutation,
+    aten.copy_,
+    aten.reciprocal
 ]
 
 GENERATE_LIST2 = [
     "foreach"
 ]
 
-FALLBACK_LIST = []
+FALLBACK_LIST = [
+    aten.gather,
+]
 
 # Delete these op in lowering list and then update lowering list with new lowering,
 # otherwise, it will not use npu overload lowering.
@@ -101,9 +106,5 @@ LOWERING_OVERLOAD_OP = [
     aten.var,
 
     aten.embedding,
-    aten.split,
-    aten.split_with_sizes,
-    aten.nll_loss_forward,
-    aten.gather,
     aten.cat,
 ]
