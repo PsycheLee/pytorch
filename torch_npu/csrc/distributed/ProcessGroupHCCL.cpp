@@ -5610,11 +5610,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(std::vector<at::Tensor>& t
                 *is_dispatched = true;
                 return hccl_result;
             };
+            std::cout << "start run HcclSend!!!" << std::endl;
             at_npu::native::OpCommand::RunOpApiV3("HcclSend", hccl_call, false, &stream);
+            std::cout << "HcclSend complete!!!" << std::endl;
 
             return HCCL_SUCCESS;
         },
         dstRank, c10d::OpType::SEND);
+    std::cout << "send complete!!!!" << std::endl;
     return ret;
 }
 
@@ -5642,13 +5645,17 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
                 *is_dispatched = true;
                 return hccl_result;
             };
+            std::cout << "start run HcclRecv!!!" << std::endl;
             at_npu::native::OpCommand::RunOpApiV3("HcclRecv", hccl_call, false, &stream);
+            std::cout << "HcclRecv complete!!!" << std::endl;
 
             return HCCL_SUCCESS;
         },
         srcRank, c10d::OpType::RECV,
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
+            std::cout << "start recv post!!!!" << std::endl;
+            std::cout << "tensors_.size()" << tensors_.size() << std::endl;
             for (size_t i = 0; i < tensors_.size(); ++i) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[i]);
                 c10_npu::NPUCachingAllocator::recordStream(tensors_[i].storage().data_ptr(), hcclStreams[i]);
@@ -5660,7 +5667,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
                     tensors[i].copy_(tensors_[i], true);
                 }
             }
+            std::cout << "recv post complete!!!!" << std::endl;
         });
+    std::cout << "recv complete!!!" << std::endl;
     return ret;
 }
 
