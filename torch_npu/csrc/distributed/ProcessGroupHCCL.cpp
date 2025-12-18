@@ -3582,46 +3582,49 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         }
     }
 
-    for (const auto i : c10::irange(inputs.size())) {
-        npuGuard.set_index(devices[i].index());
-        c10_npu::NPUStream& hcclStream = hcclStreams[i];
+    if (asyncOp) {
+        for (const auto i : c10::irange(inputs.size())) {
+            npuGuard.set_index(devices[i].index());
+            c10_npu::NPUStream& hcclStream = hcclStreams[i];
 
-        // Both `inputs' and `outputs' are created on a worker stream and used in
-        // different hcclStreams.  Hence, both must record the hcclStream to
-        // prevent being freed before the collective finishes.
-        //
-        // We only record `inputs' here, and leave recording `outputs' to `fn' for
-        // operations where `inputs' and `outputs' are not the same.
-        //
-        // See [Sync Streams].
-        auto multi_stream_memory_reuse_mode = c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse();
-        if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
-            // AVOID_RECORD_STREAM note:
-            // batch_isend_irecv should be ok with avoidRecordStreams,
-            // However, for batch_isend_irecv, I don't think the API requires the user
-            // to wait() on the returned handle, so ProcessGroupHCCL can't know
-            // when it's safe to release the input back to the allocator,
-            // and the present call has no way to know it's not an batch_isend_irecv.
-            // Therefore, we warn and fall back to the typical recordStream logic:
-            if (opType == c10d::OpType::UNKNOWN) {
-                c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
-                work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
+            // Both `inputs' and `outputs' are created on a worker stream and used in
+            // different hcclStreams.  Hence, both must record the hcclStream to
+            // prevent being freed before the collective finishes.
+            //
+            // We only record `inputs' here, and leave recording `outputs' to `fn' for
+            // operations where `inputs' and `outputs' are not the same.
+            //
+            // See [Sync Streams].
+            auto multi_stream_memory_reuse_mode = c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse();
+            if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
+                // AVOID_RECORD_STREAM note:
+                // batch_isend_irecv should be ok with avoidRecordStreams,
+                // However, for batch_isend_irecv, I don't think the API requires the user
+                // to wait() on the returned handle, so ProcessGroupHCCL can't know
+                // when it's safe to release the input back to the allocator,
+                // and the present call has no way to know it's not an batch_isend_irecv.
+                // Therefore, we warn and fall back to the typical recordStream logic:
+                if (opType == c10d::OpType::UNKNOWN) {
+                    c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
+                    work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
+                } else {
+                    work->stashed_for_allocator_safety_.push_back(inputs[i]);
+                }
             } else {
-                work->stashed_for_allocator_safety_.push_back(inputs[i]);
-            }
-        } else {
-            c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
-            if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
-                multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
-                if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                    auto block_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(inputs[i].storage().data_ptr());
-                    work->recorded_block_ptr_for_inputs_.push_back(block_ptr);
-                    c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(block_ptr, static_cast<void*>(work.get()));
+                c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
+                if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
+                    multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                    work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
+                    if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                        auto block_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(inputs[i].storage().data_ptr());
+                        work->recorded_block_ptr_for_inputs_.push_back(block_ptr);
+                        c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(block_ptr, static_cast<void*>(work.get()));
+                    }
                 }
             }
         }
     }
+
     {
         for (const auto i : c10::irange(inputs.size())) {
             npuGuard.set_index(devices[i].index());
@@ -3630,11 +3633,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
             c10_npu::NPUStream& hcclStream = hcclStreams[i];
             hcclUs startut = std::chrono::steady_clock::now();
             HCCL_CHECK_ERROR(fn(inputs[i], outputs[i], hcclComms[i]->getHcclComm(), hcclStream, work->is_dispatched), opTypeToString(opType).c_str());
-            if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
-                work->recorded_outputs_.push_back(
-                    std::make_pair(outputs[i].storage().getWeakStorageImpl(), hcclStream));
-            } else if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
-                work->stashed_for_allocator_safety_.push_back(outputs[i]);
+            if (asyncOp) {
+                if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
+                    work->recorded_outputs_.push_back(
+                        std::make_pair(outputs[i].storage().getWeakStorageImpl(), hcclStream));
+                } else if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
+                    work->stashed_for_allocator_safety_.push_back(outputs[i]);
+                }
             }
         }
     }
@@ -4148,7 +4153,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
                 tensors[0].copy_(tensors_cp[0]);
             }
         },
-        c10d::OpType::ALLREDUCE);
+        c10d::OpType::ALLREDUCE,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
@@ -4265,7 +4271,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
             }
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
-        c10d::OpType::BROADCAST);
+        c10d::OpType::BROADCAST,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
@@ -4383,7 +4390,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
                 tensors[0].copy_(tensors_cp[0]);
             }
         },
-        c10d::OpType::REDUCE);
+        c10d::OpType::REDUCE,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
@@ -4447,7 +4455,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
                 outputTensor.copy_(outputTensors[0]);
             }
         },
-        c10d::OpType::REDUCE);
+        c10d::OpType::REDUCE,
+        opts.asyncOp);
 }
 
 constexpr int64_t ADDRESS_ALIGNMENT_BYTE = 512;
@@ -4563,7 +4572,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
                 }
             }
         },
-        c10d::OpType::REDUCE_SCATTER);
+        c10d::OpType::REDUCE_SCATTER,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
@@ -4639,7 +4649,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
-        c10d::OpType::ALLGATHER);
+        c10d::OpType::ALLGATHER,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
@@ -4726,7 +4737,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                     }
                 }
             },
-            c10d::OpType::ALLGATHER);
+            c10d::OpType::ALLGATHER,
+            opts.asyncOp);
     } else if (hcclAllGatherVExist() && !has_empty_tensor(outputTensors.back())) {
         std::vector<at::Tensor> lastOutputTensors = outputTensors.back();
         std::vector<uint64_t> outputCounts;
@@ -4811,7 +4823,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                     }
                 }
             },
-            c10d::OpType::ALLGATHER);
+            c10d::OpType::ALLGATHER,
+            opts.asyncOp);
     } else {
         TORCH_NPU_WARN_ONCE("The current allgather operator has a defect in handling different tensor shape, \
         the work event forces a wait operation, and the allgather wait on the python side would be fake");
@@ -4935,7 +4948,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
-        c10d::OpType::ALLGATHER);
+        c10d::OpType::ALLGATHER,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
@@ -4986,7 +5000,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
-        c10d::OpType::ALLGATHER);
+        c10d::OpType::ALLGATHER,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
@@ -5067,7 +5082,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                 }
             }
         },
-        c10d::OpType::REDUCE_SCATTER);
+        c10d::OpType::REDUCE_SCATTER,
+        opts.asyncOp);
     } else if (hcclReduceScatterVExist()) {
         std::vector<uint64_t> inputCounts;
         std::vector<uint64_t> inputSpl;
@@ -5157,7 +5173,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                     }
                 }
             },
-            c10d::OpType::REDUCE_SCATTER);
+            c10d::OpType::REDUCE_SCATTER,
+            opts.asyncOp);
     } else {
         TORCH_NPU_WARN_ONCE("The current reduce_scatter operator has a defect in handling different tensor shape,",
             "the work event forces a wait operation in c++ side, and the reduce_scatter wait on the python side would be fake");
@@ -5243,7 +5260,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
                 }
             }
         },
-        c10d::OpType::REDUCE_SCATTER);
+        c10d::OpType::REDUCE_SCATTER,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced(
@@ -5440,7 +5458,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
             }
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
-        c10d::OpType::SCATTER);
+        c10d::OpType::SCATTER,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(std::vector<at::Tensor>& tensors, int dstRank, int tag)
@@ -5617,7 +5636,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                     }
                 }
             },
-            c10d::OpType::ALLTOALL_BASE);
+            c10d::OpType::ALLTOALL_BASE,
+            opts.asyncOp);
     } else {
         uint64_t index = static_cast<uint64_t>(outputTensor.size(0) / ranks);
         if (outputSplitSizes.empty()) {
@@ -5718,7 +5738,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                     }
                 }
             },
-            c10d::OpType::ALLTOALL);
+            c10d::OpType::ALLTOALL,
+            opts.asyncOp);
     }
 }
 
@@ -5862,7 +5883,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                 output_tensors[i].copy_(at::reshape(output_results[i], output_tensors[i].sizes()), true);
             }
         },
-        c10d::OpType::ALLTOALL);
+        c10d::OpType::ALLTOALL,
+        opts.asyncOp);
 }
 
 } // namespace c10d_npu
