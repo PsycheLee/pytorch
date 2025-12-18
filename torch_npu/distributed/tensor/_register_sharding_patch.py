@@ -1,4 +1,3 @@
-# mypy: allow-untyped-defs
 # Copyright (c) Meta Platforms, Inc. and affiliates
 from collections.abc import Sequence
 from functools import partial
@@ -39,9 +38,7 @@ def _patched_register_sharding(op: Union[OpOverload, list[OpOverload]]):
         mesh = op_schema.get_mesh_from_args()
 
         args_schema = tuple(strategy_to_spec(i) for i in op_schema.args_schema)
-        kwargs_schema = {
-            k: strategy_to_spec(v) for k, v in op_schema.kwargs_schema.items()
-        }
+        kwargs_schema = {k: strategy_to_spec(v) for k, v in op_schema.kwargs_schema.items()}
 
         acceptable_shardings = custom_sharding_fn(*args_schema, **kwargs_schema)
 
@@ -49,9 +46,6 @@ def _patched_register_sharding(op: Union[OpOverload, list[OpOverload]]):
         for output_specs, input_specs in acceptable_shardings:
             single_mesh_dim_strategies.append(output_specs + input_specs)
 
-        print(f"zhanggg call single_mesh_dim_strategies len {len(single_mesh_dim_strategies)}")
-
-        # TODO: handle out variant ops
         return expand_to_full_mesh_op_strategy(
             mesh,
             op_schema,
@@ -70,13 +64,15 @@ def _patched_register_sharding(op: Union[OpOverload, list[OpOverload]]):
             static_argnum = 100
             static_kwargkey: list[str] = []
             for i, arg in enumerate(op._schema.arguments):
-                if isinstance(arg.type, torch.IntType) or (
+                is_int = isinstance(arg.type, torch.IntType) or (
                     isinstance(arg.type, torch.OptionalType)
                     and isinstance(arg.type.getElementType(), torch.IntType)
-                ) or isinstance(arg.type, torch.StringType) or (
+                )
+                is_str = isinstance(arg.type, torch.StringType) or (
                     isinstance(arg.type, torch.OptionalType)
                     and isinstance(arg.type.getElementType(), torch.StringType)
-                ):
+                )
+                if is_int or is_str:
                     static_argnum = min(i, static_argnum)
                     if arg.kwarg_only:
                         static_kwargkey.append(arg.name)

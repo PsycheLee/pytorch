@@ -50,7 +50,6 @@ def _get_max_shardable_dim(tensor):
 
 def _handle_tensor_list_in_kwargs(kwargs: Dict[str, object], op_info: OpInfo) -> None:
     for key, value in kwargs.items():
-        #print(f"zhanggg call kwargs values {value}")
         if isinstance(value, list) and len(value) > 0 and isinstance(value[0], DTensor):
             new_schema = []
             new_local_tensors = []
@@ -185,12 +184,9 @@ def npu_apply_adam_w_strategy(op_schema: OpSchema) -> OpStrategy:
     grad_arg_index = 7
     max_gard_norm_arg_index = 8
     grad_strategy: OpStrategy = op_schema.args_schema[grad_arg_index]
-    #grad_spec: DTensorSpec = grad_strategy.strategies[0].output_spec
     grad_spec: DTensorSpec = op_schema.kwargs_schema["out"].children[0].strategies[0].output_spec
     input_target_specs = []
-    print(f"zhanggg call op_schema.kargs_schema {op_schema.kwargs_schema}")
     for i, spec in enumerate(op_schema.args_schema):
-        #print(f"zhanggg call op_schema.args_schema {i, spec}")
         if i == grad_arg_index:
             input_target_specs.append(grad_spec)
         # max_grad_norm follows grad's placements
@@ -209,18 +205,15 @@ def npu_apply_adam_w_strategy(op_schema: OpSchema) -> OpStrategy:
 
     output_spec = []
     for k, values in op_schema.kwargs_schema.items():
-        print(f"zhanggg call k {k}")
         if k == 'out':
             for v in values.children:
                 output_spec.append(v.strategies[0].output_spec)
-    #output_spec = (grad_spec, grad_spec, grad_spec) # theta, m, v all follow grad's placements
-    #output_spec = (input_target_specs[-3], input_target_specs[-2], input_target_specs[-1])
-    print(f"zhanggg call output_spec {output_spec}")
     output_strategy = OpStrategy([
         OpSpec(output_specs=tuple(output_spec), input_specs=input_target_specs)
     ])
 
     return output_strategy
+
 
 def _npu_apply_adam_w_handler(
         op_call: torch._ops.OpOverload,

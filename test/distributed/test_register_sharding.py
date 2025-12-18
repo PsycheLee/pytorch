@@ -566,12 +566,12 @@ class TestRegisterSharding(DTensorTestBase):
 
         N = 8
         C = 8080
-        input = torch.randn(N, C, device="npu")
+        x = torch.randn(N, C, device="npu")
         target = torch.arange(0, N, device="npu")
-        input_dtensor = distribute_tensor(input, mesh, [Replicate()])
+        input_dtensor = distribute_tensor(x, mesh, [Replicate()])
         target_dtensor = distribute_tensor(target, mesh, [Replicate()])
 
-        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(input, target, reduction="none")
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="none")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="none")
 
         self.assertEqual(loss_dtensor.full_tensor(), loss)
@@ -584,12 +584,12 @@ class TestRegisterSharding(DTensorTestBase):
 
         N = 7
         C = 8080
-        input = torch.randn(N, C, device="npu")
+        x = torch.randn(N, C, device="npu")
         target = torch.arange(0, N, device="npu")
-        input_dtensor = distribute_tensor(input, mesh, [Shard(0)])
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
         target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
 
-        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(input, target, reduction="mean")
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
 
         self.assertEqual(loss_dtensor.full_tensor(), loss)
@@ -602,12 +602,12 @@ class TestRegisterSharding(DTensorTestBase):
 
         N = 8
         C = 8080
-        input = torch.randn(N, C, device="npu")
+        x = torch.randn(N, C, device="npu")
         target = torch.arange(N, device="npu")
-        input_dtensor = distribute_tensor(input, mesh, [Shard(0)])
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
         target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
 
-        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(input, target, reduction="mean")
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
 
         self.assertEqual(loss_dtensor.full_tensor(), loss)
@@ -621,16 +621,16 @@ class TestRegisterSharding(DTensorTestBase):
         N = 8
         C = 8
         reductions = ["none", "sum"]
-        input = torch.randn(N, C, device="npu", requires_grad=True)
+        x = torch.randn(N, C, device="npu", requires_grad=True)
         target = torch.arange(N, device="npu")
         weight = torch.rand(C, device="npu")
 
-        input_dtensor = distribute_tensor(input, mesh, [Shard(0)])
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
         target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
         weight_dtensor = distribute_tensor(weight, mesh, [Replicate()])
 
         for re in reductions:
-            loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(input, target, weight, re)
+            loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, weight, re)
             loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, weight_dtensor, re)
 
             self.assertEqual(loss_dtensor.full_tensor(), loss)
@@ -643,17 +643,17 @@ class TestRegisterSharding(DTensorTestBase):
 
         N = 8
         C = 8080
-        input = torch.randn(N, C, device="npu", requires_grad=True)
+        x = torch.randn(N, C, device="npu", requires_grad=True)
         target = torch.arange(0, N, device="npu")
-        input_dtensor = distribute_tensor(input, mesh, [Replicate()])
+        input_dtensor = distribute_tensor(x, mesh, [Replicate()])
         target_dtensor = distribute_tensor(target, mesh, [Replicate()])
 
-        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(input, target, reduction="mean")
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
 
         loss.backward()
         loss_dtensor.backward()
-        self.assertEqual(input_dtensor.grad.full_tensor(), input.grad)
+        self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
 
     @skipIfUnsupportMultiNPU(4)
     @with_comms
@@ -662,19 +662,19 @@ class TestRegisterSharding(DTensorTestBase):
 
         N = 8
         C = 8080
-        input = torch.randn(N, C, device="npu", requires_grad=True)
+        x = torch.randn(N, C, device="npu", requires_grad=True)
         target = torch.arange(0, N, device="npu")
-        input_dtensor = distribute_tensor(input, mesh, [Shard(0)])
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
         target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
 
-        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(input, target, reduction="none")
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="none")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="none")
         grad = torch.randn(loss.size(), device="npu")
         grad_dtensor = distribute_tensor(grad, mesh, [Shard(0)])
 
         loss.backward(grad)
         loss_dtensor.backward(grad_dtensor)
-        self.assertEqual(input_dtensor.grad.full_tensor(), input.grad)
+        self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
 
     @skipIfUnsupportMultiNPU(4)
     @with_comms
@@ -683,18 +683,18 @@ class TestRegisterSharding(DTensorTestBase):
 
         N = 8
         C = 8
-        input = torch.randn(N, C, device="npu", requires_grad=True)
+        x = torch.randn(N, C, device="npu", requires_grad=True)
         target = torch.arange(0, N, device="npu")
-        input_dtensor = distribute_tensor(input, mesh, [Shard(0)])
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
         target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
 
-        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(input, target, reduction="mean")
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
 
         loss.backward()
         loss_dtensor.backward()
 
-        self.assertEqual(input_dtensor.grad.full_tensor(), input.grad)
+        self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
  
     @skipIfUnsupportMultiNPU(4)
     @with_comms
@@ -703,18 +703,18 @@ class TestRegisterSharding(DTensorTestBase):
 
         N = 8
         C = 8
-        input = torch.randn(N, C, device="npu", requires_grad=True)
+        x = torch.randn(N, C, device="npu", requires_grad=True)
         target = torch.arange(0, N, device="npu")
-        input_dtensor = distribute_tensor(input, mesh, [Shard(0)])
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
         target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
 
-        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(input, target, reduction="sum")
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="sum")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="sum")
         
         loss.backward()
         loss_dtensor.backward()
 
-        self.assertEqual(input_dtensor.grad.full_tensor(), input.grad)
+        self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
    
     @skipIfUnsupportMultiNPU(4)
     @with_comms
@@ -723,18 +723,18 @@ class TestRegisterSharding(DTensorTestBase):
 
         N = 8
         C = 8
-        input = torch.randn(N, C, device="npu", requires_grad=True)
+        x = torch.randn(N, C, device="npu", requires_grad=True)
         target = torch.arange(0, N, device="npu")
-        input_dtensor = distribute_tensor(input, mesh, [Shard(1)])
+        input_dtensor = distribute_tensor(x, mesh, [Shard(1)])
         target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
 
-        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(input, target, reduction="sum")
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="sum")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="sum")
         
         loss.backward()
         loss_dtensor.backward()
 
-        self.assertEqual(input_dtensor.grad.full_tensor(), input.grad)
+        self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
    
     @skipIfUnsupportMultiNPU(4)
     @with_comms
