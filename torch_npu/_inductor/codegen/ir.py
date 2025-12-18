@@ -326,7 +326,7 @@ def generate_indirect_replacements(self):
         if indirect_var is None:
             continue
         indirect_var_symbol = sympy_index_symbol(indirect_var)
-        V.kernel.force_simt_template_choice = True
+        V.kernel.npu_kernel_type = "simt"
 
         load_node = get_load_node(self, node, node_map)
         if not load_node:

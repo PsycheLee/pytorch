@@ -471,7 +471,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.golden_var_list = None
         self.reduce_analysis = None
         self.load_store_indexing = None
-        self.force_simt_template_choice = False
+        self.npu_kernel_type = "simd"
         self.value_index_map = {}
 
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
@@ -615,7 +615,7 @@ class NPUIndexTritonKernel(TritonKernel):
             "store_cubin": config.triton.store_cubin,
             "force_disable_caches": config.force_disable_caches,
             "profile_bandwidth_with_do_bench_using_profiling": config.profile_bandwidth_with_do_bench_using_profiling,
-            "force_simt_template_choice": self.force_simt_template_choice
+            "npu_kernel_type": self.npu_kernel_type
         }
         return inductor_meta
 
@@ -814,7 +814,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 val = int(simplified_tree_numel)
             else:
                 continue
-            if not inductor_npu_config.inductor_indirect_memory_simt_template:
+            if not inductor_npu_config.inductor_indirect_memory_simt_template and self.npu_kernel_type == "simt":
                 val = next_power_of_2(val)
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
         

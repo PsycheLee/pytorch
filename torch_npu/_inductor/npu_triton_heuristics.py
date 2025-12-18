@@ -1159,12 +1159,12 @@ def triton_config_npu_index(
     dual_reduction = inductor_meta["dual_reduction"]
     input_signature = triton_meta["signature"]
     input_ptr_num = len(list(filter(lambda k: 'ptr' in k, input_signature))) if triton_meta is not None else 0
-    force_simt_template_choice = inductor_meta.get("force_simt_template_choice", False)
+    npu_kernel_type = inductor_meta.get("npu_kernel_type", "simd")
 
     tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
                                    persistent_reduction=persistent_reduction, configs=configs,
                                    dtype=split_axis_dtype, 
-                                   force_simt_template_choice=force_simt_template_choice,
+                                   npu_kernel_type=npu_kernel_type,
                                    input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
 
     tile_generator.descend_split_tiling()
@@ -1213,7 +1213,7 @@ def triton_config_npu_index(
         new_cfg.kwargs["compile_mode"] = compile_mode
         simt_configs.append(new_cfg)
     
-    if force_simt_template_choice:
+    if npu_kernel_type == "simt":
         simt_configs = []
         if not inductor_indirect_memory_simt_template:
             for simd_cfg in configs:

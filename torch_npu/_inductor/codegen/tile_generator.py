@@ -14,7 +14,7 @@ from .. import config
 class TileGenerator:
 
     def __init__(self, numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
-                 configs, dtype, force_simt_template_choice=False, input_ptr_num=0, dual_reduction=False):
+                 configs, dtype, npu_kernel_type="simd", input_ptr_num=0, dual_reduction=False):
         self.numels = numels.copy()
 
         self.blocks = [x for x in self.numels]
@@ -47,7 +47,7 @@ class TileGenerator:
                 self.sub_block_name[axis] = f"{name.upper()}BLOCK_SUB"
         self.program_threshold = config.num_vector_core // 8 if self.tiny_kernel else config.num_vector_core // 2
         self.program_threshold = 0 if self.max_total_numel < 128 else self.program_threshold
-        self.force_simt_template_choice = force_simt_template_choice
+        self.npu_kernel_type = npu_kernel_type
 
     def calcu_last_split_blocks(self, axis):
         splits = 1
@@ -99,7 +99,7 @@ class TileGenerator:
         for axis in self.split_axis:
             cfg[self.block_name[axis]] = blocks[axis]
         for axis in self.tiling_axis:
-            if not config.inductor_indirect_memory_simt_template and self.force_simt_template_choice:
+            if not config.inductor_indirect_memory_simt_template and self.npu_kernel_type == "simt":
                 tiling_numel = next_power_of_2(self.sub_blocks[axis])
                 while tiling_numel > blocks[axis]:
                     tiling_numel = tiling_numel // 2
