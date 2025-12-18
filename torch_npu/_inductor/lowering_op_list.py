@@ -8,6 +8,7 @@ tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
 
 GENERATE_LIST = [
+    prims.device_put,
     triton_kernel_wrapper_mutation,
     prims.iota,
     aten.full,

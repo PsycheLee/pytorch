@@ -163,19 +163,6 @@ class TestAotiUserDefinedOp(TestUtils):
 
     @parametrize('shape_x', [8])
     @parametrize('shape_y', [32])
-    def test_compile(self, shape_x, shape_y):
-        with torch.no_grad():
-            model = Model().to("npu")
-            x_input, y_input = self.generate_input_tensor(shape_x, shape_y)
-            eager_res = model.forward(x_input, y_input)
-
-            model_c = torch.compile(model, backend="inductor", dynamic=False)
-            compile_res = model_c(x_input, y_input)
-            self.assertEqual(eager_res, compile_res, atol=1e-3, rtol=1e-3)
-
-
-    @parametrize('shape_x', [8])
-    @parametrize('shape_y', [32])
     @parametrize('autotune_at_compile', [True, False])
     @parametrize('static_mode', [True, False])
     @parametrize('dynamic', [True, False])

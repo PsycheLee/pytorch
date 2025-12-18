@@ -33,7 +33,6 @@ if TYPE_CHECKING:
 def checkIfTrue(value, msg):
     if not value:
         raise RuntimeError(msg)
-    return True
 
 
 class DeferredNpuKernelLine(DeferredLineBase):
