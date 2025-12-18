@@ -1250,6 +1250,9 @@
   "torch_npu.npu.set_op_timeout_ms":{
     "signature": "(timeout)"
   },
+  "torch_npu.npu.load_tensor_from_bin":{
+    "signature": "(path)"
+  },
   "torch_npu.npu.aclnn.backends.version": {
     "signature": "()"
   },
@@ -1621,6 +1624,9 @@
   },
   "torch_npu.npu.utils.set_op_timeout_ms": {
     "signature": "(timeout)"
+  },
+  "torch_npu.npu.utils.load_tensor_from_bin":{
+    "signature": "(path)"
   },
   "torch_npu.npu.utils.obfuscation_calculate": {
     "signature": "(fd, x, param, *, obf_coefficient=1.0)"
