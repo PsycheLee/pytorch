@@ -640,7 +640,15 @@ def _register_npu_inductor_fallbacks():
             buffer.name = V.graph.register_buffer(buffer)
             V.graph.register_operation(buffer)
 
-        if not reduce:
+        def should_use_template():
+            if reduce:
+                return False
+            if 1 in index.get_size() or 1 in self.get_size() or 1 in src.get_size():
+                return False          
+
+            return True
+
+        if should_use_template():
             scatter = ScatterTemplate(
                 device=self.get_device(),
                 dtype=self.get_dtype(),
