@@ -3,6 +3,7 @@ import sys
 import platform
 
 import torch
+import torch._inductor.cpp_builder as cpp_builder
 from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
 from torch._inductor import lowering as inductor_lowering
 from torch._inductor.choices import InductorChoices
@@ -24,7 +25,6 @@ from .npu_device import NewNPUDeviceOpOverrides
 from .runtime import _load_cached_autotuning
 from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach
 from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
-import torch._inductor.cpp_builder as cpp_builder
 
 set_compile_threads()
 disable_comprehensive_padding()
@@ -89,7 +89,8 @@ def patch_get_optimization_cflags(
         cflags, ldflags = _get_inductor_debug_symbol_cflags()
         if _IS_WINDOWS:
             cflags += ["Od", "Ob0", "Oy-"]
-        else: cflags.append("O0")
+        else: 
+            cflags.append("O0")
     else:
         if _IS_WINDOWS:
             cflags = ["O1" if min_optimize else "O2"]
@@ -113,7 +114,7 @@ def patch_get_optimization_cflags(
         if config.aot_inductor.enable_lto and _is_clang(cpp_compiler): 
             cflags.append("flto=thin")
 
-        return cflags
+    return cflags, ldflags
 
 cpp_builder._get_optimization_cflags = patch_get_optimization_cflags
 
