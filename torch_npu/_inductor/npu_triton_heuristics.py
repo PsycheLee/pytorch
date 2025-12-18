@@ -843,33 +843,33 @@ class NPUCachingAutotuner(CachingAutotuner):
         torch.save(dump_args, f"{dump_path}/{idx}_{fn_name}_after.pt")
         return result
 
-    @functools.lru_cache(None)
     def is_run_debug(self):
         return (npu_config.dump_fx_graph
                 or npu_config.check_accuracy
                 or npu_config.force_fallback_kernel_id
                 or npu_config.aot_inductor.debug_kernel_in_run)
 
-    def maybe_run_debug(self, *args, stream, launcher, **kwargs):
+    def maybe_run_debug(self, *args, grid_, stream, launcher, **kwargs):
+        kernel_name = self.get_fn_name()
+        log.info(f"Try to run debug mode for kernel {kernel_name}.")
         if npu_config.dump_fx_graph:
             _ = self.data_dump(*args)
 
         if npu_config.check_accuracy:
-            _, grid = self._interpret_args_grid(args, launcher.config)
-            if self.check_accuracy(*args, launcher=launcher, grid=grid, stream=stream, **kwargs):
+            if self.check_accuracy(*args, launcher=launcher, grid=grid_, stream=stream, **kwargs):
                 return "check_accuracy"
         elif npu_config.force_fallback_kernel_id:
-            _, grid = self._interpret_args_grid(args, launcher.config)
-            fallback_result = self.fallback_to_fx(*args, launcher=launcher, grid_=grid, stream=stream, **kwargs)
+            fallback_result = self.fallback_to_fx(*args, launcher=launcher, grid_=grid_, stream=stream, **kwargs)
             if fallback_result is not None:
                 log.debug(f"fallback kernel {self.get_fn_name()} to fx graph call.")
                 return "force_fallback_kernel_id"
             else:
                 log.warning(f"kernel {self.get_fn_name()} could not fallback to fx.")
         elif npu_config.aot_inductor.debug_kernel_in_run:
-            _, grid = self._interpret_args_grid(args, launcher.config)
-            _ = self.debug_kernel_in_run(*args, launcher=launcher, grid_=grid, stream=stream, **kwargs)
+            _ = self.debug_kernel_in_run(*args, launcher=launcher, grid_=grid_, stream=stream, **kwargs)
             return "debug_kernel_in_run"
+
+        log.info(f"No debug mode is activated for kernel {kernel_name}.")
         return None
 
     def run(
@@ -918,7 +918,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             _dump_launch_params(args, kwargs, launcher, self.fn.__name__)
 
         if self.is_run_debug():
-            debug_mode = self.maybe_run_debug(*args, stream=stream, launcher=launcher, **kwargs)
+            debug_mode = self.maybe_run_debug(*args, grid_=grid, stream=stream, launcher=launcher, **kwargs)
             if debug_mode:
                 log.info(f"Kernel {self.get_fn_name()} goes into {debug_mode} and return.")
                 return
