@@ -1,8 +1,9 @@
 import os
+import sys
+import platform
 
 import torch
 from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
-from torch._inductor import cpp_builder
 from torch._inductor import lowering as inductor_lowering
 from torch._inductor.choices import InductorChoices
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
@@ -23,6 +24,7 @@ from .npu_device import NewNPUDeviceOpOverrides
 from .runtime import _load_cached_autotuning
 from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach
 from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
+import torch._inductor.cpp_builder as cpp_builder
 
 set_compile_threads()
 disable_comprehensive_padding()
@@ -70,22 +72,35 @@ def patch_torch_for_aoti():
 
 def patch_get_optimization_cflags(
     cpp_compiler: str, min_optimize: bool = False
-) -> list[str]: 
+) -> tuple[list[str], list[str]]:
+    from torch._inductor.cpp_builder import _get_ffast_math_flags, _is_gcc, _is_clang, _get_inductor_debug_symbol_cflags
+    from torch._inductor import config
+    from torch._inductor.utils import _IS_WINDOWS
+    cflags: list[str] = []
+    ldflags: list[str] = []
+
+    b_debug_build = (
+        config.aot_inductor.debug_compile
+        or os.environ.get("TORCHINDUCTOR_DEBUG_SYMBOL", "0") == "1" 
+    )
+    wrapper_opt_level = config.aot_inductor.compile_wrapper_opt_level
+
+    if b_debug_build:
+        cflags, ldflags = _get_inductor_debug_symbol_cflags()
+        if _IS_WINDOWS:
+            cflags += ["Od", "Ob0", "Oy-"]
+        else: cflags.append("O0")
+    else:
+        if _IS_WINDOWS:
+            cflags = ["O1" if min_optimize else "O2"]
+        else:
+            cflags = [wrapper_opt_level if min_optimize else "O3", "DNDEBUG"]
+            
+    cflags += _get_ffast_math_flags()
+
     if _IS_WINDOWS: 
-        return ["O1" if min_optimize else "O2"]
-    else: 
-        wrapper_opt_level = config.aot_inductor.compile_wrapper_opt_level
-        cflags = (
-            ["O0", "g"]
-            if config.aot_inductor.debug_compile
-            else [wrapper_opt_level if min_optimize else "O3", "DNDEBUG"] 
-        )
-        cflags += _get_ffast_math_flags()
-        cflags.append("fno-finite-math-only")
-        if not config.cpp.enable_unsafe_math_opt_flag:
-            cflags.append("fno-unsafe-math-optimizations")
-        cflags.append(f"ffp-contract={config.cpp.enable_floating_point_contract_flag}") 
-        
+        pass
+    else:     
         if sys.platform != "darwin":
             # on macos, unknown argument: '-fno-tree-loop-vectorize' 
             if _is_gcc(cpp_compiler):
@@ -95,8 +110,12 @@ def patch_get_optimization_cflags(
                 if platform.machine() == "ppc64le":
                     cflags.append("mcpu=native")
 
+        if config.aot_inductor.enable_lto and _is_clang(cpp_compiler): 
+            cflags.append("flto=thin")
+
         return cflags
 
+cpp_builder._get_optimization_cflags = patch_get_optimization_cflags
 
 if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
     patch_torch_for_aoti()
@@ -131,7 +150,6 @@ if (aggresive_autotune):
 
 InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
 autotune_cache._load_cached_autotuning = _load_cached_autotuning
-cpp_builder._get_optimization_cflags = patch_get_optimization_cflags
 
 register_fa_pass()
 patch_cache_base_get_system()
