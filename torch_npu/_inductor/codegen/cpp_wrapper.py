@@ -14,7 +14,7 @@ from torch._inductor.codegen.common import get_device_op_overrides
 from torch._inductor.codegen.cpp_utils import cexpr, DTYPE_TO_CPP, DEVICE_TO_ATEN
 from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
 from torch._inductor.codegen.multi_kernel import MultiKernelCall
-from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg
+from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg, pexpr
 from torch._inductor.ir import IRNode, TensorBox
 from torch._inductor.runtime.runtime_utils import dynamo_timed
 from torch._inductor.runtime.triton_heuristics import grid as default_grid_fn
@@ -167,15 +167,15 @@ class DeferredNpuGridLine(DeferredLineBase):
                     if all(arg == params["meta"][key] for key, arg in c.kwargs.items()):
                         grid = self.grid[i]
                         break
-            checkIfTrue(grid is not None, "grid can not be None")
-            grid_args_str = ", ".join(
-                [cexpr(V.graph.sizevars.simplify(item)) for item in grid]
-            )
+        elif isinstance(self.grid, DeferredNpuDefaultGrid):
+            grid = self.grid()
         else:
-            launch_grid = (params['grid_x'], params['grid_y'], params['grid_z'])
-            grid_args_str = ", ".join(
-                [cexpr(item) for item in launch_grid]
-            )
+            grid = self.grid
+
+        checkIfTrue(grid is not None, "grid can not be None")
+        grid_args_str = ", ".join(
+            [cexpr(V.graph.sizevars.simplify(item)) for item in grid]
+        )
 
         return f"\n    Grid {self.grid_var} = Grid({grid_args_str});\n"
 
@@ -402,6 +402,25 @@ class CppWrapperNpu(CppWrapperCpu):
                     )
                 self.prefix.writeline("\n")
             return super().generate(is_inference)
+
+    # generate numel expr for range_tree_node
+    def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
+        expr = f"{kernel_name}_{node.name}_numel"
+
+        if (expr, V.graph) not in self.kernel_numel_expr:
+            # declare expr once in each graph (scope)
+            self.kernel_numel_expr.add((expr, V.graph))
+            self.writeline(f"int64_t {expr} = {pexpr(numel_expr)};")
+        else:
+            self.writeline(f"{expr} = {pexpr(numel_expr)};")
+        # We can get symbolic expressions here, like s0*64
+        # It is fine to have them here, but we need to handle them correctly as their own type
+        # This is tricky to do, so we wrap in a custom type, distinct from scalars, but also from sympy*
+        # scalars as well.
+        # This is handled in `generate_args_decl` which has a correct comment of: TODO: only works for
+        # constant now, need type info. I agree, this needs type info, and while this is not true type info
+        # it suffices as a type hint for the purposes of producing the correct code for this type.
+        return SymbolicCallArg(expr, numel_expr)
 
     def prepare_npu_triton_kernel_call(self, device_index, call_args, arg_types):
         new_call_args = call_args
@@ -682,7 +701,9 @@ class CppWrapperNpu(CppWrapperCpu):
                 struct_data = f'{signature2dtype[arg_signature]} {var_name} __attribute__((aligned(sizeof({signature2dtype[arg_signature]}))));'
                 arg_data = f'static_cast<{signature2dtype[arg_signature]}>({var_name})'
             else:
-                raise TypeError("Infer arg_type to cpp failed!")
+                self.writeline(f"int32_t {var_name} = {cexpr(arg)};")
+                struct_data = f'int32_t {var_name} __attribute__((aligned(4)));'
+                arg_data = f'static_cast<int32_t>({var_name})'
 
             nonlocal struct_def_body
             nonlocal struct_arg_body
