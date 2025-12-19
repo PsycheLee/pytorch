@@ -1,6 +1,6 @@
 [submodule "third_party/op-plugin"]
 	path = third_party/op-plugin
-	url = https://gitcode.com/ascend/op-plugin.git
+	url = https://gitcode.com/zhou-liang1027/op-plugin.git
 	ignore = dirty
 [submodule "third_party/googletest"]
 	path = third_party/googletest
