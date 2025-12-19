@@ -101,7 +101,6 @@ if (aggresive_autotune):
 
 InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
 autotune_cache._load_cached_autotuning = _load_cached_autotuning
-cpp_builder._get_optimization_cflags = patch_get_optimization_cflags
 
 register_fa_pass()
 patch_cache_base_get_system()
