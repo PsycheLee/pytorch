@@ -70,7 +70,7 @@ if get_anir_mode() == 'O0':
         # use with some caution: this is only really valid to run in the context of proxy tensor tracing
         return NotImplemented
     
-    
+
 # disable some passes
 def _empty_recursive_pre_grad_passes(gm, example_inputs):
     return gm
@@ -87,5 +87,5 @@ def _empty_recursive_post_grad_passes(gm, is_inference: bool = False):
 
 
 compile_fx._recursive_pre_grad_passes = _empty_recursive_pre_grad_passes
-compile_fx._recursive_pre_grad_passes = _empty_recursive_joint_graph_passes
+compile_fx._recursive_joint_graph_passes = _empty_recursive_joint_graph_passes
 compile_fx._recursive_post_grad_passes = _empty_recursive_post_grad_passes
