@@ -406,6 +406,17 @@ print(f"{{r1}}, {{r2}}")
             self.fail("Expected exception not raised for large timeout value")
         except Exception as e:
             self.assertIn("Overflow when unpacking", str(e), f"{e}")
+        
+    def test_npu_load_tensor(self):
+        try:
+            torch_npu.npu.npu_load_tensor("./invalid_format.txt")
+        except Exception as e:
+            self.assertIn("Invalid file path or file format", str(e), f"{e}")
+        
+        try:
+            torch_npu.npu.npu_load_tensor("/invalid_path")
+        except Exception as e:
+            self.assertIn("Invalid file path or file format", str(e), f"{e}")
 
 
 if __name__ == "__main__":
