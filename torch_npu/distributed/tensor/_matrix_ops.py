@@ -422,9 +422,9 @@ def npu_all_gather_base_mm_strategy(x1, x2, hcom, world_size, bias=None, x1_scal
             Replicate(), # x2
             None,        # hcom
             None,        # world_size
-            None if bias is None else Replicate(),     # bias, shape(n,)
-            None if x1_scale is None else Shard(0),    # x1_scale, shape(m, 1)
-            None if x2_scale is None else Replicate(), # x2_scale, shape(1, n)
+            None if bias is None else Replicate(),     # bias, global shape(n * world_size,)
+            None if x1_scale is None else Shard(0),    # x1_scale follow x1, global shape(m * world_size, 1)
+            None if x2_scale is None else Replicate(), # x2_scale follow x2, global shape(1, n * world_size)
             None, None, None, None, None # gather_index, gather_output, comm_turn, output_dtype, comm_mode
         ]
     )
@@ -440,9 +440,9 @@ def npu_all_gather_base_mm_strategy(x1, x2, hcom, world_size, bias=None, x1_scal
             Shard(1), # x2
             None,     # hcom
             None,     # world_size
-            None if bias is None else Shard(0),     # bias, shape(n,)
-            None if x1_scale is None else Shard(0), # x1_scale, shape(m, 1)
-            None if x2_scale is None else Shard(1), # x2_scale, shape(1, n)
+            None if bias is None else Shard(0),     # bias, global shape(n * world_size,)
+            None if x1_scale is None else Shard(0), # x1_scale follow x1, global shape(m * world_size, 1)
+            None if x2_scale is None else Shard(1), # x2_scale follow x2, global shape(1, n * world_size)
             None, None, None, None, None # gather_index, gather_output, comm_turn, output_dtype, comm_mode
         ]
     )
@@ -508,9 +508,9 @@ def npu_mm_reduce_scatter_base_strategy(x1, x2, hcom, world_size, reduce_op='sum
             None,     # hcom
             None,     # world_size
             None,     # reduce_op
-            None if bias is None else Shard(0),     # bias, shape(n,)
-            None if x1_scale is None else Shard(0), # x1_scale, shape(m, 1)
-            None if x2_scale is None else Shard(1), # x2_scale, shape(1, n)
+            None if bias is None else Shard(0),     # bias, global shape(n * world_size,)
+            None if x1_scale is None else Shard(1), # x1_scale follow x1, global shape(m, world_size)
+            None if x2_scale is None else Shard(0), # x2_scale follow x2, global shape(world_size, n)
             None, None, None, None, None # comm_turn, output_dtype, comm_mode
         ]
     )
@@ -532,9 +532,9 @@ def _infer_npu_mm_reduce_scatter_base_kwargs(
         target_placement = []
         for placement in output_spec.placements:
             if placement == Shard(0):
-                if key == 'x2_scale':
+                if key == 'x1_scale':
                     target_placement.append(Shard(1))
-                else: # bias, x1_scale
+                else: # bias, x2_scale
                     target_placement.append(Shard(0))
             else:
                 raise ValueError(
@@ -560,18 +560,24 @@ def npu_comm_mm_fusion_handler(
     # For all_gather_base_mm, output shape = (local_x1.shape[0] * world_size,local_x2.shape[1]),
     # but in ShardingPropagator.propagate, output meta is calculated based on dtensor input meta.
     # Since possible target input placement is Shard, i,e local input shape = meta shape / world_size,
-    # we need correct output meta by dividing world_size here
+    # we need correct output meta by dividing world_size here. For mm_reduce_scatter_base, similar process.
     def get_output_meta(tensor_meta, dim, world_size):
         if world_size == 0:
             return tensor_meta
         new_shape = list(tensor_meta.shape)
-        new_shape[dim] = new_shape[dim] // world_size
+        if op_call == npu.npu_all_gather_base_mm.default:
+            new_shape[dim] = new_shape[dim] // world_size
+        elif op_call == npu.npu_mm_reduce_scatter_base.default:
+            new_shape[dim] = new_shape[dim] * world_size
         return TensorMeta(shape=torch.Size(new_shape), stride=tensor_meta.stride, dtype=tensor_meta.dtype)
+
+    world_size = args[3]
     if op_call == npu.npu_all_gather_base_mm.default:
-        world_size = args[3]
-        for spec in output_sharding.output_spec:
-            tensor_meta = spec.tensor_meta
-            spec.tensor_meta = get_output_meta(tensor_meta, 0, world_size)
+        for spec in output_sharding.output_spec: # output, gather_out
+            spec.tensor_meta = get_output_meta(spec.tensor_meta, 0, world_size)
+    elif op_call == npu.npu_mm_reduce_scatter_base.default:
+        spec = output_sharding.output_spec
+        spec.tensor_meta = get_output_meta(spec.tensor_meta, 0, world_size)
 
     mesh = op_info.compute_mesh
     participating = mesh.get_coordinate() is not None
