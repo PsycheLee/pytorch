@@ -216,6 +216,7 @@ typedef struct rtExceptionInfo aclrtExceptionInfo;
 typedef enum aclrtMemLocationType {
     ACL_MEM_LOCATION_TYPE_HOST = 0, /**< reserved enum, current version not support */
     ACL_MEM_LOCATION_TYPE_DEVICE,
+    ACL_MEM_LOCATION_TYPE_UNREGISTERED,
 } aclrtMemLocationType;
 
 typedef struct aclrtMemLocation {
@@ -271,6 +272,10 @@ typedef enum aclrtDeviceStatus {
     ACL_RT_DEVICE_STATUS_ABNORMAL,
     ACL_RT_DEVICE_STATUS_END = 0xFFFF,
 } aclrtDeviceStatus;
+
+typedef struct aclrtUuid {
+    char bytes[16];
+} aclrtUuid;
 
 typedef void* aclrtBinary;
 typedef void* aclrtBinHandle;
@@ -365,12 +370,14 @@ typedef enum {
     ACL_STREAM_ATTR_FAILURE_MODE         = 1,
     ACL_STREAM_ATTR_FLOAT_OVERFLOW_CHECK = 2,
     ACL_STREAM_ATTR_USER_CUSTOM_TAG      = 3,
+    ACL_STREAM_ATTR_CACHE_OP_IFNO        = 4,
 } aclrtStreamAttr;
 
 typedef union {
     uint64_t failureMode;
     uint32_t overflowSwitch;
     uint32_t userCustomTag;
+    uint32_t cacheOpInfoSwitch;
     uint32_t reserve[4];
 } aclrtStreamAttrValue;
 
@@ -1069,6 +1076,19 @@ ACL_FUNC_VISIBILITY aclError aclrtMallocAlign32(void **devPtr,
 ACL_FUNC_VISIBILITY aclError aclrtMallocCached(void **devPtr,
                                                size_t size,
                                                aclrtMemMallocPolicy policy);
+
+/**
+ * @ingroup AscendCL
+ * @brief get memory attribute, host or device
+ *
+ * @param ptr [IN]         memory pointer
+ * @param attributes [OUT] a buffer to store attributes
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtPointerGetAttributes(const void *ptr,
+                                                       aclrtPtrAttributes *attributes);
 
 /**
  * @ingroup AscendCL
@@ -2041,6 +2061,31 @@ ACL_FUNC_VISIBILITY aclError aclrtGetResInCurrentThread(aclrtDevResLimitType typ
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOutV2(uint64_t timeout, uint64_t *actualTimeout);
+
+/**
+ * @ingroup AscendCL
+ * @brief set stream attribute
+ * @param [in] stream       stream handle
+ * @param [in] stmAttrType  stream attribute type, which value can be:
+ *                             ACL_STREAM_ATTR_FAILURE_MODE, ACL_STREAM_ATTR_FLOAT_OVERFLOW_CHECK
+ *                             or ACL_STREAM_ATTR_USER_CUSTOM_TAG
+ * @param [in] value        stream attribute value
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType,
+    aclrtStreamAttrValue *value);
+
+/**
+ * @ingroup AscendCL
+ * @brief get uuid of device by device id
+ * @param [in] deviceId        device id
+ * @param [out] uuid           16-byte Universally Unique Identifier for
+ *                             globally unique identification of an NPU device.
+ * @retval ACL_SUCCESS The function is successfully executed
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
 
 /**
  * @ingroup AscendCL

@@ -110,7 +110,9 @@ LOAD_FUNCTION(aclrtUseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtUnuseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtGetResInCurrentThread)
 LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
-LOAD_FUNCTION(aclrtGetPrimaryCtxState)
+LOAD_FUNCTION(aclrtPointerGetAttributes)
+LOAD_FUNCTION(aclrtSetStreamAttribute)
+LOAD_FUNCTION(aclrtDeviceGetUuid)
 LOAD_FUNCTION(aclrtLaunchHostFunc)
 
 aclprofStepInfoPtr init_stepinfo() {
@@ -1260,6 +1262,10 @@ aclError AclrtUnSubscribeReport(uint64_t theadId, aclrtStream stream)
 bool AclrtMemcpyAsyncWithConditionExist()
 {
     const static bool isAclrtMemcpyAsyncWithConditionExist = []() -> bool {
+        std::string currentCANNVersion = GetCANNVersion("CANN");
+        if (currentCANNVersion == "") {
+            return false;
+        }
         const std::string kMinDriverVersion = "25.0.RC1";
         if (!IsGteDriverVersion(kMinDriverVersion)) {
             return false;
@@ -1358,23 +1364,56 @@ aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value)
     return func(type, value);
 }
 
-bool IsExistAclrtGetPrimaryCtxState()
+aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes)
 {
-    typedef aclError (*AclrtGetPrimaryCtxState)(int32_t, uint32_t*, int32_t*);
-    static AclrtGetPrimaryCtxState func = (AclrtGetPrimaryCtxState) GET_FUNC(aclrtGetPrimaryCtxState);
+    using AclrtPointerGetAttributes = aclError (*)(const void*, aclrtPtrAttributes*);
+    static AclrtPointerGetAttributes func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtPointerGetAttributes) GET_FUNC(aclrtPointerGetAttributes);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtPointerGetAttributes", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(ptr, attributes);
+}
+
+bool AclrtPointerGetAttributesExist()
+{
+    const static bool isAclrtPointerGetAttributesExist = []() -> bool {
+        auto func = GET_FUNC(aclrtPointerGetAttributes)
+        return func != nullptr;
+    }();
+    return isAclrtPointerGetAttributesExist;
+}
+
+aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value)
+{
+    typedef aclError (*AclrtSetStreamAttribute)(aclrtStream, aclrtStreamAttr, aclrtStreamAttrValue*);
+    static AclrtSetStreamAttribute func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtSetStreamAttribute) GET_FUNC(aclrtSetStreamAttribute);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtSetStreamAttribute", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(stream, stmAttrType, value);
+}
+
+bool IsExistDeviceGetUuid()
+{
+    typedef aclError (*AclrtDeviceGetUuid)(int32_t, aclrtUuid*);
+    static AclrtDeviceGetUuid func = (AclrtDeviceGetUuid)GET_FUNC(aclrtDeviceGetUuid);
     return func != nullptr;
 }
 
-aclError AclrtGetPrimaryCtxState(int32_t deviceId, uint32_t* flags, int32_t* activate)
+aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid* uuid)
 {
-    typedef aclError (*AclrtGetPrimaryCtxState)(int32_t, uint32_t*, int32_t*);
-    static AclrtGetPrimaryCtxState func = nullptr;
+    typedef aclError (*AclrtDeviceGetUuid)(int32_t, aclrtUuid*);
+    static AclrtDeviceGetUuid func = nullptr;
     if (func == nullptr) {
-        func = (AclrtGetPrimaryCtxState) GET_FUNC(aclrtGetPrimaryCtxState);
+        func = (AclrtDeviceGetUuid)GET_FUNC(aclrtDeviceGetUuid);
     }
 
-    TORCH_CHECK(func, "Failed to find function aclrtGetPrimaryCtxState", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func(deviceId, flags, activate);
+    TORCH_CHECK(func, "Failed to find function aclrtDeviceGetUuid", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceId, uuid);
 }
 
 } // namespace acl
