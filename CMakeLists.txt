@@ -277,7 +277,14 @@ add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/op-plugin/op_plugin)
 if (DEFINED BUILD_TENSORPIPE)
   add_definitions(-DUSE_RPC_FRAMEWORK)
   set(BUILD_SHARED_LIBS ON)
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0.0")
+    message(WARNING "tensorpipe forces CMake compatibility")
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+  endif()
   add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/Tensorpipe)
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0.0")
+    unset(CMAKE_POLICY_VERSION_MINIMUM)
+  endif()
   set(BUILD_SHARED_LIBS OFF)
 endif()
 
@@ -294,6 +301,8 @@ check_cxx_compiler_flag("-fvisibility=hidden" COMPILER_SUPPORTS_HIDDEN_VISIBILIT
 if(${COMPILER_SUPPORTS_HIDDEN_VISIBILITY})
   target_compile_options(${PLUGIN_NAME} PRIVATE "-fvisibility=hidden")
 endif()
+
+target_link_options(${PLUGIN_NAME} PRIVATE "-Wl,-Bsymbolic-functions")
 
 if (DEFINED BUILD_TORCHAIR)
   add_subdirectory(${TORCHNPU_THIRD_PARTY_ROOT}/torchair)
