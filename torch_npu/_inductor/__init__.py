@@ -152,5 +152,5 @@ patch_cache_base_get_system()
 patch_is_gpu()
 patch_has_triton()
 disable_foreach()
-
+patch_device_override_func()
 
