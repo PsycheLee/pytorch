@@ -151,6 +151,7 @@ def _get_optimization_cflags(
 
         return cflags
 
+
 def patch_get_cpp_torch_device_options():
     torch._inductor.cpp_builder.get_cpp_torch_device_options = get_cpp_torch_device_options
 
