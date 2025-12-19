@@ -1250,6 +1250,9 @@
   "torch_npu.npu.set_op_timeout_ms":{
     "signature": "(timeout)"
   },
+  "torch_npu.npu.npu_load_tensor":{
+    "signature": "(path)"
+  },
   "torch_npu.npu.aclnn.backends.version": {
     "signature": "()"
   },
@@ -1627,6 +1630,9 @@
   },
   "torch_npu.npu.utils.stress_detect": {
     "signature": "(detect_type='aic')"
+  },
+  "torch_npu.npu.utils.npu_load_tensor":{
+    "signature": "(path)"
   },
   "torch_npu.optim.NpuFusedAdadelta": {
     "signature": "(params, lr=1.0, rho=0.9, eps=1e-06, weight_decay=0)"
