@@ -15,9 +15,9 @@ def main():
     dist.init_process_group(backend='hccl', rank=rank, world_size=2, timeout=datetime.timedelta(seconds=10))
     tensor = torch.tensor(1).npu()
 
-    dist.all_reduce(tensor)
+    dist.all_reduce(tensor, async_op=True)
     if rank == 0:
-        dist.all_reduce(tensor)
+        dist.all_reduce(tensor, async_op=True)
         time.sleep(10)
 
 
