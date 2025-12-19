@@ -33,8 +33,6 @@ SET(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O2 -g")
 SET(CMAKE_CXX_FLAGS_RELEASE "-O2")
 SET(CMAKE_CXX_FLAGS_DEBUG "-O0 -g")
 
-option(USE_NPU "Use NPU" ON)
-
 # LTO&PGO optimization in compile option
 SET(IF_APPEND FALSE)
 if ("${CMAKE_CXX_COMPILER_ID}" MATCHES "Clang")
@@ -96,10 +94,6 @@ ELSE()
   message("Release build.")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DNDEBUG")
 ENDIF()
-
-if(USE_NPU)
-  string(APPEND CMAKE_CXX_FLAGS " -DUSE_NPU")
-endif()
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-narrowing")
@@ -214,7 +208,6 @@ include_directories(${PROJECT_SOURCE_DIR}/third_party/hccl/inc)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/acl/inc)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/Tensorpipe)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/nlohmann/include)
-include_directories(${PROJECT_SOURCE_DIR}/third_party/miniz-3.0.2)
 
 # Set installed PyTorch dir
 if(DEFINED PYTORCH_INSTALL_DIR)
@@ -259,8 +252,8 @@ add_subdirectory(${TORCHNPU_ROOT}/core)
 add_subdirectory(${TORCHNPU_ROOT}/framework)
 add_subdirectory(${TORCHNPU_ROOT}/flopcount)
 add_subdirectory(${TORCHNPU_ROOT}/logging)
-add_subdirectory(${TORCHNPU_ROOT}/inductor)
 add_subdirectory(${TORCHNPU_ROOT}/custom_dtype)
+add_subdirectory(${TORCHNPU_ROOT}/inductor)
 
 if (NOT DEFINED BUILD_LIBTORCH)
   add_subdirectory(${TORCHNPU_ROOT}/distributed)
@@ -284,7 +277,14 @@ add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/op-plugin/op_plugin)
 if (DEFINED BUILD_TENSORPIPE)
   add_definitions(-DUSE_RPC_FRAMEWORK)
   set(BUILD_SHARED_LIBS ON)
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0.0")
+    message(WARNING "tensorpipe forces CMake compatibility")
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+  endif()
   add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/Tensorpipe)
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0.0")
+    unset(CMAKE_POLICY_VERSION_MINIMUM)
+  endif()
   set(BUILD_SHARED_LIBS OFF)
 endif()
 
@@ -301,6 +301,8 @@ check_cxx_compiler_flag("-fvisibility=hidden" COMPILER_SUPPORTS_HIDDEN_VISIBILIT
 if(${COMPILER_SUPPORTS_HIDDEN_VISIBILITY})
   target_compile_options(${PLUGIN_NAME} PRIVATE "-fvisibility=hidden")
 endif()
+
+target_link_options(${PLUGIN_NAME} PRIVATE "-Wl,-Bsymbolic-functions")
 
 if (DEFINED BUILD_TORCHAIR)
   add_subdirectory(${TORCHNPU_THIRD_PARTY_ROOT}/torchair)
