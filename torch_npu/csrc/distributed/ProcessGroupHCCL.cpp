@@ -3653,7 +3653,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     }
 
     for (size_t i = 0; i < inputs.size(); ++i) {
-        c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
+        c10_npu::NPUStream& hcclStream = hcclStreams[i];
         (*(work->hcclEndEvents_))[i].record(hcclStream);
         ASCEND_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[i].event());
         work->hcclComms_[i] = hcclComms[i];
@@ -3792,30 +3792,32 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
         }
     }
 
-    for (const auto i : c10::irange(inputs.size())) {
-        npuGuard.set_index(devices[0].index());
-        c10_npu::NPUStream& hcclStream = hcclStreams[0];
+    if (asyncOp) {
+        for (const auto i : c10::irange(inputs.size())) {
+            npuGuard.set_index(devices[0].index());
+            c10_npu::NPUStream& hcclStream = hcclStreams[0];
 
-        // Both `inputs' and `outputs' are created on a worker stream and used in
-        // different hcclStreams.  Hence, both must record the hcclStream to
-        // prevent being freed before the collective finishes.
-        //
-        // We only record `inputs' here, and leave recording `outputs' to `fn' for
-        // operations where `inputs' and `outputs' are not the same.
-        //
-        // See [Sync Streams].
-        auto multi_stream_memory_reuse_mode = c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse();
-        if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
-            work->stashed_for_allocator_safety_.push_back(inputs[i]);
-        } else {
-            c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
-            if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
-                multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
-                if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
-                    auto block_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(inputs[i].storage().data_ptr());
-                    work->recorded_block_ptr_for_inputs_.push_back(block_ptr);
-                    c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(block_ptr, static_cast<void*>(work.get()));
+            // Both `inputs' and `outputs' are created on a worker stream and used in
+            // different hcclStreams.  Hence, both must record the hcclStream to
+            // prevent being freed before the collective finishes.
+            //
+            // We only record `inputs' here, and leave recording `outputs' to `fn' for
+            // operations where `inputs' and `outputs' are not the same.
+            //
+            // See [Sync Streams].
+            auto multi_stream_memory_reuse_mode = c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse();
+            if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
+                work->stashed_for_allocator_safety_.push_back(inputs[i]);
+            } else {
+                c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
+                if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
+                    multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                    work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
+                    if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                        auto block_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(inputs[i].storage().data_ptr());
+                        work->recorded_block_ptr_for_inputs_.push_back(block_ptr);
+                        c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(block_ptr, static_cast<void*>(work.get()));
+                    }
                 }
             }
         }
@@ -3828,11 +3830,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
             c10_npu::NPUStream& hcclStream = hcclStreams[0];
             hcclUs startut = std::chrono::steady_clock::now();
             HCCL_CHECK_ERROR(fn(inputs[i], outputs[i], hcclComms[0]->getHcclComm(), hcclStream, work->is_dispatched), opTypeToString(opType).c_str());
-            if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
-                work->recorded_outputs_.push_back(
-                    std::make_pair(outputs[i].storage().getWeakStorageImpl(), hcclStream));
-            } else if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
-                work->stashed_for_allocator_safety_.push_back(outputs[i]);
+            if (asyncOp) {
+                if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
+                    work->recorded_outputs_.push_back(
+                        std::make_pair(outputs[i].storage().getWeakStorageImpl(), hcclStream));
+                } else if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
+                    work->stashed_for_allocator_safety_.push_back(outputs[i]);
+                }
             }
         }
     }
@@ -3845,7 +3849,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
         work->future_->markCompleted(at::IValue(*work->outputs_));
     }
 
-    c10_npu::NPUStream& hcclStream = hcclStreams_[key][0];
+    c10_npu::NPUStream& hcclStream = hcclStreams[0];
     (*(work->hcclEndEvents_))[0].record(hcclStream);
     ASCEND_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[0].event());
     work->hcclComms_[0] = hcclComms[0];
