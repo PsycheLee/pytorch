@@ -269,6 +269,8 @@ aclError AclrtStreamGetId(aclrtStream stream, int32_t* stream_id);
 
 aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream);
 
+aclError AclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
+
 aclError AclrtSubscribeReport(uint64_t theadId, aclrtStream stream);
 
 aclError AclrtUnSubscribeReport(uint64_t theadId, aclrtStream stream);
