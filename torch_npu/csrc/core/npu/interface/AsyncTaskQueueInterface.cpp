@@ -216,7 +216,6 @@ void EventTask::LaunchRecordTask(c10_npu::NPUStream npuStream, unsigned int flag
             ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, stream=%p, event=%p", npuStream.stream(false),
                 eventParam_.event);
         }
-
     }
 }
 
@@ -269,7 +268,6 @@ void EventTask::LaunchWaitTask(c10_npu::NPUStream npuStream, unsigned int flags)
             ASCEND_LOGI("Event: aclrtStreamWaitEvent is successfully executed, stream=%p, event=%p",
                 npuStream.stream(false), eventParam_.event);
         }
-
     }
 }
 
