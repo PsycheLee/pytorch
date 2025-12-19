@@ -119,6 +119,21 @@ else:
     InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
     autotune_cache._load_cached_autotuning = _load_cached_autotuning
 
+
+    def patch_device_override_func():
+        def get_device_op_overrides_patch(device: str):
+            assert isinstance(device, str)
+
+            if not torch._inductor.codegen.common.device_op_overrides_dict:
+                from torch._inductor.codegen import cpu_device_op_overrides, mps_device_op_overrides  # noqa: F401
+                from torch._inductor.codegen import device_op_overrides  # noqa: F401
+                from torch._inductor.codegen import device_op_overrides as xpu_op_overrides  # noqa: F401
+            if not "cpu" in torch._inductor.codegen.common.device_op_overrides_dict:
+                from torch._inductor.codegen import cpu_device_op_overrides, mps_device_op_overrides  # noqa: F401
+            return torch._inductor.codegen.common.device_op_overrides_dict[device]
+
+        torch._inductor.graph.get_device_op_overrides = get_device_op_overrides_patch
+
     register_fa_pass()
     patch_cache_base_get_system()
     patch_is_gpu()
