@@ -1,9 +1,6 @@
 import os
-import sys
-import platform
 
 import torch
-import torch._inductor.cpp_builder as cpp_builder
 from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
 from torch._inductor import lowering as inductor_lowering
 from torch._inductor.choices import InductorChoices
