@@ -24,6 +24,17 @@ PathManager.check_directory_path_readable(os.path.join(BASE_DIR, "version.txt"))
 with open(os.path.join(BASE_DIR, "version.txt")) as version_f:
     VERSION = version_f.read().strip()
 
+USE_CXX11_ABI = False
+if platform.machine() == "aarch64":
+    # change to use cxx11.abi in default since 2.6 (arm)
+    USE_CXX11_ABI = True
+
+if os.environ.get("_GLIBCXX_USE_CXX11_ABI") is not None:
+    if os.environ.get("_GLIBCXX_USE_CXX11_ABI") == "1":
+        USE_CXX11_ABI = True
+    else:
+        USE_CXX11_ABI = False
+
 
 def which(thefile):
     path = os.environ.get("PATH", os.defpath).split(os.pathsep)
@@ -170,8 +181,8 @@ def run_cmake():
     if check_tensorpipe_valid(BASE_DIR):
         cmake_args.append('-DBUILD_TENSORPIPE=on')
 
-    if os.getenv('_GLIBCXX_USE_CXX11_ABI') is not None:
-        cmake_args.append('-DGLIBCXX_USE_CXX11_ABI=' + os.getenv('_GLIBCXX_USE_CXX11_ABI'))
+    if USE_CXX11_ABI:
+        cmake_args.append('-DGLIBCXX_USE_CXX11_ABI=1')
     
     if os.getenv('_ABI_VERSION') is not None:
         cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
