@@ -22,8 +22,8 @@ void* mallocHostMemory(size_t size)
 {
     void* ptr = nullptr;
     if (c10_npu::acl::AclrtMallocHostWithCfgExist()) {
-        aclrtMallocAttrValue attrValue; // TODO
-        attrValue.rsv[0] = 1;
+        aclrtMallocAttrValue attrValue;
+        attrValue.vaFlag = 1;
 
         aclrtMallocAttribute attributes[1];
         attributes[0].attr = ACL_RT_MEM_ATTR_VA_FLAG;
