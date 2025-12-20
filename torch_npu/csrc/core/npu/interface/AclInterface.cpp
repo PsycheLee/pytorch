@@ -1032,13 +1032,13 @@ bool AclrtMallocHostWithCfgExist()
             return false;
         }
         // determine the runtime version
-        const std::string kMinRuntimeVersion = "8.6.0"; // TODO
+        const std::string kMinRuntimeVersion = "8.6.0";
         if (!IsGteCANNVersion(kMinRuntimeVersion, "RUNTIME")) {
             return false;
         }
 
         // determine the driver version
-        const std::string kMinDriverVersion = "26.0.0"; // TODO
+        const std::string kMinDriverVersion = "26.0.0";
         if (!IsGteDriverVersion(kMinDriverVersion)) {
             return false;
         }
