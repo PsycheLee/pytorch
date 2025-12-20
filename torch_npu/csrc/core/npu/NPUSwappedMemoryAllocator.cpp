@@ -34,8 +34,8 @@ void* mallocHostMemory(size_t size)
         cfg.attrs = attributes;
         NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocHostWithCfg(static_cast<void**>(&ptr), size, &cfg));
     } else {
-       ASCEND_LOGD("The current driver and runtime version does not support the VA address normalization feature.");
-       NPU_CHECK_ERROR(aclrtMallocHost(static_cast<void**>(&ptr), size));
+        ASCEND_LOGD("The current driver and runtime version does not support the VA address normalization feature.");
+        NPU_CHECK_ERROR(aclrtMallocHost(static_cast<void**>(&ptr), size));
     }
     return ptr;
 }
