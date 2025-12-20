@@ -5,7 +5,7 @@
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/npu/Event.h"
 #include "torch_npu/csrc/npu/Graph.h"
-#include "torch_npu/csrc/npu/Stream.
+#include "torch_npu/csrc/npu/Stream.h"
 #include "op_plugin/OpApiInterface.h"
 
 template <typename T>
