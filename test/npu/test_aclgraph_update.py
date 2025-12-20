@@ -1,11 +1,11 @@
 import unittest
 from dataclasses import dataclass
 from itertools import chain
+import math
 import os
 
 import random
 import numpy as np
-import math
 import torch
 
 import torch_npu
