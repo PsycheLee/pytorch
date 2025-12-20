@@ -18,7 +18,7 @@ ska::flat_hash_map<void*, HostPtr> memBlocks;
 bool initialized = false;
 
 // malloc host memopy
-void* mallocHostMemory(size_t size)
+void* mallocHostMemory(size_t size, bool& is_support_consistency)
 {
     void* ptr = nullptr;
     if (c10_npu::acl::AclrtMallocHostWithCfgExist()) {
@@ -32,21 +32,31 @@ void* mallocHostMemory(size_t size)
         aclrtMallocConfig cfg;
         cfg.numAttrs = 1;
         cfg.attrs = attributes;
-        NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocHostWithCfg(static_cast<void**>(&ptr), size, &cfg));
+
+        aclError mallocError = c10_npu::acl::AclrtMallocHostWithCfg(static_cast<void**>(&ptr), size, &cfg);
+        // if feature not support, then fall back to the old logic
+        if (ACL_ERROR_RT_FEATURE_NOT_SUPPORT == mallocError) {
+            is_support_consistency = false;
+            ASCEND_LOGD("The current version of driver does not support the VA address normalization feature.");
+            NPU_CHECK_ERROR(aclrtMallocHost(static_cast<void**>(&ptr), size));
+        } else {
+            is_support_consistency = true;
+            NPU_CHECK_ERROR(mallocError);
+        }
     } else {
-        ASCEND_LOGD("The current driver and runtime version does not support the VA address normalization feature.");
+        ASCEND_LOGD("The current version of driver and runtime does not support the VA address normalization feature.");
         NPU_CHECK_ERROR(aclrtMallocHost(static_cast<void**>(&ptr), size));
     }
     return ptr;
 }
 
 // register host memopy to device
-void* registerSvmMem(void* ptr, size_t size)
+void* registerSvmMem(void* ptr, size_t size, bool is_support_consistency)
 {
     void *svmPtr = nullptr;
     aclrtHostRegisterType regType = ACL_HOST_REGISTER_MAPPED;
     void* alignedPtr = nullptr;
-    if (c10_npu::acl::AclrtMallocHostWithCfgExist()) {
+    if (c10_npu::acl::AclrtMallocHostWithCfgExist() && is_support_consistency) {
         alignedPtr = ptr;
     } else {
         uintptr_t aligned_ptr = (reinterpret_cast<uintptr_t>(ptr) + kAlignSize - 1) / kAlignSize * kAlignSize;
@@ -75,8 +85,9 @@ void* mallocHostSwapMemory(size_t size)
         initialized = true;
     }
     size = (size + kAlignSize - 1) & ~(kAlignSize - 1);
-    void *ptr = mallocHostMemory(size);
-    void *svmPtr = registerSvmMem(ptr, size);
+    bool is_support_consistency = false;
+    void *ptr = mallocHostMemory(size, is_support_consistency);
+    void *svmPtr = registerSvmMem(ptr, size, is_support_consistency);
     return svmPtr;
 }
 
