@@ -30,7 +30,7 @@
 1.  进入软件的卸载脚本所在路径，一般放置在“script”目录下（“script”所在路径请以实际为准）。
 
     ```
-    cd <path>/ascend-toolkit/<version>/{arch}-linux/script
+    cd <path>/cann/<version>/{arch}-linux/script
     ```
 
     其中 _<path\>_ 为软件包的安装路径，_<version\>_ 为软件包版本，\{arch\}-linux为CPU架构，请用户根据实际情况替换。
