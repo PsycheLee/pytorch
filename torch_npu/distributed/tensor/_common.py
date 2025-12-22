@@ -27,12 +27,12 @@ def get_redistributed_local_args(
             output_sharding.use_val_from_redistribute_schema,
         )
     local_args = (
-            pytree.tree_unflatten(
-                cast(list[object], op_info.local_args), op_info.args_tree_spec
-            )
-            if op_info.args_tree_spec
-            else op_info.local_args
+        pytree.tree_unflatten(
+            cast(list[object], op_info.local_args), op_info.args_tree_spec
         )
+        if op_info.args_tree_spec
+        else op_info.local_args
+    )
     local_args = cast(tuple[object, ...], local_args)
     return local_args
 
