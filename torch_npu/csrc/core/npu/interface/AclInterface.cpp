@@ -243,6 +243,28 @@ bool IsExistValueWaitAndWrite()
     return funcWait != nullptr && funcwrite != nullptr;
 }
 
+aclError AclrtValueWait(void* event, aclrtStream stream)
+{
+    typedef aclError(*AclrtValueWaitFunc)(void*, uint64_t, uint32_t, aclrtStream);
+    static AclrtValueWaitFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtValueWaitFunc)GET_FUNC(aclrtValueWait);
+    }
+    TORCH_CHECK(func, "Failed to find function aclrtValueWait", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(event, 1, ACL_VALUE_WAIT_EQ, stream);
+}
+
+aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream)
+{
+    typedef aclError(*AclrtValueWriteFunc)(void*, uint64_t, uint32_t, aclrtStream);
+    static AclrtValueWriteFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtValueWriteFunc)GET_FUNC(aclrtValueWrite);
+    }
+    TORCH_CHECK(func, "Failed to find function aclrtValueWrite", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(event, value, 0, stream);
+}
+
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
 {
     typedef aclError(*AclrtCreateEventWithFlagFunc)(aclrtEvent*, uint32_t);
