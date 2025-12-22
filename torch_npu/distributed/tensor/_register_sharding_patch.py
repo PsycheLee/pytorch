@@ -1,7 +1,4 @@
 # Copyright (c) Meta Platforms, Inc. and affiliates
-__all__ = ["_patched_register_sharding"]
-
-
 from collections.abc import Sequence
 from functools import partial
 from typing import Callable, Union
@@ -95,4 +92,5 @@ def _patched_register_sharding(op: Union[OpOverload, list[OpOverload]]):
 
     return wrapper
 
+_patched_register_sharding.__module__ = "torch.distributed.tensor.experimental"
 torch.distributed.tensor.experimental.register_sharding = _patched_register_sharding
