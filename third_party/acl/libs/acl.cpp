@@ -106,6 +106,4 @@ aclError aclrtResetEvent(aclrtEvent event, aclrtStream stream){return 0;}
 aclError aclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status) {return 0;};
 aclError aclmdlRIDebugJsonPrint(aclmdlRI modelRI, const char* path) {return 0;};
 
-aclError aclrtValueWait(void* devAddr, uint64_t value, uint32_t flag, aclrtStream stream) {return 0;};
-aclError aclrtValueWrite(void* devAddr, uint64_t value, uint32_t flag, aclrtStream stream) {return 0;};
 }
