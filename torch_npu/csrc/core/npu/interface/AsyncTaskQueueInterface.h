@@ -68,9 +68,5 @@ aclError LaunchWaitEventTask(aclrtEvent event, c10_npu::NPUStream npuStream, uns
 
 aclError LaunchLazyDestroyEventTask(aclrtEvent event, c10::DeviceIndex device_index);
 
-aclError LaunchValueWriteTask(aclrtEvent event, c10_npu::NPUStream npuStream);
-
-aclError LaunchValueWaitResetTask(aclrtEvent event, c10_npu::NPUStream npuStream);
-
 } // namespace queue
 } // namespace c10_npu
