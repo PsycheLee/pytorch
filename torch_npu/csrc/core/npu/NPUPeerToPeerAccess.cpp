@@ -56,10 +56,13 @@ bool NpuP2pCtrl::get_p2p_access(int32_t source_dev, int32_t dest_dev, bool& flag
 
     int32_t limited_device = -1;
     // check whether the connection limit of the source or destination device has been reached.
-    if (device_enabled_count_[source_dev] >= C10_P2P_ACCESS_MAX_NPUS) {
-        limited_device = source_dev;
-    } else if (device_enabled_count_[dest_dev] >= C10_P2P_ACCESS_MAX_NPUS) {
-        limited_device = dest_dev;
+    // update: this limitation no longer exists in the A3 and later soc version
+    if (c10_npu::GetSocVersion() <= c10_npu::SocVersion::Ascend310B4) {
+        if (device_enabled_count_[source_dev] >= C10_P2P_ACCESS_MAX_NPUS) {
+            limited_device = source_dev;
+        } else if (device_enabled_count_[dest_dev] >= C10_P2P_ACCESS_MAX_NPUS) {
+            limited_device = dest_dev;
+        }
     }
 
     if (limited_device != -1) {
