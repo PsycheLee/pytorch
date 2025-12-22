@@ -4334,7 +4334,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
                 }
             }
         },
-        c10d::OpType::ALLREDUCE);
+        c10d::OpType::ALLREDUCE,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
@@ -4910,7 +4911,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_into_tensor_coalesced
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
-        c10d::OpType::ALLGATHER);
+        c10d::OpType::ALLGATHER,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
@@ -5312,7 +5314,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
                 }
             }
         },
-        c10d::OpType::REDUCE_SCATTER);
+        c10d::OpType::REDUCE_SCATTER,
+        opts.asyncOp);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::barrier(const c10d::BarrierOptions& opts)
