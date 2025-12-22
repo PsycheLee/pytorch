@@ -95,4 +95,5 @@ def _patched_register_sharding(op: Union[OpOverload, list[OpOverload]]):
 
     return wrapper
 
+_patched_register_sharding.__module__ = "torch.distributed.tensor.experimental"
 torch.distributed.tensor.experimental.register_sharding = _patched_register_sharding
