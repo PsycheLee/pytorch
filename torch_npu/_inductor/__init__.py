@@ -104,7 +104,7 @@ autotune_cache._load_cached_autotuning = _load_cached_autotuning
 
 
 def patch_device_override_func():
-    def get_device_op_overrides_patch(device_name: str):
+    def get_device_op_overrides_patch(devices: str):
 
         if not torch._inductor.codegen.common.device_op_overrides_dict:
             from torch._inductor.codegen import cpu_device_op_overrides, mps_device_op_overrides  # noqa: F401
