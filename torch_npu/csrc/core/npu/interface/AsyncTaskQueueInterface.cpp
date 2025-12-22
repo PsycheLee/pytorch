@@ -208,7 +208,7 @@ void EventTask::LaunchRecordTask(c10_npu::NPUStream npuStream, unsigned int flag
 #endif
     } else {
         if (flags == ACL_EVENT_EXTERNAL && c10_npu::acl::IsExistValueWaitAndWrite()) {
-            NPU_CHECK_ERROR(AclrtValueWrite(eventParam_.event, 1, npuStream));
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtValueWrite(eventParam_.event, 1, npuStream));
             ASCEND_LOGI("External Event: aclrtValueWrite is successfully executed, stream=%p, event=%p", npuStream.stream(false),
                 eventParam_.event);
         } else {
@@ -259,8 +259,8 @@ void EventTask::LaunchWaitTask(c10_npu::NPUStream npuStream, unsigned int flags)
 #endif
     } else {
         if (flags == ACL_EVENT_EXTERNAL && c10_npu::acl::IsExistValueWaitAndWrite()) {
-            NPU_CHECK_ERROR(AclrtValueWait(eventParam_.event, npuStream));
-            NPU_CHECK_ERROR(AclrtValueWrite(eventParam_.event, 0, npuStream));
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtValueWait(eventParam_.event, npuStream));
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtValueWrite(eventParam_.event, 0, npuStream));
             ASCEND_LOGI("External Event: aclrtValueWait and aclrtValueWrite is successfully executed, stream=%p, event=%p",
                 npuStream.stream(false), eventParam_.event);
         } else {
