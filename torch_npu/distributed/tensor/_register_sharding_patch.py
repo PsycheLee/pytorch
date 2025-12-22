@@ -18,6 +18,9 @@ from torch.distributed.tensor._op_schema import (
 from torch.distributed.tensor._ops.utils import expand_to_full_mesh_op_strategy
 
 
+__all__ = ["_patched_register_sharding"]
+
+
 def _patched_register_sharding(op: Union[OpOverload, list[OpOverload]]):
 
     def custom_strategy(

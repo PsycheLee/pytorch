@@ -565,7 +565,7 @@ class TestRegisterSharding(DTensorTestBase):
         mesh = self.build_device_mesh()
 
         N = 8
-        C = 8080
+        C = 8
         x = torch.randn(N, C, device="npu")
         target = torch.arange(0, N, device="npu")
         input_dtensor = distribute_tensor(x, mesh, [Replicate()])
@@ -583,7 +583,7 @@ class TestRegisterSharding(DTensorTestBase):
         mesh = self.build_device_mesh()
 
         N = 7
-        C = 8080
+        C = 8
         x = torch.randn(N, C, device="npu")
         target = torch.arange(0, N, device="npu")
         input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
@@ -601,7 +601,7 @@ class TestRegisterSharding(DTensorTestBase):
         mesh = self.build_device_mesh()
 
         N = 8
-        C = 8080
+        C = 8
         x = torch.randn(N, C, device="npu")
         target = torch.arange(N, device="npu")
         input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
@@ -642,7 +642,7 @@ class TestRegisterSharding(DTensorTestBase):
         mesh = self.build_device_mesh()
 
         N = 8
-        C = 8080
+        C = 8
         x = torch.randn(N, C, device="npu", requires_grad=True)
         target = torch.arange(0, N, device="npu")
         input_dtensor = distribute_tensor(x, mesh, [Replicate()])
@@ -661,7 +661,7 @@ class TestRegisterSharding(DTensorTestBase):
         mesh = self.build_device_mesh()
 
         N = 8
-        C = 8080
+        C = 8
         x = torch.randn(N, C, device="npu", requires_grad=True)
         target = torch.arange(0, N, device="npu")
         input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
@@ -762,10 +762,10 @@ class TestRegisterSharding(DTensorTestBase):
     def test_torch_npu_npu_grouped_matmul_add__shard_D_weight(self):
         mesh = self.build_device_mesh()
 
-        x = torch.randn(512, 256, dtype=torch.float16, device="npu")
-        weight = torch.randn(512, 256, dtype=torch.float16, device="npu")
-        y = torch.randn(768, 256, dtype=torch.float, device="npu")
-        group_list = torch.tensor([128, 256, 512]).to(torch.int64).npu()
+        x = torch.randn(8, 8, dtype=torch.float16, device="npu")
+        weight = torch.randn(8, 4, dtype=torch.float16, device="npu")
+        y = torch.randn(32, 4, dtype=torch.float, device="npu")
+        group_list = torch.tensor([2, 4, 6, 8]).to(torch.int64).npu()
         x_dtensor = distribute_tensor(x, mesh, [Shard(1)])
         weight_dtensor = distribute_tensor(weight, mesh, [Shard(1)])
         y_dtensor = distribute_tensor(y, mesh, [Shard(1)])

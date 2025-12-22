@@ -479,8 +479,18 @@ def custom_cross_entropy_loss_strategy(x, target, weight=None, reduction='mean',
 
     # all replicate strategy
     replicate_strategy = (
-        [Replicate(), Replicate(), Replicate(), Replicate()], # dout
-        [Replicate(), Replicate(), None if weight is None else Replicate(), None, None, None, None, None] # input, target, weight
+        [
+            Replicate(), # loss
+            Replicate(), # log_prob
+            Replicate(), # zloss
+            Replicate()  # lse_for_zloss
+        ],
+        [
+            Replicate(),                             # x
+            Replicate(),                             # target
+            None if weight is None else Replicate(), # weight
+            None, None, None, None, None             # others
+        ]
     )
     acceptable_shardings.append(replicate_strategy)
     
@@ -488,20 +498,20 @@ def custom_cross_entropy_loss_strategy(x, target, weight=None, reduction='mean',
     if reduction == 'none':
         N_replicate_strategy = (
             [Shard(0), Shard(0), Replicate(), Replicate()], # dout
-            [Shard(0), Shard(0), None if weight is None else Replicate(), None, None, None, None, None] # input, target, weight
+            [Shard(0), Shard(0), None if weight is None else Replicate(), None, None, None, None, None] # x, target, weight
         )
         acceptable_shardings.append(N_replicate_strategy)
     elif reduction == 'mean':
         if weight is None and is_tensor_evenly_shardable(target.shape, target):
             N_replicate_strategy = (
                 [Partial("avg"), Shard(0), Replicate(), Replicate()], # dout
-                [Shard(0), Shard(0), None, None, None, None, None, None] # input, target, weight
+                [Shard(0), Shard(0), None, None, None, None, None, None] # x, target, weight
             )
             acceptable_shardings.append(N_replicate_strategy)
     else:
         N_replicate_strategy = (
             [Partial("sum"), Shard(0), Replicate(), Replicate()], # dout
-            [Shard(0), Shard(0), None if weight is None else Replicate(), None, None, None, None, None] # input, target, weight
+            [Shard(0), Shard(0), None if weight is None else Replicate(), None, None, None, None, None] # x, target, weight
         )
         acceptable_shardings.append(N_replicate_strategy)
     
@@ -511,23 +521,34 @@ def custom_cross_entropy_loss_strategy(x, target, weight=None, reduction='mean',
 @register_sharding(npu.npu_cross_entropy_loss_backward.default)
 def custom_cross_entropy_loss_backward_strategy(grad_loss, log_prob, target, weight=None, grad_zloss=None, lse_for_zloss=None, reduction='mean', ignore_index=-100, label_smoothing=0.0, lse_square_scale_for_zloss=0.0):
     acceptable_shardings = []
+
     # all replicate strategy
     replicate_strategy = (
-        [Replicate()], # dout
-        [Replicate(), Replicate(), Replicate(), None if weight is None else Replicate(), None, None if lse_for_zloss is None else Replicate(), None, None, None, None] # input, target, weight
+        [
+            Replicate() # grad_x
+        ], 
+        [
+            Replicate(),                                    # grad_loss
+            Replicate(),                                    # log_prob
+            Replicate(),                                    # target
+            None if weight is None else Replicate(),        # weight
+            None,                                           # grad_zloss
+            None if lse_for_zloss is None else Replicate(), # lse_for_zloss
+            None, None, None, None                          # others
+        ]
     )
     acceptable_shardings.append(replicate_strategy)
 
     if reduction == 'none':
         N_replicate_strategy = (
-            [Shard(0)], # dout
-            [Shard(0), Shard(0), Shard(0), None if weight is None else Replicate(), None, None if lse_for_zloss is None else Replicate(), None, None, None, None] # input, target, weight
+            [Shard(0)], # grad_x
+            [Shard(0), Shard(0), Shard(0), None if weight is None else Replicate(), None, None if lse_for_zloss is None else Replicate(), None, None, None, None] # grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss
         )
         acceptable_shardings.append(N_replicate_strategy)
     elif reduction == "sum":
         N_replicate_strategy = (
-            [Shard(0)], # dout
-            [Replicate(), Shard(0), Shard(0), None if weight is None else Replicate(), None, None if lse_for_zloss is None else Replicate(), None, None, None, None] # input, target, weight
+            [Shard(0)], # grad_x
+            [Replicate(), Shard(0), Shard(0), None if weight is None else Replicate(), None, None if lse_for_zloss is None else Replicate(), None, None, None, None] # grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss
         )
         acceptable_shardings.append(N_replicate_strategy)
 
@@ -545,14 +566,22 @@ def custom_grouped_matmul_add__strategy(y, x, weight, group_list, transpose_x=Tr
         )
     # all replicate strategy
     replicate_strategy = (
-        [Replicate()], # dout
-        [Replicate(), Replicate(), Replicate(), Replicate(), None, None, None] # input, target, weight
+        [
+            Replicate()  # y
+        ],
+        [
+            Replicate(), # y
+            Replicate(), # x
+            Replicate(), # weight
+            Replicate(), # group_list
+            None, None, None
+        ]
     )
     acceptable_shardings.append(replicate_strategy)
 
     D_shard_strategy = (
-        [Shard(1)], # dout
-        [Shard(1), Replicate(), Shard(1), Replicate(), None, None, None] # y, x, weight
+        [Shard(1)], # y
+        [Shard(1), Replicate(), Shard(1), Replicate(), None, None, None] # y, x, weight, group_list
     )
     acceptable_shardings.append(D_shard_strategy)
 
