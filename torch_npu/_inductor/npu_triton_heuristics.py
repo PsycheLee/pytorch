@@ -529,7 +529,8 @@ class NPUCachingAutotuner(CachingAutotuner):
         options = {
             "num_warps": compile_meta["num_warps"],
             "num_stages": compile_meta["num_stages"],
-            "debug": compile_meta["debug"]
+            "debug": compile_meta["debug"],
+            "multibuffer": cfg_kwargs.get('multibuffer', False)
         }
         compile_kwargs = {
             "target": target,

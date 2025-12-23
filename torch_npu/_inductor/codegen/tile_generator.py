@@ -236,6 +236,15 @@ class TileGenerator:
 
         return total_numel < self.stop_numel
 
+    def add_multibuffer(self):
+        new_cfg = []
+        for self_config in self.configs:
+            self_config.kwargs['multibuffer'] = False
+            config_copied = copy.deepcopy(self_config)
+            config_copied.kwargs['multibuffer'] = True
+            new_cfg.append(config_copied)
+        self.configs.extend(new_cfg)
+
     def descend_split_tiling(self):
 
         tiling_not_low_dims = [x for x in self.tiling_axis if x not in self.low_dims]
@@ -271,3 +280,4 @@ class TileGenerator:
                 # descend low dims, need to descend all axis at the same time
             self.descend_all_low_dims()
             break
+        self.add_multibuffer()
