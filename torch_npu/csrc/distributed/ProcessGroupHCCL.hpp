@@ -152,31 +152,31 @@ private:
 // A shelf for stashing tensors between op call and `work.wait()`.
 // Used in case of async ops.
 class TensorShelf {
- public:
-  // Stash tensors so that CachingAllocator cannot recycle them prematurely.
-  void stash(std::vector<at::Tensor>& tensors);
-  // Stash tensors from another shelf.
-  void stash(TensorShelf& other);
-  // Stash a single tensor.
-  void stash(const at::Tensor& tensor);
-  // Unstage the stashed tensors so that CachingAllocator can recycle them.
-  // Same as `clear()`.
-  void unstash();
-  // Whether shelf is empty.
-  bool empty();
-  // Clear the shelf.
-  void clear();
+public:
+    // Stash tensors so that CachingAllocator cannot recycle them prematurely.
+    void stash(std::vector<at::Tensor>& tensors);
+    // Stash tensors from another shelf.
+    void stash(TensorShelf& other);
+    // Stash a single tensor.
+    void stash(const at::Tensor& tensor);
+    // Unstage the stashed tensors so that CachingAllocator can recycle them.
+    // Same as `clear()`.
+    void unstash();
+    // Whether shelf is empty.
+    bool empty();
+    // Clear the shelf.
+    void clear();
 
- protected:
-  // Get the inner tensor vector. Use with caution as it is not protected by
-  // mutex.
-  std::vector<at::Tensor>& get();
+protected:
+    // Get the inner tensor vector. Use with caution as it is not protected by
+    // mutex.
+    std::vector<at::Tensor>& get();
 
- private:
-  std::vector<at::Tensor> tVector_;
-  // Need a mutex to protect `tVector_` because it can be potentially accessed
-  // from both main thread and watchdog thread.
-  std::mutex mutex_;
+private:
+    std::vector<at::Tensor> tVector_;
+    // Need a mutex to protect `tVector_` because it can be potentially accessed
+    // from both main thread and watchdog thread.
+    std::mutex mutex_;
 };
 
 // NoHandling: do not handle asynchronous HCCL errors
@@ -365,10 +365,10 @@ public:
         // TORCH_HCCL_AVOID_RECORD_STREAMS implementation helper.
         // Stores references to participating non-output tensors (ie inputs,
         // flattened intermediates).
-        // We'll clear this list in synchronizeStream, just after user-facing
-        // stream(s) are synced with the nccl work stream(s).
-        // By keeping these refs (as well as outputs_) alive until after the
-        // collective's work rejoins the user-facing streams, we achieve
+        // We'll clear this list in synchronizeInternal, just after user-facing
+        // stream(s) are synced with the hccl work stream(s).
+        // By keeping them until after the collective's
+        // work rejoins the user-facing streams, we achieve
         // caching allocator safety without any recordStream calls.
         // For in-place collectives, some refs stashed here may alias outputs_,
         // but that doesn't do any harm.
