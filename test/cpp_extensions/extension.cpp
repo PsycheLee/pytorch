@@ -2,73 +2,15 @@
 #include <chrono>
 #include <torch/extension.h>
 #include "torch_npu/csrc/core/npu/NPUFormat.h"
-#include "torch_npu/csrc/core/npu/NPUException.h"
-#include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/aten/common/from_blob.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 #include "torch_npu/csrc/framework/OpHook.h"
-#include "third_party/acl/inc/acl/acl_rt.h"
 // test   in  .setup with relative path
 #include <tmp.h>
 
 using namespace at;
 
 static int g_op_hook_call_count = 0;    // test op_hook
-
-bool device_error_verbose_supported()
-{
-    return c10_npu::acl::IsExistAclrtGetErrorVerbose();
-}
-
-std::string cache_device_error_verbose()
-{
-    return c10_npu::cacheDeviceErrorVerboseMsg();
-}
-
-void throw_error_with_device_verbose()
-{
-    NPU_CHECK_ERROR(ACL_ERROR_RT_DEVICE_TASK_ABORT);
-}
-
-void set_device_error_info_for_test(int error_type)
-{
-    c10_npu::DeviceErrorInfo info;
-    int device = 0;
-    (void)c10_npu::GetDevice(&device);
-    info.device = device;
-    info.is_valid = true;
-    info.info.errorType = static_cast<aclrtErrorType>(error_type);
-    c10_npu::set_device_error_info(info);
-}
-
-int get_device_error_type_for_test()
-{
-    auto info = c10_npu::get_device_error_info();
-    if (!info.is_valid) {
-        return -1;
-    }
-    return static_cast<int>(info.info.errorType);
-}
-
-void clear_device_error_info_for_test()
-{
-    c10_npu::clear_device_error_info();
-}
-
-bool repair_device_error_supported()
-{
-    return c10_npu::acl::IsExistAclrtRepairError();
-}
-
-bool repair_device_error_for_test()
-{
-    return c10_npu::repair_device_error();
-}
-
-int memory_error_type_value()
-{
-    return static_cast<int>(ACL_RT_ERROR_MEMORY);
-}
 
 Tensor tanh_add(Tensor x, Tensor y)
 {
@@ -205,13 +147,4 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
     m.def("register_op_hook", &register_op_hook, "register_op_hook");
     m.def("get_op_hook_call_count", &get_op_hook_call_count, "get_op_hook_call_count");
     m.def("reset_op_hook_call_count", &reset_op_hook_call_count, "reset_op_hook_call_count");
-    m.def("device_error_verbose_supported", &device_error_verbose_supported, "check device error verbose availability");
-    m.def("cache_device_error_verbose", &cache_device_error_verbose, "cache_device_error_verbose");
-    m.def("throw_error_with_device_verbose", &throw_error_with_device_verbose, "throw_error_with_device_verbose");
-    m.def("set_device_error_info_for_test", &set_device_error_info_for_test, "set_device_error_info_for_test");
-    m.def("get_device_error_type_for_test", &get_device_error_type_for_test, "get_device_error_type_for_test");
-    m.def("clear_device_error_info_for_test", &clear_device_error_info_for_test, "clear_device_error_info_for_test");
-    m.def("repair_device_error_supported", &repair_device_error_supported, "repair_device_error_supported");
-    m.def("repair_device_error_for_test", &repair_device_error_for_test, "repair_device_error_for_test");
-    m.def("memory_error_type_value", &memory_error_type_value, "memory_error_type_value");
 }
