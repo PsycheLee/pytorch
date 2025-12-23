@@ -187,6 +187,7 @@ GENERATE_LIST = [
     aten.unbind,
     aten.lift_fresh_copy,
     aten._local_scalar_dense,
+    aten.alias
 ]
 
 
