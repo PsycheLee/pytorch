@@ -150,7 +150,7 @@ def npu_all_gather_base_mm_strategy(x1, x2, hcom, world_size, bias=None, x1_scal
     if gather_index != 0:
         raise NotImplementedError(f"npu_all_gather_base_mm only support gather_index=0 now, but got {gather_index}.")
 
-    # output = all_gather(x1)@x2 + bias
+    # formula: output = allgather(x1)@x2 + bias
     # for all gather, x1: S(0) -> R
     # for mm, when x1 is R, possible strategies are (R, R) -> R and (R, S(1)) -> S(1)
     # therefore, strategies of all_gather_base_mm are:
@@ -238,7 +238,7 @@ def npu_mm_reduce_scatter_base_strategy(x1, x2, hcom, world_size, reduce_op='sum
     if reduce_op != 'sum':
         raise NotImplementedError(f"npu_mm_reduce_scatter_base only support reduce_op='sum' now, but got {reduce_op}.")
 
-    # output = reduce_scatter(x1@x2 + bias)
+    # formula: output = reducescatter(x1@x2 + bias)
     # for reduce_scatter, local_output: P -> S(0)
     # for mm, when output is P, possible strategies is (S(1), S(0)) -> P
     # therefore, strategy of mm_reduce_scatter_base is: (S(1), S(0)) -> S(0)
@@ -262,6 +262,7 @@ def npu_mm_reduce_scatter_base_strategy(x1, x2, hcom, world_size, reduce_op='sum
     strategies.append(sharding_strategy_S1S0)
 
     return strategies
+
 
 def _infer_npu_mm_reduce_scatter_base_kwargs(
     op_schema: OpSchema,
