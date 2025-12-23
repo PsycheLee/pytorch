@@ -812,6 +812,8 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
         loggerRecovery->info("exec AclrtMemUceRepair end, device is %d, retSize is %d.", memUceInfo_.device, memUceInfo_.retSize);
     }
 
+    (void)c10_npu::repair_device_error();
+    c10_npu::clear_device_error_info();
     c10_npu::clear_mem_uce_info();
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::INIT);
     c10_npu::NPUCachingAllocator::cleanEvent();
