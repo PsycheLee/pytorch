@@ -739,6 +739,48 @@ aclError AclrtGetMemUceInfo(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, 
     return func(deviceId, memUceInfoArray, arraySize, retSize);
 }
 
+bool IsExistAclrtGetErrorVerbose()
+{
+    if (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_95) {
+        return false;
+    }
+    typedef aclError (*AclrtGetErrorVerboseFunc)(int32_t, aclrtErrorInfo *);
+    static AclrtGetErrorVerboseFunc func = (AclrtGetErrorVerboseFunc) GET_FUNC(aclrtGetErrorVerbose);
+    return func != nullptr;
+}
+
+aclError AclrtGetErrorVerbose(int32_t deviceId, aclrtErrorInfo *errorInfo)
+{
+    typedef aclError (*AclrtGetErrorVerbose)(int32_t, aclrtErrorInfo *);
+    static AclrtGetErrorVerbose func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetErrorVerbose) GET_FUNC(aclrtGetErrorVerbose);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtGetErrorVerbose", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceId, errorInfo);
+}
+
+bool IsExistAclrtRepairError()
+{
+    if (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_95) {
+        return false;
+    }
+    typedef aclError (*AclrtRepairErrorFunc)(int32_t, const aclrtErrorInfo *);
+    static AclrtRepairErrorFunc func = (AclrtRepairErrorFunc) GET_FUNC(aclrtRepairError);
+    return func != nullptr;
+}
+
+aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo)
+{
+    typedef aclError (*AclrtRepairError)(int32_t, const aclrtErrorInfo *);
+    static AclrtRepairError func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtRepairError) GET_FUNC(aclrtRepairError);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtRepairError", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceId, errorInfo);
+}
+
 aclError AclrtDeviceTaskAbort(int32_t deviceId)
 {
     typedef aclError (*AclrtDeviceTaskAbort)(int32_t, uint32_t);
