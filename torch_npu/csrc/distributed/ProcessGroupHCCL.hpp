@@ -362,14 +362,11 @@ public:
         std::ostream& output,
         const WorkHCCL& workHCCL);
 
-        // TORCH_HCCL_AVOID_RECORD_STREAMS implementation helper.
+        // AVOID_RECORD_STREAMS implementation helper.
         // Stores references to participating non-output tensors (ie inputs,
         // flattened intermediates).
         // We'll clear this list in synchronizeInternal, just after user-facing
         // stream(s) are synced with the hccl work stream(s).
-        // By keeping them until after the collective's
-        // work rejoins the user-facing streams, we achieve
-        // caching allocator safety without any recordStream calls.
         // For in-place collectives, some refs stashed here may alias outputs_,
         // but that doesn't do any harm.
         std::shared_ptr<TensorShelf> stashed_for_allocator_safety_;
