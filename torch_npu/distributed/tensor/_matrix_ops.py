@@ -22,7 +22,6 @@ from torch.distributed.tensor._op_schema import (
     OpInfo,
     OpSchema,
     OpStrategy,
-    OpSpec,
     OutputSharding
 )
 
