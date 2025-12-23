@@ -1,3 +1,4 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates
 from typing import cast, Callable, Dict, Sequence, Tuple
 
 import torch
@@ -27,12 +28,12 @@ def get_redistributed_local_args(
             output_sharding.use_val_from_redistribute_schema,
         )
     local_args = (
-            pytree.tree_unflatten(
-                cast(list[object], op_info.local_args), op_info.args_tree_spec
-            )
-            if op_info.args_tree_spec
-            else op_info.local_args
+        pytree.tree_unflatten(
+            cast(list[object], op_info.local_args), op_info.args_tree_spec
         )
+        if op_info.args_tree_spec
+        else op_info.local_args
+    )
     local_args = cast(tuple[object, ...], local_args)
     return local_args
 
@@ -91,9 +92,7 @@ def get_empty_local_results(op_info: OpInfo, output_sharding: OutputSharding) ->
             local_results = default_tensor(spec)
         elif isinstance(spec, Sequence):
             # return a List[Tensor] value
-            local_results = [
-                default_tensor(s) if s is not None else None for s in spec
-            ]
+            local_results = [default_tensor(s) if s is not None else None for s in spec]
             if not isinstance(local_results, list):
                 raise RuntimeError("local_results is not a list")
             if None in local_results:
