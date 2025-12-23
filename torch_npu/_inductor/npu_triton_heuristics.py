@@ -307,6 +307,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 "num_warps": compile_meta["num_warps"],
                 "num_stages": compile_meta["num_stages"],
                 "debug": compile_meta["debug"],
+                "multibuffer": cfg_kwargs.get('multibuffer', False)
             }
             if self.device_props.type == "hip":
                 if "waves_per_eu" in compile_meta:
