@@ -367,3 +367,5 @@ def patch_inductor_get_config_copy():
 def patch_shape_handling():
     patch_dynamo_context()
     patch_inductor_get_config_copy()
+
+print("test")
