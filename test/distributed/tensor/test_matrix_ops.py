@@ -85,7 +85,7 @@ class TestMmReduceScatterBaseOp(DTensorTestBase):
         x1 = torch.cat(x1_list, dim=1)
         x2 = torch.cat(x2_list, dim=0)
         output = torch.zeros(x1.size(0), x2.size(1), device=x1.device)
-        for i in range(len(x1_list)):
+        for i, (x1_, x2_) in enumerate(zip(x1_list, x2_list)):
             x1_, x2_ = x1_list[i], x2_list[i]
             if x1_.dtype == torch.int8:
                 x1_ = x1_.to(torch.float32)
