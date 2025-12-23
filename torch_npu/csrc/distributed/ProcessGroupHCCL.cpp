@@ -3728,7 +3728,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
                 c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
                 work->recorded_inputs_.push_back(std::make_pair(inputs[i].storage().getWeakStorageImpl(), hcclStream));
             } else {
-                work->stashed_for_allocator_safety_.stash(inputs[i]);
+                work->stashed_for_allocator_safety_->stash(inputs[i]);
             }
         } else {
             c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
@@ -3755,7 +3755,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
                 work->recorded_outputs_.push_back(
                     std::make_pair(outputs[i].storage().getWeakStorageImpl(), hcclStream));
             } else if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
-                work->stashed_for_allocator_safety_.stash(outputs[i]);
+                work->stashed_for_allocator_safety_->stash(outputs[i]);
             }
         }
     }
@@ -3908,7 +3908,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
         // See [Sync Streams].
         auto multi_stream_memory_reuse_mode = c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse();
         if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
-            work->stashed_for_allocator_safety_.stash(inputs[i]);
+            work->stashed_for_allocator_safety_->stash(inputs[i]);
         } else {
             c10_npu::NPUCachingAllocator::recordStream(inputs[i].storage().data_ptr(), hcclStream);
             if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
@@ -3934,7 +3934,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
                 work->recorded_outputs_.push_back(
                     std::make_pair(outputs[i].storage().getWeakStorageImpl(), hcclStream));
             } else if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
-                work->stashed_for_allocator_safety_.stash(outputs[i]);
+                work->stashed_for_allocator_safety_->stash(outputs[i]);
             }
         }
     }
@@ -4815,7 +4815,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                     for (const auto j : c10::irange(outputTensors[0].size())) {
                         // See [Sync Streams].
                         if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
-                            work->stashed_for_allocator_safety_.stash(outputTensors[i][j]);
+                            work->stashed_for_allocator_safety_->stash(outputTensors[i][j]);
                         } else {
                             c10_npu::NPUCachingAllocator::recordStream(
                                 outputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
@@ -4900,7 +4900,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                     for (const auto j : c10::irange(outputTensors[0].size())) {
                         // See [Sync Streams].
                         if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
-                            work->stashed_for_allocator_safety_.stash(outputTensors[i][j]);
+                            work->stashed_for_allocator_safety_->stash(outputTensors[i][j]);
                         } else {
                             c10_npu::NPUCachingAllocator::recordStream(
                                 outputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
@@ -5146,7 +5146,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                 for (const auto j : c10::irange(inputTensors[0].size())) {
                     // See [Sync Streams].
                     if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
-                        work->stashed_for_allocator_safety_.stash(inputTensors[i][j]);
+                        work->stashed_for_allocator_safety_->stash(inputTensors[i][j]);
                     } else {
                         c10_npu::NPUCachingAllocator::recordStream(inputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
                         if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
@@ -5242,7 +5242,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                 for (const auto i : c10::irange(outputTensors.size())) {
                     c10_npu::NPUStreamGuard guard(hcclStreams[i]);
                     if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
-                        work->stashed_for_allocator_safety_.stash(outputTensors[i]);
+                        work->stashed_for_allocator_safety_->stash(outputTensors[i]);
                     } else {
                         c10_npu::NPUCachingAllocator::recordStream(
                             outputTensors[i].storage().data_ptr(), hcclStreams[i]);
@@ -5526,7 +5526,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                 for (const auto j : c10::irange(inputTensors[0].size())) {
                     // See [Sync Streams].
                     if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
-                        work->stashed_for_allocator_safety_.stash(inputTensors[i][j]);
+                        work->stashed_for_allocator_safety_->stash(inputTensors[i][j]);
                     } else {
                         c10_npu::NPUCachingAllocator::recordStream(inputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
                         if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
@@ -5709,7 +5709,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                 for (size_t i = 0; i < outputTensors_.size(); ++i) {
                     c10_npu::NPUStreamGuard guard(hcclStreams[i]);
                     if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
-                        work->stashed_for_allocator_safety_.stash(outputTensors_[i]);
+                        work->stashed_for_allocator_safety_->stash(outputTensors_[i]);
                     } else {
                         c10_npu::NPUCachingAllocator::recordStream(outputTensors_[i].storage().data_ptr(), hcclStreams[i]);
                         if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
@@ -5810,7 +5810,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                 for (size_t i = 0; i < outputTensors_.size(); ++i) {
                     c10_npu::NPUStreamGuard guard(hcclStreams[i]);
                     if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
-                        work->stashed_for_allocator_safety_.stash(outputTensors_[i]);
+                        work->stashed_for_allocator_safety_->stash(outputTensors_[i]);
                     } else {
                         c10_npu::NPUCachingAllocator::recordStream(outputTensors_[i].storage().data_ptr(), hcclStreams[i]);
                         if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
@@ -5948,7 +5948,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
             work->lazyDestroy(output_tensors_);
             c10_npu::NPUStreamGuard guard(hcclStreams[0]);
             if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
-                work->stashed_for_allocator_safety_.stash(output_tensors_[0]);
+                work->stashed_for_allocator_safety_->stash(output_tensors_[0]);
             } else {
                 c10_npu::NPUCachingAllocator::recordStream(output_tensors_[0].storage().data_ptr(), hcclStreams[0]);
                 if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
