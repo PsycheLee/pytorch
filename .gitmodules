@@ -1,13 +1,13 @@
 [submodule "third_party/op-plugin"]
 	path = third_party/op-plugin
-	url = https://gitcode.com/ascend/op-plugin.git
+	url = https://gitcode.com/yin-peng/op-plugin.git
 	ignore = dirty
 [submodule "third_party/googletest"]
 	path = third_party/googletest
 	url = https://gitee.com/mirrors/googletest.git
 [submodule "third_party/torchair/torchair"]
 	path = third_party/torchair/torchair
-	url = https://gitcode.com/ascend/torchair.git
+	url = https://gitcode.com/yin-peng/torchair.git
 [submodule "third_party/Tensorpipe"]
 	path = third_party/Tensorpipe
 	url = https://gitcode.com/ascend/Tensorpipe.git
