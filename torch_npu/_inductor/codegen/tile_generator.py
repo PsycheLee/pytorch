@@ -177,7 +177,7 @@ class TileGenerator:
                     if len(self.candidate_blocks) > 2:
                         self.candidate_blocks.pop(0)
                     self.candidate_blocks.append(tuple(self.blocks))
-                     if self.tiny_kernel:
+                    if self.tiny_kernel:
                         self.add_to_configs(list(tuple(self.blocks)))
                     slow_decend_split = (total_programs > config.num_vector_core // 2)
 
