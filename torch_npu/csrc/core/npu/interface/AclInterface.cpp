@@ -111,8 +111,11 @@ LOAD_FUNCTION(aclrtUnuseStreamResInCurrentThread)
 LOAD_FUNCTION(aclrtGetResInCurrentThread)
 LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
 LOAD_FUNCTION(aclrtPointerGetAttributes)
-LOAD_FUNCTION(aclrtGetErrorVerbose)
-LOAD_FUNCTION(aclrtRepairError)
+LOAD_FUNCTION(aclrtSetStreamAttribute)
+LOAD_FUNCTION(aclrtDeviceGetUuid)
+LOAD_FUNCTION(aclrtMallocHostWithCfg)
+LOAD_FUNCTION(aclrtValueWait)
+LOAD_FUNCTION(aclrtValueWrite)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -231,6 +234,37 @@ bool IsExistCreateEventExWithFlag()
     return func != nullptr;
 }
 
+bool IsExistValueWaitAndWrite()
+{
+    typedef aclError(*AclrtValueWaitFunc)(void*, uint64_t, uint32_t, aclrtStream);
+    static AclrtValueWaitFunc funcWait = (AclrtValueWaitFunc)GET_FUNC(aclrtValueWait);
+    typedef aclError(*AclrtValueWriteFunc)(void*, uint64_t, uint32_t, aclrtStream);
+    static AclrtValueWriteFunc funcwrite = (AclrtValueWriteFunc)GET_FUNC(aclrtValueWrite);
+    return funcWait != nullptr && funcwrite != nullptr;
+}
+
+aclError AclrtValueWait(void* event, aclrtStream stream)
+{
+    typedef aclError(*AclrtValueWaitFunc)(void*, uint64_t, uint32_t, aclrtStream);
+    static AclrtValueWaitFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtValueWaitFunc)GET_FUNC(aclrtValueWait);
+    }
+    TORCH_CHECK(func, "Failed to find function aclrtValueWait", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(event, 1, ACL_VALUE_WAIT_EQ, stream);
+}
+
+aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream)
+{
+    typedef aclError(*AclrtValueWriteFunc)(void*, uint64_t, uint32_t, aclrtStream);
+    static AclrtValueWriteFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtValueWriteFunc)GET_FUNC(aclrtValueWrite);
+    }
+    TORCH_CHECK(func, "Failed to find function aclrtValueWrite", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(event, value, 0, stream);
+}
+
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
 {
     typedef aclError(*AclrtCreateEventWithFlagFunc)(aclrtEvent*, uint32_t);
@@ -246,7 +280,12 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
     }
     static AclrtCreateEventWithFlagFunc func = (AclrtCreateEventWithFlagFunc)GET_FUNC(aclrtCreateEventWithFlag);
     TORCH_CHECK(func, "Failed to find function ", "aclrtCreateEventWithFlag", PROF_ERROR(ErrCode::NOT_FOUND));
-    if ((flag == ACL_EVENT_EXTERNAL) || (func_ex == nullptr)) {
+    if (flag == ACL_EVENT_EXTERNAL && IsExistValueWaitAndWrite()) {
+        ASCEND_LOGI("External Event: Create the external event via AclrtMallocAlign32");
+        const uint32_t eventMemSize = 32;
+        return AclrtMallocAlign32(event, eventMemSize, ACL_MEM_MALLOC_NORMAL_ONLY);
+    }
+    if (func_ex == nullptr) {
         return func(event, flag);
     }
     return func_ex(event, flag);
@@ -1053,6 +1092,40 @@ aclError AclrtHostUnregister(void *ptr)
     return func(ptr);
 }
 
+aclError AclrtMallocHostWithCfg(void **ptr, uint64_t size, aclrtMallocConfig *cfg)
+{
+    typedef aclError (*AclrtMallocHostWithCfg)(void **, uint64_t, aclrtMallocConfig *);
+    static AclrtMallocHostWithCfg func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtMallocHostWithCfg) GET_FUNC(aclrtMallocHostWithCfg);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtMallocHostWithCfg", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(ptr, size, cfg);
+}
+
+bool AclrtMallocHostWithCfgExist()
+{
+    const static bool isAclrtMallocHostWithCfgExist = []() -> bool {
+        std::string currentCANNVersion = GetCANNVersion("CANN");
+        if (currentCANNVersion == "") {
+            return false;
+        }
+        // determine the runtime version
+        const std::string kMinRuntimeVersion = "8.5.0";
+        if (!IsGteCANNVersion(kMinRuntimeVersion, "RUNTIME")) {
+            return false;
+        }
+        auto func = GET_FUNC(aclrtMallocHostWithCfg);
+        if (func != nullptr) {
+            ASCEND_LOGI("Successfully to find function aclrtMallocHostWithCfg");
+            return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1;
+        }
+        return false;
+    }();
+    return isAclrtMallocHostWithCfgExist;
+}
+
 aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t len, uint64_t flag)
 {
     typedef aclError (*AclrtIpcMemGetExportKey)(void *, size_t, char *, size_t, uint64_t);
@@ -1206,6 +1279,13 @@ bool IsExistMemcpyBatch()
     return func != nullptr;
 }
 
+bool IsExistRtGetStreamId()
+{
+    typedef aclError(*AclrtStreamGetIdFunc)(aclrtStream, int32_t*);
+    static AclrtStreamGetIdFunc func = (AclrtStreamGetIdFunc) GET_FUNC(aclrtStreamGetId);
+    return func != nullptr;
+}
+
 bool IsExistMemcpyBatchAsync()
 {
     typedef aclError(*AclrtMemcpyBatchAsyncFunc)(void **, size_t *, void **, size_t *,
@@ -1284,6 +1364,10 @@ aclError AclrtUnSubscribeReport(uint64_t theadId, aclrtStream stream)
 bool AclrtMemcpyAsyncWithConditionExist()
 {
     const static bool isAclrtMemcpyAsyncWithConditionExist = []() -> bool {
+        std::string currentCANNVersion = GetCANNVersion("CANN");
+        if (currentCANNVersion == "") {
+            return false;
+        }
         const std::string kMinDriverVersion = "25.0.RC1";
         if (!IsGteDriverVersion(kMinDriverVersion)) {
             return false;
@@ -1392,6 +1476,46 @@ aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attribut
 
     TORCH_CHECK(func, "Failed to find function aclrtPointerGetAttributes", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(ptr, attributes);
+}
+
+bool AclrtPointerGetAttributesExist()
+{
+    const static bool isAclrtPointerGetAttributesExist = []() -> bool {
+        auto func = GET_FUNC(aclrtPointerGetAttributes)
+        return func != nullptr;
+    }();
+    return isAclrtPointerGetAttributesExist;
+}
+
+aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value)
+{
+    typedef aclError (*AclrtSetStreamAttribute)(aclrtStream, aclrtStreamAttr, aclrtStreamAttrValue*);
+    static AclrtSetStreamAttribute func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtSetStreamAttribute) GET_FUNC(aclrtSetStreamAttribute);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtSetStreamAttribute", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(stream, stmAttrType, value);
+}
+
+bool IsExistDeviceGetUuid()
+{
+    typedef aclError (*AclrtDeviceGetUuid)(int32_t, aclrtUuid*);
+    static AclrtDeviceGetUuid func = (AclrtDeviceGetUuid)GET_FUNC(aclrtDeviceGetUuid);
+    return func != nullptr;
+}
+
+aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid* uuid)
+{
+    typedef aclError (*AclrtDeviceGetUuid)(int32_t, aclrtUuid*);
+    static AclrtDeviceGetUuid func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtDeviceGetUuid)GET_FUNC(aclrtDeviceGetUuid);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtDeviceGetUuid", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceId, uuid);
 }
 
 } // namespace acl

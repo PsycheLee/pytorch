@@ -13,8 +13,8 @@ import torch
 import torch_npu._C
 from torch_npu._C import _weak_ref_tensor as TensorWeakRef
 from torch_npu.utils._error_code import ErrCode, pta_error
+from torch_npu._compiler._config import force_npugraph_gc
 from .utils import _dummy_type
-
 
 if not hasattr(torch_npu._C, "_NPUStreamBase"):
     # Define dummy base classes
@@ -89,10 +89,13 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
     tensor_schema_name = {}
     update_stream = None
 
+    def __new__(cls):
+        if cls.update_stream is None:
+            cls.update_stream = torch_npu.npu.Stream()
+        return super().__new__(cls)
+
     def __init__(self):
         self.graph_dispatch_records = []
-        if not self.update_stream:
-            self.update_stream = torch_npu.npu.Stream()
 
     @classmethod
     def is_infra_mode(cls):
@@ -240,7 +243,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
                 actions in the current thread, and "relaxed" will not error on these actions. Do NOT change this setting
                 unless you're familiar with `aclmdlRICaptureMode`_
         """  # noqa: B950
-        super().capture_begin(pool=pool, capture_error_mode=capture_error_mode)
+        super().capture_begin(pool=pool, capture_error_mode=capture_error_mode, report_shape=True)
 
     def capture_end(self):
         r"""End NPU graph capture on the current stream.
@@ -339,9 +342,9 @@ class graph:
         self.npu_graph.auto_dispatch_capture = auto_dispatch_capture
 
     def __enter__(self):
-        # Free as much memory as we can for the graph
         torch.npu.synchronize()
-        gc.collect()
+        if force_npugraph_gc:
+            gc.collect()
         torch.npu.empty_cache()
 
         # Stackoverflow seems comfortable with this pattern

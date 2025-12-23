@@ -1,5 +1,6 @@
 #include <filesystem>
 #include <fstream>
+#include <string>
 
 #include <torch/csrc/distributed/c10d/Utils.hpp>
 
@@ -206,7 +207,11 @@ HcclResult HCCLComm::checkForHcclError()
     if (hcclComm_ != nullptr) {
         HcclResult result = hcclGetCommAsyncError(hcclComm_, &hcclAsyncErr_);
         if (result != HCCL_SUCCESS) {
-            TORCH_CHECK(false, "Failed to get HCCL error code: ", std::to_string(result), DIST_ERROR(ErrCode::HCCL));
+            std::string temp_str = std::string("Failed to get HCCL error code: ") + std::to_string(result);
+            const char* errmsg = temp_str.c_str();
+            ASCEND_LOGE(errmsg);
+            LOG(ERROR) << c10::str(errmsg);
+            return result; // return this error result instead of hcclAsyncErr_
         }
     }
     return hcclAsyncErr_;
@@ -259,4 +264,42 @@ void DebugInfoWriter::registerWriter(std::unique_ptr<DebugInfoWriter> writer)
 
 std::unique_ptr<DebugInfoWriter> DebugInfoWriter::writer_ = nullptr;
 std::atomic<bool> DebugInfoWriter::hasWriterRegistered_(false);
+
+struct HcclBufferNameKey {
+    c10::DeviceIndex device_index;
+    std::string name;
+    bool operator<(const HcclBufferNameKey& other) const
+    {
+        if (device_index != other.device_index) {
+            return device_index < other.device_index;
+        }
+        return name < other.name; // sort by name if device_index is the same
+    }
+};
+
+struct HcclBufferNameStreamMap {
+    std::map<HcclBufferNameKey, c10_npu::NPUStream> map;
+    std::mutex mutex;
+} g_BufferNameStreamMap = {};
+
+c10::optional<c10_npu::NPUStream> getHcclStreamByBufferName(const std::string &name, c10::DeviceIndex device_index)
+{
+    std::unique_lock<std::mutex> lock(g_BufferNameStreamMap.mutex);
+    auto &map = g_BufferNameStreamMap.map;
+    auto it = map.find({device_index, name});
+    if (it == map.end()) {
+        return {};
+    }
+    return it->second;
+}
+
+bool setHcclStreamByBufferName(const std::string &name, c10::DeviceIndex device_index, c10_npu::NPUStream steam)
+{
+    HcclBufferNameKey key = {device_index, name};
+    std::unique_lock<std::mutex> lock(g_BufferNameStreamMap.mutex);
+    auto &map = g_BufferNameStreamMap.map;
+    auto pair = map.insert({key, steam});
+    return pair.second;
+}
+
 } // namespace c10d_npu

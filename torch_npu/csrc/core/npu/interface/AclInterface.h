@@ -9,7 +9,9 @@
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 
-
+struct aclrtMemUsageInfo;
+struct aclOpExecutor;
+struct aclrtUuid;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -89,6 +91,11 @@ aclError AclrtSetOpWaitTimeout(uint32_t timeout);
  * Compatible CANN, delete in future
 */
 bool IsExistCreateEventExWithFlag();
+
+/**
+ * This API is used to check whether aclrtValueWait and aclrtValueWrite exist
+*/
+bool IsExistValueWaitAndWrite();
 
 /**
  * @ingroup AscendCL
@@ -248,6 +255,10 @@ aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type,
  */
 aclError AclrtHostUnregister(void *ptr);
 
+aclError AclrtMallocHostWithCfg(void **ptr, uint64_t size, aclrtMallocConfig *cfg);
+
+bool AclrtMallocHostWithCfgExist();
+
 aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t len, uint64_t flag);
 
 aclError AclrtIpcMemSetImportPid(const char *key, int32_t *pid, size_t num);
@@ -283,6 +294,8 @@ aclError AclrtMemcpyBatch(void **dsts, size_t *destMax, void **srcs, size_t *siz
 
 bool IsExistMemcpyBatch();
 
+bool IsExistRtGetStreamId();
+
 bool IsExistMemcpyBatchAsync();
 
 aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream);
@@ -309,6 +322,18 @@ aclError AclrtUnuseStreamResInCurrentThread(aclrtStream stream);
 aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value);
 
 aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes);
+
+bool AclrtPointerGetAttributesExist();
+
+aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value);
+
+bool IsExistDeviceGetUuid();
+
+aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
+
+aclError AclrtValueWait(void* event, aclrtStream stream);
+
+aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream);
 
 } // namespace acl
 } // namespace c10_npu
