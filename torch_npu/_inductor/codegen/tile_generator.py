@@ -173,7 +173,7 @@ class TileGenerator:
                         self.blocks[axis] = last_blocks
                         self.candidate_blocks.append(tuple(self.blocks))
                     break
-                if total_programs >self.program_threshold or self.dual_reduction:
+                if total_programs > self.program_threshold or self.dual_reduction:
                     if len(self.candidate_blocks) > 2:
                         self.candidate_blocks.pop(0)
                     self.candidate_blocks.append(tuple(self.blocks))
