@@ -215,14 +215,14 @@ const char *c10_npu_get_error_message()
 std::string cacheDeviceErrorVerboseMsg()
 {
     clear_device_error_info();
-    int device = 0;
-    auto err = aclrtGetDevice(&device);
-    if (err != ACL_ERROR_NONE) {
-        ASCEND_LOGE("GetDevice failed when cacheDeviceErrorVerboseMsg.");
-        return "";
-    }
     if (!c10_npu::acl::IsExistAclrtGetErrorVerbose()) {
         ASCEND_LOGI("AclrtGetErrorVerbose not supported on current device.");
+        return "";
+    }
+    int device = 0;
+    auto err = c10_npu::current_device(&device);
+    if (err != ACL_ERROR_NONE) {
+        ASCEND_LOGE("GetDevice failed when cacheDeviceErrorVerboseMsg.");
         return "";
     }
     DeviceErrorInfo cacheInfo;
@@ -232,7 +232,6 @@ std::string cacheDeviceErrorVerboseMsg()
         std::string err_msg = "AclrtGetErrorVerbose failed, device is " + std::to_string(device) +
             ", error code is " + std::to_string(ret) +
             ", error type is " + std::to_string(static_cast<int>(cacheInfo.info.errorType));
-        ASCEND_LOGE("%s", err_msg.c_str());
         TORCH_CHECK(false, err_msg);
     }
     cacheInfo.is_valid = true;
@@ -256,7 +255,6 @@ bool repair_device_error()
         std::string err_msg = "AclrtRepairError failed, device is " + std::to_string(error_info.device) +
             ", error code is " + std::to_string(ret) +
             ", error type is " + std::to_string(static_cast<int>(error_info.info.errorType));
-        ASCEND_LOGE("%s", err_msg.c_str());
         TORCH_CHECK(false, err_msg);
     }
     return true;
