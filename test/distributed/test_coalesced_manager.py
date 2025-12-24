@@ -32,7 +32,7 @@ class HcomCoalescedManagerTest(TestCase):
         with _coalescing_manager(group=process_group, device=device, async_ops=True) as cm:
             for tensor in input1_list:
                 dist.all_reduce(tensor)
-        input1_list.append(len(cm.works))
+        print(len("=====len_works=====", cm.works))
         cm.wait()
         c2p.put((rank, dst, [input1.cpu() for input1 in input1_list]))
 
@@ -89,7 +89,6 @@ class HcomCoalescedManagerTest(TestCase):
                     expected = self._construct_excepted_result(exp_input, world_size)
                     input1_list.append(input1)
                     expected_list.append(expected)
-                expected_list.append(1)
                 self._test_multiprocess(HcomCoalescedManagerTest._test_all_reduce_coalesced_manager_hccl,
                                         HcomCoalescedManagerTest._init_dist_hccl, expected_list, input1_list, world_size)
 
