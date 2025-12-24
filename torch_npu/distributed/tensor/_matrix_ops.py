@@ -13,6 +13,8 @@ from torch.distributed.tensor._op_schema import (
     OutputSharding
 )
 
+import torch_npu
+
 try:
     from torch.utils import _cxx_pytree as pytree
 except ImportError:
@@ -23,8 +25,6 @@ from ._common import (
     get_redistributed_local_kwargs,
     get_empty_local_results
 )
-
-import torch_npu
 
 aten = torch.ops.aten
 npu = torch.ops.npu
