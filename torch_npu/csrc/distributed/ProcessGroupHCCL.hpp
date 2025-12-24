@@ -330,6 +330,9 @@ public:
         // Tensors used for barrier op
         std::vector<at::Tensor> barrierTensors_;
 
+        // Stores references to participating non-output tensors
+        std::shared_ptr<TensorShelf> stashed_for_allocator_safety_coalescing_;
+
         // Clone of blockingWait_ from ProcessGroupHCCL.
         bool blockingWait_ = false;
 
@@ -400,7 +403,6 @@ public:
         std::vector<at::Tensor> lazy_destroy_tensors_;
 		
         std::vector<at::Tensor> stashed_for_allocator_safety_;
-        std::shared_ptr<TensorShelf> stashed_for_allocator_safety_coalescing_;
 	// unique id used to tell the trace buffer that this
         // work has completed
         c10::optional<uint64_t> trace_id_;
@@ -978,6 +980,9 @@ protected:
     std::shared_ptr<HCCLComm> coalescedComm_ = nullptr;
 
     TensorShelf coalescedTensors_;
+
+    // Globle param, used in endCoalescing
+    int p2p_peer_ = -1;
 
     // map from the key: "group name + pg counter (ID)" to the
     // HCCL Master ID count. This needs to be group and pg specific

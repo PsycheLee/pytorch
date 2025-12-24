@@ -147,7 +147,6 @@ class HcclSendRecvDistTest(TestCase):
     @classmethod
     def _test_batch_isend_irecv_group(
             cls, rank, shared_tensors, world_size, init_pg, c2p, p2c):
-        pdb.set_trace()
         pg = init_pg(rank, world_size)
         tag = 1
         res = torch.ones(2, 2).to(f"npu:{rank}")
@@ -165,6 +164,28 @@ class HcclSendRecvDistTest(TestCase):
             for work in dist.batch_isend_irecv(ops):
                 work.wait()
             c2p.put((src, res.cpu()))
+
+    @classmethod
+    def _test_batch_isend_irecv_hccl_group(
+            cls, rank, shared_tensors, world_size, init_pg, c2p, p2c):
+        pg = init_pg(rank, world_size)
+        print("=============init complete")
+        res = torch.ones(2, 2).to(f"npu:{rank}")
+        xs = shared_tensors.to(f"npu:{rank}")
+        p2p_op_list = []
+        dst = 0
+        src = 1
+        if src == rank:
+            p2p_op_list.append(dist.P2POp(dist.isend, xs, dst))
+        else:
+            p2p_op_list.append(dist.P2POp(dist.irecv, res, src))
+
+        reqs = dist.batch_isend_irecv(p2p_op_list)
+        for req in reqs:
+            req.wait()
+        print("req wait complete!!!")
+        print("==========shard_tensor========", shared_tensors)
+        print("==========res===========", res.cpu())
 
 
     @classmethod
@@ -331,6 +352,12 @@ class HcclSendRecvDistTest(TestCase):
             torch.randn(2, 2),
             HcclSendRecvDistTest._init_pg_hccl)
 
+    #@skipIfUnsupportMultiNPU(2)
+    #def test_batch_isend_irecv_hccl_group(self):
+    #    self._test_multiprocess(
+    #        HcclSendRecvDistTest._test_batch_isend_irecv_hccl_group,
+    #        torch.randn(2, 2),
+    #        HcclSendRecvDistTest._init_pg_hccl)
 
 if __name__ == '__main__':
     run_tests()

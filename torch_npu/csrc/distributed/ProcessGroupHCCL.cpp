@@ -93,6 +93,7 @@ std::string status_save_path = c10_npu::option::OptionsManager::GetStatusSavePat
 
 inline c10_npu::NPUStream getNPUStreamByCurrentType(c10::DeviceIndex device = -1)
 {
+    std::cout << "getNPUStreamByCurrentType:device=" << static_cast<int>(device) << std::endl; 
     auto current_Stream = c10_npu::getCurrentNPUStream(device);
     if (!current_Stream.isSyncLaunchStream()) {
         bool force_high = c10d::getCvarBool(TORCH_HCCL_HIGH_PRIORITY, false);
@@ -244,6 +245,8 @@ void syncStreams(
     for (size_t i = 0; i < devices.size(); ++i) {
         c10_npu::NPUStream& hcclStream = hcclStreams[i];
         c10_npu::NPUEvent& hcclEvent = hcclEvents[i];
+	std::cout << "syncStreams:device=" << static_cast<int>(devices[i].index()) << std::endl;
+	std::cout << "syncStreams:device==" << devices[i].has_index() << std::endl;
         hcclEvent.record(c10_npu::getCurrentNPUStream(devices[i].index()));
         hcclEvent.block(hcclStream);
         ASCEND_LOGI("Event: record and block hccl group is successfully executed, event=%p", hcclEvent.event());
@@ -849,6 +852,8 @@ void ProcessGroupHCCL::WorkHCCL::checkAndThrowException()
 void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds timeout)
 {
     for (const auto i : c10::irange(devices_.size())) {
+	std::cout << "synchronizeInternal:device=" << static_cast<int>(devices_[i].index()) << std::endl;
+	std::cout << "synchronizeInternal:device==" << devices_[i].has_index() << std::endl;
         auto currentStream = c10_npu::getCurrentNPUStream(devices_[i].index());
         // Block the current stream on the HCCL stream
         (*hcclEndEvents_)[i].block(currentStream);
@@ -2059,6 +2064,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                 pg_->pgStatus_->lastCompletedNumelOut = work.numelOut_;
                 HCCLTraceBuffer::get()->retire_id(work.trace_id_, true);
                 it = pg_->workMetaList_.erase(it);
+		std::cout << "watch_dog_num" << c10_npu::NPUGraph::num_pending_event_queries() << std::endl;
                 c10_npu::NPUGraph::dec_pending_event_queries();
             } else {
                 if (status_save_enable && work.isStarted()) {
@@ -3674,23 +3680,72 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
 
     const auto devices = getDevice(inputs);
     auto key = getKeyFromDevice(devices);
+    NPU_CHECK_ERROR(c10_npu::SetDevice(devices[0].index()));
     HcclCommConfig config = createHcclCommConfigWithOptions();
+    std::cout << "1device" << devices << std::endl;
+    std::cout << "=========hcclActiveGroupCounter_=======" << hcclActiveGroupCounter_ << std::endl;
+    for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
+        (void)i;
+        // comms have not been initiated yet, so can only check in blocking-way
+        HCCL_CHECK_ERROR(HcclGroupEnd());
+    }
+    std::cout << "2device" << devices << std::endl;
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
+    std::cout << "3device" << devices << std::endl;
+    for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
+        (void)i;
+        // comms have not been initiated yet, so can only check in blocking-way
+        HCCL_CHECK_ERROR(HcclGroupStart());
+    }
+    std::cout << "4device" << devices << std::endl;
 
     // Used many times below, so we stash the unordered_map lookup
     auto& hcclStreams = hcclStreams_[key];
     // First let HCCL streams wait for input tensors allocation streams
+    std::cout << "coalescedDevice_" << devices[0] << std::endl;
+    if (coalescing_state_ & CoalActive) {
+        coalescing_state_ |= CoalColl;
+	if (coalescedDevice_.index() < 0) {
+            coalescedDevice_ = devices[0];
+	    std::cout << "coalescedDevice_" << coalescedDevice_ << std::endl;
+        } else {
+            for (const auto& device : devices) {
+	        TORCH_CHECK(
+		coalescedDevice_.index() == device.index(),
+		"Expecting same device across coalesced P2P operations. "
+                 "Got device ", device.index(), " but expected ", coalescedDevice_.index());
+            }
+	}
+        if (coalescedComm_ == nullptr) {
+            std::cout << "<<<<<<<<<<<coalescedComm_ == nullptr>>>>>>>>>>>" << std::endl;
+            coalescedComm_ = hcclComms[0];
+            std::cout << "coalescedComm_" << coalescedComm_ << std::endl;
+        } else {
+            // For multi-device, we check if the first comm matches
+            TORCH_CHECK(
+                coalescedComm_ == hcclComms[0],
+                "Expecting same communicator across coalesced P2P operations.");
+        }
+    }
+    std::cout << "5device" << devices << std::endl;
+
     syncStreams(devices, hcclEvents_[key], hcclStreams);
+    std::cout << "6device" << devices << std::endl;
     // Work itself will create the events on all NPUs of tensors
     auto work = initWork(devices, rank_, opType);
+    std::cout << "7device" << devices << std::endl;
     // Store references to outputs to be used by WorkHCCL::result and operator<<.
     work->outputs_ = std::make_shared<std::vector<at::Tensor>>(outputs);
-    c10_npu::OptionalNPUGuard npuGuard;
+    std::cout << "8device" << devices << std::endl;
 
+
+    c10_npu::OptionalNPUGuard npuGuard;
+    std::cout << "9device" << devices << std::endl;
     if (desyncDebug_) {
         c10_npu::NPUStream& hcclStream = hcclStreams[0];
         (*(work->hcclStartEvents_))[0].record(hcclStream);
     }
+    std::cout << "10device" << devices << std::endl;
 
     // No need to detect batch_isend_irecv inputs is incorrect, need require special treatments.
     if (c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN
@@ -3702,9 +3757,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
             silenceCheck(inputs[i], opType);
         }
     }
+    std::cout << "11device" << devices << std::endl;
 
     pre(hcclStreams, work);
-
+    std::cout << "12device" << devices << std::endl;
     if (nslb_path != nullptr && !nslb_is_end) {
         auto nslb_num = c10_npu::option::OptionsManager::GetNslbCntVal();
         if (op_id_ <= nslb_num) {
@@ -3721,6 +3777,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
             nslb_record_end();
         }
     }
+    std::cout << "13device" << devices << std::endl;
 
     static bool perf_dump_enable = c10_npu::option::OptionsManager::CheckPerfDumpEnable();
     if (perf_dump_enable) {
@@ -3754,6 +3811,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
             recordComm(perfdumppath, opTypeToString(opType), rank_, hcclComms);
         }
     }
+    std::cout << "14device" << devices << std::endl;
 
     for (const auto i : c10::irange(inputs.size())) {
         npuGuard.set_index(devices[0].index());
@@ -3783,6 +3841,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
             }
         }
     }
+    std::cout << "15device" << devices << std::endl;
     {
         for (const auto i : c10::irange(inputs.size())) {
             npuGuard.set_index(devices[0].index());
@@ -3799,7 +3858,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
             }
         }
     }
+    std::cout << "16device" << devices << std::endl;
     post(hcclStreams, work);
+    std::cout << "17device" << devices << std::endl;
     {
         c10_npu::NPUMultiStreamGuard guard(hcclStreams);
         work->future_ = c10::make_intrusive<at::ivalue::Future>(
@@ -3807,12 +3868,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
             devices);
         work->future_->markCompleted(at::IValue(*work->outputs_));
     }
-
+    std::cout << "18device" << devices << std::endl;
     c10_npu::NPUStream& hcclStream = hcclStreams_[key][0];
     (*(work->hcclEndEvents_))[0].record(hcclStream);
     ASCEND_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[0].event());
     work->hcclComms_[0] = hcclComms[0];
-
+    std::cout << "19device" << devices << std::endl;
     work->blockingWait_ = blockingWait_;
     work->opTimeout_ = options_->timeout;
     work->store_ = store_;
@@ -3820,13 +3881,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     // multi-device per process is deprecated
     work->numelIn_ = static_cast<size_t>(inputs[0].numel());
     work->numelOut_ = static_cast<size_t>(outputs[0].numel());
+    std::cout << "pending_event_queries" << c10_npu::NPUGraph::num_pending_event_queries() << std::endl;
     c10_npu::NPUGraph::inc_pending_event_queries();
+    std::cout << "pending_event_queries" << c10_npu::NPUGraph::num_pending_event_queries() << std::endl;
     if (asyncErrorHandling_ != NoHandling && capture_status == c10_npu::CaptureStatus::None) {
         workEnqueue(work);
     } else {
         c10_npu::NPUGraph::dec_pending_event_queries();
     }
-    
+    std::cout << "pending_event_queries" << c10_npu::NPUGraph::num_pending_event_queries() << std::endl;
+    std::cout << "20device" << devices << std::endl;
     return work;
 }
 
@@ -3860,7 +3924,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     std::vector<std::shared_ptr<HCCLComm>> hcclComms;
 
     if (hcclCommInitRootInfoConfigExist() && c10_npu::option::OptionsManager::GetP2PBufferSize() != 0) {
+	std::cout << "<<<<<<<<<<< p2p buffer >>>>>>>>>>>>>>" << std::endl;
         key = getKeySendRecv(rank_, peer);
+	p2p_peer_ = peer;
         p2pRank = rank_ <= peer ? 0 : 1;
         isSendRecvSelf = rank_ == peer;
         p2pTargetRank = isSendRecvSelf ? 0 : 1 - p2pRank;
@@ -3894,7 +3960,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             // First P2P op in coalesced group, set the device
             // For multi-device support, we use the first device as reference
             coalescedDevice_ = devices[0];
-            std::cout << "coalescedDevice_ = devices[0]: " << coalescedDevice_.index() << std::endl;
+            std::cout << "coalescedDevice_ = devices[0]: " << coalescedDevice_ << std::endl;
         } else {
             std::cout << "<<<<<<<<<<<coalescedDevice_.index() >= 0>>>>>>>>>>>" << std::endl;
             // Verify all devices match the coalesced device
@@ -3904,7 +3970,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
                     "Expecting same device across coalesced P2P operations. "
                     "Got device ", device.index(), " but expected ", coalescedDevice_.index());
             }
-            std::cout << "coalescedDevice_ = devices[0]: " << coalescedDevice_.index() << std::endl;
+            std::cout << "coalescedDevice_ = devices[0]: " << coalescedDevice_ << std::endl;
         }
         
         // Verify communicator consistency
@@ -3926,7 +3992,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
 
     // First let HCCL streams wait for input tensors allocation streams
     syncStreams(devices, hcclEvents_[key], hcclStreams_[key]);
-
     // Work itself will create the CUDA events on all NPUs of tensors
     c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> work;
     if (coalescing_state_) {
@@ -3937,7 +4002,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         coalescedTensors_.stash(tensors);
         std::cout << "coalescedTensors_complete!!" << std::endl;
         // Create a dummy work pointer for pre/post processing
-        work = nullptr;
     } else {
         std::cout << "coalescing_state_false" << std::endl;
         work = initWork(devices, rank_, opType, "", tensors, tensors, true);
@@ -3969,7 +4033,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             silenceCheck(tensors[i], opType);
         }
     }
-
     if (!coalescing_state_) {
         pre(hcclStreams_[key], work);
     }
@@ -4029,7 +4092,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
 
     std::cout << "tensors.size()" << tensors.size() << std::endl;
     for (const auto i : c10::irange(tensors.size())) {
-        std::cout << "devices.index()" << i << devices[i].index() << std::endl;
+        std::cout << "devices.index()" << i << devices[i] << std::endl;
         npuGuard.set_index(devices[i].index());
         c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
         std::cout << "hcclStream" << hcclStream << std::endl;
@@ -4052,7 +4115,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     }
     {
         for (const auto i : c10::irange(tensors.size())) {
-            std::cout << "22222devices.index()" << i << devices[i].index() << std::endl;
+            std::cout << "22222devices.index()" << i << devices[i] << std::endl;
             npuGuard.set_index(devices[i].index());
             // to avoid to much task pushed to the stream, leading to stream overflow
             // insert sync point fluxLimit(key, i)
@@ -4061,10 +4124,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             // For coalescing, we use a dummy is_dispatched pointer
             std::shared_ptr<bool> is_dispatched = coalescing_state_ ? std::make_shared<bool>(false) : work->is_dispatched;
             std::cout << "is_dispatched" << is_dispatched << std::endl;
+	    HcclGroupStart();
             HCCL_CHECK_ERROR(fn(tensors[i], hcclComms[i]->getHcclComm(), hcclStream, is_dispatched, p2pTargetRank), opTypeToString(opType).c_str());
+	    HcclGroupEnd();
             std::cout << "fn complete!!!" << std::endl;
         }
     }
+
+    post(hcclStreams_[key], work);
     
     if (!coalescing_state_) {
         post(hcclStreams_[key], work);
@@ -5387,7 +5454,9 @@ void ProcessGroupHCCL::startCoalescing() {
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType optype) {
     std::cout << "coalescedComm_" << coalescedComm_ << std::endl;
+
     if (coalescedComm_ == nullptr) {
+	    std::cout << "coalescedComm_nullptr" << std::endl;
         // There is no actual work being coalesced, return here
         groupEnd();
         coalescing_state_ = 0;
@@ -5401,17 +5470,22 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
     auto comm = coalescedComm_;
     // `coalescedDevice_` should have same set of devices across collectives
     auto device = coalescedDevice_;
-    std::cout << "device" << device << std::endl;
-    std::vector<at::Device> devices = {device};
-    std::cout << "devices" << devices << std::endl;
 
+    std::vector<at::Device> devices = {device};
+
+    std::cout << "rank_" << rank_ << std::endl;
+    std::cout << "p2p_peer_" << p2p_peer_ << std::endl;
+    //const auto key = getKeySendRecv(rank_, p2p_peer_);
     const auto key = getKeyFromDevice(devices);
     std::cout << "key" << key << std::endl;
+    for (const auto& pair : hcclStreams_) {
+        std::cout << "hcclStreams_key:" << pair.first << std::endl;
+	std::cout << "Has " << pair.second.size() << " streams:" << std::endl;
+    }
     auto& hcclStreams = hcclStreams_[key];
     std::cout << "hcclStreams" << hcclStreams << std::endl;
-    auto hcclStream = hcclStreams_.at(key)[0];
+    c10_npu::NPUStream& hcclStream = hcclStreams[0];
     std::cout << "hcclStream" << hcclStream << std::endl;
-
     auto opProfilerTitle = optype != c10d::OpType::COALESCED
     ? "hccl:" + opTypeToString(optype) + "_coalesced"
     : "hccl:coalesced";
@@ -5422,20 +5496,24 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
     bool enqueue = (coalescing_state_) && capture_status == c10_npu::CaptureStatus::None;
     std::cout << "start initwork" << std::endl;
     auto work = initWork(std::vector<c10::Device>{device}, rank_, optype, opProfilerTitle.c_str(), {}, {}, enqueue);
+
     std::cout << "initwork complete!!!" << std::endl;
+
     work->hcclComms_[0] = comm;
+
     work->blockingWait_ = blockingWait_;
     std::cout << "hcclComms_,blockingWait_ complete!!!" << std::endl;
-    
+
     // Hand over references to tensors during coalescing to work's stash
-    work->stashed_for_allocator_safety_coalescing_->stash(coalescedTensors_);
-    td::cout << "stashed_for_allocator_safety_coalescing_ complete!!!" << std::endl;
+    //work->stashed_for_allocator_safety_coalescing_->stash(coalescedTensors_);
+    //std::cout << "stashed_for_allocator_safety_coalescing_ complete!!!" << std::endl;
 
     // Record start before hcclGroupEnd
     if (desyncDebug_) {
         (*(work->hcclStartEvents_))[0].record(hcclStream);
     }
-    std::cout << "start groupEnd" << std:endl;
+    std::cout << "start groupEnd" << std::endl;
+    NPU_CHECK_ERROR(c10_npu::SetDevice(device.index()));
     groupEnd();
     std::cout << "groupEnd complete!!!" << std::endl;
     std::cout << "enqueue" << enqueue << std::endl;
@@ -5449,7 +5527,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
         work->future_ = c10::make_intrusive<at::ivalue::Future>(
             c10::ListType::create(c10::TensorType::get()),
             devices);
-        work->future_->markCompleted(at::IValue(*work->outputs_));
     }
     std::cout << "guard complete!!!" << std::endl;
 
@@ -5459,7 +5536,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
     coalescedTensors_.clear();
     // If in async mode, return work; otherwise, kernel is enqueued on current
     // stream, no need to return work
-    std::cout << "endcoalescing complete!!!!" <<std::endl;
+    std::cout << "endcoalescing complete!!!!" << std::endl;
     return work;
 
 }
@@ -5622,7 +5699,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(std::vector<at::Tensor>& t
                     getMstxHcclMsg("HcclSend", numel, hcclType, comm, stream.id(), -1, dst_rank), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclSend(inputDataPtr, numel, hcclType, static_cast<uint32_t>(dst_rank), comm, stream.stream(false));
-                *is_dispatched = true;
+                *is_dispatched = false;
                 return hccl_result;
             };
             std::cout << "start run HcclSend!!!" << std::endl;
@@ -5657,7 +5734,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
                     getMstxHcclMsg("HcclRecv", numel, hcclType, comm, stream.id(), src_rank, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclRecv(outputDataPtr, numel, hcclType, static_cast<uint32_t>(src_rank), comm, stream.stream(false));
-                *is_dispatched = true;
+                *is_dispatched = false;
                 return hccl_result;
             };
             std::cout << "start run HcclRecv!!!" << std::endl;
@@ -5673,12 +5750,17 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
             std::cout << "tensors_.size()" << tensors_.size() << std::endl;
             for (size_t i = 0; i < tensors_.size(); ++i) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[i]);
+		std::cout << "NPUStreamGuard" << std::endl;
                 c10_npu::NPUCachingAllocator::recordStream(tensors_[i].storage().data_ptr(), hcclStreams[i]);
+		std::cout << "recordStream" << std::endl;
                 if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() != c10_npu::option::CLOSE) {
+	            std::cout << "GetMultiStreamMemoryReuse" << std::endl;
                     work->recorded_outputs_.push_back(
                         std::make_pair(tensors_[i].storage().getWeakStorageImpl(), hcclStreams[i]));
+		    std::cout << "recorded_outputs_" << std::endl;
                 }
                 if (!at_npu::native::FormatHelper::IsBaseFormatType(tensors[i])) {
+		    std::cout << "IsBaseFormatType" << std::endl;
                     tensors[i].copy_(tensors_[i], true);
                 }
             }
