@@ -32,7 +32,7 @@ class HcomCoalescedManagerTest(TestCase):
         with _coalescing_manager(group=process_group, device=device, async_ops=True) as cm:
             for tensor in input1_list:
                 dist.all_reduce(tensor)
-        print(len("=====len_works=====", cm.works))
+        print("=====len_works=====", len(cm.works))
         cm.wait()
         c2p.put((rank, dst, [input1.cpu() for input1 in input1_list]))
 
