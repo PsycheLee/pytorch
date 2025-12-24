@@ -75,3 +75,7 @@ class HcomCoalescedManagerTest(TestCase):
                     expected_list.append(expected)
                 self._test_multiprocess(HcomAllReduceTest.test_all_reduce_coalesced_manager_hccl,
                                         HcomAllReduceTest._init_dist_hccl, expected_list, input1_list, world_size)
+
+
+if __name__ == '__main__':
+    run_tests()
