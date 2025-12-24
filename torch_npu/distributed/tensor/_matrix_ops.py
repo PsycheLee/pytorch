@@ -6,19 +6,8 @@ from torch.distributed.tensor._dtensor_spec import DTensorSpec, TensorMeta
 from torch.distributed.tensor import DTensor, Partial, Replicate, Shard
 from torch.distributed.tensor._op_schema import OpSchema, OutputSharding
 
-from torch.distributed.tensor._ops.utils import (
-    generate_redistribute_costs,
-    register_op_strategy,
-    normalize_dim
-)
-from torch.distributed.tensor._ops._math_ops import (
-    _replicate_dims_start_at,
-    _infer_reduce_dims_map,
-    map_placements_after_reduction
-)
+from torch.distributed.tensor._ops.utils import register_op_strategy
 
-from torch.distributed.tensor._redistribute import redistribute_local_tensor
-from torch.distributed.tensor import DTensor, Replicate, Shard
 from torch.distributed.tensor._op_schema import (
     OpInfo,
     OpSchema,
@@ -27,18 +16,18 @@ from torch.distributed.tensor._op_schema import (
     OutputSharding
 )
 
-from ._common import (
-    get_redistributed_local_args,
-    get_redistributed_local_kwargs,
-    get_empty_local_results
-)
+import torch_npu
 
 try:
     from torch.utils import _cxx_pytree as pytree
 except ImportError:
     from torch.utils import _pytree as pytree
 
-import torch_npu
+from ._common import (
+    get_redistributed_local_args,
+    get_redistributed_local_kwargs,
+    get_empty_local_results
+)
 
 aten = torch.ops.aten
 npu = torch.ops.npu
