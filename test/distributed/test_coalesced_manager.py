@@ -26,11 +26,12 @@ class HcomCoalescedManagerTest(TestCase):
     def _test_all_reduce_coalesced_manager_hccl(cls, rank, input1_list, world_size, init_pg, c2p, reduce_op=dist.ReduceOp.SUM, done_event=None):
         dist_group = init_pg(rank, world_size)
         dst = 0
+        device = torch.device(f"npu{self.rank:d}")
         input1_list = [input1.npu() for input1 in input1_list]
-        with _coalescing_manager(group=dist_group, async_ops=True) as cm:
+        with _coalescing_manager(group=dist_group, device=device, async_ops=True) as cm:
             for tensor in input1_list:
                 dist.all_reduce(tensor)
-        self.assertEqual(len(cm.works), 1, "Expected 1 coalesced work, but got {}.".format(len(cm.works)))
+        input1_list.append(len(cm.works))
         cm.wait()
         c2p.put((rank, dst, [input1.cpu() for input1 in input1_list]))
 
@@ -87,6 +88,7 @@ class HcomCoalescedManagerTest(TestCase):
                     expected = self._construct_excepted_result(exp_input, world_size)
                     input1_list.append(input1)
                     expected_list.append(expected)
+                expected_list.append(1)
                 self._test_multiprocess(HcomCoalescedManagerTest._test_all_reduce_coalesced_manager_hccl,
                                         HcomCoalescedManagerTest._init_dist_hccl, expected_list, input1_list, world_size)
 
