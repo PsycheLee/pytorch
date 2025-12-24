@@ -21,8 +21,8 @@ class HcomCoalescedManagerTest(TestCase):
         dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
         return dist
 
-
-    def _test_all_reduce_coalesced_manager_hccl(self, rank, input1_list, world_size, init_pg, c2p, reduce_op=dist.ReduceOp.SUM):
+    @classmethod
+    def _test_all_reduce_coalesced_manager_hccl(cls, rank, input1_list, world_size, init_pg, c2p, reduce_op=dist.ReduceOp.SUM):
         dist_group = init_pg(rank, world_size)
         dst = 0
         input1_list = [input1.npu() for input1 in input1_list]
