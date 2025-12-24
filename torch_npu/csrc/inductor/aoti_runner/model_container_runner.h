@@ -68,7 +68,9 @@ protected:
     decltype(&AOTInductorModelContainerSwapConstantBuffer) swap_constant_buffer_func_ { nullptr };
     decltype(&AOTInductorModelContainerFreeInactiveConstantBuffer) free_inactive_constant_buffer_func_ { nullptr };
     decltype(&AOTInductorModelContainerGetCallSpec) get_call_spec_func_ { nullptr };
-
+    decltype(&AOTInductorModelContainerGetConstantsBlobSize) get_constants_blob_size_func_{nullptr};
+    decltype(&AOTInductorModelUpdateConstantsFromBlob) update_constants_from_blob_func_{nullptr};
+    
     AOTInductorModelContainerHandle container_handle_ = nullptr;
 
     AOTIProxyExecutorHandle proxy_executor_handle_;
