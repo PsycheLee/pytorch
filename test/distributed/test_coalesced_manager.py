@@ -58,6 +58,19 @@ class HcomCoalescedManagerTest(TestCase):
         for p in ps:
             p.join()
 
+    def _construct_excepted_result(self, inputs, world_size, dtype=np.float32, reduce_op=dist.ReduceOp.SUM):
+        expected = 0
+        for _ in range(world_size):
+            expected += inputs
+
+        if reduce_op == dist.ReduceOp.AVG:
+            if dtype in [np.int32, np.int8, np.int64, np.uint8]:
+                expected //= world_size
+            else:
+                expected /= world_size
+
+        return expected
+
     @skipIfUnsupportMultiNPU(2)
     def test_all_reduce_coalesced_manager_hccl(self):
         # CI currently supports only 2 devices
