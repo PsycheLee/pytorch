@@ -387,7 +387,10 @@ def npu_apply_adam_w_strategy(op_schema: OpSchema) -> OpStrategy:
     grad_arg_index = 7
     max_gard_norm_arg_index = 8
     grad_strategy: OpStrategy = op_schema.args_schema[grad_arg_index]
-    grad_spec: DTensorSpec = op_schema.kwargs_schema["out"].children[0].strategies[0].output_spec
+    if "out" in op_schema.kwargs_schema.keys():
+        grad_spec: DTensorSpec = op_schema.kwargs_schema["out"].children[0].strategies[0].output_spec
+    else:
+        grad_spec: DTensorSpec = grad_strategy.strategies[0].output_spec
     input_target_specs = []
     for i, spec in enumerate(op_schema.args_schema):
         if i == grad_arg_index:
