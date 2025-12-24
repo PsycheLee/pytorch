@@ -4,6 +4,7 @@ import numpy as np
 
 import torch
 import torch.distributed as dist
+from torch.distributed.distributed_c10d import _coalescing_manager
 import torch.multiprocessing as mp
 
 import torch_npu
@@ -26,7 +27,7 @@ class HcomCoalescedManagerTest(TestCase):
         dist_group = init_pg(rank, world_size)
         dst = 0
         input1_list = [input1.npu() for input1 in input1_list]
-        with dist._coalesced_manager(group=dist_group, async_ops=True) as cm:
+        with _coalescing_manager(group=dist_group, async_ops=True) as cm:
             for tensor in input1_list:
                 dist.all_reduce(tensor)
         self.assertEqual(len(cm.works), 1, "Expected 1 coalesced work, but got {}.".format(len(cm.works)))
