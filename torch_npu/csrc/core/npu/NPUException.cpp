@@ -2,6 +2,7 @@
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
+#include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
 
@@ -215,7 +216,7 @@ std::string cacheDeviceErrorVerboseMsg()
 {
     clear_device_error_info();
     int device = 0;
-    auto err = c10_npu::GetDevice(&device);
+    auto err = aclrtGetDevice(&device);
     if (err != ACL_ERROR_NONE) {
         ASCEND_LOGE("GetDevice failed when cacheDeviceErrorVerboseMsg.");
         return "";
