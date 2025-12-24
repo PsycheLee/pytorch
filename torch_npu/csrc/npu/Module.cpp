@@ -84,6 +84,8 @@ struct NPUDeviceMem {
     size_t freeMem = 0;
 };
 
+#define hostRegisterv2_num 4
+
 namespace {
 c10::DeviceIndex num_npus = -1;
 std::deque<c10::once_flag> device_flags;
@@ -1898,16 +1900,14 @@ static PyObject* THNPModule_get_cann_version(PyObject* self, PyObject *args)
 static PyObject* THNPModule_aclrt_hostregister_v2(PyObject* self, PyObject *args)
 {
     HANDLE_TH_ERRORS
-    static torch::PythonArgParser parser(
-            {"_aclrt_hostregister_v2(int64_t ptr, int64_t size, int64_t flag, int64_t device)", },
-            false);
-    torch::ParsedArgs<4> parsed_args;
+    static torch::PythonArgParser parser({"_aclrt_hostregister_v2(int64_t ptr, int64_t size, int64_t flag, int64_t device)",},false);
+    torch::ParsedArgs<hostRegisterv2_num> parsed_args;
     auto _r = parser.parse(args, nullptr, parsed_args);
     long ptr = _r.toInt64(0);
     size_t size = _r.toInt64(1);
     int flag = _r.toInt64(2);
     int device = _r.toInt64(3);
-    void* ptr_ = (void*)ptr;
+    void* ptr_ = static_cast<void*>ptr;
     ASCEND_LOGD("aclrtHostRegisterV2 parms ptr_: %p, size: %d, flag: %d, device: %d", ptr_, size, flag, device);
 
     aclError err1 = aclrtSetDevice(device);
