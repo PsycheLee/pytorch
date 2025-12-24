@@ -1,0 +1,77 @@
+import unittest
+import os
+import numpy as np
+
+import torch
+import torch.distributed as dist
+import torch.multiprocessing as mp
+
+import torch_npu
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+
+class HcomCoalescedManagerTest(TestCase):
+    @classmethod
+    def _init_dist_hccl(cls, rank, world_size):
+        os.environ['MASTER_ADDR'] = '127.0.0.1'
+        os.environ['MASTER_PORT'] = '29500'
+        os.environ['HCCL_WHITELIST_DISABLE'] = '1'
+        torch_npu.npu.set_device(rank)
+        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
+        return dist
+
+
+    def _test_all_reduce_coalesced_manager_hccl(self, rank, input1_list, world_size, init_pg, c2p, reduce_op=dist.ReduceOp.SUM):
+        dist_group = init_pg(rank, world_size)
+        dst = 0
+        input1_list = [input1.npu() for input1 in input1_list]
+        with dist.coalesced_manager(group=dist_group, async_ops=True) as cm:
+            for tensor in input1_list:
+                dist.all_reduce(tensor)
+        self.assertEqual(len(cm.works), 1, "Expected 1 coalesced work, but got {}.".format(len(cm.works)))
+        cm.wait()
+        c2p.put((rank, dst, [input1.cpu() for input1 in input1_list]))
+
+
+    def _test_multiprocess(self, f, init_pg, expected_list, input1_list, world_size, reduce_op=dist.ReduceOp.SUM):
+        ctx = mp.get_context('spawn')
+        c2p = ctx.Queue(world_size)
+        done_event = ctx.Event()
+
+        ps = []
+        for i in range(world_size):
+            p = ctx.Process(
+                target=f,
+                args=(i, [input1.cpu() for input1 in input1_list], world_size, init_pg, c2p, reduce_op, done_event))
+            p.start()
+            ps.append(p)
+
+        for _ in range(world_size):
+            rank, dst, output_list = c2p.get()
+            if rank == dst:
+                for i in range(len(output_list)):
+                    self.assertEqual(output_list[i], expected_list[i],
+                                    "rank {} world_size {} dtype {} shape {} Expect receive tensor {} but got {}.".format(
+                                        rank, world_size, expected_list[i].dtype, expected_list[i].shape, expected_list[i], output_list[i]))
+        done_event.set()
+        for p in ps:
+            p.join()
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_all_reduce_coalesced_manager_hccl(self):
+        # CI currently supports only 2 devices
+        ranks = [2]
+        shape_format = [[np.float32, 2, [2, 3, 16]]]
+        op_times = 5
+        input1_list = []
+        expected_list = []
+        for world_size in ranks:
+            for shape in shape_format:
+                for _ in range(op_times):
+                    exp_input, input1 = create_common_tensor(shape, -10, 10)
+                    expected = self._construct_excepted_result(exp_input, world_size)
+                    input1_list.append(input1)
+                    expected_list.append(expected)
+                self._test_multiprocess(HcomAllReduceTest.test_all_reduce_coalesced_manager_hccl,
+                                        HcomAllReduceTest._init_dist_hccl, expected_list, input1_list, world_size)
