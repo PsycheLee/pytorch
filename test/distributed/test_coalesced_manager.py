@@ -26,7 +26,7 @@ class HcomCoalescedManagerTest(TestCase):
         dist_group = init_pg(rank, world_size)
         dst = 0
         input1_list = [input1.npu() for input1 in input1_list]
-        with dist.coalesced_manager(group=dist_group, async_ops=True) as cm:
+        with dist._coalesced_manager(group=dist_group, async_ops=True) as cm:
             for tensor in input1_list:
                 dist.all_reduce(tensor)
         self.assertEqual(len(cm.works), 1, "Expected 1 coalesced work, but got {}.".format(len(cm.works)))
