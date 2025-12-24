@@ -26,7 +26,7 @@ class HcomCoalescedManagerTest(TestCase):
     def _test_all_reduce_coalesced_manager_hccl(cls, rank, input1_list, world_size, init_pg, c2p, reduce_op=dist.ReduceOp.SUM, done_event=None):
         dist_group = init_pg(rank, world_size)
         dst = 0
-        device = torch.device(f"npu{self.rank:d}")
+        device = torch.device(f"npu{rank:d}")
         input1_list = [input1.npu() for input1 in input1_list]
         with _coalescing_manager(group=dist_group, device=device, async_ops=True) as cm:
             for tensor in input1_list:
