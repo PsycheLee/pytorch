@@ -86,7 +86,7 @@ class HcomCoalescedManagerTest(TestCase):
                     expected = self._construct_excepted_result(exp_input, world_size)
                     input1_list.append(input1)
                     expected_list.append(expected)
-                self._test_multiprocess(HcomCoalescedManagerTest.test_all_reduce_coalesced_manager_hccl,
+                self._test_multiprocess(HcomCoalescedManagerTest._test_all_reduce_coalesced_manager_hccl,
                                         HcomCoalescedManagerTest._init_dist_hccl, expected_list, input1_list, world_size)
 
 
