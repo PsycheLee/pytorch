@@ -396,6 +396,25 @@ public:
         constants_ = std::move(constants_array);
     }
 
+    uint64_t constant_blob_size() const
+    {
+#if defined(USE_MMAP_SELF) || defined(USE_MMAP_EXTERNAL)
+        const uint64_t weights_size = reinterpret_cast<const uint64_t*>(_binary_constants_bin_start)[0];
+        return weights_size;
+#else
+    throw std::runtime_error{
+        "constant blob size is only available for mmap'd weights"};
+#endif
+    }
+
+    void update_constants_from_blob(const uint8_t* weight_blob_ptr)
+    {
+#if defined(USE_MMAP_EXTERNAL)
+    user_managed_mmap = const_cast<uint8_t*>(weight_blob_ptr);
+    load_constants(true);
+#endif
+    }
+
     /// Returns true if the model is complete.
     bool is_finished()
     {
