@@ -3,6 +3,7 @@
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
+#include "torch_npu/csrc/core/npu/NPUAliasAllocator.h"
 
 #include <chrono>
 #include <cstddef>
@@ -244,6 +245,11 @@ void NPUGraph::replay()
 
     // model_ri_ may be replayed in any stream.
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIExecuteAsync(model_ri_, c10_npu::getCurrentNPUStream()));
+
+#ifndef BUILD_LIBTORCH
+    // Reset the counter for Allocation Context counts
+    ::c10_npu::NPUAliasAllocator::resetAllocationContextCount();
+#endif
 }
 
 void NPUGraph::enable_debug_mode()
