@@ -67,7 +67,7 @@ class TorchNPUDeviceTestCase(TestCase):
         props = torch_npu.npu.get_device_properties(0)
         unsupported_fields = [
             'major', 'minor', 'is_multi_gpu_board', 'is_integrated', 'multi_processor_count',
-            'max_threads_per_multi_processor', 'warp_size', 'regs_per_multiprocessor', 'gcnArchName', 'uuid'
+            'max_threads_per_multi_processor', 'warp_size', 'regs_per_multiprocessor', 'gcnArchName'
         ]
         for field in unsupported_fields:
             try:
@@ -266,7 +266,8 @@ class TorchNPUApiTestCase(TestCase):
         self.assertEqual(s.query(), False)
 
     def test_npu_event(self):
-        res = torch_npu.npu.Event(enable_timing=True, blocking=True, interprocess=True)
+        # The old CANN and HDK do not support IPC events, so the interprocess=True parameter is not specified here.
+        res = torch_npu.npu.Event(enable_timing=True, blocking=True)
         self.assertIsInstance(res, torch_npu.npu.Event)
 
     def test_npu_event_elapsed_time(self):

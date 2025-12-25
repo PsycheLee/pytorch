@@ -89,10 +89,13 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
     tensor_schema_name = {}
     update_stream = None
 
+    def __new__(cls):
+        if cls.update_stream is None:
+            cls.update_stream = torch_npu.npu.Stream()
+        return super().__new__(cls)
+
     def __init__(self):
         self.graph_dispatch_records = []
-        if not self.update_stream:
-            self.update_stream = torch_npu.npu.Stream()
 
     @classmethod
     def is_infra_mode(cls):
@@ -237,7 +240,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
                 actions in the current thread, and "relaxed" will not error on these actions. Do NOT change this setting
                 unless you're familiar with `aclmdlRICaptureMode`_
         """  # noqa: B950
-        super().capture_begin(pool=pool, capture_error_mode=capture_error_mode)
+        super().capture_begin(pool=pool, capture_error_mode=capture_error_mode, report_shape=True)
 
     def capture_end(self):
         r"""End NPU graph capture on the current stream.
