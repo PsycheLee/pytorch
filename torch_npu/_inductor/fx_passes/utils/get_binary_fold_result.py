@@ -1,4 +1,4 @@
-from typing import Any, Tuple, Union
+from typing import Any, Dict, Optional, Union
 import torch
 from torch import fx
 from torch.multiprocessing.reductions import StorageWeakRef

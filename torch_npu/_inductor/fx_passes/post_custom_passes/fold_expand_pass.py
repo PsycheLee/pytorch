@@ -4,7 +4,7 @@ from ..utils.get_binary_fold_result import get_node_meta
 from ...config import log
 
 
-@register_post_pass
+@register_post_pass()
 def fold_expand(graph: torch.fx.Graph) -> None:
     changed = False
     candidates = [

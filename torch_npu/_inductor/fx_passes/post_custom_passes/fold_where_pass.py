@@ -33,4 +33,4 @@ def fold_where(graph: torch.fx.Graph) -> None:
     if changed:
         graph.lint()  # 验证图有效性
         graph.eliminate_dead_code()  # 移除死代码
-        logger.info("fold_where pass works")
+        log.info("fold_where pass works")

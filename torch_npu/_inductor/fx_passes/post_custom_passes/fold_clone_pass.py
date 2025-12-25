@@ -5,7 +5,7 @@ from ...config import log
 from ..utils.get_binary_fold_result import get_node_unique_id, has_storage_or_layout
 
 
-@register_post_pass
+@register_post_pass()
 def fold_clone(graph: torch.fx.Graph) -> None:
     changed = False
     output_node: fx.Node = list(graph.nodes)[-1]

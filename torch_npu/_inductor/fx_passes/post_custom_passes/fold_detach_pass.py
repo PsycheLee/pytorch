@@ -3,7 +3,7 @@ from .register_custom_pass import register_post_pass
 from ...config import log
 
 
-@register_post_pass
+@register_post_pass()
 def fold_detach(graph: torch.fx.Graph) -> None:
     changed = False
     candidates = [

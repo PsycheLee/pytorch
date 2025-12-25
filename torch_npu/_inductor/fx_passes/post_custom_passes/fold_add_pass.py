@@ -6,7 +6,7 @@ from ..utils.get_binary_fold_result import get_binary_fold_result
 from ...config import log
 
 
-@register_post_pass
+@register_post_pass()
 def fold_add(graph: torch.fx.Graph) -> None:
     changed = False
     for add in reversed(graph.nodes):
