@@ -601,6 +601,7 @@ class TestPublicBindings(TestCase):
             "torch.distributed.distributed_c10d",
             "torch.distributed.elastic.agent.server",
             "torch.distributed.elastic.rendezvous",
+            "torch.distributed.flight_recorder.components.builder.tabulate",
             "torch.distributed.fsdp",
             "torch.distributed.launch",
             "torch.distributed.launcher",
