@@ -220,7 +220,7 @@ std::string cacheDeviceErrorVerboseMsg()
         ASCEND_LOGI("AclrtGetErrorVerbose not supported on current device.");
         return "";
     }
-    auto device = c10::npu::current_device();
+    auto device = c10_npu::current_device();
     DeviceErrorInfo cacheInfo;
     cacheInfo.device = device;
     auto ret = c10_npu::acl::AclrtGetErrorVerbose(device, &cacheInfo.info);
