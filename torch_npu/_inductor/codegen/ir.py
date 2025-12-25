@@ -4,6 +4,7 @@ import sympy
 from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv)
 from torch._inductor.utils import sympy_subs, sympy_index_symbol
 from torch._inductor.virtualized import V
+from torch._inductor.loop_body import MemoryUsageType
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
 
 from ..config import log
@@ -197,3 +198,15 @@ def loopbody__call__(self, *indices):
     result = self.root_block()
     self.indexing = None
     return result
+
+
+def loop_body_block_cat_store(self, dst, src, size, store_offset_index, output_buffer_index):
+    store_offset_index = self._simplify(store_offset_index)
+    store_offset_index = self._add_index(store_offset_index, MemoryUsageType.STORE, buffer_name=dst)
+    output_buffer_index = self._simplify(output_buffer_index)
+    output_buffer_index = self._add_index(output_buffer_index, MemoryUsageType.STORE, buffer_name=dst)
+    return self._inner.cat_store(dst, src, size, store_offset_index, output_buffer_index)
+
+
+def simplify_indexing_cat_store(self, dst, src, size, store_offset_index, output_buffer_index):
+    return self._inner.cat_store(dst, src, size, self._simplify(store_offset_index), self._simplify(output_buffer_index))
