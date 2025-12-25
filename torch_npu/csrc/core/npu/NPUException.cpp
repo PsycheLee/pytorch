@@ -4,6 +4,7 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu\csrc\libs\init_npu.h"
 
 
 std::unordered_map<SubModule, std::string> submoduleMap = {
