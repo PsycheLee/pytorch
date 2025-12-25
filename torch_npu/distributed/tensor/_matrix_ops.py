@@ -6,7 +6,7 @@ from torch.distributed.tensor._dtensor_spec import DTensorSpec, TensorMeta
 from torch.distributed.tensor import DTensor, Partial, Replicate, Shard
 from torch.distributed.tensor._op_schema import OpSchema, OutputSharding
 
-from torch.distributed.tensor._ops.utils import register_op_strategy
+from torch.distributed.tensor._ops.registration import register_op_strategy
 
 from torch.distributed.tensor._op_schema import (
     OpInfo,
