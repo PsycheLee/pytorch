@@ -265,7 +265,7 @@ class CustomAsyncCompile(AsyncCompile):
             if len(kernel.launchers) == 0:
                 logger.info(f"fallback to fx graph call")
                 return _load_fx_graph(kernel_name, source_code=source_code, extra_env=extra_env, kernel_meta=kernel_meta)
-                return kernel
+            return kernel
 
     def import_fx(
         self, module_name: str, kernel_meta: Dict[str, Any]) -> Callable:
