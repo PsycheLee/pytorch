@@ -57,6 +57,7 @@
 #include "torch_npu/csrc/profiler/python/combined_traceback.h"
 #include "torch_npu/csrc/framework/interface/AclInterface.h"
 #include "third_party/fmt/include/fmt/format.h"
+#include "third_party/acl/inc/acl/acl_rt.h"
 
 std::shared_ptr<npu_logging::Logger> loggerRecovery = npu_logging::logging().getLogger("torch_npu.recovery");
 
@@ -82,6 +83,8 @@ struct NPUDeviceMem {
     size_t totalGlobalMem = 0;
     size_t freeMem = 0;
 };
+
+const int hostRegisterv2_num = 4;
 
 namespace {
 c10::DeviceIndex num_npus = -1;
@@ -1894,6 +1897,36 @@ static PyObject* THNPModule_get_cann_version(PyObject* self, PyObject *args)
     END_HANDLE_TH_ERRORS
 }
 
+static PyObject* THNPModule_aclrt_hostregister_v2(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    static torch::PythonArgParser parser(
+        {"_aclrt_hostregister_v2(int64_t ptr, int64_t size, int64_t flag, int64_t device)", },
+        false);
+    torch::ParsedArgs<hostRegisterv2_num> parsed_args;
+    auto _r = parser.parse(args, nullptr, parsed_args);
+    long ptr = _r.toInt64(0);
+    size_t size = _r.toInt64(1);
+    int flag = _r.toInt64(2);
+    int device = _r.toInt64(3);
+    void* ptr_ = reinterpret_cast<void*>(ptr);
+    ASCEND_LOGD("aclrtHostRegisterV2 parms ptr_: %p, size: %d, flag: %d, device: %d", ptr_, size, flag, device);
+
+    aclError err1 = aclrtSetDevice(device);
+    ASCEND_LOGD("aclrtSetDevice err: %d", err1);
+    NPU_CHECK_ERROR(err1);
+
+    aclError err2 = aclrtHostRegisterV2(ptr_, size, flag);
+    ASCEND_LOGD("aclrtHostRegisterV2 err: %d", err2);
+
+    aclError err3 = aclrtResetDevice(device);
+    ASCEND_LOGD("aclrtResetDevice err: %d", err3);
+    NPU_CHECK_ERROR(err2);
+
+    return THPUtils_packString("success");
+    END_HANDLE_TH_ERRORS
+}
+
 static PyObject* THNPModule_is_gte_cann_version(PyObject* self, PyObject *args)
 {
     HANDLE_TH_ERRORS
@@ -2210,6 +2243,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_clear_fft_plan_cache", (PyCFunction)THNPModule_npu_clear_fft_plan_cache, METH_NOARGS, nullptr},
     {"_get_cann_version", (PyCFunction)THNPModule_get_cann_version, METH_O, nullptr},
     {"_is_gte_cann_version", (PyCFunction)THNPModule_is_gte_cann_version, METH_VARARGS, nullptr},
+    {"_aclrt_hostregister_v2", (PyCFunction)THNPModule_aclrt_hostregister_v2, METH_VARARGS, nullptr},
     {"_npu_get_device_res_limit", (PyCFunction)THNPModule_get_device_res_limit, METH_VARARGS, nullptr},
     {"_npu_set_device_res_limit", (PyCFunction)THNPModule_set_device_res_limit, METH_VARARGS, nullptr},
     {"_npu_reset_device_res_limit", (PyCFunction)THNPModule_reset_device_res_limit, METH_O, nullptr},

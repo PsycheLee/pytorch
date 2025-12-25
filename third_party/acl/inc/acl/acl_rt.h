@@ -1150,6 +1150,8 @@ ACL_FUNC_VISIBILITY aclError aclrtFree(void *devPtr);
  */
 ACL_FUNC_VISIBILITY aclError aclrtMallocHost(void **hostPtr, size_t size);
 
+ACL_FUNC_VISIBILITY aclError aclrtHostRegisterV2(void *ptr, size_t size, uint32_t flag);
+
 /**
  * @ingroup AscendCL
  * @brief allocate host memory with config
