@@ -5,11 +5,11 @@ from ..utils.get_binary_fold_result import get_binary_fold_result
 from ...config import log
 
 
-@register_post_pass
+@register_post_pass()
 def fold_div(graph: torch.fx.Graph) -> None:
     changed = False
     for div in reversed(graph.nodes):
-        if not check_op(div, torch.ops.aten.div.Tensor) and not check_op(div, torch.ops.aten.div.Scalar)
+        if not check_op(div, torch.ops.aten.div.Tensor) and not check_op(div, torch.ops.aten.div.Scalar):
             continue
         inp0 = div.args[0]
         inp1 = div.args[1]
@@ -22,7 +22,7 @@ def fold_div(graph: torch.fx.Graph) -> None:
         if is_match:
             with graph.inserting_before(div):
                 fold_res = get_binary_fold_result(graph, target_val, div.meta)
-            for fold_res is not None:
+            if fold_res is not None:
                 div.replace_all_uses_with(fold_res)
                 graph.erase_node(div)
                 changed = True

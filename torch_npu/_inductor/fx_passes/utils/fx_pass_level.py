@@ -8,7 +8,7 @@ class FxPassLevel(Enum):
     LEVEL2 = 2
     LEVEL3 = 3
 
-    def __lt__(se;f, other):
+    def __lt__(self, other):
         if isinstance(other, FxPassLevel):
             return self.value < other.value
         return NotImplemented

@@ -7,7 +7,7 @@ from ...config import log
 
 # ---- 1. 获取tensor_meta----
 def _get_tensor_meta(node):
-return node.meta.get("tensor_meta", None)
+    return node.meta.get("tensor_meta", None)
 
 
 # ---- 2. 主优化函数 ----

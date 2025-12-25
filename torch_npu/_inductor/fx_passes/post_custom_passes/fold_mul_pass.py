@@ -30,7 +30,7 @@ def fold_mul(graph: torch.fx.Graph) -> None:
                 mul.replace_all_uses_with(fold_res)
                 graph.erase_node(mul)
                 changed = True
-if changed:
-    graph.lint()  # 验证图有效性
-    graph.eliminate_dead_code()  # 移除死代码
-    log.info("fold_mul pass works")
+    if changed:
+        graph.lint()  # 验证图有效性
+        graph.eliminate_dead_code()  # 移除死代码
+        log.info("fold_mul pass works")
