@@ -4,6 +4,7 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/NPUStream.h"
 
 
 std::unordered_map<SubModule, std::string> submoduleMap = {
@@ -219,7 +220,7 @@ std::string cacheDeviceErrorVerboseMsg()
         ASCEND_LOGI("AclrtGetErrorVerbose not supported on current device.");
         return "";
     }
-    auto device = c10_npu::current_device();
+    int32_t device = static_cast<int32_t> c10_npu::current_device();
     DeviceErrorInfo cacheInfo;
     cacheInfo.device = device;
     auto ret = c10_npu::acl::AclrtGetErrorVerbose(device, &cacheInfo.info);
