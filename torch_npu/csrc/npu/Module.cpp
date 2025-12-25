@@ -1909,7 +1909,7 @@ static PyObject* THNPModule_aclrt_hostregister_v2(PyObject* self, PyObject *args
     size_t size = _r.toInt64(1);
     int flag = _r.toInt64(2);
     int device = _r.toInt64(3);
-    void* ptr_ = static_cast<void*>(ptr);
+    void* ptr_ = reinterpret_cast<void*>(ptr);
     ASCEND_LOGD("aclrtHostRegisterV2 parms ptr_: %p, size: %d, flag: %d, device: %d", ptr_, size, flag, device);
 
     aclError err1 = aclrtSetDevice(device);
