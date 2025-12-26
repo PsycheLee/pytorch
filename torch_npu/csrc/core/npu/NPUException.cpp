@@ -196,7 +196,7 @@ void record_mem_hbm_ecc_error()
     set_mem_uce_info(memUceInfo_);
 }
 
-//test
+//test1
 bool checkUceErrAndRepair(bool check_error, std::string& err_msg)
 {
     int device = 0;

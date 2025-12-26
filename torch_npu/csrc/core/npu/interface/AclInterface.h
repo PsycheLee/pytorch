@@ -325,7 +325,7 @@ aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
 
 aclError AclrtValueWait(void* event, aclrtStream stream);
 
-aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream); //test
+aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream); //test1
 
 } // namespace acl
 } // namespace c10_npu
