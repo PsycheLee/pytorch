@@ -949,6 +949,499 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(m_ret_npu_dtensor.full_tensor(), m_ret_npu)
         self.assertEqual(v_ret_npu_dtensor.full_tensor(), v_ret_npu)
 
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_npu_npu_cross_entropy_loss_replicate(self):
+        mesh = self.build_device_mesh()
+
+        N = 8
+        C = 8080
+        x = torch.randn(N, C, device="npu")
+        target = torch.arange(0, N, device="npu")
+        input_dtensor = distribute_tensor(x, mesh, [Replicate()])
+        target_dtensor = distribute_tensor(target, mesh, [Replicate()])
+
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="none")
+        loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="none")
+
+        self.assertEqual(loss_dtensor.full_tensor(), loss)
+        self.assertEqual(log_prob_dtensor.full_tensor(), log_prob)
+
+    
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_npu_npu_cross_entropy_loss_input_shard0_not_evenly_shardable(self):
+        mesh = self.build_device_mesh()
+
+        N = 7
+        C = 8080
+        x = torch.randn(N, C, device="npu")
+        target = torch.arange(0, N, device="npu")
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
+        target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
+
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
+        loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
+
+        self.assertEqual(loss_dtensor.full_tensor(), loss)
+        self.assertEqual(log_prob_dtensor.full_tensor(), log_prob)
+
+    
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_npu_npu_cross_entropy_loss_input_shard0_evenly_shardable(self):
+        mesh = self.build_device_mesh()
+
+        N = 8
+        C = 8080
+        x = torch.randn(N, C, device="npu")
+        target = torch.arange(N, device="npu")
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
+        target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
+
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
+        loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
+
+        self.assertEqual(loss_dtensor.full_tensor(), loss)
+        self.assertEqual(log_prob_dtensor.full_tensor(), log_prob)
+
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_npu_npu_cross_entropy_loss_input_shard0_evenly_shardable_weight(self):
+        mesh = self.build_device_mesh()
+
+        N = 8
+        C = 8
+        reductions = ["none", "sum"]
+        x = torch.randn(N, C, device="npu", requires_grad=True)
+        target = torch.arange(N, device="npu")
+        weight = torch.rand(C, device="npu")
+
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
+        target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
+        weight_dtensor = distribute_tensor(weight, mesh, [Replicate()])
+
+        for re in reductions:
+            loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, weight, re)
+            loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, weight_dtensor, re)
+
+            self.assertEqual(loss_dtensor.full_tensor(), loss)
+            self.assertEqual(log_prob_dtensor.full_tensor(), log_prob)
+
+    
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_npu_npu_cross_entropy_loss_backward_replicate_reduction_is_mean(self):
+        mesh = self.build_device_mesh()
+
+        N = 8
+        C = 8080
+        x = torch.randn(N, C, device="npu", requires_grad=True)
+        target = torch.arange(0, N, device="npu")
+        input_dtensor = distribute_tensor(x, mesh, [Replicate()])
+        target_dtensor = distribute_tensor(target, mesh, [Replicate()])
+
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
+        loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
+
+        self.assertEqual(loss_dtensor.full_tensor(), loss)
+        self.assertEqual(log_prob_dtensor.full_tensor(), log_prob)
+
+        loss.backward()
+        loss_dtensor.backward()
+        self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
+
+    
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_npu_npu_cross_entropy_loss_backward_input_shard0_reduction_is_none(self):
+        mesh = self.build_device_mesh()
+
+        N = 8
+        C = 8080
+        x = torch.randn(N, C, device="npu", requires_grad=True)
+        target = torch.arange(0, N, device="npu")
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
+        target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
+
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="none")
+        loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="none")
+        grad = torch.randn(loss.size(), device="npu")
+        grad_dtensor = distribute_tensor(grad, mesh, [Shard(0)])
+
+        loss.backward(grad)
+        loss_dtensor.backward(grad_dtensor)
+        self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
+
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_npu_npu_cross_entropy_loss_backward_input_shard0_reduction_is_mean(self):
+        mesh = self.build_device_mesh()
+
+        N = 8
+        C = 8
+        x = torch.randn(N, C, device="npu", requires_grad=True)
+        target = torch.arange(0, N, device="npu")
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
+        target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
+
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
+        loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
+
+        loss.backward()
+        loss_dtensor.backward()
+
+        self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
+
+    
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_npu_npu_cross_entropy_loss_backward_input_shard0_reduction_is_sum(self):
+        mesh = self.build_device_mesh()
+
+        N = 8
+        C = 8
+        x = torch.randn(N, C, device="npu", requires_grad=True)
+        target = torch.arange(0, N, device="npu")
+        input_dtensor = distribute_tensor(x, mesh, [Shard(0)])
+        target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
+
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="sum")
+        loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="sum")
+        
+        loss.backward()
+        loss_dtensor.backward()
+
+        self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
+
+    
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_npu_npu_cross_entropy_loss_backward_input_shard1_reduction_is_sum(self):
+        mesh = self.build_device_mesh()
+
+        N = 8
+        C = 8
+        x = torch.randn(N, C, device="npu", requires_grad=True)
+        target = torch.arange(0, N, device="npu")
+        input_dtensor = distribute_tensor(x, mesh, [Shard(1)])
+        target_dtensor = distribute_tensor(target, mesh, [Shard(0)])
+
+        loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="sum")
+        loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="sum")
+        
+        loss.backward()
+        loss_dtensor.backward()
+
+        self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_self_int_replicate(self):
+        mesh = self.build_device_mesh()
+
+        input_tensor = torch.randn(5, 5, device="npu", requires_grad=True)
+        repeats_value = 3
+
+        input_dtensor = distribute_tensor(input_tensor, mesh, [Replicate()])
+
+        output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+        output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+        
+        self.assertEqual(output_dtensor.full_tensor(), output)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_self_int_shard1(self):
+        mesh = self.build_device_mesh()
+
+        input_tensor = torch.randn(8, 8, device="npu", requires_grad=True)
+        repeats_value = 3
+
+        input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(1)])
+
+        output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+        output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+        
+        self.assertEqual(output_dtensor.full_tensor(), output)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_self_int_shard0(self):
+        mesh = self.build_device_mesh()
+
+        input_tensor = torch.randn(8, 8, device="npu", requires_grad=True)
+        repeats_value = 3
+
+        input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(0)])
+
+        output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+        output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+        
+        self.assertEqual(output_dtensor.full_tensor(), output)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_self_int_dim_is_None_shard0(self):
+        mesh = self.build_device_mesh()
+
+        input_tensor = torch.randn(5, 8, device="npu", requires_grad=True)
+        repeats_value = 3
+
+        input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(0)])
+
+        output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value)
+        output = torch.repeat_interleave(input_tensor, repeats_value)
+        
+        self.assertEqual(output_dtensor.full_tensor(), output)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_self_int_dim_is_None_shard1(self):
+        mesh = self.build_device_mesh()
+
+        input_tensor = torch.randn(5, 8, device="npu", requires_grad=True)
+        repeats_value = 3
+
+        input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(1)])
+
+        output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value)
+        output = torch.repeat_interleave(input_tensor, repeats_value)
+        
+        self.assertEqual(output_dtensor.full_tensor(), output)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_self_int_dim_is_None_shard0_is_evenly_shardable(self):
+        mesh = self.build_device_mesh()
+
+        input_tensor = torch.randn(8, 5, device="npu", requires_grad=True)
+        repeats_value = 3
+
+        input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(0)])
+
+        output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value)
+        output = torch.repeat_interleave(input_tensor, repeats_value)
+        
+        self.assertEqual(output_dtensor.full_tensor(), output)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_self_int_shard0_dim1_is_not_evenly_shardable(self):
+        mesh = self.build_device_mesh()
+
+        # 入参构造
+        input_tensor = torch.randn(5, 5, device="npu", requires_grad=True)
+        repeats_value = 3
+
+        input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(0)])
+
+        output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+        output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+        
+        self.assertEqual(output_dtensor.full_tensor(), output)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_self_int_shard1_dim1_is_not_evenly_shardable(self):
+        mesh = self.build_device_mesh()
+
+        input_tensor = torch.randn(5, 8, device="npu", requires_grad=True)
+        repeats_value = 3
+
+        input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(1)])
+
+        output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+        output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+        
+        self.assertEqual(output_dtensor.full_tensor(), output)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_backward_self_int_replicate_dim1(self):
+        mesh = self.build_device_mesh()
+
+        sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
+
+        for size in sizes:
+            input_tensor = torch.randn(size, device="npu", requires_grad=True)
+            repeats_value = 3
+
+            input_dtensor = distribute_tensor(input_tensor, mesh, [Replicate()])
+
+            output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+            output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+
+            grad_tensor = torch.randn(output.size(), device="npu")
+            grad_dtensor = distribute_tensor(grad_tensor, mesh, [Replicate()])
+
+            output_dtensor.backward(grad_dtensor)
+            output.backward(grad_tensor)
+            self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_backward_self_int_replicate_shard0_dim1(self):
+        mesh = self.build_device_mesh()
+
+        sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
+
+        for size in sizes:
+            input_tensor = torch.randn(size, device="npu", requires_grad=True)
+            repeats_value = 3
+
+            input_dtensor = distribute_tensor(input_tensor, mesh, [Replicate()])
+
+            output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+            output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+
+            grad_tensor = torch.randn(output.size(), device="npu")
+            grad_dtensor = distribute_tensor(grad_tensor, mesh, [Shard(0)])
+
+            output_dtensor.backward(grad_dtensor)
+            output.backward(grad_tensor)
+            self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_backward_self_int_shard1_replicate_dim1(self):
+        mesh = self.build_device_mesh()
+
+        sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
+
+        for size in sizes:
+            input_tensor = torch.randn(size, device="npu", requires_grad=True)
+            repeats_value = 3
+
+            input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(1)])
+
+            output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+            output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+
+            grad_tensor = torch.randn(output.size(), device="npu")
+            grad_dtensor = distribute_tensor(grad_tensor, mesh, [Replicate()])
+
+            output_dtensor.backward(grad_dtensor)
+            output.backward(grad_tensor)
+            self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_backward_self_int_replicate_dim_None(self):
+        mesh = self.build_device_mesh()
+
+        sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
+
+        for size in sizes:
+            input_tensor = torch.randn(size, device="npu", requires_grad=True)
+            repeats_value = 3
+
+            input_dtensor = distribute_tensor(input_tensor, mesh, [Replicate()])
+
+            output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value)
+            output = torch.repeat_interleave(input_tensor, repeats_value)
+
+            grad_tensor = torch.randn(output.size(), device="npu")
+            grad_dtensor = distribute_tensor(grad_tensor, mesh, [Replicate()])
+
+            output_dtensor.backward(grad_dtensor)
+            output.backward(grad_tensor)
+            self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_backward_self_int_shard00_dim1(self):
+        mesh = self.build_device_mesh()
+
+        sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
+
+        for size in sizes:
+            input_tensor = torch.randn(size, device="npu", requires_grad=True)
+            repeats_value = 3
+
+            input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(0)])
+
+            output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+            output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+
+            grad_tensor = torch.randn(output.size(), device="npu")
+            grad_dtensor = distribute_tensor(grad_tensor, mesh, [Shard(0)])
+
+            output_dtensor.backward(grad_dtensor)
+            output.backward(grad_tensor)
+            self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_backward_self_int_shard01_dim1(self):
+        mesh = self.build_device_mesh()
+
+        sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
+
+        for size in sizes:
+            input_tensor = torch.randn(size, device="npu", requires_grad=True)
+            repeats_value = 3
+
+            input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(0)])
+
+            output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+            output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+
+            grad_tensor = torch.randn(output.size(), device="npu")
+            grad_dtensor = distribute_tensor(grad_tensor, mesh, [Shard(1)])
+
+            output_dtensor.backward(grad_dtensor)
+            output.backward(grad_tensor)
+            self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_backward_self_int_shard10_dim1(self):
+        mesh = self.build_device_mesh()
+
+        sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
+
+        for size in sizes:
+            input_tensor = torch.randn(size, device="npu", requires_grad=True)
+            repeats_value = 3
+
+            input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(1)])
+
+            output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+            output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+
+            grad_tensor = torch.randn(output.size(), device="npu")
+            grad_dtensor = distribute_tensor(grad_tensor, mesh, [Shard(0)])
+
+            output_dtensor.backward(grad_dtensor)
+            output.backward(grad_tensor)
+            self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
+
+    @skipIfUnsupportMultiNPU(4)
+    @with_comms
+    def test_torch_repeat_interleave_backward_self_int_shard11_dim1(self):
+        mesh = self.build_device_mesh()
+
+        sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
+
+        for size in sizes:
+            input_tensor = torch.randn(size, device="npu", requires_grad=True)
+            repeats_value = 3
+
+            input_dtensor = distribute_tensor(input_tensor, mesh, [Shard(1)])
+
+            output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
+            output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
+
+            grad_tensor = torch.randn(output.size(), device="npu")
+            grad_dtensor = distribute_tensor(grad_tensor, mesh, [Shard(1)])
+
+            output_dtensor.backward(grad_dtensor)
+            output.backward(grad_tensor)
+            self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
+
 
 if __name__ == "__main__":
     run_tests()
