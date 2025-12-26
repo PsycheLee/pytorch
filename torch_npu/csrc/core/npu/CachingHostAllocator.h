@@ -56,9 +56,9 @@ inline at::DataPtr HostAlloc(size_t size)
 
 TORCH_NPU_API at::HostStats CachingHostAllocator_getStats();
 
-TORCH_NPU_API at::HostStats CachingHostAllocator_resetAccumulateStats();
+TORCH_NPU_API void CachingHostAllocator_resetAccumulateStats();
 
-TORCH_NPU_API at::HostStats CachingHostAllocator_resetPeakStats();
+TORCH_NPU_API void CachingHostAllocator_resetPeakStats();
 
 c10::Allocator* getPinnedMemoryAllocator();
 
