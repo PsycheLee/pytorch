@@ -1098,6 +1098,16 @@ at::HostStats CachingHostAllocator_getStats()
     return getNPUCachingHostAllocator().impl_->getHostStats();
 }
 
+void CachingHostAllocator_resetAccumulateStats()
+{
+    getNPUCachingHostAllocator().impl_->resetAccumulatedStats();
+}
+
+void CachingHostAllocator_resetPeakStats()
+{
+    getNPUCachingHostAllocator().impl_->resetPeakStats();
+}
+
 // the host memory is not allocated by malloc
 aclError process_unregistered_mem_location_type(c10_npu::NPUStream stream, aclrtMemcpyKind kind)
 {
