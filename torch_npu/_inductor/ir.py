@@ -147,7 +147,7 @@ class ConcatKernel(NopKernel):
         inputs_ranges = [0]
         input_meta_list = []
         prev_end = 0
-        for i, inp in enumerate(inputs):
+        for inp in inputs:
             input_meta_list.append((inp, prev_end, inp.get_size()[dim]))
             inputs_ranges.append((prev_end + inp.get_size()[dim]))
             prev_end = inputs_ranges[-1]

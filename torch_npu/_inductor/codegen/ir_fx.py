@@ -690,8 +690,6 @@ def _patch__npu_concatkernel_create(cls, inputs, dim, is_reindex):
                 kernel, dim, offsets_start[i], offsets_end[i], clamp=False))
             concat_kernel.inputs.append(input_buffer)
     else:
-        from torch_npu._inductor.codegen.triton_utils import get_byte_per_numel
-
         max_numel_in_per_kernel = config.max_cat_size_in_per_kernel // get_byte_per_numel(inputs[0].get_dtype())
         input_sub = []
         prev = 0
@@ -728,7 +726,7 @@ def _patch_npu_concatkernel_realize_into(cls, inputs: Sequence[IRNode], dst: IRN
     inputs_ranges = [0]
     input_meta_list = []
     prev_end = 0
-    for i, inp in enumerate(inputs):
+    for inp in inputs:
         input_meta_list.append((inp, prev_end, inp.get_size()[dim]))
         inputs_ranges.append((prev_end + inp.get_size()[dim]))
         prev_end = inputs_ranges[-1]
