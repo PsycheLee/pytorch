@@ -1,9 +1,4 @@
 from collections.abc import Sequence
-from typing import (
-    Callable,
-    Optional,
-)
-from typing_extensions import Never
 
 import torch
 from sympy import Expr, Integer, Symbol
@@ -199,12 +194,7 @@ class ConcatKernel(NopKernel):
 
 @ir_dataclass
 class ConcatOutputKernel(Pointwise):
-    def store_output(
-        self,
-        output_name: Optional[str],
-        indexer: Callable[[Sequence[Expr]], Never],
-        store_vars: Sequence[Expr],
-    ) -> None:
+    def store_output(self, output_name, indexer, store_vars) -> None:
         loader = self.make_loader()
         loader(store_vars)
         return None
