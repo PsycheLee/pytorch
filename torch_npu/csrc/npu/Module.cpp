@@ -1182,7 +1182,7 @@ PyObject* THNPModule_npu_resetAccumulatedHostMemoryStats(
     PyObject* _unused,
     PyObject* noargs) {
     HANDLE_TH_ERRORS
-    const HostStats stats = at_npu::native::CachingHostAllocator_resetAccumulateStats();
+    at_npu::native::CachingHostAllocator_resetAccumulateStats();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }
@@ -1191,7 +1191,7 @@ PyObject* THNPModule_npu_resetPeakHostMemoryStats(
     PyObject* _unused,
     PyObject* noargs) {
     HANDLE_TH_ERRORS
-    const HostStats stats = at_npu::native::CachingHostAllocator_resetPeakStats();
+    at_npu::native::CachingHostAllocator_resetPeakStats();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }

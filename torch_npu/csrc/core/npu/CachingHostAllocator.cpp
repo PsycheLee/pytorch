@@ -1139,14 +1139,14 @@ at::HostStats CachingHostAllocator_getStats()
     return getNPUCachingHostAllocator().impl_->getHostStats();
 }
 
-at::HostStats CachingHostAllocator_resetAccumulateStats()
+void CachingHostAllocator_resetAccumulateStats()
 {
-    return getNPUCachingHostAllocator().impl_->resetAccumulateStats();
+    getNPUCachingHostAllocator().impl_->resetAccumulatedStats();
 }
 
-at::HostStats CachingHostAllocator_resetPeakStats()
+void CachingHostAllocator_resetPeakStats()
 {
-    return getNPUCachingHostAllocator().impl_->resetPeakStats();
+    getNPUCachingHostAllocator().impl_->resetPeakStats();
 }
 
 // the host memory is not allocated by malloc
