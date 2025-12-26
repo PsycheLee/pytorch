@@ -328,5 +328,13 @@ aclError AclrtValueWait(void* event, aclrtStream stream);
 // test1
 aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream);
 
+bool IsExistAclrtGetErrorVerbose();
+
+aclError AclrtGetErrorVerbose(int32_t deviceId, aclrtErrorInfo *errorInfo);
+
+bool IsExistAclrtRepairError();
+
+aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo);
+
 } // namespace acl
 } // namespace c10_npu
