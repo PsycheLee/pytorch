@@ -78,6 +78,7 @@ from .. import config as inductor_npu_config
 
 from .kernel_analysis import IndexAnalysis, ReductionAnalysis
 from .npu_kernel_features import NumelList
+from .triton_utils import NPUKernelType
 from ..runtime import NPUDeviceProperties
 from .. import npu_triton_heuristics
 
@@ -206,8 +207,10 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
 
     # axis mask
     def _codegen_mask(self):
-
-        if self.is_tiling_axis and not self.is_no_loop_axis:
+        codegen_mask = self.is_tiling_axis and not self.is_no_loop_axis
+        if V.kernel.is_pure_simt_kernel():
+            codegen_mask = self.is_tiling_axis
+        if codegen_mask:
             BLOCK_NAME = f"{self.name.upper()}BLOCK"
             upper = f"min({BLOCK_NAME}+{self.symbol()}_offset, {self.name}_numel)" if self.is_split_axis else f"{self.name}_numel"
             line = f"{self.name}_mask = {self.name} < {upper}"
@@ -468,7 +471,9 @@ class NPUIndexTritonKernel(TritonKernel):
         self.golden_var_list = None
         self.reduce_analysis = None
         self.load_store_indexing = None
-        self.npu_kernel_type = 'simd'
+        self.npu_kernel_type = NPUKernelType.SIMD
+        self.value_index_map = {}
+        self.skip_store = False
 
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
@@ -580,6 +585,8 @@ class NPUIndexTritonKernel(TritonKernel):
         return dtype
 
     def create_inductor_meta(self):
+        if not inductor_npu_config.inductor_indirect_memory_simt_template and self.contains_cat_node():
+            self.npu_kernel_type = NPUKernelType.SIMT_ONLY
         mutated_args = set()
         for mutation in self.mutations:
             if mutation in self.args.input_buffers:
@@ -619,7 +626,7 @@ class NPUIndexTritonKernel(TritonKernel):
             "store_cubin": config.triton.store_cubin,
             "force_disable_caches": config.force_disable_caches,
             "profile_bandwidth_with_do_bench_using_profiling": config.profile_bandwidth_with_do_bench_using_profiling,
-            "npu_kernel_type": self.npu_kernel_type
+            "npu_kernel_type": str(self.npu_kernel_type)
         }
         return inductor_meta
 
@@ -738,7 +745,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 ),
             "constants": {},
             # special config for NPU, specify compile target
-            "mix_mode": "aiv",
+            "mix_mode": "aiv"
         }
 
         inductor_meta = self.create_inductor_meta()
@@ -747,8 +754,10 @@ class NPUIndexTritonKernel(TritonKernel):
             num_gb = self.estimate_kernel_num_bytes() / 1e9
             inductor_meta["kernel_num_gb"] = num_gb
 
-        self.triton_meta = triton_meta
         self.gen_numel_args(signature, triton_meta_signature, argdefs)
+        if self.is_pure_simt_kernel():
+            triton_meta["configs"] = [config_of(signature)]
+        self.triton_meta = triton_meta
 
         # add in tiling args
         self.add_autotune_args(argdefs)
@@ -818,6 +827,8 @@ class NPUIndexTritonKernel(TritonKernel):
                 val = int(simplified_tree_numel)
             else:
                 continue
+            if self.is_pure_simt_kernel():
+                val = next_power_of_2(val)
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
         
         for axis in self.sorted_axis:
@@ -828,7 +839,10 @@ class NPUIndexTritonKernel(TritonKernel):
                 else:
                     continue
                 code.writeline(f"{axis.name}_numel = {val}")
-                code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
+                if self.is_pure_simt_kernel():
+                    code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {next_power_of_2(val)}")
+                else:
+                    code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
 
     def lowest_axis_variable(self):
         if len(self.tiling_axis) == 0:
@@ -1258,15 +1272,22 @@ class NPUIndexTritonKernel(TritonKernel):
             self.reduce_analysis = ReductionAnalysis(self)
         return self.reduce_analysis.reduced_dim
 
+    def is_pure_simt_kernel(self):
+        return self.npu_kernel_type == NPUKernelType.SIMT_ONLY
+
     def filter_masks(self, mask_vars):
         mask_vars_copy = mask_vars.copy()
         masked_axis_name = []
         for node in self.sorted_axis:
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
-            if ((not node.is_tiling_axis) or
-                is_persistent_reduction_axis or
-                node.is_no_loop_axis):
-                continue
+            if self.is_pure_simt_kernel():
+                if not node.is_tiling_axis:
+                    remove_mask_from_node(node.name)
+            else:
+                if ((not node.is_tiling_axis) or
+                    is_persistent_reduction_axis or
+                    node.is_no_loop_axis):
+                    remove_mask_from_node(node.name)
 
             masked_axis_name.append(node.name)
 
