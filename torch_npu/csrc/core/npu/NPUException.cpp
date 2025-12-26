@@ -59,6 +59,8 @@ std::string formatErrorCode(SubModule submodule, ErrCode errorCode)
     oss << std::setw(3) << std::setfill('0') << static_cast<int>(errorCode);
     oss << " " << submoduleMap[submodule] << " " << errCodeMap[errorCode];
 
+
+    
     return oss.str();
 }
 

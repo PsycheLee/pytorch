@@ -325,6 +325,9 @@ aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
 
 aclError AclrtValueWait(void* event, aclrtStream stream);
 
+
+
+
 aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream);
 
 } // namespace acl

@@ -102,6 +102,9 @@ std::string formatErrorCode(SubModule submodule, ErrCode errorCode);
 
 inline const char* getErrorFunction(const char* msg)
 {
+
+
+    
     return msg;
 }
 
