@@ -1,7 +1,6 @@
 import numpy as np
 import torch
 from torch.distributed._tensor import distribute_tensor, Replicate, Shard
-# from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 from torch.testing._internal.common_utils import TestCase
 from torch._subclasses.fake_tensor import (
     FakeTensorMode,
@@ -12,6 +11,7 @@ import torch_npu
 from torch_npu.testing.testcase import run_tests
 from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+
 
 class TestRegisterSharding(DTensorTestBase):
     @skipIfUnsupportMultiNPU(4)
