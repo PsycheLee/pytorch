@@ -323,9 +323,7 @@ typedef union aclrtBinaryLoadOptionValue {
     uint32_t rsv[4];
 } aclrtBinaryLoadOptionValue;
 
-
-
-typedef struct {
+typedef struct { //test
     aclrtBinaryLoadOptionType type;
     aclrtBinaryLoadOptionValue value;
 } aclrtBinaryLoadOption;

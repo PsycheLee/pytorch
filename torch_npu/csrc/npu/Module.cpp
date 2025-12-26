@@ -883,9 +883,6 @@ PyObject* THNPModule_getDeviceCount_wrap(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
-
-
-
 PyObject* THNPModule_getLocalDevice_wrap(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
@@ -893,6 +890,7 @@ PyObject* THNPModule_getLocalDevice_wrap(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
+//test
 PyObject* THNPModule_npuCanDeviceAccessPeer_wrap(PyObject* self, PyObject* args)
 {
     HANDLE_TH_ERRORS
