@@ -11,12 +11,14 @@ def fold_clone(graph: torch.fx.Graph) -> None:
     output_node: fx.Node = list(graph.nodes)[-1]
     if output_node != "output":
         return
+    output_storages = set()
+    for n in output_node.all_input_nodes:
+        identity = get_node_unique_id(n)
+        if identity is not None:
+            output_storages.add(identity)
+    if not output_storages:
+        return
 
-    output_storages = {
-        identity
-        for n in output_node.all_input_nodes
-        if (identity := get_node_unique_id(n)) is not None
-    }
     candidates = [
         node
         for node in graph.nodes

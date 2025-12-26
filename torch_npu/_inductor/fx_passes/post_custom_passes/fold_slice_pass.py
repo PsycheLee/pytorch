@@ -66,6 +66,7 @@ def _fold_slice(node: fx.Node, graph: torch.fx.Graph) -> bool:
         return True
     return False
 
+
 def _fold_slice_scatter(node: fx.Node, graph: torch.fx.Graph) -> bool:
     if len(node.args) < 5:
         return False

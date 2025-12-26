@@ -1,5 +1,4 @@
 import torch
-from typing import Optional
 from .register_custom_pass import register_post_pass
 from ..utils.check_op_util import is_zero_like, is_one_like, check_where_op
 from ..utils.get_binary_fold_result import get_binary_fold_result

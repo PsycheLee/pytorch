@@ -1,6 +1,6 @@
+import operator
 import torch
 import torch.fx
-import operator
 from .register_custom_pass import register_pre_pass
 from ..utils.get_binary_fold_result import get_node_shape
 from ...config import log
@@ -49,7 +49,7 @@ def pad_slice_fold(graph: torch.fx.Graph) -> None:
         input_shape = get_node_shape(input_tensor)
         if input_shape is None:
             continue
-        pad_dim, pad_size = get_pad_dim_and_size(pad, input_shape)
+        pad_dim, _ = get_pad_dim_and_size(pad, input_shape)
         if pad_dim is None:
             continue
         # 查找 pad 节点的消费者（后续节点）

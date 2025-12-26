@@ -23,7 +23,7 @@ class FoldMultiShapeUnchangeModel(torch.nn.Module):
         relu = torch.ops.aten.relu.default(arg7_1)
         addmm_1 = torch.ops.aten.addmm.default(arg8_1, relu, permute_2)
         relu_1 = torch.ops.aten.relu.default(addmm_1)
-        return {"squeeze": squeeze, "squeeze_1": squeeze_1, "squeeze_2": squeeze_2, "permute_2":permute_2, "relu_1":relu_1}
+        return {"squeeze": squeeze, "squeeze_1": squeeze_1, "squeeze_2": squeeze_2, "permute_2": permute_2, "relu_1": relu_1}
 
 
 class TestFoldMultiShapeUnchangePass(TestUtils):
@@ -42,7 +42,7 @@ class TestFoldMultiShapeUnchangePass(TestUtils):
         relu = torch.ops.aten.relu.default(arg7_1)
         addmm_1 = torch.ops.aten.addmm.default(arg8_1, relu, permute_2)
         relu_1 = torch.ops.aten.relu.default(addmm_1)
-        return {"squeeze": squeeze, "squeeze_1": squeeze_1, "squeeze_2": squeeze_2, "permute_2":permute_2, "relu_1":relu_1}
+        return {"squeeze": squeeze, "squeeze_1": squeeze_1, "squeeze_2": squeeze_2, "permute_2": permute_2, "relu_1": relu_1}
 
 
     def test_compile_cases(self):

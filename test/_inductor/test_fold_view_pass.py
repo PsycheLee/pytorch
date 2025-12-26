@@ -11,10 +11,10 @@ class FoldViewModel(torch.nn.Module):
     def forward(self, t1, t2):
         squeeze_1 = torch.ops.aten.squeeze.dim(t1, 2)
         unsqueeze_1 = torch.ops.aten.unsqueeze.default(squeeze_1, 0)
-        view_1 =  torch.ops.aten.view.default(unsqueeze_1, [1, -1])
+        view_1 = torch.ops.aten.view.default(unsqueeze_1, [1, -1])
         
         output = torch.ops.aten.view.default(t2, [128, 64])
-        return {"view_1": view_1, "output":output}
+        return {"view_1": view_1, "output": output}
 
 
 class TestFoldViewPass(TestUtils):

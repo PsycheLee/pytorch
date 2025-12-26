@@ -25,7 +25,7 @@ def get_node_shape(node: torch.fx.Node):
     shape = None
     if 'val' in node.meta:
         shape = node.meta['val'].shape
-    elif 'example_value'in node.meta:
+    elif 'example_value' in node.meta:
         example_value = node.meta.get('example_value')
         if hasattr(example_value, 'size'):
             shape = example_value.size()
@@ -42,7 +42,7 @@ def get_node_unique_id(node: torch.fx.Node):
     if 'tensor_meta' in node.meta:
         tm = node.meta.get('tensor_meta')
         if hasattr(tm, 'dtype') and hasattr(tm, 'stride') and hasattr(tm, 'shape'):
-            return(
+            return (
                 "raw_meta",
                 tm.dtype,
                 tuple(tm.shape),

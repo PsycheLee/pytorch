@@ -77,7 +77,6 @@ class TestCatSliceCatPass(TestUtils):
         
         # 应用优化 Pass
         from torch_npu._inductor.fx_passes.pre_custom_passes.cat_slice_cat_fold import cat_slice_cat_fold_pass
-        #from your_module import remove_redundant_view_like_ops
         cat_slice_cat_fold_pass(graph_module.graph)
         graph_module.recompile()
 
