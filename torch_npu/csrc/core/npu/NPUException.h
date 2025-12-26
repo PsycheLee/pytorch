@@ -117,7 +117,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
     if ((error_code_peek) != ACL_ERROR_NONE) {                               \
         error_code = error_code_peek;                                        \
     }                                                                        \
-    device_error_msg += device_error_verbose;                                \
+    std::string device_error_msg = c10_npu::handleDeviceError(error_code);   \
     if (!device_error_msg.empty()) {                                         \
         TORCH_CHECK(                                                         \
             false,                                                           \
