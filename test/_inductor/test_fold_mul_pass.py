@@ -54,7 +54,7 @@ class TestFoldMulPass(TestUtils):
         self.assertEqual(std_result, inductor_result, atol=1e-3, rtol=1e-3)
 
 
-instantiate_parametrized_tests(TestFolMulPass)
+instantiate_parametrized_tests(TestFoldMulPass)
 
 
 if __name__ == "__main__":
