@@ -43,7 +43,7 @@ def fold_cast(graph: torch.fx.Graph) -> None:
         src_input_dtype = normalize_dtype(get_node_dtype(src_input))
         cur_cast_dtype = normalize_dtype(get_dtype(src_cast))
 
-        if src_input_dtype is None or cur_cast_dtype is None：
+        if src_input_dtype is None or cur_cast_dtype is None:
             continue
         if src_input_dtype == cur_cast_dtype:
             with graph.inserting_before(src_cast):

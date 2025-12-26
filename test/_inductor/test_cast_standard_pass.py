@@ -39,19 +39,11 @@ class TestCastStandardPass(TestUtils):
         model = CastStandardModel()
         graph_module = fx.symbolic_trace(model)
         ShapeProp(graph_module).propagate(first_element)
-        # 打印优化前的图
-        print("=== Before Optimization ===")
-        graph_module.graph.print_tabular()
         
         # 应用优化 Pass
         from torch_npu._inductor.fx_passes.post_custom_passes.cast_standard_pass import fold_cast
-        #from your_module import remove_redundant_view_like_ops
         fold_cast(graph_module.graph)
         graph_module.recompile()
-
-        # 打印优化后的图
-        print("=== After Optimization ===")
-        graph_module.graph.print_tabular()
 
         # 验证输出是否一致
         std_result = model(first_element)
@@ -63,5 +55,5 @@ class TestCastStandardPass(TestUtils):
 instantiate_parametrized_tests(TestCastStandardPass)
 
 
-if name == "main":
+if __name__ == "__main__":
     run_tests()

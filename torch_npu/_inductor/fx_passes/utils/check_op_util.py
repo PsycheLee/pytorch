@@ -8,7 +8,7 @@ aten = torch.ops.aten
 
 
 def check_cat_op(node: fx.Node):
-    is_cat = _is_valid_node(node, aten,cat.default)
+    is_cat = check_op(node, aten.cat.default)
     if is_cat:
         if len(node.args) == 1:
             return True, 0

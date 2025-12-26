@@ -32,7 +32,7 @@ def get_pad_dim_and_size(pad, input_shape):
     return pad_dim, pad_size
 
 
-@register_pre_pass
+@register_pre_pass()
 def pad_slice_fold(graph: torch.fx.Graph) -> None:
     # padding -> slice
     change = False

@@ -24,7 +24,7 @@ def get_slice_dim(slice_args, cat_dim):
     return None
 
 
-@register_pre_pass
+@register_pre_pass()
 def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
     changed = False
     for node in reversed(list(graph.nodes)):
