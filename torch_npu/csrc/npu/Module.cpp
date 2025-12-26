@@ -890,8 +890,7 @@ PyObject* THNPModule_getLocalDevice_wrap(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
-//test1
-PyObject* THNPModule_npuCanDeviceAccessPeer_wrap(PyObject* self, PyObject* args)
+PyObject* THNPModule_npuCanDeviceAccessPeer_wrap(PyObject* self, PyObject* args)//test1
 {
     HANDLE_TH_ERRORS
     PyObject *value_1 = nullptr;

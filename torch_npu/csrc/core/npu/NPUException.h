@@ -145,8 +145,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     error_code = error_code_peek;                            \
                 }                                                            \
                 device_error_msg = c10_npu::handleDeviceError(error_code);   \
-            }                                                                \
-            //test1
+            }//test1                                                            \
             if (((error_code) == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) && (device_error_msg.empty())) {              \
                 static auto feature_not_support_warn_once = []() {               \
                     printf("[WARN]%s,%s:%u:%s\n",                                \

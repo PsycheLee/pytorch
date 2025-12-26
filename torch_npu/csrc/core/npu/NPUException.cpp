@@ -58,9 +58,6 @@ std::string formatErrorCode(SubModule submodule, ErrCode errorCode)
     oss << "ERR" << std::setw(2) << std::setfill('0') << static_cast<int>(submodule);
     oss << std::setw(3) << std::setfill('0') << static_cast<int>(errorCode);
     oss << " " << submoduleMap[submodule] << " " << errCodeMap[errorCode];
-
-
-    
     return oss.str();
 }
 
@@ -196,8 +193,7 @@ void record_mem_hbm_ecc_error()
     set_mem_uce_info(memUceInfo_);
 }
 
-//test1
-bool checkUceErrAndRepair(bool check_error, std::string& err_msg)
+bool checkUceErrAndRepair(bool check_error, std::string& err_msg)//test1
 {
     int device = 0;
     auto err = c10_npu::GetDevice(&device);
