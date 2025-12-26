@@ -118,7 +118,8 @@ class SplitTiling:
 
         if not self.kernel.split_axis and self.kernel.sorted_axis:
             self.kernel.split_axis.append(self.kernel.sorted_axis[0])
-
+            self.kernel.sorted_axis[0].is_split_axis = True
+            
         self.kernel.split_axis.sort(reverse=True, key=self.key)
         for i, x in enumerate(self.kernel.split_axis):
             x.split_order = i
@@ -222,7 +223,6 @@ class SplitTiling:
     def select_split_tiling_axis(self):
         self.select_split_axis()
         self.select_tiling_axis()
-        self.select_no_loop_axis()
 
     # the below logic doesn't work when there're two reduction axis, but only one need outer reduction
     def should_outer_reduce_me(self, x):
