@@ -310,7 +310,7 @@ std::string handleDeviceError(int errorCode);
 
 std::string handleSuspectRemoteError(int errorCode);
 
-//test1
+// test1
 bool isCannOOM(const std::string &errMsg);
 
 std::string cacheDeviceErrorVerboseMsg();

@@ -159,7 +159,7 @@ NpdStatus stop_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, a
         func = (npdStopProfiling)GET_FUNC(aclprofGetStepTimestamp);
     }
     
-    //test1
+    // test1
     TORCH_CHECK(func, "Failed to find function ", "aclprofGetStepTimestamp", PROF_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(stepInfo, stepTag, stream);
     return ret;
