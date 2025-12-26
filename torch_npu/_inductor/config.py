@@ -72,6 +72,12 @@ acc_comp_tol = {
     "default": {'rtol': 1.3e-6, 'atol': 1e-5},
 }
 
+use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
+max_cat_size_in_per_kernel = 4 * 1024
+lowering_cat_with_concat_kernel = False
+if ("Ascend910_95" in target.arch):
+    lowering_cat_with_concat_kernel = True
+
 if ("Ascend910B" in target.arch):
     num_vector_core = num_cube_core * 2
 

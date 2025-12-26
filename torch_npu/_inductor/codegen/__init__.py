@@ -8,9 +8,11 @@ from torch._inductor.codegen.simd import SIMDKernel
 from torch._inductor.codegen.triton import TritonKernel
 from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.ir import Reduction, LoopBody
+from torch._inductor.loop_body import CaptureIndexing
 from torch_npu._inductor.codegen._sizevars import simplify
 from torch_npu._inductor.codegen.ir import (num_splits, loopbody__call__, transform_dims_in_indexing,
-                                            substituted_dims_in_indexing)
+                                            substituted_dims_in_indexing,
+                                            simplify_indexing_cat_store, loop_body_block_cat_store)
 from torch_npu._inductor.codegen.scheduling import create_tiling
 from torch_npu._inductor.codegen.triton import group_fn, select_index_dtype
 from torch_npu._inductor.codegen.triton import is_compatible
@@ -33,3 +35,7 @@ setattr(SIMDKernel, 'is_compatible', is_compatible)
 
 # util
 sizevars.SizeVarAllocator.simplify = simplify
+
+
+setattr(CaptureIndexing, 'cat_store', loop_body_block_cat_store)
+setattr(sizevars.SimplifyIndexing, 'cat_store', simplify_indexing_cat_store)
