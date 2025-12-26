@@ -11,10 +11,9 @@ OpPlugin是Ascend Extension for PyTorch的算子插件，为使用PyTorch框架�
 
 从技术本质来看，算子适配是连接上层PyTorch框架算子与底层昇腾硬件计算资源的“桥梁”，核心解决两大核心问题：一是语义兼容，消除跨平台接口差异、数据格式不兼容等问题，确保算子功能可执行；二是能力映射，将PyTorch框架的计算请求转化为昇腾硬件可识别的执行指令，最大化硬件利用率。
 
-> [!NOTE]
-> Aten IR（Aten Intermediate Representation，Aten中间表示）是PyTorch深度学习框架底层的核心中间表示形式，是连接PyTorch上层用户接口与底层硬件执行逻辑的关键载体。
-> Aten IR由PyTorch官方定义，封装了算子的核心语义信息（名称、入参/返回值类型、计算逻辑描述），屏蔽了上层API的语法差异和底层硬件的实现细节，是PyTorch框架内算子分发、编译优化、跨硬件适配的统一“语言”。
-> Aten IR接口说明，请参考[pytorch/aten/src/ATen/native](https://github.com/pytorch/pytorch/tree/main/aten/src/ATen/native#readme)。
+> [!NOTE]  
+> Aten IR（Aten Intermediate Representation，Aten中间表示）是PyTorch深度学习框架底层的核心中间表示形式，是连接PyTorch上层用户接口与底层硬件执行逻辑的关键载体。<br>
+> Aten IR由PyTorch官方定义，封装了算子的核心语义信息（名称、入参/返回值类型、计算逻辑描述），屏蔽了上层API的语法差异和底层硬件的实现细节，是PyTorch框架内算子分发、编译优化、跨硬件适配的统一“语言”。Aten IR接口说明，请参考[pytorch/aten/src/ATen/native](https://github.com/pytorch/pytorch/tree/main/aten/src/ATen/native#readme)。
 
 
 ## 为什么要做算子适配
@@ -41,7 +40,7 @@ OpPlugin是Ascend Extension for PyTorch的算子插件，为使用PyTorch框架�
 6、辅助适配：补充接口文档、对外配置、meta 注册，编写单元测试。
 7、编译验证：编译安装 torch_npu 包，测试算子功能与性能。
 
-> [!NOTE] 
+> [!NOTE]  
 > 图模式算子开发请参考《PyTorch 图模式使用指南\(TorchAir\)》中的“[自定义算子插件化入图](https://www.hiascend.com/document/detail/zh/Pytorch/720/modthirdparty/torchairuseguide/torchair_00047.html)”章节。
 
 
@@ -68,7 +67,7 @@ cd pytorch/third_party/op-plugin
 
 -   OpPlugin对外接口与PyTorch原生Aten IR保持一致。OpPlugin通过“接口兼容、语义等价、数据格式一致”的适配层设计，确保上层PyTorch模型代码无需任何修改，即可无缝调用适配后的Ascend平台算子。
 -   相同算子不同版本使用op\_plugin\_functions.yaml统一维护对外接口，不同版本的适配代码都在一个文件中，通过编译宏VERSION\_BETWEEN来区分不同版本。
--   相同算子不同适配方式放置于不同的文件夹中，使用不同的命名空间。当前仅支持opapi适配(aclnn等)和aclop适配(通过GE注册的算子)方式。
+-   相同算子不同适配方式放置于不同的文件夹中，使用不同的命名空间。当前仅支持opapi适配(通过aclnn直接调用)和aclop适配(通过GE注册调用)方式。
 -   接口适配规则，非必要不使用NPUNativeFunction::命名空间中的接口。原生算子使用at::xx调用，自定义算子使用custom\_ops::xx调用，调用其他适配接口使用OpPlugin内部的接口，比如aclnn使用op\_api::xx，aclop算子使用acl\_op::xx。
 
 
@@ -165,7 +164,7 @@ symint:
 
 
 > [!NOTE]  
-> 如果存在某个算子适配有两个版本不一致，则需要两个都加上，如std.correction在PyTorch1.11.0版本和PyTorch2.1.0及以上版本的入参名称不同，则需要分开写成两个，通过version区分。
+> 如果存在某个算子适配有两个版本不一致，则需要两个都加上，如std.correction在PyTorch1.11.0版本和PyTorch2.1.0及以上版本的入参名称不同，则需要分开写成两个，通过version区分。<br>
 >```yaml
 >  - func: std.correction(Tensor self, int[1]? dim, *, int? correction, bool keepdim=False) -> Tensor
 >    acl_op: v1.11
@@ -213,14 +212,14 @@ backward:
 -   output_differentiability：定义输出是否可微，可以通过列表的方式定义多个输出是否可微
 -   result：算子接口的返回结果result
 
-> [!NOTE]
+> [!NOTE]  
 > 所有版本的算子前反向绑定都在同一个derivatives.yaml里面，通过version字段来区分版本。
 
 
 ### symint算子配置
 
 > [!NOTE]  
-> symint类型算子需参考此部分进行适配。
+> symint类型算子需参考此部分进行适配。<br>
 > 以下yaml配置和适配文件为已有配置和文件，此处仅为示例，用户需根据实际场景更改。
 
 symint为PyTorch在v2.0及以上版本新增的数据类型，op\_plugin/config/op\_plugin\_functions.yaml配置中对应添加了symint类型。配置在symint字段下的函数表示底层函数实现支持了symint类型入参。对于底层不支持symint的函数，则无需在symint字段配置。当需要在symint字段配置时，用户进行如下操作进行算子适配:
@@ -596,28 +595,30 @@ aclop算子是早期的算子实现方式，不推荐使用。适配文件路径
 
 在codegen/templates/\_op\_plugin\_docs.py文件补充新增接口的说明文档，一般只用设置正向，具体示例如下：
 
-    ```python
-    _add_torch_npu_docstr(
-        "npu_transpose",
-        """
-    torch_npu.npu_transpose(self, perm, require_contiguous=True) -> Tensor
-    功能描述
-    返回原始张量视图，其维度已permute，结果连续。支持FakeTensor模式。
+  ```python
+  _add_torch_npu_docstr(
+      "npu_transpose",
+      """
+  torch_npu.npu_transpose(self, perm, require_contiguous=True) -> Tensor
 
-    参数说明
-    self (Tensor) - 输入张量。
-    perm (ListInt) - 对应维度排列。
-    require_contiguous(Bool，默认值为True) - 用户是否需要对输入Tensor做转连续。设置为False时，表示不对输入Tensor做转连续。用户明确输入Tensor为连续Tensor或转置Tensor时，才能设置为True。
-    示例
-    >>> x = torch.randn(2, 3, 5).npu()
-    >>> x.shape
-    torch.Size([2, 3, 5])
-    >>> x1 = torch_npu.npu_transpose(x, (2, 0, 1))
-    >>> x1.shape
-    torch.Size([5, 2, 3])
-    """
-    )
-    ```
+  功能描述
+  返回原始张量视图，其维度已permute，结果连续。支持FakeTensor模式。
+
+  参数说明
+  self (Tensor) - 输入张量。
+  perm (ListInt) - 对应维度排列。
+  require_contiguous(Bool，默认值为True) - 用户是否需要对输入Tensor做转连续。设置为False时，表示不对输入Tensor做转连续。用户明确输入Tensor为连续Tensor或转置Tensor时，才能设置为True。
+
+  示例
+  >>> x = torch.randn(2, 3, 5).npu()
+  >>> x.shape
+  torch.Size([2, 3, 5])
+  >>> x1 = torch_npu.npu_transpose(x, (2, 0, 1))
+  >>> x1.shape
+  torch.Size([5, 2, 3])
+  """
+  )
+  ```
 
 
 ### 算子接口对外公开配置
@@ -662,44 +663,44 @@ aclop算子是早期的算子实现方式，不推荐使用。适配文件路径
 开发者测试（UT）通过功能正确性验证、边界条件覆盖等，确保算子实现预期，降低联调成本，同时作为长期维护的质量基线，保障算子适配全生命周期的稳定性，自定义算子适配test目录为test/test\_custom\_ops。
 以npu_transpose为例，需要实现以下用例：
 
-    ```python
-    import torch
-    import numpy as np
-    import torch_npu
+  ```python
+  import torch
+  import numpy as np
+  import torch_npu
 
-    from torch_npu.testing.testcase import TestCase, run_tests
-    from torch_npu.testing.common_utils import create_common_tensor
-
-
-    class TestTransepose(TestCase):
-        def test_transepose(self):
-            def cpu_op_exec(input1, perm):
-                output = input1.permute(perm)
-                output = output.numpy()
-                return output
-
-            def npu_op_exec(input1, perm):
-                output = torch_npu.npu_transpose(input1, perm)
-                output = output.to("cpu")
-                output = output.numpy()
-                return output
-
-            shape_format = [
-                [[np.float32, 0, (5, 3, 6, 4)], [1, 0, 2, 3]],
-                [[np.float16, 0, (5, 3, 6, 4)], [0, 3, 2, 1]],
-            ]
-
-            for item in shape_format:
-                cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
-                cpu_output = cpu_op_exec(cpu_input1, item[1])
-                npu_output = npu_op_exec(npu_input1, item[1])
-
-                self.assertRtolEqual(cpu_output, npu_output)
+  from torch_npu.testing.testcase import TestCase, run_tests
+  from torch_npu.testing.common_utils import create_common_tensor
 
 
-    if __name__ == "__main__":
-        run_tests()
-    ```
+  class TestTransepose(TestCase):
+      def test_transepose(self):
+          def cpu_op_exec(input1, perm):
+              output = input1.permute(perm)
+              output = output.numpy()
+              return output
+
+          def npu_op_exec(input1, perm):
+              output = torch_npu.npu_transpose(input1, perm)
+              output = output.to("cpu")
+              output = output.numpy()
+              return output
+
+          shape_format = [
+              [[np.float32, 0, (5, 3, 6, 4)], [1, 0, 2, 3]],
+              [[np.float16, 0, (5, 3, 6, 4)], [0, 3, 2, 1]],
+          ]
+
+          for item in shape_format:
+              cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+              cpu_output = cpu_op_exec(cpu_input1, item[1])
+              npu_output = npu_op_exec(npu_input1, item[1])
+
+              self.assertRtolEqual(cpu_output, npu_output)
+
+
+  if __name__ == "__main__":
+      run_tests()
+  ```
 
 
 ## 算子编译执行
