@@ -5598,6 +5598,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
 
     std::cout << "rank_" << rank_ << std::endl;
     std::cout << "p2p_peer_" << p2p_peer_ << std::endl;
+    std::string key;
     if (p2p_peer_ != -1) {
         // send/recv
         const auto key = getKeySendRecv(rank_, p2p_peer_);
