@@ -5,8 +5,8 @@
 1.  配套软件安装：请参见《[Ascend Extension for PyTorch 安装前准备](https://www.hiascend.com/document/detail/zh/Pytorch/720/configandinstg/instg/insg_0002.html)》完成配套软件安装和环境变量配置。
 2.  PyTorch安装：请参见《[Ascend Extension for PyTorch 软件安装指南](https://www.hiascend.com/document/detail/zh/Pytorch/720/configandinstg/instg/insg_0001.html)》完成PyTorch框架的安装。
 3.  进行Ascend Extension for PyTorch自定义算子配置。在框架算子适配前，请先确保CANN已有相关算子实现，具体可查询[CANN 算子库接口](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/83RC1alpha003/API/aolapi/operatorlist_00001.html)。
-    > [!NOTE]
-    > 自定义算子工程创建、算子开发及编译部署流程，具体可参考[Samples](https://gitee.com/ascend/samples/tree/master/operator/ascendc/0_introduction/1_add_frameworklaunch)。
+    > [!NOTE]  
+    > 自定义算子工程创建、算子开发及编译部署流程，具体可参考[Samples](https://gitee.com/ascend/samples/tree/master/operator/ascendc/0_introduction/1_add_frameworklaunch)。<br>
     > 本示例对应cann算子为aclnnAdd，具体可参考[CANN 算子库接口]中[NN算子接口](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/83RC1alpha003/API/aolapi/context/aclnnAdd&aclnnInplaceAdd.md)。
 
     1.  拉取torch\_npu仓代码，并进入仓库根目录。
@@ -134,27 +134,27 @@
 
 在codegen/templates/\_op\_plugin\_docs.py中补充如下内容：
 
-    ```python
-    _add_torch_npu_docstr(
-        "npu_add_custom",
-        """
-    torch_npu.npu_add_custom(self, other, alpha=1.0) -> Tensor
-    功能描述
-    对两个张量执行自定义加法运算，支持对第二个输入张量进行系数缩放后再相加。支持FakeTensor模式。
+  ```python
+  _add_torch_npu_docstr(
+      "npu_add_custom",
+      """
+  torch_npu.npu_add_custom(self, other, alpha=1.0) -> Tensor
+  功能描述
+  对两个张量执行自定义加法运算，支持对第二个输入张量进行系数缩放后再相加。支持FakeTensor模式。
 
-    参数说明
-    self (Tensor) - 第一个输入张量。
-    other (Tensor) - 第二个输入张量，需与self的形状可广播。
-    alpha (float，默认值为1.0) - 应用于other的缩放系数，计算方式为self + alpha * other。
-    示例
-    >>> x = torch.tensor([1.0, 2.0, 3.0]).npu()
-    >>> y = torch.tensor([4.0, 5.0, 6.0]).npu()
-    >>> result = torch_npu.npu_add_custom(x, y, alpha=0.5)
-    >>> result
-    tensor([3.0, 4.5, 6.0], device='npu:0')
-    """
-    )
-    ```
+  参数说明
+  self (Tensor) - 第一个输入张量。
+  other (Tensor) - 第二个输入张量，需与self的形状可广播。
+  alpha (float，默认值为1.0) - 应用于other的缩放系数，计算方式为self + alpha * other。
+  示例
+  >>> x = torch.tensor([1.0, 2.0, 3.0]).npu()
+  >>> y = torch.tensor([4.0, 5.0, 6.0]).npu()
+  >>> result = torch_npu.npu_add_custom(x, y, alpha=0.5)
+  >>> result
+  tensor([3.0, 4.5, 6.0], device='npu:0')
+  """
+  )
+  ```
 
 - 算子接口对外公开配置
 
@@ -186,51 +186,51 @@
 
 在op\_plugin/python/meta/\_meta\_registrations.py中新增：
 
-    ```python
-    @impl(m, "npu_add_custom")
-    def npu_add_custom_meta(self, other, alpha=1.0):
-        # 模拟自定义加法的计算逻辑，用于FakeTensor模式
-        output = self + alpha * other
-        return torch.empty_like(output, dtype=self.dtype)
-    ```
+  ```python
+  @impl(m, "npu_add_custom")
+  def npu_add_custom_meta(self, other, alpha=1.0):
+      # 模拟自定义加法的计算逻辑，用于FakeTensor模式
+      output = self + alpha * other
+      return torch.empty_like(output, dtype=self.dtype)
+  ```
 
 - 算子接口开发者测试
 
 在test/test\_custom\_ops目录下，新增开发者测试文件test\_npu\_add\_custom.py，新增如下内容：
 
-    ```Python
-    import torch
-    import torch_npu
-    from torch_npu.testing.testcase import TestCase, run_tests
+  ```Python
+  import torch
+  import torch_npu
+  from torch_npu.testing.testcase import TestCase, run_tests
 
-    torch.npu.config.allow_internal_format = False
-    torch.npu.set_compile_mode(jit_compile=False)
+  torch.npu.config.allow_internal_format = False
+  torch.npu.set_compile_mode(jit_compile=False)
 
-    class TestCustomAdd(TestCase):
+  class TestCustomAdd(TestCase):
 
-        def test_add_custom(self):
-            length = [8, 2048]
-            x = torch.rand(length, device='cpu', dtype=torch.float16)
-            y = torch.rand(length, device='cpu', dtype=torch.float16)
+      def test_add_custom(self):
+          length = [8, 2048]
+          x = torch.rand(length, device='cpu', dtype=torch.float16)
+          y = torch.rand(length, device='cpu', dtype=torch.float16)
 
-            output = torch_npu.npu_add_custom(x.npu(), y.npu()).cpu()
-            self.assertRtolEqual(output, x + y)
+          output = torch_npu.npu_add_custom(x.npu(), y.npu()).cpu()
+          self.assertRtolEqual(output, x + y)
 
-        def test_add_custom_backward(self):
-            length = [8, 2048]
-            x = torch.rand(length, device='cpu', dtype=torch.float16, requires_grad=True)
-            y = torch.rand(length, device='cpu', dtype=torch.float16, requires_grad=True)
+      def test_add_custom_backward(self):
+          length = [8, 2048]
+          x = torch.rand(length, device='cpu', dtype=torch.float16, requires_grad=True)
+          y = torch.rand(length, device='cpu', dtype=torch.float16, requires_grad=True)
 
-            output = torch_npu.npu_add_custom(x.npu(), y.npu()).cpu()
-            grad_output = torch.rand(length, device='cpu', dtype=torch.float16)
+          output = torch_npu.npu_add_custom(x.npu(), y.npu()).cpu()
+          grad_output = torch.rand(length, device='cpu', dtype=torch.float16)
 
-            x_grad, y_grad = torch_npu.npu_add_custom_backward(grad_output.npu())
-            self.assertRtolEqual(x_grad.cpu(), grad_output)
-            self.assertRtolEqual(y_grad.cpu(), grad_output)
+          x_grad, y_grad = torch_npu.npu_add_custom_backward(grad_output.npu())
+          self.assertRtolEqual(x_grad.cpu(), grad_output)
+          self.assertRtolEqual(y_grad.cpu(), grad_output)
 
-    if __name__ == "__main__":
-        run_tests()
-    ```
+  if __name__ == "__main__":
+      run_tests()
+  ```
 
 6.  编译Ascend Extension for PyTorch插件并安装，推荐使用容器场景进行编译，具体操作可参考《AscendExtension for PyTorch 软件安装指南》中的“[方式二：源码编译安装](https://www.hiascend.com/document/detail/zh/Pytorch/720/configandinstg/instg/insg_0005.html)”章节的“方式一（推荐）：容器场景”。
 
