@@ -5,8 +5,8 @@
 1.  配套软件安装：请参见《[Ascend Extension for PyTorch 安装前准备](https://www.hiascend.com/document/detail/zh/Pytorch/720/configandinstg/instg/insg_0002.html)》完成配套软件安装和环境变量配置。
 2.  PyTorch安装：请参见《[Ascend Extension for PyTorch 软件安装指南](https://www.hiascend.com/document/detail/zh/Pytorch/720/configandinstg/instg/insg_0001.html)》完成PyTorch框架的安装。
 3.  进行Ascend Extension for PyTorch自定义算子配置。在框架算子适配前，请先确保CANN已有相关算子实现，具体可查询[CANN 算子库接口](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/83RC1alpha003/API/aolapi/operatorlist_00001.html)。
-    > [!NOTE]
-    > 自定义算子工程创建、算子开发及编译部署流程，具体可参考[Samples](https://gitee.com/ascend/samples/tree/master/operator/ascendc/0_introduction/1_add_frameworklaunch)。
+    > [!NOTE]  
+    > 自定义算子工程创建、算子开发及编译部署流程，具体可参考[Samples](https://gitee.com/ascend/samples/tree/master/operator/ascendc/0_introduction/1_add_frameworklaunch)。<br>
     > 本示例对应cann算子为aclnnAdd，具体可参考[CANN 算子库接口]中[NN算子接口](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/83RC1alpha003/API/aolapi/context/aclnnAdd&aclnnInplaceAdd.md)。
 
     1.  拉取torch\_npu仓代码，并进入仓库根目录。
