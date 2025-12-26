@@ -54,6 +54,19 @@ check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
 auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
 fallback_warning = os.environ.get("INDUCTOR_ASCEND_FALLBACK_WARNING", False)
 
+use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
+max_cat_size_in_per_kernel = 4 * 1024
+
+# while INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE = 0, use simd and simt_only
+inductor_indirect_memory_simt_template = os.environ.get("INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE", "1") == "1"
+# Pure simt use load store in cat
+if not inductor_indirect_memory_simt_template:
+    use_store_in_cat = True
+    max_cat_size_in_per_kernel = 1024
+
+# use indirect mem options on a5
+inductor_support_simt = os.environ.get('TRITON_EMBEDDING_FUSION', False)
+
 # Trace fx graph when lowering and dump.
 dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
                 or check_accuracy \
