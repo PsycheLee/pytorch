@@ -77,6 +77,10 @@ GENERATE_LIST = [
     aten.copy,
     aten.reciprocal,
     triton_kernel_wrapper_mutation,
+    aten.mm,
+    aten.bmm,
+    aten.addmm,
+    npu.npu_grouped_matmul,
 ]
 
 GENERATE_LIST2 = [
@@ -106,4 +110,7 @@ LOWERING_OVERLOAD_OP = [
     aten.nll_loss_forward,
     aten.gather,
     aten.cat,
+    aten.mm,
+    aten.bmm,
+    aten.addmm,
 ]

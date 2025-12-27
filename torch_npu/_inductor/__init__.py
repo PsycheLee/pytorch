@@ -39,16 +39,25 @@ else:
     from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
     from .shape_handling import NPUShapeHandling, patch_shape_handling
+    from .async_compile import patch_async_compile
+    from .autotune_process import patch_tuning_process, patch_tuning_process_pool
+    from .select_algorithm import patch_algorithm_selector
+    from .kernel import (
+        _register_npu_inductor_mm,
+        _register_npu_inductor_addmm,
+        _register_npu_inductor_bmm,
+        _register_npu_inductor_grouped_mm,
+    )
 
     set_compile_threads()
     disable_comprehensive_padding()
 
 
     def _inductor_register_backend_for_device():
-        from .codegen.scheduling import NPUTritonScheduling
+        from .codegen.npu_combined_scheduling import NPUCombinedScheduling
         from .codegen.wrapper import NPUWrapperCodeGen
         from .codegen.cpp_wrapper import CppWrapperNpu
-        register_backend_for_device('npu', NPUTritonScheduling, NPUWrapperCodeGen, CppWrapperNpu)
+        register_backend_for_device('npu', NPUCombinedScheduling, NPUWrapperCodeGen, CppWrapperNpu)
 
 
     _inductor_register_backend_for_device()
@@ -101,6 +110,14 @@ else:
 
     _register_npu_inductor_fallbacks()
     _register_npu_inductor_decompositons()
+    _register_npu_inductor_mm()
+    _register_npu_inductor_addmm()
+    _register_npu_inductor_bmm()
+    _register_npu_inductor_grouped_mm()
+    patch_algorithm_selector()
+    patch_tuning_process()
+    patch_tuning_process_pool()
+    patch_async_compile()
 
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
