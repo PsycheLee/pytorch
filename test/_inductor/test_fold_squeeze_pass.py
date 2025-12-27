@@ -45,7 +45,7 @@ class TestFoldSqueezePass(TestUtils):
         ShapeProp(graph_module).propagate(t1, t2)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.post_custom_passes.fold_squeeze_pass import fold_squeeze
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import fold_squeeze
         fold_squeeze(graph_module.graph)
         graph_module.recompile()
 

@@ -45,7 +45,7 @@ class TestFoldPadSlicePass(TestUtils):
         ShapeProp(graph_module).propagate(t1)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.pre_custom_passes.pad_slice_fold import pad_slice_fold
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import pad_slice_fold
         pad_slice_fold(graph_module.graph)
         graph_module.recompile()
 

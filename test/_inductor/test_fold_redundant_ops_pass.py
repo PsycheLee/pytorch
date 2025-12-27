@@ -77,8 +77,8 @@ class TestFoldMultiShapeUnchangePass(TestUtils):
         ShapeProp(graph_module).propagate(arg0_1, arg1_1, arg2_1, arg3_1, arg4_1, arg5_1, arg6_1, arg7_1, arg8_1)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.post_custom_passes.multi_shape_unchange_pass import remove_redundant_view_like_ops
-        remove_redundant_view_like_ops(graph_module.graph)
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import fold_redundant_ops
+        fold_redundant_ops(graph_module.graph)
         graph_module.recompile()
 
         # 验证输出是否一致

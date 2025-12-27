@@ -43,7 +43,7 @@ class TestFoldDetachPass(TestUtils):
         ShapeProp(graph_module).propagate(t1)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.post_custom_passes.fold_detach_pass import fold_detach
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import fold_detach
         fold_detach(graph_module.graph)
         graph_module.recompile()
 

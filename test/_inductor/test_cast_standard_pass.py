@@ -41,7 +41,7 @@ class TestCastStandardPass(TestUtils):
         ShapeProp(graph_module).propagate(first_element)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.post_custom_passes.cast_standard_pass import fold_cast
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import fold_cast
         fold_cast(graph_module.graph)
         graph_module.recompile()
 

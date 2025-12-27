@@ -54,7 +54,7 @@ class TestFoldCatPass(TestUtils):
         ShapeProp(graph_module).propagate(t1, t2, t3, t4, t5)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.post_custom_passes.fold_cat_pass import fold_cat
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import fold_cat
         fold_cat(graph_module.graph)
         graph_module.recompile()
 

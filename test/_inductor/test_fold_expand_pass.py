@@ -43,7 +43,7 @@ class TestFoldExpandPass(TestUtils):
         ShapeProp(graph_module).propagate(t1)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.post_custom_passes.fold_expand_pass import fold_expand
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import fold_expand
         fold_expand(graph_module.graph)
         graph_module.recompile()
 

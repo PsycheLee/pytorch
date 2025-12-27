@@ -42,7 +42,7 @@ class TestFoldToCopyPass(TestUtils):
         ShapeProp(graph_module).propagate(t1)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.post_custom_passes.fold_to_copy_pass import fold_to_copy
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import fold_to_copy
         fold_to_copy(graph_module.graph)
         graph_module.recompile()
 

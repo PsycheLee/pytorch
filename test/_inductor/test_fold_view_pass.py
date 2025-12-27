@@ -45,8 +45,8 @@ class TestFoldViewPass(TestUtils):
         ShapeProp(graph_module).propagate(t1, t2)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.post_custom_passes.fold_view_pass import view_fold_pass0
-        view_fold_pass0(graph_module.graph)
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import view_fold_pass
+        view_fold_pass(graph_module.graph)
         graph_module.recompile()
 
         # 验证输出是否一致

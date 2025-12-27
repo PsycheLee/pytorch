@@ -76,7 +76,7 @@ class TestCatSliceCatPass(TestUtils):
         ShapeProp(graph_module).propagate(first_element)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.pre_custom_passes.cat_slice_cat_fold import cat_slice_cat_fold_pass
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import cat_slice_cat_fold_pass
         cat_slice_cat_fold_pass(graph_module.graph)
         graph_module.recompile()
 

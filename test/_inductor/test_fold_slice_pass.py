@@ -55,7 +55,7 @@ class TestFoldSlicePass(TestUtils):
         ShapeProp(graph_module).propagate(base, view, t1, t2, t3)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.post_custom_passes.fold_slice_pass import fold_slice
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import fold_slice
         fold_slice(graph_module.graph)
         graph_module.recompile()
 

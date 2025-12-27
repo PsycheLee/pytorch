@@ -40,7 +40,7 @@ class TestFoldWherePass(TestUtils):
         ShapeProp(graph_module).propagate(t1)
         
         # 应用优化 Pass
-        from torch_npu._inductor.fx_passes.post_custom_passes.fold_where_pass import fold_where
+        from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import fold_where
         fold_where(graph_module.graph)
         graph_module.recompile()
 
