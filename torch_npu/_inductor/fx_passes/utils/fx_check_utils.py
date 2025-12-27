@@ -1,8 +1,5 @@
 import torch
-from torch import fx, nn
-
-
-aten = torch.ops.aten
+import torch.fx as fx
 
 
 def has_storage(node: fx.Node) -> bool:
@@ -14,5 +11,5 @@ def has_storage(node: fx.Node) -> bool:
         node.meta["val"].untyped_storage()
     except NotImplementedError:
         return False
-    
+
     return True
