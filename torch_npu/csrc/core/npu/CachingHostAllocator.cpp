@@ -183,6 +183,16 @@ public:
         return getStats();
     }
 
+    virtual void resetHostAccumulatedStats()
+    {
+        resetAccumulatedStats();
+    }
+
+    virtual void resetHostPeakStats()
+    {
+        resetPeakStats();
+    }
+
 private:
     void allocate_host_memory(size_t size, void** ptr) override
     {
@@ -521,6 +531,29 @@ public:
         return stats;
     }
 
+    void resetHostAccumulatedStats() override
+    {
+        std::lock_guard<std::mutex> lock(stats_mutex_);
+        stats.allocations.reset_accumulated();
+        stats.allocated_bytes.reset_accumulated();
+
+        stats_.active_requests.reset_accumulated();
+        stats_.active_bytes.reset_accumulated();
+
+        stats.host_alloc_time.reset_accumulated();
+        stats.host_free_time.reset_accumulated();
+    }
+
+    void resetHostPeakStats() override
+    {
+        std::lock_guard<std::mutex> lock(stats_mutex_);
+        stats_.allocations.reset_peak();
+        stats_.allocated_bytes.reset_peak();
+
+        stats_.active_requests.reset_peak();
+        stats_.active_bytes.reset_peak();
+    }
+
     bool record_event(void* ptr, void* ctx, c10_npu::NPUStream s) override
     {
         c10_npu::NPUStream stream = c10_npu::NPUStream(s);
@@ -557,6 +590,8 @@ private:
     BlockPool blocks_pool;
 
     std::mutex mutex;
+
+    std::mutex stats_mutex_;
 
     // allocated or in use by a stream
     ska::flat_hash_map<void *, ExpandableBlock *> ptr_to_block_;
