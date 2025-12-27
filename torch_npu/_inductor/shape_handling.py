@@ -358,11 +358,16 @@ def patch_inductor_get_config_copy():
 
     def new_get_config_copy(self) -> Dict[str, Any]:
         ori_dict = src_get_config_copy(self)
+        if "mlir_backend" not in ori_dict:
+            ori_dict["mlir_backend"] = False
+            self._config["mlir_backend"] = _ConfigEntry(
+                Config(default=False, value_type=bool)
+            )
         if "triton.cudagraphs" not in ori_dict:
             return ori_dict
         if "enable_shape_handling" in ori_dict:
             return ori_dict
-        
+
         ori_dict["enable_shape_handling"] = False
         ori_dict["shape_handling_min_size"] = 1
         ori_dict["shape_handling_max_size"] = 256
