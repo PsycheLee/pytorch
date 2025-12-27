@@ -2,6 +2,8 @@
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
+#include "third_party/acl/inc/acl/acl_rt.h"
 
 
 std::unordered_map<SubModule, std::string> submoduleMap = {
@@ -31,6 +33,7 @@ std::unordered_map<ErrCode, std::string> errCodeMap = {
     {ErrCode::GE, "call ge api failed"}
 };
 
+
 c10::WarningHandler* getBaseHandler_()
 {
     static c10::WarningHandler warning_handler_ = c10::WarningHandler();
@@ -58,7 +61,6 @@ std::string formatErrorCode(SubModule submodule, ErrCode errorCode)
     oss << "ERR" << std::setw(2) << std::setfill('0') << static_cast<int>(submodule);
     oss << std::setw(3) << std::setfill('0') << static_cast<int>(errorCode);
     oss << " " << submoduleMap[submodule] << " " << errCodeMap[errorCode];
-
     return oss.str();
 }
 
@@ -146,7 +148,6 @@ const std::string c10_npu_check_error_message(std::string& errmsg)
 
     return "";
 }
-
 
 const char *c10_npu_get_error_message()
 {
