@@ -12,6 +12,7 @@
 struct aclrtMemUsageInfo;
 struct aclOpExecutor;
 struct aclrtUuid;
+struct aclrtIpcEventHandle;
 struct aclrtErrorInfo;
 struct aclrtMemUceInfoArray;
 struct aclrtErrorInfo;
