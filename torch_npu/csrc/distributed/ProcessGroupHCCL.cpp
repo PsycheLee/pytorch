@@ -2698,8 +2698,18 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::createHCCLComm(
     std::vector<c10_npu::NPUStream> streamVal;
     streamVal.reserve(devices.size());
 
+    // comms have not been initiated yet, but run HcclGroupEnd before, so end it first
+    for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
+        (void)i;
+        HCCL_CHECK_ERROR(hcclGroupEnd());
+    }
     if (!createHCCLCommEx(devicesKey, devices, commType, commConfig, hcclComms, streamVal, p2pRank)) {
         createHCCLCommOrigin(devicesKey, devices, commType, commConfig, hcclComms, streamVal, p2pRank);
+    }
+    // restart the HcclGroupStart
+    for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
+        (void)i;
+        HCCL_CHECK_ERROR(hcclGroupStart());
     }
 
     hcclStreams_.emplace(devicesKey, std::move(streamVal));
@@ -4039,13 +4049,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     std::string key;
     std::vector<std::shared_ptr<HCCLComm>> hcclComms;
 
-    // comms have not been initiated yet, but run HcclGroupEnd before, so end it first
-    for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
-        (void)i;
-        HCCL_CHECK_ERROR(hcclGroupEnd());
-    }
     if (hcclCommInitRootInfoConfigExist() && c10_npu::option::OptionsManager::GetP2PBufferSize() != 0) {
         key = getKeySendRecv(rank_, peer);
+        p2p_peer_ = peer;
         p2pRank = rank_ <= peer ? 0 : 1;
         isSendRecvSelf = rank_ == peer;
         p2pTargetRank = isSendRecvSelf ? 0 : 1 - p2pRank;
@@ -4055,11 +4061,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         p2pTargetRank = peer;
         key = getKeyFromDevices(devices);
         hcclComms = getHCCLComm(key, devices);
-    }
-    // restart the HcclGroupStart
-    for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
-        (void)i;
-        HCCL_CHECK_ERROR(hcclGroupStart());
     }
 
     // Bump the logical operation counter regardless of whether this op is
@@ -4240,43 +4241,51 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             // insert sync point fluxLimit(key, i)
             c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
             hcclUs startut = std::chrono::steady_clock::now();
-            HCCL_CHECK_ERROR(fn(tensors[i], hcclComms[i]->getHcclComm(), hcclStream, work->is_dispatched, p2pTargetRank), opTypeToString(opType).c_str());
+            // For coalescing, we use a dummy is_dispatched pointer
+            std::shared_ptr<bool> is_dispatched = coalescing_state_ ? std::make_shared<bool>(false) : work->is_dispatched;
+            hcclGroupStart();
+            HCCL_CHECK_ERROR(fn(tensors[i], hcclComms[i]->getHcclComm(), hcclStream, is_dispatched, p2pTargetRank), opTypeToString(opType).c_str());
+            hcclGroupEnd();
         }
     }
-    post(hcclStreams_[key], work);
 
-    // Future only needs to be created and marked completed with outputs for
-    // recv(), but still create future for use cases such as profiling even for
-    // send().
-    {
-        c10_npu::NPUMultiStreamGuard guard(hcclStreams_[key]);
-        work->future_ = c10::make_intrusive<at::ivalue::Future>(
-            c10::ListType::create(c10::TensorType::get()),
-            devices);
-        work->future_->markCompleted(at::IValue(*work->outputs_));
+    if (!coalescing_state_) {
+        post(hcclStreams_[key], work);
+
+        // Future only needs to be created and marked completed with outputs for
+        // recv(), but still create future for use cases such as profiling even for
+        // send().
+        {
+            c10_npu::NPUMultiStreamGuard guard(hcclStreams_[key]);
+            work->future_ = c10::make_intrusive<at::ivalue::Future>(
+                c10::ListType::create(c10::TensorType::get()),
+                devices);
+            work->future_->markCompleted(at::IValue(*work->outputs_));
+        }
+
+        // End event should only be recorded after the hcclGroupEnd()
+        for (const auto i : c10::irange(tensors.size())) {
+            c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
+            (*(work->hcclEndEvents_))[i].record(hcclStream);
+            work->hcclComms_[i] = hcclComms[i];
+            work->blockingWait_ = blockingWait_;
+            work->opTimeout_ = options_->timeout;
+            work->store_ = store_;
+            // Record size info for debug. We only record the size on the first device
+            // as multi-device per process is deprecated
+            work->numelIn_ = work->numelOut_ = static_cast<size_t>(tensors[i].numel());
+        }
+        
+        c10_npu::NPUGraph::inc_pending_event_queries();
+        if (asyncErrorHandling_ != NoHandling && capture_status == c10_npu::CaptureStatus::None) {
+            workEnqueue(work);
+        } else {
+            c10_npu::NPUGraph::dec_pending_event_queries();
+        }
     }
 
-    // End event should only be recorded after the hcclGroupEnd()
-    for (const auto i : c10::irange(tensors.size())) {
-        c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
-        (*(work->hcclEndEvents_))[i].record(hcclStream);
-        work->hcclComms_[i] = hcclComms[i];
-        work->blockingWait_ = blockingWait_;
-        work->opTimeout_ = options_->timeout;
-        work->store_ = store_;
-        // Record size info for debug. We only record the size on the first device
-        // as multi-device per process is deprecated
-        work->numelIn_ = work->numelOut_ = static_cast<size_t>(tensors[i].numel());
-    }
-    
-    c10_npu::NPUGraph::inc_pending_event_queries();
-    if (asyncErrorHandling_ != NoHandling && capture_status == c10_npu::CaptureStatus::None) {
-        workEnqueue(work);
-    } else {
-        c10_npu::NPUGraph::dec_pending_event_queries();
-    }
-
-    return work;
+    // When coalescing, return nullptr as the Work will be created in endCoalescing
+    return coalescing_state_ ? nullptr : work;
 }
 
 template <typename Fn>
