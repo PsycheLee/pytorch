@@ -362,7 +362,7 @@ def patch_inductor_get_config_copy():
             return ori_dict
         if "enable_shape_handling" in ori_dict:
             return ori_dict
-        
+
         ori_dict["enable_shape_handling"] = False
         ori_dict["shape_handling_min_size"] = 1
         ori_dict["shape_handling_max_size"] = 256
