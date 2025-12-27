@@ -3812,21 +3812,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     auto key = getKeyFromDevice(devices);
     NPU_CHECK_ERROR(c10_npu::SetDevice(devices[0].index()));
     HcclCommConfig config = createHcclCommConfigWithOptions();
-
-    // comms have not been initiated yet, but run HcclGroupEnd before, so end it first
-    for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
-        (void)i;
-        HCCL_CHECK_ERROR(hcclGroupEnd());
-    }
-
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
-
-    // restart the HcclGroupStart
-    for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
-        (void)i;
-        HCCL_CHECK_ERROR(hcclGroupStart());
-    }
-
+    
     // First let HCCL streams wait for input tensors allocation streams
     if (coalescing_state_ & CoalActive) {
         coalescing_state_ |= CoalColl;
