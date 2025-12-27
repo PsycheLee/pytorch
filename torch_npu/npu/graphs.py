@@ -163,7 +163,7 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
             event.reset(stream)
             # apply tensor
             workspace = torch_npu._npu_fused_infer_attention_score_get_max_workspace(*args, **kwargs)
-            out_args = args[:2]
+            out_args = [args[0],args[2]]
             out_kwargs_keys = [
                 'input_layout', 
                 'quant_scale2',
