@@ -332,7 +332,7 @@ HcclResult hcclGroupStart()
     static hcclGroupStartFunc func = nullptr;
     if (func == nullptr) {
         func = (hcclGroupStartFunc)GET_FUNCTION(libhcomm, HcclGroupStart)
-    
+    }
     TORCH_CHECK(func, "Failed to find function ", "HcclGroupStart", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func();
     return ret;
