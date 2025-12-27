@@ -1127,7 +1127,7 @@ PyObject* THNPModule_emptyCache(PyObject *_unused, PyObject *noargs)
 PyObject* THNPModule_npu_hostEmptyCache(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
-    at_npu::native::CachingHostAllocator_emptyCache();
+    at::getHostAllocator(at::kPrivateUse1)->empty_cache();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }
@@ -1163,7 +1163,7 @@ PyObject* THNPModule_npu_hostMemoryStats(PyObject *_unused, PyObject *noargs)
     return dict;
     };
 
-    const HostStats stats = at_npu::native::CachingHostAllocator_getStats();
+    const HostStats stats = at::getHostAllocator(at::kPrivateUse1)->get_stats();
 
     py::dict result;
     result["num_host_alloc"] = stats.num_host_alloc;
@@ -1183,7 +1183,7 @@ PyObject* THNPModule_npu_resetAccumulatedHostMemoryStats(
     PyObject* _unused,
     PyObject* noargs) {
     HANDLE_TH_ERRORS
-    at_npu::native::CachingHostAllocator_resetAccumulateStats();
+    at::getHostAllocator(at::kPrivateUse1)->reset_accumulated_stats();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }
@@ -1192,7 +1192,7 @@ PyObject* THNPModule_npu_resetPeakHostMemoryStats(
     PyObject* _unused,
     PyObject* noargs) {
     HANDLE_TH_ERRORS
-    at_npu::native::CachingHostAllocator_resetPeakStats();
+    at::getHostAllocator(at::kPrivateUse1)->reset_peak_stats();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }

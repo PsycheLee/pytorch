@@ -189,6 +189,16 @@ public:
         return c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_background_threads();
     }
 
+    virtual void resetHostAccumulatedStats()
+    {
+        resetAccumulatedStats();
+    }
+
+    virtual void resetHostPeakStats()
+    {
+        resetPeakStats();
+    }
+
 private:
     void allocate_host_memory(size_t size, void** ptr) override
     {
@@ -566,6 +576,16 @@ public:
     at::HostStats getHostStats() override
     {
         return stats;
+    }
+
+    void resetHostAccumulatedStats() override
+    {
+        resetAccumulatedStats(); // todo 适配虚拟内存
+    }
+
+    void resetHostPeakStats() override
+    {
+        resetPeakStats(); // todo 适配虚拟内存
     }
 
     bool record_event(void* ptr, void* ctx, c10::Stream s) override
@@ -1091,6 +1111,21 @@ struct NPUCachingHostAllocator final
         impl_->empty_cache();
     }
 
+    at::HostStats get_stats() override
+    {
+        return impl_->getHostStats();
+    }
+
+    void reset_accumulated_stats() override
+    {
+        impl_->resetHostAccumulatedStats();
+    }
+
+    void reset_peak_stats() override
+    {
+        impl_->resetHostPeakStats();
+    }
+
     void setAllocator()
     {
         std::call_once(init_config, [this] {
@@ -1137,21 +1172,6 @@ REGISTER_HOST_ALLOCATOR(
 bool ptr_exist(void* ptr)
 {
     return getNPUCachingHostAllocator().impl_->ptr_check(ptr);
-}
-
-at::HostStats CachingHostAllocator_getStats()
-{
-    return getNPUCachingHostAllocator().impl_->getHostStats();
-}
-
-void CachingHostAllocator_resetAccumulateStats()
-{
-    getNPUCachingHostAllocator().impl_->resetAccumulatedStats();
-}
-
-void CachingHostAllocator_resetPeakStats()
-{
-    getNPUCachingHostAllocator().impl_->resetPeakStats();
 }
 
 // the host memory is not allocated by malloc
