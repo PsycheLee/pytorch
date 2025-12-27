@@ -480,7 +480,7 @@ public:
             if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 AT_ERROR("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
                     ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
-                    ". You might be able to retry after freeing up memory using torch_npu.npu.empty_pin_memory_cache().");
+                    ". You might be able to retry after freeing up memory using torch_npu.npu.host_empty_cache().");
             }
             return {nullptr, nullptr};
         }
