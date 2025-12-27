@@ -4127,7 +4127,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     // is npuGuard needed for the if block below, or can i swap them
     c10_npu::OptionalNPUGuard npuGuard;
 
-    if (! coalescing_state_) {
+    if (!coalescing_state_) {
         if (desyncDebug_) {
             for (const auto i : c10::irange(devices.size())) {
                 c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
@@ -4227,9 +4227,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             // to avoid to much task pushed to the stream, leading to stream overflow
             // insert sync point fluxLimit(key, i)
             c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
+            std::cout << "hcclStream" << hcclStream << std::endl;
             hcclUs startut = std::chrono::steady_clock::now();
             // For coalescing, we use a dummy is_dispatched pointer
             std::shared_ptr<bool> is_dispatched = coalescing_state_ ? std::make_shared<bool>(false) : work->is_dispatched;
+            std::cout << "is_dispatched" << is_dispatched << std::endl;
             hcclGroupStart();
             HCCL_CHECK_ERROR(fn(tensors[i], hcclComms[i]->getHcclComm(), hcclStream, is_dispatched, p2pTargetRank), opTypeToString(opType).c_str());
             hcclGroupEnd();
