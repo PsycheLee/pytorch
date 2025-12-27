@@ -25,7 +25,7 @@ def _patched_sharded_tensor_npu(
 
     current_device = torch.device(torch.npu.current_device())
 
-    list_shards: List[Shard] = []
+    list_shards: list[Shard] = []
     for shard in self._local_shards:
         npu_tensor = shard.tensor.npu(
             device=current_device,
