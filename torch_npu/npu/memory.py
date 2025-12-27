@@ -41,7 +41,7 @@ __all__ = [
     "MemPool",
     "MemPoolContext",
     "use_mem_pool",
-    "empty_host_cache",
+    "host_empty_cache",
     "host_memory_stats",
     "host_memory_stats_as_nested_dict",
     "reset_accumulated_host_memory_stats",
@@ -164,12 +164,12 @@ def empty_cache():
         torch_npu._C._npu_emptyCache()
 
 
-def empty_host_cache():
+def host_empty_cache():
     r"""
     Releases all unoccupied cached memory currently held by the caching
     allocator so that those can be used in other NPU application.
     """
-    torch_npu._C._npu_emptyPinMemoryCache()
+    torch_npu._C._npu_hostEmptyCache()
 
 
 def host_memory_stats() -> dict[str, Any]:

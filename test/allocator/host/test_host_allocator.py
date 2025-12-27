@@ -60,11 +60,11 @@ class TestHostCachingAllocator(TestCase):
         memory_16m = torch.ones([1024, 1024, 4]).pin_memory()
         self.assertEqual(torch_npu.npu.host_memory_stats().get("reserved_bytes.current", 0), (4 + 8 + 16) * 1024 * 1024 + 512 * 3)
         self.assertEqual(torch_npu.npu.host_memory_stats().get("allocated_bytes.current", 0), 80 * 1024 * 1024)
-        # 内存块归还内存池, 执行empty_pin_memory_cache释放所有物理内存防止用例间相互影响
+        # 内存块归还内存池, 执行host_empty_cache释放所有物理内存防止用例间相互影响
         memory_4m = None
         memory_8m = None
         memory_16m = None
-        torch_npu.npu.empty_host_cache()
+        torch_npu.npu.host_empty_cache()
         self.assertEqual(torch_npu.npu.host_memory_stats().get("reserved_bytes.current", 0), 0)
         self.assertEqual(torch_npu.npu.host_memory_stats().get("allocated_bytes.current", 0), 0)
 
@@ -81,12 +81,12 @@ class TestHostCachingAllocator(TestCase):
         self.assertEqual(torch_npu.npu.host_memory_stats().get("allocated_bytes.current", 0), 100 * 1024 * 1024)
         self.assertEqual(torch_npu.npu.host_memory_stats().get("reserved_bytes.current", 0), 64 * 1024 * 1024 + 512)
         # 释放空闲block的物理内存, 应该只能释放20M，已分配内存不变
-        torch_npu.npu.empty_host_cache()
+        torch_npu.npu.host_empty_cache()
         self.assertEqual(torch_npu.npu.host_memory_stats().get("reserved_bytes.current", 0), 64 * 1024 * 1024 + 512)
         self.assertEqual(torch_npu.npu.host_memory_stats().get("allocated_bytes.current", 0), 80 * 1024 * 1024)
         # 释放所有内存防止用例间相互影响
         memory_64m = None
-        torch_npu.npu.empty_host_cache()
+        torch_npu.npu.host_empty_cache()
         self.assertEqual(torch_npu.npu.host_memory_stats().get("reserved_bytes.current", 0), 0)
         self.assertEqual(torch_npu.npu.host_memory_stats().get("allocated_bytes.current", 0), 0)
 
@@ -134,12 +134,12 @@ class TestHostCachingAllocator(TestCase):
         tensor_cpu.copy_(tensor, non_blocking=True)
         tensor_cpu = None
 
-        torch_npu.npu.empty_host_cache()
+        torch_npu.npu.host_empty_cache()
         self.assertEqual(torch_npu.npu.host_memory_stats().get("reserved_bytes.current", 0), 64 * 1024 * 1024 + 512)
         self.assertEqual(torch_npu.npu.host_memory_stats().get("allocated_bytes.current", 0), 80 * 1024 * 1024)
 
         torch.npu.synchronize()
-        torch_npu.npu.empty_host_cache()
+        torch_npu.npu.host_empty_cache()
         self.assertEqual(torch_npu.npu.host_memory_stats().get("reserved_bytes.current", 0), 0)
         self.assertEqual(torch_npu.npu.host_memory_stats().get("allocated_bytes.current", 0), 0)
 
@@ -174,7 +174,7 @@ class TestHostCachingAllocator(TestCase):
             tensor2 = None
 
         torch.npu.synchronize()
-        torch_npu.npu.empty_host_cache()
+        torch_npu.npu.host_empty_cache()
         self.assertEqual(torch_npu.npu.host_memory_stats().get("reserved_bytes.current", 0), 0)
         self.assertEqual(torch_npu.npu.host_memory_stats().get("allocated_bytes.current", 0), 0)
 

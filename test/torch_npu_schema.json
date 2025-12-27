@@ -1094,7 +1094,7 @@
   "torch_npu.npu.empty_virt_addr_cache": {
     "signature": "()"
   },
-  "torch_npu.npu.empty_host_cache": {
+  "torch_npu.npu.host_empty_cache": {
     "signature": "()"
   },
   "torch_npu.npu.host_memory_stats": {
@@ -1430,7 +1430,7 @@
   "torch_npu.npu.memory.empty_virt_addr_cache": {
     "signature": "()"
   },
-  "torch_npu.npu.memory.empty_host_cache": {
+  "torch_npu.npu.memory.host_empty_cache": {
     "signature": "()"
   },
   "torch_npu.npu.memory.host_memory_stats": {
