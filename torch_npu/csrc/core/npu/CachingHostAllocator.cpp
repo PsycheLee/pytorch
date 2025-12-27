@@ -580,12 +580,25 @@ public:
 
     void resetHostAccumulatedStats() override
     {
-        resetAccumulatedStats(); // todo 适配虚拟内存
+        std::lock_guard<std::mutex> lock(stats_mutex_);
+        stats.allocations.reset_accumulated();
+        stats.allocated_bytes.reset_accumulated();
+
+        stats_.active_requests.reset_accumulated();
+        stats_.active_bytes.reset_accumulated();
+
+        stats.host_alloc_time.reset_accumulated();
+        stats.host_free_time.reset_accumulated();
     }
 
     void resetHostPeakStats() override
     {
-        resetPeakStats(); // todo 适配虚拟内存
+        std::lock_guard<std::mutex> lock(stats_mutex_);
+        stats_.allocations.reset_peak();
+        stats_.allocated_bytes.reset_peak();
+
+        stats_.active_requests.reset_peak();
+        stats_.active_bytes.reset_peak();
     }
 
     bool record_event(void* ptr, void* ctx, c10::Stream s) override
@@ -624,6 +637,8 @@ private:
     BlockPool blocks_pool;
 
     std::mutex mutex;
+
+    std::mutex stats_mutex_;
 
     // allocated or in use by a stream
     ska::flat_hash_map<void *, ExpandableBlock *> ptr_to_block_;
