@@ -1190,12 +1190,12 @@ at::HostStats CachingHostAllocator_getStats()
 
 void CachingHostAllocator_resetAccumulatedStats()
 {
-    return getNPUCachingHostAllocator().resetAccumulatedStats();
+    getNPUCachingHostAllocator().impl_->resetHostAccumulatedStats();
 }
 
 void CachingHostAllocator_resetPeakStats()
 {
-    return getNPUCachingHostAllocator().resetPeakStats();
+    getNPUCachingHostAllocator().impl_->resetHostPeakStats();
 }
 
 } // namespace at_npu::native
