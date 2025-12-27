@@ -12,6 +12,9 @@
 struct aclrtMemUsageInfo;
 struct aclOpExecutor;
 struct aclrtUuid;
+struct aclrtErrorInfo;
+struct aclrtMemUceInfoArray;
+struct aclrtErrorInfo;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -39,6 +42,23 @@ enum aclrtDevResLimitType {
     ACL_RT_DEV_RES_VECTOR_CORE = 1,
 };
 using aclrtDevResLimitType = enum aclrtDevResLimitType;
+
+enum aclrtErrorType{
+    ACL_RT_NO_ERROR = 0,
+    ACL_RT_ERROR_MEMORY = 1,
+    ACL_RT_ERROR_L2 = 2,
+    ACL_RT_ERROR_AICORE = 3,
+    ACL_RT_ERROR_LINK = 4,
+    ACL_RT_ERROR_OTHERS = 0xFFFF,
+};
+using aclrtErrorType = enum aclrtErrorType;
+
+enum aclrtAicoreErrorType {
+    ACL_RT_AICORE_ERROR_UNKOWN,
+    ACL_RT_AICORE_ERROR_SW,
+    ACL_RT_AICORE_ERROR_HW_LOCAL,
+};
+using aclrtAicoreErrorType = enum aclrtAicoreErrorType;
 
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
