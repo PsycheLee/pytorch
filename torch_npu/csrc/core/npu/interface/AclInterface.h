@@ -44,7 +44,7 @@ enum aclrtDevResLimitType {
 };
 using aclrtDevResLimitType = enum aclrtDevResLimitType;
 
-enum aclrtErrorType{
+enum aclrtErrorType {
     ACL_RT_NO_ERROR = 0,
     ACL_RT_ERROR_MEMORY = 1,
     ACL_RT_ERROR_L2 = 2,
