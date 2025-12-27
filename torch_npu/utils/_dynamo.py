@@ -1,10 +1,13 @@
 import inspect
 import sys
-from typing import Dict, List
+from typing import Dict, List, Any
 
 import torch
 from torch._dynamo.utils import tensortype_to_dtype
-from torch._dynamo.variables.torch import TorchCtxManagerClassVariable, TorchInGraphFunctionVariable
+from torch._dynamo.variables.torch import (
+    TorchCtxManagerClassVariable,
+    TorchInGraphFunctionVariable,
+)
 from torch._dynamo.variables.base import VariableTracker
 from torch._dynamo.variables.ctx_manager import AutocastModeVariable
 from torch._dynamo.variables.user_defined import UserDefinedClassVariable
@@ -43,8 +46,7 @@ class NPUAutocastModeVariable(AutocastModeVariable):
             else:
                 target_values.append(arg)
 
-        var = AutocastModeVariable(
-            target_values, initial_values=None, **kwargs)
+        var = AutocastModeVariable(target_values, initial_values=None, **kwargs)
         return var
 
 
@@ -89,15 +91,15 @@ def SkipFunctionVariable__new__(cls, value, reason=None, **kwargs):
 
 def TensorVariable_call_method(self, tx, name, args, kwargs):
     if (
-        name == 'type'
+        name == "type"
         and self.dtype is not None
         and len(args) == 0
         and isinstance(self.device, torch.device)
-        and self.device.type == 'npu'
+        and self.device.type == "npu"
     ):
         tensortype = next(k for k, v in tensortype_to_dtype.items() if self.dtype in v)
         constant_result = ConstantVariable.create(f"torch.npu.{tensortype.__name__}")
-        
+
         if len(args) == 1:
             return constant_result.getitem_const(args[0])
         elif args:
@@ -116,6 +118,7 @@ class _InductorNpuRegistry:
         if cls.has_initialized() or cls._disabled_register:
             return
         from torch_npu import _inductor
+
         cls._has_inited = True
 
     @classmethod
@@ -131,7 +134,7 @@ class _InductorNpuRegistry:
         if cls._has_inited:
             return True
         # Maybe initialized by call `import torch_npu._inductor` manually.
-        if 'torch_npu._inductor' in sys.modules:
+        if "torch_npu._inductor" in sys.modules:
             cls._has_inited = True
         return cls._has_inited
 
@@ -155,25 +158,69 @@ def register_inductor_npu():
 def patch_inductor_wrapper():
     from typing import Any, Optional
     from torch import _TorchCompileInductorWrapper
+
     src_call = _TorchCompileInductorWrapper.__call__
     src_apply_options = _TorchCompileInductorWrapper.apply_options
-    
+    src_init = _TorchCompileInductorWrapper.__init__
+
     def new_call(self, model_, inputs_):
-        if self.config.get('max_autotune', False):
+        if self.config.get("max_autotune", False):
             import os
-            os.environ['TORCHINDUCTOR_MAX_AUTOTUNE'] = '1'
+
+            os.environ["TORCHINDUCTOR_MAX_AUTOTUNE"] = "1"
         register_inductor_npu()
         return src_call(self, model_, inputs_)
-    
+
     def new_apply_options(self, options: Optional[Dict[str, Any]]):
         if options is not None and options.get("enable_shape_handling", False):
             if not is_inductor_npu_initialized():
                 register_inductor_npu()
             torch_npu._inductor.patch_shape_handling()
         src_apply_options(self, options)
-    
+
+    def new_init(self, mode, options, dynamic):
+        src_init(self, mode, options, dynamic)
+        if self.config.get("mlir_backend", False):
+            try:
+                import torch_mlir
+                from torch_mlir import ir
+            except:
+                raise ImportError("torch_mlir is not installed, install it first.")
+            from torch_npu._inductor.ascend_npu_ir.build_ext import (
+                build_ascend_npu_ir_ext,
+                set_torch_npu_library_path,
+            )
+
+            _has_inited = False
+            if not _has_inited:
+                _has_inited = True
+                build_ascend_npu_ir_ext()
+            set_torch_npu_library_path()
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
+                npu_inductor_plugin,
+            )
+        register_inductor_npu()
+
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.apply_options = new_apply_options
+    _TorchCompileInductorWrapper.__init__ = new_init
+
+
+def patch_inductor_get_config_copy():
+    from torch.utils._config_module import Config, ConfigModule, _ConfigEntry
+
+    src_get_config_copy = ConfigModule.get_config_copy
+
+    def new_get_config_copy(self) -> Dict[str, Any]:
+        ori_dict = src_get_config_copy(self)
+        if "mlir_backend" not in ori_dict:
+            ori_dict["mlir_backend"] = False
+            self._config["mlir_backend"] - _ConfigEntry(
+                Config(default=False, value_type=bool)
+            )
+        return ori_dict
+
+    ConfigModule.get_config_copy = new_get_config_copy
 
 
 def patch_dynamo_optimize():
@@ -181,8 +228,8 @@ def patch_dynamo_optimize():
 
     def npu_optimize(*args, **kwargs):
         backend = None
-        if 'backend' in kwargs.keys():
-            backend = kwargs['backend']
+        if "backend" in kwargs.keys():
+            backend = kwargs["backend"]
         elif len(args) == 1:
             backend = args[0]
 
@@ -192,10 +239,11 @@ def patch_dynamo_optimize():
         elif isinstance(backend, _TorchCompileWrapper):
             backend_name = backend.compiler_name
 
-        if backend_name == 'npu':
+        if backend_name == "npu":
             # Init torchair ahead of running model.
             _get_global_npu_backend(backend_name)
         return src_optimize(*args, **kwargs)
+
     torch._dynamo.optimize = npu_optimize
 
 
