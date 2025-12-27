@@ -118,8 +118,6 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         error_code = error_code_peek;                                        \
     }                                                                        \
     std::string device_error_msg = c10_npu::handleDeviceError(error_code);   \
-    std::string device_error_verbose = c10_npu::cacheDeviceErrorVerboseMsg(); \
-    device_error_msg += device_error_verbose;                                \
     if (!device_error_msg.empty()) {                                         \
         TORCH_CHECK(                                                         \
             false,                                                           \
@@ -145,8 +143,6 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     error_code = error_code_peek;                            \
                 }                                                            \
                 device_error_msg = c10_npu::handleDeviceError(error_code);   \
-                std::string device_error_verbose = c10_npu::cacheDeviceErrorVerboseMsg(); \
-                device_error_msg += device_error_verbose;                        \
             }                                                            \
             if (((error_code) == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) && (device_error_msg.empty())) {              \
                 static auto feature_not_support_warn_once = []() {               \
@@ -271,17 +267,6 @@ struct MemUceInfo {
     }
 };
 
-struct DeviceErrorInfo {
-    int device;
-    aclrtErrorInfo info;
-    bool is_valid;
-
-    DeviceErrorInfo() : device(-1), is_valid(false)
-    {
-        std::memset(&info, 0, sizeof(info));
-    }
-};
-
 C10_NPU_API const char *c10_npu_get_error_message();
 
 C10_NPU_API const std::string c10_npu_check_error_message(std::string& errmsg);
@@ -312,18 +297,7 @@ std::string handleDeviceError(int errorCode);
 
 std::string handleSuspectRemoteError(int errorCode);
 
-// test1
 bool isCannOOM(const std::string &errMsg);
-
-std::string cacheDeviceErrorVerboseMsg();
-
-void set_device_error_info(const DeviceErrorInfo& info);
-
-DeviceErrorInfo get_device_error_info();
-
-void clear_device_error_info();
-
-bool repair_device_error();
 
 
 } // namespace c10_npu
