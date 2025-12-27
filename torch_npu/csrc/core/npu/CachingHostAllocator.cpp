@@ -594,6 +594,9 @@ public:
 
         stats.active_requests.reset_peak();
         stats.active_bytes.reset_peak();
+
+        stats.host_alloc_time.reset_peak();
+        stats.host_free_time.reset_peak();
     }
 
     bool record_event(void* ptr, void* ctx, c10::Stream s) override
