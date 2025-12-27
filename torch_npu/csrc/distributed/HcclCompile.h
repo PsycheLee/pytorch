@@ -30,8 +30,11 @@ LOAD_FUNCTION(HcclCommWorkingDevNicSet)
 LOAD_FUNCTION(HcclCommRegister)
 LOAD_FUNCTION(HcclCommDeregister)
 LOAD_FUNCTION(HcclCommExchangeMem)
-LOAD_FUNCTION(HcclGroupStart)
-LOAD_FUNCTION(HcclGroupEnd)
+
+
+REGISTER_LIBRARY(libhcomm)
+REGISTER_FUNCTION(libhcomm, HcclGroupStart)
+REGISTER_FUNCTION(libhcomm, HcclGroupEnd)
 
 
 extern HcclResult hcclAlltoAllV(const void *sendBuf, const void *sendCounts, const void *sdispls,
@@ -328,8 +331,8 @@ HcclResult hcclGroupStart()
     using hcclGroupStartFunc = HcclResult(*)();
     static hcclGroupStartFunc func = nullptr;
     if (func == nullptr) {
-        func = (hcclGroupStartFunc)GET_FUNC(HcclGroupStart)
-    }
+        func = (hcclGroupStartFunc)GET_FUNCTION(libhcomm, HcclGroupStart)
+    
     TORCH_CHECK(func, "Failed to find function ", "HcclGroupStart", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func();
     return ret;
@@ -340,7 +343,7 @@ HcclResult hcclGroupEnd()
     using hcclGroupEndFunc = HcclResult(*)();
     static hcclGroupEndFunc func = nullptr;
     if (func == nullptr) {
-        func = (hcclGroupEndFunc)GET_FUNC(HcclGroupEnd)
+        func = (hcclGroupEndFunc)GET_FUNCTION(libhcomm, HcclGroupEnd)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclGroupEnd", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func();

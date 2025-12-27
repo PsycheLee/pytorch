@@ -3806,7 +3806,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     // comms have not been initiated yet, but run HcclGroupEnd before, so end it first
     for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
         (void)i;
-        HCCL_CHECK_ERROR(HcclGroupEnd());
+        HCCL_CHECK_ERROR(hcclGroupEnd());
     }
 
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
@@ -3814,7 +3814,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     // restart the HcclGroupStart
     for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
         (void)i;
-        HCCL_CHECK_ERROR(HcclGroupStart());
+        HCCL_CHECK_ERROR(hcclGroupStart());
     }
 
     // First let HCCL streams wait for input tensors allocation streams
@@ -4042,7 +4042,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     // comms have not been initiated yet, but run HcclGroupEnd before, so end it first
     for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
         (void)i;
-        HCCL_CHECK_ERROR(HcclGroupEnd());
+        HCCL_CHECK_ERROR(hcclGroupEnd());
     }
     if (hcclCommInitRootInfoConfigExist() && c10_npu::option::OptionsManager::GetP2PBufferSize() != 0) {
         key = getKeySendRecv(rank_, peer);
@@ -4059,7 +4059,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     // restart the HcclGroupStart
     for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
         (void)i;
-        HCCL_CHECK_ERROR(HcclGroupStart());
+        HCCL_CHECK_ERROR(hcclGroupStart());
     }
 
     // Bump the logical operation counter regardless of whether this op is
@@ -5673,12 +5673,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
 }
 
 void ProcessGroupHCCL::groupStart() {
-    HCCL_CHECK_ERROR(HcclGroupStart());
+    HCCL_CHECK_ERROR(hcclGroupStart());
     ++hcclActiveGroupCounter_;
 }
 
 void ProcessGroupHCCL::groupEnd() {
-    HCCL_CHECK_ERROR(HcclGroupEnd());
+    HCCL_CHECK_ERROR(hcclGroupEnd());
     --hcclActiveGroupCounter_;
 }
 
