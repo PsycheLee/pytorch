@@ -93,7 +93,6 @@ std::unordered_map<int, std::function<std::string(int)>> errCodeHandlerMap = {
 };
 
 MemUceInfo memUceInfo;
-DeviceErrorInfo deviceErrorInfo;
 
 std::mutex memUceInfoMutex;
 
