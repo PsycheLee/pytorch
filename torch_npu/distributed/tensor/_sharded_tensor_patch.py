@@ -1,5 +1,4 @@
 import copy
-from typing import List
 
 import torch
 from torch.distributed._shard.sharded_tensor import ShardedTensor
