@@ -1,6 +1,7 @@
 #include "AclInterface.h"
 #include <dlfcn.h>
 #include "third_party/op-plugin/op_plugin/utils/op_api_common.h"
+#include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
