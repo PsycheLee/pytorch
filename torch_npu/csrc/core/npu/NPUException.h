@@ -11,6 +11,7 @@
 #include <string>
 #include <unistd.h>
 #include <unordered_map>
+#include <type_traits>
 #include <regex>
 #include <c10/macros/Macros.h>
 #include <c10/util/Exception.h>
@@ -250,6 +251,23 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
 
 namespace c10_npu {
 
+namespace detail {
+template <typename T, typename = void>
+struct is_complete : std::false_type {};
+
+template <typename T>
+struct is_complete<T, decltype(void(sizeof(T)))> : std::true_type {};
+} // namespace detail
+
+struct AclrtErrorInfoOpaque {
+    unsigned char data[1];
+};
+
+using AclrtErrorInfoStorage = typename std::conditional<
+    detail::is_complete<aclrtErrorInfo>::value,
+    aclrtErrorInfo,
+    AclrtErrorInfoOpaque>::type;
+
 struct MemUceInfo {
     int device;
     aclrtMemUceInfo info[MAX_MEM_UCE_INFO_ARRAY_SIZE];
@@ -274,7 +292,7 @@ struct MemUceInfo {
 
 struct DeviceErrorInfo {
     int device;
-    aclrtErrorInfo info;
+    AclrtErrorInfoStorage info;
     bool is_valid;
 
     DeviceErrorInfo() : device(-1), is_valid(false)
