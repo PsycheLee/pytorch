@@ -145,9 +145,9 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     error_code = error_code_peek;                            \
                 }                                                            \
                 device_error_msg = c10_npu::handleDeviceError(error_code);   \
+                std::string device_error_verbose = c10_npu::cacheDeviceErrorVerboseMsg(); \
+                device_error_msg += device_error_verbose;                        \
             }                                                                \
-            std::string device_error_verbose = c10_npu::cacheDeviceErrorVerboseMsg(); \
-            device_error_msg += device_error_verbose;                        \
             if (((error_code) == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) && (device_error_msg.empty())) {              \
                 static auto feature_not_support_warn_once = []() {               \
                     printf("[WARN]%s,%s:%u:%s\n",                                \
