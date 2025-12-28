@@ -313,7 +313,7 @@ typedef enum aclrtAicoreErrorType {
 } aclrtAicoreErrorType;
 
 #define ACL_RT_MEM_UCE_INFO_MAX_NUM 20
-typedef struct {
+typedef struct aclrtMemUceInfoArray {
     size_t arraySize;
     aclrtMemUceInfo memUceInfoArray[ACL_RT_MEM_UCE_INFO_MAX_NUM];
 } aclrtMemUceInfoArray;
