@@ -44,6 +44,7 @@ from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mut
 from torch._inductor.lowering import (unsqueeze, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view, check_and_broadcast_indices, index_output_size_and_inner_fn, expand, clone, new_empty, scatter_fallback, full_like)
 from torch._inductor.virtualized import V, ops
 from .ir import IndexputTemplate, ScatterTemplate
+from torch_npu.npu._backends import get_soc_version
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 from .config import inductor_indirect_memory_simt_template
 from . import config as npu_config
@@ -745,54 +746,53 @@ def _register_npu_inductor_fallbacks():
         bias=None,
         eps=1e-5
     ):
-        # 性能考虑，bfloat16和float16先fallback
-        if ("Ascend910_95" in npu_config.target.arch or "Ascend910_93" in npu_config.target.arch) and \
+        # Performance consideration: fallback for bfloat16 and float16
+        if get_soc_version() >= 250 and \
             (x.dtype == torch.bfloat16 or x.dtype == torch.float16):
             return fallback_handler(aten.native_layer_norm.default)(x, normalized_shape, weight, bias, eps)
-        # 验证输入
+        # Validate input
         if not isinstance(normalized_shape, (list, tuple)):
             normalized_shape = (normalized_shape,)
         
         normalized_ndim = len(normalized_shape)
         input_shape = x.get_size()
         
-        # 计算需要归约的维度索引
+        # Calculate reduction dimension indices
         reduce_dims = list(range(len(input_shape) - normalized_ndim, len(input_shape)))
         
-        # 计算均值和方差
-        # 使用var_mean_helper_同时计算方差和均值
+        # Compute mean and variance
         var, mean = var_mean_helper_(
             x=x,
             axis=reduce_dims,
-            correction=0,  # 层归一化使用0校正（总体方差）
-            keepdim=True,  # 保持维度以便广播
+            correction=0,  # Layer normalization uses 0 correction (population variance)
+            keepdim=True,  # Keep dimensions for broadcasting
             return_mean=True
         )
         
-        # 计算归一化结果 (x - mean) / sqrt(var + eps)
-        x_normalized = sub(x, mean)  # x - mean
+        # Calculate normalized result (x - mean) / sqrt(var + eps)
+        x_normalized = sub(x, mean)
         
-        # 添加eps到方差
+        # Add eps to variance
         eps_tensor = ir.IndexingConstant(index=eps, dtype=var.get_dtype(), device=var.get_device())
         eps_tensor = ExpandView.create(eps_tensor, var.get_size())
         var_eps = add(var, eps_tensor)
         
-        # 计算 sqrt(var + eps) 的倒数
+        # Calculate reciprocal of sqrt(var + eps)
         inv_std = rsqrt(var_eps)  # 1 / sqrt(var + eps)
         
-        # 归一化
+        # Normalization
         normalized = mul(x_normalized, inv_std)
         
-        # 应用可选的仿射变换 (gamma * normalized + beta)
+        # Apply optional affine transformation (gamma * normalized + beta)
         if weight is not None:
-            # weight会自动广播，lowering的mul函数支持广播
+            # weight will be broadcast automatically, mul function in lowering supports broadcasting
             normalized = mul(normalized, weight)
         
         if bias is not None:
-            # add会自动广播
+            # add will be broadcast automatically
             normalized = add(normalized, bias)
         
-        # native_layer_norm返回三个值: 输出, 均值, 标准差倒数
+        # native_layer_norm returns three values: output, mean, reciprocal of standard deviation
         return normalized, mean, inv_std
 
     make_fallback(aten._log_softmax)
