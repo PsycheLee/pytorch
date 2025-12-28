@@ -215,7 +215,6 @@ std::string cacheDeviceErrorVerboseMsg()
 {
     clear_device_error_info();
     if (!c10_npu::acl::IsExistAclrtGetErrorVerbose()) {
-C
         ASCEND_LOGI("AclrtGetErrorVerbose not supported on current device.");
         return "";
     }
