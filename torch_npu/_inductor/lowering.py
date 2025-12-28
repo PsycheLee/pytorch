@@ -45,6 +45,7 @@ from torch_npu.npu._backends import get_soc_version
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 from . import config as npu_config
 
+
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
     if op in decompositions and not override_decomp:
         raise RuntimeError(f"both a fallback and a decomp for same op: {op}")
