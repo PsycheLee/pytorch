@@ -12,6 +12,7 @@
 typedef struct aclrtMemUsageInfo aclrtMemUsageInfo;
 typedef struct aclOpExecutor aclOpExecutor;
 struct aclrtUuid;
+struct aclrtIpcEventHandle;
 struct aclrtErrorInfo;
 struct aclrtMemUceInfoArray;
 struct aclrtErrorInfo;
