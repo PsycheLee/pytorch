@@ -3,8 +3,8 @@ import os  # noqa: C101
 from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
 import torch
 from torch._inductor import config
-from torch_npu.npu._backends import get_soc_version
 from triton.runtime.driver import driver
+from torch_npu.npu._backends import get_soc_version
 
 enable_npu_indexing = True
 
