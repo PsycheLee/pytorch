@@ -144,6 +144,12 @@ bool IsExistQueryEventRecordedStatus();
   */
 aclError AclQueryEventRecordedStatus(aclrtEvent event, aclrtEventRecordedStatus *status);
 
+aclError AclIpcGetEventHandle(aclrtEvent event, aclrtIpcEventHandle *handle);
+
+aclError AclIpcOpenEventHandle(aclrtIpcEventHandle handle, aclrtEvent *event);
+
+bool IsSupportIpcEvent();
+
 aclError AclProfilingInit(const char *profilerResultPath, size_t length);
 aclError AclProfilingStart(const aclprofConfig *profilerConfig);
 aclError AclProfilingStop(const aclprofConfig *profilerConfig);
