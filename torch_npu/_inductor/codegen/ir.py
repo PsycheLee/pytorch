@@ -240,7 +240,7 @@ def remove_zero_terms_impl(expr, var_ranges):
     return expr
 
 
-# 消除类似于2560*(((320*p1 + p2)//2560))当320*p1 + p2//2560恒为0的项以支持非线性化模块
+# Eliminate terms such as 2560(((320p1 + p2)//2560)) when (320*p1 + p2)//2560 is constantly zero
 def remove_zero_terms(indexing, var_ranges):
     for key, expr in indexing.items():
         if expr.has(FloorDiv):
