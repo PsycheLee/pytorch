@@ -3,6 +3,7 @@ import torch
 from torch import tensor, device
 from torch._dynamo.testing import rand_strided
 
+
 class Repro(torch.nn.Module):
     def __init__(self) -> None:
         super().__init__()
