@@ -20,6 +20,7 @@
 #include "torch_npu/csrc/core/npu/NPUErrorCodes.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 
+struct aclrtErrorInfo;
 
 #define C10_NPU_SHOW_ERR_MSG()                                           \
     do {                                                                 \

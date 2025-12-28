@@ -15,7 +15,6 @@ struct aclrtUuid;
 struct aclrtIpcEventHandle;
 struct aclrtErrorInfo;
 struct aclrtMemUceInfoArray;
-struct aclrtErrorInfo;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
