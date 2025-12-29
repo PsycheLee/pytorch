@@ -490,30 +490,30 @@ void TensorShelf::stash(std::vector<at::Tensor>& tensors)
 
 void TensorShelf::stash(TensorShelf& other)
 {
-  std::vector<at::Tensor>& otherVec = other.get();
-  this->stash(otherVec);
+    std::vector<at::Tensor>& otherVec = other.get();
+    this->stash(otherVec);
 }
 
 void TensorShelf::unstash()
 {
-  this->clear();
+    this->clear();
 }
 
 bool TensorShelf::empty()
 {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return tVector_.empty();
+    std::lock_guard<std::mutex> lock(mutex_);
+    return tVector_.empty();
 }
 
 void TensorShelf::clear()
 {
-  std::lock_guard<std::mutex> lock(mutex_);
-  tVector_.clear();
+    std::lock_guard<std::mutex> lock(mutex_);
+    tVector_.clear();
 }
 
 std::vector<at::Tensor>& TensorShelf::get()
 {
-  return tVector_;
+    return tVector_;
 }
 
 std::ostream& operator<<(std::ostream& output, const ProcessGroupHCCL::WorkHCCL& workHCCL)
@@ -3896,7 +3896,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
                 "Expecting same device across coalesced P2P operations. "
                             "Got device ", device.index(), " but expected ", coalescedDevice_.index());
             }
-        }   
+        }
         if (coalescedComm_ == nullptr) {
             coalescedComm_ = hcclComms[0];
         } else {
@@ -4107,7 +4107,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
 
     if (hcclCommInitRootInfoConfigExist() && c10_npu::option::OptionsManager::GetP2PBufferSize() != 0 && coalescing_state_ == 0) {
         key = getKeySendRecv(rank_, peer);
-        //p2p_peer_ = peer;
         p2pRank = rank_ <= peer ? 0 : 1;
         isSendRecvSelf = rank_ == peer;
         p2pTargetRank = isSendRecvSelf ? 0 : 1 - p2pRank;
@@ -4176,7 +4175,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         // This bypasses something in Work() that crashes if {tensor} is given as
         // output, not sure what
         work->outputs_ = std::make_shared<std::vector<at::Tensor>>(tensors);
-    } 
+    }
 
     // is npuGuard needed for the if block below, or can i swap them
     c10_npu::OptionalNPUGuard npuGuard;
@@ -5614,7 +5613,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::barrier(const c10d::BarrierOpti
     return work;
 }
 
-void ProcessGroupHCCL::startCoalescing() {
+void ProcessGroupHCCL::startCoalescing()
+{
     coalescedDevice_.set_index(-1);
     coalescedComm_ = nullptr;
     coalescedTensors_.clear();
@@ -5624,7 +5624,8 @@ void ProcessGroupHCCL::startCoalescing() {
 
 // `optype` is for specifying a composite optype, such as ALLGATHER and
 // REDUCE_SCATTER
-c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType optype) {
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType optype)
+{
     if (coalescedComm_ == nullptr) {
         // There is no actual work being coalesced, return here
         groupEnd();
@@ -5632,8 +5633,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
         return nullptr;
     }
     TORCH_CHECK(
-      coalescedDevice_.index() >= 0,
-      "Something went wrong. Did you call end_coalescing before start_coalescing?");
+        coalescedDevice_.index() >= 0,
+        "Something went wrong. Did you call end_coalescing before start_coalescing?");
 
     // `coalescedComm_` should have same set of comms across collectives
     auto comm = coalescedComm_;
@@ -5692,19 +5693,22 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
     return work;
 }
 
-void ProcessGroupHCCL::groupStart() {
+void ProcessGroupHCCL::groupStart()
+{
     HCCL_CHECK_ERROR(hcclGroupStart());
     ++hcclActiveGroupCounter_;
 }
 
-void ProcessGroupHCCL::groupEnd() {
+void ProcessGroupHCCL::groupEnd()
+{
     HCCL_CHECK_ERROR(hcclGroupEnd());
     --hcclActiveGroupCounter_;
 }
 
-c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing() {
-  // Default OpType to COALESCED if not specified
-  return endCoalescing(c10d::OpType::COALESCED);
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing()
+{
+    // Default OpType to COALESCED if not specified
+    return endCoalescing(c10d::OpType::COALESCED);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(
