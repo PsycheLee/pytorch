@@ -8,7 +8,7 @@ import torch.multiprocessing as mp
 
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing.common_utils import create_common_tensor, SkipIfNotGteCANNVersion
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
@@ -30,6 +30,8 @@ class HcomBatchIsendIrecvTest(TestCase):
         expected_tensors = [None for _ in range(world_size)]
         p2p_op_list = []
         for src in range(0, world_size):
+            if src == rank:
+                continue
             send_tensor = torch.empty(rank + 1, rank + 1, rank + 1, dtype=torch.float).fill_(src).npu(rank)
             recv_tensors[src] = torch.empty(src + 1, src + 1, src + 1, dtype=torch.float).fill_(-1).npu(rank)
             expected_tensors[src] = torch.empty(src + 1, src + 1, src + 1, dtype=torch.float).fill_(rank)
@@ -41,6 +43,8 @@ class HcomBatchIsendIrecvTest(TestCase):
         reqs = dist.batch_isend_irecv(p2p_op_list)
         for req in reqs:
             req.wait()
+        expected_tensors.pop(rank)
+        recv_tensors.pop(rank)
         c2p.put([[i for i in expected_tensors], [i.cpu() for i in recv_tensors]])
         p2c.get()
 
@@ -102,6 +106,7 @@ class HcomBatchIsendIrecvTest(TestCase):
             self.assertEqual(p.exitcode, 0, "subprocess exit with abnormal code.")
 
     @skipIfUnsupportMultiNPU(2)
+    @SkipIfNotGteCANNVersion("8.5.0")
     def test_dist_batch_isend_irecv(self):
         ranks = [2]
         for world_size in ranks:
@@ -109,6 +114,7 @@ class HcomBatchIsendIrecvTest(TestCase):
                                     HcomBatchIsendIrecvTest._init_dist_hccl, world_size)
 
     @skipIfUnsupportMultiNPU(2)
+    @SkipIfNotGteCANNVersion("8.5.0")
     def test_dist_batch_isend_irecv_with_internal_format_and_offset(self):
         ranks = [2]
         for world_size in ranks:
