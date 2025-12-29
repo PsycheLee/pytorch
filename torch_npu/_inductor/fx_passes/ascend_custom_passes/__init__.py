@@ -6,7 +6,7 @@ from ..utils.fx_pass_level import FxPassLevel, PassType
 from ...config import log
 
 
-for _, module_name, _ in pkgutil.iter_modules(__path__]):
+for _, module_name, _ in pkgutil.iter_modules(__path__):
     importlib.import_module(f"{__name__}.{module_name}")
 
 
