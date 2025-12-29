@@ -1,13 +1,12 @@
 import pkgutil
 import importlib
-import torch_npu._inductor.fx_passes.ascend_custom_passes as ascend_custom_passes
 from ..utils.check_mode import is_inference_check
 from .register_custom_pass import ASCEND_CUSTOME_PASS_REGISTER
 from ..utils.fx_pass_level import FxPassLevel, PassType
 from ...config import log
 
 
-for _, module_name, _ in pkgutil.iter_modules(ascend_custom_passes.__path__]):
+for _, module_name, _ in pkgutil.iter_modules(__path__]):
     importlib.import_module(f"{__name__}.{module_name}")
 
 
