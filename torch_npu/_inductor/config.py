@@ -81,6 +81,7 @@ class catlass:
         os.environ.get("CATLASS_EPILOGUE_FUSION", "0") == "1"
     )
 
+    # Note: Experimental function
     catlass_evg_fusion_enable = (
         os.environ.get("CATLASS_EVG_FUSION", "0") == "1"
     )
