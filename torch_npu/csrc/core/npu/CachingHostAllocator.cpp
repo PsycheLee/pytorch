@@ -533,10 +533,7 @@ public:
     void resetHostAccumulatedStats() override
     {
         std::lock_guard<std::mutex> lock(stats_mutex_);
-        stats.allocation.reset_accumulated();
         stats.allocated_bytes.reset_accumulated();
-
-        stats.segment.reset_accumulated();
         stats.reserved_bytes.reset_accumulated();
 
         stats.host_alloc_time.reset_accumulated();
@@ -546,10 +543,7 @@ public:
     void resetHostPeakStats() override
     {
         std::lock_guard<std::mutex> lock(stats_mutex_);
-        stats_.allocation.reset_peak();
         stats.allocated_bytes.reset_peak();
-
-        stats.segment.reset_peak();
         stats.reserved_bytes.reset_peak();
 
         stats.host_alloc_time.reset_peak();
