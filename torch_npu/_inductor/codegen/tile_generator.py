@@ -113,7 +113,7 @@ class TileGenerator:
         stop_numel_threshold = 0 if len(self.configs) < 10 or self.tiny_kernel else self.stop_numel + 100
         if self.valid_tile_numel(total_numel) and not self.find_config(newcfg) and total_numel >= stop_numel_threshold:
             self.configs.append(Config(newcfg, num_warps=1, num_stages=1))
-             return True
+            return True
         return False
 
     def desecnd_all_low_dims_with_all_blocks(self):
