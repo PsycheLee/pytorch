@@ -9,6 +9,7 @@ from torch_npu._inductor.npu_fusion_attention_graph import NpuGraphAttentionFunc
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
+# test
 class TestNpuFusionAttentionGraph(TestCase):
     def test_npu_graph_attention_function(self):
         query = torch.randn(2, 4, 8, 16, device='npu', requires_grad=True)
