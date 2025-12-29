@@ -200,9 +200,9 @@ def host_memory_stats() -> dict[str, Any]:
 
     - ``"num_host_alloc"`` / ``"num_host_free"``: blocks created to grow the
       pool / cached blocks returned to NPU (matches allocations allocated/freed).
-    - ``"host_alloc_time.{total,max,min,count,avg}"``: time in NPU alloc calls
+    - ``"host_alloc_time.{total,max,min,count,avg}"``: time in host alloc calls
       when growing the pool (microseconds).
-    - ``"host_free_time.{total,max,min,count,avg}"``: time in NPU free calls
+    - ``"host_free_time.{total,max,min,count,avg}"``: time in host free calls
       when cached blocks are returned (microseconds).
 
     Block sizes are rounded up to the next power of two before calling NPU, so

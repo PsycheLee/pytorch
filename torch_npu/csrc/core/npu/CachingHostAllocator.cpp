@@ -41,12 +41,6 @@ constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded t
 constexpr size_t segmentSize = 20971520;              // segment size 20M
 constexpr size_t deviceTotalSize = 68719476736;       // 64 GB
 
-void update_stat(c10::CachingAllocator::Stat &stat, int64_t amount)
-{
-    stat.current += amount;
-    stat.peak = std::max(stat.current, stat.peak);
-}
-
 struct ExpandableBlock;
 using Comparison = bool (*)(const ExpandableBlock *, const ExpandableBlock *);
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b);
@@ -724,7 +718,15 @@ private:
 
     void unmap_block(ExpandableBlock *block)
     {
+        auto start = std::chrono::steady_clock::now();
         auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr_, block->size_ });
+        auto end = std::chrono::steady_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+        // Update the statistics on the time spent on AclrtUnmapMem/AclrtFreePhysical
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.host_free_time.increase(duration.count());
+        }
         if (unmapped.size == 0) {
             return;
         }
@@ -751,8 +753,10 @@ private:
         block->ptr_ = unmapped.ptr;
         block->size_ = unmapped.size;
         block->mapped = false;
-        update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(unmapped.size));
-
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.allocated_bytes.decrease(unmapped.size);
+        }
         try_merge_blocks(block, block->prev, *block->pool);
         try_merge_blocks(block, block->next, *block->pool);
         block->pool->unmapped.insert(block);
@@ -809,7 +813,10 @@ private:
     {
         AT_ASSERT(!block->allocated_ && block->event_count_ == 0, PTA_ERROR(ErrCode::VALUE));
 
-        update_stat(stats.active_bytes, -static_cast<std::int64_t>(block->size_));
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.active_bytes.decrease(block->size_);
+        }
         auto &pool = *block->pool;
         const std::array<ExpandableBlock *, 2> merge_candidates = { block->prev, block->next };
         for (ExpandableBlock *merge_candidate : merge_candidates) {
@@ -1003,7 +1010,10 @@ private:
 
         try_merge_blocks(to_map, to_map->prev, pool);
         try_merge_blocks(to_map, to_map->next, pool);
-        update_stat(stats.allocated_bytes, static_cast<std::int64_t>(mapped_range.size));
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.allocated_bytes.increase(mapped_range.size);
+        }
         pool.blocks.insert(to_map);
         return true;
     }
@@ -1016,6 +1026,7 @@ private:
         // unmapped -> free -> *
         // free -> unmapped -> *
 
+        auto start = std::chrono::steady_clock::now();
         if (!candidate->mapped && !map_block(candidate, std::min(candidate->size_, size), pool)) {
             return nullptr;
         }
@@ -1035,6 +1046,13 @@ private:
             candidate = new_candidate;
         }
         pool->blocks.erase(candidate);
+        auto end = std::chrono::steady_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+        // Update the statistics on the time spent on AclrtMallocPhysical/AclrtMapMem
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.host_alloc_time.increase(duration.count());
+        }
         return candidate;
     }
 
@@ -1068,7 +1086,10 @@ private:
         block->allocated_ = true;
         block->requested_size = orig_size;
         ptr_to_block_[block->ptr_] = block;
-        update_stat(stats.active_bytes, static_cast<std::int64_t>(block->size_));
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.active_bytes.increase(block->size_);
+        }
         return block;
     }
 
