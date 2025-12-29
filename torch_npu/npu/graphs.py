@@ -189,11 +189,11 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
             out_args = [args[0], args[2]]
             out_kwargs_keys = [
                 'input_layout',
-                'quant_scale2',
+                'quant_scale_out',
                 'block_table',
-                'num_heads',
+                'num_query_heads',
                 'num_key_value_heads',
-                'softmax_lse_flag',
+                'return_softmax_lse',
                 'query_rope']
             out_kwargs = {key: kwargs[key] for key in out_kwargs_keys if key in kwargs}
             output, softmax_lse = torch_npu._npu_fused_infer_attention_score_v2_infer_output(*out_args, **out_kwargs)
