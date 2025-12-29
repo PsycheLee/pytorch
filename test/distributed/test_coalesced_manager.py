@@ -11,7 +11,7 @@ import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
-from torch_npu.utils.collect_env import get_cann_version
+
 
 class HcomCoalescedManagerTest(TestCase):
     @classmethod
@@ -52,8 +52,9 @@ class HcomCoalescedManagerTest(TestCase):
 
         for _ in range(world_size):
             rank, dst, output_list = c2p.get()
+            output_num = len(output_list)
             if rank == dst:
-                for i in range(len(output_list)):
+                for i in range(output_num):
                     self.assertEqual(output_list[i], expected_list[i],
                                     "rank {} world_size {} dtype {} shape {} Expect receive tensor {} but got {}.".format(
                                         rank, world_size, expected_list[i].dtype, expected_list[i].shape, expected_list[i], output_list[i]))
