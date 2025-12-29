@@ -1,6 +1,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
 
@@ -30,6 +31,21 @@ std::unordered_map<ErrCode, std::string> errCodeMap = {
     {ErrCode::HCCL, "call hccl api failed"},
     {ErrCode::GE, "call ge api failed"}
 };
+
+static std::string formatDeviceErrorVerbose(const aclrtErrorInfo& deviceErrInfo)
+{
+    static const std::unordered_map<int, std::string> errTypeName = {
+        {ACL_RT_ERROR_MEMORY, "memory error"},
+        {ACL_RT_ERROR_L2, "l2 error"},
+        {ACL_RT_ERROR_AICORE, "aicore error"},
+        {ACL_RT_ERROR_LINK, "link error"},
+        {ACL_RT_ERROR_OTHERS, "others error"}
+    };
+    auto iter = errTypeName.find(static_cast<int>(deviceErrInfo.errorType));
+    std::string type_desc = (iter != errTypeName.end()) ? iter->second : "unknown error";
+    return "device error type " + std::to_string(static_cast<int>(deviceErrInfo.errorType)) +
+        " (" + type_desc + ")";
+}
 
 c10::WarningHandler* getBaseHandler_()
 {
@@ -91,8 +107,10 @@ std::unordered_map<int, std::function<std::string(int)>> errCodeHandlerMap = {
 };
 
 MemUceInfo memUceInfo;
+DeviceErrorInfo deviceErrorInfo;
 
 std::mutex memUceInfoMutex;
+std::mutex deviceErrorInfoMutex;
 
 void set_mem_uce_info(MemUceInfo& info)
 {
@@ -110,6 +128,24 @@ void clear_mem_uce_info()
 {
     std::lock_guard<std::mutex> lock(memUceInfoMutex);
     memUceInfo.clear();
+}
+
+void set_device_error_info(const DeviceErrorInfo& info)
+{
+    std::lock_guard<std::mutex> lock(deviceErrorInfoMutex);
+    deviceErrorInfo = info;
+}
+
+DeviceErrorInfo get_device_error_info()
+{
+    std::lock_guard<std::mutex> lock(deviceErrorInfoMutex);
+    return deviceErrorInfo;
+}
+
+void clear_device_error_info()
+{
+    std::lock_guard<std::mutex> lock(deviceErrorInfoMutex);
+    deviceErrorInfo = DeviceErrorInfo();
 }
 
 const std::string c10_npu_check_error_message(std::string& errmsg)
@@ -147,6 +183,14 @@ const std::string c10_npu_check_error_message(std::string& errmsg)
     return "";
 }
 
+static std::string fetchDeviceErrorVerbose()
+{
+    auto cached_info = get_device_error_info();
+    if (cached_info.is_valid) {
+        return formatDeviceErrorVerbose(cached_info.info);
+    }
+    return cacheDeviceErrorVerboseMsg();
+}
 
 const char *c10_npu_get_error_message()
 {
@@ -165,6 +209,49 @@ const char *c10_npu_get_error_message()
         c10_npu::setRepoErrMsg(errmsg);
         return errmsg;
     }
+}
+
+std::string cacheDeviceErrorVerboseMsg()
+{
+    clear_device_error_info();
+    if (!c10_npu::acl::IsExistAclrtGetErrorVerbose()) {
+        ASCEND_LOGI("AclrtGetErrorVerbose not supported on current device.");
+        return "";
+    }
+    int32_t device = static_cast<int32_t> (c10_npu::current_device());
+    DeviceErrorInfo cacheInfo;
+    cacheInfo.device = device;
+    auto ret = c10_npu::acl::AclrtGetErrorVerbose(device, &cacheInfo.info);
+    if (ret != ACL_ERROR_NONE) {
+        std::string err_msg = "AclrtGetErrorVerbose failed, device is " + std::to_string(device) +
+            ", error code is " + std::to_string(ret) +
+            ", error type is " + std::to_string(static_cast<int>(cacheInfo.info.errorType));
+        TORCH_CHECK(false, err_msg);
+    }
+    cacheInfo.is_valid = true;
+    set_device_error_info(cacheInfo);
+    std::string err_msg = formatDeviceErrorVerbose(cacheInfo.info);
+    return err_msg;
+}
+
+bool repair_device_error()
+{
+    auto error_info = get_device_error_info();
+    if (!error_info.is_valid) {
+        return false;
+    }
+    if (!c10_npu::acl::IsExistAclrtRepairError()) {
+        ASCEND_LOGI("AclrtRepairError not supported on current device.");
+        return false;
+    }
+    auto ret = c10_npu::acl::AclrtRepairError(error_info.device, &error_info.info);
+    if (ret != ACL_ERROR_NONE) {
+        std::string err_msg = "AclrtRepairError failed, device is " + std::to_string(error_info.device) +
+            ", error code is " + std::to_string(ret) +
+            ", error type is " + std::to_string(static_cast<int>(error_info.info.errorType));
+        TORCH_CHECK(false, err_msg);
+    }
+    return true;
 }
 
 void record_mem_hbm_ecc_error()
