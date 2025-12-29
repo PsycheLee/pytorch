@@ -913,6 +913,8 @@ class NPUCachingAutotuner(CachingAutotuner):
                 self.precompile_time_taken_ns = time.time_ns() - start_time
             if len(self.launchers) > 1:
                 self.autotune_to_one_config(*args, **kwargs)
+            log.debug(f"best config of kernel: {self.inductor_meta.get("kernel_name", "")} "
+                      f"config: {self.launchers[0].config}")
 
         if not getattr(
                 self.launchers[0].config, "found_by_coordesc", False
