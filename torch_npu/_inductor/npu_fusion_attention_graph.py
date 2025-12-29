@@ -136,8 +136,9 @@ class NpuGraphAttentionFunction(Function):
             gen_mask_parallel=ctx.gen_mask_parallel, sync=ctx.sync
         )
         return (
-        grad_query, grad_key, grad_value, None, None, grad_pse, None, None, None, None, None, None, None, None, None,
-        None, None, None, None, None, None, None, None, None, None, None)
+            grad_query, grad_key, grad_value, None, None, grad_pse, None, None, None, None, None, None, None,
+            None, None, None, None, None, None
+        )
 
 
 def npu_fusion_attention_graph(query, key, value, head_num, input_layout, pse=None, padding_mask=None,
@@ -250,4 +251,3 @@ def register_fa_pass():
         register_replacement(
             **register_replacement_kwargs,
         )
-
