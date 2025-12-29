@@ -87,6 +87,7 @@ class catlass:
         os.environ.get("TORCHINDUCTOR_PROFILE_WITH_DO_BENCH_USING_PROFILING", "0") == "1"
     )
 
+    # Note: This fuction is not implemented yet.
     # enable generation of inline standalone runner in CATLASS CPP generated code
     # which allows to compile the generated code into a standalone executable.
     generate_test_runner: bool = (
