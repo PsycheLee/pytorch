@@ -270,8 +270,6 @@ typedef void* aclrtDrvMemHandle;
 
 typedef void (*aclrtCallback)(void *userData);
 
-typedef void (*aclrtHostFunc)(void *args);
-
 typedef void (*aclrtExceptionInfoCallback)(aclrtExceptionInfo *exceptionInfo);
 
 typedef enum aclrtDeviceStatus {
@@ -298,6 +296,40 @@ typedef struct aclrtMemUceInfo {
     size_t len;
     size_t reserved[UCE_INFO_RESERVED_SIZE];
 } aclrtMemUceInfo;
+
+typedef enum {
+    ACL_RT_NO_ERROR = 0,
+    ACL_RT_ERROR_MEMORY = 1,
+    ACL_RT_ERROR_L2 = 2,
+    ACL_RT_ERROR_AICORE = 3,
+    ACL_RT_ERROR_LINK = 4,
+    ACL_RT_ERROR_OTHERS = 0xFFFF,
+} aclrtErrorType;
+
+typedef enum aclrtAicoreErrorType {
+    ACL_RT_AICORE_ERROR_UNKOWN,
+    ACL_RT_AICORE_ERROR_SW,
+    ACL_RT_AICORE_ERROR_HW_LOCAL,
+} aclrtAicoreErrorType;
+
+#define ACL_RT_MEM_UCE_INFO_MAX_NUM 20
+typedef struct aclrtMemUceInfoArray {
+    size_t arraySize;
+    aclrtMemUceInfo memUceInfoArray[ACL_RT_MEM_UCE_INFO_MAX_NUM];
+} aclrtMemUceInfoArray;
+
+typedef union aclrtErrorInfoDetail {
+    aclrtMemUceInfoArray uceInfo;
+    aclrtAicoreErrorType aicoreErrType;
+} aclrtErrorInfoDetail;
+
+typedef struct aclrtErrorInfo {
+    uint8_t tryRepair;
+    uint8_t hasDetail;
+    uint8_t reserved[2];
+    aclrtErrorType errorType;
+    aclrtErrorInfoDetail detail;
+} aclrtErrorInfo;
 
 typedef enum aclrtCmoType {
     ACL_RT_CMO_TYPE_PREFETCH = 0,
@@ -2114,6 +2146,31 @@ ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOutV2(uint64_t timeout, uint64
 
 /**
  * @ingroup AscendCL
+ * @brief set stream attribute
+ * @param [in] stream       stream handle
+ * @param [in] stmAttrType  stream attribute type, which value can be:
+ *                             ACL_STREAM_ATTR_FAILURE_MODE, ACL_STREAM_ATTR_FLOAT_OVERFLOW_CHECK
+ *                             or ACL_STREAM_ATTR_USER_CUSTOM_TAG
+ * @param [in] value        stream attribute value
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType,
+    aclrtStreamAttrValue *value);
+
+/**
+ * @ingroup AscendCL
+ * @brief get uuid of device by device id
+ * @param [in] deviceId        device id
+ * @param [out] uuid           16-byte Universally Unique Identifier for
+ *                             globally unique identification of an NPU device.
+ * @retval ACL_SUCCESS The function is successfully executed
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
+
+/**
+ * @ingroup AscendCL
  * @brief Write data to the specified memory. Asynchronous Interface.
  *
  * @param devAddr [IN]  Memory address on the Device side.
@@ -2141,46 +2198,28 @@ ACL_FUNC_VISIBILITY aclError aclrtValueWrite(void* devAddr, uint64_t value, uint
 ACL_FUNC_VISIBILITY aclError aclrtValueWait(void* devAddr, uint64_t value, uint32_t flag, aclrtStream stream);
 
 /**
- * @brief set stream attribute
- * @param [in] stream       stream handle
- * @param [in] stmAttrType  stream attribute type, which value can be:
- *                             ACL_STREAM_ATTR_FAILURE_MODE, ACL_STREAM_ATTR_FLOAT_OVERFLOW_CHECK
- *                             or ACL_STREAM_ATTR_USER_CUSTOM_TAG
- * @param [in] value        stream attribute value
+ * @ingroup AscendCL
+ * @brief Get detailed error information of the device
+ *
+ * @param deviceId [IN]   the device ID
+ * @param errorInfo [OUT] the error information
+ *
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType,
-    aclrtStreamAttrValue *value);
+ACL_FUNC_VISIBILITY aclError aclrtGetErrorVerbose(int32_t deviceId, aclrtErrorInfo *errorInfo);
 
 /**
  * @ingroup AscendCL
- * @brief get uuid of device by device id
- * @param [in] deviceId        device id
- * @param [out] uuid           16-byte Universally Unique Identifier for
- *                             globally unique identification of an NPU device.
- * @retval ACL_SUCCESS The function is successfully executed
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
-
-/**
- * @ingroup AscendCL
- * @brief Add a callback function to be executed on the host
- *        to the task queue of the Stream
- *        Difference between this api and "aclrtLaunchCallback" is that
- *        thread will be created and registered inside this interface
- *        automatically, while "aclrtLaunchCallback" need manual registration.
- *        For details please refer to official API document
- * @param [in] stream   the stream to launch callback func
- * @param [in] func     callback func to launch
- *                      The function prototype of the callback function is:
- *                      typedef void (*aclrtHostFunc)(void *args);
- * @param [in] args     args for callback func
+ * @brief Repair device errors
+ *
+ * @param deviceId [IN]   the device ID
+ * @param errorInfo [IN]  the error information
+ *
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
+ACL_FUNC_VISIBILITY aclError aclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo);
 
 #ifdef __cplusplus
 }
