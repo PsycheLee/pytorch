@@ -131,7 +131,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
             PTA_ERROR(ErrCode::ACL));                                        \
     }                                                                        \
 
-// add test    
+// test    
 #define NPU_CHECK_ERROR_CHECK_UCE(err_code, check_uce, ...)                  \
     do {                                                                     \
         int error_code = err_code;                                           \
