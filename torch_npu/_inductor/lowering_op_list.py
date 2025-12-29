@@ -9,7 +9,6 @@ prims = torch.ops.prims
 
 GENERATE_LIST = [
     prims.device_put,
-    triton_kernel_wrapper_mutation,
     prims.iota,
     aten.full,
     aten.mul,
@@ -79,7 +78,8 @@ GENERATE_LIST = [
     aten.squeeze,
     aten.copy,
     aten.copy_,
-    aten.reciprocal
+    aten.reciprocal,
+    triton_kernel_wrapper_mutation,
 ]
 
 GENERATE_LIST2 = [
