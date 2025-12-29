@@ -990,9 +990,6 @@ protected:
 
     TensorShelf coalescedTensors_;
 
-    // Globle param, used in endCoalescing
-    int p2p_peer_ = -1;
-
     // map from the key: "group name + pg counter (ID)" to the
     // HCCL Master ID count. This needs to be group and pg specific
 
