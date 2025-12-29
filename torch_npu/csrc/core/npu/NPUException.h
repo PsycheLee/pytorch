@@ -260,7 +260,6 @@ struct is_complete<T, decltype(void(sizeof(T)))> : std::true_type {};
 } // namespace detail
 
 struct AclrtErrorInfoOpaque {
-    // unsigned char data[1];
     u_int32_t data;
 };
 
