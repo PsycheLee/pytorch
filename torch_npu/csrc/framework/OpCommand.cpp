@@ -42,7 +42,7 @@ std::atomic<bool> g_used_aclop{false};
 namespace at_npu {
 namespace native {
 
-static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.dispatch");
+static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.dispatch.time");
 
 OpCommand::OpCommand()
 {
