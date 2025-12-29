@@ -107,7 +107,7 @@ class HcomBatchIsendIrecvTest(TestCase):
             self.assertEqual(p.exitcode, 0, "subprocess exit with abnormal code.")
 
     @skipIfUnsupportMultiNPU(2)
-    @unittest.skipIf(get_cann_version() < "8.5.0", "CANN doesn't support now.")
+    @SkipIfNotGteCANNVersion("8.5.0")
     def test_dist_batch_isend_irecv(self):
         ranks = [2]
         for world_size in ranks:
