@@ -5,6 +5,7 @@ from torch_npu import npu_dtype_cast, _npu_dtype_cast
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
+npu = torch.ops.npu
 
 GENERATE_LIST = [
     prims.iota,

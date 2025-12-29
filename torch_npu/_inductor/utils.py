@@ -1,4 +1,8 @@
+from __future__ import annotations
+
 import functools
+from typing import List, Optional
+
 import torch
 import torch_npu
 
