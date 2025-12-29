@@ -11,6 +11,7 @@ import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.utils.collect_env import get_cann_version
 
 class HcomCoalescedManagerTest(TestCase):
     @classmethod
@@ -75,6 +76,7 @@ class HcomCoalescedManagerTest(TestCase):
         return expected
 
     @skipIfUnsupportMultiNPU(2)
+    @unittest.skipIf(get_cann_version() < "8.5.0", "CANN doesn't support now.")
     def test_all_reduce_coalesced_manager_hccl(self):
         # CI currently supports only 2 devices
         ranks = [2]
