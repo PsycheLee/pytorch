@@ -414,9 +414,7 @@ class TileAutotune:
 class GemmAutotune:
     def __init__(self, arch_type):
         self.arch_type = arch_type
-        self.tile_autotune = (
-            TileAutotune(arch_type) if config.catlass.catlass_use_gemm_autotune else None
-        )
+        self.tile_autotune = (TileAutotune(arch_type))
         if self.arch_type == ArchType.A2:
             self._default_tile_descs = _a2_default_tile_descs
         elif self.arch_type == ArchType.A5:
@@ -450,9 +448,8 @@ class GemmAutotune:
         # default l1 stages & size
         l1_stages = 2
         l1_size = 1 << 19  # 512k
-        if self.tile_autotune:
-            l1_stages = self.tile_autotune.L1Stages
-            l1_size = self.tile_autotune.L1Size
+        l1_stages = self.tile_autotune.L1Stages
+        l1_size = self.tile_autotune.L1Size
 
         new_l1_tile = may_adjust_l1_tileshape(
             dtype_size, *tuple(tile.l1_tile_shape), l1_stages=l1_stages, l1_size=l1_size
@@ -461,8 +458,7 @@ class GemmAutotune:
 
     def _get_tile_configs(self, op_kind, dispatch_policy, dtype_size, shape_desc):
         if (
-            self.tile_autotune is not None
-            and shape_desc is not None
+            shape_desc is not None
             and _is_support_tile_autotune(op_kind)
         ):
             res = self.tile_autotune.gen_tile_configs(

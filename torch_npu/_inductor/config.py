@@ -74,9 +74,6 @@ class catlass:
     # Wheter to ignore GEMM template for standard matmul
     catlass_ignore_gemm_in_standard_mm: bool = True
 
-    # Whether to use catlass matmul autotune to generate tile config
-    catlass_use_gemm_autotune: bool = True
-
     catlass_epilogue_fusion_enable = (
         os.environ.get("CATLASS_EPILOGUE_FUSION", "0") == "1"
     )
