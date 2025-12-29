@@ -1,120 +1,117 @@
-import itertools
-from typing import Callable, Optional
+import copy
 
 import torch
-from torch.distributed.tensor._dtensor_spec import DTensorSpec
-from torch.distributed.tensor._op_schema import (
-    OpSchema,
-    OpSpec,
-    OpStrategy,
-    PlacementList,
-)
-from torch.distributed.tensor._ops.utils import (
-    generate_redistribute_costs,
-    is_tensor_shardable
-)
-from torch.distributed.tensor.device_mesh import DeviceMesh
-
-try:
-    from torch.utils._cxx_pytree import tree_leaves
-except ImportError:
-    from torch.utils._pytree import tree_leaves
+from torch.distributed._shard.sharded_tensor import ShardedTensor
+from torch.distributed._shard.sharded_tensor.shard import Shard
 
 
-def _patched_kwargs_strategy(self) -> tuple[OpStrategy, ...]:
-    kwargs_vals = (
-        tree_leaves(self.kwargs_schema)
-        if self.schema_info is not None and self.schema_info.needs_pytree
-        else self.kwargs_schema.values()
-    )
-    return tuple(item for item in kwargs_vals if isinstance(item, OpStrategy))
+def _patched_sharded_tensor_npu(
+        self,
+        device=None,
+        non_blocking=False,
+        memory_format=torch.preserve_format,
+        process_group=None,
+) -> ShardedTensor:
+    """
+    Returns a copy of this object in NPU memory, if the original ShardedTensor
+    is on CPU, we will move the local shard to the current NPU device of each
+    process in a SPMD fashion.
+    If this ShardedTensor is already on NPU memory and local shards on each rank are
+    already on current device, we still returns a new ShardedTensor object with new
+    metadata, but no underlying data movements are performed.
 
+    .. note:: When moving a ShardedTensor from CPU to NPU, the ShardedTensor might
+        need to be managed by a different type of ProcessGroup that is compatible
+        with NPU, it is the user's responsibility to explicitly pass in a new
+        process_group that is compatible with NPU.
 
-def _patched_expand_to_full_mesh_op_strategy(
-    mesh: DeviceMesh,
-    op_schema: OpSchema,
-    single_mesh_dim_strategies: list[PlacementList],
-    *,
-    input_index: int = 1,
-    inplace_op: bool = False,
-    is_valid_strategy_cb: Optional[
-        Callable[[list[DTensorSpec], tuple[Optional[DTensorSpec], ...]], bool]
-    ] = None,
-) -> OpStrategy:
-    # Expand the single_mesh_dim_strategies to full mesh dim strategies.
-    all_mesh_dim_strategies = [single_mesh_dim_strategies] * mesh.ndim
+    Args:
+        device (torch.device/str, optional): Target NPU device (only "npu" without index is supported).
+            Defaults to None, which uses current NPU device.
+        non_blocking (bool, optional): If True, the copy is asynchronous with respect to the host.
+            Defaults to False.
+        memory_format (torch.memory_format, optional): Desired memory format of the tensor after move.
+            Only torch.preserve_format or torch.contiguous_format is supported. Defaults to torch.preserve_format.
+        process_group (ProcessGroup, optional): The process group to use for the new ShardedTensor.
+            Defaults to None, which uses the original process group of the ShardedTensor.
 
-    strategy_combs = itertools.product(*all_mesh_dim_strategies)
+    Returns:
+        ShardedTensor: A new ShardedTensor instance with all local shards moved to NPU device
 
-    all_strategies = []
-    for strategy_comb in strategy_combs:
-        spec_list: list[Optional[DTensorSpec]] = []
-        for specs in zip(*strategy_comb):
-            if specs[0] is not None:
-                spec_list.append(DTensorSpec(mesh, specs))
-            else:
-                spec_list.append(None)
-
-        input_specs: list[DTensorSpec] = [s for s in spec_list[input_index:] if isinstance(s, DTensorSpec)]
-
-        args_strategy = op_schema.args_strategy
-        kwargs_strategy = op_schema.kwargs_strategy
-        input_args_strategy = args_strategy + kwargs_strategy
-
-        if len(input_specs) != len(input_args_strategy):
-            raise AssertionError(
-                f"input_specs({len(input_specs)}) != strategies({len(input_args_strategy)}: "
-                f"{len(args_strategy)} args + {len(kwargs_strategy)} kwargs)"
-            )
-        self_spec = input_args_strategy[0].strategies[0].output_spec
-
-        if inplace_op and self_spec.placements != input_specs[0].placements:
-            # if it's inplace op, we would only allow the OpSpec to be added when the
-            # input_spec matches the first argument's runtime sharding, otherwise we skip
-            continue
-
-        output_specs: tuple[Optional[DTensorSpec], ...]
-        if input_index > 1:
-            output_specs = tuple(spec_list[:input_index])
-        else:
-            if spec_list[0] is not None:
-                output_specs = spec_list[0]  # type: ignore[assignment]
-            else:
-                raise RuntimeError("output spec is None")
-
-        # check all inputs are shardable
-        if not all(
-            is_tensor_shardable(inp.shape, s)
-            for inp, s in zip(input_args_strategy, input_specs)
-        ):
-            continue
-
-        # perform additional op-specific filtering
-        if is_valid_strategy_cb is not None:
-            if not is_valid_strategy_cb(input_specs, output_specs):
-                continue
-
-        redistribute_cost = [
-            generate_redistribute_costs(input_strategy, input_spec)
-            for input_strategy, input_spec in zip(input_args_strategy, input_specs)
-        ]
-
-        strategy = OpSpec(
-            output_specs=output_specs,
-            input_specs=input_specs,
-            redistribute_cost=redistribute_cost,
+    Raises:
+        RuntimeError: If memory_format is not torch.preserve_format or torch.contiguous_format
+        ValueError: If device is specified but not a valid NPU device without index
+    """
+    if (
+            memory_format != torch.preserve_format
+            and memory_format != torch.contiguous_format
+    ):
+        raise RuntimeError(
+            "Only `torch.contiguous_format` or "
+            "`torch.preserve_format` is supported!"
         )
-        all_strategies.append(strategy)
-    return OpStrategy(all_strategies)
+
+    if device is not None:
+        device = torch.device(device) if isinstance(device, str) else device
+        assert (
+                isinstance(device, torch.device)
+                and device.index is None
+                and device.type == "npu"
+        ), (
+            """Only device without device id (e.g. "npu") is expected for ShardedTensor!"""
+        )
+
+    current_device = torch.device(torch.npu.current_device())
+    # returns a copy of ShardedTensor on NPU current device
+    list_shards: list[Shard] = []
+    # move all local shards to current device, and change metadata
+    # if local shards already on the current device, there's no
+    # real data movement, only the metadata are copied.
+    for shard in self._local_shards:
+        npu_tensor = shard.tensor.npu(
+            device=current_device,
+            non_blocking=non_blocking,
+            memory_format=memory_format,
+        )  # type: ignore[call-arg]
+        metadata = copy.deepcopy(shard.metadata)
+        metadata.placement._device = current_device  # type: ignore[union-attr]
+
+        list_shards.append(Shard(npu_tensor, metadata))
+
+    st_meta = copy.deepcopy(self.metadata())
+    for meta in st_meta.shards_metadata:
+        if meta.placement.device().type != "npu":  # type: ignore[union-attr]
+            meta.placement._device = current_device  # type: ignore[union-attr]
+
+    pg = self._process_group if process_group is None else process_group
+    # we need to use `init_from_local_shards` to communicate between ranks
+    # and update the sharding spec/shards metadata.
+    st_npu = ShardedTensor._init_from_local_shards_and_global_metadata(
+        list_shards,
+        sharded_tensor_metadata=st_meta,
+        process_group=pg,
+        init_rrefs=self._init_rrefs,
+    )
+    return st_npu
 
 
-def _apply_dtensor_patch():
-    # adding kwarg inputs handling in register sharding for previous pytorch version
-    # See pytorch/pytorch/pull/168249
+def _apply_sharded_tensor_npu_patch():
+    """
+    Applies the NPU patch to ShardedTensor by adding/overriding the npu() method.
+
+    This function checks the PyTorch version (applies patch only for versions < 2.10)
+    and adds the patched npu() method to ShardedTensor class if it doesn't exist,
+    or overrides it with a warning if it already exists.
+    """
+    # Apply patch only for PyTorch versions earlier than 2.10
     if torch.__version__ < "2.10":
-        if not hasattr(OpSchema, "kwargs_strategy"):
-            OpSchema.kwargs_strategy = property(_patched_kwargs_strategy)
-        torch.distributed.tensor._ops.utils.expand_to_full_mesh_op_strategy = _patched_expand_to_full_mesh_op_strategy
+        # Add the patched npu() method if it doesn't exist
+        if not hasattr(ShardedTensor, "npu"):
+            ShardedTensor.npu = _patched_sharded_tensor_npu
+        else:
+            # Print warning if overriding existing npu() method
+            print(" Override existing ShardedTensor.npu() method")
 
 
-_apply_dtensor_patch()
+# Execute the patch application when the module is imported
+_apply_sharded_tensor_npu_patch()
