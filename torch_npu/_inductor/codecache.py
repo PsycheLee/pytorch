@@ -234,9 +234,9 @@ def _bisheng_compiler_options(is_mix: bool = False) -> List[str]:
         "-O2",
         "-std=c++17",
         "-xcce",
+        "-DL2_CACHE_HINT",
     ]
     if npu_arch == "910D":
-        options.append("-DL2_CACHE_HINT")
         options.append("-DCATLASS_ARCH_A5_ENABLED")
     elif npu_arch == "910B":
         options.append("-DCATLASS_ARCH_A2_ENABLED")
