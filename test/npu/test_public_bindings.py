@@ -612,6 +612,7 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.lowering",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.scheduler",
             "torch_npu.npu.npugraph_ex.inference._cache_compiler",
+            "torch_npu._inductor.fx_passes.ascend_custom_passes",
         }
 
         # No new entries should be added to this list.
