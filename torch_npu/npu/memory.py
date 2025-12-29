@@ -177,16 +177,16 @@ def host_memory_stats() -> dict[str, Any]:
 
     Core statistics (host pinned allocator):
 
-    - ``"allocations.{current,peak,allocated,freed}"``:
+    - ``"allocation.{current,peak,allocated,freed}"``:
       pinned blocks owned by the allocator (active + cached). Grows when a new
       block is created via NPU and shrinks when cached blocks are returned.
-    - ``"allocated_bytes.{current,peak,allocated,freed}"``:
+    - ``"reserved_bytes.{current,peak,allocated,freed}"``:
       bytes of pinned blocks owned by the allocator (active + cached), using
       the rounded block size requested from NPU.
-    - ``"active_requests.{current,peak,allocated,freed}"``:
+    - ``"segment.{current,peak,allocated,freed}"``:
       blocks currently checked out to callers (increments on handout, decrements
       when the block becomes reusable after stream deps finish).
-    - ``"active_bytes.{current,peak,allocated,freed}"``:
+    - ``"allocated_bytes.{current,peak,allocated,freed}"``:
       bytes corresponding to active blocks.
 
     Metric type:
