@@ -209,7 +209,7 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
             self.graph_dispatch_records.append(
                 self._append_dispatch_record(event, handle, args, kwargs, func_out))
             return kwargs["out"]
-        elif func.__name__  in ["npu_fused_infer_attention_score.out", "npu_fused_infer_attention_score_v2.out"]:
+        elif func.__name__ in ["npu_fused_infer_attention_score.out", "npu_fused_infer_attention_score_v2.out"]:
             self.update_schema(str(func.__name__), str(func._schema))
             stream = torch_npu.npu.current_stream()
             event = torch.npu.ExternalEvent()
