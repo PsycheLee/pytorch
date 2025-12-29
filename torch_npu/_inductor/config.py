@@ -86,7 +86,7 @@ class catlass:
     )
 
     catlass_bench_use_profiling: bool = (
-        os.environ.get("INDUCTOR_NPU_CATLASS_BENCH_USE_PROFILING", "0") == "1"
+        os.environ.get("TORCHINDUCTOR_PROFILE_WITH_DO_BENCH_USING_PROFILING", "0") == "1"
     )
 
     # enable generation of inline standalone runner in CATLASS CPP generated code
