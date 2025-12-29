@@ -482,31 +482,37 @@ std::future<bool> launchAsyncGilCheck()
 
 /* Implementation of TensorShelf class */
 
-void TensorShelf::stash(std::vector<at::Tensor>& tensors) {
+void TensorShelf::stash(std::vector<at::Tensor>& tensors)
+{
     std::lock_guard<std::mutex> lock(mutex_);
     tVector_.insert(tVector_.end(), tensors.begin(), tensors.end());
 }
 
-void TensorShelf::stash(TensorShelf& other) {
+void TensorShelf::stash(TensorShelf& other)
+{
   std::vector<at::Tensor>& otherVec = other.get();
   this->stash(otherVec);
 }
 
-void TensorShelf::unstash() {
+void TensorShelf::unstash()
+{
   this->clear();
 }
 
-bool TensorShelf::empty() {
+bool TensorShelf::empty()
+{
   std::lock_guard<std::mutex> lock(mutex_);
   return tVector_.empty();
 }
 
-void TensorShelf::clear() {
+void TensorShelf::clear()
+{
   std::lock_guard<std::mutex> lock(mutex_);
   tVector_.clear();
 }
 
-std::vector<at::Tensor>& TensorShelf::get() {
+std::vector<at::Tensor>& TensorShelf::get()
+{
   return tVector_;
 }
 
