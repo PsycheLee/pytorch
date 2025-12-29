@@ -159,7 +159,7 @@ public:
     void stash(TensorShelf& other);
     // Stash a single tensor.
     void stash(const at::Tensor& tensor);
-    // Unstage the stashed tensors so that CachingAllocator can recycle them.	
+    // Unstage the stashed tensors so that CachingAllocator can recycle them.
     // Same as `clear()`.
     void unstash();
     // Whether shelf is empty.
@@ -331,9 +331,6 @@ public:
 
         // Tensors used for barrier op
         std::vector<at::Tensor> barrierTensors_;
-
-        // Stores references to participating non-output tensors
-        std::shared_ptr<TensorShelf> stashed_for_allocator_safety_coalescing_;
 
         // Clone of blockingWait_ from ProcessGroupHCCL.
         bool blockingWait_ = false;
