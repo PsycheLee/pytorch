@@ -190,11 +190,11 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
             out_kwargs_keys = [
                 'value_dtype',
                 'input_layout',
-                'quant_scale2',
+                'quant_scale_out',
                 'block_table',
-                'num_heads',
+                'num_query_heads',
                 'num_key_value_heads',
-                'softmax_lse_flag',
+                'return_softmax_lse',
                 'query_rope',
                 'out_dtype']
             out_kwargs = {key: kwargs[key] for key in out_kwargs_keys if key in kwargs}
