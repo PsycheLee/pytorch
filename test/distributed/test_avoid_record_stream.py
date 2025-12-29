@@ -6,6 +6,7 @@ import torch.multiprocessing as mp
 import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
@@ -110,6 +111,7 @@ class HcclSendRecvDistTest(TestCase):
             HcclSendRecvDistTest._init_dist_hccl)
 
     @skipIfUnsupportMultiNPU(2)
+    @SkipIfNotGteCANNVersion("8.5.0")
     def test_avoid_batch_isend_irecv_hccl(self):
         self._test_multiprocess(
             HcclSendRecvDistTest._test_avoid_batch_isend_irecv,
