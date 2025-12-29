@@ -4036,9 +4036,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     std::string key;
     std::vector<std::shared_ptr<HCCLComm>> hcclComms;
 
-    if (hcclCommInitRootInfoConfigExist() && c10_npu::option::OptionsManager::GetP2PBufferSize() != 0) {
+    if (hcclCommInitRootInfoConfigExist() && c10_npu::option::OptionsManager::GetP2PBufferSize() != 0 && coalescing_state_ == 0) {
         key = getKeySendRecv(rank_, peer);
-        p2p_peer_ = peer;
+        //p2p_peer_ = peer;
         p2pRank = rank_ <= peer ? 0 : 1;
         isSendRecvSelf = rank_ == peer;
         p2pTargetRank = isSendRecvSelf ? 0 : 1 - p2pRank;
@@ -5597,14 +5597,15 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
     std::cout << "rank_" << rank_ << std::endl;
     std::cout << "p2p_peer_" << p2p_peer_ << std::endl;
     std::string key;
-    if (p2p_peer_ != -1) {
-        // send/recv
-        key = getKeySendRecv(rank_, p2p_peer_);
-    }
-    else {
-        // other collectives
-        key = getKeyFromDevice(devices);
-    }
+    // if (p2p_peer_ != -1) {
+    //     // send/recv
+    //     key = getKeySendRecv(rank_, p2p_peer_);
+    // }
+    // else {
+    //     // other collectives
+    //     key = getKeyFromDevice(devices);
+    // }
+    key = getKeyFromDevice(devices);
     std::cout << "key" << key << std::endl;
     for (const auto& pair : hcclStreams_) {
         std::cout << "hcclStreams_key:" << pair.first << std::endl;
