@@ -9,9 +9,11 @@
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 
+using aclrtHostFunc = void (*)(void *args);
 struct aclrtMemUsageInfo;
 struct aclOpExecutor;
 struct aclrtUuid;
+struct aclrtIpcEventHandle;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -122,6 +124,12 @@ bool IsExistQueryEventRecordedStatus();
   This API is used to query recorded status of event task
   */
 aclError AclQueryEventRecordedStatus(aclrtEvent event, aclrtEventRecordedStatus *status);
+
+aclError AclIpcGetEventHandle(aclrtEvent event, aclrtIpcEventHandle *handle);
+
+aclError AclIpcOpenEventHandle(aclrtIpcEventHandle handle, aclrtEvent *event);
+
+bool IsSupportIpcEvent();
 
 aclError AclProfilingInit(const char *profilerResultPath, size_t length);
 aclError AclProfilingStart(const aclprofConfig *profilerConfig);
@@ -291,6 +299,8 @@ bool IsExistRtGetStreamId();
 bool IsExistMemcpyBatchAsync();
 
 aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream);
+
+aclError AclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
 
 aclError AclrtSubscribeReport(uint64_t theadId, aclrtStream stream);
 
