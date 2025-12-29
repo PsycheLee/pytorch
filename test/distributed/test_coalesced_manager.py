@@ -33,7 +33,6 @@ class HcomCoalescedManagerTest(TestCase):
         with _coalescing_manager(group=process_group, device=device, async_ops=True) as cm:
             for tensor in input1_list:
                 dist.all_reduce(tensor)
-        print("=====len_works=====", len(cm.works))
         cm.wait()
         c2p.put((rank, dst, [input1.cpu() for input1 in input1_list]))
 
@@ -78,7 +77,6 @@ class HcomCoalescedManagerTest(TestCase):
     @skipIfUnsupportMultiNPU(2)
     @unittest.skipIf(get_cann_version() < "8.5.0", "CANN doesn't support now.")
     def test_all_reduce_coalesced_manager_hccl(self):
-        # CI currently supports only 2 devices
         ranks = [2]
         shape_format = [[np.float32, 2, [2, 3, 16]]]
         op_times = 5

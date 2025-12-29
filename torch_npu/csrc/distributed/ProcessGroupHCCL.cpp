@@ -4023,7 +4023,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     // when it's safe to release the input back to the allocator,
     // and the present call has no way to know it's not an isend.
     // Therefore, we warn and fall back to the typical recordStream logic:
-    std::cout << "<<<<<<<<<<<ProcessGroupHCCL::pointToPoint>>>>>>>>>>>" << std::endl;
     if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
         TORCH_NPU_WARN_ONCE("MULTI_STREAM_MEMORY_REUSE=2 has no effect for point-to-point collectives.");
     }
@@ -4056,25 +4055,18 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
 
     // Handle coalescing state for P2P operations
     if (coalescing_state_ & CoalActive) {
-        std::cout << "<<<<<<<<<<<coalescing_state_ & CoalActive>>>>>>>>>>>" << std::endl;
-        std::cout << "coalescing_state_: " << coalescing_state_ << std::endl;
         // Bump seqP2P_ once per coalesced group, not once per individual op.
         if ((coalescing_state_ & CoalP2P) == 0) {
             seqP2P_++;
-            std::cout << "seqP2P_: " << seqP2P_ << std::endl;
         }
         coalescing_state_ |= CoalP2P;
-        std::cout << "coalescing_state_ |= CoalP2P: " << coalescing_state_ << std::endl;
         // Verify device consistency across coalesced operations
         // For HCCL, we support multiple devices, so we check if devices match
         if (coalescedDevice_.index() < 0) {
-            std::cout << "<<<<<<<<<<<coalescedDevice_.index() < 0>>>>>>>>>>>" << std::endl;
             // First P2P op in coalesced group, set the device
             // For multi-device support, we use the first device as reference
             coalescedDevice_ = devices[0];
-            std::cout << "coalescedDevice_ = devices[0]: " << coalescedDevice_ << std::endl;
         } else {
-            std::cout << "<<<<<<<<<<<coalescedDevice_.index() >= 0>>>>>>>>>>>" << std::endl;
             // Verify all devices match the coalesced device
             for (const auto& device : devices) {
                 TORCH_CHECK(
@@ -4082,14 +4074,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
                     "Expecting same device across coalesced P2P operations. "
                     "Got device ", device.index(), " but expected ", coalescedDevice_.index());
             }
-            std::cout << "coalescedDevice_ = devices[0]: " << coalescedDevice_ << std::endl;
         }
         
         // Verify communicator consistency
         if (coalescedComm_ == nullptr) {
-            std::cout << "<<<<<<<<<<<coalescedComm_ == nullptr>>>>>>>>>>>" << std::endl;
             coalescedComm_ = hcclComms[0];
-            std::cout << "coalescedComm_" << coalescedComm_ << std::endl;
         } else {
             // For multi-device, we check if the first comm matches
             TORCH_CHECK(
@@ -4099,7 +4088,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     } else {
         // Not coalescing, bump seqP2P_ normally
         seqP2P_++;
-        std::cout << "seqP2P_: " << seqP2P_ << std::endl;
     }
 
     // First let HCCL streams wait for input tensors allocation streams
@@ -4111,17 +4099,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         // When coalescing, we don't create a Work object for individual ops.
         // Instead, we stash the tensors for allocator safety and the Work
         // will be created in endCoalescing.
-        std::cout << "coalescing_state_true" << std::endl;
         coalescedTensors_.stash(tensors);
-        std::cout << "coalescedTensors_complete!!" << std::endl;
         // Create a dummy work pointer for pre/post processing
     } else {
-        std::cout << "coalescing_state_false" << std::endl;
         work = initWork(devices, rank_, opType, "", tensors, tensors, true);
         // This bypasses something in Work() that crashes if {tensor} is given as
         // output, not sure what
         work->outputs_ = std::make_shared<std::vector<at::Tensor>>(tensors);
-        std::cout << "work->outputs_" << work->outputs_ << std::endl;
     } 
 
     // is npuGuard needed for the if block below, or can i swap them
@@ -4227,11 +4211,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             // to avoid to much task pushed to the stream, leading to stream overflow
             // insert sync point fluxLimit(key, i)
             c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
-            std::cout << "hcclStream" << hcclStream << std::endl;
             hcclUs startut = std::chrono::steady_clock::now();
             // For coalescing, we use a dummy is_dispatched pointer
             std::shared_ptr<bool> is_dispatched = coalescing_state_ ? std::make_shared<bool>(false) : work->is_dispatched;
-            std::cout << "is_dispatched" << is_dispatched << std::endl;
             hcclGroupStart();
             HCCL_CHECK_ERROR(fn(tensors[i], hcclComms[i]->getHcclComm(), hcclStream, is_dispatched, p2pTargetRank), opTypeToString(opType).c_str());
             hcclGroupEnd();
@@ -5564,20 +5546,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::barrier(const c10d::BarrierOpti
 
 void ProcessGroupHCCL::startCoalescing() {
     coalescedDevice_.set_index(-1);
-    std::cout << "<<<<<<<<<<<<startCoalescing>>>>>>>>>>>" << std::endl;
-    std::cout << "coalescedDevice_.index(): " << coalescedDevice_.index() << std::endl;
     coalescedComm_ = nullptr;
     coalescedTensors_.clear();
     coalescing_state_ |= CoalActive;
-    std::cout << "coalescing_state_: " << coalescing_state_ << std::endl;
     groupStart();
 }
 
+// `optype` is for specifying a composite optype, such as ALLGATHER and
+// REDUCE_SCATTER
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType optype) {
-    std::cout << "coalescedComm_" << coalescedComm_ << std::endl;
-
     if (coalescedComm_ == nullptr) {
-	    std::cout << "coalescedComm_nullptr" << std::endl;
         // There is no actual work being coalesced, return here
         groupEnd();
         coalescing_state_ = 0;
@@ -5591,74 +5569,49 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
     auto comm = coalescedComm_;
     // `coalescedDevice_` should have same set of devices across collectives
     auto device = coalescedDevice_;
-
     std::vector<at::Device> devices = {device};
 
-    std::cout << "rank_" << rank_ << std::endl;
-    std::cout << "p2p_peer_" << p2p_peer_ << std::endl;
-    std::string key;
-    // if (p2p_peer_ != -1) {
-    //     // send/recv
-    //     key = getKeySendRecv(rank_, p2p_peer_);
-    // }
-    // else {
-    //     // other collectives
-    //     key = getKeyFromDevice(devices);
-    // }
-    key = getKeyFromDevice(devices);
-    std::cout << "key" << key << std::endl;
-    for (const auto& pair : hcclStreams_) {
-        std::cout << "hcclStreams_key:" << pair.first << std::endl;
-	std::cout << "Has " << pair.second.size() << " streams:" << std::endl;
-    }
+    // `getKeyFromDevice` is how we get keys for both collectives and batch P2P
+    const auto key = getKeyFromDevice(devices);
     auto& hcclStreams = hcclStreams_[key];
-    std::cout << "hcclStreams" << hcclStreams << std::endl;
     c10_npu::NPUStream& hcclStream = hcclStreams[0];
-    std::cout << "hcclStream" << hcclStream << std::endl;
     auto opProfilerTitle = optype != c10d::OpType::COALESCED
     ? "hccl:" + opTypeToString(optype) + "_coalesced"
     : "hccl:coalesced";
-    std::cout << "opProfilerTitle" << opProfilerTitle << std::endl;
 
     // Create Work object
     c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
     bool enqueue = (coalescing_state_) && capture_status == c10_npu::CaptureStatus::None;
-    std::cout << "start initwork" << std::endl;
-    auto work = initWork(std::vector<c10::Device>{device}, rank_, optype, opProfilerTitle.c_str(), {}, {}, enqueue);
-
-    std::cout << "initwork complete!!!" << std::endl;
-
+    auto work = initWork(
+        std::vector<c10::Device>{device},
+        rank_,
+        optype,
+        opProfilerTitle.c_str(),
+        {},
+        {},
+        enqueue);
     work->hcclComms_[0] = comm;
-
     work->blockingWait_ = blockingWait_;
-    std::cout << "hcclComms_,blockingWait_ complete!!!" << std::endl;
-
-    // Hand over references to tensors during coalescing to work's stash
-    // work->stashed_for_allocator_safety_coalescing_->stash(coalescedTensors_);
-    // std::cout << "stashed_for_allocator_safety_coalescing_ complete!!!" << std::endl;
 
     // Record start before hcclGroupEnd
     if (desyncDebug_) {
         (*(work->hcclStartEvents_))[0].record(hcclStream);
     }
-    std::cout << "start groupEnd" << std::endl;
+    // Set device before hcclGroupEnd
     NPU_CHECK_ERROR(c10_npu::SetDevice(device.index()));
     groupEnd();
-    std::cout << "groupEnd complete!!!" << std::endl;
-    std::cout << "enqueue" << enqueue << std::endl;
 
     if (enqueue) {
         c10_npu::NPUGraph::inc_pending_event_queries();
         workEnqueue(work);
     }
-    std::cout << "start guard" << std::endl;
     {
         c10_npu::NPUMultiStreamGuard guard(hcclStreams);
         work->future_ = c10::make_intrusive<at::ivalue::Future>(
             c10::ListType::create(c10::TensorType::get()),
             devices);
+        work->future_->markCompleted(at::IValue(std::vector<at::Tensor>{}));
     }
-    std::cout << "guard complete!!!" << std::endl;
 
     // Reset coalescing state
     coalescing_state_ = 0;
@@ -5666,9 +5619,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
     coalescedTensors_.clear();
     // If in async mode, return work; otherwise, kernel is enqueued on current
     // stream, no need to return work
-    std::cout << "endcoalescing complete!!!!" << std::endl;
     return work;
-
 }
 
 void ProcessGroupHCCL::groupStart() {
