@@ -106,6 +106,7 @@ MemUceInfo get_mem_uce_info()
     return memUceInfo;
 }
 
+// Clear memUceInfo
 void clear_mem_uce_info()
 {
     std::lock_guard<std::mutex> lock(memUceInfoMutex);
