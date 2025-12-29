@@ -4247,7 +4247,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             hcclUs startut = std::chrono::steady_clock::now();
             // For coalescing, we use a dummy is_dispatched pointer
             std::shared_ptr<bool> is_dispatched = coalescing_state_ ? std::make_shared<bool>(false) : work->is_dispatched;
-            if (coalescing_state_) 
+            if (coalescing_state_) {
                 hcclGroupStart();
             }
             HCCL_CHECK_ERROR(fn(tensors[i], hcclComms[i]->getHcclComm(), hcclStream, is_dispatched, p2pTargetRank), opTypeToString(opType).c_str());
