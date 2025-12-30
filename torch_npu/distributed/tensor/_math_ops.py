@@ -497,6 +497,11 @@ def custom_grouped_matmul_add__strategy(y, x, weight, group_list, transpose_x=Tr
 
 def is_tensor_evenly_shardable(shape, spec):
     """Check if the shape is evenly shardable according to the spec."""
+    # verify parameter validity    
+    assert isinstance(spec, DTensorSpec)
+    assert len(shape) > 0
+    assert len(spec.placements) > 0
+    
     # number of shards in each tensor dimension
     shards_map = [1] * len(shape)
     for i, placement in enumerate(spec.placements):
