@@ -498,10 +498,15 @@ def custom_grouped_matmul_add__strategy(y, x, weight, group_list, transpose_x=Tr
 def is_tensor_evenly_shardable(shape, spec):
     """Check if the shape is evenly shardable according to the spec."""
     # verify parameter validity    
-    assert isinstance(spec, DTensorSpec)
-    assert len(shape) > 0
-    assert len(spec.placements) > 0
-    
+    if not isinstance(spec, DTensorSpec):
+        raise TypeError(
+            f"Expected 'spec' to be DTensorSpec instance, got {type(spec).__name__} instead."
+        )
+    if len(shape) == 0:
+        raise ValueError("'shape' must have at least 1 dimension (empty shape is invalid).")
+    if len(spec.placements) == 0:
+        raise ValueError("'spec.placements' cannot be empty (must have at least one placement).")
+
     # number of shards in each tensor dimension
     shards_map = [1] * len(shape)
     for i, placement in enumerate(spec.placements):
