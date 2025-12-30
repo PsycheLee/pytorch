@@ -1,13 +1,15 @@
+from typing import Callable, Optional, Sequence, List
+
 import torch
 import torch_npu
 import torch.library
 from torch.library import Library
 
-from typing import Callable, Optional, Sequence, List, Tuple
 
 # Not good implementation, but no other way
 def get_current_raw_stream(device):
     return torch.npu.current_stream(device).npu_stream
+
 
 NPU_STREAMS = {}
 NPU_EVENTS = {}

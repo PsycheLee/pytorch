@@ -41,13 +41,15 @@ vllm_available = False
 
 try:
     from transformers.utils.import_utils import _is_package_available
+
     def is_vllm_available() -> bool:
         _vllm_available, _vllm_version = _is_package_available("vllm", return_version=True)
         return _vllm_available
+    
     if is_vllm_available():
         vllm_available = True
-except Exception as e:
-    logger.debug(f"Failed to check vllm availability: {e}")
+except Exception as exception:
+    logger.debug(f"Failed to check vllm availability: {exception}")
     pass
 
 
@@ -132,9 +134,9 @@ class MulitprocessCompileFuture(CodeCacheFuture):
         for future in self.futures:
             try:
                 future.result()
-            except Exception as e:
-                logger.warning(f"Error detected when multiprocess compile, error message: {e}")
-                errors.append(e)
+            except Exception as exception:
+                logger.warning(f"Error detected when multiprocess compile, error message: {exception}")
+                errors.append(exception)
 
         if len(errors) < len(self.futures):
             kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, 
@@ -188,7 +190,7 @@ class NPUTritonFuture(CodeCacheFuture):
             try:
                 self.future.result()
                 kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, no_more_compile=True, kernel_meta=self.kernel_meta, extra_env=self.extra_env)
-            except Exception as e:
+            except Exception as exception:
                 kernel = self.kernel = _load_fx_graph(
                     self.kernel_name, source_code=self.source_code, extra_env=self.extra_env, kernel_meta=self.kernel_meta)
         else:
