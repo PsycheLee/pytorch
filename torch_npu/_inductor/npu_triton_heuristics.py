@@ -1227,7 +1227,7 @@ def benchmark_all_configs(self, *args, **kwargs):
 
 def _benchmark_all_configs(self, *args, **kwargs):
     log.info(f"candidate launcher count = {len(self.launchers)}")
-
+    
     tilling_kernel_list = []
 
     def kernel_call(launcher):
@@ -1240,7 +1240,6 @@ def _benchmark_all_configs(self, *args, **kwargs):
             launcher(
                 *cloned_args,
                 **cloned_kwargs,
-                grid=input_grid,
                 stream=stream,
             )
 
@@ -1262,16 +1261,14 @@ def _benchmark_all_configs(self, *args, **kwargs):
 
         stream = torch.npu.current_stream()
         experimental_config = torch_npu.profiler._ExperimentalConfig(
-            aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization,
-            profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
+            aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
+            profiler_level=torch_npu.profiler.ProfilerLevel.Level0,
             l2_cache=False,
             data_simplification=False
         )
 
         random_uuid = uuid.uuid4().hex
         md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
-
-        from torch_npu._inductor.config import profile_path
 
         tiling_length = len(tilling_kernel_list)
         autotune_path = os.path.join(os.getcwd(), "profile_result", f"triton_{md5_hash}")
