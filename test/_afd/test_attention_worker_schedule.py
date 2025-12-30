@@ -1,12 +1,10 @@
-import unittest
 import torch
-import torch_npu
-import torchair
-import os
-from torchair.configs.compiler_config import CompilerConfig
 import torch.nn as nn
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import SupportedDevices
+import torchair
+from torchair.configs.compiler_config import CompilerConfig
 
 window_size = 209715200
 attn_window_tensor = torch.zeros([window_size], dtype=torch.int8).npu()
@@ -49,10 +47,10 @@ class TestModel(nn.Module):
 
 class TestAttentionWorkerScheduler(TestCase):
     def setUp(self):
-        self.context_holder = torch_npu._afd.create_schedule_context_holder(schedule_mode = 1, session_num = attn_workers,
-            micro_batch_num = micro_batch_number, micro_batch_size = batch_size, selected_expert_num = top_k + 1,
-            expert_num = expert_num, attn_to_ffn_token_size = attn_to_ffn_token_size, ffn_to_attn_token_size = ffn_to_attn_token_size, 
-            attention_window = attn_window, attention_window_size = window_size)
+        self.context_holder = torch_npu._afd.create_schedule_context_holder(schedule_mode = 1, session_num = attn_workers, 
+        micro_batch_num = micro_batch_number, micro_batch_size = batch_size, selected_expert_num = top_k + 1, 
+        expert_num = expert_num, attn_to_ffn_token_size = attn_to_ffn_token_size, ffn_to_attn_token_size = ffn_to_attn_token_size, 
+        attention_window = attn_window, attention_window_size = window_size)
     
         self.schedule_context = self.context_holder.get_schedule_context_tensor()
         _set_all_flags()
