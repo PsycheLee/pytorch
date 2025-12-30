@@ -188,6 +188,7 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
             workspace = torch_npu._npu_fused_infer_attention_score_v2_get_max_workspace(*args, **kwargs)
             out_args = [args[0], args[2]]
             out_kwargs_keys = [
+                'query_dtype',
                 'value_dtype',
                 'input_layout',
                 'quant_scale_out',
