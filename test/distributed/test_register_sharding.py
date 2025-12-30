@@ -962,9 +962,13 @@ class TestRegisterSharding(DTensorTestBase):
             weight = torch.rand(C, device="npu")
             weight_dtensor = distribute_tensor(weight, mesh, weight_strategy)
 
-            return x, target, weight, input_dtensor, target_dtensor, weight_dtensor
+            input_tuple = (x, target, weight, input_dtensor, target_dtensor, weight_dtensor)
+
+            return input_tuple
         else:
-            return x, target, input_dtensor, target_dtensor
+            input_tuple = (x, target, input_dtensor, target_dtensor)
+            
+            return input_tuple
 
 
     @skipIfUnsupportMultiNPU(4)
