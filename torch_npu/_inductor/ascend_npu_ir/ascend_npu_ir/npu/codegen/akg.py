@@ -33,7 +33,7 @@ from ...npu.utils import (
     npu_cast_to_prim_cast,
     scalarize_tensor_ops_on_scalars,
 )
-from ...npu.codegen.mlir import create_fx_from_snodes_by_traced_graph
+from ...npu.codegen.mlir import create_fx_from_snodes_by_traced_graph, NpuMlirScheduling, NpuMlirKernel
 
 try:
     from akg.kernel import Kernel as MlirKernel
@@ -55,87 +55,90 @@ class AkgCompiler:
         self.kernel.run(*args, **kwargs)
 
 
-class AkgKernel(TritonKernel):
-    def __init__(
-        self,
-        tiling: Dict[str, sympy.Expr],
-        min_elem_per_thread=0,
-        optimize_mask=True,
-        fixed_config: Optional[FixedTritonConfig] = None,
-        **kwargs,
-    ):
-        super().__init__(
-            tiling,
-            min_elem_per_thread=min_elem_per_thread,
-            optimize_mask=optimize_mask,
-            fixed_config=fixed_config,
-            **kwargs,
-        )
-
-    def codegen_kernel(self, Name=None):
-        nodes = self.features.node_schedule
-        traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(
-            nodes, None
-        )
-
-        gm = traced_graph
-
-        gm_with_prim_cast = npu_cast_to_prim_cast(gm)
-
-        is_dynamic = is_fx_dynamic(gm)
-        if anir_config.online_acc_comp:
-            modify_gm_for_acc_comp(gm)
-
+class AkgKernel(NpuMlirKernel):
+    def codegen_kernel(self, name=None):
         code = IndentedBuffer()
 
-        scalarize_tensor_ops_on_scalars(gm_with_prim_cast)
+        import torch_mlir
+        from ..torch_mlir_patch import stateless_fx_import
+        from torch._functorch.aot_autograd import (
+            set_model_name,
+            get_aot_compilation_context,
+        )
+        from torch_mlir.compiler_utils import (
+            run_pipeline_with_repro_report,
+            lower_mlir_module,
+        )
+        from torch_mlir.compiler_utils import OutputType
 
-        set_model_name("MODEL_NAME")
+        scalarize_tensor_ops_on_scalars(self._gm_with_prim_cast)
+        set_model_name(f'MODEL_NAME')
         *_, model_name, nth_graph = get_aot_compilation_context()
 
         mlir_module = stateless_fx_import(
-            gm_with_prim_cast,
-            output_type=OutputType.LINALG_ON_TENSORS,
+            self._gm_with_prim_cast, 
             model_name=model_name,
-        )
+            output_type=OutputType.LINALG_ON_TENSORS,
+            import_symbolic_shape_expressions=False)
 
-        code.splice(str(mlir_module))
-        src_code = code.getvalue()
-        return src_code
+        code.splice(f'{str(mlir_module)}')
+
+        return code.getvalue()
 
 
-class AkgScheduling(TritonScheduling):
+class AkgScheduling(NpuMlirScheduling):
     kernel_type = AkgKernel
 
     def __init__(self, sched: Scheduler):
         super().__init__(sched)
+    
+    def codegen_node_schedule(self, kernel_features, nodes):
+        node_schedule = kernel_features.node_schedule
 
-    def define_kernel(self, src_code, node_schedule, mode=None):
+        traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes, None)
+        akg_kernel = AkgKernel(traced_graph, nodes, call_args, **compile_kwargs)
+        with V.set_kernel_handler(akg_kernel):
+            src_code = akg_kernel.codegen_kernel()
+
+        kernel_name = self.define_kernel(src_code, akg_kernel, traced_graph)
+
+        for node in kernel_features.scheduler_nodes():
+            node.mark_run()
+        
+        self.codegen_comment(node_schedule)
+        akg_kernel.call_kernel(kernel_name, None)
+        
+        self.scheduler.free_buffers()
+
+    def define_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
         wrapper = V.graph.wrapper_code
-        if src_code in wrapper.src_to_kernel:
-            kernel_name = wrapper.src_to_kernel[src_code]
+        kernel_key = (src_code, tuple(mlir_kernel.non_contiguous_indices))
+        
+        if kernel_key in wrapper.src_to_kernel:
+            kernel_name = wrapper.src_to_kernel[kernel_key]
         else:
             fused_name = (
-                get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
+                get_fused_kernel_name(mlir_kernel._snodes, config.triton.descriptive_names)
                 if config.triton.descriptive_names
                 else ""
             )
             kernel_name = "_".join(
-                ["mlir", fused_name, wrapper.next_kernel_suffix(), "auto_fallback"]
+                ["akg", fused_name, wrapper.next_kernel_suffix(), "auto_fallback"]
             )
-            traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(node_schedule, None)
-            is_dynamic = is_fx_dynamic(traced_graph)
+            is_dynamic = mlir_kernel._is_dynamic
             current_device = V.graph.get_current_device_or_throw()
             
             kernel_meta = {
                 'device_str': current_device.type,
                 'device_index': current_device.index,
                 'kernel_name': kernel_name,
-                'num_outputs': compile_kwargs.get('num_outputs'),
+                'num_outputs': mlir_kernel.num_outputs,
+                'non_contiguous_indices': mlir_kernel.non_contiguous_indices,
                 'dynamic': is_dynamic,
+                'mutated_indices': mlir_kernel.mutated_indices,
             }
-            wrapper.src_to_kernel[src_code] = kernel_name
-            subs_name = kernel_name if config.triton.unique_kernel_names else "mlir_"
+            wrapper.src_to_kernel[kernel_key] = kernel_name
+            subs_name = kernel_name if config.triton.unique_kernel_names else "akg_"
 
             src_code = src_code.replace("MODEL_NAME", kernel_name)
             _basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
@@ -145,7 +148,7 @@ class AkgScheduling(TritonScheduling):
             compile_wrapper.writeline(f"''', kernel_meta={kernel_meta})")
 
             metadata_comment = f"# kernel path: {kernel_path}"
-            origins, detailed_origins = get_kernel_metadata(node_schedule, wrapper)
+            origins, detailed_origins = get_kernel_metadata(mlir_kernel._snodes, wrapper)
             metadata_comment += "\n" + origins + "\n" + detailed_origins
             wrapper.define_kernel(
                 kernel_name, compile_wrapper.getvalue(), metadata_comment
