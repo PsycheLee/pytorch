@@ -27,7 +27,7 @@ def direct_register_custom_op(
     """
     `torch.library.custom_op` can have significant overhead because it
     needs to consider complicated dispatching logic. This function
-    directly registers a custom op and dispatches it to the CUDA backend.
+    directly registers a custom op and dispatches it to the PrivateUse1 backend.
 
     By default, the custom op is registered to the vLLM library. If you
     want to register it to a different library, you can pass the library
@@ -62,8 +62,8 @@ def npu_fusion_attention(
     atten_mask: Optional[torch.Tensor] = None,
     scale: float = 1.0, 
     keep_prob: float = 1.0, 
-    pre_tockens: int = 2147483647, 
-    next_tockens: int = 2147483647,
+    pre_tokens: int = 2147483647, 
+    next_tokens: int = 2147483647,
     inner_precise: int = 0, 
     prefix: Optional[torch.Tensor] = None, 
     actual_seq_qlen: Optional[torch.Tensor] = None, 
@@ -86,8 +86,8 @@ def npu_fusion_attention(
         atten_mask=atten_mask,
         scale=scale, 
         keep_prob=keep_prob, 
-        pre_tockens=pre_tockens, 
-        next_tockens=next_tockens,
+        pre_tokens=pre_tokens, 
+        next_tokens=next_tokens,
         inner_precise=inner_precise, 
         prefix=prefix, 
         actual_seq_qlen=actual_seq_qlen, 
@@ -114,8 +114,8 @@ def npu_fusion_attention_fake(
     atten_mask: Optional[torch.Tensor] = None,
     scale: float = 1.0, 
     keep_prob: float = 1.0, 
-    pre_tockens: int = 2147483647, 
-    next_tockens: int = 2147483647,
+    pre_tokens: int = 2147483647, 
+    next_tokens: int = 2147483647,
     inner_precise: int = 0, 
     prefix: Optional[torch.Tensor] = None, 
     actual_seq_qlen: Optional[torch.Tensor] = None, 
@@ -125,7 +125,6 @@ def npu_fusion_attention_fake(
     sync: bool = False
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     B = query.size(0)
-    N = head_num
     S1 = query.size(2)
     S2 = key.size(2)
 
@@ -183,8 +182,8 @@ def npu_fusion_attention_grad(
     attention_in: Optional[torch.Tensor] = None, 
     scale_value: float = 1.0,
     keep_prob: float = 1.0, 
-    pre_tockens: int = 2147483647, 
-    next_tockens: int = 2147483647, 
+    pre_tokens: int = 2147483647, 
+    next_tokens: int = 2147483647, 
     inner_precise: int = 0, 
     seed: Optional[torch.Tensor] = None, 
     offset: Optional[torch.Tensor] = None,
@@ -195,7 +194,7 @@ def npu_fusion_attention_grad(
     sparse_mode: int = 0,
     gen_mask_parallel: bool = True, 
     sync: bool = False
-    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
     prefix = prefix.tolist() if prefix is not None else prefix
     actual_seq_qlen = actual_seq_qlen.tolist() if actual_seq_qlen is not None else actual_seq_qlen
     actual_seq_kvlen = actual_seq_kvlen.tolist() if actual_seq_kvlen is not None else actual_seq_kvlen
@@ -207,7 +206,7 @@ def npu_fusion_attention_grad(
     dq, dk, dv, dpse = torch.ops.npu.npu_fusion_attention_grad(
         query, key, value, dy, head_num, input_layout, pse=pse, padding_mask=padding_mask, atten_mask=atten_mask,
         softmax_max=softmax_max, softmax_sum=softmax_sum, softmax_in=softmax_in, attention_in=attention_in, scale_value=scale_value,
-        keep_prob=keep_prob, pre_tockens=pre_tockens, next_tockens=next_tockens, inner_precise=inner_precise, seed=seed, offset=offset,
+        keep_prob=keep_prob, pre_tokens=pre_tokens, next_tokens=next_tokens, inner_precise=inner_precise, seed=seed, offset=offset,
         numels=numels, prefix=prefix, actual_seq_qlen=actual_seq_qlen, actual_seq_kvlen=actual_seq_kvlen, sparse_mode=sparse_mode,
         gen_mask_parallel=gen_mask_parallel, sync=sync
     )
@@ -231,8 +230,8 @@ def npu_fusion_attention_grad_fake(
     attention_in: Optional[torch.Tensor] = None, 
     scale_value: float = 1.0,
     keep_prob: float = 1.0, 
-    pre_tockens: int = 2147483647, 
-    next_tockens: int = 2147483647, 
+    pre_tokens: int = 2147483647, 
+    next_tokens: int = 2147483647, 
     inner_precise: int = 0, 
     seed: Optional[torch.Tensor] = None, 
     offset: Optional[torch.Tensor] = None,
@@ -243,7 +242,7 @@ def npu_fusion_attention_grad_fake(
     sparse_mode: int = 0,
     gen_mask_parallel: bool = True, 
     sync: bool = False
-    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
     dq = torch.empty_like(query, dtype=query.dtype, device=query.device).contiguous()
     dk = torch.empty_like(key, dtype=query.dtype, device=query.device).contiguous()
     dv = torch.empty_like(value, dtype=query.dtype, device=query.device).contiguous()
@@ -262,11 +261,11 @@ direct_register_custom_op(
 class InductorNpuAttentionFunction(torch.autograd.Function):
     @staticmethod
     def forward(ctx, query, key, value, head_num, input_layout, pse=None, padding_mask=None, atten_mask=None, scale=1.0,
-                keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, prefix=None,
+                keep_prob=1.0, pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None,
                 actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False):
         attention_score, softmax_max, softmax_sum, softmax_out, seed, offset, numels = torch.ops.inductor_npu.npu_fusion_attention(
             query, key, value, head_num, input_layout, pse=pse, padding_mask=padding_mask, atten_mask=atten_mask,
-            scale=scale, keep_prob=keep_prob, pre_tockens=pre_tockens, next_tockens=next_tockens,
+            scale=scale, keep_prob=keep_prob, pre_tokens=pre_tokens, next_tokens=next_tokens,
             inner_precise=inner_precise, prefix=prefix, actual_seq_qlen=actual_seq_qlen,
             actual_seq_kvlen=actual_seq_kvlen, sparse_mode=sparse_mode, gen_mask_parallel=gen_mask_parallel, sync=sync
         )
@@ -276,12 +275,10 @@ class InductorNpuAttentionFunction(torch.autograd.Function):
         ctx.input_layout = input_layout
         ctx.scale = scale
         ctx.keep_prob = keep_prob
-        ctx.pre_tockens = pre_tockens
-        ctx.next_tockens = next_tockens
+        ctx.pre_tokens = pre_tokens
+        ctx.next_tokens = next_tokens
         ctx.inner_precise = inner_precise
         ctx.prefix = prefix
-        # ctx.actual_seq_qlen = actual_seq_qlen
-        # ctx.actual_seq_kvlen = actual_seq_kvlen
         ctx.sparse_mode = sparse_mode
         ctx.gen_mask_parallel = gen_mask_parallel
         ctx.sync = sync
@@ -295,22 +292,20 @@ class InductorNpuAttentionFunction(torch.autograd.Function):
         grad_query, grad_key, grad_value, grad_pse = torch.ops.inductor_npu.npu_fusion_attention_grad(
             query, key, value, grad_attention_score, ctx.head_num, ctx.input_layout, pse=pse, padding_mask=padding_mask,
             atten_mask=atten_mask, softmax_max=softmax_max, softmax_sum=softmax_sum, softmax_in=softmax_out, attention_in=attention_score,
-            scale_value=ctx.scale, keep_prob=ctx.keep_prob, pre_tockens=ctx.pre_tockens, next_tockens=ctx.next_tockens,
+            scale_value=ctx.scale, keep_prob=ctx.keep_prob, pre_tokens=ctx.pre_tokens, next_tokens=ctx.next_tokens,
             inner_precise=ctx.inner_precise, seed=seed, offset=offset, numels=numels, prefix=None,
             actual_seq_qlen=actual_seq_qlen, actual_seq_kvlen=actual_seq_kvlen, sparse_mode=ctx.sparse_mode,
             gen_mask_parallel=ctx.gen_mask_parallel, sync=ctx.sync
         )
-        return (
-        grad_query, grad_key, grad_value, None, None, grad_pse, None, None, None, None, None, None, None, None, None,
-        None, None, None, None, None, None, None, None, None, None, None)
+        return (grad_query, grad_key, grad_value, None, None, grad_pse,) +  (None,) * 20
     
 def inductor_npu_fusion_attention(query, key, value, head_num, input_layout, pse=None, padding_mask=None,
-                               atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647,
-                               next_tockens=2147483647,
+                               atten_mask=None, scale=1.0, keep_prob=1.0, pre_tokens=2147483647,
+                               next_tokens=2147483647,
                                inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0,
                                gen_mask_parallel=True, sync=False):
     return InductorNpuAttentionFunction.apply(query, key, value, head_num, input_layout, pse, padding_mask,
-                                           atten_mask, scale, keep_prob, pre_tockens, next_tockens,
+                                           atten_mask, scale, keep_prob, pre_tokens, next_tokens,
                                            inner_precise, prefix, actual_seq_qlen, actual_seq_kvlen, sparse_mode,
                                            gen_mask_parallel, sync)
 
