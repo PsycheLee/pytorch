@@ -114,6 +114,7 @@ class HcomBatchIsendIrecvTest(TestCase):
                                     HcomBatchIsendIrecvTest._init_dist_hccl, world_size)
 
     @skipIfUnsupportMultiNPU(2)
+    @SkipIfNotGteCANNVersion("8.5.0")
     def test_dist_batch_isend_irecv_with_internal_format_and_offset(self):
         ranks = [2]
         for world_size in ranks:

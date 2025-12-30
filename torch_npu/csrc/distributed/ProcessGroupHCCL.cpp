@@ -5596,6 +5596,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType opty
         enqueue);
     work->hcclComms_[0] = comm;
     work->blockingWait_ = blockingWait_;
+    work->opTimeout_ = options_->timeout;
 
     // Record start before hcclGroupEnd
     if (desyncDebug_) {
