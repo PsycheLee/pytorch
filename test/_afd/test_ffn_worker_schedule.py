@@ -56,7 +56,6 @@ class TestFfnWorkerScheduler(TestCase):
         _set_all_flags()
 
 
-    @unittest.skip("skip case until cann supported")
     @SupportedDevices(['Ascend910B'])
     def test_ffn_worker_scheduler_(self):
         _set_all_flags()
@@ -64,7 +63,6 @@ class TestFfnWorkerScheduler(TestCase):
         torch_npu._afd.ffn_worker_scheduler_(self.schedule_context, sync_group_size = 2)
         self.assertNotEqual(schedule_context1, self.schedule_context)
 
-    @unittest.skip("skip case until cann supported")
     @SupportedDevices(['Ascend910B'])
     def test_ffn_worker_scheduler(self):
         _set_all_flags()
@@ -73,7 +71,6 @@ class TestFfnWorkerScheduler(TestCase):
         self.assertEqual(schedule_context1, self.schedule_context)
         self.assertNotEqual(schedule_context2, self.schedule_context)
 
-    @unittest.skip("skip case until cann supported")
     @SupportedDevices(['Ascend910B'])
     def test_ffn_worker_scheduler__graph(self):
         _set_all_flags()
@@ -86,7 +83,6 @@ class TestFfnWorkerScheduler(TestCase):
         self.assertNotEqual(schedule_context1, self.schedule_context)
         torch._dynamo.reset()
 
-    @unittest.skip("skip case until cann supported")
     @SupportedDevices(['Ascend910B'])
     def test_ffn_worker_scheduler_graph(self):
         _set_all_flags()
