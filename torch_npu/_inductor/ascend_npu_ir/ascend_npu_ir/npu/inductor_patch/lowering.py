@@ -1532,7 +1532,7 @@ def view(x, sizes):
 def permute(x, dims):
     assert isinstance(x, TensorBox)
     assert isinstance(dims, (list, tuple))
-    if len(dims) > 3:
+    if len(dims) > 2:
         return fallback_handler(aten.permute.default)(x, dims)
     input_graphs = fetch_graphs([x.data, dims])
     node_name = f'permute_{next(node_id)}'
