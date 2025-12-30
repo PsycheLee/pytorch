@@ -3886,6 +3886,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
                 coalescedComm_ == hcclComms[0],
                 "Expecting same communicator across coalesced P2P operations.");
         }
+    }
 
     // Work itself will create the events on all NPUs of tensors
     auto work = initWork(devices, rank_, opType);
