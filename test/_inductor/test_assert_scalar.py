@@ -8,10 +8,10 @@ torch._dynamo.config.capture_scalar_outputs = True
 class TestAssertScalar(TestUtils):
     def op_calc(self, x):
         condition = x.shape[0] > 0
-        torch.ops.aten._assert_scalar(condition, "sumq should be non-negative")
+        torch.ops.aten._assert_scalar(condition, "batch size must be positive")
         return x * 2
 
-    @parametrize('shape', [(512, 64), (4, 32, 128)])
+    @parametrize('shape', [(1024, 32), (8, 16, 256)])
     @parametrize('dtype', ['float32', 'float16'])
     def test_assert_scalar_pass(self, shape, dtype):
         input_element = self._generate_tensor(shape, dtype, floatPOSIFLAG=1)
