@@ -167,7 +167,7 @@ int64_t VersionToNum(std::string versionStr)
             release = ExtractNumFromStr(tokens[index2]);
             weight = 200;  // 200 is the weight of beta
             std::string preNumStr = tokens[index3].substr(4);
-            prelease = ExtractNumFromStr(preNumStr);
+            prerelease = ExtractNumFromStr(preNumStr);
             if (release != -1 && prerelease != -1) {
                 parsed = true;
             } else {
