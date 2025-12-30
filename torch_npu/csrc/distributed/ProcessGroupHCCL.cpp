@@ -517,6 +517,48 @@ std::string get_device_error(const std::string& error_msg)
     return "";
 }
 
+/* Implementation of TensorShelf class */
+
+void TensorShelf::stash(std::vector<at::Tensor>& tensors)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    tVector_.insert(tVector_.end(), tensors.begin(), tensors.end());
+}
+
+void TensorShelf::stash(TensorShelf& other)
+{
+    std::vector<at::Tensor>& otherVec = other.get();
+    this->stash(otherVec);
+}
+
+void TensorShelf::stash(const at::Tensor& tensor)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    tVector_.push_back(tensor);
+}
+
+void TensorShelf::unstash()
+{
+    this->clear();
+}
+
+bool TensorShelf::empty()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return tVector_.empty();
+}
+
+void TensorShelf::clear()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    tVector_.clear();
+}
+
+std::vector<at::Tensor>& TensorShelf::get()
+{
+    return tVector_;
+}
+
 ProcessGroupHCCL::WorkHCCL::WorkHCCL(
     const std::vector<at::Device>& devices,
     int rank,
