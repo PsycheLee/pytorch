@@ -259,25 +259,6 @@ typedef enum aclrtAicoreErrorType {
     ACL_RT_AICORE_ERROR_HW_LOCAL,
 } aclrtAicoreErrorType;
 
-#define ACL_RT_MEM_UCE_INFO_MAX_NUM 20
-typedef struct aclrtMemUceInfoArray {
-    size_t arraySize;
-    aclrtMemUceInfo memUceInfoArray[ACL_RT_MEM_UCE_INFO_MAX_NUM];
-} aclrtMemUceInfoArray;
-
-typedef union aclrtErrorInfoDetail {
-    aclrtMemUceInfoArray uceInfo;
-    aclrtAicoreErrorType aicoreErrType;
-} aclrtErrorInfoDetail;
-
-typedef struct aclrtErrorInfo {
-    uint8_t tryRepair;
-    uint8_t hasDetail;
-    uint8_t reserved[2];
-    aclrtErrorType errorType;
-    aclrtErrorInfoDetail detail;
-} aclrtErrorInfo;
-
 typedef enum aclrtMemAllocationType {
     ACL_MEM_ALLOCATION_TYPE_PINNED = 0,
 } aclrtMemAllocationType;
@@ -332,6 +313,25 @@ typedef struct aclrtMemUceInfo {
     size_t len;
     size_t reserved[UCE_INFO_RESERVED_SIZE];
 } aclrtMemUceInfo;
+
+#define ACL_RT_MEM_UCE_INFO_MAX_NUM 20
+typedef struct aclrtMemUceInfoArray {
+    size_t arraySize;
+    aclrtMemUceInfo memUceInfoArray[ACL_RT_MEM_UCE_INFO_MAX_NUM];
+} aclrtMemUceInfoArray;
+
+typedef union aclrtErrorInfoDetail {
+    aclrtMemUceInfoArray uceInfo;
+    aclrtAicoreErrorType aicoreErrType;
+} aclrtErrorInfoDetail;
+
+typedef struct aclrtErrorInfo {
+    uint8_t tryRepair;
+    uint8_t hasDetail;
+    uint8_t reserved[2];
+    aclrtErrorType errorType;
+    aclrtErrorInfoDetail detail;
+} aclrtErrorInfo;
 
 typedef enum aclrtCmoType {
     ACL_RT_CMO_TYPE_PREFETCH = 0,
