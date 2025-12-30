@@ -17,7 +17,7 @@
 |torch.nn.init.xavier_normal_|是|支持fp32|
 |torch.nn.init.kaiming_uniform_|是|支持fp32|
 |torch.nn.init.kaiming_normal_|是|支持fp32|
-|torch.nn.init.trunc_normal_|是|-|
+|torch.nn.init.trunc_normal_|是|支持bf16，fp16，fp32|
 |torch.nn.init.orthogonal_|是|支持fp32|
 |torch.nn.init.sparse_|是|支持fp32|
 
