@@ -29,7 +29,7 @@ RuntimeError: Tensors must be contiguous
 根据日志信息找到报错的代码行，检查输入数据的连续性，通过`.contiguous()`将非连续tensor转换为连续tensor。
 
 
-<table><tbody><tr id="row133331920165614"><th class="firstcol" valign="top" width="17.66%" id="mcps1.1.3.1.1"><p id="p83339201562">Error Code</p>
+<table><tbody><tr id="row133331920165614"><th class="firstcol" valign="top" width="17.66%" id="mcps1.1.3.1.1"><p id="p83339201562">torch_npu Error Code</p>
 </th>
 <td class="cellrowborder" valign="top" width="82.34%" headers="mcps1.1.3.1.1 "><p id="p19428111123714">ERR02002</p>
 </td>

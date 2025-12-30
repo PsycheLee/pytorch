@@ -23,7 +23,7 @@ RuntimeError: Expected all tensors to be on the same device. Expected NPU tensor
 ## 处理方法
 
 
-<table><tbody><tr id="row9346937267"><th class="firstcol" valign="top" width="17.66%" id="mcps1.1.3.1.1"><p id="p173461137163">Error Code</p>
+<table><tbody><tr id="row9346937267"><th class="firstcol" valign="top" width="17.66%" id="mcps1.1.3.1.1"><p id="p173461137163">torch_npu Error Code</p>
 </th>
 <td class="cellrowborder" valign="top" width="82.34%" headers="mcps1.1.3.1.1 "><p id="p173460371465">ERR01002</p>
 </td>

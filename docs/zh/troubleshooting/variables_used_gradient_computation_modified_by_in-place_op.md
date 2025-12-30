@@ -28,7 +28,7 @@ RuntimeError: one of the variables needed for gradient computation has been modi
 根据日志信息找到报错的代码行，将原地操作改为非原地操作。例如：将x += 2改为y = x + 2。
 
 
-<table><tbody><tr id="row133331920165614"><th class="firstcol" valign="top" width="17.66%" id="mcps1.1.3.1.1"><p id="p83339201562">Error Code</p>
+<table><tbody><tr id="row133331920165614"><th class="firstcol" valign="top" width="17.66%" id="mcps1.1.3.1.1"><p id="p83339201562">torch_npu Error Code</p>
 </th>
 <td class="cellrowborder" valign="top" width="82.34%" headers="mcps1.1.3.1.1 "><p id="p19428111123714">无</p>
 </td>
