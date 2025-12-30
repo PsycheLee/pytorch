@@ -1,10 +1,11 @@
 import torch
 import torch.nn as nn
-import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.common_utils import SupportedDevices
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
+
+import torch_npu
+from torch_npu.testing.common_utils import SupportedDevices
+from torch_npu.testing.testcase import TestCase, run_tests
 
 window_size = 209715200
 ffn_window_tensor = torch.zeros([window_size], dtype=torch.int8).npu()
@@ -18,7 +19,6 @@ expert_num = 288
 attn_to_ffn_token_size = (7168 + 4 + 511) // 512 * 512
 ffn_to_attn_token_size = 7168 * 2
 ffn_window = ffn_window_tensor.data_ptr()
-
 
 
 def _set_all_flags():
@@ -45,27 +45,31 @@ class TestModel(nn.Module):
 
 class TestFfnWorkerScheduler(TestCase):
     def setUp(self):
-        self.context_holder = torch_npu._afd.create_schedule_context_holder(schedule_mode = 0, session_num = attn_workers, 
-        micro_batch_num = micro_batch_number, micro_batch_size = batch_size, selected_expert_num = top_k + 1, 
-        expert_num = expert_num, attn_to_ffn_token_size = attn_to_ffn_token_size, ffn_to_attn_token_size = ffn_to_attn_token_size, 
-        ffn_window = ffn_window, ffn_window_size = window_size)
-    
+        self.context_holder = torch_npu._afd.create_schedule_context_holder(schedule_mode=0, session_num=attn_workers,
+                                                                            micro_batch_num=micro_batch_number,
+                                                                            micro_batch_size=batch_size,
+                                                                            selected_expert_num=top_k + 1,
+                                                                            expert_num=expert_num,
+                                                                            attn_to_ffn_token_size=attn_to_ffn_token_size,
+                                                                            ffn_to_attn_token_size=ffn_to_attn_token_size,
+                                                                            ffn_window=ffn_window,
+                                                                            ffn_window_size=window_size)
+
         self.schedule_context = self.context_holder.get_schedule_context_tensor()
         _set_all_flags()
-
 
     @SupportedDevices(['Ascend910B'])
     def test_ffn_worker_scheduler_(self):
         _set_all_flags()
         schedule_context1 = self.schedule_context.clone()
-        torch_npu._afd.ffn_worker_scheduler_(self.schedule_context, sync_group_size = 2)
+        torch_npu._afd.ffn_worker_scheduler_(self.schedule_context, sync_group_size=2)
         self.assertNotEqual(schedule_context1, self.schedule_context)
 
     @SupportedDevices(['Ascend910B'])
     def test_ffn_worker_scheduler(self):
         _set_all_flags()
         schedule_context1 = self.schedule_context.clone()
-        schedule_context2 = torch_npu._afd.ffn_worker_scheduler(self.schedule_context, sync_group_size = 2)
+        schedule_context2 = torch_npu._afd.ffn_worker_scheduler(self.schedule_context, sync_group_size=2)
         self.assertEqual(schedule_context1, self.schedule_context)
         self.assertNotEqual(schedule_context2, self.schedule_context)
 
