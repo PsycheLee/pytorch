@@ -37,6 +37,19 @@ from .npu.mlir_compiler import NpuMlirCompiler
 from . import config as anir_config
 from .npu.utils import logger
 
+vllm_available = False
+
+try:
+    from transformers.utils.import_utils import _is_package_available
+    def is_vllm_available() -> bool:
+        _vllm_available, _vllm_version = _is_package_available("vllm", return_version=True)
+        return _vllm_available
+    if is_vllm_available():
+        vllm_available = True
+except:
+    pass
+
+
 class CompiledKernel:
     def __init__(self, kernel_call):
         self.kernel_call = kernel_call
@@ -127,10 +140,11 @@ class MulitprocessCompileFuture(CodeCacheFuture):
                                                 no_more_compile=True, suppress_error=True,
                                                 kernel_meta=self.kernel_meta, extra_env=self.extra_env)
         elif self.kernel_meta.get('num_outputs', 0): # All compiles fail and auto fallback
-            print("==========================Kernel compiled failed!=======================================")
-            print(f'kernel name: {self.kernel_name}')
-            print(f'{self.source_code}')
-            print("========================================================================================")
+            if anir_config.fallback_warning:
+                print("==========================Kernel compiled failed!=======================================")
+                print(f'kernel name: {self.kernel_name}')
+                print(f'{self.source_code}')
+                print("========================================================================================")
             kernel = self.kernel = _load_fx_graph(
                 self.kernel_name, source_code=self.source_code, extra_env=self.extra_env, kernel_meta=self.kernel_meta)
         else:
@@ -232,6 +246,10 @@ class CustomAsyncCompile(AsyncCompile):
         env_vars = ["TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR"]
         extra_env = {v: os.environ[v] for v in env_vars if v in os.environ}
 
+        if config.compile_threads == 1 and vllm_available:
+            logger.warning(f"Warning: Inductor compile threads is changed to 1 by vllm, change to 32 processes compile!", flush=True)
+            config.compile_threads = 32
+
         if config.compile_threads > 1:
             if anir_config.multiprocess_compile:
                 device_info = (device, device.index)
@@ -263,9 +281,9 @@ class CustomAsyncCompile(AsyncCompile):
         else:
             kernel = _load_kernel(kernel_name, source_code, suppress_error=anir_config.autotune, kernel_meta=kernel_meta, extra_env=extra_env)
             if len(kernel.launchers) == 0:
-                logger.info(f"fallback to fx graph call")
+                logger.info(f"fallback to fx graph call")                                                                                
                 return _load_fx_graph(kernel_name, source_code=source_code, extra_env=extra_env, kernel_meta=kernel_meta)
-                return kernel
+            return kernel
 
     def import_fx(
         self, module_name: str, kernel_meta: Dict[str, Any]) -> Callable:
