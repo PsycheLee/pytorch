@@ -58,14 +58,12 @@ class TestAttentionWorkerScheduler(TestCase):
         _set_all_flags()
 
 
-    @unittest.skip("skip case until cann supported")
     @SupportedDevices(['Ascend910B'])
     def test_attention_worker_scheduler_(self):
         schedule_context1 = self.schedule_context.clone()
         torch_npu._afd.attention_worker_scheduler_(self.schedule_context)
         self.assertNotEqual(schedule_context1, self.schedule_context)
 
-    @unittest.skip("skip case until cann supported")
     @SupportedDevices(['Ascend910B'])
     def test_attention_worker_scheduler(self):
         _set_all_flags()
@@ -74,7 +72,6 @@ class TestAttentionWorkerScheduler(TestCase):
         self.assertEqual(schedule_context1, self.schedule_context)
         self.assertNotEqual(schedule_context2, self.schedule_context)
 
-    @unittest.skip("skip case until cann supported")
     @SupportedDevices(['Ascend910B'])
     def test_attention_worker_scheduler__graph(self):
         _set_all_flags()
@@ -87,7 +84,6 @@ class TestAttentionWorkerScheduler(TestCase):
         self.assertNotEqual(schedule_context1, self.schedule_context)
         torch._dynamo.reset()
 
-    @unittest.skip("skip case until cann supported")
     @SupportedDevices(['Ascend910B'])
     def test_attention_worker_scheduler_graph(self):
         _set_all_flags()
