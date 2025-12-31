@@ -9,8 +9,8 @@ from torch.distributed.tensor._op_schema import (
     OpInfo,
     OpSchema,
     OpStrategy,
-    OpSpec,
     OutputSharding,
+    PlacementStrategy,
     RuntimeSchemaInfo,
     TupleStrategy
 )
@@ -610,7 +610,7 @@ def npu_apply_adam_w_strategy(op_schema: OpSchema) -> OpStrategy:
             for v in values.children:
                 output_spec.append(v.strategies[0].output_spec)
     output_strategy = OpStrategy([
-        OpSpec(output_specs=tuple(output_spec), input_specs=input_target_specs)
+        PlacementStrategy(output_specs=tuple(output_spec), input_specs=input_target_specs)
     ])
 
     return output_strategy
