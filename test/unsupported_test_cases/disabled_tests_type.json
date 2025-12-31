@@ -29,6 +29,5 @@
   "test_copy_mem_overlap_npu_float64 (__main__.TestTorchDeviceTypePRIVATEUSE1)": {"DTYPE": "aclnnMaxDim not implemented for DT_DOUBLE"},
   "test_copy_transpose_math_view_npu_complex64 (__main__.TestTorchDeviceTypePRIVATEUSE1)": {"DTYPE": "aclnnIsClose not implemented for DT_COMPLEX64"},
   "test_corrcoef_npu_complex64 (__main__.TestTorchDeviceTypePRIVATEUSE1)": {"DTYPE": "aclnnDiv not implemented for DT_COMPLEX64"},
-  "test_cov_npu_complex64 (__main__.TestTorchDeviceTypePRIVATEUSE1)": {"DTYPE": "aclnnDiv not implemented for DT_COMPLEX64"},
-  "test_npu_fusion_attention_graph (__main__.TestNpuFusionAttentionGraph)": {"OTHER": "Bug 20251230: The test has a known issue that needs to be resolved."}
+  "test_cov_npu_complex64 (__main__.TestTorchDeviceTypePRIVATEUSE1)": {"DTYPE": "aclnnDiv not implemented for DT_COMPLEX64"}
 }
