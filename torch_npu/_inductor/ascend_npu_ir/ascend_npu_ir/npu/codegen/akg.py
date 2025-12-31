@@ -23,7 +23,6 @@ from torch._inductor.utils import (
 )
 from torch._inductor.virtualized import V
 from torch_mlir.compiler_utils import OutputType
-from torch_mlir.fx import stateless_fx_import
 
 from ... import config as anir_config
 from ...npu.utils import (
@@ -33,6 +32,12 @@ from ...npu.utils import (
     npu_cast_to_prim_cast,
     scalarize_tensor_ops_on_scalars,
 )
+from ..torch_mlir_patch import stateless_fx_import
+from torch._functorch.aot_autograd import (
+    set_model_name,
+    get_aot_compilation_context,
+)
+from torch_mlir.compiler_utils import OutputType
 from ...npu.codegen.mlir import create_fx_from_snodes_by_traced_graph, NpuMlirScheduling, NpuMlirKernel
 
 try:
@@ -59,17 +64,6 @@ class AkgKernel(NpuMlirKernel):
     def codegen_kernel(self, name=None):
         code = IndentedBuffer()
 
-        import torch_mlir
-        from ..torch_mlir_patch import stateless_fx_import
-        from torch._functorch.aot_autograd import (
-            set_model_name,
-            get_aot_compilation_context,
-        )
-        from torch_mlir.compiler_utils import (
-            run_pipeline_with_repro_report,
-            lower_mlir_module,
-        )
-        from torch_mlir.compiler_utils import OutputType
 
         scalarize_tensor_ops_on_scalars(self._gm_with_prim_cast)
         set_model_name(f'MODEL_NAME')
