@@ -20,6 +20,7 @@ from torch.distributed.distributed_c10d import _get_default_group, get_group_ran
 from torch._C._distributed_c10d import ProcessGroup
 
 from torch_npu.utils._error_code import ErrCode, dist_error
+from torch_npu.utils import get_cann_version
 
 
 logger = logging.getLogger("torch.distributed")
@@ -41,17 +42,32 @@ def _batch_isend_irecv(p2p_op_list):
                 p2p_op.op(p2p_op.tensor, p2p_op.peer, p2p_op.group, p2p_op.tag)
         return cm.works
     elif device.type == "npu" and isinstance(group, ProcessGroup) and group._get_backend(device).supports_coalescing:
-        _check_p2p_op_list(p2p_op_list)
         if group is None:
             group = _get_default_group()
             is_multi_pg = False
         _group = group._get_backend(device)
 
-        # coalescing manager
-        with _coalescing_manager(group=group, device=device, async_ops=True) as cm:
-            for p2p_op in p2p_op_list:
-                p2p_op.op(p2p_op.tensor, group=p2p_op.group, tag=p2p_op.tag, **peer_kwarg(p2p_op))
-        return cm.works
+        if cann_version >= "8.5.0":
+            # coalescing manager
+            _check_p2p_op_list(p2p_op_list)
+            with _coalescing_manager(group=group, device=device, async_ops=True) as cm:
+                for p2p_op in p2p_op_list:
+                    p2p_op.op(p2p_op.tensor, group=p2p_op.group, tag=p2p_op.tag, **peer_kwarg(p2p_op))
+            return cm.works
+        else:
+            # batch_isend_irecv
+            op_type = []	 
+            tensors = []	 
+            remote_rank_list = []	 
+            for p2p_op in p2p_op_list:	 
+                if p2p_op.tensor.device.type != "npu":	 
+                    deviceType = p2p_op.tensor.device.type	 
+                    raise RuntimeError(f"No backend type associated with device type {deviceType}" + dist_error(ErrCode.PARAM)) 
+                op_type.append(p2p_op.op.__name__) 
+                tensors.append(p2p_op.tensor) 
+                rank_for_op = get_group_rank(group, p2p_op.peer) if is_multi_pg else p2p_op.peer 
+                remote_rank_list.append(rank_for_op) 
+            return [_group.batch_isend_irecv(op_type, tensors, remote_rank_list)]
     else:
         # Backward support for Gloo
         reqs = []
