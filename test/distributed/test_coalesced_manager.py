@@ -36,6 +36,9 @@ class HcomCoalescedManagerTest(TestCase):
         cm.wait()
         c2p.put((rank, dst, [input1.cpu() for input1 in input1_list]))
 
+        if done_event is not None:
+            done_event.wait(timeout=5)
+
 
     def _test_multiprocess(self, f, init_pg, expected_list, input1_list, world_size, reduce_op=dist.ReduceOp.SUM):
         ctx = mp.get_context('spawn')
