@@ -1710,14 +1710,14 @@ bool IsExistAclrtGetErrorVerbose()
     if (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_95) {
         return false;
     }
-    typedef aclError (*AclrtGetErrorVerboseFunc)(int32_t, aclrtErrorInfo *);
+    using AclrtGetErrorVerboseFunc = aclError(*)(int32_t, aclrtErrorInfo *);
     static AclrtGetErrorVerboseFunc func = (AclrtGetErrorVerboseFunc) GET_FUNC(aclrtGetErrorVerbose);
     return func != nullptr;
 }
 
 aclError AclrtGetErrorVerbose(int32_t deviceId, aclrtErrorInfo *errorInfo)
 {
-    typedef aclError (*AclrtGetErrorVerbose)(int32_t, aclrtErrorInfo *);
+    using AclrtGetErrorVerbose = aclError(*)(int32_t, aclrtErrorInfo *);
     static AclrtGetErrorVerbose func = nullptr;
     if (func == nullptr) {
         func = (AclrtGetErrorVerbose) GET_FUNC(aclrtGetErrorVerbose);
@@ -1731,14 +1731,14 @@ bool IsExistAclrtRepairError()
     if (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_95) {
         return false;
     }
-    typedef aclError (*AclrtRepairErrorFunc)(int32_t, const aclrtErrorInfo *);
+    using AclrtRepairErrorFunc = aclError(*)(int32_t, const aclrtErrorInfo *);
     static AclrtRepairErrorFunc func = (AclrtRepairErrorFunc) GET_FUNC(aclrtRepairError);
     return func != nullptr;
 }
 
 aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo)
 {
-    typedef aclError (*AclrtRepairError)(int32_t, const aclrtErrorInfo *);
+    using AclrtRepairError = aclError(*)(int32_t, const aclrtErrorInfo *);
     static AclrtRepairError func = nullptr;
     if (func == nullptr) {
         func = (AclrtRepairError) GET_FUNC(aclrtRepairError);
