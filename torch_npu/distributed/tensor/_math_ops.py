@@ -9,13 +9,13 @@ from torch.distributed.tensor._op_schema import (
     OpStrategy,
     PlacementStrategy,
     PlacementList,
- 	RuntimeSchemaInfo,
+    RuntimeSchemaInfo,
 )
 from torch.distributed.tensor._ops.utils import (
     generate_redistribute_costs,
     register_op_strategy,
     normalize_dim,
- 	expand_to_full_mesh_op_strategy,
+    expand_to_full_mesh_op_strategy,
 )
 from torch.distributed.tensor._ops._math_ops import (
     _replicate_dims_start_at,
