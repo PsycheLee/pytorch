@@ -3856,9 +3856,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
         }
     }
 
-    auto& hcclStreams = hcclStreams_[key];
-    syncStreams(devices, hcclEvents_[key], hcclStreams);
-
     // Work itself will create the events on all NPUs of tensors
     auto work = initWork(devices, rank_, opType);
     // Store references to outputs to be used by WorkHCCL::result and operator<<.
