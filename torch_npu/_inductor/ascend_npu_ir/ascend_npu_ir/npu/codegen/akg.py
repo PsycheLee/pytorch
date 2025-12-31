@@ -23,7 +23,11 @@ from torch._inductor.utils import (
 )
 from torch._inductor.virtualized import V
 from torch_mlir.compiler_utils import OutputType
-
+from torch._functorch.aot_autograd import (
+    set_model_name,
+    get_aot_compilation_context,
+)
+from torch_mlir.compiler_utils import OutputType
 from ... import config as anir_config
 from ...npu.utils import (
     is_fx_dynamic,
@@ -33,11 +37,6 @@ from ...npu.utils import (
     scalarize_tensor_ops_on_scalars,
 )
 from ..torch_mlir_patch import stateless_fx_import
-from torch._functorch.aot_autograd import (
-    set_model_name,
-    get_aot_compilation_context,
-)
-from torch_mlir.compiler_utils import OutputType
 from ...npu.codegen.mlir import create_fx_from_snodes_by_traced_graph, NpuMlirScheduling, NpuMlirKernel
 
 try:
