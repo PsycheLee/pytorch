@@ -31,6 +31,7 @@ def _batch_isend_irecv(p2p_op_list):
     group = p2p_op_list[0].group
     device = p2p_op_list[0].tensor.device
     is_multi_pg = True
+    cann_version = get_cann_version("CANN")
 
     def peer_kwarg(op):
         key = "group_dst" if op.op is isend else "group_src"
