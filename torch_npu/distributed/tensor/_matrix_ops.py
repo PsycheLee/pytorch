@@ -275,33 +275,7 @@ def npu_grouped_matmul_strategy(op_schema: OpSchema) -> OpStrategy:
         n_shard_strategy.extend([Shard(1)] * bias_num)
         n_shard_strategy.extend([Replicate()] * group_list_num)
         strategies.append(n_shard_strategy)
-    elif x_num == 1 and weight_num > 1 and y_num == 1:
-        # x: 2D, weight: 2D, bias: 1D, y: 2D
-        if bias_num == 0:
-            k_shard_strategy = [Partial(), Shard(1)]
-            k_shard_strategy.extend([Shard(0)] * weight_num)
-            k_shard_strategy.extend([Replicate()] * group_list_num)
-            strategies.append(k_shard_strategy)
-        n_shard_strategy = [Shard(1), Replicate()]
-        n_shard_strategy.extend([Shard(1)] * weight_num)
-        n_shard_strategy.extend([Shard(0)] * bias_num)
-        n_shard_strategy.extend([Replicate()] * group_list_num)
-        strategies.append(n_shard_strategy)
-    elif x_num > 1 and weight_num > 1 and y_num == 1:
-        # x: 2D, weight: 2D, bias: 1D, y: 2D
-        if bias_num == 0:
-            k_shard_strategy = [Partial()]
-            k_shard_strategy.extend([Shard(1)] * x_num)
-            k_shard_strategy.extend([Shard(0)] * weight_num)
-            k_shard_strategy.extend([Replicate()] * group_list_num)
-            strategies.append(k_shard_strategy)
-        n_shard_strategy = [Shard(1)]
-        n_shard_strategy.extend([Replicate()] * x_num)
-        n_shard_strategy.extend([Shard(1)] * weight_num)
-        n_shard_strategy.extend([Shard(0)] * bias_num)
-        n_shard_strategy.extend([Replicate()] * group_list_num)
-        strategies.append(n_shard_strategy)
-    elif x_num == 1 and weight_num > 1 and y_num > 1:
+    elif weight_num > 1: # x1wNy1, xNwNy1, x1wNyN
         # x: 2D, weight: 2D, bias: 1D, y: 2D
         if bias_num == 0:
             k_shard_strategy = [Partial()] * y_num
