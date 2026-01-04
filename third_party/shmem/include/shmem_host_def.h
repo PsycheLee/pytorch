@@ -53,6 +53,8 @@ enum shmem_init_status_t{
 };
 
 constexpr uint16_t SHMEM_UNIQUE_ID_INNER_LEN = 60;
+/// \brief Inner length of the unique ID buffer for ACLSHMEM
+constexpr uint16_t ACLSHMEM_UNIQUE_ID_INNER_LEN = 124;
 
 typedef struct {
     int32_t version;
@@ -68,6 +70,40 @@ constexpr int32_t SHMEM_UNIQUEID_VERSION = (1 << 16) + sizeof(shmem_uniqueid_t);
             0                                           \
         }                                               \
     }                                                   \
+
+/**
+ * @struct aclshmemx_uniqueid_t
+ * @brief Structure required for SHMEM unique ID (uid) initialization
+ *
+ * - int32_t version: version.
+ * - int my_pe: The pe of the current process.
+ * - int n_pes: The total pe number of all processes.
+ * - char internal[ACLSHMEM_UNIQUE_ID_INNER_LEN]: Internal information of uid.
+*/
+typedef struct {
+    int32_t version;
+    int my_pe;
+    int n_pes;
+    char internal[ACLSHMEM_UNIQUE_ID_INNER_LEN];
+} aclshmemx_uniqueid_t;
+
+/// \brief Version number of the ACLSHMEM unique ID structure
+constexpr int32_t ACLSHMEM_UNIQUEID_VERSION = (1 << 16) + sizeof(aclshmemx_uniqueid_t);
+/**@} */ // end of group_constants
+
+/**
+ * @addtogroup group_macros
+ * @{
+*/
+/// \def ACLSHMEM_UNIQUEID_INITIALIZER
+/// \brief Initializer macro for the ACLSHMEM unique ID structure
+#define ACLSHMEM_UNIQUEID_INITIALIZER                   \
+    {                                                   \
+        ACLSHMEM_UNIQUEID_VERSION,                      \
+        {                                               \
+            0                                           \
+        }                                               \
+    }
 
 /**@} */ // end of group_enums
 
@@ -111,6 +147,26 @@ typedef struct {
     uint64_t local_mem_size;
     shmem_init_optional_attr_t option_attr;
 } shmem_init_attr_t;
+
+/**
+ * @struct aclshmemx_init_attr_t
+ * @brief Mandatory parameter for attributes used for initialization.
+ *
+ * - int my_pe: The pe of the current process.
+ * - int n_pes: The total pe number of all processes.
+ * - char ip_port[ACLSHMEM_MAX_IP_PORT_LEN]: The ip and port of the communication server. The port must not conflict
+ *   with other modules and processes.
+ * - uint64_t local_mem_size: The size of shared memory currently occupied by current pe.
+ * - aclshmem_init_optional_attr_t option_attr: Optional Parameters.
+*/
+typedef struct {
+    int my_pe;
+    int n_pes;
+    char ip_port[ACLSHMEM_MAX_IP_PORT_LEN];
+    uint64_t local_mem_size;
+    aclshmem_init_optional_attr_t option_attr = {(1 << 16) + sizeof(aclshmem_init_optional_attr_t), ACLSHMEM_DATA_OP_MTE, DEFAULT_TIMEOUT, DEFAULT_TIMEOUT, DEFAULT_TIMEOUT};
+    void *comm_args;
+} aclshmemx_init_attr_t;
 
 /**
  * @brief Callback function of private key password decryptor, see shmem_register_decrypt_handler
