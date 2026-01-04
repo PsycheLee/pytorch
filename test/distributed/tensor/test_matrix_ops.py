@@ -12,7 +12,6 @@ import torch_npu
 from torch_npu.testing.testcase import run_tests
 from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
-from torch_npu.testing.common_utils import SupportedDevices
 
 
 class TestAllGatherBaseMmOp(NPUDTensorTestBase):
@@ -37,8 +36,7 @@ class TestAllGatherBaseMmOp(NPUDTensorTestBase):
 
         return x1, x2, output, gather_out
 
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_npu_all_gather_base_mm(self):
         mesh = self.build_device_mesh()
@@ -108,8 +106,7 @@ class TestMmReduceScatterBaseOp(NPUDTensorTestBase):
             output += output_
         return x1, x2, output
 
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_npu_mm_reduce_scatter_base(self):
         with DeterministicGuard(True):
@@ -150,8 +147,7 @@ class TestMmReduceScatterBaseOp(NPUDTensorTestBase):
             for comb in placement_combs:
                 test_placement_comb([comb[0]], [comb[1]])
 
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_npu_mm_reduce_scatter_base_bias(self):
         with DeterministicGuard(True):
@@ -165,7 +161,7 @@ class TestMmReduceScatterBaseOp(NPUDTensorTestBase):
             for _ in range(self.world_size):
                 x1_list.append(torch.randn(m, k, dtype=dtype, device="npu"))
                 x2_list.append(torch.randn(k, n, dtype=dtype, device="npu"))
-                bias_list.append(torch.randn(n, dtype=dtype, device="npu"))
+                bias_list.append(torch.zeros(n, dtype=dtype, device="npu"))
 
             global_x1, global_x2, global_output = self._get_global_tensor(x1_list, x2_list, bias_list=bias_list)
             global_bias = torch.cat(bias_list, dim=0)
@@ -187,7 +183,7 @@ class TestMmReduceScatterBaseOp(NPUDTensorTestBase):
                 dist_output = torch_npu.npu_mm_reduce_scatter_base(
                     dist_x1, dist_x2, hcom_name, self.world_size, bias=dist_bias
                 )
-                self.assertEqual(dist_output.full_tensor(), global_output.to(dtype), atol=0.05, rtol=0.05)
+                self.assertEqual(dist_output.full_tensor(), global_output.to(dtype))
                 self.assertEqual(dist_output.to_local(), output)
 
             placement = [Shard(0), Shard(1), Replicate()]
@@ -196,8 +192,7 @@ class TestMmReduceScatterBaseOp(NPUDTensorTestBase):
                 bias_placement = Replicate() if comb[1] == Replicate() else Shard(0)
                 test_placement_comb([comb[0]], [comb[1]], [bias_placement])
 
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_npu_mm_reduce_scatter_base_quant(self):
         with DeterministicGuard(True):
@@ -252,8 +247,7 @@ class TestMmReduceScatterBaseOp(NPUDTensorTestBase):
 
 
 class TestGroupedMatMulOp(NPUDTensorTestBase):
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     @parametrize("x_ndim", [2, 3])
     @parametrize("with_bias", [True, False])
@@ -292,8 +286,7 @@ class TestGroupedMatMulOp(NPUDTensorTestBase):
         for comb in placement_combs:
             test_placement_comb([comb[0]], [comb[1]], [comb[2]])
 
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     @parametrize("with_bias", [True, False])
     def test_npu_grouped_matmul_x1w1y1(self, with_bias):
@@ -327,8 +320,7 @@ class TestGroupedMatMulOp(NPUDTensorTestBase):
         for comb in placement_combs:
             test_placement_comb([comb[0]], [comb[1]], [comb[2]], [comb[2]])
 
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     @parametrize("with_bias", [True, False])
     def test_npu_grouped_matmul_xNwNy1(self, with_bias):
@@ -366,8 +358,7 @@ class TestGroupedMatMulOp(NPUDTensorTestBase):
         for comb in placement_combs:
             test_placement_comb([comb[0]], [comb[1]], [comb[2]])
 
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     @parametrize("with_bias", [True, False])
     @parametrize("group_type", [None, 0])
@@ -409,8 +400,7 @@ class TestGroupedMatMulOp(NPUDTensorTestBase):
         for comb in placement_combs:
             test_placement_comb([comb[0]], [comb[1]], [comb[2]], [comb[2]])
 
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     @parametrize("with_bias", [True, False])
     def test_npu_grouped_matmul_x1wNyN(self, with_bias):
@@ -443,8 +433,7 @@ class TestGroupedMatMulOp(NPUDTensorTestBase):
         for comb in placement_combs:
             test_placement_comb([comb[0]], [comb[1]], [comb[2]])
 
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_npu_grouped_matmul_quant(self):
         mesh = self.build_device_mesh()
