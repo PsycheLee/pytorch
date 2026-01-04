@@ -22,6 +22,7 @@ from .npu_device import NewNPUDeviceOpOverrides
 from .runtime import _load_cached_autotuning
 from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach
 from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
+from .cpp_builder import patch_get_optimization_cflags
 
 set_compile_threads()
 disable_comprehensive_padding()
@@ -67,7 +68,6 @@ def patch_torch_for_aoti():
     patch_aot_code_compiler_compile()
 
 
-
 if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
     patch_torch_for_aoti()
 
@@ -102,9 +102,35 @@ if (aggresive_autotune):
 InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
 autotune_cache._load_cached_autotuning = _load_cached_autotuning
 
+
+def patch_device_override_func():
+    def get_device_op_overrides_patch(device_name: str):
+        def register_cpu_backend():
+            from torch._inductor.codegen import cpu_device_op_overrides
+
+            return
+
+        def register_mps_backend():
+            from torch._inductor.codegen import mps_device_op_overrides
+
+            return
+
+        backend_factory = {"cpu": register_cpu_backend, "mps": register_mps_backend}
+
+        if device_name not in torch._inductor.codegen.common.device_op_overrides_dict:
+            if device_name not in backend_factory:
+                raise ValueError("backend not found: ", device_name)
+            backend_factory[device_name]()
+
+        return torch._inductor.codegen.common.device_op_overrides_dict[device_name]
+
+    torch._inductor.graph.get_device_op_overrides = get_device_op_overrides_patch
+
 register_fa_pass()
 patch_cache_base_get_system()
 patch_is_gpu()
 patch_has_triton()
 disable_foreach()
+patch_get_optimization_cflags()
+patch_device_override_func()
 
