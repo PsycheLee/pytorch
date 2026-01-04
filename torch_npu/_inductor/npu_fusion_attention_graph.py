@@ -86,7 +86,7 @@ def npu_fa_backward(query, key, value, dy, head_num, input_layout, *, pse=None, 
     dk = torch.empty_like(key, dtype=query.dtype, device='meta').contiguous()
     dv = torch.empty_like(value, dtype=query.dtype, device='meta').contiguous()
     dpse = torch.empty([0], dtype=query.dtype, device='meta').contiguous()
-    dsink = None if sink is None else torch.empty_like(sink.shape, dtype=sink.dtype, device='meta').contiguous()
+    dsink = None if sink is None else torch.empty_like(sink, dtype=sink.dtype, device='meta').contiguous()
     return (torch.empty_like(dq), torch.empty_like(dk), torch.empty_like(dv),
             torch.empty_like(dpse) if pse else None, dsink)
 
