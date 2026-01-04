@@ -856,6 +856,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         torch.save(dump_args, f"{dump_path}/{idx}_{fn_name}_after.pt")
         return result
 
+    @functools.lru_cache(None)
     def is_run_debug(self):
         return (npu_config.dump_fx_graph
                 or npu_config.check_accuracy
