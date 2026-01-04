@@ -41,12 +41,10 @@ from torch._inductor.lowering import (
     mul
 )
 
-import torch_npu
-from torch_npu.npu._backends import get_soc_version
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._inductor.lowering import (unsqueeze, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view, check_and_broadcast_indices, index_output_size_and_inner_fn, expand, clone, new_empty, scatter_fallback, full_like)
 from torch._inductor.virtualized import V, ops
-
+from torch_npu.npu._backends import get_soc_version
 from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from .ir import IndexputTemplate, ScatterTemplate
 
