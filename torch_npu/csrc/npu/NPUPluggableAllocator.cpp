@@ -98,13 +98,13 @@ void NPUPluggableAllocator::set_begin_allocate_to_pool_fn(
 }
 
 void NPUPluggableAllocator::set_end_allocate_to_pool_fn(
-        std::function<void(int, c10_npu::MempoolId_t)> capture_about_to_end_fn)
+    std::function<void(int, c10_npu::MempoolId_t)> capture_about_to_end_fn)
 {
     end_allocate_to_pool_fn_ = std::move(capture_about_to_end_fn);
 }
 
 void NPUPluggableAllocator::set_release_pool_fn(
-        std::function<void(int, c10_npu::MempoolId_t)> capture_destroy_fn)
+    std::function<void(int, c10_npu::MempoolId_t)> capture_destroy_fn)
 {
     relase_pool_fn_ = std::move(capture_destroy_fn);
 }
