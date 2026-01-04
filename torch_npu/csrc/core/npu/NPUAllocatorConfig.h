@@ -90,6 +90,11 @@ public:
 
     static size_t roundup_power2_divisions(size_t size);
 
+    static size_t pinned_use_background_threads()
+    {
+        return c10::CachingAllocator::AcceleratorAllocatorConfig::pinned_use_background_threads();
+    }
+
     static CachingAllocatorConfig &instance()
     {
         static CachingAllocatorConfig *s_instance = ([]() {
