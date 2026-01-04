@@ -349,7 +349,7 @@ class TestRegisterSharding(NPUDTensorTestBase):
         group_list_dtensor = distribute_tensor(group_list, mesh, [Replicate()])
         transpose_x = True
         transpose_weight = False
-        group_type = 1
+        group_type = 2
 
         torch_npu.npu_grouped_matmul_add_(y, x, weight, group_list, transpose_x=transpose_x, transpose_weight=transpose_weight, group_type=group_type)
         torch_npu.npu_grouped_matmul_add_(y_dtensor, x_dtensor, weight_dtensor, group_list_dtensor, transpose_x=transpose_x, transpose_weight=transpose_weight, group_type=group_type)
@@ -371,7 +371,7 @@ class TestRegisterSharding(NPUDTensorTestBase):
         group_list_dtensor = distribute_tensor(group_list, mesh, [Replicate()])
         transpose_x = True
         transpose_weight = False
-        group_type = 1
+        group_type = 2
 
         torch_npu.npu_grouped_matmul_add_(y, x, weight, group_list, transpose_x=transpose_x, transpose_weight=transpose_weight, group_type=group_type)
         torch_npu.npu_grouped_matmul_add_(y_dtensor, x_dtensor, weight_dtensor, group_list_dtensor, transpose_x=transpose_x, transpose_weight=transpose_weight, group_type=group_type)
@@ -393,7 +393,7 @@ class TestRegisterSharding(NPUDTensorTestBase):
         group_list_dtensor = distribute_tensor(group_list, mesh, [Replicate()])
         transpose_x = True
         transpose_weight = False
-        group_type = 1
+        group_type = 2
 
         with self.assertRaises(RuntimeError) as cm:
             torch_npu.npu_grouped_matmul_add_(y_dtensor, x_dtensor, weight_dtensor, group_list_dtensor, transpose_x=transpose_x, transpose_weight=transpose_weight, group_type=group_type)
