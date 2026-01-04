@@ -116,7 +116,7 @@ class Model(torch.nn.Module):
         self.fc1 = torch.nn.Linear(dim, dim, dtype=torch.float16)
         self.sigmoid = torch.nn.Sigmoid()
 
-    def forward(self, x, y):
+    def forward(self, x, y, test_aoti=False):
         # test fused kernel with weights
         x = self.fc1(x + 1)
         x = self.sigmoid(x)
