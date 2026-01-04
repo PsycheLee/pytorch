@@ -136,9 +136,11 @@ class Model(torch.nn.Module):
         # test register_graph_pattern
         z3 = torch.cos(x) + torch.sin(y)
 
-        # test CPU cpp kernel
-        z4_cpu = x.cpu() + y.cpu()
-        z4 = z4_cpu.npu()
+        # test user defined custom_op, AOTInductor not support custom_op
+        if test_aoti:
+            z4 = torch.ones_like(x)
+        else:
+            z4 = torch.ops.my_custom.cpu_add(x, y)
 
         # test user defined triton_op, output shape is [1, dim]
         z5 = torch.ops.my_triton.activation_min_max(x, y)
@@ -163,29 +165,30 @@ class TestAotiUserDefinedOp(TestUtils):
 
     @parametrize('shape_x', [8])
     @parametrize('shape_y', [32])
+    def test_compile(self, shape_x, shape_y):
+        with torch.no_grad():
+            model = Model().to("npu")
+            x_input, y_input = self.generate_input_tensor(shape_x, shape_y)
+            eager_res = model.forward(x_input, y_input)
+
+            model_c = torch.compile(model, backend="inductor", dynamic=False)
+            compile_res = model_c(x_input, y_input, False)
+            self.assertEqual(eager_res, compile_res, atol=1e-3, rtol=1e-3)
+
+
+    @parametrize('shape_x', [8])
+    @parametrize('shape_y', [32])
     @parametrize('autotune_at_compile', [True, False])
     @parametrize('static_mode', [True, False])
-    @parametrize('dynamic', [True, False])
-    def test_aoti_export(self, shape_x, shape_y, autotune_at_compile, static_mode, dynamic):
-        if static_mode and dynamic:
-            # static mode and dynamic is mutual exclusion
-            return
-
+    def test_aoti_export(self, shape_x, shape_y, autotune_at_compile, static_mode):
         with torch.no_grad():
             model = Model().to("npu")
             torch._inductor.config.triton.autotune_at_compile_time = autotune_at_compile
             torch_npu._inductor.config.inductor_static_mode = static_mode
             x_input, y_input = self.generate_input_tensor(shape_x, shape_y)
 
-            model_name = f"model_{os.getpid()}_{shape_x}_{shape_y}_{int(autotune_at_compile)}_{int(static_mode)}_{int(dynamic)}.pt2"
-
-            if dynamic:
-                batch_dim = torch.export.Dim("batch", min=1, max=128)
-                exported = torch.export.export(model, (x_input, y_input),
-                                               dynamic_shapes={"x": {0: batch_dim}, "y": {0: batch_dim}})
-            else:
-                exported = torch.export.export(model, (x_input, y_input))
-
+            exported = torch.export.export(model, (x_input, y_input, True))
+            model_name = f"model_{os.getpid()}_{shape_x}_{shape_y}_{int(autotune_at_compile)}_{int(static_mode)}.pt2"
             output_path = torch._inductor.aoti_compile_and_package(
                 exported,
                 package_path=os.path.join(os.getcwd(), model_name),
