@@ -248,7 +248,7 @@ class TestRegisterSharding(DTensorTestBase):
         else:
             self.assertEqual(dist_dpse, dpse)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_replicate(self):
         mesh = self.build_device_mesh()
@@ -273,7 +273,7 @@ class TestRegisterSharding(DTensorTestBase):
 
         self.assertEqual(output_dtensor.full_tensor(), output_tensor)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_weight_shard0(self):
         mesh = self.build_device_mesh()
@@ -298,7 +298,7 @@ class TestRegisterSharding(DTensorTestBase):
 
         self.assertEqual(output_dtensor.full_tensor(), output_tensor)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_input_shard1(self):
         mesh = self.build_device_mesh()
@@ -322,7 +322,7 @@ class TestRegisterSharding(DTensorTestBase):
 
         self.assertEqual(output_dtensor.full_tensor(), output_tensor)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_bias_is_None_replicate(self):
         mesh = self.build_device_mesh()
@@ -344,7 +344,7 @@ class TestRegisterSharding(DTensorTestBase):
         output_dtensor = torch_npu.npu_conv2d(input_dtensor, weight_dtensor, bias, stride, padding, dilation, groups)
         self.assertEqual(output_dtensor.full_tensor(), output_tensor)
     
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_bias_is_None_input_shard0(self):
         mesh = self.build_device_mesh()
@@ -366,7 +366,7 @@ class TestRegisterSharding(DTensorTestBase):
         output_dtensor = torch_npu.npu_conv2d(input_dtensor, weight_dtensor, bias, stride, padding, dilation, groups)
         self.assertEqual(output_dtensor.full_tensor(), output_tensor)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_bias_is_None_weight_shard0(self):
         mesh = self.build_device_mesh()
@@ -388,7 +388,7 @@ class TestRegisterSharding(DTensorTestBase):
         output_dtensor = torch_npu.npu_conv2d(input_dtensor, weight_dtensor, bias, stride, padding, dilation, groups)
         self.assertEqual(output_dtensor.full_tensor(), output_tensor)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_backward_replicate(self):
         mesh = self.build_device_mesh()
@@ -418,7 +418,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(weight_dgrad.full_tensor(), weight_grad)
         self.assertEqual(bias_dgrad.full_tensor(), bias_grad)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_backward_bias_is_None_replicate(self):
         mesh = self.build_device_mesh()
@@ -446,7 +446,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(input_dgrad.full_tensor(), input_grad)
         self.assertEqual(weight_dgrad.full_tensor(), weight_grad)
   
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_backward_input_shard0(self):
         mesh = self.build_device_mesh()
@@ -475,7 +475,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(weight_dgrad.full_tensor(), weight_grad)
         self.assertEqual(bias_dgrad.full_tensor(), bias_grad)
   
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_backward_bias_is_None_input_shard0(self):
         mesh = self.build_device_mesh()
@@ -503,7 +503,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(input_dgrad.full_tensor(), input_grad)
         self.assertEqual(weight_dgrad.full_tensor(), weight_grad)
     
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_backward_weight_shard0(self):
         mesh = self.build_device_mesh()
@@ -532,7 +532,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(weight_dgrad.full_tensor(), weight_grad)
         self.assertEqual(bias_dgrad.full_tensor(), bias_grad)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_conv2d_backward_bias_is_None_weight_shard0(self):
         mesh = self.build_device_mesh()
@@ -559,7 +559,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(input_dgrad.full_tensor(), input_grad)
         self.assertEqual(weight_dgrad.full_tensor(), weight_grad)
    
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_grouped_matmul_add__replicate(self):
         mesh = self.build_device_mesh()
@@ -580,7 +580,7 @@ class TestRegisterSharding(DTensorTestBase):
         torch_npu.npu_grouped_matmul_add_(y_dtensor, x_dtensor, weight_dtensor, group_list_dtensor, transpose_x=transpose_x, transpose_weight=transpose_weight, group_type=group_type)
         self.assertEqual(y_dtensor.full_tensor(), y)
     
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_grouped_matmul_add__shard_D_weight(self):
         mesh = self.build_device_mesh()
@@ -601,7 +601,7 @@ class TestRegisterSharding(DTensorTestBase):
         torch_npu.npu_grouped_matmul_add_(y_dtensor, x_dtensor, weight_dtensor, group_list_dtensor, transpose_x=transpose_x, transpose_weight=transpose_weight, group_type=group_type)
         self.assertEqual(y_dtensor.full_tensor(), y)
    
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_grouped_matmul_add__shard_D_x(self):
         mesh = self.build_device_mesh()
@@ -624,7 +624,7 @@ class TestRegisterSharding(DTensorTestBase):
         err = cm.exception
         self.assertIn("Sharding propagation failed for Op", str(err))
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_apply_adam_w_replicate(self):
         mesh = self.build_device_mesh()
@@ -689,7 +689,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(m_ret_npu_dtensor.full_tensor(), m_ret_npu)
         self.assertEqual(v_ret_npu_dtensor.full_tensor(), v_ret_npu)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_apply_adam_w_shard00(self):
         mesh = self.build_device_mesh()
@@ -754,7 +754,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(m_ret_npu_dtensor.full_tensor(), m_ret_npu)
         self.assertEqual(v_ret_npu_dtensor.full_tensor(), v_ret_npu)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_apply_adam_w_shard01(self):
         mesh = self.build_device_mesh()
@@ -819,7 +819,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(m_ret_npu_dtensor.full_tensor(), m_ret_npu)
         self.assertEqual(v_ret_npu_dtensor.full_tensor(), v_ret_npu)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_apply_adam_w_shard10(self):
         mesh = self.build_device_mesh()
@@ -884,7 +884,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(m_ret_npu_dtensor.full_tensor(), m_ret_npu)
         self.assertEqual(v_ret_npu_dtensor.full_tensor(), v_ret_npu)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_apply_adam_w_shard11(self):
         mesh = self.build_device_mesh()
@@ -971,7 +971,7 @@ class TestRegisterSharding(DTensorTestBase):
             return input_tuple
 
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_replicate(self):
         x, target, input_dtensor, target_dtensor = self.generate_data_cross_entropy_loss(8, 8, [Replicate()], [Replicate()])
@@ -983,7 +983,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(log_prob_dtensor.full_tensor(), log_prob)
 
     
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_input_shard0_not_evenly_shardable(self):
         x, target, input_dtensor, target_dtensor = self.generate_data_cross_entropy_loss(7, 8, [Shard(0)], [Shard(0)])
@@ -995,7 +995,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(log_prob_dtensor.full_tensor(), log_prob)
 
     
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_input_shard0_evenly_shardable(self):
         x, target, input_dtensor, target_dtensor = self.generate_data_cross_entropy_loss(8, 8, [Shard(0)], [Shard(0)])
@@ -1007,7 +1007,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(log_prob_dtensor.full_tensor(), log_prob)
 
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_input_shard0_evenly_shardable_weight(self):
         reductions = ["none", "sum"]
@@ -1021,7 +1021,7 @@ class TestRegisterSharding(DTensorTestBase):
             self.assertEqual(log_prob_dtensor.full_tensor(), log_prob)
 
     
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_backward_replicate_reduction_is_mean(self):
         x, target, input_dtensor, target_dtensor = self.generate_data_cross_entropy_loss(8, 8, [Replicate()], [Replicate()])
@@ -1034,7 +1034,7 @@ class TestRegisterSharding(DTensorTestBase):
         self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
 
     
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_backward_input_shard0_reduction_is_none(self):
         reductions = ["none", "sum", "mean"]
@@ -1055,7 +1055,7 @@ class TestRegisterSharding(DTensorTestBase):
                 loss_dtensor.backward(grad_dtensor)
                 self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
     
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_backward_input_shard1_reduction_is_sum(self):
         x, target, input_dtensor, target_dtensor = self.generate_data_cross_entropy_loss(8, 8, [Shard(1)], [Shard(0)])
@@ -1076,7 +1076,7 @@ class TestRegisterSharding(DTensorTestBase):
 
         return input_tensor, repeats_value, input_dtensor
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_replicate(self):
         input_tensor, repeats_value, input_dtensor = self.generate_data_repeat_interleave_self_int((5, 5), 3, [Replicate()])
@@ -1086,7 +1086,7 @@ class TestRegisterSharding(DTensorTestBase):
         
         self.assertEqual(output_dtensor.full_tensor(), output)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_shard1(self):
         input_tensor, repeats_value, input_dtensor = self.generate_data_repeat_interleave_self_int((8, 8), 3, [Shard(1)])
@@ -1096,7 +1096,7 @@ class TestRegisterSharding(DTensorTestBase):
         
         self.assertEqual(output_dtensor.full_tensor(), output)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_shard0(self):
         input_tensor, repeats_value, input_dtensor = self.generate_data_repeat_interleave_self_int((8, 8), 3, [Shard(0)])
@@ -1106,7 +1106,7 @@ class TestRegisterSharding(DTensorTestBase):
         
         self.assertEqual(output_dtensor.full_tensor(), output)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_dim_is_None_shard0(self):
         input_tensor, repeats_value, input_dtensor = self.generate_data_repeat_interleave_self_int((5, 8), 3, [Shard(0)])
@@ -1116,7 +1116,7 @@ class TestRegisterSharding(DTensorTestBase):
         
         self.assertEqual(output_dtensor.full_tensor(), output)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_dim_is_None_shard1(self):
         input_tensor, repeats_value, input_dtensor = self.generate_data_repeat_interleave_self_int((5, 8), 3, [Shard(1)])
@@ -1126,7 +1126,7 @@ class TestRegisterSharding(DTensorTestBase):
         
         self.assertEqual(output_dtensor.full_tensor(), output)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_dim_is_None_shard0_is_evenly_shardable(self):
         input_tensor, repeats_value, input_dtensor = self.generate_data_repeat_interleave_self_int((8, 5), 3, [Shard(0)])
@@ -1136,7 +1136,7 @@ class TestRegisterSharding(DTensorTestBase):
         
         self.assertEqual(output_dtensor.full_tensor(), output)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_shard0_dim1_is_not_evenly_shardable(self):
         input_tensor, repeats_value, input_dtensor = self.generate_data_repeat_interleave_self_int((5, 5), 3, [Shard(0)])
@@ -1146,7 +1146,7 @@ class TestRegisterSharding(DTensorTestBase):
         
         self.assertEqual(output_dtensor.full_tensor(), output)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_shard1_dim1_is_not_evenly_shardable(self):
         input_tensor, repeats_value, input_dtensor = self.generate_data_repeat_interleave_self_int((5, 8), 3, [Shard(1)])
@@ -1156,7 +1156,7 @@ class TestRegisterSharding(DTensorTestBase):
         
         self.assertEqual(output_dtensor.full_tensor(), output)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_backward_self_int_replicate_dim1(self):
         sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
@@ -1174,7 +1174,7 @@ class TestRegisterSharding(DTensorTestBase):
             output.backward(grad_tensor)
             self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_backward_self_int_replicate_shard0_dim1(self):
         sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
@@ -1192,7 +1192,7 @@ class TestRegisterSharding(DTensorTestBase):
             output.backward(grad_tensor)
             self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_backward_self_int_shard1_replicate_dim1(self):
         sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
@@ -1210,7 +1210,7 @@ class TestRegisterSharding(DTensorTestBase):
             output.backward(grad_tensor)
             self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_backward_self_int_replicate_dim_None(self):
         sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
@@ -1228,7 +1228,7 @@ class TestRegisterSharding(DTensorTestBase):
             output.backward(grad_tensor)
             self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_backward_self_int_shard00_dim1(self):
         sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
@@ -1246,7 +1246,7 @@ class TestRegisterSharding(DTensorTestBase):
             output.backward(grad_tensor)
             self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_backward_self_int_shard01_dim1(self):
         sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
@@ -1264,7 +1264,7 @@ class TestRegisterSharding(DTensorTestBase):
             output.backward(grad_tensor)
             self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_backward_self_int_shard10_dim1(self):
         sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
@@ -1282,7 +1282,7 @@ class TestRegisterSharding(DTensorTestBase):
             output.backward(grad_tensor)
             self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
 
-    @skipIfUnsupportMultiNPU(4)
+    @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_backward_self_int_shard11_dim1(self):
         sizes = [(2, 2), (5, 5), (5, 8), (8, 5), (8, 8)]
