@@ -10,7 +10,8 @@ from torch.distributed.tensor._op_schema import (
     OpInfo,
     OpSchema,
     OpStrategy,
-    OutputSharding
+    OutputSharding,
+    PlacementStrategy,
 )
 
 import torch_npu
@@ -39,6 +40,13 @@ def _get_max_shardable_dim(tensor):
         return idx
     else:
         return -1
+
+
+def _is_out_variant_op(op):
+    # simple analysis of function schema to determine
+    # if this is an out variant, it might not
+    # be entirely correct, but it's good enough for now.
+    return "out" in op._schema.overload_name
 
 
 def _handle_tensor_list_in_kwargs(kwargs: Dict[str, object], op_info: OpInfo) -> None:
@@ -388,7 +396,7 @@ def npu_apply_adam_w_strategy(op_schema: OpSchema) -> OpStrategy:
     max_gard_norm_arg_index = 8
     grad_strategy: OpStrategy = op_schema.args_schema[grad_arg_index]
     if "out" in op_schema.kwargs_schema.keys():
-        grad_spec: DTensorSpec = op_schema.kwargs_schema["out"].children[0].strategies[0].output_spec
+        grad_spec: DTensorSpec = op_schema.kwargs_schema["out"].childs[0].strategies[0].output_spec
     else:
         grad_spec: DTensorSpec = grad_strategy.strategies[0].output_spec
     input_target_specs = []
@@ -412,10 +420,10 @@ def npu_apply_adam_w_strategy(op_schema: OpSchema) -> OpStrategy:
     output_spec = []
     for k, values in op_schema.kwargs_schema.items():
         if k == 'out':
-            for v in values.children:
+            for v in values.childs:
                 output_spec.append(v.strategies[0].output_spec)
     output_strategy = OpStrategy([
-        OpSpec(output_specs=tuple(output_spec), input_specs=input_target_specs)
+        PlacementStrategy(output_specs=tuple(output_spec), input_specs=input_target_specs)
     ])
 
     return output_strategy
@@ -443,7 +451,6 @@ def _npu_apply_adam_w_handler(
             DTensor._op_dispatcher.redistribute_local_args(
                 op_info,
                 output_sharding.redistribute_schema,
-                output_sharding.use_val_from_redistribute_schema,
             )
         local_args = (
                 pytree.tree_unflatten(
@@ -455,7 +462,7 @@ def _npu_apply_adam_w_handler(
 
         local_results = torch_npu.npu_apply_adam_w(*local_args, **op_info.local_kwargs)
 
-    if op_info.schema.is_out_variant_op():
+    if _is_out_variant_op(op_call):
         output_specs = (
             (output_sharding.output_spec,)
             if not isinstance(output_sharding.output_spec, tuple)
