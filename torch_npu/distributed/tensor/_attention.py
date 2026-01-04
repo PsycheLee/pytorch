@@ -368,7 +368,7 @@ def _npu_fusion_attention_handler(
     DTensor._op_dispatcher.sharding_propagator.propagate(op_info)
     output_sharding = op_info.output_sharding
 
-    mesh = op_info.compute_mesh
+    mesh = op_info.mesh
     participating = mesh.get_coordinate() is not None
     if participating:
         # computation that happens in the current rank of the mesh, normal case
