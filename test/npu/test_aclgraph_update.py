@@ -225,10 +225,10 @@ class TestIFAAclgraphUpdate(TestCase):
 
         g.replay()
 
-        self.assertTrue(torch.allclose(output, output1), 1e-4, 1e-4)
-        self.assertTrue(torch.allclose(softmax_lse, softmax_lse1), 1e-4, 1e-4)
-        self.assertTrue(torch.allclose(output, output2), 1e-4, 1e-4)
-        self.assertTrue(torch.allclose(softmax_lse, softmax_lse2), 1e-4, 1e-4)
+        self.assertTrue(torch.allclose(output, output1, 1e-4, 1e-4))
+        self.assertTrue(torch.allclose(softmax_lse, softmax_lse1, 1e-4, 1e-4))
+        self.assertTrue(torch.allclose(output, output2, 1e-4, 1e-4))
+        self.assertTrue(torch.allclose(softmax_lse, softmax_lse2, 1e-4, 1e-4))
 
     @SupportedDevices(['Ascend910B'])
     def test_npugraph_debug_dump(self):
