@@ -33,11 +33,11 @@ class MyShardedModel(torch.nn.Module):
         else:
             self.sharded_param = torch.nn.Parameter(torch.rand(5, 10))
 
-    def forward(self, input):
+    def forward(self, x):
         if isinstance(self.sharded_param, sharded_tensor.ShardedTensor):
-            return self.param + self.sharded_param.local_shards()[0].tensor + input
+            return self.param + self.sharded_param.local_shards()[0].tensor + x
         else:
-            return self.sharded_param + self.param + input
+            return self.sharded_param + self.param + x
 
 
 class MyShardedLinear(torch.nn.Module):
