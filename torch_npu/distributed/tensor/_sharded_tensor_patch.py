@@ -94,18 +94,15 @@ def _apply_sharded_tensor_npu_patch():
     """
     Applies the NPU patch to ShardedTensor by adding/overriding the npu() method.
 
-    This function checks the PyTorch version (applies patch only for versions < 2.10)
-    and adds the patched npu() method to ShardedTensor class if it doesn't exist,
+    This function adds the patched npu() method to ShardedTensor class if it doesn't exist,
     or overrides it with a warning if it already exists.
     """
-    # Apply patch only for PyTorch versions earlier than 2.10
-    if torch.__version__ < "2.10":
-        # Add the patched npu() method if it doesn't exist
-        if not hasattr(ShardedTensor, "npu"):
-            ShardedTensor.npu = _patched_sharded_tensor_npu
-        else:
-            # Print warning if overriding existing npu() method
-            print(" Override existing ShardedTensor.npu() method")
+    # Add the patched npu() method if it doesn't exist
+    if not hasattr(ShardedTensor, "npu"):
+        ShardedTensor.npu = _patched_sharded_tensor_npu
+    else:
+        # Print warning if overriding existing npu() method
+        print(" Override existing ShardedTensor.npu() method")
 
 
 # Execute the patch application when the module is imported
