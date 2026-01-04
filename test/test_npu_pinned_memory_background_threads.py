@@ -1,4 +1,5 @@
 import time
+import os
 import statistics
 import torch
 from torch.testing._internal.common_utils import TestCase, run_tests, instantiate_parametrized_tests, parametrize
@@ -36,7 +37,7 @@ class TestPinnedMemoryBackgroundThreads(TestCase):
     @parametrize("use_background_threads", ["True", "False"])
     def test_pinned_memory_background_threads(self, use_background_threads):
         self.copy_tensor() # warm up
-        torch.npu.memory._set_allocator_settings(f"pinned_use_background_threads:{use_background_threads}")
+        os.environ["PYTORCH_ALLOC_CONF"] = f"pinned_use_background_threads:{use_background_threads}"
         times = self.copy_tensor(ITERS)
         print(f"pinned_use_background_threads:{use_background_threads}")
         print(f"avg: {statistics.mean(times)} us\np80: {statistics.quantiles(times, n=20)[16]} us\n")
