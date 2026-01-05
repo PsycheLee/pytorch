@@ -106,7 +106,8 @@ if fasta_autotune:
     os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
     torch._inductor.config.compile_threads = 1
 
-max_precompiled_thread_num = 1
+max_precompiled_thread_num = os.cpu_count() // 2  # default precompile max thread num is half of the cpu count
+
 if "TORCHNPU_PRECOMPILE_THREADS" in os.environ:
     max_precompiled_thread_num = int(os.environ["TORCHNPU_PRECOMPILE_THREADS"])
 

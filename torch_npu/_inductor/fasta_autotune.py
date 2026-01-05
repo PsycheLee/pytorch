@@ -12,7 +12,7 @@ import itertools
 import shutil
 import hashlib
 import uuid
-from typing import Optional, List
+from typing import Optional, List, Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import triton
@@ -43,6 +43,7 @@ def fast_a_log_message(content, tag='autotuner', level='debug'):
         log.warning(full_content)
     elif level == 'error':
         log.error(full_content)
+
 
 def ceil_divide(a, b):
     return (a + b - 1) // b
@@ -243,7 +244,8 @@ class FastATileGenerator(TileGenerator):
         return total_programs
 
     def old_descend_split_tiling(self):
-        return super().descend_split_tiling()
+        super().descend_split_tiling()
+        return
 
     # 我们的思路是以一个点出发，遍历每一个生成；block和sub block一一对应，形成一个二维矩阵
     def get_block_and_sub_list(self, start_core_num, stop_core_num, core_num_step,
@@ -261,7 +263,7 @@ class FastATileGenerator(TileGenerator):
         block_and_sub_list_in_function = []
         for axis, _ in enumerate(self.axis_name):
             final_list = []
-            if axis not in self.tiling_axis and axis not in self.split_axis:
+            if not self.is_axis_in_tiling_or_split(axis):
                 final_list.append([1, 1])
                 block_and_sub_list_in_function.append(copy.deepcopy(final_list))
                 continue
@@ -355,7 +357,7 @@ class FastATileGenerator(TileGenerator):
         block_and_sub_list_in_function = []
         for axis, _ in enumerate(self.axis_name):
             final_list = []
-            if (axis not in self.tiling_axis and axis not in self.split_axis) or (
+            if (not self.is_axis_in_tiling_or_split(axis)) or (
                     self.persistent_reduction and self.axis_name[axis][0] == "r"):
                 final_list = [[self.blocks[axis], self.blocks[axis]]]
                 block_and_sub_list_in_function.append(copy.deepcopy(final_list))
@@ -394,6 +396,8 @@ class FastATileGenerator(TileGenerator):
             block_and_sub_list_in_function.append(copy.deepcopy(final_list))
         return block_and_sub_list_in_function
 
+    def is_axis_in_tiling_or_split(self, axis: int) -> Any:
+        return axis in self.tiling_axis or axis in self.split_axis
 
     def descend_split_tiling(self):
         max_ub_size_byte = get_ub_size() * 1024  # A2:192kb A5:256kb
@@ -821,7 +825,7 @@ class BinaryBucket:
     def get_now_mid_config(self):
         return self.config_list[self.mid_index]
 
-    def get_mid_config(self, return_result:bool):
+    def get_mid_config(self, return_result):
         # we want to find the last 1 in '11111100000' compile_result is not None
         if return_result:
             self.left_index = self.mid_index + 1
@@ -966,7 +970,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                     fast_a_log_message(
                         content="core num is {}/{}, ub usage is {} (/{}={})%, circle num is {}, expert: {}".format(
                         this_value_core_num, max(self.bucket_dict.keys()),
-                        this_pv.config.ub_usage,self.max_ub_usage_each_core[this_value_core_num],
+                        this_pv.config.ub_usage, self.max_ub_usage_each_core[this_value_core_num],
                         this_pv.config.ub_usage / self.max_ub_usage_each_core[this_value_core_num] * 100,
                         this_pv.config.circle_num,
                         this_pv.config.from_expert), tag="autotuner")
@@ -981,8 +985,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         if use_origin_autotuner:
             self.configs = self.expert_configs
             self.precompile()
-            super().autotuner(*args, **kwargs)
-            return
+            return super().autotuner(*args, **kwargs)
 
         if self.best_launcher is not None:
             return self.best_launcher(
@@ -1007,7 +1010,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         if self.save_cache_hook:
             self.save_cache_hook(self.launchers[0].config, best_launcher_time)
         fast_a_log_message(content=f'autotuner use time {best_launcher_time / 10e9} s', tag='autotuner')
-        return
+        return None
 
     def _filter_unable_compile_config_precompile(self, need_compile_configs):
 
@@ -1081,33 +1084,33 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         for cn, cfg, er, cr in zip(give_config_core_num, final_configs, exc_results, compile_results):
             if cr is not None:
                 self.max_ub_usage_each_core[cn] = cfg.ub_usage
-                max_valid_index_each_core[cn] = len(temp_config_dict[cn].config_list) - 1
+                max_valid_index_each_core[cn] = len(temp_config_dict.get(cn).config_list) - 1
                 no_filter_ub_core_nums.add(cn)
             else:
                 pattern = r'requires (\d+) bits while (\d+) bits'
                 results = re.findall(pattern, str(er))  # exc_results: List[MLIRCompilationError]
                 unique_results = list(set(results))
                 max_req = 0
-                for req, avail in unique_results:  # 两个数字都是str类型
+                for req, _ in unique_results:  # 两个数字都是str类型
                     max_req = max(int(req), max_req)
 
                 if max_req < 1e-3:
                     fast_a_log_message(content="max_req is {}, error msg is {}".format(max_req, er),
                                        tag='binary filter', level='warning')
-                    this_core_ub_index = len(temp_config_dict[cn].config_list) - 1
+                    this_core_ub_index = len(temp_config_dict.get(cn).config_list) - 1
                 else:
                     # 这里假设算子不会要超过需求的存储，只会少; 只保留整数倍数
                     ub_times = max(int(max_req / (cfg.ub_size * this_kernel_byte * 8.)), 1)
                     threshold = 1. / ub_times
                     ub_times_dict[cn] = ub_times
-                    this_core_ub_index = bisect.bisect_right(temp_config_dict[cn].config_list, threshold,
+                    this_core_ub_index = bisect.bisect_right(temp_config_dict.get(cn).config_list, threshold,
                                                              key=lambda x: x.ub_usage)
-                    if this_core_ub_index >= len(temp_config_dict[cn].config_list):  # 有可能算的完全不对，超出了
-                        this_core_ub_index = len(temp_config_dict[cn].config_list) - 1
-                    elif temp_config_dict[cn].config_list[this_core_ub_index].ub_usage > threshold:  # 如果没有完全一样的，会越前一个
+                    if this_core_ub_index >= len(temp_config_dict.get(cn).config_list):  # 有可能算的完全不对，超出了
+                        this_core_ub_index = len(temp_config_dict.get(cn).config_list) - 1
+                    elif temp_config_dict.get(cn).config_list[this_core_ub_index].ub_usage > threshold:  # 如果没有完全一样的，会越前一个
                         this_core_ub_index -= 1
                 if this_core_ub_index <= 3:
-                    this_core_ub_index = len(temp_config_dict[cn].config_list) - 1
+                    this_core_ub_index = len(temp_config_dict.get(cn).config_list) - 1
                 right_indexes[cn] = this_core_ub_index
 
         # 我们认为如果小的core能下发所有的config，那么大的core num也一定可以，如果不是，那说明被expert config干扰了
@@ -1132,7 +1135,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         to_delete_cn.append(cn)
                 for cn in to_delete_cn:
                     new_right_index = max(0, right_indexes[cn])
-                    self.max_ub_usage_each_core[cn] = temp_config_dict[cn].config_list[new_right_index].ub_usage
+                    self.max_ub_usage_each_core[cn] = temp_config_dict.get(cn).config_list[new_right_index].ub_usage
                     max_valid_index_each_core[cn] = new_right_index
                     right_indexes.pop(cn, None)
 
@@ -1146,7 +1149,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         now_index = this_right_index - i_sub
                         if now_index < 0:
                             break
-                        temp_final_configs.append(temp_config_dict[cn].config_list[now_index])
+                        temp_final_configs.append(temp_config_dict.get(cn).config_list[now_index])
                         temp_give_config_core_num_with_index.append([cn, now_index])
                 compile_results, _, _ = self._filter_unable_compile_config_precompile(temp_final_configs)
                 for cn_info, cfg, cr in zip(temp_give_config_core_num_with_index, temp_final_configs, compile_results):
@@ -1155,7 +1158,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         now_index = cn_info[1]
                         self.max_ub_usage_each_core[cn] = cfg.ub_usage
                         max_valid_index_each_core[cn] = max(max_valid_index_each_core.get(cn, -1), now_index)
-                        self.max_ub_usage_each_core[cn] = temp_config_dict[cn].config_list[
+                        self.max_ub_usage_each_core[cn] = temp_config_dict.get(cn).config_list[
                             max_valid_index_each_core[cn]].ub_usage
                         right_indexes.pop(cn, None)
                         find_suitable_cn.add(cn)
@@ -1164,19 +1167,19 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         temp_final_configs = []
         temp_give_config_core_num = []
         for cn, this_right_index in right_indexes.items():
-            temp_config_dict[cn].update_right_index(new_right_index=this_right_index)
+            temp_config_dict.get(cn).update_right_index(new_right_index=this_right_index)
             if cn in ub_times_dict.keys():
                 threshold_left = 1. / (ub_times_dict[cn] + 3)
-                this_left_index = bisect.bisect_left(temp_config_dict[cn].config_list, threshold_left,
+                this_left_index = bisect.bisect_left(temp_config_dict.get(cn).config_list, threshold_left,
                                                          key=lambda x: x.ub_usage)
                 this_left_index = max(0, this_left_index)
                 if this_right_index - this_left_index > 3:
-                    temp_config_dict[cn].update_left_index(new_left_index=this_left_index)
+                    temp_config_dict.get(cn).update_left_index(new_left_index=this_left_index)
                 else:
                     new_this_left_index = max(0, this_right_index - 3)
-                    temp_config_dict[cn].update_left_index(new_left_index=new_this_left_index)
+                    temp_config_dict.get(cn).update_left_index(new_left_index=new_this_left_index)
 
-            temp_final_configs.append(temp_config_dict[cn].get_now_mid_config())
+            temp_final_configs.append(temp_config_dict.get(cn).get_now_mid_config())
             temp_give_config_core_num.append(cn)
         final_configs = temp_final_configs
         give_config_core_num = temp_give_config_core_num
@@ -1222,7 +1225,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         for core_num in temp_config_dict.keys():
             find_ub_index = max_valid_index_each_core[core_num]
             if find_ub_index >= 0:
-                bucket = NPUFastABucket(core_num, temp_config_dict[core_num].config_list[:find_ub_index+1],
+                bucket = NPUFastABucket(core_num, temp_config_dict[core_num].config_list[:find_ub_index + 1],
                                         ub_max_valid_usage=self.max_ub_usage_each_core[core_num],
                                         config_list_length=bucket_config_list_setting,
                                         inductor_meta=self.inductor_meta,
@@ -1343,7 +1346,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         fast_a_log_message(content=f"======= enter fast autotuner kernel name: {self.get_fn_name()} =====")
         autotune_start_time = time.time()
         self.bucket_dict = self._make_bucket_and_filter_with_binary()
-        fast_a_log_message(content="make bucket and filter use {} s".format(time.time()-autotune_start_time),
+        fast_a_log_message(content="make bucket and filter use {} s".format(time.time() - autotune_start_time),
                            tag='autotuner')
         if FASTA_SETTING.autotune_method == 'Expert':
             best_profile = self._use_expert_configs(*args, **kwargs)
@@ -1355,9 +1358,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
         fast_a_log_message(content="finally our best profile is")
         self.print_profile_value(best_profile, full_info=True)
-        fast_a_log_message(content=
-            "finally, our config num info is {}/{} (up/down), the kernel name: ({})".format(
-                self.get_result_config_num, self.profiling_config_num, self.get_fn_name()))
+        fast_a_log_message(content="finally, our config num info is {}/{} (up/down), "
+                                   "the kernel name: ({})".format(self.get_result_config_num,
+                                                                  self.profiling_config_num, self.get_fn_name()))
         return best_profile.launcher
 
     def _sample_stack(self, *args, **kwargs):
@@ -1544,7 +1547,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         raise IndexError("triton_rows.shape[0] // tiling_length <= ACTIVE")
                     for tiling_index in range(tiling_length):
                         start_index = tiling_index * avg_data_length + avg_data_length - ACTIVE
-                        data_list = triton_rows.iloc[start_index:start_index+ACTIVE]['Duration(us)'].to_numpy()
+                        data_list = triton_rows.iloc[start_index:start_index + ACTIVE]['Duration(us)'].to_numpy()
                         time_cost[tiling_index] = np.mean(data_list)
                         time_std[tiling_index] = np.std(data_list)
                         time_sem[tiling_index] = time_std[tiling_index] / math.sqrt(len(data_list))

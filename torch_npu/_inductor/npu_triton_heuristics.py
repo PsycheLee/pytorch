@@ -541,10 +541,12 @@ class NPUCachingAutotuner(CachingAutotuner):
             required_ub_bits = binary.metadata.required_ub_bits
             cfg.real_ub_size = required_ub_bits
 
-        except AttributeError as e:  # 该错误是表示编译通过，但ub数据取不到
+        except AttributeError as e:
+            # 该错误表示编译无法通过（一些情况下也会被这个Exception捕获）
             if binary is None:
-                raise Exception("Triton compilation failed")
+                raise Exception("Triton compilation failed") from e
 
+            # 该错误是表示编译通过，但ub数据取不到
             log.warning(e)
             log.warning("The current Triton or compiler version does not support the feature of printing UB usage. "
                         "Please upgrade!")
