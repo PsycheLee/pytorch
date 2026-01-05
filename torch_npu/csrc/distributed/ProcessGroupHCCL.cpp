@@ -4188,9 +4188,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         work->store_ = store_;
         // Record size info for debug. We only record the size on the first device
         // as multi-device per process is deprecated
-        work->numelIn_ = work->numelOut_ = static_cast<size_t>(tensors[i].numel());
+        work->numelIn_ = work->numelOut_ = tensors[i].numel();
     }
-        
+    
     c10_npu::NPUGraph::inc_pending_event_queries();
     if (asyncErrorHandling_ != NoHandling && capture_status == c10_npu::CaptureStatus::None) {
         workEnqueue(work);
