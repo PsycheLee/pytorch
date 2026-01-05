@@ -20,7 +20,7 @@
 |torch.distributions.bernoulli.Bernoulli.entropy|是|-|
 |torch.distributions.bernoulli.Bernoulli.expand|是|-|
 |torch.distributions.bernoulli.Bernoulli.has_enumerate_support|是|-|
-|torch.distributions.bernoulli.Bernoulli.log_prob|是|-|
+|torch.distributions.bernoulli.Bernoulli.log_prob|是|支持int32|
 |torch.distributions.bernoulli.Bernoulli.logits|是|-|
 |torch.distributions.bernoulli.Bernoulli.mean|是|-|
 |torch.distributions.bernoulli.Bernoulli.mode|是|-|
@@ -297,11 +297,11 @@
 |torch.distributions.multivariate_normal.MultivariateNormal.entropy|是|-|
 |torch.distributions.multivariate_normal.MultivariateNormal.expand|是|-|
 |torch.distributions.multivariate_normal.MultivariateNormal.has_rsample|是|-|
-|torch.distributions.multivariate_normal.MultivariateNormal.log_prob|是|可能回退至CPU执行|
+|torch.distributions.multivariate_normal.MultivariateNormal.log_prob|是|支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64<br>可能回退至CPU执行|
 |torch.distributions.multivariate_normal.MultivariateNormal.mean|是|-|
 |torch.distributions.multivariate_normal.MultivariateNormal.mode|是|-|
 |torch.distributions.multivariate_normal.MultivariateNormal.precision_matrix|是|-|
-|torch.distributions.multivariate_normal.MultivariateNormal.rsample|是|可能回退至CPU执行|
+|torch.distributions.multivariate_normal.MultivariateNormal.rsample|是|支持int<br>可能回退至CPU执行|
 |torch.distributions.multivariate_normal.MultivariateNormal.scale_tril|是|-|
 |torch.distributions.multivariate_normal.MultivariateNormal.support|是|-|
 |torch.distributions.multivariate_normal.MultivariateNormal.variance|是|-|
@@ -417,7 +417,7 @@
 |torch.distributions.uniform.Uniform.log_prob|是|-|
 |torch.distributions.uniform.Uniform.mean|是|-|
 |torch.distributions.uniform.Uniform.mode|是|-|
-|torch.distributions.uniform.Uniform.rsample|是|-|
+|torch.distributions.uniform.Uniform.rsample|是|支持int|
 |torch.distributions.uniform.Uniform.stddev|是|-|
 |torch.distributions.uniform.Uniform.support|是|-|
 |torch.distributions.uniform.Uniform.variance|是|-|
