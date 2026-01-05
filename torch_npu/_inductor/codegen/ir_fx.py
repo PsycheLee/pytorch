@@ -34,6 +34,7 @@ from ..lowering_fx import (
     subtract_graph
 )
 
+
 def _patch_loops_get_name(self):
     return self.node_name
 
@@ -655,6 +656,7 @@ def _patch_concatkernel_realize_into(cls, src, dst):
             return src.data
     pw = clone(src, memory_format=torch.contiguous_format)
     return cls.realize_into(pw, dst)
+
 
 @classmethod
 def _patch__npu_concatkernel_create(cls, inputs, dim, is_reindex):
