@@ -3767,7 +3767,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
             c10_npu::NPUStream& hcclStream = hcclStreams[i];
             hcclUs startut = std::chrono::steady_clock::now();
             HCCL_CHECK_ERROR(fn(inputs[i], outputs[i], hcclComms[i]->getHcclComm(), hcclStream, work->is_dispatched), opTypeToString(opType).c_str());
-            if (asyncop) {
+            if (asyncOp) {
                 if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
                     work->recorded_outputs_.push_back(
                         std::make_pair(outputs[i].storage().getWeakStorageImpl(), hcclStream));
@@ -3964,7 +3964,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
             c10_npu::NPUStream& hcclStream = hcclStreams[0];
             hcclUs startut = std::chrono::steady_clock::now();
             HCCL_CHECK_ERROR(fn(inputs[i], outputs[i], hcclComms[0]->getHcclComm(), hcclStream, work->is_dispatched), opTypeToString(opType).c_str());
-            if (asyncop) {
+            if (asyncOp) {
                 if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
                     work->recorded_outputs_.push_back(
                         std::make_pair(outputs[i].storage().getWeakStorageImpl(), hcclStream));
