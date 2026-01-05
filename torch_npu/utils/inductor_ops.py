@@ -1,9 +1,14 @@
-from typing import Callable, Optional, Tuple
+from typing import (
+    Callable, 
+    Optional, 
+    Tuple
+)
 
 import torch
-import torch_npu
 import torch.library
 from torch.library import Library
+
+import torch_npu
 
 
 # create a library to hold the custom op
@@ -32,7 +37,6 @@ def direct_register_custom_op(
     library object. If you want to bind the operator to a different library,
     make sure the library object is alive when the operator is used.
     """
-    import torch.library
     if hasattr(torch.library, "infer_schema"):
         schema_str = torch.library.infer_schema(op_func,
                                                 mutates_args=mutates_args)
@@ -299,7 +303,7 @@ class InductorNpuAttentionFunction(torch.autograd.Function):
             actual_seq_qlen=actual_seq_qlen, actual_seq_kvlen=actual_seq_kvlen, sparse_mode=ctx.sparse_mode,
             gen_mask_parallel=ctx.gen_mask_parallel, sync=ctx.sync
         )
-        return (grad_query, grad_key, grad_value, None, None, grad_pse, ) +  (None, ) * 20
+        return (grad_query, grad_key, grad_value, None, None, grad_pse, ) + (None, ) * 20
     
 
 def inductor_npu_fusion_attention(query, key, value, head_num, input_layout, pse=None, padding_mask=None,

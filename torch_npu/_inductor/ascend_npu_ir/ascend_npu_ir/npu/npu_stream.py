@@ -1,4 +1,9 @@
-from typing import Callable, Optional, Sequence, List
+from typing import (
+    Callable, 
+    Optional, 
+    Sequence, 
+    List
+)
 
 import torch
 import torch_npu

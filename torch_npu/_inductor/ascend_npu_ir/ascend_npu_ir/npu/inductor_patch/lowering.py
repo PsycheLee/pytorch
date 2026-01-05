@@ -1494,7 +1494,7 @@ def need_fallback_to_reshape(input_sizes, output_sizes):
                 free_symbols.append(s)
         return free_symbols
 
-    input_symbols= count_symbol(input_sizes)
+    input_symbols = count_symbol(input_sizes)
     output_symbols = count_symbol(output_sizes)
 
     if len(input_symbols) == 0:
