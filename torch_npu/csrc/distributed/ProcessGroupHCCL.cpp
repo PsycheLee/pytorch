@@ -1883,7 +1883,7 @@ void ProcessGroupHCCL::checkHcclComms()
             }
         }
     }
-    for (auto it = reportedErrorComms_.begin(); it != reportedErrorComms_.end(); ) {
+    for (auto it = reportedErrorComms_.begin(); it != reportedErrorComms_.end();) {
         if (currentLoopErrors.find(*it) == currentLoopErrors.end()) {
             ASCEND_LOGI("[Rank %d] HcclComms vector %s error status cleared/recovered.", rank_, it->c_str());
             LOG(INFO) << "[Rank " << rank_ << "] HcclComms vector " << it->c_str() << "error status cleared/recovered.";
