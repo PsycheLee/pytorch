@@ -4142,12 +4142,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             HCCL_CHECK_ERROR(fn(tensors[i], hcclComms[i]->getHcclComm(), hcclStream, work->is_dispatched, p2pTargetRank), opTypeToString(opType).c_str());
         }
     }
-
     post(hcclStreams_[key], work);
 
-    // Future only needs to be created and marked completed with outputs for	 
-    // recv(), but still create future for use cases such as profiling even for	 
-    // send().	 
+    // Future only needs to be created and marked completed with outputs for
+    // recv(), but still create future for use cases such as profiling even for
+    // send().
     {
         c10_npu::NPUMultiStreamGuard guard(hcclStreams_[key]);
         work->future_ = c10::make_intrusive<at::ivalue::Future>(
@@ -4173,7 +4172,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     if (asyncErrorHandling_ != NoHandling && capture_status == c10_npu::CaptureStatus::None) {
         workEnqueue(work);
     } else {
-        c10_npu::NPUGraph::dec_pending_event_queries(); 
+        c10_npu::NPUGraph::dec_pending_event_queries();
     }
 
     return work;
