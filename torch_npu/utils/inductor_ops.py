@@ -195,7 +195,7 @@ def npu_fusion_attention_grad(
     sparse_mode: int = 0,
     gen_mask_parallel: bool = True, 
     sync: bool = False
-    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     prefix = prefix.tolist() if prefix is not None else prefix
     actual_seq_qlen = actual_seq_qlen.tolist() if actual_seq_qlen is not None else actual_seq_qlen
     actual_seq_kvlen = actual_seq_kvlen.tolist() if actual_seq_kvlen is not None else actual_seq_kvlen
@@ -244,7 +244,7 @@ def npu_fusion_attention_grad_fake(
     sparse_mode: int = 0,
     gen_mask_parallel: bool = True, 
     sync: bool = False
-    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     dq = torch.empty_like(query, dtype=query.dtype, device=query.device).contiguous()
     dk = torch.empty_like(key, dtype=query.dtype, device=query.device).contiguous()
     dv = torch.empty_like(value, dtype=query.dtype, device=query.device).contiguous()
