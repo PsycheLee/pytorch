@@ -73,7 +73,7 @@ acc_comp_tol = {
     "default": {'rtol': 1.3e-6, 'atol': 1e-5},
 }
 
-if ("Ascend910B" in target.arch) or get_soc_version() >= 250:
+if 220 <= get_soc_version() < 240 or get_soc_version() >= 250:
     num_vector_core = num_cube_core * 2
 
 arch_support_simt = False
