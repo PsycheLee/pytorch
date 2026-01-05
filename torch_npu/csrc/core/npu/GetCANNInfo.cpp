@@ -71,7 +71,7 @@ const std::unordered_set<std::string> pkgNameV2Map = {
     "pyACL",
     "runtime",
     "tbe-tik",
-    "test-ops",
+    "test-ops"
 };
 
 std::vector<std::string> SplitVersionStr(const std::string& str)
@@ -220,7 +220,7 @@ int64_t VersionV2ToNum(std::string versionStr) {
     int64_t weight = 0;
     int64_t prerelease = 0;
 
-    std::verctor<std::string> tokens = SplitVersionStr(versionStr);
+    std::vector<std::string> tokens = SplitVersionStr(versionStr);
 
     if (tokens.size() < tokenNum3) {
         TORCH_NPU_WARN_ONCE("Version: \"" + versionStr + "\" is invalid or not supported yet.");
@@ -240,14 +240,35 @@ int64_t VersionV2ToNum(std::string versionStr) {
         parsed = true;
     }
 
-    if (!parsed && tokens.size() == tokenNum4) {
+    if (!parsed && tokens.size() == tokenNum4) {  // ([0-9]+).([0-9]+).([0-9]+)-alpha, ([0-9]+).([0-9]+).([0-9]+)-beta, ([0-9]+).([0-9]+).([0-9]+)-rc
         parsed = true;
         if (tokens[index3] == "alpha") {
-            weight = 300;  // weight for alpha
+            weight = 300;   // weight for alpha
         } else if (tokens[index3] == "beta") {
-            weight = 200;  // weight for beta
+            weight = 200;   // weight for beta
         } else if (tokens[index3] == "rc") {
-            weight = 100;  // weight for rc
+            weight = 100;   // weight for rc
+        } else if (StartsWith(tokens[index3], "alpha") && tokens[index3].length() > validLength5) {
+            weight = 300;
+            std::string preNumstr = tokens[index3].substr(5);
+            prerelease = ExtractNumFromStr(preNumStr);
+            if (prerelease == -1) {
+                parsed = false;
+            }
+        } else if (StartsWith(tokens[index3], "beta") && tokens[index3].length() > validLength4) {
+            weight = 200;
+            std::string preNumstr = tokens[index3].substr(4);
+            prerelease = ExtractNumFromStr(preNumStr);
+            if (prerelease == -1) {
+                parsed = false;
+            }
+        } else if (StartsWith(tokens[index3], "rc") && tokens[index3].length() > validLength2) {
+            weight = 100;
+            std::string preNumstr = tokens[index3].substr(2);
+            prerelease = ExtractNumFromStr(preNumStr);
+            if (prerelease == -1) {
+                parsed = false;
+            }
         } else {
             parsed = false;
         }
@@ -268,6 +289,7 @@ int64_t VersionV2ToNum(std::string versionStr) {
             }
         } else {
             parsed = false;
+            prerelease = 0;
         }
     }
 
@@ -412,28 +434,32 @@ std::string GetCANNVersion(const std::string& module)
         CANNVersionCache[module] = "";
         return "";
     }
-    aclError ret = -1;
-    aclCANNPackageName version;
-    if (find_module != packageNameMap.end()) {
-        aclCANNPackageName name = find_module->second;
-        ret = c10_npu::acl::AclsysGetCANNVersion(name, &version);
-    }
-    aclError retV2 = -1;
-    char versionStr[ACL_PKG_VERSION_MAX_SIZE] = {0};
-    if (find_module_v2 != pkgNameV2Map.end()) {
-        retV2 = c10_npu::acl::AclsysGetVersionStr(const_cast<char*>(module.c_str()), versionStr);
-    }
-    if (ret == ACL_ERROR_RT_FEATURE_NOT_SUPPORT && retV2 == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
-        TORCH_NPU_WARN_ONCE("Failed to find function aclsysGetCANNVersion or aclsysGetVersionStr.");
-        CANNVersionCache[module] = "";
-        return "";
-    }
     std::string module_version = "";
-    if (ret != && retV2 != ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
+    if (find_module != packageNameMap.end()) {
+        aclCANNPackageVersion version;
+        aclCANNPackageName name = find_module->second;
+        aclError ret = c10_npu::acl::AclsysGetCANNVersion(name, &version);
+        if (ret == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
+            TORCH_NPU_WARN_ONCE("Failed to find function aclsysGetCANNVersion.");
+            CANNVersionCache[module] = "";
+            return "";
+        }
+        module_version = version.version;
+        CANNVersionCache[module] = module_version;
+    }
+    
+    if (find_module_v2 != pkgNameV2Map.end()) {
+        char versionStr[ACL_PKG_VERSION_MAX_SIZE] = {0};
+        aclError retV2 = c10_npu::acl::AclsysGetVersionStr(const_cast<char*>(module.c_str()), versionStr);
+        if (retV2 == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
+            TORCH_NPU_WARN_ONCE("Failed to find function aclsysGetVersionStr.");
+            CANNVersionCache[module] = "";
+            return "";
+        }
         module_version = versionStr;
         CANNVersionCache[module] = module_version;
     }
-
+    
     return module_version;
 }
 
@@ -448,8 +474,8 @@ bool IsGteCANNVersion(const std::string version, const std::string module)
         TORCH_CHECK(false, "When the version " + version + " is less than \"8.1.RC1\", GetCANNVersion is not supported. ", PTA_ERROR(ErrCode::VALUE));
     }
     std::string currentVersion = GetCANNVersion(module);
-    std::vector<std::string> token1 = SplitVersionStr(currentVersion);
-    std::vector<std::string> token2 = SplitVersionStr(version);
+    std::vector<std::string> tokens1 = SplitVersionStr(currentVersion);
+    std::vector<std::string> tokens2 = SplitVersionStr(version);
 
     int64_t current_num = 0;
     int64_t boundary_num = 0;
