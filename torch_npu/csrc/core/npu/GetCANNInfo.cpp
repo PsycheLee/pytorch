@@ -240,7 +240,8 @@ int64_t VersionV2ToNum(std::string versionStr) {
         parsed = true;
     }
 
-    if (!parsed && tokens.size() == tokenNum4) {  // ([0-9]+).([0-9]+).([0-9]+)-alpha, ([0-9]+).([0-9]+).([0-9]+)-beta, ([0-9]+).([0-9]+).([0-9]+)-rc
+    if (!parsed && tokens.size() == tokenNum4) {  // ([0-9]+).([0-9]+).([0-9]+)-alpha, ([0-9]+).([0-9]+).([0-9]+)-beta, ([0-9]+).([0-9]+).([0-9]+)-rc, 
+                                                   // ([0-9]+).([0-9]+).([0-9]+).alpha([0-9]+),  ([0-9]+).([0-9]+).([0-9]+).beta([0-9]+), ([0-9]+).([0-9]+).([0-9]+).rc([0-9]+)
         parsed = true;
         if (tokens[index3] == "alpha") {
             weight = 300;   // weight for alpha
@@ -250,21 +251,21 @@ int64_t VersionV2ToNum(std::string versionStr) {
             weight = 100;   // weight for rc
         } else if (StartsWith(tokens[index3], "alpha") && tokens[index3].length() > validLength5) {
             weight = 300;
-            std::string preNumstr = tokens[index3].substr(5);
+            std::string preNumStr = tokens[index3].substr(5);
             prerelease = ExtractNumFromStr(preNumStr);
             if (prerelease == -1) {
                 parsed = false;
             }
         } else if (StartsWith(tokens[index3], "beta") && tokens[index3].length() > validLength4) {
             weight = 200;
-            std::string preNumstr = tokens[index3].substr(4);
+            std::string preNumStr = tokens[index3].substr(4);
             prerelease = ExtractNumFromStr(preNumStr);
             if (prerelease == -1) {
                 parsed = false;
             }
         } else if (StartsWith(tokens[index3], "rc") && tokens[index3].length() > validLength2) {
             weight = 100;
-            std::string preNumstr = tokens[index3].substr(2);
+            std::string preNumStr = tokens[index3].substr(2);
             prerelease = ExtractNumFromStr(preNumStr);
             if (prerelease == -1) {
                 parsed = false;
@@ -286,10 +287,10 @@ int64_t VersionV2ToNum(std::string versionStr) {
                 weight = 100;
             } else {
                 parsed = false;
+                prerelease = 0;
             }
         } else {
             parsed = false;
-            prerelease = 0;
         }
     }
 
