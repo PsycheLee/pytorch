@@ -15,12 +15,10 @@ from torch.distributed.distributed_c10d import _get_default_group, get_group_ran
     _warn_not_in_group, GatherOptions, _validate_output_list_for_rank, GroupMember, _get_group_size, \
     _get_object_coll_device, _object_to_tensor, get_world_size, _tensor_to_object, all_gather, Backend, \
     get_backend, GatherOptions, _update_default_pg, _world, _unregister_all_process_groups, _pg_map, \
-    ProcessGroup, default_pg_timeout, ReduceScatterOptions, _unregister_process_group, _check_p2p_op_list, \
-    isend
+    ProcessGroup, default_pg_timeout, ReduceScatterOptions, _unregister_process_group
 from torch._C._distributed_c10d import ProcessGroup
 
 from torch_npu.utils._error_code import ErrCode, dist_error
-from torch_npu.utils import get_cann_version
 
 
 logger = logging.getLogger("torch.distributed")
@@ -31,12 +29,6 @@ def _batch_isend_irecv(p2p_op_list):
     group = p2p_op_list[0].group
     device = p2p_op_list[0].tensor.device
     is_multi_pg = True
-    cann_version = get_cann_version("CANN")
-
-    def peer_kwarg(op):
-        key = "group_dst" if op.op is isend else "group_src"
-        return {key: op.group_peer}
-
     if device.type == "cuda":
         with _coalescing_manager(group, device, async_ops=True) as cm:
             for p2p_op in p2p_op_list:
@@ -47,28 +39,18 @@ def _batch_isend_irecv(p2p_op_list):
             group = _get_default_group()
             is_multi_pg = False
         _group = group._get_backend(device)
-
-        if cann_version >= "8.5.0":
-            # coalescing manager
-            _check_p2p_op_list(p2p_op_list)
-            with _coalescing_manager(group=group, device=device, async_ops=True) as cm:
-                for p2p_op in p2p_op_list:
-                    p2p_op.op(p2p_op.tensor, group=p2p_op.group, tag=p2p_op.tag, **peer_kwarg(p2p_op))
-            return cm.works
-        else:
-            # batch_isend_irecv
-            op_type = []	 
-            tensors = []	 
-            remote_rank_list = []	 
-            for p2p_op in p2p_op_list:	 
-                if p2p_op.tensor.device.type != "npu":	 
-                    deviceType = p2p_op.tensor.device.type	 
-                    raise RuntimeError(f"No backend type associated with device type {deviceType}" + dist_error(ErrCode.PARAM)) 
-                op_type.append(p2p_op.op.__name__) 
-                tensors.append(p2p_op.tensor) 
-                rank_for_op = get_group_rank(group, p2p_op.peer) if is_multi_pg else p2p_op.peer 
-                remote_rank_list.append(rank_for_op) 
-            return [_group.batch_isend_irecv(op_type, tensors, remote_rank_list)]
+        op_type = []
+        tensors = []
+        remote_rank_list = []
+        for p2p_op in p2p_op_list:
+            if p2p_op.tensor.device.type != "npu":
+                deviceType = p2p_op.tensor.device.type
+                raise RuntimeError(f"No backend type associated with device type {deviceType}" + dist_error(ErrCode.PARAM))
+            op_type.append(p2p_op.op.__name__)
+            tensors.append(p2p_op.tensor)
+            rank_for_op = get_group_rank(group, p2p_op.peer) if is_multi_pg else p2p_op.peer
+            remote_rank_list.append(rank_for_op)
+        return [_group.batch_isend_irecv(op_type, tensors, remote_rank_list)]
     else:
         # Backward support for Gloo
         reqs = []
