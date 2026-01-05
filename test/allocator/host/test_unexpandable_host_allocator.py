@@ -1,4 +1,3 @@
-import os
 import gc
 
 import torch
@@ -7,11 +6,6 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestHostCachingAllocator(TestCase):
-    @classmethod
-    def setUpClass(cls):
-        os.environ['PYTORCH_NPU_ALLOC_CONF'] = 'pin_memory_expandable_segments:False'
-
-
     def test_host_memory_stats(self):
         # Helper functions
         def empty_stats():
