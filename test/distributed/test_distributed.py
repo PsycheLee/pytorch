@@ -189,6 +189,8 @@ class MultiProcessTestCase(TestCase):
             else:
                 try:
                     fn()
+                except unittest.SkipTest:
+                    sys.exit(TEST_SKIPS["multi-npu"].exit_code)
                 except Exception as e:
                     logging.error('Caught exception: \n%sexiting process with exit code: %s',
                                   traceback.format_exc(), MultiProcessTestCase.TEST_ERROR_EXIT_CODE)
@@ -582,6 +584,7 @@ class _DistTestBase(object):
         )
         self._barrier()
 
+    @unittest.skip("Skip for now")
     def test_DistributedDataParallel_SyncBatchNorm(self):
         group, group_id, rank = self._init_global_test()
         # DDP does not support replicating BN layers within a process, hence

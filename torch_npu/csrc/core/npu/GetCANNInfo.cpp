@@ -1,4 +1,9 @@
 #include <iostream>
+#include <string>
+#include <vector>
+#include <cstdint>
+#include <algorithm>
+#include <sstream>
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
@@ -11,6 +16,19 @@ constexpr size_t kVersionIndex2 = 2;
 constexpr size_t kVersionIndex3 = 3;
 constexpr size_t kVersionIndex4 = 4;
 
+constexpr size_t tokenNum3 = 3;
+constexpr size_t tokenNum4 = 4;
+
+constexpr size_t index0 = 0;
+constexpr size_t index1 = 1;
+constexpr size_t index2 = 2;
+constexpr size_t index3 = 3;
+
+constexpr size_t validLength1 = 1;
+constexpr size_t validLength2 = 2;
+constexpr size_t validLength4 = 4;
+constexpr size_t validLength5 = 5;
+
 std::unordered_map<std::string, aclCANNPackageName> packageNameMap = {
     {"CANN", ACL_PKG_NAME_CANN},
     {"RUNTIME", ACL_PKG_NAME_RUNTIME},
@@ -22,34 +40,133 @@ std::unordered_map<std::string, aclCANNPackageName> packageNameMap = {
     {"DRIVER", ACL_PKG_NAME_DRIVER}
 };
 
+std::vector<std::string> SplitVersionStr(const std::string& str)
+{
+    std::vector<std::string> tokens;
+    std::string token;
+    for (char c : str) {
+        if (c == '.') {
+            tokens.push_back(token);
+            token.clear();
+        } else {
+            token += c;
+        }
+    }
+    tokens.push_back(token);
+
+    return tokens;
+}
+
+bool isDigits(const std::string& s)
+{
+    if (s.empty()) {
+        return false;
+    }
+    for (char c : s) {
+        if (!std::isdigit(static_cast<unsigned char>(c))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int64_t ExtractNumFromStr(const std::string& str)
+{
+    if (!isDigits(str)) {
+        return -1;
+    }
+    try {
+        return std::stoll(str);
+    } catch (...) {
+        return -1;
+    }
+}
+
+bool StartsWith(const std::string& str, const std::string& prefix)
+{
+    return str.size() >= prefix.size() && str.substr(0, prefix.size()) == prefix;
+}
+
+
 int64_t VersionToNum(std::string versionStr)
 {
-    std::smatch results;
     int64_t major = -1;
     int64_t minor = -1;
     int64_t release = -1;
-    int64_t RCVersion = -51;
+    int64_t RCVersion = -51;  // Ensure that when there is no matching format, the calculation result of the corresponding item is 0.
     int64_t TVersion = -1;
     int64_t alphaVersion = 0;
-    if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).RC([0-9]+)"))) {
-        major = stoll(results[kVersionIndex1]);
-        minor = stoll(results[kVersionIndex2]);
-        RCVersion = stoll(results[kVersionIndex3]);
-    } else if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).([0-9]+)"))) {
-        major = stoll(results[kVersionIndex1]);
-        minor = stoll(results[kVersionIndex2]);
-        release = stoll(results[kVersionIndex3]);
-    } else if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).T([0-9]+)"))) {
-        major = stoll(results[kVersionIndex1]);
-        minor = stoll(results[kVersionIndex2]);
-        TVersion = stoll(results[kVersionIndex3]);
-    } else if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)"))) {
-        major = stoll(results[kVersionIndex1]);
-        minor = stoll(results[kVersionIndex2]);
-        RCVersion = stoll(results[kVersionIndex3]);
-        alphaVersion = stoll(results[kVersionIndex4]);
-    } else {
-        TORCH_NPU_WARN_ONCE("Version: " + versionStr + " is invalid.");
+    int64_t weight = 0;
+    int64_t prerelease = 0;
+
+    std::vector<std::string> tokens = SplitVersionStr(versionStr);
+
+    if (tokens.size() < tokenNum3) {
+        TORCH_NPU_WARN_ONCE("Version: \"" + versionStr + "\" is invalid or not supported yet.");
+        return 0;
+    }
+
+    major = ExtractNumFromStr(tokens[index0]);
+    minor = ExtractNumFromStr(tokens[index1]);
+    if (major == -1 || minor == -1) {
+        TORCH_NPU_WARN_ONCE("Version: \"" + versionStr + "\" is invalid or not supported yet.");
+        return 0;
+    }
+
+    bool parsed = false;
+    if (tokens.size() == tokenNum3) {
+        if (StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2) {   // ([0-9]+).([0-9]+).RC([0-9]+)
+            std::string rcNumStr = tokens[index2].substr(2);
+            RCVersion = ExtractNumFromStr(rcNumStr);
+            if (RCVersion != -1) {
+                parsed = true;
+            } else {
+                RCVersion = -51;
+            }
+        }
+        if (!parsed && StartsWith(tokens[index2], "T") && tokens[index2].length() > validLength1) {  // ([0-9]+).([0-9]+).T([0-9]+)
+            std::string tNumStr = tokens[index2].substr(1);
+            TVersion = ExtractNumFromStr(tNumStr);
+            if (TVersion != -1) {
+                parsed = true;
+            }
+        }
+        if (!parsed && isDigits(tokens[index2])) {  // ([0-9]+).([0-9]+).([0-9]+)
+            release = ExtractNumFromStr(tokens[index2]);
+            if (release != -1) {
+                parsed = true;
+            }
+        }
+    }
+
+    if (!parsed && tokens.size() == tokenNum4) {
+        if (StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2 && StartsWith(tokens[index3], "alpha") && tokens[index3].length() > validLength5) {  // ([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)
+            std::string rcNumStr = tokens[index2].substr(2);
+            RCVersion = ExtractNumFromStr(rcNumStr);
+            std::string alphaNumStr = tokens[index3].substr(5);
+            alphaVersion = ExtractNumFromStr(alphaNumStr);
+            if (RCVersion != -1 && alphaVersion != -1) {
+                parsed = true;
+            } else {
+                RCVersion = -51;
+                alphaVersion = 0;
+            }
+        }
+        if (!parsed && isDigits(tokens[index2]) && StartsWith(tokens[index3], "alpha") && tokens[index3].length() > validLength5) {  // ([0-9]+).([0-9]+).([0-9]+).alpha([0-9]+)
+            release = ExtractNumFromStr(tokens[index2]);
+            weight = 300;
+            std::string preNumStr = tokens[index3].substr(5);
+            prerelease = ExtractNumFromStr(preNumStr);
+            if (release != -1 && prerelease != -1) {
+                parsed = true;
+            } else {
+                prerelease = 0;
+            }
+        }
+    }
+
+    if (!parsed) {
+        TORCH_NPU_WARN_ONCE("Version: \"" + versionStr + "\" is invalid or not supported yet.");
         return 0;
     }
 
@@ -57,7 +174,8 @@ int64_t VersionToNum(std::string versionStr)
                  ((minor + 1) * 1000000) +
                  ((release + 1) * 10000) +
                  ((RCVersion + 1) * 100 + 5000) +
-                 ((TVersion + 1) * 100) - (100 - alphaVersion);
+                 ((TVersion + 1) * 100) - (100 - alphaVersion) -
+                 weight + prerelease;
     return num;
 }
 
@@ -74,47 +192,95 @@ int64_t DriverVersionToNum(std::string versionStr)
     int64_t alphaVersion = 0;
     // driver version check only supports pattern listed here:
     // pattern is major.minor.release.patch. release:num or RC+num or T+num, patch: num or alpha+num or beta+num.
-    std::regex re_rc("([0-9]+).([0-9]+).RC([0-9]+)", std::regex::icase);
-    std::regex re_num("([0-9]+).([0-9]+).([0-9]+)");
-    std::regex re_rc_num("([0-9]+).([0-9]+).RC([0-9]+).([0-9]+)", std::regex::icase);
-    std::regex re_num_num("([0-9]+).([0-9]+).([0-9]+).([0-9]+)");
-    std::regex re_t("([0-9]+).([0-9]+).T([0-9]+)", std::regex::icase);
-    std::regex re_rc_beta("([0-9]+).([0-9]+).RC([0-9]+).beta([0-9]+)", std::regex::icase);
-    std::regex re_rc_alpha("([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)", std::regex::icase);
-    if (std::regex_match(versionStr, results, re_rc)) {
-        major = stoi(results[kVersionIndex1]);
-        minor = stoi(results[kVersionIndex2]);
-        RCVersion = stoi(results[kVersionIndex3]);
-    } else if (std::regex_match(versionStr, results, re_rc_num)) {
-        major = stoi(results[kVersionIndex1]);
-        minor = stoi(results[kVersionIndex2]);
-        RCVersion = stoi(results[kVersionIndex3]);
-        patch = stoi(results[kVersionIndex4]);
-    } else if (std::regex_match(versionStr, results, re_num)) {
-        major = stoi(results[kVersionIndex1]);
-        minor = stoi(results[kVersionIndex2]);
-        release = stoi(results[kVersionIndex3]);
-    } else if (std::regex_match(versionStr, results, re_num_num)) {
-        major = stoi(results[kVersionIndex1]);
-        minor = stoi(results[kVersionIndex2]);
-        release = stoi(results[kVersionIndex3]);
-        patch = stoi(results[kVersionIndex4]);
-    } else if (std::regex_match(versionStr, results, re_t)) {
-        major = stoi(results[kVersionIndex1]);
-        minor = stoi(results[kVersionIndex2]);
-        TVersion = stoi(results[kVersionIndex3]);
-    } else if (std::regex_match(versionStr, results, re_rc_beta)) {
-        major = stoi(results[kVersionIndex1]);
-        minor = stoi(results[kVersionIndex2]);
-        RCVersion = stoi(results[kVersionIndex3]);
-        bVersion = stoi(results[kVersionIndex4]);
-    } else if (std::regex_match(versionStr, results, re_rc_alpha)) {
-        major = stoi(results[kVersionIndex1]);
-        minor = stoi(results[kVersionIndex2]);
-        RCVersion = stoi(results[kVersionIndex3]);
-        alphaVersion = stoi(results[kVersionIndex4]);
-    } else {
-        TORCH_NPU_WARN_ONCE("Driver Version: " + versionStr + " is invalid or not supported yet.");
+    std::vector<std::string> tokens = SplitVersionStr(versionStr);
+
+    if (tokens.size() < tokenNum3) {
+        TORCH_NPU_WARN_ONCE("Driver Version: \"" + versionStr + "\" is invalid or not supported yet.");
+        return 0;
+    }
+
+    major = ExtractNumFromStr(tokens[index0]);
+    minor = ExtractNumFromStr(tokens[index1]);
+    if (major == -1 || minor == -1) {
+        TORCH_NPU_WARN_ONCE("Driver Version: \"" + versionStr + "\" is invalid or not supported yet.");
+        return 0;
+    }
+
+    bool parsed = false;
+    if (tokens.size() == tokenNum3) {
+        if (StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2) {   // ([0-9]+).([0-9]+).RC([0-9]+)
+            std::string rcNumStr = tokens[index2].substr(2);
+            RCVersion = ExtractNumFromStr(rcNumStr);
+            if (RCVersion != -1) {
+                parsed = true;
+            } else {
+                RCVersion = -51;
+            }
+        }
+        if (!parsed && StartsWith(tokens[index2], "T") && tokens[index2].length() > validLength1) {  // ([0-9]+).([0-9]+).T([0-9]+)
+            std::string tNumStr = tokens[index2].substr(1);
+            TVersion = ExtractNumFromStr(tNumStr);
+            if (TVersion != -1) {
+                parsed = true;
+            }
+        }
+        if (!parsed && isDigits(tokens[index2])) {  // ([0-9]+).([0-9]+).([0-9]+)
+            release = ExtractNumFromStr(tokens[index2]);
+            if (release != -1) {
+                parsed = true;
+            }
+        }
+    }
+
+    if (!parsed && tokens.size() == tokenNum4) {
+        if (isDigits(tokens[index2]) && isDigits(tokens[index3])) {  // ([0-9]+).([0-9]+).([0-9]+).([0-9]+)
+            release = ExtractNumFromStr(tokens[index2]);
+            patch = ExtractNumFromStr(tokens[index3]);
+            if (release != -1 && patch != -1) {
+                parsed = true;
+            } else {
+                patch = 0;
+            }
+        }
+        if (!parsed && StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2 && isDigits(tokens[index3])) {  // ([0-9]+).([0-9]+).RC([0-9]+).([0-9]+)
+            std::string rcNumStr = tokens[index2].substr(2);
+            RCVersion = ExtractNumFromStr(rcNumStr);
+            patch = ExtractNumFromStr(tokens[index3]);
+            if (RCVersion != -1 && patch != -1) {
+                parsed = true;
+            } else {
+                RCVersion = -51;
+                patch = 0;
+            }
+        }
+        if (!parsed && StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2 && StartsWith(tokens[index3], "alpha") && tokens[index3].length() > validLength5) {  // ([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)
+            std::string rcNumStra = tokens[index2].substr(2);
+            RCVersion = ExtractNumFromStr(rcNumStra);
+            std::string alphaNumStr = tokens[index3].substr(5);
+            alphaVersion = ExtractNumFromStr(alphaNumStr);
+            if (RCVersion != -1 && alphaVersion != -1) {
+                parsed = true;
+            } else {
+                RCVersion = -51;
+                alphaVersion = 0;
+            }
+        }
+        if (!parsed && StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2 && StartsWith(tokens[index3], "beta") && tokens[index3].length() > validLength4) {  // ([0-9]+).([0-9]+).RC([0-9]+).beta([0-9]+)
+            std::string rcNumStrb = tokens[index2].substr(2);
+            RCVersion = ExtractNumFromStr(rcNumStrb);
+            std::string betaNumStr = tokens[index3].substr(4);
+            bVersion = ExtractNumFromStr(betaNumStr);
+            if (RCVersion != -1 && bVersion != -1) {
+                parsed = true;
+            } else {
+                RCVersion = -51;
+                bVersion = 1;
+            }
+        }
+    }
+
+    if (!parsed) {
+        TORCH_NPU_WARN_ONCE("Driver Version: \"" + versionStr + "\" is invalid or not supported yet.");
         return 0;
     }
 
@@ -160,10 +326,10 @@ bool IsGteCANNVersion(const std::string version, const std::string module)
     static std::string baseVersion = "8.1.RC1";
     static std::string unsupportedModule = "DRIVER";
     if (module.compare(unsupportedModule) == 0) {
-        TORCH_CHECK(false, "When the module is DRIVER, this function is not supported.", PTA_ERROR(ErrCode::VALUE));
+        TORCH_CHECK(false, "When the module is DRIVER, IsGteCANNVersion is not supported.", PTA_ERROR(ErrCode::VALUE));
     }
     if (version.compare(baseVersion) < 0) {
-        TORCH_CHECK(false, "When the version " + version + " is less than \"8.1.RC1\", this function is not supported.", PTA_ERROR(ErrCode::VALUE));
+        TORCH_CHECK(false, "When the version " + version + " is less than \"8.1.RC1\", GetCANNVersion is not supported.", PTA_ERROR(ErrCode::VALUE));
     }
     std::string currentVersion = GetCANNVersion(module);
     int64_t current_num = VersionToNum(currentVersion);
@@ -184,8 +350,8 @@ bool IsGteDriverVersion(const std::string driverVersion)
     int64_t currentCannNum = VersionToNum(currentCANNVersion);
     int64_t boundaryCannNum = VersionToNum(baseCANNVersion);
     if (currentCannNum < boundaryCannNum) {
-        TORCH_CHECK(false, "When the cann version is less than \"8.1.RC1\", this function is not supported.",
-                    PTA_ERROR(ErrCode::VALUE));
+        TORCH_NPU_WARN_ONCE("When the cann version is less than \"8.1.RC1\", GetCANNVersion is not supported.");
+        return false;
     }
     // check driver version
     std::string currentDriverVersion = GetCANNVersion("DRIVER");

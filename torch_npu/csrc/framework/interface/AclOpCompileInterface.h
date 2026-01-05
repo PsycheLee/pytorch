@@ -3,9 +3,10 @@
 #include <c10/util/Optional.h>
 #include "third_party/acl/inc/acl/acl_op_compiler.h"
 
+typedef struct aclOpExecutor aclOpExecutor;
+
 namespace at_npu {
 namespace native {
-
 /**
  * @ingroup AscendCL
  * @brief an interface set compile flag
@@ -143,6 +144,7 @@ ACL_FUNC_VISIBILITY aclError AclrtCtxSetSysParamOpt(aclSysParamOpt opt, int64_t 
  */
 ACL_FUNC_VISIBILITY  aclError AclrtSetSysParamOpt(aclSysParamOpt opt, int64_t value);
 
+ACL_FUNC_VISIBILITY  aclError AclDestroyAclOpExecutor(aclOpExecutor *executor);
 } // namespace native
 } // namespace at_npu
 

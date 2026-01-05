@@ -1,6 +1,7 @@
 #include <c10/util/Optional.h>
 
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
@@ -31,7 +32,7 @@ namespace at_npu
 aclError AclSetCompileopt(aclCompileOpt opt, const char *value)
 {
     bool ge_init_disable = c10_npu::option::OptionsManager::CheckGeInitDisable();
-    if (ge_init_disable) {
+    if (ge_init_disable || c10_npu::IsAclnnOnly()) {
         return ACL_ERROR_NONE;
     }
     typedef aclError (*aclSetCompileoptFunc)(aclCompileOpt opt, const char *value);
@@ -162,6 +163,29 @@ aclError AclrtSetSysParamOpt(aclSysParamOpt opt, int64_t value)
         return ACL_ERROR_NONE;
     }
     auto ret = func(opt, value);
+    return ret;
+}
+
+#undef LOAD_OPBASE_FUNCTION
+#define LOAD_OPBASE_FUNCTION(funcName) \
+  REGISTER_FUNCTION(libnnopbase, funcName)
+
+#undef GET_OPBASE_FUNC
+#define GET_OPBASE_FUNC(funcName) \
+  GET_FUNCTION(libnnopbase, funcName)
+
+REGISTER_LIBRARY(libnnopbase)
+LOAD_OPBASE_FUNCTION(aclDestroyAclOpExecutor)
+
+aclError AclDestroyAclOpExecutor(aclOpExecutor *executor)
+{
+    typedef aclError (*aclDestroyAclOpExecutorFunc)(aclOpExecutor *executor);
+    static aclDestroyAclOpExecutorFunc func = nullptr;
+    if (func == nullptr) {
+        func = (aclDestroyAclOpExecutorFunc)GET_OPBASE_FUNC(aclDestroyAclOpExecutor);
+    }
+    TORCH_CHECK(func, "Failed to find function  ", "aclDestroyAclOpExecutor", OPS_ERROR(ErrCode::NOT_FOUND));
+    auto ret = func(executor);
     return ret;
 }
 

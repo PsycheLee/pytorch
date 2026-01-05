@@ -22,6 +22,7 @@
 
 namespace {
 constexpr float EPSILON = 1e-6;
+static const string CUBE_MATH_TYPE = "CUBE_MATH_TYPE";
 
 // check all at::ScalarType is not negative
 #define ENUM_PAIR_FUNC(_1, n) static_assert(static_cast<int64_t>(at::ScalarType::n) >= 0, #n " is negative");
@@ -52,8 +53,8 @@ AT_FORALL_SCALAR_TYPES_WITH_COMPLEX_AND_QINTS(ENUM_PAIR_FUNC)
     _(at::ScalarType::Bits4x2, ACL_DT_UNDEFINED)                                                                       \
     _(at::ScalarType::Bits8, ACL_DT_UNDEFINED)                                                                         \
     _(at::ScalarType::Bits16, ACL_DT_UNDEFINED)                                                                        \
-    _(at::ScalarType::Float8_e5m2, ACL_DT_UNDEFINED)                                                                    \
-    _(at::ScalarType::Float8_e4m3fn, ACL_DT_UNDEFINED)                                                                \
+    _(at::ScalarType::Float8_e5m2, ACL_FLOAT8_E5M2)                                                                    \
+    _(at::ScalarType::Float8_e4m3fn, ACL_FLOAT8_E4M3FN)                                                                \
     _(at::ScalarType::Float8_e5m2fnuz, ACL_DT_UNDEFINED)                                                               \
     _(at::ScalarType::Float8_e4m3fnuz, ACL_DT_UNDEFINED)                                                               \
     _(at::ScalarType::UInt16, ACL_UINT16)                                                                              \
@@ -73,7 +74,7 @@ AT_FORALL_SCALAR_TYPES_WITH_COMPLEX_AND_QINTS(ENUM_PAIR_FUNC)
     _(at::ScalarType::Int5, ACL_DT_UNDEFINED)                                                                          \
     _(at::ScalarType::Int6, ACL_DT_UNDEFINED)                                                                          \
     _(at::ScalarType::Int7, ACL_DT_UNDEFINED)                                                                          \
-    _(at::ScalarType::Float8_e8m0fnu, ACL_DT_UNDEFINED)                                                                \
+    _(at::ScalarType::Float8_e8m0fnu, ACL_FLOAT8_E8M0)                                                                \
     _(at::ScalarType::Undefined, ACL_DT_UNDEFINED)                                                                     \
     _(at::ScalarType::NumOptions, ACL_DT_UNDEFINED)
 
@@ -114,7 +115,15 @@ static std::unordered_map<const aclDataType, const at::ScalarType>
                                    {ACL_BF16, at::ScalarType::BFloat16},
                                    {ACL_INT4, at::ScalarType::Undefined},
                                    {ACL_UINT1, at::ScalarType::Undefined},
-                                   {ACL_COMPLEX32, at::ScalarType::ComplexHalf}};
+                                   {ACL_COMPLEX32, at::ScalarType::ComplexHalf},
+                                   {ACL_HIFLOAT8, at::ScalarType::Byte},
+                                   {ACL_FLOAT8_E5M2, at::ScalarType::Float8_e5m2},
+                                   {ACL_FLOAT8_E4M3FN, at::ScalarType::Float8_e4m3fn},
+                                   {ACL_FLOAT8_E8M0, at::ScalarType::Float8_e8m0fnu},
+                                   {ACL_FLOAT6_E3M2, at::ScalarType::Byte},
+                                   {ACL_FLOAT6_E2M3, at::ScalarType::Byte},
+                                   {ACL_FLOAT4_E2M1, at::ScalarType::Byte},
+                                   {ACL_FLOAT4_E1M2, at::ScalarType::Byte}};
 
 aclError AclrtMemcpyAsyncParamCheck(
     void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind, aclrtStream stream)
@@ -134,7 +143,15 @@ namespace at_npu {
 namespace native {
 aclDataType CalcuOpUtil::ConvertToAclDataType(const at::ScalarType &data_type)
 {
-    auto acl_dtype = kATenScalarTypeToAclDataTypeTable[static_cast<int64_t>(data_type)];
+    int64_t dtype_index = static_cast<int64_t>(data_type);
+    TORCH_CHECK(dtype_index >= 0 && dtype_index < static_cast<int64_t>(at::ScalarType::NumOptions) + 1,
+                "data_type enum value (",
+                dtype_index,
+                ") is out of range: [0, ",
+                static_cast<int64_t>(at::ScalarType::NumOptions),
+                "]",
+                OPS_ERROR(ErrCode::VALUE))
+    auto acl_dtype = kATenScalarTypeToAclDataTypeTable[dtype_index];
     TORCH_CHECK(acl_dtype != ACL_DT_UNDEFINED,
                 std::string(c10::toString(data_type)) + " has not been supported",
                 OPS_ERROR(ErrCode::NOT_SUPPORT))
@@ -143,7 +160,15 @@ aclDataType CalcuOpUtil::ConvertToAclDataType(const at::ScalarType &data_type)
 
 aclDataType CalcuOpUtil::ConvertToAclDataType(const at::ScalarType &data_type, const std::string &realDataType)
 {
-    auto acl_dtype = kATenScalarTypeToAclDataTypeTable[static_cast<int64_t>(data_type)];
+    int64_t dtype_index = static_cast<int64_t>(data_type);
+    TORCH_CHECK(dtype_index >= 0 && dtype_index < static_cast<int64_t>(at::ScalarType::NumOptions) + 1,
+                "data_type enum value (",
+                dtype_index,
+                ") is out of range: [0, ",
+                static_cast<int64_t>(at::ScalarType::NumOptions),
+                "]",
+                OPS_ERROR(ErrCode::VALUE))
+    auto acl_dtype = kATenScalarTypeToAclDataTypeTable[dtype_index];
     TORCH_CHECK(acl_dtype != ACL_DT_UNDEFINED,
                 std::string(c10::toString(data_type)) + " has not been supported",
                 OPS_ERROR(ErrCode::NOT_SUPPORT))
@@ -317,10 +342,32 @@ using aclCubeMathType = enum : int8_t {
     ALLOW_FP32_DOWN_PRECISION = 1,
     USE_FP16 = 2,
     USE_HF32 = 3,
+    FORCE_GRP_ACC_FOR_FP32 = 4,
 };
 
 static std::unordered_map<uint8_t, aclCubeMathType> ACL_CUBE_MATH_TYPE_MAP = {
     {0b00, KEEP_DTYPE}, {0b01, USE_FP16}, {0b10, USE_HF32}, {0b11, ALLOW_FP32_DOWN_PRECISION}};
+
+static std::unordered_map<uint8_t, aclCubeMathType> ACL_CUBE_MATH_TYPE_MAP_PASSTHROUGH = {
+    {0b00, KEEP_DTYPE},
+    {0b01, ALLOW_FP32_DOWN_PRECISION},
+    {0b10, USE_FP16},
+    {0b11, USE_HF32},
+    {0b100, FORCE_GRP_ACC_FOR_FP32}
+};
+
+int8_t CalcuOpUtil::GetCubeMathType()
+{
+    auto option_key = c10_npu::option::GetOption(CUBE_MATH_TYPE);
+    if (option_key.has_value() && !option_key.value().empty()) {
+        uint8_t cube_math_type = static_cast<uint8_t>(std::stoi(option_key.value().c_str()));
+        auto iter = ACL_CUBE_MATH_TYPE_MAP_PASSTHROUGH.find(cube_math_type);
+        if (iter != ACL_CUBE_MATH_TYPE_MAP_PASSTHROUGH.end()) {
+        return iter->second;
+        }
+    }
+    return -1;
+}
 
 int8_t CalcuOpUtil::GetCubeMathType(bool allowHf32)
 {
