@@ -56,6 +56,10 @@ constexpr uint16_t SHMEM_UNIQUE_ID_INNER_LEN = 60;
 /// \brief Inner length of the unique ID buffer for ACLSHMEM
 constexpr uint16_t ACLSHMEM_UNIQUE_ID_INNER_LEN = 124;
 
+/// \def ACLSHMEM_MAX_IP_PORT_LEN
+/// \brief Maximum length of the IP and port string in ACLSHMEM (including null terminator)
+#define ACLSHMEM_MAX_IP_PORT_LEN 64
+
 typedef struct {
     int32_t version;
     char internal[SHMEM_UNIQUE_ID_INNER_LEN];
@@ -148,6 +152,25 @@ typedef struct {
     shmem_init_optional_attr_t option_attr;
 } shmem_init_attr_t;
 
+/**
+ * @struct aclshmem_init_optional_attr_t
+ * @brief Optional parameter for the attributes used for initialization.
+ *
+ * - int version: version
+ * - data_op_engine_type_t data_op_engine_type: data_op_engine_type
+ * - uint32_t shm_init_timeout: shm_init_timeout
+ * - uint32_t shm_create_timeout: shm_create_timeout
+ * - uint32_t control_operation_timeout: control_operation_timeout
+ * - int32_t sockFd: sock_fd for apply port in advance
+*/
+typedef struct {
+    int version;
+    data_op_engine_type_t data_op_engine_type;
+    uint32_t shm_init_timeout;
+    uint32_t shm_create_timeout;
+    uint32_t control_operation_timeout;
+    int32_t sockFd;
+} aclshmem_init_optional_attr_t;
 /**
  * @struct aclshmemx_init_attr_t
  * @brief Mandatory parameter for attributes used for initialization.
