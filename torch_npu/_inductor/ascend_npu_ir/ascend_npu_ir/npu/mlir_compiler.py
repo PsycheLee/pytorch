@@ -94,7 +94,7 @@ class NpuMlirCompiler:
         Model = getattr(module, traced_graph_hash)
         if Model is None:
             raise RuntimeError('Cannot find valid graph module!')
-        model = Model()
+        model = Model().to(f"npu:{device_index}")
         module_call = fx_graph_call(model, num_outputs)
         self.register_launcher(module_call, kernel_path=self.kernel_name + "_fx_fallback", is_fallback_kernel=True)
 
