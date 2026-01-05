@@ -11,6 +11,7 @@
 #define SHMEM_HOST_DEF_H
 #include <climits>
 #include "third_party/shmem/include/shmem_types.h"
+#include "third_party/shmem/include/shmem_common_types.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -55,6 +56,8 @@ enum shmem_init_status_t{
 constexpr uint16_t SHMEM_UNIQUE_ID_INNER_LEN = 60;
 /// \brief Inner length of the unique ID buffer for ACLSHMEM
 constexpr uint16_t ACLSHMEM_UNIQUE_ID_INNER_LEN = 124;
+/// \brief Default timeout value (in seconds) for ACLSHMEM operations
+constexpr int DEFAULT_TIMEOUT = 120;
 
 /// \def ACLSHMEM_MAX_IP_PORT_LEN
 /// \brief Maximum length of the IP and port string in ACLSHMEM (including null terminator)
