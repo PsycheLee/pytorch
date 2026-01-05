@@ -375,7 +375,7 @@ class TritonCompileResultNpu(TritonCompileResult):
 class NPUCachingAutotuner(CachingAutotuner):
     def __init__(
             self,
-            fn, 
+            fn,
             triton_meta,  # passed directly to triton
             configs,
             save_cache_hook,
@@ -536,7 +536,20 @@ class NPUCachingAutotuner(CachingAutotuner):
         }
 
         try:
+            binary = None
             binary = triton.compile(*compile_args, **compile_kwargs)
+            required_ub_bits = binary.metadata.required_ub_bits
+            cfg.real_ub_size = required_ub_bits
+
+        except AttributeError as e:  # 该错误是表示编译通过，但ub数据取不到
+            if binary is None:
+                raise Exception("Triton compilation failed")
+
+            log.warning(e)
+            log.warning("The current Triton or compiler version does not support the feature of printing UB usage. "
+                        "Please upgrade!")
+            return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
+
         except Exception:
             log.debug(
                 "Triton compilation failed: %s\n%s\nmetadata: %s",
@@ -544,6 +557,12 @@ class NPUCachingAutotuner(CachingAutotuner):
                 self.fn.src,
                 compile_meta,
             )
+            import traceback
+            ts = traceback.format_exc()
+            match = re.search(r"ub overflow.*?requires (\d+) bits", ts)
+            if match:
+                required_ub_bits = int(match.group(1))
+                cfg.real_ub_size = required_ub_bits
             raise
         return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
 
@@ -944,6 +963,15 @@ class NPUCachingAutotuner(CachingAutotuner):
                 stream=stream,
             )
 
+    def autotuner(self, *args, stream, benchmark_run=False, **kwargs):
+        if len(self.launchers) != 1:
+            if len(self.launchers) == 0:
+                start_time = time.time_ns()
+                self.precompile()
+                self.precompile_time_taken_ns = time.time_ns() - start_time
+            if len(self.launchers) > 1:
+                self.autotune_to_one_config(*args, **kwargs)
+
     def _interpret_args_grid(
             self, args: tuple[Any, ...], cfg: Config
     ) -> tuple[tuple[Any, ...], tuple[int, int, int]]:
@@ -1075,6 +1103,24 @@ def cached_autotune(
                 filename=filename,
                 with_bandwidth_info=True,
             )
+
+        if npu_config.fasta_autotune:
+            from .fasta_autotune import NPUFastAutotuner
+            return NPUFastAutotuner(
+                fn,
+                triton_meta=triton_meta,
+                inductor_meta=inductor_meta,
+                configs=configs,
+                save_cache_hook=autotune_cache and autotune_cache.save,
+                mutated_arg_names=mutated_arg_names,
+                reset_to_zero_arg_names=reset_to_zero_arg_names,
+                optimize_mem=optimize_mem,
+                heuristic_type=heuristic_type,
+                size_hints=size_hints,
+                custom_kernel=custom_kernel,
+                filename=filename,
+            )
+
         return NPUCachingAutotuner(
             fn,
             triton_meta=triton_meta,
@@ -1114,9 +1160,19 @@ def triton_config_npu_index(
     dual_reduction = inductor_meta["dual_reduction"]
     npu_kernel_type = inductor_meta.get("npu_kernel_type", "simd")
 
-    tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
-                                   persistent_reduction=persistent_reduction, configs=configs,
-                                   dtype=split_axis_dtype, dual_reduction=dual_reduction)
+    if npu_config.fasta_autotune:
+        from .fasta_autotune import FastATileGenerator
+        tile_generator = FastATileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
+                                            persistent_reduction=persistent_reduction, configs=configs,
+                                            dtype=split_axis_dtype,
+                                            npu_kernel_type=npu_kernel_type,
+                                            input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
+    else:
+        tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
+                                       persistent_reduction=persistent_reduction, configs=configs,
+                                       dtype=split_axis_dtype,
+                                       npu_kernel_type=npu_kernel_type,
+                                       input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
 
     tile_generator.descend_split_tiling()
 
@@ -1124,6 +1180,8 @@ def triton_config_npu_index(
         cfg = {}
         for x in split_axis:
             cfg[f"{axis_names[x].upper()}BLOCK"] = size_hints[x]
+        for x in tiling_axis:
+            cfg[f"{axis_names[x].upper()}BLOCK_SUB"] = size_hints[x]
         if not cfg:
             cfg["dummy"] = 1
         tmp = Config(cfg, num_warps=num_warps, num_stages=num_stages)
