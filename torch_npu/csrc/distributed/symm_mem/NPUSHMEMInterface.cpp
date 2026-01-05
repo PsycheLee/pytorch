@@ -16,6 +16,7 @@ REGISTER_LIBRARY(libshmem)
 LOAD_FUNCTION(aclshmemx_set_conf_store_tls)
 LOAD_FUNCTION(aclshmemx_get_uniqueid)
 LOAD_FUNCTION(aclshmemx_set_attr_uniqueid_args)
+LOAD_FUNCTION(aclshmemx_init_attr)
 LOAD_FUNCTION(aclshmem_malloc)
 LOAD_FUNCTION(aclshmem_free)
 LOAD_FUNCTION(aclshmem_ptr)
@@ -117,6 +118,18 @@ int Aclshmemx_set_attr_uniqueid_args(int rank_id, int nranks, int64_t local_mem_
     TORCH_CHECK(aclshmemx_set_attr_uniqueid_args_func, "Failed to find function ",
         "aclshmemx_set_attr_uniqueid_args", PTA_ERROR(ErrCode::NOT_FOUND));
     return aclshmemx_set_attr_uniqueid_args_func(rank_id, nranks, local_mem_size, uid, aclshmem_attr);
+}
+
+int Aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_init_attr_t *attributes)
+{
+    typedef int32_t (*ShmemApiFunc)(aclshmemx_bootstrap_t, aclshmemx_init_attr_t *);
+    static ShmemApiFunc aclshmemx_init_attr_func = nullptr;
+    if (aclshmemx_init_attr_func == nullptr) {
+        aclshmemx_init_attr_func = (ShmemApiFunc)GET_FUNC(aclshmemx_init_attr);
+    }
+    TORCH_CHECK(aclshmemx_init_attr_func, "Failed to find function ",
+        "aclshmemx_init_attr", PTA_ERROR(ErrCode::NOT_FOUND));
+    return aclshmemx_init_attr_func(bootstrap_flags, attributes);
 }
 
 void *Aclshmem_malloc(size_t size)

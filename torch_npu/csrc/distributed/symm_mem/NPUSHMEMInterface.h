@@ -22,6 +22,8 @@ int Shmem_set_attr_uniqueid_args(int rank_id, int nranks, const shmem_uniqueid_t
 
 int Aclshmemx_set_attr_uniqueid_args(int rank_id, int nranks, int64_t local_mem_size, aclshmemx_uniqueid_t *uid, aclshmemx_init_attr_t *aclshmem_attr);
 
+int Aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_init_attr_t *attributes);
+
 void *Aclshmem_malloc(size_t size);
 
 void Aclshmem_free(void *ptr);

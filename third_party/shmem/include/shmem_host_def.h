@@ -43,6 +43,17 @@ enum shmem_error_code_t : int {
 };
 
 /**
+ * @brief init flags
+*/
+enum aclshmemx_bootstrap_t : int {
+    ACLSHMEMX_INIT_WITH_DEFAULT = 1 << 0,
+    ACLSHMEMX_INIT_WITH_MPI = 1 << 1,
+    ACLSHMEMX_INIT_WITH_UNIQUEID = 1 << 3,
+    ACLSHMEMX_INIT_MAX = 1 << 31
+    
+};
+
+/**
  * @brief The state of the SHMEM library initialization.
 */
 enum shmem_init_status_t{
