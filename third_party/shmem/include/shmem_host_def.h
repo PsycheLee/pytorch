@@ -10,7 +10,6 @@
 #ifndef SHMEM_HOST_DEF_H
 #define SHMEM_HOST_DEF_H
 #include <climits>
-#include "third_party/shmem/include/shmem_types.h"
 #include "third_party/shmem/include/shmem_common_types.h"
 
 #ifdef __cplusplus
