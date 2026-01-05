@@ -447,7 +447,7 @@ NPUStream getCurrentNPUStream(c10::DeviceIndex device_index)
     return NPUStream_fromInternals(current_streams[device_index]);
 }
 
-// This function is only used to get the compute stream for current device. It is only used in the collective 
+// This function is only used to get the compute stream for current device. It is only used in the collective
 // function from ProcessGroupHCCL to get the compute stream, which is the stream stored in default_streams.
 // We notice that when using getCurrentNPUStream function, on rare occasions, the returned stream may not be
 // the default_streams, but one from the stream pool, which causes some problems in collective operations.

@@ -3623,21 +3623,21 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     HcclCommConfig config = createHcclCommConfigWithOptions();
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
 
-    // Choose streams based on asyncOp flag:	 
-    // - If asyncOp=true: use pre-allocated HCCL streams from hcclStreams_[key]	 
-    // - If asyncOp=false: use the current stream for each device 
-    std::vector<c10_npu::NPUStream> hcclStreams; 
-    if (asyncOp) { 
-        // Use pre-allocated streams for async operations 
-        hcclStreams = hcclStreams_[key]; 
-        syncStreams(devices, hcclEvents_[key], hcclStreams); 
-    } else { 
-        // For synchronous operations, get the current stream for each device 
-        hcclStreams.reserve(devices.size()); 
-        for (const auto& device : devices) { 
-            hcclStreams.push_back(c10_npu::getCurrentComputeNPUStream(device.index())); 
-        } 
-        // For sync operations, we skip syncStreams since we're using the current stream directly 
+    // Choose streams based on asyncOp flag:
+    // - If asyncOp=true: use pre-allocated HCCL streams from hcclStreams_[key]
+    // - If asyncOp=false: use the current stream for each device
+    std::vector<c10_npu::NPUStream> hcclStreams;
+    if (asyncOp) {
+        // Use pre-allocated streams for async operations
+        hcclStreams = hcclStreams_[key];
+        syncStreams(devices, hcclEvents_[key], hcclStreams);
+    } else {
+        // For synchronous operations, get the current stream for each device
+        hcclStreams.reserve(devices.size());
+        for (const auto& device : devices) {
+            hcclStreams.push_back(c10_npu::getCurrentComputeNPUStream(device.index()));
+        }
+        // For sync operations, we skip syncStreams since we're using the current stream directly
     }
 
     // Work itself will create the events on all NPUs of tensors
@@ -3835,21 +3835,21 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     HcclCommConfig config = createHcclCommConfigWithOptions();
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
 
-    // Choose streams based on asyncOp flag:	 
-    // - If asyncOp=true: use pre-allocated HCCL streams from hcclStreams_[key]	 
-    // - If asyncOp=false: use the current stream for each device 
-    std::vector<c10_npu::NPUStream> hcclStreams; 
-    if (asyncOp) { 
-        // Use pre-allocated streams for async operations 
-        hcclStreams = hcclStreams_[key]; 
-        syncStreams(devices, hcclEvents_[key], hcclStreams); 
-    } else { 
-        // For synchronous operations, get the current stream for each device 
-        hcclStreams.reserve(devices.size()); 
-        for (const auto& device : devices) { 
-            hcclStreams.push_back(c10_npu::getCurrentComputeNPUStream(device.index())); 
-        } 
-        // For sync operations, we skip syncStreams since we're using the current stream directly 
+    // Choose streams based on asyncOp flag:
+    // - If asyncOp=true: use pre-allocated HCCL streams from hcclStreams_[key]
+    // - If asyncOp=false: use the current stream for each device
+    std::vector<c10_npu::NPUStream> hcclStreams;
+    if (asyncOp) {
+        // Use pre-allocated streams for async operations
+        hcclStreams = hcclStreams_[key];
+        syncStreams(devices, hcclEvents_[key], hcclStreams);
+    } else {
+        // For synchronous operations, get the current stream for each device
+        hcclStreams.reserve(devices.size());
+        for (const auto& device : devices) {
+            hcclStreams.push_back(c10_npu::getCurrentComputeNPUStream(device.index()));
+        }
+        // For sync operations, we skip syncStreams since we're using the current stream directly
     }
 
     // Work itself will create the events on all NPUs of tensors
