@@ -1178,18 +1178,16 @@ PyObject* THNPModule_npu_hostMemoryStats(PyObject *_unused, PyObject *noargs)
     END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_npu_resetAccumulatedHostMemoryStats(
-    PyObject* _unused,
-    PyObject* noargs) {
+PyObject* THNPModule_npu_resetAccumulatedHostMemoryStats(PyObject* _unused, PyObject* noargs)
+{
     HANDLE_TH_ERRORS
     at::getHostAllocator(at::kPrivateUse1)->reset_accumulated_stats();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }
 
-PyObject* THNPModule_npu_resetPeakHostMemoryStats(
-    PyObject* _unused,
-    PyObject* noargs) {
+PyObject* THNPModule_npu_resetPeakHostMemoryStats(PyObject* _unused, PyObject* noargs)
+{
     HANDLE_TH_ERRORS
     at::getHostAllocator(at::kPrivateUse1)->reset_peak_stats();
     END_HANDLE_TH_ERRORS
