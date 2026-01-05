@@ -342,6 +342,16 @@ NPUStream NPUStream_fromInternals(const LeakyStreamInternals* ptr)
             c10::Device(c10::DeviceType::PrivateUse1, ptr->device_index),
             NPUStream_getStreamId(ptr)));
 }
+
+NPUStream NPUStreamForId(const LeakyStreamInternals* ptr) 
+{
+    return NPUStream(
+        NPUStream::UNCHECKED,
+        c10::Stream(
+            c10::Stream::UNSAFE,
+            c10::Device(c10::DeviceType::PrivateUse1, ptr->device_index),
+            makeStreamId(StreamIdType::DEFAULT, 0)));
+}
 } // namespace
 
 bool NPUStream::query() const
@@ -435,6 +445,21 @@ NPUStream getCurrentNPUStream(c10::DeviceIndex device_index)
     }
     check_npu(device_index);
     return NPUStream_fromInternals(current_streams[device_index]);
+}
+
+// This function is only used to get the compute stream for current device. It is only used in the collective 
+// function from ProcessGroupHCCL to get the compute stream, which is the stream stored in default_streams.
+// We notice that when using getCurrentNPUStream function, on rare occasions, the returned stream may not be
+// the default_streams, but one from the stream pool, which causes some problems in collective operations.
+// It may be a good idea to reconstruct the stream management logic from getCurrentNPUStream to align with cuda.
+NPUStream getCurrentComputeNPUStream(c10::DeviceIndex device_index)
+{
+    initNPUStreamsOnce();
+    if (device_index == -1) {
+        device_index = current_device();
+    }
+    check_npu(device_index);
+    return NPUStreamForId(current_streams[device_index]);
 }
 
 NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index)
