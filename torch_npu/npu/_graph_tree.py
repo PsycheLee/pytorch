@@ -617,8 +617,8 @@ class NPUWarmupNode:
         ), get_history_recording():
             if torch_npu.npu.aclnn._use_static_aclnn_kernel:
                 from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
-                static_kernel_complier = StaticKernelCompiler()
-                with static_kernel_complier:
+                static_kernel_compiler = StaticKernelCompiler()
+                with static_kernel_compiler:
                     out = self.wrapped_function.model(new_inputs)
             else:
                 out = self.wrapped_function.model(new_inputs)
