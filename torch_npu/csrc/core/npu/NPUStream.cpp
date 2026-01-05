@@ -343,7 +343,7 @@ NPUStream NPUStream_fromInternals(const LeakyStreamInternals* ptr)
             NPUStream_getStreamId(ptr)));
 }
 
-NPUStream NPUStreamForId(const LeakyStreamInternals* ptr) 
+NPUStream NPUStreamForId(const LeakyStreamInternals* ptr)
 {
     return NPUStream(
         NPUStream::UNCHECKED,
