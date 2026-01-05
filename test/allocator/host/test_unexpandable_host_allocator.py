@@ -102,8 +102,6 @@ class TestHostCachingAllocator(TestCase):
         torch_npu.npu.reset_peak_host_memory_stats()
         torch_npu.npu.reset_accumulated_host_memory_stats()
 
-        expected = empty_stats()
-
 
 if __name__ == '__main__':
     run_tests()
