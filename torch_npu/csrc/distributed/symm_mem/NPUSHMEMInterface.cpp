@@ -116,7 +116,7 @@ int Aclshmemx_set_attr_uniqueid_args(int rank_id, int nranks, int64_t local_mem_
     }
     TORCH_CHECK(aclshmemx_set_attr_uniqueid_args_func, "Failed to find function ",
         "aclshmemx_set_attr_uniqueid_args", PTA_ERROR(ErrCode::NOT_FOUND));
-    return aclshmemx_set_attr_uniqueid_args_func(rank_id, nranks, uid, attr);
+    return aclshmemx_set_attr_uniqueid_args_func(rank_id, nranks, uid, aclshmem_attr);
 }
 
 void *Aclshmem_malloc(size_t size)

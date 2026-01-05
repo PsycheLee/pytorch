@@ -20,7 +20,7 @@ int Aclshmemx_get_uniqueid(aclshmemx_uniqueid_t *uid);
 
 int Shmem_set_attr_uniqueid_args(int rank_id, int nranks, const shmem_uniqueid_t *uid, shmem_init_attr_t *attr);
 
-int Aclshmemx_set_attr_uniqueid_args(int rank_id, int nranks, int64_t local_mem_size, shmem_uniqueid_t *uid, shmem_init_attr_t *attr);
+int Aclshmemx_set_attr_uniqueid_args(int rank_id, int nranks, int64_t local_mem_size, aclshmemx_uniqueid_t *uid, aclshmemx_init_attr_t *aclshmem_attr);
 
 void *Aclshmem_malloc(size_t size);
 
