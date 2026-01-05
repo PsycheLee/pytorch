@@ -166,8 +166,8 @@ def npugraphify_impl(
     # copy static_inputs because it will be cleared in model
     if torch_npu.npu.aclnn._use_static_aclnn_kernel:
         from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
-        static_kernel_complier = StaticKernelCompiler()
-        with static_kernel_complier:
+        static_kernel_compiler = StaticKernelCompiler()
+        with static_kernel_compiler:
             with torch.npu.stream(stream):
                 model(list(static_inputs))
     else:
