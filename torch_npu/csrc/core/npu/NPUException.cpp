@@ -214,11 +214,11 @@ static std::string fetchDeviceErrorVerbose()
 
 std::string cacheDeviceErrorVerboseMsg()
 {
-    clear_device_error_info();
     if (!c10_npu::acl::IsExistAclrtGetErrorVerbose()) {
         ASCEND_LOGI("AclrtGetErrorVerbose not supported on current device.");
         return "";
     }
+    clear_device_error_info();
     int32_t device = static_cast<int32_t> (c10_npu::current_device());
     DeviceErrorInfo cacheInfo;
     cacheInfo.device = device;
