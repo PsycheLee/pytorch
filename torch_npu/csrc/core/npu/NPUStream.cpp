@@ -342,6 +342,7 @@ NPUStream NPUStream_fromInternals(const LeakyStreamInternals* ptr)
             c10::Device(c10::DeviceType::PrivateUse1, ptr->device_index),
             NPUStream_getStreamId(ptr)));
 }
+
 } // namespace
 
 bool NPUStream::query() const
