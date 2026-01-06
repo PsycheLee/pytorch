@@ -47,6 +47,7 @@ from torch._inductor.virtualized import V, ops
 from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
+from .config import inductor_indirect_memory_simt_template
 
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
@@ -244,6 +245,9 @@ def _register_npu_inductor_fallbacks():
         if node.meta.get("skip_lowering", False):
             return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
 
+        if not inductor_indirect_memory_simt_template:
+            return lowering.embedding(weight, indices)
+
         def invalid_embedding_input(x):
             x_size = x.get_size()
             if 1 in x_size:
@@ -253,6 +257,40 @@ def _register_npu_inductor_fallbacks():
         if invalid_embedding_input(weight) or invalid_embedding_input(indices):
             return lowering.embedding(weight, indices)
         return lowering_index_select(weight, 0, indices)
+
+    @register_lowering(aten.cat)
+    def cat(inputs, dim=0):
+        if len(inputs) == 1:
+            return clone(inputs[0])
+
+        from torch_npu._inductor import ir as npu_ir
+        from torch_npu._inductor.config import lowering_cat_with_concat_kernel
+        if lowering_cat_with_concat_kernel:
+            def is_reindex_view(x) -> bool:
+                if isinstance(x, (TensorBox, ir.StorageBox)):
+                    return is_reindex_view(x.data)
+                if isinstance(x, ir.View) and "ModularIndexing" in x.reindex_str():
+                    return True
+                return False
+
+            for inp in inputs:
+                if is_reindex_view(inp):
+                    return TensorBox(npu_ir.ConcatKernel.create(inputs, dim, True))
+
+            input_dims = len(inputs[0].get_size())
+            if input_dims > 1 and (dim == -1 or dim == input_dims - 1):
+                return TensorBox(npu_ir.ConcatKernel.create(inputs, dim, False))
+            else:
+                return fallback_handler(aten.cat.default)(inputs, dim)
+        else:
+            dim = _validate_dim(inputs[0], dim, 0)
+            dtype = get_promoted_dtype(
+                *inputs,
+                type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
+
+            )
+            inputs = [to_dtype(inp, dtype) for inp in inputs]
+            return TensorBox(ir.ConcatKernel.create(inputs, dim))
 
     @register_lowering(aten.gather, type_promotion_kind=None)
     def gather(x, dim, index, sparse_grad=False):
@@ -687,6 +725,8 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
+        if not inductor_indirect_memory_simt_template:
+            return lowering.cat(inputs, dim)
         if len(inputs) == 1:
             return clone(inputs[0])
         dim = _validate_dim(inputs[0], dim, 0)
