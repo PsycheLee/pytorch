@@ -379,6 +379,7 @@ at::Tensor &OpPreparation::CastBackToOriFormat(at::Tensor &tensor)
     return tensor;
 }
 
+int8_t OpPreparation::get_cube_math_type() { return CalcuOpUtil::GetCubeMathType(); }
 int8_t OpPreparation::get_cube_math_type(bool allowHf32) { return CalcuOpUtil::GetCubeMathType(allowHf32); }
 
 inline at::Tensor apply_tensor_use_empty(c10::IntArrayRef sizes, const c10::TensorOptions &options)
@@ -519,6 +520,42 @@ bool OpPreparation::IsCPUScalar(const at::Tensor &tensor)
         return true;
     }
     return false;
+}
+
+int OpPreparation::GetAclDataTypeItemSize(aclDataType acl_type)
+{
+    switch (acl_type) {
+        case ACL_INT8:
+        case ACL_UINT8:
+        case ACL_BOOL:
+        case ACL_HIFLOAT8:
+        case ACL_FLOAT8_E5M2:
+        case ACL_FLOAT8_E4M3FN:
+        case ACL_FLOAT8_E8M0:
+        case ACL_FLOAT4_E2M1:
+        case ACL_FLOAT4_E1M2:
+            return 1;
+        case ACL_FLOAT16:
+        case ACL_INT16:
+        case ACL_UINT16:
+        case ACL_BF16:
+            return 2;
+        case ACL_FLOAT:
+        case ACL_INT32:
+        case ACL_UINT32:
+        case ACL_COMPLEX32:
+            return 4;
+        case ACL_INT64:
+        case ACL_UINT64:
+        case ACL_DOUBLE:
+        case ACL_COMPLEX64:
+            return 8;
+        case ACL_COMPLEX128:
+            return 16;
+        default:
+            TORCH_CHECK(false,
+                "Unsupported acl_type:", acl_type, PTA_ERROR(ErrCode::NOT_SUPPORT));
+    }
 }
 
 } // namespace native

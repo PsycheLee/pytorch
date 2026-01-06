@@ -20,6 +20,7 @@ from torch._inductor import ir
 from torch._inductor import lowering
 from torch._inductor import scheduler
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
+from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._inductor.fx_passes.post_grad import view_to_reshape
 from torch._inductor.ir import (
     ExpandView,
@@ -2288,15 +2289,56 @@ def _register_npu_inductor_fallbacks():
     def cat(inputs, dim=0):
         if len(inputs) == 1:
             return clone(inputs[0])
-        dim = _validate_dim(inputs[0], dim, 0)
-        dtype = lowering.get_promoted_dtype(
-            *inputs,
-            type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
 
-        )
-        inputs = [to_dtype(inp, dtype) for inp in inputs]
-        return TensorBox(ir.ConcatKernel.create(inputs, dim))
+        from torch_npu._inductor import ir as npu_ir
+        from torch_npu._inductor.config import lowering_cat_with_concat_kernel
+        if lowering_cat_with_concat_kernel:
+            def is_reindex_view(x) -> bool:
+                if isinstance(x, (TensorBox, ir.StorageBox)):
+                    return is_reindex_view(x.data)
+                if isinstance(x, ir.View) and "ModularIndexing" in x.reindex_str():
+                    return True
+                return False
+
+            for inp in inputs:
+                if is_reindex_view(inp):
+                    return TensorBox(npu_ir.ConcatKernel.create(inputs, dim, True))
+
+            input_dims = len(inputs[0].get_size())
+            if input_dims > 1 and (dim == -1 or dim == input_dims - 1):
+                return TensorBox(npu_ir.ConcatKernel.create(inputs, dim, False))
+            else:
+                return lowering.fallback_handler(aten.cat.default)(inputs, dim)
+        else:
+            dim = _validate_dim(inputs[0], dim, 0)
+            dtype = lowering.get_promoted_dtype(
+                *inputs,
+                type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
+
+            )
+            inputs = [to_dtype(inp, dtype) for inp in inputs]
+            return TensorBox(ir.ConcatKernel.create(inputs, dim))
 
     lowering.make_fallback(aten._log_softmax)
     lowering.make_fallback(aten.gather)
     lowering.make_fallback(aten.nll_loss_forward)
+    
+    @register_lowering(triton_kernel_wrapper_mutation)
+    def triton_kernel_wrap_(
+        *,
+        kernel_idx,
+        constant_args_idx,
+        grid,
+        tma_descriptor_metadata,
+        kwargs,
+    ):
+        from torch._higher_order_ops.triton_kernel_wrap import kernel_side_table
+
+        constant_args = kernel_side_table.get_constant_args(constant_args_idx)
+        ir.UserDefinedTritonKernel(
+            kernel_idx=kernel_idx,
+            grid=grid,
+            tma_descriptor_metadata=tma_descriptor_metadata,
+            kernel_args={**kwargs, **constant_args},
+        )
+        return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}

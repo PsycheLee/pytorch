@@ -47,6 +47,7 @@ public:
     static at::Tensor cast_to_ori_format(const at::Tensor &tensor);
     static at::Tensor &cast_to_ori_format(at::Tensor &tensor);
 
+    static int8_t get_cube_math_type();
     static int8_t get_cube_math_type(bool allowHf32);
 
     // used to apply output tensor
@@ -92,6 +93,7 @@ public:
     static void CheckMemory(const std::initializer_list<at::Tensor> &inputs,
                             const std::initializer_list<at::Tensor> &outputs);
     static bool IsCPUScalar(const at::Tensor &tensor);
+    static int GetAclDataTypeItemSize(aclDataType acl_type);
 }; // namespace OpPreparation
 
 } // namespace native

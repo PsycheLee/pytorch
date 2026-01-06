@@ -9,7 +9,11 @@
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 
-
+using aclrtHostFunc = void (*)(void *args);
+struct aclrtMemUsageInfo;
+struct aclOpExecutor;
+struct aclrtUuid;
+struct aclrtIpcEventHandle;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -32,11 +36,11 @@ enum aclrtStreamStatus {
 };
 using aclrtStreamStatus = enum aclrtStreamStatus;
 
-enum aclrtDevResModelType {
+enum aclrtDevResLimitType {
     ACL_RT_DEV_RES_CUBE_CORE = 0,
     ACL_RT_DEV_RES_VECTOR_CORE = 1,
 };
-using aclrtDevResModelType = enum aclrtDevResModelType;
+using aclrtDevResLimitType = enum aclrtDevResLimitType;
 
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
@@ -91,6 +95,11 @@ aclError AclrtSetOpWaitTimeout(uint32_t timeout);
 bool IsExistCreateEventExWithFlag();
 
 /**
+ * This API is used to check whether aclrtValueWait and aclrtValueWrite exist
+*/
+bool IsExistValueWaitAndWrite();
+
+/**
  * @ingroup AscendCL
  * @brief create event instance
  *
@@ -115,6 +124,12 @@ bool IsExistQueryEventRecordedStatus();
   This API is used to query recorded status of event task
   */
 aclError AclQueryEventRecordedStatus(aclrtEvent event, aclrtEventRecordedStatus *status);
+
+aclError AclIpcGetEventHandle(aclrtEvent event, aclrtIpcEventHandle *handle);
+
+aclError AclIpcOpenEventHandle(aclrtIpcEventHandle handle, aclrtEvent *event);
+
+bool IsSupportIpcEvent();
 
 aclError AclProfilingInit(const char *profilerResultPath, size_t length);
 aclError AclProfilingStart(const aclprofConfig *profilerConfig);
@@ -240,6 +255,10 @@ aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type,
  */
 aclError AclrtHostUnregister(void *ptr);
 
+aclError AclrtMallocHostWithCfg(void **ptr, uint64_t size, aclrtMallocConfig *cfg);
+
+bool AclrtMallocHostWithCfgExist();
+
 aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t len, uint64_t flag);
 
 aclError AclrtIpcMemSetImportPid(const char *key, int32_t *pid, size_t num);
@@ -257,9 +276,9 @@ aclError AclrtMemImportFromShareableHandle(uint64_t shareableHandle, int32_t dev
 
 aclError AclrtDeviceGetBareTgid(int32_t *pid);
 
-aclError AclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t* value);
+aclError AclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResLimitType type, uint32_t* value);
 
-aclError AclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t value);
+aclError AclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResLimitType type, uint32_t value);
 
 aclError AclrtResetDeviceResLimit(int32_t deviceId);
 
@@ -275,9 +294,13 @@ aclError AclrtMemcpyBatch(void **dsts, size_t *destMax, void **srcs, size_t *siz
 
 bool IsExistMemcpyBatch();
 
+bool IsExistRtGetStreamId();
+
 bool IsExistMemcpyBatchAsync();
 
 aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream);
+
+aclError AclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
 
 aclError AclrtSubscribeReport(uint64_t theadId, aclrtStream stream);
 
@@ -288,19 +311,31 @@ bool AclrtMemcpyAsyncWithConditionExist();
 aclError AclrtMemcpyAsyncWithCondition(void *dst, size_t destMax, const void *src,
                                        size_t count, aclrtMemcpyKind kind, aclrtStream stream);
 
-aclError AclrtSetStreamResLimit(aclrtStream stream, aclrtDevResModelType type, uint32_t value);
+aclError AclrtSetStreamResLimit(aclrtStream stream, aclrtDevResLimitType type, uint32_t value);
 
 aclError AclrtResetStreamResLimit(aclrtStream stream);
 
-aclError AclrtGetStreamResLimit(aclrtStream stream, aclrtDevResModelType type, uint32_t* value);
+aclError AclrtGetStreamResLimit(aclrtStream stream, aclrtDevResLimitType type, uint32_t* value);
 
 aclError AclrtUseStreamResInCurrentThread(aclrtStream stream);
 
-aclError AclrtUnuseStreamResInCurrentThread();
+aclError AclrtUnuseStreamResInCurrentThread(aclrtStream stream);
 
-aclError AclrtGetResInCurrentThread(aclrtDevResModelType type, uint32_t* value);
+aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value);
 
 aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes);
+
+bool AclrtPointerGetAttributesExist();
+
+aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value);
+
+bool IsExistDeviceGetUuid();
+
+aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
+
+aclError AclrtValueWait(void* event, aclrtStream stream);
+
+aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream);
 
 } // namespace acl
 } // namespace c10_npu

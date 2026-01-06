@@ -149,6 +149,36 @@ private:
     int fd_ = -1;
 };
 
+// A shelf for stashing tensors between op call and `work.wait()`.
+// Used in case of async ops.
+class TensorShelf {
+public:
+    // Stash tensors so that CachingAllocator cannot recycle them prematurely.
+    void stash(std::vector<at::Tensor>& tensors);
+    // Stash tensors from another shelf.
+    void stash(TensorShelf& other);
+    // Stash a single tensor.
+    void stash(const at::Tensor& tensor);
+    // Unstage the stashed tensors so that CachingAllocator can recycle them.
+    // Same as `clear()`.
+    void unstash();
+    // Whether shelf is empty.
+    bool empty();
+    // Clear the shelf.
+    void clear();
+
+protected:
+    // Get the inner tensor vector. Use with caution as it is not protected by
+    // mutex.
+    std::vector<at::Tensor>& get();
+
+private:
+    std::vector<at::Tensor> tVector_;
+    // Need a mutex to protect `tVector_` because it can be potentially accessed
+    // from both main thread and watchdog thread.
+    std::mutex mutex_;
+};
+
 // NoHandling: do not handle asynchronous HCCL errors
 // TearDown: tear down process upon error, see `WorkHCCL::handleException`
 // CleanUpOnly: just clean up collectives and abort communicators without
@@ -232,7 +262,7 @@ public:
         ~WorkHCCL() override;
 
         // Checks if the HCCL kernel has started to execute.
-        bool isStarted();
+        bool isStarted(ErrorHandlingMode errorHandling);
 
         std::shared_ptr<bool> is_dispatched = std::make_shared<bool>(false);
         bool is_reported = false;
@@ -344,7 +374,7 @@ public:
 
         // Just checks whether NPU execution has started, without modifying
         // exception_ptr.
-        bool startedNPUExecutionInternal() const;
+        bool startedNPUExecutionInternal(ErrorHandlingMode errorHandling) const;
 
         // Just checks whether NPU execution has completed, without modifying
         // exception_ptr.
@@ -366,6 +396,7 @@ public:
 
         // save inputs for tensor free when WorkHCCL::wait
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_inputs_;
+        std::vector<void*> recorded_block_ptr_for_inputs_;
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_outputs_;
 
         std::vector<at::Tensor> lazy_destroy_tensors_;
@@ -374,6 +405,8 @@ public:
         // unique id used to tell the trace buffer that this
         // work has completed
         c10::optional<uint64_t> trace_id_;
+        
+        mutable std::once_flag print_flag;
 
         friend class ProcessGroupHCCL;
     };
@@ -388,7 +421,7 @@ public:
             return c10::make_intrusive<Options>(_is_high_priority_stream);
         }
 
-        std::unordered_map<std::string, std::variant<uint32_t, uint64_t, std::string>> hccl_config;
+        std::unordered_map<std::string, std::variant<uint32_t, uint64_t, int32_t, std::string>> hccl_config;
 
         std::chrono::milliseconds opTimeout;
         // Schedule HCCL operations on high priority CUDA streams
@@ -397,6 +430,77 @@ public:
         std::vector<uint32_t> global_ranks_in_group;
 
         std::string group_id;
+    };
+
+    // Class that runs as a side thread to check whether the HCCL collective
+    // is timed out or errors on the cached HCCL communicators.
+    class Watchdog {
+    public:
+        Watchdog(ProcessGroupHCCL* pg);
+        virtual ~Watchdog() = default;
+
+        // Start the watchdog thread.
+        void start();
+
+        // Join the watchdog thread.
+        void join();
+
+        // Function that runs as part of a separate thread and checks for errors on
+        // HCCL communicators. We need a separate thread to check for HCCL errors
+        // since we can't rely on the user calling certain methods like wait(),
+        // isCompleted() etc. to detect and remediate errors. In addition to this,
+        // we need a mechanism to safely abort and remove HCCL communicators from
+        // our cache. This can be done cleanly by having a thread for the
+        // ProcessGroupHCCL class. Attempting to modify the communicator cache from
+        // the WorkHCCL class might run into issues with object lifetime since the
+        // ProcessGroupHCCL object might get destroyed before the WorkHCCL object.
+        void run();
+
+        // Watchdog's inside loop.
+        // Takes care of cleaning up completed work, and aborting upon failure or
+        // timeout.
+        void runLoop();
+
+        // Notify the loop inside watchdog.
+        void notify();
+
+        void checkAndSetRemoteError();
+
+        // A helper function to get the src rank of a signal from the Store. This is
+        // nonblocking function returning -1 if the signal is not available yet.
+        int getSignalSrcRank(
+            c10::intrusive_ptr<c10d::Store>& store,
+            const std::string& signal);
+
+        uint64_t getHeartbt() const;
+
+        void setDesyncDebug(bool desyncDebug);
+
+    private:
+        std::thread hcclCommWatchdogThread_;
+
+        // We need to keep a reference to the PG instance so that we can access
+        // the member functions of the PG instance. We store a raw pointer on
+        // purpose because the watchdog thread now still lives within the
+        // lifetime of the PG instance.
+        ProcessGroupHCCL* pg_;
+
+        // cached rank for logging inside Watchdog
+        int rank_ = -1;
+
+        std::exception_ptr watchDogException_ = nullptr;
+
+        // Condition Variable for watchdog thread sleep
+        std::condition_variable workMetaListCV_;
+
+        // Heartbeat of watchdog thread.
+        std::atomic_uint64_t heartbeat_{};
+
+        // Whether or not to propagate detected errors to all ranks in the same PG
+        // through TCPStore. Check for the variable propagatePgError_
+
+        // Whether or not to enable timeout root cause analysis.
+        bool desyncDebug_;
     };
 
     // If you wish to create multiple process groups, each with a potentially
@@ -440,6 +544,19 @@ public:
     {
         return std::string(HCCL_BACKEND_NAME);
     }
+    
+    bool supportsCoalescing() const override
+    {
+        return true;
+    }
+
+    void startCoalescing() override;
+
+    c10::intrusive_ptr<c10d::Work> endCoalescing() override;
+
+    // For specifying a composite optype, such as ALLGATHER and REDUCE_SCATTER
+    c10::intrusive_ptr<c10d::Work> endCoalescing(c10d::OpType optype);
+
     c10::intrusive_ptr<c10d::Work> broadcast(
         std::vector<at::Tensor>& tensors,
         const c10d::BroadcastOptions& opts = c10d::BroadcastOptions()) override;
@@ -539,6 +656,10 @@ public:
         std::vector<at::Tensor>& tensors,
         int srcRank,
         int tag) override;
+
+    void groupStart();
+
+    void groupEnd();
 
     c10::intrusive_ptr<c10d::Work> recvAnysource(
         std::vector<at::Tensor>& tensors,
@@ -686,7 +807,9 @@ protected:
     // so that when we get stuck in some HCCL/CANN calls,
     // we can dump the debugging information and abort the process.
     virtual void heartbeatMonitor();
-
+    
+    // Instance of the watchdog thread.
+    std::unique_ptr<Watchdog> watchdog_;
     // Function that directly trigger std::abort so that the whole process
     // gets terminated.
     virtual void terminateProcess(std::string errMsg);
@@ -790,9 +913,6 @@ protected:
     // and then kill the watchdog thread to avoid hang.
     std::thread hcclHeartbeatMonitorThread_;
 
-    // Watchdog thread which looks for errors on the cached HCCL communicators.
-    std::thread hcclCommWatchdogThread_;
-
     // Whether or not we should terminate the watchdog and workCleanup threads.
     std::atomic<bool> terminateProcessGroup_;
 
@@ -853,6 +973,14 @@ protected:
 
     // Device Indexes used for all collectives in this group
     std::set<int> usedDeviceIdxs_;
+
+    int coalescing_state_ = 0;
+
+    at::Device coalescedDevice_ = at::Device("npu");
+
+    std::shared_ptr<HCCLComm> coalescedComm_ = nullptr;
+
+    TensorShelf coalescedTensors_;
 
     // map from the key: "group name + pg counter (ID)" to the
     // HCCL Master ID count. This needs to be group and pg specific
@@ -1058,6 +1186,9 @@ private:
     // appropriate exception_ptr (nullptr if no errors).
     static std::exception_ptr checkForHCCLErrorsInternal(const std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 
+    // Checks for HCCLL errors via devHCCLCommMap_ instead of WorkHCCL
+    void checkHcclComms();
+
     // Function that runs as part of a separate thread and checks for errors on
     // HCCL communicators. We need a separate thread to check for HCCL errors
     // since we can't rely on the user calling certain methods like wait(),
@@ -1096,6 +1227,8 @@ private:
     void silenceCheck(at::Tensor &input, c10d::OpType opType);
 
     HcclCommConfig createHcclCommConfigWithOptions();
+
+    c10_npu::NPUStream getHcclNPUStream(const at::Device &device);
 
     static std::string getMstxHcclMsg(const std::string &opName,
                                       uint64_t dataCnt,

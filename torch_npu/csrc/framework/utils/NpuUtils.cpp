@@ -248,7 +248,7 @@ at::Tensor NpuUtils::format_contiguous_add_copy_optimize(const at::Tensor &src)
 
 bool NpuUtils::IsOomError(aclError ret, int index)
 {
-    if (ret == ACL_ERROR_GE_DEVICE_MEMORY_ALLOCATION_FAILED) {
+    if (ret == ACL_ERROR_GE_EXEC_LOAD_MODEL_PARTITION_FAILED) {
         int deviceId = 0;
         // free devcie cached memory when return value of the first op execution is
         // oom
@@ -257,7 +257,9 @@ bool NpuUtils::IsOomError(aclError ret, int index)
             c10_npu::NPUCachingAllocator::FreeDeviceCachedMemory(deviceId);
             return true;
         }
-        AT_ERROR("NPU out of memory. device id: ", deviceId);
+        auto retmsg = std::string("NPU out of memory. device id: ") + std::to_string(deviceId);
+        ASCEND_LOGE("%s", retmsg.c_str());
+        TORCH_CHECK_WITH(OutOfMemoryError, false, retmsg.c_str());
     }
     return false;
 }
@@ -327,6 +329,8 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, si
             {c10_npu::queue::WAIT_EVENT, &DqueueEvent},
             {c10_npu::queue::LAZY_DESTROY_EVENT, &DqueueEvent},
             {c10_npu::queue::RESET_EVENT, &DqueueEvent},
+            {c10_npu::queue::WRITE_VALUE, &DqueueEvent},
+            {c10_npu::queue::WAIT_VALUE, &DqueueEvent},
         };
         void *cur_addr =
             (uint8_t *)data + (sizeof(c10_npu::queue::QueueParas) + at_npu::native::MAX_PARAS_BYTE_SIZE) * offset;

@@ -18,15 +18,15 @@ aclError aclmdlSetDump(const char *configPath){return 0;}
 aclError aclmdlInitDump(){return 0;}
 aclError aclmdlFinalizeDump(){return 0;}
 aclError aclrtDeviceTaskAbort(int32_t deviceId, uint32_t timeout){return 0;}
-aclError aclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t* value){return 0;}
-aclError aclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResModelType type, uint32_t value){return 0;}
+aclError aclrtGetDeviceResLimit(int32_t deviceId, aclrtDevResLimitType type, uint32_t* value){return 0;}
+aclError aclrtSetDeviceResLimit(int32_t deviceId, aclrtDevResLimitType type, uint32_t value){return 0;}
 aclError aclrtResetDeviceResLimit(int32_t deviceId){return 0;}
-aclError aclrtSetStreamResLimit(aclrtStream stream, aclrtDevResModelType type, uint32_t value){return 0;}
+aclError aclrtSetStreamResLimit(aclrtStream stream, aclrtDevResLimitType type, uint32_t value){return 0;}
 aclError aclrtResetStreamResLimit(aclrtStream stream){return 0;}
-aclError aclrtGetStreamResLimit(aclrtStream stream, aclrtDevResModelType type, uint32_t* value){return 0;}
+aclError aclrtGetStreamResLimit(aclrtStream stream, aclrtDevResLimitType type, uint32_t* value){return 0;}
 aclError aclrtUseStreamResInCurrentThread(aclrtStream stream){return 0;}
-aclError aclrtUnuseStreamResInCurrentThread(){return 0;}
-aclError aclrtGetResInCurrentThread(aclrtDevResModelType type, uint32_t* value){return 0;}
+aclError aclrtUnuseStreamResInCurrentThread(aclrtStream stream){return 0;}
+aclError aclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value){return 0;}
 
 // Stream
 aclError aclrtCreateStream(aclrtStream *stream) { return 0; }
@@ -47,6 +47,8 @@ aclError aclrtRecordEvent(aclrtEvent event, aclrtStream stream){return 0;}
 aclError aclrtStreamWaitEvent(aclrtStream stream, aclrtEvent event){return 0;}
 aclError aclrtSynchronizeEvent(aclrtEvent event){return 0;}
 aclError aclrtEventElapsedTime(float *ms, aclrtEvent start, aclrtEvent end){return 0;}
+aclError aclrtIpcGetEventHandle(aclrtEvent event, aclrtIpcEventHandle *handle){return 0;}
+aclError aclrtIpcOpenEventHandle(aclrtIpcEventHandle handle, aclrtEvent *event){return 0;}
 
 // memory相关操作
 aclError aclrtMalloc(void **devPtr, size_t size, aclrtMemMallocPolicy policy){return 0;}
@@ -60,7 +62,6 @@ aclError aclrtMallocHost(void **hostPtr, size_t size){return 0;}
 aclError aclrtFreeHost(void *hostPtr){return 0;}
 aclError aclrtGetMemInfo(aclrtMemAttr attr, size_t *free, size_t *total){return 0;}
 aclError aclrtGetMemUceInfo(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, size_t arraySize, size_t *retSize){return 0;}
-aclError aclrtGetMemUsageInfo(uint32_t deviceId, aclrtMemUsageInfo *memUsageInfo, size_t inputNum, size_t *outputNum){return 0;}
 aclError aclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, size_t arraySize){return 0;}
 aclError aclrtCmoAsync(void *src, size_t size, aclrtCmoType cmoType, aclrtStream stream){return 0;}
 aclError aclrtGetLastError(aclrtLastErrLevel flag){return 0;}

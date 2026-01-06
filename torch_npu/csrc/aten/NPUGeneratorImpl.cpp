@@ -158,13 +158,9 @@ void NPUGeneratorState::register_graph(c10_npu::NPUGraph* graph)
  */
 void NPUGeneratorState::unregister_graph(c10_npu::NPUGraph* graph)
 {
-    // Ensures that the RNG state is not currently being captured.
-    c10_npu::assertNotCapturing(
-        "Cannot unregister the state during capturing stage.");
     // Verify the graph was previously registered.
-    TORCH_CHECK(
-        registered_graphs_.find(graph) != registered_graphs_.end(),
-        "The graph should be registered to the state");
+    TORCH_CHECK(registered_graphs_.find(graph) != registered_graphs_.end(),
+                "The graph should be registered to the state");
 
     // Remove the graph from the set of registered graphs.
     registered_graphs_.erase(graph);
@@ -208,11 +204,13 @@ void NPUGeneratorState::replay_prologue(uint64_t wholegraph_increment)
     // Ensures the generator is not in capturing mode.
     c10_npu::assertNotCapturing(
         "Cannot prepare for replay during capturing stage.");
-    seed_extragraph_.fill_(int64_t(seed_));
-    offset_extragraph_.fill_(int64_t(philox_offset_per_thread_));
-    // Applies the total increment achieved during previous captures to update the
-    // offset.
-    increase(wholegraph_increment);
+    if (wholegraph_increment) {
+        seed_extragraph_.fill_(int64_t(seed_));
+        offset_extragraph_.fill_(int64_t(philox_offset_per_thread_));
+        // Applies the total increment achieved during previous captures to update the
+        // offset.
+        increase(wholegraph_increment);
+    }
 }
 
 /**
@@ -284,9 +282,6 @@ uint64_t NPUGeneratorImpl::get_offset() const
  */
 uint64_t NPUGeneratorImpl::current_seed() const
 {
-    c10_npu::assertNotCapturing("Cannot call NPUGeneratorImpl::current_seed while in capture mode");
-    // Debatable if current_seed() should be allowed in captured regions.
-    // Conservatively disallow it for now.
     return state_->seed_;
 }
 

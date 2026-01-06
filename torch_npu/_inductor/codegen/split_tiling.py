@@ -1,5 +1,6 @@
 from functools import reduce
 import sympy as sympy
+import torch
 from torch._inductor.codegen.simd import (EnableReduction, DisableReduction)
 from torch._inductor.codegen.triton import TritonKernel
 from torch._inductor.loop_body import MemoryUsageType
@@ -8,7 +9,7 @@ from torch._inductor.utils import ModularIndexing, sympy_subs
 from torch._inductor.virtualized import V
 
 from .kernel_analysis import IndexAnalysis
-from .triton_utils import get_aligned_numel
+from .triton_utils import get_byte_per_numel
 from ..config import num_vector_core, log
 
 
@@ -61,6 +62,14 @@ class SplitTiling:
         else:
             return x.name
 
+    @staticmethod
+    def get_length_val(x):
+        length_expr = x.length
+        if not isinstance(length_expr, sympy.Integer):
+            return length_expr.subs(V.graph.sizevars.var_to_val)
+        else:
+            return length_expr
+
     @classmethod
     def total_split_numels(cls, axis_list):
         numels = [x.length for x in axis_list]
@@ -70,6 +79,7 @@ class SplitTiling:
     # Split 原则2 : 切分轴尽量选择高维度的轴, 这样load/store 能够有比较好的线性度 ,
     # Split 原则3 : 规约轴和低维轴不应选为切分轴 。但如果高维规约类融合算子，而且高维尺寸非常大（ >= 64KB），其他维度不足以支持切分，可以考虑对规约轴切分。
     # Split 原则4 ：切分轴的总numel 要超过 aicore总数。切分轴的数量最好不要超过3个(triton 最多支持三维发射）， 因此 如果一点要超， 需要维度合并。
+    # Split 原则5 ：Kernel如果包含cat算子，尾轴不做切分。
     def select_split_axis(self):
         self.kernel.split_axis.clear()
 
@@ -88,6 +98,8 @@ class SplitTiling:
                 if not_low_dims and axis.sorted_order in self.kernel.low_dims:
                     continue
                 if axis in self.kernel.split_axis:
+                    continue
+                if axis == self.kernel.sorted_axis[-1] and self.kernel.contains_cat_node():
                     continue
                 axis.is_split_axis = True
                 return axis
@@ -168,6 +180,48 @@ class SplitTiling:
         for i, x in enumerate(self.kernel.tiling_axis):
             x.tiling_order = i
 
+    # no_loop_axis 原则1：优先从low_dims tiling轴中选择
+    # no_loop_axis 原则2：low_dims 轴仍未超过阈值，从tiling轴中选择其他轴
+    # no_loop_axis 原则3：所有轴的所占空间预估小于等于4k时，无需loop
+    # no_loop_axis 原则4：对于存在动态shape的轴，不做该优化
+    def select_no_loop_axis(self):
+        low_dims = [self.kernel.sorted_axis[dim] for dim in self.kernel.low_dims]
+        sorted_low_dims = sorted(low_dims, key=lambda x: self.get_length_val(x))
+        total_numels = 1
+        axis_dtype = torch.float32
+        if self.kernel.split_axis:
+            axis_dtype = self.kernel.get_axis_dtype(self.kernel.split_axis[0])
+        dtype_byte = get_byte_per_numel(axis_dtype)
+
+        def stop_loop(axis, current_numels):
+            is_reduce_or_split_axis = (axis.prefix == 'r' or axis.is_split_axis)
+            if (is_reduce_or_split_axis or
+                not axis.is_tiling_axis or
+                axis.is_no_loop_axis):
+                return False, current_numels
+            if not isinstance(axis.length, sympy.Integer):
+                return True, current_numels
+            current_numels *= self.get_length_val(axis)
+            over_flow = current_numels * dtype_byte > 4 * 1024
+            if not over_flow:
+                axis.is_no_loop_axis = True
+            return over_flow, current_numels
+
+        if self.kernel.persistent_reduction:
+            for axis in self.kernel.sorted_axis:
+                if axis.prefix == 'r':
+                    total_numels *= self.get_length_val(axis)
+
+        for axis in sorted_low_dims:
+            overflow, total_numels = stop_loop(axis, total_numels)
+            if overflow:
+                return
+
+        for axis in reversed(self.kernel.sorted_axis):
+            overflow, total_numels = stop_loop(axis, total_numels)
+            if overflow:
+                return
+
     def select_split_tiling_axis(self):
         self.select_split_axis()
         self.select_tiling_axis()
@@ -228,7 +282,8 @@ class SplitTiling:
                     names.append(name)
             for key, index in node._body.indexing.items():
                 if key in names and index not in self.indexing:
-                    self.indexing.append(index)
+                    indirect_index = node._body.substitube_indirect_index(index)
+                    self.indexing.append(indirect_index if indirect_index else index)
 
         if self.kernel.inside_reduction:
             construct_low_dim()
@@ -245,7 +300,8 @@ class SplitTiling:
                 names.append(write.index_name)
             for key, index in node._body.indexing.items():
                 if key in names and index not in self.indexing:
-                    self.indexing.append(index)
+                    indirect_index = node._body.substitube_indirect_index(index)
+                    self.indexing.append(indirect_index if indirect_index else index)
 
         construct_low_dim()
 
