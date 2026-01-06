@@ -628,7 +628,7 @@ class TestCrossEntropyLoss(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_replicate(self):
-        x, target, input_dtensor, target_dtensor, mesh = self.generate_data_cross_entropy_loss(8, 8, [Replicate()], [Replicate()])
+        x, target, input_dtensor, target_dtensor, _ = self.generate_data_cross_entropy_loss(8, 8, [Replicate()], [Replicate()])
 
         loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="none")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="none")
@@ -641,7 +641,7 @@ class TestCrossEntropyLoss(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_input_shard0_not_evenly_shardable(self):
-        x, target, input_dtensor, target_dtensor, mesh = self.generate_data_cross_entropy_loss(7, 8, [Shard(0)], [Shard(0)])
+        x, target, input_dtensor, target_dtensor, _ = self.generate_data_cross_entropy_loss(7, 8, [Shard(0)], [Shard(0)])
 
         loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
@@ -654,7 +654,7 @@ class TestCrossEntropyLoss(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_input_shard0_evenly_shardable(self):
-        x, target, input_dtensor, target_dtensor, mesh = self.generate_data_cross_entropy_loss(8, 8, [Shard(0)], [Shard(0)])
+        x, target, input_dtensor, target_dtensor, _ = self.generate_data_cross_entropy_loss(8, 8, [Shard(0)], [Shard(0)])
 
         loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
@@ -668,7 +668,7 @@ class TestCrossEntropyLoss(DTensorTestBase):
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_input_shard0_evenly_shardable_weight(self):
         reductions = ["none", "sum"]
-        x, target, weight, input_dtensor, target_dtensor, weight_dtensor, mesh = self.generate_data_cross_entropy_loss(8, 8, [Shard(0)], [Shard(0)], [Replicate()])
+        x, target, weight, input_dtensor, target_dtensor, weight_dtensor, _ = self.generate_data_cross_entropy_loss(8, 8, [Shard(0)], [Shard(0)], [Replicate()])
 
         for re in reductions:
             loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, weight, re)
@@ -682,7 +682,7 @@ class TestCrossEntropyLoss(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_backward_replicate_reduction_is_mean(self):
-        x, target, input_dtensor, target_dtensor, mesh = self.generate_data_cross_entropy_loss(8, 8, [Replicate()], [Replicate()])
+        x, target, input_dtensor, target_dtensor, _ = self.generate_data_cross_entropy_loss(8, 8, [Replicate()], [Replicate()])
 
         loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="mean")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="mean")
@@ -718,7 +718,7 @@ class TestCrossEntropyLoss(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_npu_npu_cross_entropy_loss_backward_input_shard1_reduction_is_sum(self):
-        x, target, input_dtensor, target_dtensor, mesh = self.generate_data_cross_entropy_loss(8, 8, [Shard(1)], [Shard(0)])
+        x, target, input_dtensor, target_dtensor, _ = self.generate_data_cross_entropy_loss(8, 8, [Shard(1)], [Shard(0)])
 
         loss, log_prob, _, _ = torch_npu.npu_cross_entropy_loss(x, target, reduction="sum")
         loss_dtensor, log_prob_dtensor, _, _ = torch_npu.npu_cross_entropy_loss(input_dtensor, target_dtensor, reduction="sum")
@@ -743,7 +743,7 @@ class TestRepeatInterleaveSelfInt(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_replicate(self):
-        input_tensor, repeats_value, input_dtensor, mesh = self.generate_data_repeat_interleave_self_int((5, 5), 3, [Replicate()])
+        input_tensor, repeats_value, input_dtensor, _ = self.generate_data_repeat_interleave_self_int((5, 5), 3, [Replicate()])
 
         output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
         output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
@@ -754,7 +754,7 @@ class TestRepeatInterleaveSelfInt(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_shard1(self):
-        input_tensor, repeats_value, input_dtensor, mesh = self.generate_data_repeat_interleave_self_int((8, 8), 3, [Shard(1)])
+        input_tensor, repeats_value, input_dtensor, _ = self.generate_data_repeat_interleave_self_int((8, 8), 3, [Shard(1)])
 
         output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
         output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
@@ -765,7 +765,7 @@ class TestRepeatInterleaveSelfInt(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_shard0(self):
-        input_tensor, repeats_value, input_dtensor, mesh = self.generate_data_repeat_interleave_self_int((8, 8), 3, [Shard(0)])
+        input_tensor, repeats_value, input_dtensor, _ = self.generate_data_repeat_interleave_self_int((8, 8), 3, [Shard(0)])
 
         output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
         output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
@@ -776,7 +776,7 @@ class TestRepeatInterleaveSelfInt(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_dim_is_None_shard0_is_evenly_shardable(self):
-        input_tensor, repeats_value, input_dtensor, mesh = self.generate_data_repeat_interleave_self_int((8, 5), 3, [Shard(0)])
+        input_tensor, repeats_value, input_dtensor, _ = self.generate_data_repeat_interleave_self_int((8, 5), 3, [Shard(0)])
 
         output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value)
         output = torch.repeat_interleave(input_tensor, repeats_value)
@@ -787,7 +787,7 @@ class TestRepeatInterleaveSelfInt(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_shard0_dim1_is_not_evenly_shardable(self):
-        input_tensor, repeats_value, input_dtensor, mesh = self.generate_data_repeat_interleave_self_int((5, 5), 3, [Shard(0)])
+        input_tensor, repeats_value, input_dtensor, _ = self.generate_data_repeat_interleave_self_int((5, 5), 3, [Shard(0)])
 
         output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
         output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
@@ -798,7 +798,7 @@ class TestRepeatInterleaveSelfInt(DTensorTestBase):
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_repeat_interleave_self_int_shard1_dim1_is_not_evenly_shardable(self):
-        input_tensor, repeats_value, input_dtensor, mesh = self.generate_data_repeat_interleave_self_int((5, 8), 3, [Shard(1)])
+        input_tensor, repeats_value, input_dtensor, _ = self.generate_data_repeat_interleave_self_int((5, 8), 3, [Shard(1)])
 
         output_dtensor = torch.repeat_interleave(input_dtensor, repeats_value, dim=1)
         output = torch.repeat_interleave(input_tensor, repeats_value, dim=1)
