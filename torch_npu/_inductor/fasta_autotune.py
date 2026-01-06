@@ -12,7 +12,6 @@ import itertools
 import shutil
 import hashlib
 import uuid
-from typing import Optional, List, Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import triton
@@ -174,10 +173,10 @@ class FastAConfig(Config):
 
 class TileConfig:
     def __init__(self):
-        self.blocks: List[int] = []
-        self.sub_blocks: List[int] = []
-        self.vector_core_num: int = 0
-        self.ub: int = 0
+        self.blocks= []
+        self.sub_blocks= []
+        self.vector_core_num= 0
+        self.ub = 0
 
     def cal_vector_core_num(self, origin_numels, split_axis_set):
         grids = []
@@ -396,7 +395,7 @@ class FastATileGenerator(TileGenerator):
             block_and_sub_list_in_function.append(copy.deepcopy(final_list))
         return block_and_sub_list_in_function
 
-    def is_axis_in_tiling_or_split(self, axis: int) -> Any:
+    def is_axis_in_tiling_or_split(self, axis: int):
         return axis in self.tiling_axis or axis in self.split_axis
 
     def descend_split_tiling(self):
@@ -856,16 +855,16 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             self,
             fn,
             triton_meta,  # passed directly to triton
-            configs: List[FastAConfig],
+            configs,
             save_cache_hook,
-            mutated_arg_names: List[str],  # see [Note: clone mutated buffers]
+            mutated_arg_names,  # see [Note: clone mutated buffers]
             optimize_mem,
             heuristic_type,
             size_hints=None,
             inductor_meta=None,  # metadata not relevant to triton
             custom_kernel=False,  # whether the kernel is inductor-generated or custom
-            filename: Optional[str] = None,
-            reset_to_zero_arg_names: Optional[List[str]] = None,
+            filename = None,
+            reset_to_zero_arg_names = None,
     ):
         super().__init__(fn, triton_meta, configs, save_cache_hook, mutated_arg_names, optimize_mem, heuristic_type,
                          size_hints, inductor_meta, custom_kernel, filename, reset_to_zero_arg_names)
@@ -1088,7 +1087,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 no_filter_ub_core_nums.add(cn)
             else:
                 pattern = r'requires (\d+) bits while (\d+) bits'
-                results = re.findall(pattern, str(er))  # exc_results: List[MLIRCompilationError]
+                results = re.findall(pattern, str(er))
                 unique_results = list(set(results))
                 max_req = 0
                 for req, _ in unique_results:  # 两个数字都是str类型
@@ -1190,10 +1189,10 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 temp_give_config_core_num = []
                 compile_results, _, _ = self._filter_unable_compile_config_precompile(final_configs)
                 for cn, cr in zip(give_config_core_num, compile_results):
-                    new_config, bucket_stop = temp_config_dict[cn].get_mid_config(return_result=(cr is not None))
+                    new_config, bucket_stop = temp_config_dict.get(cn).get_mid_config(return_result=(cr is not None))
                     if bucket_stop:
                         self.max_ub_usage_each_core[cn] = new_config.ub_usage
-                        max_valid_index_each_core[cn] = temp_config_dict[cn].result_index
+                        max_valid_index_each_core[cn] = temp_config_dict.get(cn).result_index
                     else:
                         temp_final_configs.append(new_config)
                         temp_give_config_core_num.append(cn)
@@ -1202,7 +1201,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 if turn_num >= FASTA_SETTING.find_bucket_max_ub_max_times:
                     for cn, cfg in zip(temp_give_config_core_num, temp_final_configs):
                         self.max_ub_usage_each_core[cn] = cfg.ub_usage
-                        max_valid_index_each_core[cn] = temp_config_dict[cn].mid_index
+                        max_valid_index_each_core[cn] = temp_config_dict.get(cn).mid_index
                         fast_a_log_message(content='{} incorrect max ub usage is {:.4}'.format(cn, cfg.ub_usage),
                                            tag='binary filter')
                     break
@@ -1223,7 +1222,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         ans = {}
 
         for core_num in temp_config_dict.keys():
-            find_ub_index = max_valid_index_each_core[core_num]
+            find_ub_index = max_valid_index_each_core.get(core_num)
             if find_ub_index >= 0:
                 bucket = NPUFastABucket(core_num, temp_config_dict[core_num].config_list[:find_ub_index + 1],
                                         ub_max_valid_usage=self.max_ub_usage_each_core[core_num],
