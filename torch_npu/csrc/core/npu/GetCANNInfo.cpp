@@ -255,6 +255,7 @@ int64_t VersionV2ToNum(std::string versionStr) {
             prerelease = ExtractNumFromStr(preNumStr);
             if (prerelease == -1) {
                 parsed = false;
+                weight = 0;
             }
         } else if (StartsWith(tokens[index3], "beta") && tokens[index3].length() > validLength4) {
             weight = 200;
@@ -262,6 +263,7 @@ int64_t VersionV2ToNum(std::string versionStr) {
             prerelease = ExtractNumFromStr(preNumStr);
             if (prerelease == -1) {
                 parsed = false;
+                weight = 0;
             }
         } else if (StartsWith(tokens[index3], "rc") && tokens[index3].length() > validLength2) {
             weight = 100;
@@ -269,6 +271,7 @@ int64_t VersionV2ToNum(std::string versionStr) {
             prerelease = ExtractNumFromStr(preNumStr);
             if (prerelease == -1) {
                 parsed = false;
+                weight = 0;
             }
         } else {
             parsed = false;
@@ -279,15 +282,20 @@ int64_t VersionV2ToNum(std::string versionStr) {
         parsed = true;
         if (isDigits(tokens[index4])) {
             prerelease = ExtractNumFromStr(tokens[index4]);
-            if (tokens[index3] == "alpha") {
-                weight = 300;
-            } else if (tokens[index3] == "beta") {
-                weight = 200;
-            } else if (tokens[index3] == "rc") {
-                weight = 100;
-            } else {
+            if (prerelease == -1) {
                 parsed = false;
                 prerelease = 0;
+            } else {
+                if (tokens[index3] == "alpha") {
+                    weight = 300;
+                } else if (tokens[index3] == "beta") {
+                    weight = 200;
+                } else if (tokens[index3] == "rc") {
+                    weight = 100;
+                } else {
+                    parsed = false;
+                    prerelease = 0;
+                }
             }
         } else {
             parsed = false;
