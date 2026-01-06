@@ -67,12 +67,12 @@ class FastASetting:
         # for sample stack
         self.tolerance_rate = 0.05  # both for model
         self.max_tolerance = float('inf')
-        self.bucket_max_find_times = 2 # 不想用就设为float('inf')
+        self.bucket_max_find_times = 2
         self.autotuner_max_find_times = 3
 
         # for expert
-        self.expert_min_bucket_num = 5  # 如果没有合适的选择，则从头上选这么多核数的下发
-        self.expert_find_ub_right_index = 3  # 根据估计拿到右侧边界后，直接进行寻找的个数
+        self.expert_min_bucket_num = 5
+        self.expert_find_ub_right_index = 3
 
         self.kernel_no_fastA = []
 
@@ -155,7 +155,7 @@ class FastAConfig(Config):
         self.ub_usage = None
         self.vector_core_num = None
         self.core_usage = None
-        self.from_expert = False  # 专家经验
+        self.from_expert = False #  from baseline
         self.real_ub_size = -1
         self.circle_num = -1
 
@@ -227,7 +227,8 @@ class FastATileGenerator(TileGenerator):
 
     def add_multibuffer(self):
         """
-        该函数不在tilegen内部起作用，目的是为了减少config数量以及后面步骤的编译时间
+        This function does not work within tilegen;
+        its purpose is to reduce the number of configs and the compilation time of subsequent steps.
         Returns:
         """
         return
@@ -246,7 +247,6 @@ class FastATileGenerator(TileGenerator):
         super().descend_split_tiling()
         return
 
-    # 我们的思路是以一个点出发，遍历每一个生成；block和sub block一一对应，形成一个二维矩阵
     def get_block_and_sub_list(self, start_core_num, stop_core_num, core_num_step,
                                start_ub, stop_ub, sub_block_step):
         """
@@ -279,7 +279,7 @@ class FastATileGenerator(TileGenerator):
                     block_list = sorted(list(block_set), reverse=True)
             else:
                 block_list = [self.blocks[axis]]
-            # 这里是发现有些轴不是split轴但是却是tiling轴
+
             if self.persistent_reduction and self.axis_name[axis][0] == "r":
                 for b in block_list:
                     final_list.append([b, b])
@@ -288,9 +288,9 @@ class FastATileGenerator(TileGenerator):
                 for b in block_list:
                     start_sub_block = min(self.aligned_numel(b), start_ub)
                     if b > 32:
-                        # 此处将低维轴亦放开进行解集生成 if b > 32 and axis not in self.low_dims:
+
                         stop_sub_block = stop_ub
-                        # 这里是最小UB的使用情况，在旧有方法中使用的是self.stop_numel
+
                         sub_block_list = list(
                             range(start_sub_block, stop_sub_block - sub_block_step, -sub_block_step))
                         if self.persistent_reduction:
@@ -339,7 +339,7 @@ class FastATileGenerator(TileGenerator):
         stop_ub(float): for sub_block, stop means a smaller value
         """
 
-        # 对齐轴选择的原则，如果有R轴（默认只有一个）且R轴元素个数满足对齐要求，则选择R轴，否则选择非R轴中最大的那个轴
+
         aligned_axis = []
         not_r_axis = []
         r_axis = []
@@ -362,7 +362,6 @@ class FastATileGenerator(TileGenerator):
                 block_and_sub_list_in_function.append(copy.deepcopy(final_list))
                 continue
 
-            # 首先判断split轴的情况
             block_list = []
             if axis in self.split_axis:
                 for use_core_num in range(start_core_num, stop_core_num - core_num_step, -core_num_step):
@@ -372,7 +371,6 @@ class FastATileGenerator(TileGenerator):
             else:
                 block_list = [self.blocks[axis]]
 
-            # 其次是tiling轴的情况
             if axis in self.tiling_axis and axis not in self.no_loop_axis:
                 for b in block_list:
                     aligned_flag = axis in aligned_axis
@@ -409,11 +407,9 @@ class FastATileGenerator(TileGenerator):
         min_avg_core_config_num = 3
 
         if FASTA_SETTING.use_tile_exp:
-            # 获取专家经验
             self.old_descend_split_tiling()
             self.expert_configs = copy.deepcopy(self.configs)
             self.configs.clear()
-            # 处理专家经验的config，打上标签
             for _, cfg in enumerate(self.expert_configs):
                 temp_config = FastAConfig(cfg.kwargs, num_warps=1, num_stages=1)
                 temp_config.from_expert = True
@@ -575,7 +571,6 @@ class NPUFastABucket:
         return expert_config_list
 
     def start(self, ref_ub_usage=None):
-        # 这一版本的思路就是直接在最有可能是最优的区间里面分别撒点，然后再在后面聚焦于某个区间
         if self.valid_data_num <= self.config_list_length:
             self.need_profile_configs = copy.deepcopy(self.config_list[:self.valid_data_num])
             self.start_deal_end = True
@@ -591,7 +586,6 @@ class NPUFastABucket:
                 interval_num = [self.config_list_length // len(point_index) - 1] * (len(point_index) - 1)
                 interval_num[-1] += self.config_list_length - sum(interval_num)
                 for i in range(len(point_index) - 1):
-                    # 区间是一个左闭右开的区间
                     choose_indexes_here, remain_num = self._get_equal_spaced_points(left=point_index[i],
                                                                                     right=point_index[i + 1],
                                                                                     n=interval_num[i])
@@ -609,8 +603,6 @@ class NPUFastABucket:
                         self.need_profile_configs.append(self.config_list[pi])
                         self.have_tested[pi] = True
             else:
-                # 没有启发式的话，就等间距的进行采点，为了避免最后异步过长的问题，使用float和int并行的方案
-                # 当前的方案是兼顾头尾的方案
                 self.need_profile_configs = []
                 interval_index_count = self.valid_data_num / (self.config_list_length - 1)
                 real_float_index = 0.
@@ -646,7 +638,6 @@ class NPUFastABucket:
                 if deal_state == "running":
                     return self.need_profile_configs
 
-        # 如果到了这里，说明没有能拿的出来的值了，那就可以停了
         self.state = 'end'
         return []
 
@@ -656,15 +647,14 @@ class NPUFastABucket:
             if pv.config is not None and pv.profiler_time is not None:
                 valid_data.append([pv.config.ub_usage, pv.profiler_time, pv.profiler_time_sem])
 
-        # 数据量不足时返回
         this_valid_num = len(valid_data)
-        if this_valid_num < 3:  # 至少三分区间各要有一个
+        if this_valid_num < 3:
             self.state = 'end'
             return []
         return valid_data
 
     def _deal_sample_data(self, valid_data):
-        valid_data.sort(key=lambda x: x[1])  # 按照times进行从小到大排序
+        valid_data.sort(key=lambda x: x[1])
         up_limit = self._get_tolerable_degradation_value(valid_data[0][1])
         for _, this_data in enumerate(valid_data):
             if this_data[1] <= up_limit:
@@ -674,7 +664,6 @@ class NPUFastABucket:
     def _deal_data_use_interval(self, valid_data):
         this_valid_num = len(valid_data)
         ub_usages, times, stds = zip(*valid_data)
-        # 这里采用一个三分区间的方法
         interval_ratio = [0.2, 0.8, 1.]
         interval_flag = [max(1, int(this_valid_num * interval_ratio[0])),
                          max(2, min(this_valid_num - 1, int(this_valid_num * interval_ratio[1]))),
@@ -704,23 +693,14 @@ class NPUFastABucket:
 
     @staticmethod
     def _get_equal_spaced_points(left: int, right: int, n: int):
-        """
-        从 [left, right) 区间等间距取 n 个整数点（步长为整数）
-        :param left: 区间左边界（包含）
-        :param right: 区间右边界（不包含）
-        :param n: 取点数量（n ≥ 1）
-        :return: 等间距的整数列表
-        """
         if n <= 0:
             return None, 0
         if n == 1:
-            return [left], n - 1  # 只取1个点时，返回左边界a（满足[a,b)）
+            return [left], n - 1
         if right - left < n:
             return list(range(left, right)), n - (right - left)
 
-        # 计算步长（整数步长，确保等间距）
-        step = (right - 1 - left) // (n - 1)  # 用 b-1 确保最后一个点 < b
-        # 生成等间距点
+        step = (right - 1 - left) // (n - 1)
         points = [left + i * step for i in range(n)]
         return points, 0
 
@@ -728,7 +708,6 @@ class NPUFastABucket:
         if direction not in ['left', 'mid', 'right']:
             direction = 'mid'
         self.need_profile_configs = []
-        # 添加需要的config的同时判断是否已经测试过了
         choose_indexes = []
         if direction == 'left':
             target_index = bisect.bisect_left(self.config_list, target_ub_usage, key=lambda x: x.ub_usage)
@@ -763,12 +742,11 @@ class NPUFastABucket:
                     left_index -= 1
                     in_new_data = True
                 if not in_new_data:
-                    break  # 说明两边都到头了，避免进入死循环
+                    break
             while len(choose_indexes) > self.config_list_length:
                 del choose_indexes[-1]
 
         if len(choose_indexes) <= 1:
-            # 说明最多就是刚才那个能用
             self.need_profile_configs = []
             return 'end'
 
@@ -781,8 +759,6 @@ class NPUFastABucket:
             self.have_tested[this_index] = True
 
         if have_test_num / len(self.need_profile_configs) > 0.5:
-            # 说明一半都测过了，大概率是开始重复区间了
-            # 注意这里测过的区间会有一部分依次标记了但是没下卡
             self.need_profile_configs = []
             return 'end'
         return "running"
@@ -874,7 +850,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
         self.launchers = []
 
-        self.num_vector_core = npu_config.num_vector_core  # 获取核数
+        self.num_vector_core = npu_config.num_vector_core
         self.origin_configs = []
         self.expert_configs = []
         self.use_tile_experience = True
@@ -907,7 +883,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         self.max_find_best_times = FASTA_SETTING.autotuner_max_find_times
         self.dtype = self.inductor_meta["split_axis_dtype"]
 
-        # 找到非R轴的个数
         self.not_r_axis_num = len(set(self.inductor_meta["split_axis"]) | set(self.inductor_meta["tiling_axis"]))
         self.min_core_num_with_no_filter_ub = npu_config.num_vector_core + 1
         self.expert_method_choose_core_num_list = []
@@ -1049,14 +1024,14 @@ class NPUFastAutotuner(NPUCachingAutotuner):
     @staticmethod
     def _max_divisor_except_self(n, max_set=None):
         if n <= 1:
-            return 1  # 1 没有除自身以外的除数
-        # 从 2 开始找最小质因数（能整除 n 的最小数）
+            return 1
+
         for i in range(1, int(n ** 0.5) + 1):
             if n % i == 0:
-                # 找到最小质因数 i，最大除数为 n//i
+
                 if max_set is None or n // i <= max_set:
                     return n // i
-        # 若未找到除数（n 是质数），返回 1
+
         return n
 
     def _make_bucket_and_filter_with_binary(self):
@@ -1077,7 +1052,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         right_indexes = {}
         ub_times_dict = {}
         no_filter_ub_core_nums = set()
-        # 第一轮，根据编译器UB接口预估UB使用倍数
         this_kernel_byte = get_byte_per_numel(self.inductor_meta["split_axis_dtype"])
         compile_results, exc_results, _ = self._filter_unable_compile_config_precompile(final_configs)
         for cn, cfg, er, cr in zip(give_config_core_num, final_configs, exc_results, compile_results):
@@ -1090,7 +1064,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 results = re.findall(pattern, str(er))
                 unique_results = list(set(results))
                 max_req = 0
-                for req, _ in unique_results:  # 两个数字都是str类型
+                for req, _ in unique_results:
                     max_req = max(int(req), max_req)
 
                 if max_req < 1e-3:
@@ -1098,21 +1072,19 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                                        tag='binary filter', level='warning')
                     this_core_ub_index = len(temp_config_dict.get(cn).config_list) - 1
                 else:
-                    # 这里假设算子不会要超过需求的存储，只会少; 只保留整数倍数
                     ub_times = max(int(max_req / (cfg.ub_size * this_kernel_byte * 8.)), 1)
                     threshold = 1. / ub_times
                     ub_times_dict[cn] = ub_times
                     this_core_ub_index = bisect.bisect_right(temp_config_dict.get(cn).config_list, threshold,
                                                              key=lambda x: x.ub_usage)
-                    if this_core_ub_index >= len(temp_config_dict.get(cn).config_list):  # 有可能算的完全不对，超出了
+                    if this_core_ub_index >= len(temp_config_dict.get(cn).config_list):
                         this_core_ub_index = len(temp_config_dict.get(cn).config_list) - 1
-                    elif temp_config_dict.get(cn).config_list[this_core_ub_index].ub_usage > threshold:  # 如果没有完全一样的，会越前一个
+                    elif temp_config_dict.get(cn).config_list[this_core_ub_index].ub_usage > threshold:
                         this_core_ub_index -= 1
                 if this_core_ub_index <= 3:
                     this_core_ub_index = len(temp_config_dict.get(cn).config_list) - 1
                 right_indexes[cn] = this_core_ub_index
 
-        # 我们认为如果小的core能下发所有的config，那么大的core num也一定可以，如果不是，那说明被expert config干扰了
         sorted_core_num_list = sorted(list(temp_config_dict.keys()), reverse=True)
         for this_cn in sorted_core_num_list:
             if this_cn in no_filter_ub_core_nums:
@@ -1122,9 +1094,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
         turn_num = 0
         if FASTA_SETTING.autotune_method == 'Expert':
-            # 将expert方法的选择core num方案前提到这里实现
             self._expert_method_get_choose_core_num_list(this_core_num_list=list(temp_config_dict.keys()))
-            # 先判断无需查找的直接删除
             fast_a_log_message(content='expert_method_choose_core_num_list is {}'.format(
                 self.expert_method_choose_core_num_list), tag='expert')
             if len(self.expert_method_choose_core_num_list) > 0:
@@ -1152,7 +1122,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         temp_give_config_core_num_with_index.append([cn, now_index])
                 compile_results, _, _ = self._filter_unable_compile_config_precompile(temp_final_configs)
                 for cn_info, cfg, cr in zip(temp_give_config_core_num_with_index, temp_final_configs, compile_results):
-                    if cr is not None:  # 说明通过了
+                    if cr is not None:
                         cn = cn_info[0]
                         now_index = cn_info[1]
                         self.max_ub_usage_each_core[cn] = cfg.ub_usage
@@ -1161,7 +1131,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                             max_valid_index_each_core[cn]].ub_usage
                         right_indexes.pop(cn, None)
                         find_suitable_cn.add(cn)
-            # 此时还剩下的就是需要继续二分查找的
 
         temp_final_configs = []
         temp_give_config_core_num = []
@@ -1271,7 +1240,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
             t = bucket.dynamic_generate_config(ref_ub_usage)
             if t:
-                # 在保证至少满足一个桶能进行compile的同时，不超过最多的编译次数
                 if len(need_compile_configs) + len(t) <= self.precompiled_thread_num or len(need_compile_configs) == 0:
                     need_compile_configs.extend(t)
                 else:
@@ -1291,7 +1259,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 self.bucket_dict[core_num].add_profile_value(pv_list)
 
     def _expert_method_get_choose_core_num_list(self, this_core_num_list):
-        # 根据self.min_core_num_with_no_filter_ub筛选核数
         this_core_num_list.sort(reverse=True)
         self.expert_method_choose_core_num_list = []
 
@@ -1521,8 +1488,8 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                     with_modules=False,
                     experimental_config=experimental_config):
                 this_stream.synchronize()
-                for fn in this_tilling_kernel_list:  # 此处调整处理顺序
-                    buffer.zero_()  # 每个config运行之前清除L2
+                for fn in this_tilling_kernel_list:
+                    buffer.zero_()
                     for _ in range(TOTAL_STEP):
                         fn()
                         torch.npu.synchronize()
@@ -1579,10 +1546,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         diff_time = timing_list[idx] - timing_list[tim_min_index]
                         estimate_sum_std = (timing_sem_list[idx] * sem_to_std_para +
                                             timing_sem_list[tim_min_index] * sem_to_std_para)
-                        # 我们希望测试的次数使得sem足够小，从而能够区分开diff_time
-                        # 即 estimate_sum_std / sqrt(need_test_times) < diff_time
-                        # 另一种思路是构建置信区间（均值是均值之差，标准差是二者分别以自己的sem作为标准差构建的方差)
-                        # 实为 n = (sigma_a^2 + sigma_b^2)  / diff_time^2 * stats.norm.ppf(0.95)
                         this_need_test_times = int(pow((estimate_sum_std / diff_time), 2))
                         need_test_times = max(need_test_times, this_need_test_times)
                         need_test_index.append(idx)
