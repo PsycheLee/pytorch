@@ -46,11 +46,11 @@ from torch._inductor.lowering import (unsqueeze, index_put_as_masked_fill, index
 from torch._inductor.virtualized import V, ops
 from torch_npu.npu._backends import get_soc_version
 from torch_npu import npu_dtype_cast, _npu_dtype_cast
-from .ir import IndexputTemplate, ScatterTemplate
 from torch_npu.npu._backends import get_soc_version
+from torch_npu._inductor import ir as npu_ir
+from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
-from .config import inductor_indirect_memory_simt_template
-from . import config as npu_config
+from .config import inductor_indirect_memory_simt_template, lowering_cat_with_concat_kernel
 
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
@@ -267,8 +267,6 @@ def _register_npu_inductor_fallbacks():
         if len(inputs) == 1:
             return clone(inputs[0])
 
-        from torch_npu._inductor import ir as npu_ir
-        from torch_npu._inductor.config import lowering_cat_with_concat_kernel
         if lowering_cat_with_concat_kernel:
             def is_reindex_view(x) -> bool:
                 if isinstance(x, (TensorBox, ir.StorageBox)):
