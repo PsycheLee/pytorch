@@ -173,9 +173,9 @@ class FastAConfig(Config):
 
 class TileConfig:
     def __init__(self):
-        self.blocks= []
-        self.sub_blocks= []
-        self.vector_core_num= 0
+        self.blocks = []
+        self.sub_blocks = []
+        self.vector_core_num = 0
         self.ub = 0
 
     def cal_vector_core_num(self, origin_numels, split_axis_set):
@@ -863,8 +863,8 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             size_hints=None,
             inductor_meta=None,  # metadata not relevant to triton
             custom_kernel=False,  # whether the kernel is inductor-generated or custom
-            filename = None,
-            reset_to_zero_arg_names = None,
+            filename=None,
+            reset_to_zero_arg_names=None,
     ):
         super().__init__(fn, triton_meta, configs, save_cache_hook, mutated_arg_names, optimize_mem, heuristic_type,
                          size_hints, inductor_meta, custom_kernel, filename, reset_to_zero_arg_names)
