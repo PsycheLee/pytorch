@@ -108,7 +108,6 @@ class GemmOperation:
         return "" if self.block_swizzle is None else BlockSwizzleTag[self.block_swizzle]
 
     def dispatch_policy_typename(self):
-        # TODO: maybe we could replace the "ArchTag" with the actual arch tag here
         res = DispatchPolicyTag[self.dispatch_policy]
         if "HF32_MODE" in res:
             hf32_str = "true" if self.hf32_mode else "false"

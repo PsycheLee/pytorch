@@ -17,7 +17,7 @@ from ..catlass_utils import torch_dtype_to_catlass_type
 from .evg.evg_definition import EVGArg, EVGDef
 from .evg.node import (CastNode, ComputeNode, ConstantNode, LoadNode, NodeBase,
                        NodeMetadata, StoreNode, TopoVisitorNode)
-from .library import *
+from .library import DataType, EpilogueOp, TileDescription
 
 
 class EpilogueVisitorGraph:
@@ -111,9 +111,7 @@ class EpilogueVisitorGraph:
         return list(self._graph.predecessors(node))
 
     def get_sorted_inputs(self, node: NodeBase) -> List[NodeBase]:
-        input_nodes = {
-            self.get_edge_pos(pnode, node): pnode for pnode in self.get_inputs(node)
-        }
+        input_nodes = {self.get_edge_pos(pnode, node): pnode for pnode in self.get_inputs(node)}
         return [input_nodes[key] for key in sorted(input_nodes.keys())]
 
     def all_reachable_nodes(self, node: NodeBase) -> List[NodeBase]:
@@ -155,7 +153,6 @@ class EpilogueVisitorGraph:
         )
         load_node = LoadNode(name, metadata)
         self.add_node(load_node)
-        return name
 
     def add_store_node(self, element: DataType, name: str):
         metadata = NodeMetadata(
@@ -231,8 +228,9 @@ class PythonEVGParser(EpilogueVisitorGraph, ast.NodeVisitor):
 
     @staticmethod
     def ast_op_bindings(op):
+        if op not in mapping:
+            raise NotImplementedError(f"Operation {op} is not supported")
         mapping = {
-            # TODO: complete it to align with library
             ast.Add: EpilogueOp.Add,
             ast.Sub: EpilogueOp.Sub,
             ast.Mult: EpilogueOp.Mul,
@@ -417,7 +415,6 @@ def trace(
     evg_arg = EVGArg(parser)
     evg_args, arg_renames = evg_arg.generate_graph_args()
 
-    # FIXME: move to EVG args
     # Generate compute node length, which is used as "vector tiling"
     evg_compute_length = evg_arg.generate_compute_length()
 

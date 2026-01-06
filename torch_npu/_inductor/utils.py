@@ -131,6 +131,7 @@ def use_triton_template(
         and has_backend_feature(layout.device, BackendFeature.TRITON_TEMPLATES)
     )
 
+
 def use_catlass_template(op_name: str, layout: Layout, m: int, n: int, k: int) -> bool:
     from torch._inductor.virtualized import V
     from torch._inductor.utils import _use_autotune_backend, use_max_autotune

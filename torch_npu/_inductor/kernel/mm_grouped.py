@@ -11,6 +11,7 @@ from torch.utils._triton import has_triton
 
 from torch._inductor.ir import Layout, TensorBox
 from torch._inductor.lowering import register_lowering
+from torch._inductor.kernel.mm_common import _is_static_problem
 from torch._inductor.select_algorithm import (
     autotune_select_algorithm,
     ExternKernelChoice,
@@ -26,10 +27,6 @@ from .mm import is_contiguous_striding
 
 from ..utils import use_catlass_template
 from ..codegen.catlass.gemm_template import CATLASS1xGemmTemplate
-
-from torch._inductor.kernel.mm_common import (
-    _is_static_problem,
-)
 
 
 log = logging.getLogger(__name__)
@@ -133,7 +130,7 @@ def create_offsets(x, m1_size, m2_size, offs_size):
             noffs = V.graph.sizevars.size_hint(offs_size[0])
             step = k / noffs
 
-            # FIXME: NPU cannot support linspace with int64, in case x.dtype = torch.int64, we implemented as following
+            # Note: NPU cannot support linspace with int64, in case x.dtype = torch.int64, we implemented as following
             result = torch.linspace(
                 step, k, noffs, dtype=torch.int32, device=x.get_device()
             )
@@ -144,7 +141,7 @@ def create_offsets(x, m1_size, m2_size, offs_size):
             noffs = V.graph.sizevars.size_hint(offs_size[0])
             step = m / noffs
 
-            # FIXME: NPU cannot support linspace with int64, in case x.dtype = torch.int64, we implemented as following
+            # Note: NPU cannot support linspace with int64, in case x.dtype = torch.int64, we implemented as following
             result = torch.linspace(
                 step, m, noffs, dtype=torch.int32, device=x.get_device()
             )
@@ -155,7 +152,7 @@ def create_offsets(x, m1_size, m2_size, offs_size):
             noffs = V.graph.sizevars.size_hint(offs_size[0])
             step = n / noffs
 
-            # FIXME: NPU cannot support linspace with int64, in case x.dtype = torch.int64, we implemented as following
+            # Note: NPU cannot support linspace with int64, in case x.dtype = torch.int64, we implemented as following
             result = torch.linspace(
                 step, n, noffs, dtype=torch.int32, device=x.get_device()
             )

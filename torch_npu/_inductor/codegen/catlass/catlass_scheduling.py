@@ -205,7 +205,6 @@ class CATLASSScheduling(BaseScheduling):
         src_code, extra_args = self.codegen_template(
             template_node, epilogue_nodes, [], only_src_code=True
         )
-        # FIXME: use a clear way to set kernel name
         kernel_name = "catlass_fused_tmp"
         src_code = src_code.replace("KERNEL_NAME", kernel_name)
         if benchmark_kernel:

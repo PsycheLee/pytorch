@@ -144,7 +144,6 @@ DispatchPolicyTag = {
     DispatchPolicyType.GemmA2EUnitFlagEShuffleKDABBA: "Catlass::Gemm::GemmAtlasA2<true, true, false>",
     DispatchPolicyType.GemmA2EUnitFlagEShuffleKEABBA: "Catlass::Gemm::GemmAtlasA2<true, true, true>",
     # A5
-    # TODO: need to make sure that arch is defined as "ArchTag" in source code
     DispatchPolicyType.MmadPingpongDUnitFlag: "Catlass::Gemm::MmadPingpong<ArchTag, false, HF32_MODE>",
     DispatchPolicyType.MmadPingpongEUnitFlag: "Catlass::Gemm::MmadPingpong<ArchTag, true, HF32_MODE>",
     DispatchPolicyType.MmadPreloadAsyncWithCallback_12221EUnitFlagDShuffleK: "Catlass::Gemm::MmadPreloadAsyncWithCallback<ArchTag, 1, 2, 2, 2, 1, true, false>",

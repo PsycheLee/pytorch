@@ -419,9 +419,7 @@ def DAG2Tree(dag: EpilogueVisitorGraph):
         for node in nodes_to_fuse:
             dag.remove_node(node)
 
-    multiple_output_nodes = [
-        node for node in dag.topological_nodes() if dag.out_degree(node) > 1
-    ]
+    multiple_output_nodes = [node for node in dag.topological_nodes() if dag.out_degree(node) > 1]
 
     for node in multiple_output_nodes:
         if not (dag.has_node(node) and dag.out_degree(node) > 1):
@@ -484,9 +482,7 @@ class EVGDef:
             return ""
 
         sorted_input_nodes = self.dag.get_sorted_inputs(node)
-        inputs_str_list = [
-            f"    {self.get_visitor_name(i_node)}" for i_node in sorted_input_nodes
-        ]
+        inputs_str_list = [f"    {self.get_visitor_name(i_node)}" for i_node in sorted_input_nodes]
         inputs_str = ",\n".join(inputs_str_list)
         tree_node_str = f"""
 using EVG{node.type_name} = Catlass::Epilogue::Fusion::TreeVisitor<
@@ -504,9 +500,7 @@ using EVG{node.type_name} = Catlass::Epilogue::Fusion::TreeVisitor<
         edges_str = "tla::tuple<\n"
         for snode in subgraph_nodes[:-1]:
             sorted_input_nodes = subgraph.get_sorted_inputs(snode)
-            sorted_input_ids = [
-                str(subgraph_nodes.index(i_node)) for i_node in sorted_input_nodes
-            ]
+            sorted_input_ids = [str(subgraph_nodes.index(i_node)) for i_node in sorted_input_nodes]
             edge_str = "        tla::seq<" + ", ".join(sorted_input_ids) + ">,\n"
             edges_str += edge_str
         parts = edges_str.rsplit(",", 1)
@@ -566,7 +560,7 @@ class EVGArg:
         return (
             final_args,
             None,
-        )  # TODO: Currently, not sure what needs to return for arg_rename
+        )
 
     def generate_compute_length(self) -> str:
         """
@@ -603,7 +597,7 @@ constexpr uint32_t computeLength = 216 * 1024 / {nodes_length_str} / 2 / 32 * 32
             topo_result = self.generate_topo_visitor_args(
                 node, topo_inputs, hierarchical_count + 1
             )
-            for i, value in enumerate(tree_result_list):
+            for i in range(len(tree_result_list)):
                 topo_result = topo_result.replace(
                     f"{topo_inputs[i].name}", tree_result_list[i]
                 )
@@ -620,7 +614,7 @@ constexpr uint32_t computeLength = 216 * 1024 / {nodes_length_str} / 2 / 32 * 32
         if input_nodes:
             result += self._generate_indent(hierarchical_count) + "{\n"
 
-        for i, input_node in enumerate(input_nodes):
+        for input_node in input_nodes:
             input_arg = self.generate_node_args(
                 input_node, graph, hierarchical_count + 1
             )

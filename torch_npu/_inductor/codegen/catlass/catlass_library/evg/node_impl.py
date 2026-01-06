@@ -1,6 +1,6 @@
 from re import sub
 
-from ..library import *
+from ..library import CastTypeTag, DataTypeTag, EpilogueOpTag, LayoutTag
 
 
 class ImplBase:
@@ -143,7 +143,6 @@ using {self.type_name} = Catlass::Epilogue::Fusion::VisitorAuxStore<
     def args_decl(self):
         if not self.layout_name:
             self.layout_name, _ = self.make_layout()
-        # TODO: make it more general for the name of addr ptr
         return f"{{deviceC, {self.layout_name}}}"
 
 
@@ -204,7 +203,7 @@ class ScalarComputeImpl(ComputeImplBase):
         self._type_decl += f"""
 using {self.type_name} = Catlass::Epilogue::Fusion::VisitorCompute<
     {EpilogueOpTag[self.fn]}, {DataTypeTag[self.compute_element]},"""
-        self._type_decl +=  ", ".join([DataTypeTag[item[1]] for _, item in self.scalar_values.items()])
+        self._type_decl += ", ".join([DataTypeTag[item[1]] for _, item in self.scalar_values.items()])
         self._type_decl += """
 >;
 """

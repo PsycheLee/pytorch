@@ -232,7 +232,6 @@ TLA_MM_ARGS_CATLASS_1X = r"""
 
 
 # =============== A2/3 Specific Catlass GemmTemplate ===============
-# TODO: need to move the epilogue arguments render position to template render
 # Optimized Matmul template
 OPT_MM_TEMPLATE_CATLASS_1X = r"""
 {{template.header().getvalue()}}
@@ -1414,12 +1413,10 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                     Y,
                     *extra_inputs,
                 ]
-                # FIXME: too hack
                 epilogue_inputs_trans = "\n"
                 for name, _ in zip(input_names, epilogue_inputs):
                     epilogue_inputs_trans += f"    uint8_t* {name}_ptr = (uint8_t*)({name});\n"
                 evg_code += epilogue_inputs_trans
-                # TODO: how to process the arg name in evg and kernel signature
                 names_str = ",".join(
                     ["X", "W", "Bias", *input_names, "Y", *output_names, *extra_names]
                 )
@@ -1719,7 +1716,6 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         if self.is_batchmm:
             # A5 version
             return op_kind == catlass_lib.GemmKind.BatchedMatmulTla
-            # return op_kind == catlass_lib.GemmKind.BatchedMatmul
 
         # simple matmul: A @ B
         supported_kinds = {

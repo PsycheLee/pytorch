@@ -223,7 +223,7 @@ def Generate910D_MM(manifest, shape_desc):
         DispatchPolicyType.MmadPingpongEUnitFlag,
     ]
     for data_type in data_types:
-        operations = CreateGemmOperator(
+        CreateGemmOperator(
             manifest,
             arch,
             gemm_kinds,

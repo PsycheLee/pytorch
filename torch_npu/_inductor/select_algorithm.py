@@ -202,19 +202,6 @@ def patch_algorithm_selector():
                     seen_choices.add(c.hash_key())
 
                 if hasattr(c, "precompile"):
-                    # triton_npu_choice = isinstance(
-                    #     c, TritonTemplateCaller
-                    # )  # TODO: add "and isinstance(c.bmreq, TritonNPUBenchmarkRequest)"
-                    # when TritonNPUBenchmarkRequest is ready
-                    # TODO: triton cannot compile with multi-threads
-                    # if triton_npu_choice and async_compile.use_process_pool():
-                    #     with open(c.bmreq.module_path) as file:
-                    #         source_code = file.read()
-                    #     future = async_compile.triton(
-                    #         kernel_name=c.bmreq.kernel_name, source_code=source_code
-                    #     ).future
-                    #     log.debug("Submitted triton async compile for choice: %s", c)
-                    # else:
                     future = executor.submit(precompile_with_captured_stdout, c)
                     log.debug("Submitted precompile for choice: %s", c)
 
@@ -537,7 +524,7 @@ def patch_algorithm_selector():
                     last_df_index = -1
                     for idx, row in key_rows.iterrows():
                         if "absaicore" in row["Name"].lower():
-                            time_cost.append(key_rows.loc[last_df_index+1:idx-1, 'Duration(us)'].sum())
+                            time_cost.append(key_rows.loc[last_df_index + 1:idx - 1, 'Duration(us)'].sum())
                             last_df_index = idx
                     time_cost = [x / TOTAL_STEP / 1e3 for x in time_cost]
                     delete_file(torch_path)
@@ -592,14 +579,6 @@ def patch_algorithm_selector():
                         raise e from None
 
                 timings[choice] = timing
-
-            # NB: We close the DLL after all catlass choices have been benchmarked
-            # to avoid runtime error.
-            # HACK: in A5, close dll here will still trigger runtime error
-            # so we simply do not close them anymore (not sure if having any problems?)
-            # for choice in choices:
-            #     if not isinstance(choice, ExternKernelCaller):
-            #         choice.bmreq.cleanup_run_fn()
 
             return timings
 
