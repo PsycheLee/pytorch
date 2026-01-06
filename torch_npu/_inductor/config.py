@@ -102,9 +102,14 @@ fasta_autotune = os.environ.get('FASTAUTOTUNE', "0") == "1"
 fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
 if fasta_autotune:
     os.environ["ENABLE_PRINT_UB_BITS"] = "1"
-    # fastautotune only support TORCHINDUCTOR_COMPILE_THREADS=1
-    os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
-    torch._inductor.config.compile_threads = 1
+
+    # 设置多进程参数时会导致fasta无法编译，用这样的方式暂时规避，保证功能正常
+    if torch._inductor.config.compile_threads != 1:
+        log.warning(f"fasta is not temporarily compatible with multi-process compile, "
+                    f"fasta_autotune set TORCHINDUCTOR_COMPILE_THREADS "
+                    f"from {torch._inductor.config.compile_threads} to 1.")
+        os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
+        torch._inductor.config.compile_threads = 1
 
 max_precompiled_thread_num = os.cpu_count() // 2  # default precompile max thread num is half of the cpu count
 
