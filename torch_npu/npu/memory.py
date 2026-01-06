@@ -172,7 +172,7 @@ def host_empty_cache():
     torch_npu._C._npu_hostEmptyCache()
 
 
-def host_memory_stats() -> dict[str, Any]:
+def host_memory_stats():
     r"""Return a dictionary of pinned (host) allocator statistics.
 
     Core statistics (host pinned allocator):
@@ -226,12 +226,12 @@ def host_memory_stats() -> dict[str, Any]:
     return collections.OrderedDict(result)
 
 
-def host_memory_stats_as_nested_dict() -> dict[str, Any]:
+def host_memory_stats_as_nested_dict():
     r"""Return the result of :func:`~torch_npu.npu.host_memory_stats` as a nested dictionary."""
     return torch_npu._C._npu_hostMemoryStats()
 
 
-def reset_accumulated_host_memory_stats() -> None:
+def reset_accumulated_host_memory_stats():
     r"""Reset the "accumulated" (historical) stats tracked by the host memory allocator.
 
     See :func:`~torch_npu.npu.host_memory_stats` for details. Accumulated stats correspond to
@@ -240,7 +240,7 @@ def reset_accumulated_host_memory_stats() -> None:
     return torch_npu._C._npu_resetAccumulatedHostMemoryStats()
 
 
-def reset_peak_host_memory_stats() -> None:
+def reset_peak_host_memory_stats():
     r"""Reset the "peak" stats tracked by the host memory allocator.
 
     See :func:`~torch_npu.npu.host_memory_stats` for details. Peak stats correspond to the
