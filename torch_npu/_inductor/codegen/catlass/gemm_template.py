@@ -564,7 +564,7 @@ MM_ARGS_CATLASS_1X_VOID_EPILOGUE = r"""
 
 MM_ARGS_CATLASS_EVG_EPILOGUE = r"""
     using BlockEpilogue = Catlass::Epilogue::Block::BlockEpilogue<
-        Catlass::Epilogue::EpilogueVisitor,
+        Catlass::Epilogue::EpilogueVisitor<>,
         {{op_instance.arch_typename()}},
         Int<computeLength>,
         {{evg_name}},
