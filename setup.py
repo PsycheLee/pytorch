@@ -419,6 +419,26 @@ def add_ops_python_files(ret_list):
     return
 
 
+def add_torch_npu_codegen(codegen_src_dir, codegen_dst_dir):
+    codegen_files = glob.glob(
+        os.path.join(codegen_src_dir, '**/*.py', recursive=True)
+    ) + glob.glob(
+        os.path.join(codegen_src_dir, '**/*.yaml', recursive=True)
+    ) + glob.glob(
+        os.path.join(codegen_src_dir, '**/*.json', recursive=True)
+    )
+
+    # 按原目录结构复制到目标路径
+    for src in codegen_files:
+        dst = os.path.join(
+            codegen_dst_dir,
+            os.path.relpath(src, codegen_src_dir)   # 保留codegen内部的目录层级
+        )
+        print(os.path.relpath(src, codegen_src_dir))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)    # 确保目标目录存在
+        ret.append((src, dst))  # 加入文件复制列表
+
+
 def get_src_py_and_dst():
     ret = []
     generated_python_files = glob.glob(
@@ -520,6 +540,11 @@ def get_src_py_and_dst():
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
     
+    # 将codegen复制到package路径
+    codegen_src_dir = os.path.join(BASE_DIR, "codegen")
+    codegen_dst_dir = os.path.join(BASE_DIR, "build/packages/torch_npu_gen")
+    add_codegen(codegen_src_dir, codegen_src_dir)   # 添加torch_npu的路径
+    add_codegen(os.path.join(BASE_DIR, "thrid_party/op-plugin/codegen"), os.path.join(BASE_DIR, "build/packages/torch_npu_gen/op_codegen"))   # 添加op-plugin的路径
 
     return ret
 
@@ -672,6 +697,7 @@ setup(
     long_description_content_type="text/markdown",
     license="BSD License",
     classifiers=classifiers,
+    packages=["torch_npu", "torch_npu_gen"],    # 在torch_npu同级目录添加torch_npu_gen包
     packages=["torch_npu"],
     libraries=[('torch_npu', {'sources': list()})],
     package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
@@ -683,7 +709,7 @@ setup(
                 include_dirs=include_directories,
                 extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + ['-D__FILENAME__=\"InitNpuBindings.cpp\"'],
                 library_dirs=["lib"],
-                extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib', '-Wl,-Bsymbolic-functions'],
+                extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib'],
                 define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'), ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
             ),
     ],
@@ -693,6 +719,11 @@ setup(
     package_data={
         'torch_npu': [
             '*.so', 'lib/*.so*',
+        ],
+        'torch_npu_gen': [
+            '*.py', '**/*.py',
+            '*.yaml', '**/*.yaml',
+            '*.json', '**/*.json',
         ],
     },
     cmdclass={
