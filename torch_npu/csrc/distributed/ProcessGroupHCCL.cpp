@@ -3611,14 +3611,20 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     c10d::OpType opType,
     bool asyncOp)
 {
-    c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
-
     // Bump collective counter
     seqCollective_++;
     seq_++;
     op_id_++;
 
     const auto devices = getDeviceList(inputs);
+    // Guard must be created before `currentStreamCaptureStatusMayInitCtx`;
+    // otherwise, extra npu context could be created on devices.
+    c10_npu::OptionalNPUGuard npuGuard;
+    for (const auto& device : devices) {
+        npuGuard.set_index(device.index());
+    }
+    c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
+
     auto key = getKeyFromDevices(devices);
     HcclCommConfig config = createHcclCommConfigWithOptions();
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
@@ -3644,7 +3650,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     auto work = initWork(devices, rank_, opType, "", inputs, outputs, true);
     // Store references to outputs to be used by WorkHCCL::result and operator<<.
     work->outputs_ = std::make_shared<std::vector<at::Tensor>>(outputs);
-    c10_npu::OptionalNPUGuard npuGuard;
 
     if (desyncDebug_ || status_save_enable) {
         for (const auto i : c10::irange(devices.size())) {
@@ -3825,12 +3830,17 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     c10d::OpType opType,
     bool asyncOp)
 {
-    c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
     // Bump collective counter
     seq_++;
     op_id_++;
 
     const auto devices = getDevice(inputs);
+    // Guard must be created before `currentStreamCaptureStatusMayInitCtx`;
+    // otherwise, extra npu context could be created on devices.
+    c10_npu::OptionalNPUGuard npuGuard;
+    npuGuard.set_index(devices[0].index());
+    c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
+
     auto key = getKeyFromDevice(devices);
     HcclCommConfig config = createHcclCommConfigWithOptions();
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
@@ -3856,7 +3866,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     auto work = initWork(devices, rank_, opType);
     // Store references to outputs to be used by WorkHCCL::result and operator<<.
     work->outputs_ = std::make_shared<std::vector<at::Tensor>>(outputs);
-    c10_npu::OptionalNPUGuard npuGuard;
 
     if (desyncDebug_) {
         c10_npu::NPUStream& hcclStream = hcclStreams[0];
