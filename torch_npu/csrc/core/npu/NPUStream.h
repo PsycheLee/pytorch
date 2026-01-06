@@ -124,6 +124,8 @@ C10_NPU_API NPUStream getStreamFromPool(const bool isHighPriority, c10::DeviceIn
 
 C10_NPU_API NPUStream getCurrentNPUStream(c10::DeviceIndex device_index = -1);
 
+C10_NPU_API NPUStream getCurrentComputeNPUStream(c10::DeviceIndex device_index = -1);
+
 NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index = -1);
 
 aclrtStream getCurrentNPUStreamNoWait(c10::DeviceIndex device_index = -1);
