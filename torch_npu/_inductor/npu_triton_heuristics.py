@@ -933,6 +933,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             _dump_launch_params(args, kwargs, launcher, self.fn.__name__)
 
         if self.is_run_debug():
+            _, grid = self._interpret_args_grid(args, launcher.config)
             debug_mode = self.maybe_run_debug(*args, grid_=grid, stream=stream, launcher=launcher, **kwargs)
             if debug_mode:
                 log.info(f"Kernel {self.get_fn_name()} goes into {debug_mode} and return.")
