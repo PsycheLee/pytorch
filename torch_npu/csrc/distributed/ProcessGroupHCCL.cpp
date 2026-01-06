@@ -3822,7 +3822,29 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     HcclCommConfig config = createHcclCommConfigWithOptions();
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
 
-    // Used many times below, so we stash the unordered_map lookup
+    // First let HCCL streams wait for input tensors allocation streams
+    if (coalescing_state_ & CoalActive) {
+        coalescing_state_ |= CoalColl;
+        if (coalescedDevice_.index() < 0) {
+            coalescedDevice_ = devices[0];
+        } else {
+            for (const auto& device : devices) {
+            TORCH_CHECK(
+                coalescedDevice_.index() == device.index(),
+                "Expecting same device across coalesced P2P operations. "
+                            "Got device ", device.index(), " but expected ", coalescedDevice_.index());
+            }
+        }
+        if (coalescedComm_ == nullptr) {
+            coalescedComm_ = hcclComms[0];
+        } else {
+            // For multi-device, we check if the first comm matches
+            TORCH_CHECK(
+                coalescedComm_ == hcclComms[0],
+                "Expecting same communicator across coalesced P2P operations.");
+        }
+    }
+
     auto& hcclStreams = hcclStreams_[key];
     // First let HCCL streams wait for input tensors allocation streams
     syncStreams(devices, hcclEvents_[key], hcclStreams);
@@ -4158,6 +4180,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             HCCL_CHECK_ERROR(fn(tensors[i], hcclComms[i]->getHcclComm(), hcclStream, work->is_dispatched, p2pTargetRank), opTypeToString(opType).c_str());
         }
     }
+
     post(hcclStreams_[key], work);
 
     // Future only needs to be created and marked completed with outputs for
