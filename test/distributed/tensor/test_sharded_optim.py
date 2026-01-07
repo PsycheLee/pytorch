@@ -77,6 +77,8 @@ class MyShardedLinear(torch.nn.Module):
         return self.linear2(self.gelu(self.linear1(inp)))
 
 Test_GPU_NUM = 2
+
+
 class TestShardedOptimizer(ShardedTensorTestBase):
     @property
     def world_size(self):
