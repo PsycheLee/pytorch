@@ -32,9 +32,12 @@ class TileGenerator:
         self.sub_block_name = {}
         self.persistent_reduction = persistent_reduction
         self.dual_reduction = dual_reduction
+
         self.max_total_numel = functools.reduce(lambda x, y: x * y, self.blocks) if self.blocks else 1
         self.tiny_kernel = self.max_total_numel < 128 * 1024
         self.stop_numel = min(1024 // self.dtype_bytes, self.max_total_numel // (config.num_vector_core * 2))
+        self.input_ptr_num = 3 if input_ptr_num == 0 else min(input_ptr_num, 3)
+        self.max_numel_threshold = 256 // self.input_ptr_num * 1024
         for axis, name in enumerate(self.axis_name):
             if axis not in tiling_axis and axis not in split_axis:
                 self.blocks[axis] = 1
@@ -72,7 +75,7 @@ class TileGenerator:
 
     def valid_tile_numel(self, total_numel):
         byte_num = self.dtype_bytes
-        max_numel = 16384 * 4 // byte_num
+        max_numel = self.max_numel_threshold // byte_num
         return total_numel <= max_numel
 
     def calculate_config_numel(self, cfg):
