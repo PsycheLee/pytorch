@@ -136,13 +136,11 @@ FASTA_SETTING = FastASetting()
 
 
 def get_ub_size():
-    npu_arch = _normalize_npu_arch(get_npu_arch())
-    if npu_arch == "910B" or npu_arch == "910C":
+    if "910b" in npu_config.target.arch.lower():
         return 192
-    elif npu_arch == "910D":
-        return 256
     else:
-        raise NotImplementedError(f"[fasta autotune] Unsupported npu arch: {npu_arch}")
+        return 256
+
 
 
 class FastAConfig(Config):
@@ -155,7 +153,7 @@ class FastAConfig(Config):
         self.ub_usage = None
         self.vector_core_num = None
         self.core_usage = None
-        self.from_expert = False #  from baseline
+        self.from_expert = False  # from baseline
         self.real_ub_size = -1
         self.circle_num = -1
 

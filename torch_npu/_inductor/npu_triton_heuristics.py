@@ -1538,6 +1538,7 @@ def _precompile_worker_parallel(self):
     self.compile_results = compile_results
     self.configs = None
 
+
 def precompile_parallel(
     self,
     warm_cache_only=False,
