@@ -35,4 +35,5 @@ __all__ = [
     "LinearQuant",
     "LinearWeightQuant",
     "DropoutWithByteMask",
+    "QuantConv2d",
 ]
