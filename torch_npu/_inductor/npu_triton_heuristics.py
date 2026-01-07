@@ -15,6 +15,8 @@ import shutil
 import hashlib
 import csv
 import uuid
+import threading
+from queue import Queue
 from itertools import count
 from typing import Any, Callable, Literal, Optional, TYPE_CHECKING, Union, List
 from contextlib import contextmanager
@@ -29,7 +31,8 @@ from torch._inductor.runtime.benchmarking import benchmarker
 from torch._inductor.runtime.runtime_utils import (
     create_bandwidth_info_str,
     get_num_bytes,
-
+    next_power_of_2,
+    
 )
 from torch._inductor.utils import triton_version_uses_attrs_dict
 from torch.utils._ordered_set import OrderedSet
@@ -69,9 +72,9 @@ from torch_npu.utils._error_code import ErrCode, pta_error
 from .codegen.split_tiling import SplitTiling
 from .utils import get_current_raw_stream
 from .codegen.tile_generator import TileGenerator
-from .codegen.triton_utils import get_aligned_numel
+from .codegen.triton_utils import get_aligned_numel, get_byte_per_numel, NPUKernelType
 from .config import aggresive_autotune
-from .config import log
+from .config import log, inductor_indirect_memory_simt_template
 from . import config as npu_config
 
 kernel_idx = count()
@@ -498,6 +501,8 @@ class NPUCachingAutotuner(CachingAutotuner):
             and not self.inductor_meta.get("is_hip", False)
         )
 
+        compile_meta['compile_mode'] = cfg_kwargs.get('compile_mode')
+
         # device type will be "hip" rather than "cuda" here
         compile_meta["device_type"] = self.device_props.type
         compile_meta["cc"] = self.device_props.cc
@@ -505,13 +510,23 @@ class NPUCachingAutotuner(CachingAutotuner):
         if not ASTSource:
             raise RuntimeError("Installed triton version too old, please upgrade")
 
-        compile_args = (
-            ASTSource(
-                self.fn,
-                compile_meta["signature"],
-                compile_meta["constants"],
-            ),
-        )
+        if compile_meta.get("configs", None):
+            compile_args = (
+                ASTSource(
+                    self.fn,
+                    compile_meta["signature"],
+                    compile_meta["constants"],
+                    compile_meta["configs"][0],
+                ),
+            )
+        else:
+            compile_args = (
+                ASTSource(
+                    self.fn,
+                    compile_meta["signature"],
+                    compile_meta["constants"],
+                ),
+            )
 
         cc_warp_size = 32
         target = GPUTarget(
@@ -523,7 +538,8 @@ class NPUCachingAutotuner(CachingAutotuner):
         options = {
             "num_warps": compile_meta["num_warps"],
             "num_stages": compile_meta["num_stages"],
-            "debug": compile_meta["debug"]
+            "debug": compile_meta["debug"],
+            "compile_mode": compile_meta['compile_mode'],
         }
         compile_kwargs = {
             "target": target,
@@ -1102,14 +1118,20 @@ def triton_config_npu_index(
     configs = []
     split_axis = inductor_meta["split_axis"]
     tiling_axis = inductor_meta["tiling_axis"]
+    no_loop_axis = inductor_meta.get("no_loop_axis", [])
     low_dims = inductor_meta["low_dims"]
     split_axis_dtype = inductor_meta["split_axis_dtype"]
     axis_names = inductor_meta["axis_names"]
     dual_reduction = inductor_meta["dual_reduction"]
+    input_signature = triton_meta["signature"]
+    input_ptr_num = len(list(filter(lambda k: 'ptr' in k, input_signature))) if triton_meta is not None else 0
+    npu_kernel_type = NPUKernelType(inductor_meta.get("npu_kernel_type", "simd"))
 
-    tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, split_axis, low_dims,
+    tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
                                    persistent_reduction=persistent_reduction, configs=configs,
-                                   dtype=split_axis_dtype, dual_reduction=dual_reduction)
+                                   dtype=split_axis_dtype, 
+                                   npu_kernel_type=npu_kernel_type,
+                                   input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
 
     tile_generator.descend_split_tiling()
 
@@ -1117,6 +1139,8 @@ def triton_config_npu_index(
         cfg = {}
         for x in split_axis:
             cfg[f"{axis_names[x].upper()}BLOCK"] = size_hints[x]
+        for x in tiling_axis:
+            cfg[f"{axis_names[x].upper()}BLOCK_SUB"] = size_hints[x]
         if not cfg:
             cfg["dummy"] = 1
         tmp = Config(cfg, num_warps=num_warps, num_stages=num_stages)
@@ -1130,6 +1154,46 @@ def triton_config_npu_index(
             split_blocks[i] = cfg.kwargs[block_name]
         cfg.kwargs["split_axis"] = tuple(split_axis)
         cfg.kwargs["split_blocks"] = tuple(split_blocks)
+        
+    def is_available_config(cfg: Config):
+        numel_sum = 1
+        for key, value in cfg.kwargs.items():
+            if not key.endswith('SUB'):
+                continue
+            if key.startswith('R') and persistent_reduction:
+                new_key = 'r' + key[1]
+                position = axis_names.index(new_key)
+                value = next_power_of_2(size_hints[position])
+            numel_sum = numel_sum * value
+
+        data_bytes = get_byte_per_numel(split_axis_dtype)
+
+        if numel_sum * data_bytes > 8 * 1024:
+            return False
+        else:
+            return True
+
+    def add_new_simt_configs(origin_cfg, cfg_num_warps, simt_configs, compile_mode):
+        new_cfg = copy.deepcopy(origin_cfg)
+        new_cfg.num_warps = cfg_num_warps
+        new_cfg.kwargs["compile_mode"] = compile_mode
+        simt_configs.append(new_cfg)
+
+    simt_configs = []
+    if npu_kernel_type == NPUKernelType.SIMT_ONLY:
+        for simd_cfg in configs:
+            if not is_available_config(simd_cfg):
+                continue
+            add_new_simt_configs(simd_cfg, 8, simt_configs, "simt_only")
+            add_new_simt_configs(simd_cfg, 16, simt_configs, "simt_only")
+            add_new_simt_configs(simd_cfg, 32, simt_configs, "simt_only")
+            add_new_simt_configs(simd_cfg, 64, simt_configs, "simt_only")
+        configs = simt_configs
+
+    if npu_kernel_type == NPUKernelType.SIMT_TEMPLATE:
+        for cfg in configs:
+            add_new_simt_configs(cfg, 1, simt_configs, "unstructured_in_simt")
+        configs = simt_configs
 
     return configs
 
@@ -1144,7 +1208,8 @@ def pointwise_npu_index(
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     triton_config_with_settings = functools.partial(
-        triton_config_npu_index
+        triton_config_npu_index,
+        triton_meta=triton_meta
     )
     return cached_autotune(
         size_hints,
@@ -1169,7 +1234,8 @@ def reduction_npu_index(
     if triton_meta is None:
         raise RuntimeError("assert triton_meta is not None")
 
-    contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, reduction=True)
+    contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, 
+                                                triton_meta=triton_meta, reduction=True)
     return cached_autotune(
         size_hints,
         [
@@ -1192,7 +1258,7 @@ def persistent_reduction_npu_index(
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
     configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, reduction=True,
-                                      persistent_reduction=True)
+                                      triton_meta=triton_meta, persistent_reduction=True)
 
     return cached_autotune(
         size_hints,
@@ -1332,3 +1398,81 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
                 k.shared,
             )
     return timings
+
+
+def precompile_parallel(
+    self,
+    warm_cache_only=False,
+    reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
+):
+    config_len = len(self.configs)
+    compile_results = [None for _ in range(config_len)]
+    exc_results = [None for _ in range(config_len)]
+    exc_stack_results = ["" for _ in range(config_len)]
+    task_queue = Queue()
+    
+    
+    for i, c in enumerate(self.configs):
+        task_queue.put((i, c))
+
+    def worker():
+        while not task_queue.empty():
+            try:
+                i, c = task_queue.get_nowait()
+                compile_results[i] = self._precompile_config(c)
+            except Exception as e:
+                import traceback
+                exc_stack_results[i] = traceback.format_exc()
+                exc_results[i] = e
+                continue
+            finally:
+                task_queue.task_done()
+
+    if warm_cache_only:
+        self._precompile_worker()
+        return
+    with self.lock:
+        thread_num = min(config_len, npu_config.max_precompiled_thread_num)
+        threads = []
+        if self.compile_results:
+            for result in self.compile_results:
+                TritonBundler.put(
+                    triton_hash_to_path_key(result.kernel.hash),
+                    self.triton_meta.get("device", 0),
+                )
+            return
+        if self.launchers:
+            raise AssertionError("Before _precompile_worker, launchers must bt empty")
+
+        if not self.configs:
+            raise NoTritonConfigsError("No triton configs are available")
+
+        if reload_kernel is not None:
+            self._reload_kernel = reload_kernel
+
+        for _ in range(thread_num):
+            t = threading.Thread(target=worker)
+            t.start()
+            threads.append(t)
+        # Helper function for reloading a kernel generated in a worker
+        # in the parent class. Normally we don't need to reload the kernel
+        # in the parent process, but in certain cases (coordesc tuning, dynamic_scale_rblock),
+        # we need to actually run compilation on the parent process
+        task_queue.join()
+
+        for t in threads:
+            t.join()
+
+        compile_results = [result for result in compile_results if result]
+        exc_results = [result for result in exc_results if result]
+        exc_stack_results = [result for result in exc_stack_results if result]
+        if len(compile_results) == 0:
+            exc = exc_results[-1]
+            exc_stack = exc_stack_results[-1]
+            raise NoTritonConfigsError(
+                f"No valid triton configs. {type(exc).__name__}: {exc} \nStack trace:{exc_stack}"
+            )
+
+        self.compile_results = compile_results
+        self.configs = None
+        self._make_launchers()

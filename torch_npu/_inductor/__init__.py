@@ -29,7 +29,10 @@ else:
     from . import config as npu_config
     from . import codegen
     from .npu_fusion_attention_graph import register_fa_pass
-    from .config import aggresive_autotune, num_vector_core, set_compile_threads, disable_comprehensive_padding
+    from .config import (
+        aggresive_autotune, num_vector_core, set_compile_threads, 
+        disable_comprehensive_padding, max_precompiled_thread_num
+    )
     from .config import log as npulog
     from .decomposition import _register_npu_inductor_decompositons
     from .lowering import make_reduction, npu_make_fallback
@@ -64,6 +67,7 @@ else:
 
 
     def _inductor_register_device_op_overrides():
+        from torch._inductor.codegen import cpu_device_op_overrides
         register_device_op_overrides('npu', NewNPUDeviceOpOverrides())
 
 
@@ -92,8 +96,6 @@ else:
 
         patch_aot_code_compiler_compile()
 
-
-
     if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
         patch_torch_for_aoti()
 
@@ -119,6 +121,16 @@ else:
     patch_tuning_process_pool()
     patch_async_compile()
 
+    if os.environ.get("PRE_GRAPH_OPTIMIZER") == "1":
+        from .fx_passes.pre_graph import pre_grad_custom_pass_fuc
+
+        pre_grad_custom_pass_fuc()
+
+    if os.environ.get("POST_GRAD_GRAPH_OPTIMIZER") == "1":
+        from .fx_passes.graph_match_pass import post_grad_custom_pass_fuc
+
+        post_grad_custom_pass_fuc()
+
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
@@ -127,11 +139,19 @@ else:
         CachingAutotuner.benchmark_all_configs = benchmark_all_configs
 
 
+    def _replace_precompile():
+        from .npu_triton_heuristics import precompile_parallel, NPUCachingAutotuner
+        NPUCachingAutotuner.precompile = precompile_parallel
+
+
     if (aggresive_autotune):
         _replace_benchmark_all_configs()
         import os
 
         os.environ["TRITON_BENCH_METHOD"] = "npu"
+
+    if (max_precompiled_thread_num > 1):
+        _replace_precompile()
 
     InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
     autotune_cache._load_cached_autotuning = _load_cached_autotuning
@@ -168,4 +188,23 @@ else:
     patch_device_override_func()
 
 
+    def add_additional_op():
+        from torch._prims_common import ELEMENTWISE_TYPE_PROMOTION_KIND
+        from torch._inductor.ops_handler import OpsHandler
+        from torch._inductor.utils import register_op_dtype_propagation_rules
+
+        def cat_insert_slice(self, dst, src, offset, size, output_size):
+            return self._default("cat_insert_slice", (dst, src, offset, size, output_size), {})
+
+        OpsHandler.cat_insert_slice = cat_insert_slice
+        register_op_dtype_propagation_rules("cat_insert_slice", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+
+        def cat_store(self, dst, src, size, store_offset_index, output_buffer_index):
+            return self._default("cat_store", (dst, src, size, store_offset_index, output_buffer_index), {})
+
+        OpsHandler.cat_store = cat_store
+        register_op_dtype_propagation_rules("cat_store", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+
+
+    add_additional_op()
 
