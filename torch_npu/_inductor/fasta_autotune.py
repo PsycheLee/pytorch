@@ -846,13 +846,14 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                          size_hints, inductor_meta, custom_kernel, filename, reset_to_zero_arg_names)
         self.compile_results = None
         self._reload_kernel = None
-        self.skip_precompile = True
-
-        self.launchers = []
-
-        self.num_vector_core = npu_config.num_vector_core
         self.origin_configs = []
         self.expert_configs = []
+        if len(configs) == 1:
+            return
+
+        self.skip_precompile = True
+        self.launchers = []
+        self.num_vector_core = npu_config.num_vector_core
         self.use_tile_experience = True
         self.expert_configs_profiling = self.use_tile_experience
         if self.use_tile_experience:
@@ -951,24 +952,20 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
     def autotuner(self, *args, stream, benchmark_run=False, **kwargs):
         use_origin_autotuner = False
-        if len(self.origin_configs) == 1 or len(self.configs) == 1:
+        if len(self.origin_configs) <= 1 or len(self.configs) == 1:
             use_origin_autotuner = True
         if FASTA_SETTING.is_in_kernel_black_list(self.get_fn_name()):
             use_origin_autotuner = True
 
         if use_origin_autotuner:
             self.configs = self.expert_configs
-            self.precompile()
-            return super().autotuner(*args, **kwargs)
+            self.skip_precompile = False
+            super().autotuner(*args, stream=stream, benchmark_run=benchmark_run, **kwargs)
+            return
 
         if self.best_launcher is not None:
-            return self.best_launcher(
-                *args,
-                **kwargs,
-                stream=stream,
-            )
-
-        self.skip_precompile = False
+            self.launchers = [self.best_launcher]
+            return
 
         start_time = time.time_ns()
         self.skip_precompile = False
@@ -976,7 +973,8 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         best_launcher_time = time.time_ns() - start_time
 
         if best_launcher is None:
-            return super().autotuner(*args, stream=stream, benchmark_run=benchmark_run, **kwargs)
+            super().autotuner(*args, stream=stream, benchmark_run=benchmark_run, **kwargs)
+            return
 
         self.best_launcher = best_launcher
         self.launchers = [self.best_launcher]
@@ -984,7 +982,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         if self.save_cache_hook:
             self.save_cache_hook(self.launchers[0].config, best_launcher_time)
         fast_a_log_message(content=f'autotuner use time {best_launcher_time / 10e9} s', tag='autotuner')
-        return None
 
     def _filter_unable_compile_config_precompile(self, need_compile_configs):
 
