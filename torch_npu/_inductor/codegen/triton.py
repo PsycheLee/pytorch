@@ -60,7 +60,7 @@ from torch._inductor.utils import (
     upcast_compute_type,
     sympy_product
 )
-from torch._inductor.utils import sympy_index_symbol, generate_assert, triton_dtype
+from torch._inductor.utils import sympy_index_symbol, generate_assert, triton_type
 from torch._inductor.utils import sympy_subs
 from torch._inductor.virtualized import (
     V,
