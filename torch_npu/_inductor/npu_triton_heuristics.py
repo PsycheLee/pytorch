@@ -20,6 +20,7 @@ from queue import Queue
 from itertools import count
 from typing import Any, Callable, Literal, Optional, TYPE_CHECKING, Union, List
 from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import torch
 from torch._logging import warning_once
 import triton
@@ -32,7 +33,7 @@ from torch._inductor.runtime.runtime_utils import (
     create_bandwidth_info_str,
     get_num_bytes,
     next_power_of_2,
-    
+
 )
 from torch._inductor.utils import triton_version_uses_attrs_dict
 from torch.utils._ordered_set import OrderedSet
@@ -69,31 +70,54 @@ except ImportError:
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
 
-from .codegen.split_tiling import SplitTiling
-from .utils import get_current_raw_stream
 from .codegen.tile_generator import TileGenerator
-from .codegen.triton_utils import get_aligned_numel, get_byte_per_numel, NPUKernelType
-from .config import aggresive_autotune
-from .config import log, inductor_indirect_memory_simt_template
+from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
+from .config import log
 from . import config as npu_config
+from .profiler import simple_trace_handler, mspti_batch_benchmark
 
 kernel_idx = count()
+
+
+class CompileThreadPool:
+    def __init__(self):
+        self.pool = ThreadPoolExecutor(max_workers=npu_config.max_precompiled_thread_num)
+        self.warmup()
+
+    def warmup(self):
+        event = threading.Event()
+
+        def worker():
+            event.wait()
+
+        tasks = []
+        for _ in range(npu_config.max_precompiled_thread_num):
+            tasks.append(self.submit(worker))
+        event.set()
+        for future in tasks:
+            future.result()
+
+    def submit(self, fn, *args, **kwargs):
+        return self.pool.submit(fn, *args, **kwargs)
+
+
+compile_thread_pool = CompileThreadPool()
 
 
 @contextmanager
 def create_profiler(torch_path):
     experimental_config = torch_npu.profiler._ExperimentalConfig(
-        aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization,
+        aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
         profiler_level=torch_npu.profiler.ProfilerLevel.Level0, )
     profile_path = torch_path
     with torch_npu.profiler.profile(
-        activities=[torch_npu.profiler.ProfilerActivity.NPU],
-        record_shapes=False,
-        profile_memory=False,
-        with_stack=False,
-        schedule=torch_npu.profiler.schedule(wait=0, warmup=1, active=1, repeat=1, skip_first=1),
-        on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profile_path),
-        experimental_config=experimental_config) as prof:
+            activities=[torch_npu.profiler.ProfilerActivity.NPU],
+            record_shapes=False,
+            profile_memory=False,
+            with_stack=False,
+            schedule=torch_npu.profiler.schedule(wait=0, warmup=1, active=1, repeat=1, skip_first=1),
+            on_trace_ready=simple_trace_handler(profile_path),
+            experimental_config=experimental_config) as prof:
         yield prof
 
 
@@ -540,6 +564,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             "num_stages": compile_meta["num_stages"],
             "debug": compile_meta["debug"],
             "compile_mode": compile_meta['compile_mode'],
+            "multibuffer": cfg_kwargs.get('multibuffer', False)
         }
         compile_kwargs = {
             "target": target,
@@ -772,7 +797,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                     kernel_id = -1
                 if kernel_id not in fallback_id:
                     return False
-            return True        
+            return True
 
         if not should_fallback():
             return None
@@ -921,13 +946,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 **kwargs,
             )
 
-        if len(self.launchers) != 1:
-            if len(self.launchers) == 0:
-                start_time = time.time_ns()
-                self.precompile()
-                self.precompile_time_taken_ns = time.time_ns() - start_time
-            if len(self.launchers) > 1:
-                self.autotune_to_one_config(*args, **kwargs)
+        self.autotuner(*args, stream=stream, benchmark_run=benchmark_run, **kwargs)
 
         if not getattr(
                 self.launchers[0].config, "found_by_coordesc", False
@@ -938,7 +957,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 )
             ]
 
-        (launcher, ) = self.launchers
+        (launcher,) = self.launchers
         if launcher.store_cubin and (not benchmark_run or not self.cuda_kernel_saved):
             self.save_gpu_kernel(stream, launcher)
 
@@ -1356,7 +1375,6 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
             launcher(
                 *cloned_args,
                 **cloned_kwargs,
-                grid=input_grid,
                 stream=stream,
             )
 
@@ -1379,8 +1397,8 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
 
         stream = torch.npu.current_stream()
         experimental_config = torch_npu.profiler._ExperimentalConfig(
-            aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization,
-            profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
+            aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
+            profiler_level=torch_npu.profiler.ProfilerLevel.Level0,
             l2_cache=False,
             data_simplification=False
         )
@@ -1397,7 +1415,7 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
                     torch_npu.profiler.ProfilerActivity.NPU
                 ],
                 schedule=torch_npu.profiler.schedule(wait=0, warmup=1, active=rep, repeat=1, skip_first=1),
-                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(torch_path),
+                on_trace_ready=simple_trace_handler(torch_path),
                 record_shapes=False,
                 profile_memory=False,
                 with_stack=False,
@@ -1426,8 +1444,19 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
         delete_file(torch_path)
         return []
 
+    def try_do_benchmark_using_mspti(tilling_kernel_list):
+        try:
+            timinglist = mspti_batch_benchmark(tilling_kernel_list, filter_list=["triton"])
+        except Exception as e:
+            # mspti profiling failed, fallback to pta profiling
+            timinglist = []
+
+        if len(timinglist) != len(self.launchers):
+            timinglist = do_batch_benchmark(tilling_kernel_list)
+        return timinglist
+
     try:
-        timinglist = do_batch_benchmark(tilling_kernel_list)
+        timinglist = try_do_benchmark_using_mspti(tilling_kernel_list)
         if not len(timinglist) == len(self.launchers):
             raise RuntimeError("not len(timinglist) == len(self.launchers)")
         timings = {launcher: timing for launcher, timing in zip(self.launchers, timinglist)}
@@ -1456,79 +1485,141 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
     return timings
 
 
+def _precompile_worker_parallel(self):
+    if self.compile_results:
+        for result in self.compile_results:
+            TritonBundler.put(
+                triton_hash_to_path_key(result.kernel.hash),
+                self.triton_meta.get("device", 0),
+            )
+        return
+
+    if self.launchers:
+        raise AssertionError("Before _precompile_worker, launchers must bt empty")
+
+    if not self.configs:
+        raise NoTritonConfigsError("No triton configs are available")
+
+    config_len = len(self.configs)
+    compile_exc_results = [None for _ in range(config_len)]
+    compile_exc_stack_results = ["" for _ in range(config_len)]
+
+    def worker(i, kernel_config):
+        try:
+            return self._precompile_config(kernel_config)
+        except Exception as e:
+            import traceback
+            compile_exc_stack_results[i] = traceback.format_exc()
+            compile_exc_results[i] = e
+            return None
+
+    tasks = []
+    for i, c in enumerate(self.configs):
+        task_handler = compile_thread_pool.submit(worker, i, c)
+        tasks.append(task_handler)
+
+    from torch._dynamo.device_interface import DeviceGuard
+    device_interface = self.get_device_interface()
+    # load binary to the correct device
+    compile_results = []
+    with DeviceGuard(device_interface, self.triton_meta["device"]):
+        # need to initialize context
+        device_interface.synchronize(device_interface.current_device())
+        for future in as_completed(tasks):
+            compiled_kernel = future.result()
+            if compiled_kernel is None:
+                continue
+            compile_results.append(compiled_kernel)
+
+    if len(compile_results) == 0:
+        raise NoTritonConfigsError(
+            f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
+        )
+    self.compile_results = compile_results
+    self.configs = None
+
 def precompile_parallel(
     self,
     warm_cache_only=False,
     reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
 ):
-    config_len = len(self.configs)
-    compile_results = [None for _ in range(config_len)]
-    exc_results = [None for _ in range(config_len)]
-    exc_stack_results = ["" for _ in range(config_len)]
-    task_queue = Queue()
-    
-    
-    for i, c in enumerate(self.configs):
-        task_queue.put((i, c))
-
-    def worker():
-        while not task_queue.empty():
-            try:
-                i, c = task_queue.get_nowait()
-                compile_results[i] = self._precompile_config(c)
-            except Exception as e:
-                import traceback
-                exc_stack_results[i] = traceback.format_exc()
-                exc_results[i] = e
-                continue
-            finally:
-                task_queue.task_done()
+    if hasattr(self, "skip_precompile"):
+        if self.skip_precompile:
+            return
 
     if warm_cache_only:
-        self._precompile_worker()
+        self._precompile_worker_parallel()
         return
-    with self.lock:
-        thread_num = min(config_len, npu_config.max_precompiled_thread_num)
-        threads = []
-        if self.compile_results:
-            for result in self.compile_results:
-                TritonBundler.put(
-                    triton_hash_to_path_key(result.kernel.hash),
-                    self.triton_meta.get("device", 0),
-                )
-            return
-        if self.launchers:
-            raise AssertionError("Before _precompile_worker, launchers must bt empty")
 
-        if not self.configs:
-            raise NoTritonConfigsError("No triton configs are available")
-
-        if reload_kernel is not None:
-            self._reload_kernel = reload_kernel
-
-        for _ in range(thread_num):
-            t = threading.Thread(target=worker)
-            t.start()
-            threads.append(t)
-        # Helper function for reloading a kernel generated in a worker
-        # in the parent class. Normally we don't need to reload the kernel
-        # in the parent process, but in certain cases (coordesc tuning, dynamic_scale_rblock),
-        # we need to actually run compilation on the parent process
-        task_queue.join()
-
-        for t in threads:
-            t.join()
-
-        compile_results = [result for result in compile_results if result]
-        exc_results = [result for result in exc_results if result]
-        exc_stack_results = [result for result in exc_stack_results if result]
-        if len(compile_results) == 0:
-            exc = exc_results[-1]
-            exc_stack = exc_stack_results[-1]
-            raise NoTritonConfigsError(
-                f"No valid triton configs. {type(exc).__name__}: {exc} \nStack trace:{exc_stack}"
+    if self.compile_results:
+        for result in self.compile_results:
+            TritonBundler.put(
+                triton_hash_to_path_key(result.kernel.hash),
+                self.triton_meta.get("device", 0),
             )
-
-        self.compile_results = compile_results
-        self.configs = None
         self._make_launchers()
+        return
+
+    if self.launchers:
+        raise AssertionError("Before _precompile_worker, launchers must bt empty")
+    if not self.configs:
+        raise NoTritonConfigsError("No triton configs are available")
+    if reload_kernel is not None:
+        self._reload_kernel = reload_kernel
+
+    config_len = len(self.configs)
+    compile_results = []
+    compile_exc_results = [None for _ in range(config_len)]
+    compile_exc_stack_results = ["" for _ in range(config_len)]
+
+    def worker(i, kernel_config):
+        try:
+            return self._precompile_config(kernel_config)
+        except Exception as e:
+            import traceback
+            compile_exc_stack_results[i] = traceback.format_exc()
+            compile_exc_results[i] = e
+            return None
+
+    tasks = []
+    for i, c in enumerate(self.configs):
+        task_handler = compile_thread_pool.submit(worker, i, c)
+        tasks.append(task_handler)
+
+    launchers = []
+    launcher_exc = None
+    launcher_exc_stack = ""
+    from torch._dynamo.device_interface import DeviceGuard
+    device_interface = self.get_device_interface()
+    # load binary to the correct device
+    with DeviceGuard(device_interface, self.triton_meta["device"]):
+        # need to initialize context
+        device_interface.synchronize(device_interface.current_device())
+        for future in as_completed(tasks):
+            compiled_kernel = future.result()
+            if compiled_kernel is None:
+                continue
+            compile_results.append(compiled_kernel)
+            try:
+                launcher = compiled_kernel.make_launcher()
+                launchers.append(launcher)
+            except Exception as e:
+                import traceback
+                launcher_exc_stack = traceback.format_exc()
+                launcher_exc = e
+
+    if len(launchers) == 0:
+        if launcher_exc is not None:
+            final_exc = launcher_exc
+            final_exc_stack = launcher_exc_stack
+        else:
+            compile_exc_results = [result for result in compile_exc_results if result]
+            compile_exc_stack_results = [result for result in compile_exc_stack_results if result]
+            final_exc = compile_exc_results[-1]
+            final_exc_stack = compile_exc_stack_results[-1]
+        raise NoTritonConfigsError(
+            f"No valid triton configs. {type(final_exc).__name__}: {final_exc} \nStack trace:{final_exc_stack}"
+        )
+    self.compile_results = compile_results
+    self.configs = None
+    self.launchers = launchers
