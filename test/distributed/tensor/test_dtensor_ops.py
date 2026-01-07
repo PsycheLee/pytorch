@@ -7,7 +7,6 @@ from torch_npu.testing.common_utils import SupportedDevices
 
 
 class TestDTensorOps(NPUDTensorTestBase):
-    @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_torch_nn_functional_one_hot(self):
