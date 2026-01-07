@@ -228,8 +228,6 @@ class PythonEVGParser(EpilogueVisitorGraph, ast.NodeVisitor):
 
     @staticmethod
     def ast_op_bindings(op):
-        if op not in mapping:
-            raise NotImplementedError(f"Operation {op} is not supported")
         mapping = {
             ast.Add: EpilogueOp.Add,
             ast.Sub: EpilogueOp.Sub,
@@ -241,6 +239,8 @@ class PythonEVGParser(EpilogueVisitorGraph, ast.NodeVisitor):
             "sigmoid": EpilogueOp.Sigmoid,
             "silu": EpilogueOp.Silu,
         }
+        if op not in mapping:
+            raise NotImplementedError(f"Operation {op} is not supported")
         return mapping[op]
 
     def parse(self, fn_src, example_inputs):
