@@ -175,6 +175,20 @@ class HcclAllGatherTest(HcclAllGatherTestBase):
                                         HcclAllGatherTest._init_dist_hccl, expected, input1, world_size)
 
     @skipIfUnsupportMultiNPU(2)
+    def test_all_gather_uint_dist(self):
+        ranks = [2]
+        dtype_list = [np.uint16, np.uint32, np.uint64]
+        shape_format = [
+            [i, -1, [4, 9]] for i in dtype_list] + \
+            [[i, -1, [8]] for i in dtype_list]
+        for world_size in ranks:
+            for shape in shape_format:
+                _, input1 = create_common_tensor(shape, 0, 10)
+                expected = self._construct_excepted_result(input1, world_size)
+                self._test_multiprocess(HcclAllGatherTest._test_all_gather,
+                                        HcclAllGatherTest._init_dist_hccl, expected, input1, world_size)
+
+    @skipIfUnsupportMultiNPU(2)
     def test_all_gather_dist_different_shape(self):
         ranks = [2]
         format_list = [0, 2, 3, 29]
