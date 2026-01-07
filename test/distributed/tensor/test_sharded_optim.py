@@ -27,7 +27,7 @@ class MyShardedModel(torch.nn.Module):
         if spec is not None:
             self.sharded_param = torch.nn.Parameter(
                 sharded_tensor.rand(
-                    spec, 20, 10, requires_grad=True, process_group=group
+                    spec, 10, 10, requires_grad=True, process_group=group
                 )
             )
         else:
