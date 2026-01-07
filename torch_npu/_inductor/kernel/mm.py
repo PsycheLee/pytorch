@@ -91,16 +91,6 @@ def _register_npu_inductor_mm():
             [aten_mm.bind((mat1, mat2), aten_layout)] if use_aten_gemm_kernels() else []
         )
         _, is_nonzero = _is_static_problem(layout)
-        if is_nonzero and use_triton_template(layout):
-            for config in mm_configs(
-                m, n, k, **mm_config_kwargs(ir.get_device_type(mat1))
-            ):
-                mm_template.maybe_append_choice(
-                    choices,
-                    input_nodes=(mat1, mat2),
-                    layout=layout,
-                    **mm_options(config, m, n, k, layout),
-                )
 
         is_contiguous_input = (
             is_contiguous_striding(mat1.get_size(), mat1.get_stride())
@@ -128,51 +118,6 @@ def _register_npu_inductor_mm():
             )
 
         input_nodes = [mat1, mat2]
-        if (
-            is_nonzero
-            and use_triton_template(layout)
-            and torch._inductor.config.run_autoheuristic(name)
-            and is_triton(mat1)
-        ):
-            always_included = []
-            if use_aten_gemm_kernels():
-                always_included.append("extern_mm")
-            num_choices_before_extra_configs = len(choices)
-            for config in extra_mm_configs(
-                m, n, k, **mm_config_kwargs(ir.get_device_type(mat1))
-            ):
-                mm_template.maybe_append_choice(
-                    choices,
-                    input_nodes=(mat1, mat2),
-                    layout=layout,
-                    **mm_options(config, m, n, k, layout),
-                )
-
-            # using AutoHeuristic for ranking
-            ah_choices = mm_autoheuristic(
-                mat1,
-                mat2,
-                m,
-                n,
-                k,
-                choices,
-                name,
-                input_nodes,
-                mm_operations(),
-                None,
-                top_k=10,
-                always_included=always_included,
-            )
-            if not torch._inductor.config.collect_autoheuristic(name):
-                # if we are collecting data, we do not want to modify choices
-                if ah_choices is not None and len(ah_choices) > 0:
-                    # the order in which autoheuristic returns choices is not the same as
-                    # as the order of choices, which affects things like epilogue fusion.
-                    # once epilogue fusion benchmarks choices in sorted order, I think we can
-                    # just use the order returned by autoheuristic
-                    choices = [choice for choice in choices if choice in ah_choices]
-                else:
-                    choices = choices[:num_choices_before_extra_configs]
 
         if (
             len(choices) == 0
@@ -237,19 +182,6 @@ def _register_npu_inductor_addmm():
             if use_aten_gemm_kernels()
             else []
         )
-
-        if is_nonzero and use_triton_template(layout):
-            for config in mm_configs(
-                m, n, k, **mm_config_kwargs(ir.get_device_type(mat1))
-            ):
-                mm_template.maybe_append_choice(
-                    choices,
-                    input_nodes=(inp_expanded, mat1, mat2),
-                    layout=layout,
-                    **mm_options(config, m, n, k, layout),
-                    prefix_args=1,
-                    epilogue_fn=addmm_epilogue(layout.dtype, alpha, beta),
-                )
 
         is_contiguous_input = (
             is_contiguous_striding(mat1.get_size(), mat1.get_stride())

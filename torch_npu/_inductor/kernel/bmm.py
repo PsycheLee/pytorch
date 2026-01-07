@@ -98,14 +98,6 @@ def _register_npu_inductor_bmm():
         choices = (
             [aten_bmm.bind((mat1, mat2), layout)] if use_aten_gemm_kernels() else []
         )
-        if use_triton_template(layout):
-            for config in bmm_configs(m, n, k, device_type=ir.get_device_type(mat1)):
-                bmm_template.maybe_append_choice(
-                    choices,
-                    input_nodes=(mat1, mat2),
-                    layout=layout,
-                    **mm_options(config, m, n, k, layout),
-                )
         static_shape, is_nonzero = _is_static_problem(layout)
         batch_stride_largest_or_zero = is_batch_stride_largest_or_zero(mat1, mat2, layout)
         is_contiguous_input = False
