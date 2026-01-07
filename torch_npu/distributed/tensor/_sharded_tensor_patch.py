@@ -53,8 +53,9 @@ def _patched_sharded_tensor_npu(
 
     # Validate and process target device - only NPU device without index is allowed
     if device is not None:
-        device = torch.device(device) if isinstance(device, str) else device
-        raise ValueError("Only device without device id (e.g. 'npu') is expected for ShardedTensor!")
+        device = torch.device(f"{device}:{torch.npu.current_device()}")
+        if not (isinstance(device, torch.device) and device.index == torch.npu.current_device()):
+            raise ValueError("Only device without device id (e.g. 'npu') is expected for ShardedTensor!")
 
     current_device = torch.device(torch.npu.current_device())
     # returns a copy of ShardedTensor on NPU current device
