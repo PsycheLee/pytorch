@@ -1,89 +1,76 @@
 """
 测试文件：test_uninitialized_parameter_cls_to_become.py
 测试目标API：torch.nn.parameter.UninitializedParameter.cls_to_become
-测试目的：验证该API在昇腾CPU/NPU环境下的属性对齐性
-核心对比维度：类名、所属模块、是否为nn.Parameter类、shape属性访问规则
+测试目的：验证该API在昇腾NPU环境下的核心功能正确性
+核心验证维度：类类型、指向类正确性、实例化行为、未初始化参数shape访问规则
 """
 import torch
 import torch.nn as nn
-# 导入PyTorch官方测试相关依赖（匹配要求）
 from torch.testing._internal.common_utils import TestCase, run_tests
 
 
-# 测试类必须继承自 torch.testing 的 TestCase（而非原生unittest.TestCase）
 class TestUninitializedParameterClsToBecome(TestCase):
-    """测试UninitializedParameter.cls_to_become在CPU和NPU环境下的属性对齐性"""
-    cpu_info = None
-    npu_info = None
+    """验证UninitializedParameter.cls_to_become在昇腾NPU环境下的核心功能正确性"""
 
-    @classmethod
-    def get_cls_to_become_core_info(cls):
-        """获取 UninitializedParameter.cls_to_become 的核心信息（用于跨环境对比）"""
+    def setUp(self):
+        """前置初始化：创建基础测试对象"""
+        self.dummy_tensor = torch.tensor([1.0, 2.0, 3.0], requires_grad=True)
+
+    def test_cls_to_become_basic_functionality(self):
+        """验证CPU环境下cls_to_become的基础功能（基准验证）"""
         uninit_param = nn.parameter.UninitializedParameter()
         cls_to_become = uninit_param.cls_to_become
 
-        core_info = {
-            "cls_to_become_class_name": cls_to_become.__name__,
-            "cls_to_become_module": cls_to_become.__module__,
-            "cls_to_become_is_type": isinstance(cls_to_become, type),
-            "uninit_has_shape": False,
-            "target_cls_is_parameter": cls_to_become is torch.nn.Parameter
-        }
+        # 验证类类型
+        self.assertIsInstance(cls_to_become, type, msg="cls_to_become必须是合法的类类型")
+        # 验证指向nn.Parameter
+        self.assertIs(cls_to_become, torch.nn.Parameter, msg="cls_to_become必须指向torch.nn.Parameter")
+        # 验证实例化行为
+        target_param = cls_to_become(self.dummy_tensor)
+        self.assertIsInstance(target_param, torch.nn.Parameter, msg="实例化结果必须是nn.Parameter类型")
+        self.assertEqual(target_param.requires_grad, True, msg="实例化后的Parameter需开启梯度")
 
-        try:
+    def test_uninit_param_shape_access(self):
+        """验证未初始化参数访问shape抛出指定异常"""
+        uninit_param = nn.parameter.UninitializedParameter()
+        with self.assertRaises(RuntimeError) as cm:
             _ = uninit_param.shape
-            core_info["uninit_has_shape"] = True
-        except RuntimeError as e:
-            if "Can't access the shape of an uninitialized parameter" in str(e):
-                core_info["uninit_has_shape"] = False
-            else:
-                raise e
+        self.assertIn("Can't access the shape of an uninitialized parameter", str(cm.exception),
+                      msg="异常信息需包含指定关键词")
 
-        dummy_tensor = torch.tensor([1.0, 2.0, 3.0], requires_grad=True)
-        target_param = cls_to_become(dummy_tensor)
-        core_info["target_instance_is_parameter"] = isinstance(target_param, torch.nn.Parameter)
-        core_info["target_instance_requires_grad"] = target_param.requires_grad
-
-        return core_info
-
-    def test_01_cpu_environment(self):
-        """在CPU环境运行测试，存储核心结果"""
-        torch.device("cpu")
-        self.__class__.cpu_info = self.get_cls_to_become_core_info()
-
-    def test_02_npu_environment(self):
-        """在NPU环境运行测试，存储核心结果"""
+    def test_cls_to_become_npu_functionality(self):
+        """验证昇腾NPU环境下cls_to_become的功能（显式指定NPU设备）"""
+        # 第一步：检查torch_npu依赖和NPU设备可用性
         try:
             import torch_npu
-            self.assertTrue(torch.npu.is_available(), "未检测到昇腾NPU设备")
-            torch.npu.set_device(0)
         except ImportError:
-            self.fail("未安装 torch_npu 依赖，无法执行NPU环境测试")
+            self.skipTest("未安装torch_npu依赖，跳过NPU环境测试")
+
+        # 第二步：检查NPU设备数量，避免设备不存在报错
+        if not torch.npu.is_available():
+            self.skipTest("未检测到可用的NPU设备，跳过NPU环境测试")
+        if torch.npu.device_count() == 0:
+            self.skipTest("NPU设备数量为0，跳过NPU环境测试")
+
+        # 第三步：显式指定NPU设备（规范用法：优先使用设备0）
+        torch.npu.set_device(0)
+        current_device = torch.npu.current_device()
+        self.assertEqual(current_device, 0, msg="未成功切换到NPU设备0")
+
+        # 第四步：在NPU环境验证cls_to_become核心功能
+        uninit_param = nn.parameter.UninitializedParameter()
+        cls_to_become = uninit_param.cls_to_become
+
+        # 核心功能验证
+        self.assertIsInstance(cls_to_become, type, msg="NPU环境下cls_to_become必须是合法类类型")
+        self.assertIs(cls_to_become, torch.nn.Parameter, msg="NPU环境下cls_to_become需指向nn.Parameter")
         
-        self.__class__.npu_info = self.get_cls_to_become_core_info()
-
-    def test_03_compare_cpu_npu_results(self):
-        """用PyTorch TestCase断言对比CPU/NPU结果（兼容官方测试框架）"""
-        self.assertIsNotNone(self.__class__.cpu_info, "CPU环境测试未执行")
-        self.assertIsNotNone(self.__class__.npu_info, "NPU环境测试未执行")
-
-        compare_fields = [
-            "cls_to_become_class_name", "cls_to_become_module", "cls_to_become_is_type",
-            "uninit_has_shape", "target_cls_is_parameter", "target_instance_is_parameter",
-            "target_instance_requires_grad"
-        ]
-
-        for field in compare_fields:
-            with self.subTest(field=field):  # 子测试：单个字段失败不中断整体
-                cpu_val = self.__class__.cpu_info[field]
-                npu_val = self.__class__.npu_info[field]
-                # PyTorch TestCase继承自unittest.TestCase，断言方法完全兼容
-                self.assertEqual(
-                    cpu_val, npu_val,
-                    msg=f"字段 [{field}] 对齐失败！CPU值：{cpu_val}，NPU值：{npu_val}"
-                )
+        # 验证NPU张量实例化Parameter的行为
+        npu_tensor = self.dummy_tensor.npu()  # 张量移到NPU
+        target_param = cls_to_become(npu_tensor)
+        self.assertIsInstance(target_param, torch.nn.Parameter, msg="NPU张量实例化结果需为nn.Parameter")
+        self.assertEqual(target_param.device.type, "npu", msg="实例化后的Parameter需在NPU设备上")
 
 
 if __name__ == "__main__":
-    # 调用PyTorch官方run_tests（自动发现测试类，适配CI流程）
     run_tests()
