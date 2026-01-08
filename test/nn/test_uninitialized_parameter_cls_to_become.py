@@ -5,6 +5,7 @@ import torch_npu
 # 关闭NPU JIT编译，减少CI耗时
 torch_npu.npu.set_compile_mode(jit_compile=False)
 
+
 # 修复：将自定义属性设为类属性（确保实例化后必存在）
 class CustomParameter(torch.nn.Parameter):
     custom_attr = "custom_param"  # 类属性，所有实例共享，无需__init__赋值
@@ -29,6 +30,7 @@ class TestUninitializedParameterClsToBecome(TestCase):
         self.assertEqual(uninit_param.device.type, "npu")
         self.assertIsInstance(uninit_param, CustomParameter)
         self.assertEqual(uninit_param.custom_attr, "custom_param")  # 现在能正常访问
+
 
 if __name__ == "__main__":
     run_tests()
