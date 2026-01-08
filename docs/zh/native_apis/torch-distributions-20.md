@@ -317,6 +317,7 @@
 |torch.distributions.negative_binomial.NegativeBinomial.sample|是|可能回退至CPU执行|
 |torch.distributions.negative_binomial.NegativeBinomial.support|是|-|
 |torch.distributions.negative_binomial.NegativeBinomial.variance|是|-|
+|torch.distributions.normal.Normal|是|-|
 |torch.distributions.normal.Normal.arg_constraints|是|-|
 |torch.distributions.normal.Normal.cdf|是|-|
 |torch.distributions.normal.Normal.entropy|是|-|
