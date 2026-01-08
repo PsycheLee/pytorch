@@ -477,7 +477,7 @@ class NPUIndexTritonKernel(TritonKernel):
             from torch_npu._inductor import npu_triton_heuristics
             from torch_npu._inductor import npu_triton_helpers
             from torch_npu._inductor.runtime import NPUDeviceProperties
-            from torch_npu._inductor.npu_triton_helpers import libdevice, math as tl_math
+            from torch_npu._inductor.npu_triton_helpers import libdevice, extension, math as tl_math
             import torch
             import torch_npu
             """
@@ -1327,8 +1327,9 @@ class NPUIndexTritonKernel(TritonKernel):
         # 3. xmask, x0_mask: if axis is x, will not remove x0_mask, can't just use startswith
         for mask_var in mask_vars_copy:
             valid_mask_var = False
+            mask_var_str = str(mask_var)
             for axis_name in masked_axis_name:
-                if mask_var == f"{axis_name}mask" or mask_var.startswith(f"{axis_name}_"):
+                if mask_var_str == f"{axis_name}mask" or mask_var_str.startswith(f"{axis_name}_"):
                     valid_mask_var = True
 
             if not valid_mask_var:
@@ -2177,7 +2178,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 code = f"tl.broadcast_to({src}, [{', '.join(insert_sizes)}])"
                 src = self.cse.generate(self.compute, code, dtype=src.dtype)
 
-                insert_slice = f"tl.insert_slice({dst}, {src}, [{', '.join(insert_offsets)}], " \
+                insert_slice = f"extension.insert_slice({dst}, {src}, [{', '.join(insert_offsets)}], " \
                                f"[{', '.join(insert_sizes)}], [{', '.join(strides)}])"
                 return self.cse.generate(self.compute, insert_slice, dtype=src.dtype)
 
@@ -2219,6 +2220,7 @@ class NPUIndexTritonKernel(TritonKernel):
             @staticmethod
             def index_select(src_name: str, weight_index: CSEVariable, indirect_var, set_indirect, bound, index_select_type) -> CSEVariable:
                 inductor_npu_config.log.debug(f"index_select: {src_name}, {weight_index}, {indirect_var}, {set_indirect}, {bound}, {index_select_type}")
+
                 def fallback_index_select_load(reason):
                     inductor_npu_config.log.info(f"fallback index_select to tl.load reason: {reason}, bound: {bound}")
                     new_indirect_var = V.ops.indirect_indexing(indirect_var, bound)
@@ -2313,8 +2315,11 @@ class NPUIndexTritonKernel(TritonKernel):
                 indirect_var = self.cse.generate(self.compute,
                                         f"tl.reshape({indirect_var}, ({indice_shape}, ))",
                                         dtype=dtype)
+                out_var = self.cse.generate(self.compute,
+                                        f"tl.full(({shape_val}, ), 0, dtype={dtype}))",
+                                        dtype=dtype)
 
-                line = f"extension.custom(__builtin_index_select, {var}, {indirect_var}, {gather_dim}, {bound}, ({shape_val}, ), ({end_offset_val}, ), ({start_offset_val}, ), {src_stride} )"
+                line = f"extension.custom(__builtin_index_select, {var}, {indirect_var}, dim={gather_dim}, bound={bound}, end_offset=({end_offset_val}, ), start_offset=({start_offset_val}, ), src_stride={src_stride}, out={out_var})"
                 index_select_var = self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
@@ -2362,14 +2367,14 @@ class NPUIndexTritonKernel(TritonKernel):
                     reshape_var = self.cse.generate(self.compute,
                                                     line,
                                                     dtype=dtype)
-                    line = f"libdevice.gather_out_to_ub({var}, {reshape_var}, {index_boundary}, {indirect_dim}, {src_stride}, ({axis_shape_val},), ({tiling_offset_val},))"
+                    line = f"extension.gather_out_to_ub({var}, {reshape_var}, {index_boundary}, {indirect_dim}, {src_stride}, ({axis_shape_val},), ({tiling_offset_val},))"
                     gather_var = self.cse.generate(self.compute,
                                                    line,
                                                    dtype=dtype)
                     after_gather_shape = ",".join([var for var in reshape_list if var != "1"])
                     line = f"tl.reshape({gather_var}, ({after_gather_shape}))"
                 else:
-                    line = f"libdevice.gather_out_to_ub({var}, {indirect_var}, {index_boundary}, {indirect_dim}, {src_stride}, ({axis_shape_val},), ({tiling_offset_val},))"
+                    line = f"extension.gather_out_to_ub({var}, {indirect_var}, {index_boundary}, {indirect_dim}, {src_stride}, ({axis_shape_val},), ({tiling_offset_val},))"
                 return self.cse.generate(self.compute,
                                          line,
                                          dtype=dtype)
@@ -2409,7 +2414,7 @@ class NPUIndexTritonKernel(TritonKernel):
                                         line,
                                         dtype=dtype)
 
-                line = f"libdevice.index_put({var_ptr}, {indirect_var}, {store_var}, {indirect_dim}, {boundary}, ({end_offset_val},), ({start_offset_val},), {dst_stride})"
+                line = f"extension.index_put({var_ptr}, {indirect_var}, {store_var}, {indirect_dim}, {boundary}, ({end_offset_val},), ({start_offset_val},), {dst_stride})"
                 return self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
@@ -2446,7 +2451,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     store_var = self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
-                line = f"libdevice.scatter_ub_to_out({var}, {store_var}, {indirect_var}, {boundary}, {indirect_dim}, {dst_stride}, ({axis_shape_val}, ), ({tiling_offset_val}, ))"
+                line = f"extension.scatter_ub_to_out({var}, {store_var}, {indirect_var}, {boundary}, {indirect_dim}, {dst_stride}, ({axis_shape_val}, ), ({tiling_offset_val}, ))"
                 return self.cse.generate(self.compute,
                                         line,
                                         dtype=dtype)
