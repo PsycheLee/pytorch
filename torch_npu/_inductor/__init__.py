@@ -46,6 +46,7 @@ else:
     from .async_compile import patch_async_compile
     from .autotune_process import patch_tuning_process, patch_tuning_process_pool
     from .select_algorithm import patch_algorithm_selector
+    from .fx_passes import patch_pattern_mm_plus_mm
     from .kernel import (
         _register_npu_inductor_mm,
         _register_npu_inductor_addmm,
@@ -124,6 +125,7 @@ else:
     _register_npu_inductor_addmm()
     _register_npu_inductor_bmm()
     _register_npu_inductor_grouped_mm()
+    patch_pattern_mm_plus_mm()
     patch_algorithm_selector()
     patch_tuning_process()
     patch_tuning_process_pool()
