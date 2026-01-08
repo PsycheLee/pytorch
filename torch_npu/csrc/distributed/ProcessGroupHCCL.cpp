@@ -3661,7 +3661,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     auto work = initWork(devices, rank_, opType, "", inputs, outputs, true);
     // Store references to outputs to be used by WorkHCCL::result and operator<<.
     work->outputs_ = std::make_shared<std::vector<at::Tensor>>(outputs);
-    c10_npu::OptionalNPUGuard npuGuard;
 
     if (desyncDebug_ || status_save_enable) {
         for (const auto i : c10::irange(devices.size())) {
@@ -3845,6 +3844,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     const auto devices = getDevice(inputs);
     // Guard must be created before `currentStreamCaptureStatusMayInitCtx`;
     // otherwise, extra context could be created on device 0.
+    c10_npu::OptionalNPUGuard npuGuard;
     npuGuard.set_index(devices[0].index());
     c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
     // Bump collective counter
@@ -3900,7 +3900,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     auto work = initWork(devices, rank_, opType);
     // Store references to outputs to be used by WorkHCCL::result and operator<<.
     work->outputs_ = std::make_shared<std::vector<at::Tensor>>(outputs);
-    c10_npu::OptionalNPUGuard npuGuard;
 
     if (desyncDebug_) {
         c10_npu::NPUStream& hcclStream = hcclStreams[0];
