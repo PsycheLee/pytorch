@@ -1,7 +1,7 @@
 /*
- * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2024-2025 Huawei Technologies Co., Ltd. All Rights Reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -440,6 +440,12 @@ inline void HcclCommConfigInit(HcclCommConfig *config)
     config->hcclRdmaServiceLevel = HCCL_COMM_SERVICE_LEVEL_CONFIG_NOT_SET;
     config->hcclWorldRankID = 0;
     config->hcclJobID = 0;
+    config->aclGraphZeroCopyEnable = 0;
+    config->hcclExecTimeOut = HCCL_COMM_EXECTIMEOUT_CONFIG_NOT_SET;
+    config->hcclAlgo[0] = '\0';
+    config->hcclRetryEnable[0] = '\0';
+    config->hcclRetryParams[0] = '\0';
+    config->hcclBufferName[0] = '\0';
 }
 
 /**
@@ -497,6 +503,16 @@ extern HcclResult HcclCommDeactivateCommMemory(HcclComm comm, void *virPtr);
  * @param nRanks A integer identifying the rank size of the ranks need switch.
  */
 extern HcclResult HcclCommWorkingDevNicSet(HcclComm comm, uint32_t *ranks, bool *useBackup, uint32_t nRanks);
+
+/**
+ * @brief Group Start
+ */
+extern HcclResult HcclGroupStart();
+
+/**
+ * @brief Group End
+ */
+extern HcclResult HcclGroupEnd();
 
 #ifndef OPEN_BUILD_PROJECT
 /**

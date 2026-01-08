@@ -503,6 +503,23 @@ def get_src_py_and_dst():
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
 
+    anir_files = [
+        "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/_C/*.cpp",
+        "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/_C/include/*.h",
+        "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/cpp_common/*",
+    ]
+    glob_anir_files = []
+    for regex_pattern in anir_files:
+        glob_anir_files += glob.glob(os.path.join(BASE_DIR, regex_pattern), recursive=True)
+
+    for src in glob_anir_files:
+        # Dst: torch_npu/_inductor/codegen/aoti_runtime/*.cpp
+        dst = os.path.join(
+            os.path.join(BASE_DIR, "build/packages/torch_npu/"),
+            os.path.relpath(src, os.path.join(BASE_DIR, "torch_npu")))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        ret.append((src, dst))
+
     return ret
 
 
@@ -666,7 +683,7 @@ setup(
                 include_dirs=include_directories,
                 extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + ['-D__FILENAME__=\"InitNpuBindings.cpp\"'],
                 library_dirs=["lib"],
-                extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib'],
+                extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib', '-Wl,-Bsymbolic-functions'],
                 define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'), ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
             ),
     ],
