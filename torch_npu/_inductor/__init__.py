@@ -41,6 +41,7 @@ else:
     from .runtime import _load_cached_autotuning
     from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
+    from .scheduler import patch_scheduler
     from .shape_handling import NPUShapeHandling, patch_shape_handling
     from .async_compile import patch_async_compile
     from .autotune_process import patch_tuning_process, patch_tuning_process_pool
@@ -127,7 +128,8 @@ else:
     patch_tuning_process()
     patch_tuning_process_pool()
     patch_async_compile()
-    
+    patch_scheduler()
+
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
