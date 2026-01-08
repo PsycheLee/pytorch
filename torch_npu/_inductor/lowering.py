@@ -232,7 +232,7 @@ def _register_npu_inductor_fallbacks():
             assert len(idx) == len(new_size), f"{idx} != {new_size}"
             is_indirect_idx = any(['tmp' in str(var) or 'indirect' in str(var) for var in idx])
 
-            var_index = indices_loader(idx[select_dim : select_dim + indices_ndim])
+            var_index = indices_loader(idx[select_dim:select_dim + indices_ndim])
             set_indirect = ops.indirect_indexing(var_index, x_size[select_dim])
             x_idx = [*idx[:select_dim]] + [set_indirect] + [*idx[select_dim + indices_ndim:]]
             if is_indirect_idx:
@@ -241,7 +241,7 @@ def _register_npu_inductor_fallbacks():
                 index_loader = x.data.make_indexer()
                 loader_name = x.data.get_name()
                 return ops.index_select(loader_name, index_loader(x_idx), var_index, set_indirect, int(x_size[select_dim]), index_select_type)
-            except:
+            except Exception as e:
                 return weight_loader(x_idx)
 
         return Pointwise.create(
