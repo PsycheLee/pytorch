@@ -80,6 +80,7 @@ LOAD_FUNCTION(aclmdlRIDebugPrint)
 LOAD_FUNCTION(aclmdlRIExecuteAsync)
 LOAD_FUNCTION(aclmdlRIDestroy)
 LOAD_FUNCTION(aclsysGetCANNVersion)
+LOAD_FUNCTION(aclsysGetVersionStr)
 LOAD_FUNCTION(aclmdlRICaptureTaskGrpBegin)
 LOAD_FUNCTION(aclmdlRICaptureTaskGrpEnd)
 LOAD_FUNCTION(aclmdlRICaptureTaskUpdateBegin)
@@ -102,6 +103,7 @@ LOAD_FUNCTION(aclrtStreamGetId)
 LOAD_FUNCTION(aclrtMemcpyBatch)
 LOAD_FUNCTION(aclrtMemcpyBatchAsync)
 LOAD_FUNCTION(aclrtLaunchCallback)
+LOAD_FUNCTION(aclrtLaunchHostFunc)
 LOAD_FUNCTION(aclrtSubscribeReport)
 LOAD_FUNCTION(aclrtUnSubscribeReport)
 LOAD_FUNCTION(aclrtMemcpyAsyncWithCondition)
@@ -994,6 +996,18 @@ aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *ve
     return func(name, version);
 }
 
+aclError AclsysGetVersionStr(char *pkgName, char *versionStr)
+{
+    using aclsysGetVersionStrFunc = aclError(*)(char *, char *);
+    static aclsysGetVersionStrFunc func = nullptr;
+    func = (aclsysGetVersionStrFunc)GET_FUNC(aclsysGetVersionStr);
+    if (func == nullptr) {
+        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
+    }
+    return func(pkgName, versionStr);
+}
+
+
 aclError AclmdlRIDestroy(aclmdlRI modelRI)
 {
     typedef aclError (*AclmdlRIDestroy)(aclmdlRI);
@@ -1350,6 +1364,18 @@ aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBloc
 
     TORCH_CHECK(func, "Failed to find function aclrtLaunchCallback", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(fn, userData, blockType, stream);
+}
+
+aclError AclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args)
+{
+    typedef aclError (*AclrtLaunchHostFunc)(aclrtStream, aclrtHostFunc, void *);
+    static AclrtLaunchHostFunc funcptr = nullptr;
+    if (funcptr == nullptr) {
+        funcptr = (AclrtLaunchHostFunc) GET_FUNC(aclrtLaunchHostFunc);
+    }
+
+    TORCH_CHECK(funcptr, "Failed to find function aclrtLaunchHostFunc", PTA_ERROR(ErrCode::NOT_FOUND));
+    return funcptr(stream, func, args);
 }
 
 aclError AclrtSubscribeReport(uint64_t threadId, aclrtStream stream)
