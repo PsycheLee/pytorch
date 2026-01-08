@@ -102,14 +102,14 @@ int64_t VersionToNum(std::string versionStr)
     std::vector<std::string> tokens = SplitVersionStr(versionStr);
 
     if (tokens.size() < tokenNum3) {
-        TORCH_NPU_WARN_ONCE("Version: \"" + versionStr + "\" is invalid or not supported yet.");
+        ASCEND_LOGW("Version: \"" + versionStr + "\" is invalid or not supported yet.");
         return 0;
     }
 
     major = ExtractNumFromStr(tokens[index0]);
     minor = ExtractNumFromStr(tokens[index1]);
     if (major == -1 || minor == -1) {
-        TORCH_NPU_WARN_ONCE("Version: \"" + versionStr + "\" is invalid or not supported yet.");
+        ASCEND_LOGW("Version: \"" + versionStr + "\" is invalid or not supported yet.");
         return 0;
     }
 
@@ -166,7 +166,7 @@ int64_t VersionToNum(std::string versionStr)
     }
 
     if (!parsed) {
-        TORCH_NPU_WARN_ONCE("Version: \"" + versionStr + "\" is invalid or not supported yet.");
+        ASCEND_LOGW("Version: \"" + versionStr + "\" is invalid or not supported yet.");
         return 0;
     }
 
@@ -195,14 +195,14 @@ int64_t DriverVersionToNum(std::string versionStr)
     std::vector<std::string> tokens = SplitVersionStr(versionStr);
 
     if (tokens.size() < tokenNum3) {
-        TORCH_NPU_WARN_ONCE("Driver Version: \"" + versionStr + "\" is invalid or not supported yet.");
+        ASCEND_LOGW("Driver Version: \"" + versionStr + "\" is invalid or not supported yet.");
         return 0;
     }
 
     major = ExtractNumFromStr(tokens[index0]);
     minor = ExtractNumFromStr(tokens[index1]);
     if (major == -1 || minor == -1) {
-        TORCH_NPU_WARN_ONCE("Driver Version: \"" + versionStr + "\" is invalid or not supported yet.");
+        ASCEND_LOGW("Driver Version: \"" + versionStr + "\" is invalid or not supported yet.");
         return 0;
     }
 
@@ -280,7 +280,7 @@ int64_t DriverVersionToNum(std::string versionStr)
     }
 
     if (!parsed) {
-        TORCH_NPU_WARN_ONCE("Driver Version: \"" + versionStr + "\" is invalid or not supported yet.");
+        ASCEND_LOGW("Driver Version: \"" + versionStr + "\" is invalid or not supported yet.");
         return 0;
     }
 
@@ -304,7 +304,7 @@ std::string GetCANNVersion(const std::string& module)
     }
     auto find_module = packageNameMap.find(module);
     if (find_module == packageNameMap.end()) {
-        TORCH_NPU_WARN_ONCE("module " + module + " is invalid.");
+        ASCEND_LOGW("module " + module + " is invalid.");
         CANNVersionCache[module] = "";
         return "";
     }
@@ -312,7 +312,7 @@ std::string GetCANNVersion(const std::string& module)
     aclCANNPackageVersion version;
     aclError ret = c10_npu::acl::AclsysGetCANNVersion(name, &version);
     if (ret == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
-        TORCH_NPU_WARN_ONCE("Failed to find function aclsysGetCANNVersion");
+        ASCEND_LOGW("Failed to find function aclsysGetCANNVersion");
         CANNVersionCache[module] = "";
         return "";
     }
@@ -350,7 +350,7 @@ bool IsGteDriverVersion(const std::string driverVersion)
     int64_t currentCannNum = VersionToNum(currentCANNVersion);
     int64_t boundaryCannNum = VersionToNum(baseCANNVersion);
     if (currentCannNum < boundaryCannNum) {
-        TORCH_NPU_WARN_ONCE("When the cann version is less than \"8.1.RC1\", GetCANNVersion is not supported.");
+        ASCEND_LOGW("When the cann version is less than \"8.1.RC1\", GetCANNVersion is not supported.");
         return false;
     }
     // check driver version
