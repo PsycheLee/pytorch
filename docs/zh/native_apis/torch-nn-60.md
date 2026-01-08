@@ -12,7 +12,7 @@
 |torch.nn.Module|是|支持fp32|
 |torch.nn.Module.add_module|是|支持fp32|
 |torch.nn.Module.apply|是|支持fp32|
-|torch.nn.Module.bfloat16|是|支持fp16，fp32|
+|torch.nn.Module.bfloat16|是|-|
 |torch.nn.Module.buffers|是|-|
 |torch.nn.Module.children|是|支持fp32|
 |torch.nn.Module.compile|是|-|
