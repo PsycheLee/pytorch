@@ -3622,6 +3622,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     c10d::OpType opType,
     bool asyncOp)
 {
+    const auto devices = getDeviceList(inputs);
+    // Guard must be created before `currentStreamCaptureStatusMayInitCtx`;
+    // otherwise, extra context could be created on devices.
+    c10_npu::OptionalNPUGuard npuGuard;
+    for (const auto i : c10::irange(inputs.size())) {
+        npuGuard.set_index(devices[i].index());
+    }
     c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
 
     // Bump collective counter
@@ -3629,7 +3636,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     seq_++;
     op_id_++;
 
-    const auto devices = getDeviceList(inputs);
     auto key = getKeyFromDevices(devices);
     HcclCommConfig config = createHcclCommConfigWithOptions();
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
@@ -3646,7 +3652,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         // For synchronous operations, get the current stream for each device
         hcclStreams.reserve(devices.size());
         for (const auto& device : devices) {
-            hcclStreams.push_back(c10_npu::getCurrentComputeNPUStream(device.index()));
+            hcclStreams.push_back(c10_npu::getCurrentNPUStream(device.index()));
         }
         // For sync operations, we skip syncStreams since we're using the current stream directly
     }
@@ -3836,19 +3842,19 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     c10d::OpType opType,
     bool asyncOp)
 {
+    const auto devices = getDevice(inputs);
+    // Guard must be created before `currentStreamCaptureStatusMayInitCtx`;
+    // otherwise, extra context could be created on device 0.
+    npuGuard.set_index(devices[0].index());
     c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
     // Bump collective counter
     seq_++;
     op_id_++;
 
-    const auto devices = getDevice(inputs);
     auto key = getKeyFromDevice(devices);
     NPU_CHECK_ERROR(c10_npu::SetDevice(devices[0].index()));
     HcclCommConfig config = createHcclCommConfigWithOptions();
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
-
-    auto& hcclStreams = hcclStreams_[key];
-    syncStreams(devices, hcclEvents_[key], hcclStreams);
 
     // First let HCCL streams wait for input tensors allocation streams
     if (coalescing_state_ & CoalActive) {
@@ -3885,7 +3891,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
         // For synchronous operations, get the current stream for each device
         hcclStreams.reserve(devices.size());
         for (const auto& device : devices) {
-            hcclStreams.push_back(c10_npu::getCurrentComputeNPUStream(device.index()));
+            hcclStreams.push_back(c10_npu::getCurrentNPUStream(device.index()));
         }
         // For sync operations, we skip syncStreams since we're using the current stream directly
     }
@@ -4306,7 +4312,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclAllreduce", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclAllreduce", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -4429,7 +4436,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclBroadcast", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclBroadcast", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -4479,7 +4487,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclAllreduce", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclAllreduce", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -4544,7 +4553,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclReduce", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclReduce", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -4605,7 +4615,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclReduce", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclReduce", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -4736,7 +4747,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
                     *is_dispatched = true;
                     return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclReduceScatterV", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclReduceScatterV", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -4820,7 +4832,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
                     *is_dispatched = true;
                     return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclAllGatherV", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclAllGatherV", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -4884,7 +4897,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                     *is_dispatched = true;
                     return hccl_result;
                 };
-                at_npu::native::OpCommand::RunOpApiV3("HcclAllgather", hccl_call, false, &stream);
+                bool sync = !opts.asyncOp;
+                at_npu::native::OpCommand::RunOpApiV3("HcclAllgather", hccl_call, sync, &stream);
 
                 return HCCL_SUCCESS;
             },
@@ -4970,7 +4984,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                         *is_dispatched = true;
                         return hccl_result;
                 };
-                at_npu::native::OpCommand::RunOpApiV3("HcclAllGatherV", hccl_call, false, &stream);
+                bool sync = !opts.asyncOp;
+                at_npu::native::OpCommand::RunOpApiV3("HcclAllGatherV", hccl_call, sync, &stream);
 
                 return HCCL_SUCCESS;
             },
@@ -5077,7 +5092,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_into_tensor_coalesced
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclAllGather", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclAllGather", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -5120,7 +5136,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclAllGather", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclAllGather", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -5172,7 +5189,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclAllGather", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclAllGather", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -5221,7 +5239,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclReduceScatter", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclReduceScatter", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -5319,7 +5338,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                         *is_dispatched = true;
                         return hccl_result;
                 };
-                at_npu::native::OpCommand::RunOpApiV3("HcclReduceScatterV", hccl_call, false, &stream);
+                bool sync = !opts.asyncOp;
+                at_npu::native::OpCommand::RunOpApiV3("HcclReduceScatterV", hccl_call, sync, &stream);
 
                 return HCCL_SUCCESS;
             },
@@ -5425,7 +5445,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclReduceScatter", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclReduceScatter", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -5473,7 +5494,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclReduceScatter", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclReduceScatter", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -5706,7 +5728,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclScatter", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclScatter", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
@@ -5895,7 +5918,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                         *is_dispatched = true;
                         return hccl_result;
                     };
-                    at_npu::native::OpCommand::RunOpApiV3("HcclAlltoAll", hccl_call, false, &stream);
+                    bool sync = !opts.asyncOp;
+                    at_npu::native::OpCommand::RunOpApiV3("HcclAlltoAll", hccl_call, sync, &stream);
                     return HCCL_SUCCESS;
                 },
             [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
@@ -5996,7 +6020,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                     *is_dispatched = true;
                     return hccl_result;
                 };
-                at_npu::native::OpCommand::RunOpApiV3("HcclAlltoAllV", hccl_call, false, &stream);
+                bool sync = !opts.asyncOp;
+                at_npu::native::OpCommand::RunOpApiV3("HcclAlltoAllV", hccl_call, sync, &stream);
 
                 return HCCL_SUCCESS;
             },
@@ -6134,7 +6159,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApiV3("HcclAlltoAllV", hccl_call, false, &stream);
+            bool sync = !opts.asyncOp;
+            at_npu::native::OpCommand::RunOpApiV3("HcclAlltoAllV", hccl_call, sync, &stream);
 
             return HCCL_SUCCESS;
         },
