@@ -304,31 +304,25 @@ def _npu_save(
                 storage = obj._untyped_storage
                 storage_dtype = obj.dtype
                 storage_type_str = obj._pickle_storage_type()
-                storage_type = getattr(torch, storage_type_str)               
+                storage_type = getattr(torch, storage_type_str)
                 is_fake = hasattr(obj, "_fake_device") and obj._fake_device is not None
                 is_meta = (str(storage.device) == "meta")
-                if storage.device.type != "cpu":
-                    if is_fake or is_meta:
-                        storage_numel = obj._size()
-                    else:
-                        storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
-                        storage_numel = storage_tensor.size().numel() * storage_tensor.element_size() // obj._element_size()
-                else:
+                if storage.device.type == "cpu" or is_fake or is_meta:
                     storage_numel = obj._size()
+                else:
+                    storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
+                    storage_numel = storage_tensor.size().numel() * storage_tensor.element_size() // obj._element_size()
 
             else:
                 storage = obj
                 storage_dtype = torch.uint8
                 storage_type = normalize_storage_type(type(obj))
                 is_meta = (str(storage.device) == "meta")
-                if storage.device.type != "cpu":
-                    if is_meta or storage.data_ptr() == 0:
-                        storage_numel = storage.nbytes()
-                    else:
-                        storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
-                        storage_numel = storage_tensor.size().numel() * storage_tensor.element_size()
-                else:
+                if storage.device.type == "cpu" or is_meta or storage.data_ptr() == 0:
                     storage_numel = storage.nbytes()
+                else:
+                    storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
+                    storage_numel = storage_tensor.size().numel() * storage_tensor.element_size()
 
             # If storage is allocated, ensure that any other saved storages
             # pointing to the same data all have the same dtype. If storage is
