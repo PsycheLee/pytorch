@@ -4,6 +4,7 @@ from torch._inductor.fx_passes.post_grad import pass_patterns, is_valid_mm_plus_
 
 aten = torch.ops.aten
 
+
 def patch_pattern_mm_plus_mm():
 
     def is_mm_plus_mm(entry) -> bool:

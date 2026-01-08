@@ -194,7 +194,6 @@ def patch_scheduler():
             or node1.is_foreach()
             or node2.is_foreach()
         ):
-            # TODO support benchmarking epilogue fusion
             return True
 
         node_list_1 = node1.get_nodes()
@@ -337,7 +336,6 @@ def patch_scheduler():
                 # For prologue fusion we check if the underlying template of the choice
                 # supports all allowed prologue inputs. If not, we skip this choice in
                 # the fusion benchmark.
-                # TODO: Remove this check after all Triton templates support prologue fusion.
                 # Currently, persistent+TMA Triton template does not due to the TMA-based loads.
                 if (
                     not epilogue_fusion
