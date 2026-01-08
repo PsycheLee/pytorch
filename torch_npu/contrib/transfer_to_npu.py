@@ -263,17 +263,21 @@ def _wrapper_profiler(fn):
 
 
 _real_jit_script = torch.jit.script
+_warned_jit_fallback = False
 
 
 def _jit_script(obj, *args, **kwargs):
+    global _warned_jit_fallback
     try:
         return _real_jit_script(obj, *args, **kwargs)
     except Exception:
-        warnings.warning(
-            "torch.jit.script failed, return function",
-            RuntimeWarning,
-        )
-    return obj
+        if not _warned_jit_fallback:
+            _warned_jit_fallback = True    
+            warnings.warning(
+                "torch.jit.script failed, return function (warn only once)",
+                RuntimeWarning,
+            )
+        return obj
 
 
 def _jit_script_method(fn):
