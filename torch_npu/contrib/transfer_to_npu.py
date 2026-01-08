@@ -262,7 +262,17 @@ def _wrapper_profiler(fn):
     return decorated
 
 
-def _jit_script(obj, optimize=None, _frames_up=0, _rcb=None, example_inputs=None):
+_real_jit_script = torch.jit.script
+
+
+def _jit_script(obj, *args, **kwargs):
+    try:
+        return _real_jit_script(obj, *args, **kwargs)
+    except Exception:
+        warnings.warning(
+            "torch.jit.script failed, return function",
+            RuntimeWarning,
+        )
     return obj
 
 
