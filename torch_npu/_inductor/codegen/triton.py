@@ -30,6 +30,8 @@ from torch._inductor.codegen.triton import (
     IndexingOptions,
     triton_reshape,
     TritonCSEVariable,
+    low_precision_fp_var,
+    get_dtype_handler,
 )
 from torch._inductor.ops_handler import OpsHandler
 from torch._inductor.codegen.triton import (
@@ -168,18 +170,17 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         return var
 
 
-def group_fn(self, sizes):
-    groups = list()
-    for s in sizes:
-        if not s:
-            groups.append(1)
-        elif isinstance(s, list):
-            group = flatten(s)
-            groups.append(NumelList(tuple(group)) if isinstance(group, list) else group)
-        else:
-            groups.append(s)
-    return tuple(groups)
+@staticmethod
+def truediv(x, y):
+    from torch._inductor.codegen.triton import triton_type
+    out = f"({x} / {y})"
+    if low_precision_fp_var(x) or low_precision_fp_var(y):
+        out_dtype = get_dtype_handler().truediv(x, y)
+        if out_dtype in (torch.float16, torch.float32):
+            out = f"{out}.to({triton_type(out_dtype)})"
 
+    return out
+    
 
 @staticmethod
 def select_index_dtype(node_schedule, numel, reduction_numel):
@@ -499,13 +500,10 @@ class NPUIndexTritonKernel(TritonKernel):
         pass
 
     def initialize_range_tree(self, pid_cache):
-        self.total_numels = 0
         for k, x in self.numels.items():
             if not isinstance(x, sympy.Integer):
                 x = x.subs(V.graph.sizevars.var_to_val)
                 self.numels[k] = x
-            if x > 1:
-                self.total_numels += 1
 
         no_r_dim = not self.inside_reduction or self.numels["r"] == 1
         prefixes = "wvtzyxr"
@@ -807,7 +805,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 val = int(simplified_tree_numel)
             else:
                 continue
-            val = next_power_of_2(val)
+
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
 
     def lowest_axis_variable(self):

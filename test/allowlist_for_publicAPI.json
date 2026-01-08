@@ -585,6 +585,7 @@
     "Union",
     "check_serializing_named_tensor",
     "register_after_fork",
+    "reduce_event",
     "reduce_tensor",
     "reduce_storage"
   ],
@@ -1750,6 +1751,9 @@
   "torch.distributed.elastic.utils.distributed": [
     "closing",
     "get_logger"
+  ],
+  "torch.distributed.flight_recorder.components.builder": [
+    "tabulate"
   ],
   "torch.distributed.fsdp.sharded_grad_scaler": [
     "Any",

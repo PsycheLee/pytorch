@@ -9,7 +9,11 @@
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 
-
+using aclrtHostFunc = void (*)(void *args);
+struct aclrtMemUsageInfo;
+struct aclOpExecutor;
+struct aclrtUuid;
+struct aclrtIpcEventHandle;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -91,6 +95,11 @@ aclError AclrtSetOpWaitTimeout(uint32_t timeout);
 bool IsExistCreateEventExWithFlag();
 
 /**
+ * This API is used to check whether aclrtValueWait and aclrtValueWrite exist
+*/
+bool IsExistValueWaitAndWrite();
+
+/**
  * @ingroup AscendCL
  * @brief create event instance
  *
@@ -115,6 +124,12 @@ bool IsExistQueryEventRecordedStatus();
   This API is used to query recorded status of event task
   */
 aclError AclQueryEventRecordedStatus(aclrtEvent event, aclrtEventRecordedStatus *status);
+
+aclError AclIpcGetEventHandle(aclrtEvent event, aclrtIpcEventHandle *handle);
+
+aclError AclIpcOpenEventHandle(aclrtIpcEventHandle handle, aclrtEvent *event);
+
+bool IsSupportIpcEvent();
 
 aclError AclProfilingInit(const char *profilerResultPath, size_t length);
 aclError AclProfilingStart(const aclprofConfig *profilerConfig);
@@ -189,6 +204,8 @@ aclError AclrtPeekAtLastError(aclrtLastErrLevel flag);
 
 aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version);
 
+aclError AclsysGetVersionStr(char *pkgName, char *versionStr);
+
 aclError AclStressDetect(int32_t deviceId, void *workspace, size_t workspaceSize);
 
 aclError AclrtSynchronizeDeviceWithTimeout(void);
@@ -240,6 +257,10 @@ aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type,
  */
 aclError AclrtHostUnregister(void *ptr);
 
+aclError AclrtMallocHostWithCfg(void **ptr, uint64_t size, aclrtMallocConfig *cfg);
+
+bool AclrtMallocHostWithCfgExist();
+
 aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t len, uint64_t flag);
 
 aclError AclrtIpcMemSetImportPid(const char *key, int32_t *pid, size_t num);
@@ -281,6 +302,8 @@ bool IsExistMemcpyBatchAsync();
 
 aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream);
 
+aclError AclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
+
 aclError AclrtSubscribeReport(uint64_t theadId, aclrtStream stream);
 
 aclError AclrtUnSubscribeReport(uint64_t theadId, aclrtStream stream);
@@ -304,11 +327,17 @@ aclError AclrtGetResInCurrentThread(aclrtDevResLimitType type, uint32_t* value);
 
 aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attributes);
 
+bool AclrtPointerGetAttributesExist();
+
 aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType, aclrtStreamAttrValue *value);
 
-bool IsExistAclrtGetPrimaryCtxState();
+bool IsExistDeviceGetUuid();
 
-aclError AclrtGetPrimaryCtxState(int32_t deviceId, uint32_t* flags, int32_t* activate);
+aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
+
+aclError AclrtValueWait(void* event, aclrtStream stream);
+
+aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream);
 
 } // namespace acl
 } // namespace c10_npu
