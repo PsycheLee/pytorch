@@ -29,7 +29,6 @@ from .npu_triton_heuristics import NPUCachingAutotuner
 from . import config as npu_config
 from .codegen.triton_utils import get_byte_per_numel
 from .profiler import simple_trace_handler
-from .codegen.catlass.catlass_utils import get_npu_arch, _normalize_npu_arch
 
 
 def fast_a_log_message(content, tag='autotuner', level='debug'):
