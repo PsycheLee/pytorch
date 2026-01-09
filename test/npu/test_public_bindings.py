@@ -639,6 +639,8 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.lowering",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.scheduler",
             "torch_npu.npu.npugraph_ex.inference._cache_compiler",
+            "torch_npu._inductor.fx_passes",
+            "torch_npu._inductor.fx_passes.post_grad",
             "torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass",
             "torch_npu._inductor.fx_passes.ascend_custom_passes.register_custom_pass",
             "torch_npu._inductor.fx_passes.graph_match_pass",
