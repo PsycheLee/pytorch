@@ -1227,9 +1227,9 @@ class NPUGraphNode:
             check_memory_pool(self.device, self.npu_graphs_pool, memory)
 
         cpu_tensor = None
-        for item in inputs:
-            if isinstance(item, torch.Tensor) and item.dtype == torch.int32 and item.device.type == "cpu":
-                cpu_tensor = item.clone()
+        for i in range(len(inputs)):
+            if isinstance(inputs[i], torch.Tensor) and inputs[i].dtype == torch.int32 and inputs[i].device.type == "cpu":
+                cpu_tensor = inputs[i].clone()
 
         with preserve_rng_state(), torch.npu.device(
             self.device
