@@ -284,7 +284,7 @@ class TestAscendGraphPass(TestUtils):
         first_element = self._generate_tensor(shape, dtype)
         model = FoldAddModel()
         graph_module = fx.symbolic_trace(model)
-        ShapeProp(graph_module).propagate(first_element)\
+        ShapeProp(graph_module).propagate(first_element)
         from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import fold_four_op_pass
         fold_four_op_pass(graph_module.graph)
         graph_module.recompile()
