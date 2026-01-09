@@ -8,6 +8,9 @@
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/npu/Event.h"
 #include "torch_npu/csrc/npu/Stream.h"
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/core/npu/NPUAliasAllocator.h"
+#endif
 
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
@@ -51,6 +54,49 @@ void LaunchCallFunc(void *userData)
     }
     PyGILState_Release(state);
 }
+
+#ifndef BUILD_LIBTORCH
+at::Tensor getTensor(const py::object &py_obj)
+{
+    torch::jit::InferredType arg_type_info = torch::jit::tryToInferType(py_obj);
+    TORCH_CHECK(arg_type_info.success() && arg_type_info.type()->isSubtypeOf(*::c10::TensorType::get()));
+    at::Tensor tensor = torch::jit::toIValue(py_obj, arg_type_info.type()).toTensor();
+
+    return tensor;
+}
+
+void copyTensorArgs(py::object dst_py_obj, py::object src_py_obj)
+{
+    at::Tensor src_tensor = getTensor(src_py_obj);
+    at::Tensor dst_tensor = getTensor(dst_py_obj);
+
+    using namespace ::c10_npu::NPUAliasAllocator;
+    if (src_tensor.data_ptr() != dst_tensor.data_ptr()) {
+        const at::DataPtr &src_dptr = src_tensor.unsafeGetTensorImpl()->unsafe_storage().data_ptr();
+        const at::DataPtr &dst_dptr = dst_tensor.unsafeGetTensorImpl()->unsafe_storage().data_ptr();
+        DataPtrWrapper src_wrapper(src_dptr.get(), src_dptr.device().type(), src_dptr.device().index());
+        DataPtrMetaData src_metadata = getDataPtrMetaData(src_wrapper);
+        DataPtrWrapper dst_wrapper(dst_dptr.get(), dst_dptr.device().type(), dst_dptr.device().index());
+        DataPtrMetaData dst_metadata = getDataPtrMetaData(dst_wrapper);
+        if (dst_metadata.is_npu_graph_placeholder) {
+            // Do not perform alias prediction when the source tensor is a view
+            if (!src_tensor.is_view()) {
+                checkPreemptiveAllocation(dst_metadata.npu_graph_placeholder_id);
+                linkAllocationCtxToNPUGraphPlaceholder(
+                    src_metadata.alloc_ctx, dst_metadata.npu_graph_placeholder_id);
+            }
+        }
+        dst_tensor.copy_(src_tensor, true);
+    } else {
+        const at::DataPtr &dst_dptr = dst_tensor.unsafeGetTensorImpl()->unsafe_storage().data_ptr();
+        DataPtrWrapper dst_wrapper(dst_dptr.get(), dst_dptr.device().type(), dst_dptr.device().index());
+        DataPtrMetaData dst_metadata = getDataPtrMetaData(dst_wrapper);
+        if (dst_metadata.is_npu_graph_placeholder) {
+            clearPreemptiveAllocation(dst_metadata.npu_graph_placeholder_id);
+        }
+    }
+}
+#endif
 
 void TORCH_NPU_API THNPGraph_init(PyObject* module) {
     // Pybind11 patch notes say "py::module_" is more up-to-date syntax,
@@ -307,4 +353,13 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
         .def(
             "enable_debug_mode",
             torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::enable_debug_mode));
+
+#ifndef BUILD_LIBTORCH
+    // Python APIs for Alias Prediction
+    torch_N_m.def("notifyNPUGraphPlaceholdersBegin", &c10_npu::NPUAliasAllocator::notifyNPUGraphPlaceholdersBegin);
+    torch_N_m.def("notifyNPUGraphPlaceholdersEnd", &c10_npu::NPUAliasAllocator::notifyNPUGraphPlaceholdersEnd);
+    torch_N_m.def("enableAliasPrediction", &c10_npu::NPUAliasAllocator::enableAliasPrediction);
+    torch_N_m.def("disableAliasPrediction", &c10_npu::NPUAliasAllocator::disableAliasPrediction);
+    torch_N_m.def("copyTensorArgs", &copyTensorArgs);
+#endif
 }
