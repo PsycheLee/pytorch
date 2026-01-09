@@ -1,8 +1,10 @@
+import os
+
 import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
 import torch_npu
-import os
+
 
 class TestAbs(TestUtils):
     def op_calc(self, first_element):

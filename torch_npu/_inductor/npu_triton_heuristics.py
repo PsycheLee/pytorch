@@ -15,7 +15,7 @@ import csv
 import uuid
 import threading
 from itertools import count
-from typing import Any, Callable, Literal, Optional, Union, List
+from typing import Any, Callable, Literal, Optional, TYPE_CHECKING, Union, List
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import torch
@@ -1599,45 +1599,19 @@ def precompile_parallel(
             compile_exc_results[i] = e
             return None
 
-    tasks = []
-    for i, c in enumerate(self.configs):
-        task_handler = compile_thread_pool.submit(worker, i, c)
-        tasks.append(task_handler)
+        for t in threads:
+            t.join()
 
-    launchers = []
-    launcher_exc = None
-    launcher_exc_stack = ""
-    from torch._dynamo.device_interface import DeviceGuard
-    device_interface = self.get_device_interface()
-    # load binary to the correct device
-    with DeviceGuard(device_interface, self.triton_meta["device"]):
-        # need to initialize context
-        device_interface.synchronize(device_interface.current_device())
-        for future in as_completed(tasks):
-            compiled_kernel = future.result()
-            if compiled_kernel is None:
-                continue
-            compile_results.append(compiled_kernel)
-            try:
-                launcher = compiled_kernel.make_launcher()
-                launchers.append(launcher)
-            except Exception as e:
-                import traceback
-                launcher_exc_stack = traceback.format_exc()
-                launcher_exc = e
+        compile_results = [result for result in compile_results if result]
+        exc_results = [result for result in exc_results if result]
+        exc_stack_results = [result for result in exc_stack_results if result]
+        if len(compile_results) == 0:
+            exc = exc_results[-1]
+            exc_stack = exc_stack_results[-1]
+            raise NoTritonConfigsError(
+                f"No valid triton configs. {type(exc).__name__}: {exc} \nStack trace:{exc_stack}"
+            )
 
-    if len(launchers) == 0:
-        if launcher_exc is not None:
-            final_exc = launcher_exc
-            final_exc_stack = launcher_exc_stack
-        else:
-            compile_exc_results = [result for result in compile_exc_results if result]
-            compile_exc_stack_results = [result for result in compile_exc_stack_results if result]
-            final_exc = compile_exc_results[-1]
-            final_exc_stack = compile_exc_stack_results[-1]
-        raise NoTritonConfigsError(
-            f"No valid triton configs. {type(final_exc).__name__}: {final_exc} \nStack trace:{final_exc_stack}"
-        )
-    self.compile_results = compile_results
-    self.configs = None
-    self.launchers = launchers
+        self.compile_results = compile_results
+        self.configs = None
+        self._make_launchers()
