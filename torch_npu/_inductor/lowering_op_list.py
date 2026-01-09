@@ -9,7 +9,6 @@ prims = torch.ops.prims
 npu = torch.ops.npu
 
 GENERATE_LIST = [
-    aten.copy_,
     prims.device_put,
     prims.iota,
     aten.full,
@@ -79,6 +78,7 @@ GENERATE_LIST = [
     aten.bitwise_and,
     aten.squeeze,
     aten.copy,
+    aten.copy_,
     aten.reciprocal,
     aten._assert_scalar,
     triton_kernel_wrapper_mutation,
@@ -110,12 +110,41 @@ LOWERING_OVERLOAD_OP = [
     aten.var_mean,
     aten.var,
 
-    aten.split,
-    aten.split_with_sizes,
-    aten.nll_loss_forward,
-    aten.gather,
     aten.cat,
     aten.mm,
     aten.bmm,
     aten.addmm,
 ]
+
+INDIRECT_MEM_GENERATE_LIST = [
+    aten.embedding,
+    aten.gather,
+    aten.index_put_,
+    aten.index_put,
+    aten._unsafe_index_put,
+    aten.scatter,
+    aten.scatter_,
+    aten.scatter_reduce,
+    aten.scatter_reduce_,
+    aten.index,
+    aten._unsafe_index
+]
+
+INDIRECT_MEM_OVERLOAD_LIST = [
+    aten.embedding,
+    aten.gather,
+    aten.index_put_,
+    aten.index_put,
+    aten._unsafe_index_put,
+    aten.scatter,
+    aten.scatter_,
+    aten.scatter_reduce,
+    aten.scatter_reduce_,
+]
+
+if inductor_support_simt:
+    GENERATE_LIST += INDIRECT_MEM_GENERATE_LIST
+    if not inductor_indirect_memory_simt_template:
+        LOWERING_OVERLOAD_OP.append(aten.embedding)
+    else:
+        LOWERING_OVERLOAD_OP += INDIRECT_MEM_OVERLOAD_LIST
