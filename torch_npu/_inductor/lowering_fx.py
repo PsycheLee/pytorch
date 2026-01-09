@@ -14,8 +14,9 @@ from typing import (
     Union,
 )
 import sympy
-import torch._ops
 from sympy.core import Expr, Integer, Symbol
+
+import torch._ops
 from torch._inductor import ir
 from torch._inductor import lowering
 from torch._inductor import scheduler
@@ -59,14 +60,21 @@ from torch.utils._sympy.functions import (
     Identity,
     ModularIndexing,
 )
+
+from torch_npu.npu._backends import get_soc_version
+
+from .lowering_op_list import (
+    GENERATE_LIST, 
+    GENERATE_LIST2, 
+    LOWERING_OVERLOAD_OP,
+    A5_EXTRA_FALLBACK_LIST,
+)
 from .config import log
-from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
 npu = torch.ops.npu
-
 
 def _init_set(input_list, output_set):
     for fn in input_list:
@@ -596,26 +604,36 @@ def clone(x, *, memory_format=None):
 
 
 def _register_npu_inductor_fallbacks():
-    gen_set = set()
-    _init_set(GENERATE_LIST, gen_set)
+    # For A5, fallback all op in A5_EXTRA_FALLBACK_LIST
+    if get_soc_version() >= 250:
+        for op in lowering.lowerings:
+            if op not in decompositions and op in A5_EXTRA_FALLBACK_LIST:
+                if isinstance(op, torch._ops.OpOverloadPacket) or \
+                        isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+                    lowering.make_fallback(op)
+        log.info(f"len(A5_EXTRA_FALLBACK_LIST): {len(A5_EXTRA_FALLBACK_LIST)} op has been fallbacked.")
+    else:
+        gen_set = set()
+        _init_set(GENERATE_LIST, gen_set)
+        
+        # 把不在白名单的op fallback
+        for op in lowering.lowerings:
+            if op not in decompositions and op not in gen_set:
+                if isinstance(op, torch._ops.OpOverloadPacket) or \
+                        isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+                    flag = False
+                    for gens in GENERATE_LIST2:
+                        if str(op).find(gens) != -1:
+                            flag = True
+                    if flag:
+                        continue
+                    else:
+                        lowering.make_fallback(op)
+
+    # override lowering fn
     overload_op_set = set()
     _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
-
-    # 把不在白名单的op fallback
-    for op in lowering.lowerings:
-        if op not in decompositions and op not in gen_set:
-            if isinstance(op, torch._ops.OpOverloadPacket) or \
-                    isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-                flag = False
-                for gens in GENERATE_LIST2:
-                    if str(op).find(gens) != -1:
-                        flag = True
-                if flag:
-                    continue
-                else:
-                    lowering.make_fallback(op)
-                    FALLBACK_LIST.append(op)
-
+    
     # 把需要overload的op在lowering里删除
     for op in overload_op_set:
         if op in lowering.lowerings:

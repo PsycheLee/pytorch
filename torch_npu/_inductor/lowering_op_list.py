@@ -1,6 +1,6 @@
 import torch
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
-from torch_npu._inductor.config import arch_support_simt
+# from torch_npu._inductor.config import arch_support_simt
 from .config import inductor_indirect_memory_simt_template, inductor_support_simt
 
 aten = torch.ops.aten
@@ -89,8 +89,6 @@ GENERATE_LIST2 = [
     "foreach"
 ]
 
-FALLBACK_LIST = []
-
 # Delete these op in lowering list and then update lowering list with new lowering,
 # otherwise, it will not use npu overload lowering.
 LOWERING_OVERLOAD_OP = [
@@ -146,7 +144,31 @@ if inductor_support_simt:
         LOWERING_OVERLOAD_OP += INDIRECT_MEM_OVERLOAD_LIST
         
 
-# all A5-related extra fallbacks. after verified, the item will be removed.
+# the followings are alll A5-related extra fallbacks. 
+# after verified, the item will be removed.
+from torch.ops import (
+    quantized_decomposed,
+    rngprims,
+    _inductor_test,
+    inductor,
+    fsdp,
+    _c10d_functional,
+    _dtensor,
+    mkldnn,
+    onednn,
+    mkl,
+)
+from torch._higher_order_ops.cond import cond
+from torch._higher_order_ops.while_loop import while_loop
+from torch._higher_order_ops.invoke_subgraph import invoke_subgraph
+from torch._higher_order_ops._invoke_quant import invoke_quant
+from torch._higher_order_ops.associative_scan import associative_scan
+from torch._higher_order_ops.effects import with_effects
+from torch._higher_order_ops.flex_attention import (
+    flex_attention,
+    flex_attention_backward,
+)
+
 A5_EXTRA_FALLBACK_LIST = [
     aten.view,
     aten.frexp,
