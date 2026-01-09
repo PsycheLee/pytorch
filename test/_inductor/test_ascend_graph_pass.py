@@ -264,8 +264,8 @@ class TestAscendGraphPass(TestUtils):
         add = torch.add(first_element, 0)
         add_output = torch.relu(add)
         return add_output
- 	 
- 	 
+
+
     @parametrize('shape', [(1, 2, 3)])
     @parametrize('dtype', ['float32'])
     def test_fold_add_compile_cases(self, shape, dtype):
@@ -724,8 +724,8 @@ class TestAscendGraphPass(TestUtils):
         copy_1 = torch.ops.aten._to_copy.default(t1)
         result = copy_1 + t1
         return result
- 	 
- 	 
+
+
     @parametrize('shape', [(2, 4)])
     @parametrize('dtype', ['float32'])
     def test_fold_to_copy_compile_cases(self, shape, dtype):
