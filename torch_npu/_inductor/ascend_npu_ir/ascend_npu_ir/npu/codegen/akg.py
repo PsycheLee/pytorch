@@ -1,8 +1,16 @@
 from itertools import count
 from typing import Dict, List, Optional
 
+import os
+import re
+import tempfile
+import getpass
 import sympy
+import torch
 import torch_mlir
+import sys
+import importlib
+from pathlib import Path
 from torch._functorch.aot_autograd import (
     get_aot_compilation_context,
     set_model_name,
@@ -35,6 +43,8 @@ from ...npu.utils import (
     modify_gm_for_acc_comp,
     npu_cast_to_prim_cast,
     scalarize_tensor_ops_on_scalars,
+    get_num_call_functions,
+    to_folder
 )
 from ..torch_mlir_patch import stateless_fx_import
 from ...npu.codegen.mlir import create_fx_from_snodes_by_traced_graph, NpuMlirScheduling, NpuMlirKernel
@@ -46,23 +56,111 @@ except ImportError:
 
 id_iter = count()
 
+FORCE_FALLBACK_KERNELS = {
+    "akg_fused_add_embedding_0_auto_fallback",
+    "akg_fused_add_mul_1_auto_fallback",
+    "akg_fused__native_batch_norm_legit_no_training_relu_2_auto_fallback",
+    "akg_fused_cat_3_auto_fallback",
+    "akg_fused_addmm_4_auto_fallback",
+    "akg_fused_sigmoid_5_auto_fallback"
+}
+
+def default_cache_dir() -> str:
+    sanitized_username = re.sub(r'[\\/:*?"<>|]', "_", getpass.getuser())
+    return os.path.join(tempfile.gettempdir(), "torchinductor_" + sanitized_username)
+
+def ensure_cache_dir() -> str:
+    cache_dir = os.environ.get("TORCHINDUCTOR_CACHE_DIR")
+    if cache_dir is None:
+        cache_dir = default_cache_dir()
+        os.environ["TORCHINDUCTOR_CACHE_DIR"] = cache_dir
+    Path(cache_dir).mkdir(parents=True, exist_ok=True)
+    return cache_dir
 
 class AkgCompiler:
     def __init__(self, kernel_meta=None):
         self.kernel_name = kernel_meta.get('kernel_name')
+        self.kernel_meta = kernel_meta
         self.kernel = MlirKernel(kernel_meta)
+        self.compile_success = False
+        self.fallback_call = None
+
+    def force_fallback(self, kernel_name: str) -> bool:
+        "判断该 kernel 是否在强制 fallback 名单中"
+        k = self.kernel_name
+        if not k:
+            return False
+        ff = FORCE_FALLBACK_KERNELS
+        return k in ff
 
     def compile(self, input_mlir):
-        self.kernel.compile(input_mlir)
+        # 强制 fallback 单算子
+        if self.force_fallback(self.kernel_name):
+            self.compile_success = False
+            self.fallback_call = self._build_fx_fallback()
+            logger.warning(
+                f"AKG compile skipped for {self.kernel_name}, "
+                f"forced fallback to FX by whitelist/blacklist."
+            )
+            return
+
+        try:
+            self.kernel.compile(input_mlir)
+            self.compile_success = True
+        except Exception as e:
+            self.compile_success = False
+            self.fallback_call = self._build_fx_fallback()
+
+            logger.warning(
+                f"AKG compile failed for {self.kernel_name}, "
+                f"fallback to FX. reason: {e}"
+            )
         
     def run(self, *args, **kwargs):
-        self.kernel.run(*args, **kwargs)
+        if self.compile_success:
+            return self.kernel.run(*args, **kwargs)
+        else:
+            if self.fallback_call is None:
+                raise RuntimeError("No valid fallback callable.")
+            return self.fallback_call(*args, **kwargs)
 
+    def _build_fx_fallback(self):
+        cache_dir = ensure_cache_dir()
+        num_outputs = self.kernel_meta.get('num_outputs', 0)
+
+        def fx_graph_call(module: torch.nn.Module, num_outputs):
+            def module_call(*args, **kwargs):
+                actual_args = args[:-num_outputs]
+                actual_outputs = module.forward(*actual_args)
+                for out1, out2 in zip(actual_outputs, args[-num_outputs:]):
+                    out2.data = out1.data
+            return module_call
+
+        traced_graph_hash = self.kernel_meta.get('traced_graph_hash')
+        traced_graph_cache = os.path.join(
+            cache_dir,
+            self.kernel_meta.get('traced_graph_cache') or "traced_graph_cache"
+        )
+
+        device_index = self.kernel_meta.get('device_index')
+        dump_path = os.path.join(
+            traced_graph_cache, str(device_index), traced_graph_hash
+        )
+
+        sys.path.append(dump_path)
+        module = importlib.import_module(traced_graph_hash)
+        sys.path.remove(dump_path)
+
+        Model = getattr(module, traced_graph_hash)
+        if Model is None:
+            raise RuntimeError('Cannot find valid graph module!')
+
+        model = Model()
+        return fx_graph_call(model, num_outputs)
 
 class AkgKernel(NpuMlirKernel):
     def codegen_kernel(self, name=None):
         code = IndentedBuffer()
-
 
         scalarize_tensor_ops_on_scalars(self._gm_with_prim_cast)
         set_model_name(f'MODEL_NAME')
@@ -104,12 +202,14 @@ class AkgScheduling(NpuMlirScheduling):
         self.scheduler.free_buffers()
 
     def define_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
+        print(f"[AKG] define_kernel: 开始定义 kernel, mode={mode}", flush=True)
         wrapper = V.graph.wrapper_code
         kernel_key = (src_code, tuple(mlir_kernel.non_contiguous_indices))
         
         if kernel_key in wrapper.src_to_kernel:
             kernel_name = wrapper.src_to_kernel[kernel_key]
         else:
+            print(f"[AKG] define_kernel: 创建新的 kernel", flush=True)
             fused_name = (
                 get_fused_kernel_name(mlir_kernel._snodes, config.triton.descriptive_names)
                 if config.triton.descriptive_names
@@ -121,6 +221,12 @@ class AkgScheduling(NpuMlirScheduling):
             is_dynamic = mlir_kernel._is_dynamic
             current_device = V.graph.get_current_device_or_throw()
             
+            traced_graph_hash = code_hash(
+                traced_graph.print_readable(print_output=False) + kernel_name
+            )
+            
+            print(f"[AKG] define_kernel: kernel_name={kernel_name}, traced_graph_hash={traced_graph_hash}, is_dynamic={is_dynamic}, num_outputs={mlir_kernel.num_outputs}", flush=True)
+
             kernel_meta = {
                 'device_str': current_device.type,
                 'device_index': current_device.index,
@@ -129,7 +235,13 @@ class AkgScheduling(NpuMlirScheduling):
                 'non_contiguous_indices': mlir_kernel.non_contiguous_indices,
                 'dynamic': is_dynamic,
                 'mutated_indices': mlir_kernel.mutated_indices,
+                'traced_graph_cache': anir_config.traced_graph_cache or "traced_graph_cache",
+                'traced_graph_hash': traced_graph_hash,
+                'num_call_functions': get_num_call_functions(mlir_kernel._gm),
             }
+
+            print(f"[AKG] define_kernel: kernel_meta prepared - device={kernel_meta['device_str']}:{kernel_meta['device_index']}, traced_graph_cache={kernel_meta['traced_graph_cache']}", flush=True)
+
             wrapper.src_to_kernel[kernel_key] = kernel_name
             subs_name = kernel_name if config.triton.unique_kernel_names else "akg_"
 
@@ -150,4 +262,18 @@ class AkgScheduling(NpuMlirScheduling):
             if metrics.is_metric_table_enabled("kernel_metadata"):
                 metrics.log_kernel_metadata(kernel_name, kernel_path, src_code)
         
+            # 保存 FX graph 到缓存（用于 fallback）
+            cache_root = ensure_cache_dir()
+            dump_path = os.path.join(
+                cache_root, 
+                anir_config.traced_graph_cache or "traced_graph_cache", 
+                str(current_device.index), 
+                traced_graph_hash
+            )
+            if not os.path.exists(dump_path):
+                os.makedirs(dump_path, exist_ok=True)
+                to_folder(mlir_kernel._gm, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
+                print("[AKG] traced graph dumped to:", dump_path, flush=True)
+                print("[AKG] dump_path entries:", os.listdir(dump_path), flush=True)
+
         return kernel_name
