@@ -19,6 +19,16 @@ class HcclGatherTest(TestCase):
         dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
         return dist
 
+    def _assert_tensor_list_equal(self, output, expected, message):
+        uint_dtypes = (torch.uint16, torch.uint32, torch.uint64)
+        self.assertEqual(len(output), len(expected), message)
+        for out_item, exp_item in zip(output, expected):
+            if (isinstance(out_item, torch.Tensor) and isinstance(exp_item, torch.Tensor) and
+                    (out_item.dtype in uint_dtypes or exp_item.dtype in uint_dtypes)):
+                self.assertTrue(torch.equal(out_item, exp_item), message)
+            else:
+                self.assertEqual(out_item, exp_item, message)
+
     @classmethod
     def _test_gather(cls, test_data, world_size, init_pg, c2p, p2c):
         rank, input1, output1 = test_data
@@ -69,9 +79,10 @@ class HcclGatherTest(TestCase):
         for _ in range(world_size):
             rank, dst, output = c2p.get()
             if rank == 0:
-                for i, j in zip(output, expected):
-                    self.assertEqual(i, j,
-                                     ("rank {} Expect receive tensor {} but got {}.").format(rank, expected, output))
+                self._assert_tensor_list_equal(
+                    output,
+                    expected,
+                    ("rank {} Expect receive tensor {} but got {}.").format(rank, expected, output))
 
         for _ in range(world_size):
             p2c.put(0)

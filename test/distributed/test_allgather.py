@@ -25,6 +25,27 @@ class HcclAllGatherTestBase(TestCase):
         dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
         return dist
 
+    def _assert_output_equal(self, output, expected, message):
+        uint_dtypes = (torch.uint16, torch.uint32, torch.uint64)
+        if isinstance(output, torch.Tensor) and isinstance(expected, torch.Tensor):
+            if output.dtype in uint_dtypes or expected.dtype in uint_dtypes:
+                self.assertTrue(torch.equal(output, expected), message)
+            else:
+                self.assertEqual(output, expected, message)
+            return
+
+        if isinstance(output, list) and isinstance(expected, list):
+            self.assertEqual(len(output), len(expected), message)
+            for out_item, exp_item in zip(output, expected):
+                if isinstance(out_item, torch.Tensor) and isinstance(exp_item, torch.Tensor) and (
+                        out_item.dtype in uint_dtypes or exp_item.dtype in uint_dtypes):
+                    self.assertTrue(torch.equal(out_item, exp_item), message)
+                else:
+                    self.assertEqual(out_item, exp_item, message)
+            return
+
+        self.assertEqual(output, expected, message)
+
     def _test_multiprocess(self, f, init_pg, expected, input1, world_size):
         ctx = mp.get_context('spawn')
         c2p = ctx.Queue(world_size)
@@ -40,8 +61,10 @@ class HcclAllGatherTestBase(TestCase):
 
         for _ in range(world_size):
             rank, output = c2p.get()
-            self.assertEqual(output, expected,
-                             ("rank {} Expect receive tensor {} but got {}.").format(rank, expected, output))
+            self._assert_output_equal(
+                output,
+                expected,
+                ("rank {} Expect receive tensor {} but got {}.").format(rank, expected, output))
 
         for _ in range(world_size):
             p2c.put(0)
@@ -83,8 +106,10 @@ class HcclAllGatherTestBase(TestCase):
 
         for _ in range(world_size):
             rank, output = c2p.get()
-            self.assertEqual(output, cpu_expected,
-                             ("rank {} Expect receive tensor {} but got {}.").format(rank, cpu_expected, output))
+            self._assert_output_equal(
+                output,
+                cpu_expected,
+                ("rank {} Expect receive tensor {} but got {}.").format(rank, cpu_expected, output))
 
         for _ in range(world_size):
             p2c.put(0)
