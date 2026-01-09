@@ -89,9 +89,10 @@ GENERATE_LIST2 = [
     "foreach"
 ]
 
-# Delete these op in lowering list and then update lowering list with new lowering,
-# otherwise, it will not use npu overload lowering.
-LOWERING_OVERLOAD_OP = [
+# The following op's lowering method will be overrided.
+# Thus, delete these op in lowering list and then update lowering list with new lowering method,
+# otherwise, its overriding-lowering-method will not work.
+LOWERING_OVERRIDE_OP = [
     aten.cumsum,
     aten.mean,
     aten.max,
@@ -124,7 +125,7 @@ INDIRECT_MEM_GENERATE_LIST = [
     aten._unsafe_index
 ]
 
-INDIRECT_MEM_OVERLOAD_LIST = [
+INDIRECT_MEM_OVERRIDE_LIST = [
     aten.embedding,
     aten.gather,
     aten.index_put_,
@@ -139,9 +140,9 @@ INDIRECT_MEM_OVERLOAD_LIST = [
 if inductor_support_simt:
     GENERATE_LIST += INDIRECT_MEM_GENERATE_LIST
     if not inductor_indirect_memory_simt_template:
-        LOWERING_OVERLOAD_OP.append(aten.embedding)
+        LOWERING_OVERRIDE_OP.append(aten.embedding)
     else:
-        LOWERING_OVERLOAD_OP += INDIRECT_MEM_OVERLOAD_LIST
+        LOWERING_OVERRIDE_OP += INDIRECT_MEM_OVERRIDE_LIST
         
 
 # the followings are alll A5-related extra fallbacks. 
