@@ -5,7 +5,6 @@ from typing import (
 )
 
 import torch
-import torch.library
 from torch.library import Library
 
 import torch_npu

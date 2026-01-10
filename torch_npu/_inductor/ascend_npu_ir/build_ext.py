@@ -132,6 +132,7 @@ def anir_build_pybind_extension():
     finally:
         os.chdir(original_cwd)  # 恢复原始工作目录
         
+
 def get_local_rank() -> int:
     """获取当前进程在 本机(node) 的进程编号 local_rank，兜底兼容所有启动方式"""
     # 适配 torchrun/accelerate/launch.py 等所有分布式启动方式
@@ -140,6 +141,7 @@ def get_local_rank() -> int:
         return int(local_rank)
     # 未初始化分布式环境，默认本机主进程
     return 0
+
 
 def is_node_main_process() -> bool:
     """
@@ -150,6 +152,7 @@ def is_node_main_process() -> bool:
     if not dist.is_available() or not dist.is_initialized():
         return True  # 单机非分布式，默认是主进程
     return get_local_rank() == 0
+
 
 def node_main_process_only(func):
     """
@@ -173,6 +176,7 @@ def node_main_process_only(func):
                 pass
         return result
     return wrapper
+
 
 @node_main_process_only
 def build_ascend_npu_ir_ext():

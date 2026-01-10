@@ -26,6 +26,7 @@ def embedding_backward(grad, indices, num_weights, padding_idx, scale_grad_by_fr
 def py_contiguous(x, memory_format=torch.contiguous_format):
     return x.clone(memory_format=memory_format)
 
+
 @impl(python_dispatcher_lib, "matmul_backward")
 def matmul_backward(grad, self, other, mask):
     dim_self = self.dim()
@@ -103,6 +104,7 @@ def matmul_backward(grad, self, other, mask):
         grad_other = torch.matmul(self.transpose(-1, -2), grad) if mask[1] else grad_other
 
     return grad_self, grad_other
+
 
 @staticmethod
 @functools.lru_cache(None)

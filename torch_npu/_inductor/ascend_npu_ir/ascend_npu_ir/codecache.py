@@ -189,10 +189,11 @@ class NPUTritonFuture(CodeCacheFuture):
         if self.kernel_meta.get('num_outputs'):
             try:
                 self.future.result()
-                kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, no_more_compile=True, kernel_meta=self.kernel_meta, extra_env=self.extra_env)
+                kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, no_more_compile=True, \
+                                                    kernel_meta=self.kernel_meta, extra_env=self.extra_env)
             except Exception as excep:
-                kernel = self.kernel = _load_fx_graph(
-                    self.kernel_name, source_code=self.source_code, extra_env=self.extra_env, kernel_meta=self.kernel_meta)
+                kernel = self.kernel = _load_fx_graph(self.kernel_name, source_code=self.source_code, \
+                                                      extra_env=self.extra_env, kernel_meta=self.kernel_meta)
         else:
             self.future.result()
             kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, no_more_compile=True, kernel_meta=self.kernel_meta, extra_env=self.extra_env)
