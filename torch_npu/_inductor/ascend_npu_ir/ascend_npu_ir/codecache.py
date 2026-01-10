@@ -135,7 +135,7 @@ class MulitprocessCompileFuture(CodeCacheFuture):
             try:
                 future.result()
             except Exception as mp_excep:
-                logger.warning(f"Error detected when multiprocess compile, error message: {mp_excep}")
+                logger.warning(f"{mp_excep}")
                 errors.append(mp_excep)
 
         if len(errors) < len(self.futures):
