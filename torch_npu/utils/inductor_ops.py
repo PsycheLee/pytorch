@@ -1,3 +1,4 @@
+import typing
 from typing import (
     Callable, 
     Optional, 
@@ -6,7 +7,6 @@ from typing import (
 
 import torch
 from torch.library import Library
-
 import torch_npu
 
 
