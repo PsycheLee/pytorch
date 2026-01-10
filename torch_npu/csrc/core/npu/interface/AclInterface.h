@@ -9,9 +9,11 @@
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 
+using aclrtHostFunc = void (*)(void *args);
 struct aclrtMemUsageInfo;
 struct aclOpExecutor;
 struct aclrtUuid;
+struct aclrtIpcEventHandle;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -123,6 +125,12 @@ bool IsExistQueryEventRecordedStatus();
   */
 aclError AclQueryEventRecordedStatus(aclrtEvent event, aclrtEventRecordedStatus *status);
 
+aclError AclIpcGetEventHandle(aclrtEvent event, aclrtIpcEventHandle *handle);
+
+aclError AclIpcOpenEventHandle(aclrtIpcEventHandle handle, aclrtEvent *event);
+
+bool IsSupportIpcEvent();
+
 aclError AclProfilingInit(const char *profilerResultPath, size_t length);
 aclError AclProfilingStart(const aclprofConfig *profilerConfig);
 aclError AclProfilingStop(const aclprofConfig *profilerConfig);
@@ -195,6 +203,8 @@ aclError AclrtGetLastError(aclrtLastErrLevel flag);
 aclError AclrtPeekAtLastError(aclrtLastErrLevel flag);
 
 aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version);
+
+aclError AclsysGetVersionStr(char *pkgName, char *versionStr);
 
 aclError AclStressDetect(int32_t deviceId, void *workspace, size_t workspaceSize);
 
@@ -291,6 +301,8 @@ bool IsExistRtGetStreamId();
 bool IsExistMemcpyBatchAsync();
 
 aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream);
+
+aclError AclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
 
 aclError AclrtSubscribeReport(uint64_t theadId, aclrtStream stream);
 

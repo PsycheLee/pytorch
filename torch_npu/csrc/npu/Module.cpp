@@ -56,6 +56,7 @@
 #include "torch_npu/csrc/aten/common/from_blob.h"
 #include "torch_npu/csrc/profiler/combined_traceback.h"
 #include "torch_npu/csrc/profiler/python/combined_traceback.h"
+#include "torch_npu/csrc/framework/interface/AclInterface.h"
 #include "third_party/fmt/include/fmt/format.h"
 
 std::shared_ptr<npu_logging::Logger> loggerRecovery = npu_logging::logging().getLogger("torch_npu.recovery");
@@ -1123,32 +1124,75 @@ PyObject* THNPModule_emptyCache(PyObject *_unused, PyObject *noargs)
     Py_RETURN_NONE;
 }
 
-PyObject* THNPModule_npu_emptyPinMemoryCache(PyObject *_unused, PyObject *noargs)
+PyObject* THNPModule_npu_hostEmptyCache(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
-    at_npu::native::CachingHostAllocator_emptyCache();
+    at::getHostAllocator(at::kPrivateUse1)->empty_cache();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }
 
-PyObject* THNPModule_npu_pinMemoryStats(PyObject *_unused, PyObject *noargs)
+PyObject* THNPModule_npu_hostMemoryStats(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
 
-    const auto statToDict = [](const c10::CachingAllocator::Stat& stat) {
-        py::dict dict;
-        dict["current"] = stat.current;
-        dict["peak"] = stat.peak;
-        return dict;
+    using at::HostStats;
+    using c10::CachingAllocator::DurationStat;
+    using c10::CachingAllocator::Stat;
+    using c10::CachingAllocator::StatArray;
+    using c10::CachingAllocator::StatType;
+
+    const auto statToDict = [](const Stat& stat) {
+    py::dict dict;
+
+    dict["current"] = stat.current;
+    dict["peak"] = stat.peak;
+    dict["allocated"] = stat.allocated;
+    dict["freed"] = stat.freed;
+    return dict;
     };
 
-    const at::HostStats stats = at_npu::native::CachingHostAllocator_getStats();
+    const auto durationStatToDict = [](const DurationStat& stat) {
+    py::dict dict;
+
+    dict["total"] = stat.total;
+    dict["max"] = stat.max;
+    dict["min"] = stat.min;
+    dict["count"] = stat.count;
+    dict["avg"] = stat.count == 0 ? 0 : stat.total / stat.count;
+    return dict;
+    };
+
+    const HostStats stats = at::getHostAllocator(at::kPrivateUse1)->get_stats();
+
     py::dict result;
-    result["allocated_bytes"] = statToDict(stats.active_bytes);
-    result["reserved_bytes"] = statToDict(stats.allocated_bytes);
+    result["num_host_alloc"] = stats.num_host_alloc;
+    result["num_host_free"] = stats.num_host_free;
+    result["allocations"] = statToDict(stats.allocations);
+    result["active_requests"] = statToDict(stats.active_requests);
+    result["allocated_bytes"] = statToDict(stats.allocated_bytes);
+    result["active_bytes"] = statToDict(stats.active_bytes);
+    result["host_alloc_time"] = durationStatToDict(stats.host_alloc_time);
+    result["host_free_time"] = durationStatToDict(stats.host_free_time);
 
     return result.release().ptr();
     END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npu_resetAccumulatedHostMemoryStats(PyObject* _unused, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    at::getHostAllocator(at::kPrivateUse1)->reset_accumulated_stats();
+    END_HANDLE_TH_ERRORS
+    Py_RETURN_NONE;
+}
+
+PyObject* THNPModule_npu_resetPeakHostMemoryStats(PyObject* _unused, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    at::getHostAllocator(at::kPrivateUse1)->reset_peak_stats();
+    END_HANDLE_TH_ERRORS
+    Py_RETURN_NONE;
 }
 
 PyObject* THNPModule_npu_ipc_collect(PyObject *_unused, PyObject *noargs)
@@ -1983,6 +2027,25 @@ static PyObject* THNPModule_reset_device_res_limit(PyObject* self, PyObject *arg
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_aclop_start_dump(PyObject* self, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    uint32_t dump_type = 0x00000001U;
+    std::string dump_path = THPUtils_unpackString(args);
+    at_npu::native::AclopStartDumpArgs(dump_type, dump_path.c_str());
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_aclop_stop_dump(PyObject* self, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    uint32_t dump_type = 0x00000001U;
+    at_npu::native::AclopStopDumpArgs(dump_type);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 static void DLPack_Capsule_Destructor(PyObject* data)
 {
     if (C10_LIKELY(!PyCapsule_IsValid(data, "dltensor"))) {
@@ -2180,8 +2243,10 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_is_jit_compile_false", (PyCFunction)THNPModule_is_jit_compile_false_wrap, METH_NOARGS, nullptr},
     {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
-    {"_npu_emptyPinMemoryCache", (PyCFunction) THNPModule_npu_emptyPinMemoryCache, METH_NOARGS, nullptr},
-    {"_npu_pinMemoryStats", (PyCFunction) THNPModule_npu_pinMemoryStats, METH_NOARGS, nullptr},
+    {"_npu_hostEmptyCache", (PyCFunction) THNPModule_npu_hostEmptyCache, METH_NOARGS, nullptr},
+    {"_npu_hostMemoryStats", (PyCFunction) THNPModule_npu_hostMemoryStats, METH_NOARGS, nullptr},
+    {"_npu_resetAccumulatedHostMemoryStats", (PyCFunction) THNPModule_npu_resetAccumulatedHostMemoryStats, METH_NOARGS, nullptr},
+    {"_npu_resetPeakHostMemoryStats", (PyCFunction) THNPModule_npu_resetPeakHostMemoryStats, METH_NOARGS, nullptr},
     {"_npu_ipc_collect", (PyCFunction) THNPModule_npu_ipc_collect, METH_NOARGS, nullptr},
     {"_npu_emptyVirtAddrCache", (PyCFunction) THNPModule_emptyVirtAddrCache, METH_NOARGS, nullptr},
     {"_npu_memoryStats", (PyCFunction) THNPModule_memoryStats, METH_O, nullptr},
@@ -2225,6 +2290,8 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_get_device_res_limit", (PyCFunction)THNPModule_get_device_res_limit, METH_VARARGS, nullptr},
     {"_npu_set_device_res_limit", (PyCFunction)THNPModule_set_device_res_limit, METH_VARARGS, nullptr},
     {"_npu_reset_device_res_limit", (PyCFunction)THNPModule_reset_device_res_limit, METH_O, nullptr},
+    {"_aclop_start_dump", (PyCFunction)THNPModule_aclop_start_dump, METH_O, nullptr},
+    {"_aclop_stop_dump", (PyCFunction)THNPModule_aclop_stop_dump, METH_NOARGS, nullptr},
     {"_npu_set_stream_res_limit", (PyCFunction)THNPModule_set_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_reset_stream_res_limit", (PyCFunction)THNPModule_reset_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_get_stream_res_limit", (PyCFunction)THNPModule_get_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
