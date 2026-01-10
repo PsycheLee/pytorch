@@ -56,7 +56,7 @@ static std::unordered_map<int32_t, std::string> getLaunchBlockingMode()
 
 static std::unordered_map<int32_t, std::string> getAsyncErrorHandlingMode()
 {
-    std::unordered_map<int32_t, std::string> asyncErrorHandlingMode = {{0, "close"}, {1, "open"}};
+    std::unordered_map<int32_t, std::string> asyncErrorHandlingMode = {{0, "NoHandling"}, {1, "TearDown"}, {2, "CleanUpOnly"}, {3, "SkipCleanUp"}};
     return asyncErrorHandlingMode;
 }
 
@@ -146,6 +146,7 @@ private:
 };
 
 void oom_observer(int64_t device = 0, int64_t allocated = 0, int64_t device_total = 0, int64_t device_free = 0);
+char* get_and_log_env(const char* env_str);
 
 } // namespace option
 } // namespace c10_npu

@@ -158,13 +158,9 @@ void NPUGeneratorState::register_graph(c10_npu::NPUGraph* graph)
  */
 void NPUGeneratorState::unregister_graph(c10_npu::NPUGraph* graph)
 {
-    // Ensures that the RNG state is not currently being captured.
-    c10_npu::assertNotCapturing(
-        "Cannot unregister the state during capturing stage.");
     // Verify the graph was previously registered.
-    TORCH_CHECK(
-        registered_graphs_.find(graph) != registered_graphs_.end(),
-        "The graph should be registered to the state");
+    TORCH_CHECK(registered_graphs_.find(graph) != registered_graphs_.end(),
+                "The graph should be registered to the state");
 
     // Remove the graph from the set of registered graphs.
     registered_graphs_.erase(graph);
@@ -252,9 +248,12 @@ NPUGeneratorImpl::NPUGeneratorImpl(c10::DeviceIndex device_index, c10::intrusive
  */
 void NPUGeneratorImpl::set_current_seed(uint64_t seed)
 {
-    c10_npu::assertNotCapturing("Cannot call NPUGeneratorImpl::set_current_seed while in capture mode");
-    state_->seed_ = seed;
-    state_->philox_offset_per_thread_ = 0;
+    if (C10_LIKELY(c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
+        state_->seed_ = seed;
+        state_->philox_offset_per_thread_ = 0;
+    } else {
+        TORCH_CHECK(state_->seed_ == seed, "NPUGeneratorImpl::set_current_seed cann be called during stream capture only if new seed is the same as the original seed.");
+    }
 }
 
 /**
@@ -284,9 +283,6 @@ uint64_t NPUGeneratorImpl::get_offset() const
  */
 uint64_t NPUGeneratorImpl::current_seed() const
 {
-    c10_npu::assertNotCapturing("Cannot call NPUGeneratorImpl::current_seed while in capture mode");
-    // Debatable if current_seed() should be allowed in captured regions.
-    // Conservatively disallow it for now.
     return state_->seed_;
 }
 
@@ -341,7 +337,6 @@ c10::intrusive_ptr<c10::TensorImpl> NPUGeneratorImpl::get_state() const
  */
 void NPUGeneratorImpl::set_state(const c10::TensorImpl& new_state)
 {
-    c10_npu::assertNotCapturing("Please ensure to utilize the NPUGeneratorImpl::set_state_index method during capturing.");
     static const size_t seed_size = sizeof(uint64_t);
     static const size_t offset_size = sizeof(int64_t);
     static const size_t total_size = seed_size + offset_size;

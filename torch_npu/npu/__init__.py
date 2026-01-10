@@ -57,6 +57,7 @@ __all__ = [
     "Stream",
     "Event",
     "set_option",
+    "CubeMathType",
     "set_aoe",
     "set_compile_mode",
     "set_mm_bmm_format_nd",
@@ -126,10 +127,11 @@ __all__ = [
     "obfuscation_finalize",
     "obfuscation_calculate",
     "set_op_timeout_ms",
-    "empty_pin_memory_cache",
-    "pin_memory_stats",
-    "pin_memory_allocated",
-    "pin_memory_reserved"
+    "host_empty_cache",
+    "host_memory_stats",
+    "host_memory_stats_as_nested_dict",
+    "reset_accumulated_host_memory_stats",
+    "reset_peak_host_memory_stats"
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -180,6 +182,7 @@ config = npu_config._npuConfig()
 
 matmul = npu_config._allowHF32Matmul()
 conv = npu_config._allowHF32Conv()
+CubeMathType = npu_config._CubeMathType
 
 default_generators: Tuple[torch._C.Generator] = ()  # type: ignore[assignment]
 
