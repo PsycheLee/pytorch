@@ -250,9 +250,12 @@ NPUGeneratorImpl::NPUGeneratorImpl(c10::DeviceIndex device_index, c10::intrusive
  */
 void NPUGeneratorImpl::set_current_seed(uint64_t seed)
 {
-    c10_npu::assertNotCapturing("Cannot call NPUGeneratorImpl::set_current_seed while in capture mode");
-    state_->seed_ = seed;
-    state_->philox_offset_per_thread_ = 0;
+    if (C10_LIKELY(c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
+        state_->seed_ = seed;
+        state_->philox_offset_per_thread_ = 0;
+    } else {
+        TORCH_CHECK(state_->seed_ == seed, "NPUGeneratorImpl::set_current_seed cann be called during stream capture only if new seed is the same as the original seed.");
+    }
 }
 
 /**
