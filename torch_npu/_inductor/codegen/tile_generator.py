@@ -1,19 +1,20 @@
 import copy
 import functools
 import math
+import os
 import sys
 from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.runtime.triton_heuristics import Config
 
-from .triton_utils import byte_per_numel
+from .triton_utils import get_byte_per_numel, NPUKernelType
 from .. import config
 
 
 # generate tiling configs
 class TileGenerator:
 
-    def __init__(self, numels, axis_names, tiling_axis, split_axis, low_dims, persistent_reduction,
-                 configs, dtype, dual_reduction=False):
+    def __init__(self, numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
+                 configs, dtype, npu_kernel_type=NPUKernelType.SIMD, input_ptr_num=0, dual_reduction=False):
         self.numels = numels.copy()
 
         self.blocks = [x for x in self.numels]
@@ -21,15 +22,22 @@ class TileGenerator:
         self.sub_blocks = self.blocks.copy()
         self.axis_name = axis_names
         self.tiling_axis = tiling_axis
+        self.no_loop_axis = no_loop_axis
         self.split_axis = split_axis
         self.low_dims = low_dims
         self.configs = configs
-        self.dtype_bytes = self.get_byte_per_numel(dtype)
+        self.dtype_bytes = get_byte_per_numel(dtype)
         self.stop_numel = 1024 // self.dtype_bytes
         self.block_name = {}
         self.sub_block_name = {}
         self.persistent_reduction = persistent_reduction
         self.dual_reduction = dual_reduction
+
+        self.max_total_numel = functools.reduce(lambda x, y: x * y, self.blocks) if self.blocks else 1
+        self.tiny_kernel = self.max_total_numel < 128 * 1024
+        self.stop_numel = min(1024 // self.dtype_bytes, self.max_total_numel // (config.num_vector_core * 2))
+        self.input_ptr_num = 3 if input_ptr_num == 0 else min(input_ptr_num, 3)
+        self.max_numel_threshold = 256 // self.input_ptr_num * 1024
         for axis, name in enumerate(self.axis_name):
             if axis not in tiling_axis and axis not in split_axis:
                 self.blocks[axis] = 1
@@ -39,6 +47,11 @@ class TileGenerator:
                 self.block_name[axis] = f"{name.upper()}BLOCK"
             if axis in self.tiling_axis:
                 self.sub_block_name[axis] = f"{name.upper()}BLOCK_SUB"
+
+        self.program_threshold = config.num_vector_core // 8 if self.tiny_kernel else config.num_vector_core // 2
+        self.program_threshold = 0 if self.max_total_numel < 128 else self.program_threshold
+        self.npu_kernel_type = npu_kernel_type
+
 
     def calcu_last_split_blocks(self, axis):
         splits = 1
@@ -60,15 +73,9 @@ class TileGenerator:
         aligned = ((numel + min_numel - 1) // min_numel) * min_numel
         return aligned
 
-    @classmethod
-    def get_byte_per_numel(cls, dtype):
-        if dtype is None:
-            return 1
-        return byte_per_numel[dtype]
-
     def valid_tile_numel(self, total_numel):
         byte_num = self.dtype_bytes
-        max_numel = 16384 * 4 // byte_num
+        max_numel = self.max_numel_threshold // byte_num
         return total_numel <= max_numel
 
     def calculate_config_numel(self, cfg):
@@ -96,7 +103,12 @@ class TileGenerator:
         for axis in self.split_axis:
             cfg[self.block_name[axis]] = blocks[axis]
         for axis in self.tiling_axis:
-            tiling_numel = self.aligned_numel(self.sub_blocks[axis])
+            if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
+                tiling_numel = next_power_of_2(self.sub_blocks[axis])
+                while tiling_numel > blocks[axis]:
+                    tiling_numel = tiling_numel // 2
+            else:
+                tiling_numel = min(self.aligned_numel(self.sub_blocks[axis]), blocks[axis])
             cfg[self.sub_block_name[axis]] = tiling_numel
 
     def find_config(self, cfg):
@@ -109,8 +121,19 @@ class TileGenerator:
         newcfg = {}
         self.fill_config(newcfg, candi_block)
         total_numel = self.calculate_config_numel(newcfg)
-        if self.valid_tile_numel(total_numel) and not self.find_config(newcfg):
+        stop_numel_threshold = 0 if len(self.configs) < 10 or self.tiny_kernel else self.stop_numel + 100
+        if self.valid_tile_numel(total_numel) and not self.find_config(newcfg) and total_numel >= stop_numel_threshold:
             self.configs.append(Config(newcfg, num_warps=1, num_stages=1))
+            return True
+        return False
+
+    def desecnd_all_low_dims_with_all_blocks(self):
+        restore_sub_blocks = {}
+        for x in self.low_dims:
+            restore_sub_blocks[x] = self.sub_blocks[x]
+        self.descend_all_low_dims()
+        for x in self.low_dims:
+            self.sub_blocks[x] = restore_sub_blocks[x]
 
     def descend_one_axis(self, axis, is_split=False):
         def calc_total_programs():
@@ -128,14 +151,15 @@ class TileGenerator:
         slow_decend_split = False
 
         while True:
-            total_numel = self.stop_numel + 100
             for candi_block in self.candidate_blocks:
-                self.add_to_configs(candi_block)
+                if self.add_to_configs(candi_block):
+                    self.desecnd_all_low_dims_with_all_blocks()
 
             # tile numel reached threshold
             total_numel = self.calculate_total_numel()
             if total_numel <= self.stop_numel:
-                self.add_to_configs(self.blocks)
+                if self.add_to_configs(self.blocks):
+                    self.desecnd_all_low_dims_with_all_blocks()
                 reached_stop_numel = True
                 break
 
@@ -155,10 +179,12 @@ class TileGenerator:
                         self.blocks[axis] = last_blocks
                         self.candidate_blocks.append(tuple(self.blocks))
                     break
-                if total_programs > config.num_vector_core // 2 or self.dual_reduction:
+                if total_programs > self.program_threshold or self.dual_reduction:
                     if len(self.candidate_blocks) > 2:
                         self.candidate_blocks.pop(0)
                     self.candidate_blocks.append(tuple(self.blocks))
+                    if self.tiny_kernel:
+                        self.add_to_configs(list(tuple(self.blocks)))
                     slow_decend_split = (total_programs > config.num_vector_core // 2)
 
                 if not slow_decend_split:
@@ -169,7 +195,7 @@ class TileGenerator:
                     self.blocks[axis] = numel - step
                     self.sub_blocks[axis] = self.blocks[axis]
                 total_programs = calc_total_programs()
-                if self.blocks[axis] == 1 and (total_programs > config.num_vector_core // 2 or self.dual_reduction):
+                if self.blocks[axis] == 1 and (total_programs > self.program_threshold or self.dual_reduction):
                     self.candidate_blocks.append(tuple(self.blocks))
             else:
                 if numel >= 32:
@@ -189,6 +215,9 @@ class TileGenerator:
             for axis in self.low_dims:
                 if self.axis_name[axis][0] == "r" and self.persistent_reduction:
                     continue
+                if axis in self.no_loop_axis:
+                    continue
+
                 numel = self.sub_blocks[axis]
                 if numel == 1:
                     continue
@@ -216,6 +245,15 @@ class TileGenerator:
 
         return total_numel < self.stop_numel
 
+    def add_multibuffer(self):
+        new_cfg = []
+        for self_config in self.configs:
+            self_config.kwargs['multibuffer'] = False
+            config_copied = copy.deepcopy(self_config)
+            config_copied.kwargs['multibuffer'] = True
+            new_cfg.append(config_copied)
+        self.configs.extend(new_cfg)
+
     def descend_split_tiling(self):
 
         tiling_not_low_dims = [x for x in self.tiling_axis if x not in self.low_dims]
@@ -233,6 +271,9 @@ class TileGenerator:
             for axis in tiling_not_low_dims:
                 if self.axis_name[axis][0] == "r" and self.persistent_reduction:
                     continue
+                if axis in self.no_loop_axis:
+                    continue
+
                 if self.descend_one_axis(axis):
                     return True
             total = self.calculate_total_numel()
@@ -251,3 +292,4 @@ class TileGenerator:
                 # descend low dims, need to descend all axis at the same time
             self.descend_all_low_dims()
             break
+        self.add_multibuffer()

@@ -68,6 +68,7 @@ using hcclUs = std::chrono::steady_clock::time_point;
 
 constexpr int32_t MAX_GROUP_NAME_LEN = 128;
 constexpr int32_t NSLB_JOBID_OFFSET = 32;
+static constexpr int CoalActive = 0x01, CoalColl = 0x02, CoalP2P = 0x04;
 
 // HCCL ReduceOp mapping
 std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
@@ -89,6 +90,7 @@ bool force_stop_error_flag = false;
 const char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
 bool status_save_enable = c10_npu::option::OptionsManager::CheckStatusSaveEnable();
 std::string status_save_path = c10_npu::option::OptionsManager::GetStatusSavePath();
+std::shared_ptr<npu_logging::Logger> loggerEnv = npu_logging::logging().getLogger("torch_npu.env");
 
 inline c10_npu::NPUStream getNPUStreamByCurrentType(c10::DeviceIndex device = -1)
 {
@@ -268,6 +270,7 @@ bool getDeterministicState()
         // The env variable has a higher priority.
         const char* envValue = std::getenv("HCCL_DETERMINISTIC");
         if (envValue != nullptr) {
+            loggerEnv->info("get env HCCL_DETERMINISTIC = %s", envValue);
             std::string valueStr(envValue);
             std::transform(valueStr.begin(), valueStr.end(), valueStr.begin(), ::tolower);
             if (valueStr == "true") {
@@ -514,6 +517,48 @@ std::string get_device_error(const std::string& error_msg)
     return "";
 }
 
+/* Implementation of TensorShelf class */
+
+void TensorShelf::stash(std::vector<at::Tensor>& tensors)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    tVector_.insert(tVector_.end(), tensors.begin(), tensors.end());
+}
+
+void TensorShelf::stash(TensorShelf& other)
+{
+    std::vector<at::Tensor>& otherVec = other.get();
+    this->stash(otherVec);
+}
+
+void TensorShelf::stash(const at::Tensor& tensor)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    tVector_.push_back(tensor);
+}
+
+void TensorShelf::unstash()
+{
+    this->clear();
+}
+
+bool TensorShelf::empty()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return tVector_.empty();
+}
+
+void TensorShelf::clear()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    tVector_.clear();
+}
+
+std::vector<at::Tensor>& TensorShelf::get()
+{
+    return tVector_;
+}
+
 ProcessGroupHCCL::WorkHCCL::WorkHCCL(
     const std::vector<at::Device>& devices,
     int rank,
@@ -571,10 +616,10 @@ bool ProcessGroupHCCL::WorkHCCL::isCompleted()
     return exception() || finishedNPUExecutionInternal();
 }
 
-bool ProcessGroupHCCL::WorkHCCL::isStarted()
+bool ProcessGroupHCCL::WorkHCCL::isStarted(ErrorHandlingMode errorHandling)
 {
     checkAndSetException();
-    return exception() || startedNPUExecutionInternal();
+    return exception() || startedNPUExecutionInternal(errorHandling);
 }
 
 bool ProcessGroupHCCL::WorkHCCL::isSuccess() const
@@ -617,7 +662,7 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecution()
     return finishedNPUExecutionInternal();
 }
 
-bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const
+bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal(ErrorHandlingMode errorHandling) const
 {
     try {
         for (const auto i : c10::irange(devices_.size())) {
@@ -642,8 +687,14 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const
         }
 
         if (exceptionMsg.find("driver shutting down") == std::string::npos) {
-            logger->error("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
-            throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
+            std::call_once(print_flag, [&exceptionMsg]() {
+                logger->error("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
+                ASCEND_LOGE("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
+                LOG(ERROR) << "Find exception when startedNPUExecutionInternal, " << exceptionMsg.c_str();
+            });
+            if (SHOULD_TEAR_DOWN(errorHandling)) {
+                throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
+            }
         }
         LOG(INFO) << "[Rank " << rank_ << "] Event query failed with exception: " << e.what();
     }
@@ -1844,6 +1895,9 @@ const std::vector<uint32_t>& ProcessGroupHCCL::groupRanks() const
 
 void ProcessGroupHCCL::checkHcclComms()
 {
+    if (asyncErrorHandling_ == NoHandling) {
+        return;
+    }
     std::lock_guard<std::mutex> maplock(mutex_);
     for (const auto & [name, hcclComms] : devHCCLCommMap_) {
         auto exception_ptr = checkForHCCLErrors(hcclComms);
@@ -1993,7 +2047,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
 
             // Work status logging for desync debug
             if (pg_->desyncDebug_) {
-                if (work.isStarted()) {
+                if (work.isStarted(pg_->asyncErrorHandling_)) {
                     pg_->logWorkStart(work);
                 }
                 if (work.isCompleted()) {
@@ -2005,7 +2059,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
             // lastStartedSeq and lastStartedOpName if the work state is checked
             // multiple times after the start
             if (ProcessGroupHCCL::monitorThreadEnabled_.load() && pg_->pgStatus_->lastStartedSeq < static_cast<int64_t>(work.seq_) &&
-                work.isStarted()) {
+                work.isStarted(pg_->asyncErrorHandling_)) {
                 pg_->pgStatus_->lastStartedSeq = static_cast<int64_t>(work.seq_);
                 pg_->pgStatus_->lastStartedWorkName = opTypeToString(work.opType_);
                 pg_->pgStatus_->lastStartedNumelIn = work.numelIn_;
@@ -2030,7 +2084,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                 it = pg_->workMetaList_.erase(it);
                 c10_npu::NPUGraph::dec_pending_event_queries();
             } else {
-                if (status_save_enable && work.isStarted()) {
+                if (status_save_enable && work.isStarted(pg_->asyncErrorHandling_)) {
                     pg_->is_refreshed = pg_->refreshStatusInfo(work, "start"); // Update Statusinfo，but not write into the map
                 }
                 // Increment the iterator if the current WorkHCCL object is not
@@ -2656,8 +2710,18 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::createHCCLComm(
     std::vector<c10_npu::NPUStream> streamVal;
     streamVal.reserve(devices.size());
 
+    // comms have not been initiated yet, but run HcclGroupEnd before, so end it first
+    for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
+        (void)i;
+        HCCL_CHECK_ERROR(hcclGroupEnd());
+    }
     if (!createHCCLCommEx(devicesKey, devices, commType, commConfig, hcclComms, streamVal, p2pRank)) {
         createHCCLCommOrigin(devicesKey, devices, commType, commConfig, hcclComms, streamVal, p2pRank);
+    }
+    // restart the HcclGroupStart
+    for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
+        (void)i;
+        HCCL_CHECK_ERROR(hcclGroupStart());
     }
 
     hcclStreams_.emplace(devicesKey, std::move(streamVal));
@@ -3189,13 +3253,11 @@ void ProcessGroupHCCL::setWatchdogStatus(int status)
     }
 }
 
-
 void ProcessGroupHCCL::clearWorkMetaList()
 {
     std::unique_lock<std::mutex> lock(workMetaListMutex_);
     workMetaList_.clear();
 }
-
 
 void ProcessGroupHCCL::setHcclCommName(const std::string& hccl_comm_name)
 {
@@ -3448,6 +3510,68 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
         }
     }
 
+    if (options_->hccl_config.find("hccl_exec_timeout") != options_->hccl_config.end()) {
+        if (std::holds_alternative<int32_t>(options_->hccl_config["hccl_exec_timeout"])) {
+            config.hcclExecTimeOut = std::get<int32_t>(options_->hccl_config["hccl_exec_timeout"]);
+            if (config.hcclExecTimeOut < 0) {
+                TORCH_NPU_WARN_ONCE("Value type of hccl_exec_timeout less than 0.");
+            }
+        } else if (std::holds_alternative<uint32_t>(options_->hccl_config["hccl_exec_timeout"])) {
+            uint32_t value = std::get<uint32_t>(options_->hccl_config["hccl_exec_timeout"]);
+            if (value > INT32_MAX) {
+                TORCH_CHECK(false, "Value type of hccl_exec_timeout exceeds INT32_MAX(2147483647).", DIST_ERROR(ErrCode::TYPE));
+            }
+            config.hcclExecTimeOut = static_cast<int32_t>(value);
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_exec_timeout should be int.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
+    if (options_->hccl_config.find("hccl_algo") != options_->hccl_config.end()) {
+        if (std::holds_alternative<std::string>(options_->hccl_config["hccl_algo"])) {
+            auto hcclAlgo = std::get<std::string>(options_->hccl_config["hccl_algo"]);
+            uint32_t length = hcclAlgo.length();
+            if (length >= HCCL_COMM_ALGO_MAX_LENGTH) {
+                length = HCCL_COMM_ALGO_MAX_LENGTH - 1;
+                TORCH_NPU_WARN("The length of hccl_algo has exceeded the limit HCCL_COMM_ALGO_MAX_LENGTH(1600) which will be truncated to HCCL_COMM_ALGO_MAX_LENGTH - 1.");
+            }
+            strncpy(config.hcclAlgo, hcclAlgo.c_str(), length);
+            config.hcclAlgo[length] = '\0';
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_algo should be string.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
+    if (options_->hccl_config.find("hccl_retry_enable") != options_->hccl_config.end()) {
+        if (std::holds_alternative<std::string>(options_->hccl_config["hccl_retry_enable"])) {
+            auto hcclRetryEnable = std::get<std::string>(options_->hccl_config["hccl_retry_enable"]);
+            uint32_t length = hcclRetryEnable.length();
+            if (length >= HCCL_COMM_RETRY_ENABLE_MAX_LENGTH) {
+                length = HCCL_COMM_RETRY_ENABLE_MAX_LENGTH - 1;
+                TORCH_NPU_WARN("The length of hccl_retry_enable has exceeded the limit HCCL_COMM_RETRY_ENABLE_MAX_LENGTH(50) which will be truncated to HCCL_COMM_RETRY_ENABLE_MAX_LENGTH - 1.");
+            }
+            strncpy(config.hcclRetryEnable, hcclRetryEnable.c_str(), length);
+            config.hcclRetryEnable[length] = '\0';
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_retry_enable should be string.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
+    if (options_->hccl_config.find("hccl_retry_params") != options_->hccl_config.end()) {
+        if (std::holds_alternative<std::string>(options_->hccl_config["hccl_retry_params"])) {
+            auto hcclRetryParams = std::get<std::string>(options_->hccl_config["hccl_retry_params"]);
+            uint32_t length = hcclRetryParams.length();
+            if (length >= HCCL_COMM_RETRY_PARAMS_MAX_LENGTH) {
+                length = HCCL_COMM_RETRY_PARAMS_MAX_LENGTH - 1;
+                TORCH_NPU_WARN("The length of hccl_retry_params has exceeded the limit HCCL_COMM_RETRY_PARAMS_MAX_LENGTH(128) which will be truncated to HCCL_COMM_RETRY_PARAMS_MAX_LENGTH - 1.");
+            }
+            strncpy(config.hcclRetryParams, hcclRetryParams.c_str(), length);
+            config.hcclRetryParams[length] = '\0';
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_retry_params should be string.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
     if (options_->hccl_config.find("hccl_buffer_name") != options_->hccl_config.end()) {
         if (std::holds_alternative<std::string>(options_->hccl_config["hccl_buffer_name"])) {
             auto bufferName = std::get<std::string>(options_->hccl_config["hccl_buffer_name"]);
@@ -3678,6 +3802,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
 
     const auto devices = getDevice(inputs);
     auto key = getKeyFromDevice(devices);
+    NPU_CHECK_ERROR(c10_npu::SetDevice(devices[0].index()));
     HcclCommConfig config = createHcclCommConfigWithOptions();
     std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
 
@@ -3685,6 +3810,30 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     auto& hcclStreams = hcclStreams_[key];
     // First let HCCL streams wait for input tensors allocation streams
     syncStreams(devices, hcclEvents_[key], hcclStreams);
+
+    // First let HCCL streams wait for input tensors allocation streams
+    if (coalescing_state_ & CoalActive) {
+        coalescing_state_ |= CoalColl;
+        if (coalescedDevice_.index() < 0) {
+            coalescedDevice_ = devices[0];
+        } else {
+            for (const auto& device : devices) {
+            TORCH_CHECK(
+                coalescedDevice_.index() == device.index(),
+                "Expecting same device across coalesced P2P operations. "
+                            "Got device ", device.index(), " but expected ", coalescedDevice_.index());
+            }
+        }
+        if (coalescedComm_ == nullptr) {
+            coalescedComm_ = hcclComms[0];
+        } else {
+            // For multi-device, we check if the first comm matches
+            TORCH_CHECK(
+                coalescedComm_ == hcclComms[0],
+                "Expecting same communicator across coalesced P2P operations.");
+        }
+    }
+
     // Work itself will create the events on all NPUs of tensors
     auto work = initWork(devices, rank_, opType);
     // Store references to outputs to be used by WorkHCCL::result and operator<<.
@@ -5293,6 +5442,105 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::barrier(const c10d::BarrierOpti
     hcclWork->barrierTensors_ = std::move(barrierTensors);
 
     return work;
+}
+
+void ProcessGroupHCCL::startCoalescing()
+{
+    coalescedDevice_.set_index(-1);
+    coalescedComm_ = nullptr;
+    coalescedTensors_.clear();
+    coalescing_state_ |= CoalActive;
+    groupStart();
+}
+
+// `optype` is for specifying a composite optype, such as ALLGATHER and
+// REDUCE_SCATTER
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing(c10d::OpType optype)
+{
+    if (coalescedComm_ == nullptr) {
+        // There is no actual work being coalesced, return here
+        groupEnd();
+        coalescing_state_ = 0;
+        return nullptr;
+    }
+    TORCH_CHECK(
+        coalescedDevice_.index() >= 0,
+        "Something went wrong. Did you call end_coalescing before start_coalescing?");
+
+    // `coalescedComm_` should have same set of comms across collectives
+    auto comm = coalescedComm_;
+    // `coalescedDevice_` should have same set of devices across collectives
+    auto device = coalescedDevice_;
+    std::vector<at::Device> devices = {device};
+
+    // `getKeyFromDevice` is how we get keys for both collectives and batch P2P
+    const auto key = getKeyFromDevice(devices);
+    auto& hcclStreams = hcclStreams_[key];
+    c10_npu::NPUStream& hcclStream = hcclStreams[0];
+    auto opProfilerTitle = optype != c10d::OpType::COALESCED
+    ? "hccl:" + opTypeToString(optype) + "_coalesced"
+    : "hccl:coalesced";
+
+    // Create Work object
+    c10_npu::CaptureStatus capture_status = c10_npu::currentStreamCaptureStatusMayInitCtx();
+    bool enqueue = (coalescing_state_) && capture_status == c10_npu::CaptureStatus::None;
+    auto work = initWork(
+        std::vector<c10::Device>{device},
+        rank_,
+        optype,
+        opProfilerTitle.c_str(),
+        {},
+        {},
+        enqueue);
+    work->hcclComms_[0] = comm;
+    work->blockingWait_ = blockingWait_;
+    work->opTimeout_ = options_->timeout;
+
+    // Record start before hcclGroupEnd
+    if (desyncDebug_) {
+        (*(work->hcclStartEvents_))[0].record(hcclStream);
+    }
+    // Set device before hcclGroupEnd
+    NPU_CHECK_ERROR(c10_npu::SetDevice(device.index()));
+    groupEnd();
+
+    if (enqueue) {
+        c10_npu::NPUGraph::inc_pending_event_queries();
+        workEnqueue(work);
+    }
+    {
+        c10_npu::NPUMultiStreamGuard guard(hcclStreams);
+        work->future_ = c10::make_intrusive<at::ivalue::Future>(
+            c10::ListType::create(c10::TensorType::get()),
+            devices);
+        work->future_->markCompleted(at::IValue(std::vector<at::Tensor>{}));
+    }
+
+    // Reset coalescing state
+    coalescing_state_ = 0;
+    coalescedComm_ = nullptr;
+    coalescedTensors_.clear();
+    // If in async mode, return work; otherwise, kernel is enqueued on current
+    // stream, no need to return work
+    return work;
+}
+
+void ProcessGroupHCCL::groupStart()
+{
+    HCCL_CHECK_ERROR(hcclGroupStart());
+    ++hcclActiveGroupCounter_;
+}
+
+void ProcessGroupHCCL::groupEnd()
+{
+    HCCL_CHECK_ERROR(hcclGroupEnd());
+    --hcclActiveGroupCounter_;
+}
+
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::endCoalescing()
+{
+    // Default OpType to COALESCED if not specified
+    return endCoalescing(c10d::OpType::COALESCED);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(

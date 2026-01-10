@@ -1,12 +1,15 @@
 import torch
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
-from torch_npu import npu_dtype_cast, _npu_dtype_cast
+from torch_npu._inductor.config import arch_support_simt
+from .config import inductor_indirect_memory_simt_template, inductor_support_simt
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
+npu = torch.ops.npu
 
 GENERATE_LIST = [
+    prims.device_put,
     prims.iota,
     aten.full,
     aten.mul,
@@ -56,8 +59,8 @@ GENERATE_LIST = [
     aten.clamp,
     aten.clamp_max,
     aten.mean,
-    npu_dtype_cast,
-    _npu_dtype_cast,
+    npu.npu_dtype_cast,
+    npu._npu_dtype_cast,
     aten.select_scatter,
     aten.slice_scatter,
     prims.broadcast_in_dim,
@@ -75,8 +78,15 @@ GENERATE_LIST = [
     aten.bitwise_and,
     aten.squeeze,
     aten.copy,
+    aten.copy_,
     aten.reciprocal,
+    aten._assert_scalar,
     triton_kernel_wrapper_mutation,
+    aten.native_layer_norm,
+    aten.mm,
+    aten.bmm,
+    aten.addmm,
+    npu.npu_grouped_matmul,
 ]
 
 GENERATE_LIST2 = [
@@ -100,10 +110,41 @@ LOWERING_OVERLOAD_OP = [
     aten.var_mean,
     aten.var,
 
-    aten.embedding,
-    aten.split,
-    aten.split_with_sizes,
-    aten.nll_loss_forward,
-    aten.gather,
     aten.cat,
+    aten.mm,
+    aten.bmm,
+    aten.addmm,
 ]
+
+INDIRECT_MEM_GENERATE_LIST = [
+    aten.embedding,
+    aten.gather,
+    aten.index_put_,
+    aten.index_put,
+    aten._unsafe_index_put,
+    aten.scatter,
+    aten.scatter_,
+    aten.scatter_reduce,
+    aten.scatter_reduce_,
+    aten.index,
+    aten._unsafe_index
+]
+
+INDIRECT_MEM_OVERLOAD_LIST = [
+    aten.embedding,
+    aten.gather,
+    aten.index_put_,
+    aten.index_put,
+    aten._unsafe_index_put,
+    aten.scatter,
+    aten.scatter_,
+    aten.scatter_reduce,
+    aten.scatter_reduce_,
+]
+
+if inductor_support_simt:
+    GENERATE_LIST += INDIRECT_MEM_GENERATE_LIST
+    if not inductor_indirect_memory_simt_template:
+        LOWERING_OVERLOAD_OP.append(aten.embedding)
+    else:
+        LOWERING_OVERLOAD_OP += INDIRECT_MEM_OVERLOAD_LIST

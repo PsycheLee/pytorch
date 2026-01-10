@@ -101,7 +101,7 @@ std::string GetAclConfigJsonPath()
 
 namespace c10_npu {
 
-NpuSysCtrl::NpuSysCtrl() : repeat_init_acl_flag_(true), init_flag_(false), lazy_init_flag_(false), device_id_(0) {}
+NpuSysCtrl::NpuSysCtrl() : repeat_init_acl_flag_(true), init_flag_(false), lazy_init_flag_(false), host_finalize_flag_(false), device_id_(0) {}
 
 // Get NpuSysCtrl singleton instance
 NpuSysCtrl &NpuSysCtrl::GetInstance()
@@ -283,8 +283,8 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Finalize()
             NPU_CHECK_WARN(c10_npu::DestroyUsedStreams());
             NPU_CHECK_WARN(c10_npu::ResetUsedDevices());
 #ifndef BUILD_LIBTORCH
-            if (c10d::symmetric_memory::Shmem_finalize_exist()) {
-                auto ret = c10d::symmetric_memory::Shmem_finalize();
+            if (c10d::symmetric_memory::Aclshmem_finalize_exist()) {
+                auto ret = c10d::symmetric_memory::Aclshmem_finalize();
                 ASCEND_LOGI("shmem_finalize emd, ret is %d", ret);
             }
 #endif
@@ -323,6 +323,16 @@ bool NpuSysCtrl::GetInitFlag()
 bool NpuSysCtrl::GetLazyInitFlag()
 {
     return lazy_init_flag_;
+}
+
+void NpuSysCtrl::HostFinalize()
+{
+    host_finalize_flag_ = true;
+}
+
+bool NpuSysCtrl::GetHostFinalize()
+{
+    return host_finalize_flag_;
 }
 
 int NpuSysCtrl::InitializedDeviceID()

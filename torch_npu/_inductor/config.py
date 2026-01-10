@@ -4,6 +4,9 @@ from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
 import torch
 from torch._inductor import config
 from triton.runtime.driver import driver
+from torch_npu.npu._backends import get_soc_version
+
+from .utils import classproperty
 
 enable_npu_indexing = True
 
@@ -49,10 +52,62 @@ class aot_inductor:
     dump_path_py = os.environ.get("AOTI_DUMP_PATH_PY", "aoti_dump_py")
 
 
+class catlass:
+    # Whether to enable debug info, e.g., line number
+    enable_debug_info: bool = False
+
+    @classproperty
+    def catlass_dir(self) -> str:
+        return os.environ.get(
+            "TORCHINDUCTOR_NPU_CATLASS_DIR",
+            os.path.abspath(
+                os.path.join(os.path.dirname(torch.__file__), "../third_party/catlass")
+            ),
+        )
+
+    # Configures the maximum number of CATLASS configs to profile in max_autotune.
+    # By default it's None, so that all CATLASS configs are tuned.
+    # This is mainly used to reduce test time in CI.
+    catlass_max_profiling_configs: Optional[int] = None
+
+    catlass_backend_min_gemm_size: int = 1
+
+    # Wheter to ignore GEMM template for standard matmul
+    catlass_ignore_gemm_in_standard_mm: bool = True
+
+    catlass_epilogue_fusion_enable = (
+        os.environ.get("CATLASS_EPILOGUE_FUSION", "0") == "1"
+    )
+
+    # Note: Experimental function
+    catlass_evg_fusion_enable = (
+        os.environ.get("CATLASS_EVG_FUSION", "0") == "1"
+    )
+
+    catlass_bench_use_profiling: bool = (
+        os.environ.get("TORCHINDUCTOR_PROFILE_WITH_DO_BENCH_USING_PROFILING", "0") == "1"
+    )
+
+    # Note: This fuction is not implemented yet.
+    # enable generation of inline standalone runner in CATLASS CPP generated code
+    # which allows to compile the generated code into a standalone executable.
+    generate_test_runner: bool = (
+        os.environ.get("INDUCTOR_NPU_BACKEND_GENERATE_TEST_RUNNER_CODE", "0") == "1"
+    )
+
+    catlass_enabled_ops: str = os.environ.get("TORCHINDUCTOR_CATLASS_ENABLED_OPS", "mm,addmm,bmm")
+
+
 traced_fx_graph_cache = os.environ.get("INDUCTOR_ASCEND_FX_GRAPH_CACHE", None)
 check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
 auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
 fallback_warning = os.environ.get("INDUCTOR_ASCEND_FALLBACK_WARNING", False)
+
+# while INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE = 0, use simd and simt_only
+inductor_indirect_memory_simt_template = os.environ.get("INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE", "1") == "1"
+
+# use indirect mem options on a5
+inductor_support_simt = os.environ.get('TRITON_EMBEDDING_FUSION', False)
 
 # Trace fx graph when lowering and dump.
 dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
@@ -72,8 +127,18 @@ acc_comp_tol = {
     "default": {'rtol': 1.3e-6, 'atol': 1e-5},
 }
 
-if ("Ascend910B" in target.arch):
+if 220 <= get_soc_version() < 240 or get_soc_version() >= 250:
     num_vector_core = num_cube_core * 2
+
+arch_support_simt = False
+if "Ascend910_95" in target.arch:
+    arch_support_simt = os.environ.get('TRITON_EMBEDDING_FUSION', False)
+
+use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
+max_cat_size_in_per_kernel = 4 * 1024
+lowering_cat_with_concat_kernel = False
+if ("Ascend910_95" in target.arch):
+    lowering_cat_with_concat_kernel = True
 
 log_level_env = os.getenv('INDUCTOR_ASCEND_LOG_LEVEL', 'WARNING').upper()
 log_level_mapping = {
@@ -90,9 +155,13 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-aggresive_autotune = os.getenv("INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE", '0').lower() in ('1', 'true')
+aggresive_autotune = os.getenv("INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE", '1').lower() in ('1', 'true')
 inductor_static_mode = os.environ.get('INDUCTOR_STATIC_MODE', '0').lower() in ('1', 'yes', 'true')
 profile_path = "./profile_result/"
+
+max_precompiled_thread_num = os.cpu_count() // 2 # default precompile max thread num is half of the cpu count
+if "TORCHNPU_PRECOMPILE_THREADS" in os.environ:
+    max_precompiled_thread_num = int(os.environ["TORCHNPU_PRECOMPILE_THREADS"])
 
 
 def set_compile_threads():
