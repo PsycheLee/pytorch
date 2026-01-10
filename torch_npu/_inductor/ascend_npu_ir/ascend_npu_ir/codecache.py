@@ -48,8 +48,8 @@ try:
     
     if is_vllm_available():
         vllm_available = True
-except Exception as excep:
-    logger.debug(f"Failed to check vllm availability: {excep}")
+except Exception as vllm_excep:
+    logger.debug(f"Failed to check vllm availability: {vllm_excep}")
     pass
 
 
@@ -134,9 +134,9 @@ class MulitprocessCompileFuture(CodeCacheFuture):
         for future in self.futures:
             try:
                 future.result()
-            except Exception as excep:
-                logger.warning(f"Error detected when multiprocess compile, error message: {excep}")
-                errors.append(excep)
+            except Exception as mp_excep:
+                logger.warning(f"Error detected when multiprocess compile, error message: {mp_excep}")
+                errors.append(mp_excep)
 
         if len(errors) < len(self.futures):
             kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, 
@@ -191,7 +191,7 @@ class NPUTritonFuture(CodeCacheFuture):
                 self.future.result()
                 kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, no_more_compile=True, \
                                                     kernel_meta=self.kernel_meta, extra_env=self.extra_env)
-            except Exception as excep:
+            except:
                 kernel = self.kernel = _load_fx_graph(self.kernel_name, source_code=self.source_code, \
                                                       extra_env=self.extra_env, kernel_meta=self.kernel_meta)
         else:

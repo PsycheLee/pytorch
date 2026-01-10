@@ -36,9 +36,9 @@ def direct_register_custom_op(
     library object. If you want to bind the operator to a different library,
     make sure the library object is alive when the operator is used.
     """
-    import torch.library
-    if hasattr(torch.library, "infer_schema"):
-        schema_str = torch.library.infer_schema(op_func,
+    from torch import library
+    if hasattr(library, "infer_schema"):
+        schema_str = library.infer_schema(op_func,
                                                 mutates_args=mutates_args)
     else:
         # for pytorch 2.4
