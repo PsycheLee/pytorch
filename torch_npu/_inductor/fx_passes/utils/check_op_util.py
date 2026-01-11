@@ -161,10 +161,15 @@ def check_div_op(node: fx.Node) -> bool:
 
 
 def check_embedding_op(node: fx.Node) -> bool:
-    return (
-        node.op == "call_function" and 
-        node.target in [torch.nn.functional.embedding, torch.ops.aten.embedding.default]
-    )
+    if node.op != "call_function":
+        return False
+    
+    embedding_targets = {
+        torch.nn.functional.embedding, 
+        torch.ops.aten.embedding.default, 
+        torch.embedding, 
+    }
+    return node.target in embedding_targets
 
 
 def check_op_by_targets(node: fx.Node, targets) -> bool:

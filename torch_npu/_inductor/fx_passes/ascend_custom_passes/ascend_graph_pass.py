@@ -666,14 +666,19 @@ def fold_redundant_ops(graph: torch.fx.Graph):
 def embedding_indice_i64_to_i32_pass(graph: torch.fx.Graph) -> None:
     changed = False
     for node in graph.nodes:
-        log.info(f"[fx_passes] Op: {node.op}, Target: {node.target}, Type: {type(node.target)}")
         if not check_embedding_op(node):
             continue
         
-        indices_node = node.args[1]
+        indices_node = None
+        args_id = -1
+        if node.args[0].meta.get('tensor_meta') and node.args[0].meta.get('tensor_meta').dtype == torch.int64:
+            indices_node = node.args[0]
+            args_id = 0
+        elif node.args[1].meta.get('tensor_meta') and node.args[1].meta.get('tensor_meta').dtype == torch.int64:
+            indices_node = node.args[1]
+            args_id = 1
         
-        tensor_meta = indices_node.meta.get('tensor_meta')
-        if tensor_meta and tensor_meta.dtype == torch.int64:
+        if indices_node is not None:
             with graph.inserting_before(node):
                 new_indices = graph.call_function(
                     torch.ops.npu._npu_dtype_cast.default,
@@ -682,7 +687,7 @@ def embedding_indice_i64_to_i32_pass(graph: torch.fx.Graph) -> None:
                 )
                 
                 new_args = list(node.args)
-                new_args[1] = new_indices
+                new_args[args_id] = new_indices
                 node.args = tuple(new_args)
                 
             changed = True
