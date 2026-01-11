@@ -3,11 +3,9 @@ from torch.fx.passes.shape_prop import ShapeProp
 from torch.testing._internal.common_utils import (
     run_tests, parametrize, instantiate_parametrized_tests
 )
-
+from testutils import TestUtils
 from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import embedding_indice_i64_to_i32_pass
 from torch_npu._inductor.fx_passes.utils.check_op_util import check_embedding_op
-    
-from testutils import TestUtils
 
 
 @instantiate_parametrized_tests
@@ -91,7 +89,7 @@ class TestEmbeddingIndiceI64ToI32Pass(TestUtils):
                     
             # check if cast node is inserted
             if "dtype_cast" in str(node.target) and node.kwargs.get('dtype') == torch.int32:
-                    found_cast = True
+                found_cast = True
                 
         self.assertTrue(found_cast, "cast-to-int32-node is not inserted by pass")
         self.assertIsNotNone(embedding_node)
