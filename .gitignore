@@ -163,7 +163,6 @@ cmake-build-debug
 # Visual Studio Code files
 .vscode
 .vs
-.codemate/
 
 # YouCompleteMe config file
 .ycm_extra_conf.py
