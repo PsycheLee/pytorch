@@ -23,7 +23,18 @@ from ..utils.check_op_util import (
     check_where_op,
     check_embedding_op,
 )
-from ..utils.get_binary_fold_result import get_binary_fold_result, get_node_meta, get_node_shape, get_node_unique_id, has_storage_or_layout, _get_fold_result, _fold_slice, _fold_slice_scatter, get_slice_dim, get_pad_dim_and_size
+from ..utils.get_binary_fold_result import (
+    get_binary_fold_result, 
+    get_node_meta, 
+    get_node_shape, 
+    get_node_unique_id, 
+    has_storage_or_layout, 
+    _get_fold_result, 
+    _fold_slice, 
+    _fold_slice_scatter, 
+    get_slice_dim, 
+    get_pad_dim_and_size,
+)
 from ..utils.fx_pass_level import PassType
 from ...config import log
 
