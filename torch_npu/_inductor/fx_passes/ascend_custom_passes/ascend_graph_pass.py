@@ -662,14 +662,18 @@ def fold_redundant_ops(graph: torch.fx.Graph):
     eliminate_dead_code(graph, changed, fold_redundant_ops.__name__)
     
     
-@register_custom_pass(PassType.POST)    
+@register_custom_pass(PassType.POST)     
 def embedding_indice_i64_to_i32_pass(graph: torch.fx.Graph) -> None:
     changed = False
     for node in graph.nodes:
+        log.info(f"[fx_passes] Op: {node.op}, Target: {node.target}, Type: {type(node.target)}")
         if not check_embedding_op(node):
             continue
+        
         indices_node = node.args[1]
-        if indices_node.meta['tensor_meta'].dtype == torch.int64:
+        
+        tensor_meta = indices_node.meta.get('tensor_meta')
+        if tensor_meta and tensor_meta.dtype == torch.int64:
             with graph.inserting_before(node):
                 new_indices = graph.call_function(
                     torch.ops.npu._npu_dtype_cast.default,
@@ -680,6 +684,7 @@ def embedding_indice_i64_to_i32_pass(graph: torch.fx.Graph) -> None:
                 new_args = list(node.args)
                 new_args[1] = new_indices
                 node.args = tuple(new_args)
+                
             changed = True
     eliminate_dead_code(graph, changed, embedding_indice_i64_to_i32_pass.__name__)
 
@@ -688,4 +693,4 @@ def eliminate_dead_code(graph, changed, fn_name):
     if changed:
         graph.lint()
         graph.eliminate_dead_code()
-        log.info(f"{fn_name} pass works")
+        log.info(f"[fx_passes] {fn_name} pass works")
