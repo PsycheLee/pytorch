@@ -80,6 +80,7 @@ LOAD_FUNCTION(aclmdlRIDebugPrint)
 LOAD_FUNCTION(aclmdlRIExecuteAsync)
 LOAD_FUNCTION(aclmdlRIDestroy)
 LOAD_FUNCTION(aclsysGetCANNVersion)
+LOAD_FUNCTION(aclsysGetVersionStr)
 LOAD_FUNCTION(aclmdlRICaptureTaskGrpBegin)
 LOAD_FUNCTION(aclmdlRICaptureTaskGrpEnd)
 LOAD_FUNCTION(aclmdlRICaptureTaskUpdateBegin)
@@ -902,6 +903,17 @@ aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *ve
     return func(name, version);
 }
 
+aclError AclsysGetVersionStr(char *pkgName, char *versionStr)
+{
+    using aclsysGetVersionStrFunc = aclError(*)(char *, char *);
+    static aclsysGetVersionStrFunc func = nullptr;
+    func = (aclsysGetVersionStrFunc)GET_FUNC(aclsysGetVersionStr);
+    if (func == nullptr) {
+        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
+    }
+    return func(pkgName, versionStr);
+}
+
 aclError AclrtSynchronizeDeviceWithTimeout(void)
 {
     typedef aclError (*AclrtSynchronizeDeviceWithTimeout)(int32_t);
@@ -1509,6 +1521,10 @@ aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attribut
 bool AclrtPointerGetAttributesExist()
 {
     const static bool isAclrtPointerGetAttributesExist = []() -> bool {
+        const std::string kMinRuntimeVersion = "8.5.0";
+        if (!IsGteCANNVersion(kMinRuntimeVersion, "RUNTIME")) {
+            return false;
+        }
         auto func = GET_FUNC(aclrtPointerGetAttributes)
         return func != nullptr;
     }();
