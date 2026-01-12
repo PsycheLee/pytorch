@@ -709,4 +709,4 @@ def eliminate_dead_code(graph, changed, fn_name):
     if changed:
         graph.lint()
         graph.eliminate_dead_code()
-        log.info(f"[fx_passes] {fn_name} works")
+        log.info(f"[inductor_fx_pas] {fn_name} works")
