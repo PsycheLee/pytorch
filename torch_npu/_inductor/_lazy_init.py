@@ -4,8 +4,8 @@ if os.getenv('TORCHINDUCTOR_MAX_AUTOTUNE', '0') == '1':
     try:
         import torch_mlir
         from torch_mlir import ir
-    except:
-        raise ImportError("torch_mlir is not installed, install it first.")
+    except Exception as import_error:
+        raise ImportError("torch_mlir is not installed, install it first.") from import_error
     from .ascend_npu_ir.build_ext import build_ascend_npu_ir_ext, set_torch_npu_library_path
     _has_inited = False
     if not _has_inited:
@@ -101,13 +101,11 @@ else:
     _register_npu_inductor_fallbacks()
     _register_npu_inductor_decompositons()
 
-
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
         from torch._inductor.triton_heuristics import CachingAutotuner
         from .npu_triton_heuristics import benchmark_all_configs
         CachingAutotuner.benchmark_all_configs = benchmark_all_configs
-
 
     if (aggresive_autotune):
         _replace_benchmark_all_configs()
