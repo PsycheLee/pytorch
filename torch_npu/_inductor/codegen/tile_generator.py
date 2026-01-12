@@ -189,10 +189,6 @@ class TileGenerator:
                 if self.add_to_configs(candi_block):
                     self.desecnd_all_low_dims_with_all_blocks()
 
-            if not self.candidate_blocks:
-                if self.add_to_configs(self.blocks):
-                    self.desecnd_all_low_dims_with_all_blocks()
-
             # tile numel reached threshold
             total_numel = self.calculate_total_numel()
             if total_numel <= self.stop_numel:
@@ -231,6 +227,7 @@ class TileGenerator:
         reached_stop_numel = False
         slow_decend_split = False
         axis = self.split_axis[axis_index]
+        axis = self.split_axis[axis_index]
         while True:
             if axis_index + 1 < self.split_axis_num and not slow_decend_split:
                 tmp_block = copy.deepcopy(self.blocks)
@@ -252,7 +249,10 @@ class TileGenerator:
                 break
 
             numel = self.blocks[axis]
+            numel = self.blocks[axis]
             if numel == 1:
+                if self.add_to_configs(self.blocks):
+                    self.desecnd_all_low_dims_with_all_blocks()
                 if self.add_to_configs(self.blocks):
                     self.desecnd_all_low_dims_with_all_blocks()
                 break
@@ -273,7 +273,26 @@ class TileGenerator:
                 if len(self.candidate_blocks) > 2:
                     self.candidate_blocks.pop(0)
                 if tuple(self.blocks) not in self.candidate_blocks:
+            if self.persistent_reduction and self.axis_name[axis][0] == "r":
+                reached_stop_numel = True
+                break
+            total_programs = calc_total_programs()
+            if total_programs > config.num_vector_core:
+                last_blocks = self.calcu_last_split_blocks(axis)
+                if last_blocks != self.blocks[axis]:
+                    self.blocks[axis] = last_blocks
+                if tuple(self.blocks) not in self.candidate_blocks:
                     self.candidate_blocks.append(tuple(self.blocks))
+                    self.add_to_configs(self.candidate_blocks[-1])
+                break
+            if total_programs > self.program_threshold or self.dual_reduction:
+                if len(self.candidate_blocks) > 2:
+                    self.candidate_blocks.pop(0)
+                if tuple(self.blocks) not in self.candidate_blocks:
+                    self.candidate_blocks.append(tuple(self.blocks))
+                if self.tiny_kernel:
+                    self.add_to_configs(list(tuple(self.blocks)))
+                slow_decend_split = (total_programs > config.num_vector_core // 2)
                 if self.tiny_kernel:
                     self.add_to_configs(list(tuple(self.blocks)))
                 slow_decend_split = (total_programs > config.num_vector_core // 2)
@@ -281,6 +300,15 @@ class TileGenerator:
                 if not slow_decend_split:
                     self.blocks[axis] = numel // 2
                     self.sub_blocks[axis] = self.blocks[axis]
+            else:
+                step = numel // 4 if numel // 4 > 1 else 1
+                self.blocks[axis] = numel - step
+                self.sub_blocks[axis] = self.blocks[axis]
+            total_programs = calc_total_programs()
+            if self.blocks[axis] == 1 and (total_programs > self.program_threshold or self.dual_reduction) and tuple(
+                    self.blocks) not in self.candidate_blocks:
+                self.candidate_blocks.append(tuple(self.blocks))
+
             else:
                 step = numel // 4 if numel // 4 > 1 else 1
                 self.blocks[axis] = numel - step
@@ -298,6 +326,8 @@ class TileGenerator:
             return
 
         def descent_all_axis(min_numel):
+            # Warning: low_dims tiling is regularly,
+            # Codegen will remove mask in some case, ref to "triton.py filter_masks function"
             # Warning: low_dims tiling is regularly,
             # Codegen will remove mask in some case, ref to "triton.py filter_masks function"
             for axis in self.low_dims:
