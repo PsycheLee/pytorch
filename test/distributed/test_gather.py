@@ -9,6 +9,7 @@ from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
 class HcclGatherTest(TestCase):
+    _UINT_DTYPES = (torch.uint16, torch.uint32, torch.uint64)
 
     @classmethod
     def _init_dist_hccl(cls, rank, world_size):
@@ -18,6 +19,25 @@ class HcclGatherTest(TestCase):
         torch_npu.npu.set_device(rank)
         dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
         return dist
+
+    def _is_uint_tensor(self, value):
+        if not isinstance(value, torch.Tensor):
+            return False
+        return value.dtype in self._UINT_DTYPES
+
+    def _use_uint_compare(self, left, right):
+        return self._is_uint_tensor(left) or self._is_uint_tensor(right)
+
+    def _assert_tensor_equal(self, output, expected, message):
+        if self._use_uint_compare(output, expected):
+            self.assertTrue(torch.equal(output, expected), message)
+            return
+        self.assertEqual(output, expected, message)
+
+    def _assert_tensor_list_equal(self, output, expected, message):
+        self.assertEqual(len(output), len(expected), message)
+        for out_item, exp_item in zip(output, expected):
+            self._assert_tensor_equal(out_item, exp_item, message)
 
     @classmethod
     def _test_gather(cls, test_data, world_size, init_pg, c2p, p2c):
@@ -69,9 +89,10 @@ class HcclGatherTest(TestCase):
         for _ in range(world_size):
             rank, dst, output = c2p.get()
             if rank == 0:
-                for i, j in zip(output, expected):
-                    self.assertEqual(i, j,
-                                     ("rank {} Expect receive tensor {} but got {}.").format(rank, expected, output))
+                self._assert_tensor_list_equal(
+                    output,
+                    expected,
+                    ("rank {} Expect receive tensor {} but got {}.").format(rank, expected, output))
 
         for _ in range(world_size):
             p2c.put(0)
@@ -82,7 +103,7 @@ class HcclGatherTest(TestCase):
     @skipIfUnsupportMultiNPU(2)
     def test_gather_dist(self):
         ranks = [2]
-        dtypes = [torch.float32, torch.float16, torch.int32, torch.uint8]
+        dtypes = [torch.float32, torch.float16, torch.int32, torch.uint8, torch.uint16, torch.uint32, torch.uint64]
         for rank in ranks:
             for _dtype in dtypes:
                 _input = torch.tensor([rank], dtype=_dtype)
@@ -95,7 +116,7 @@ class HcclGatherTest(TestCase):
     @skipIfUnsupportMultiNPU(2)
     def test_gather_object_dist(self):
         ranks = [2]
-        dtypes = [torch.float32, torch.float16, torch.int32, torch.uint8]
+        dtypes = [torch.float32, torch.float16, torch.int32, torch.uint8, torch.uint16, torch.uint32, torch.uint64]
         for rank in ranks:
             for _dtype in dtypes:
                 _input = torch.tensor([rank], dtype=_dtype)

@@ -15,6 +15,7 @@ from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
 class HcclAllGatherTestBase(TestCase):
+    _UINT_DTYPES = (torch.uint16, torch.uint32, torch.uint64)
 
     @classmethod
     def _init_dist_hccl(cls, rank, world_size):
@@ -24,6 +25,33 @@ class HcclAllGatherTestBase(TestCase):
         torch_npu.npu.set_device(rank)
         dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
         return dist
+
+    def _is_uint_tensor(self, value):
+        if not isinstance(value, torch.Tensor):
+            return False
+        return value.dtype in self._UINT_DTYPES
+
+    def _use_uint_compare(self, left, right):
+        return self._is_uint_tensor(left) or self._is_uint_tensor(right)
+
+    def _assert_tensor_equal(self, output, expected, message):
+        if self._use_uint_compare(output, expected):
+            self.assertTrue(torch.equal(output, expected), message)
+            return
+        self.assertEqual(output, expected, message)
+
+    def _assert_output_equal(self, output, expected, message):
+        if isinstance(output, torch.Tensor) and isinstance(expected, torch.Tensor):
+            self._assert_tensor_equal(output, expected, message)
+            return
+
+        if isinstance(output, list) and isinstance(expected, list):
+            self.assertEqual(len(output), len(expected), message)
+            for out_item, exp_item in zip(output, expected):
+                self._assert_tensor_equal(out_item, exp_item, message)
+            return
+
+        self.assertEqual(output, expected, message)
 
     def _test_multiprocess(self, f, init_pg, expected, input1, world_size):
         ctx = mp.get_context('spawn')
@@ -40,8 +68,10 @@ class HcclAllGatherTestBase(TestCase):
 
         for _ in range(world_size):
             rank, output = c2p.get()
-            self.assertEqual(output, expected,
-                             ("rank {} Expect receive tensor {} but got {}.").format(rank, expected, output))
+            self._assert_output_equal(
+                output,
+                expected,
+                ("rank {} Expect receive tensor {} but got {}.").format(rank, expected, output))
 
         for _ in range(world_size):
             p2c.put(0)
@@ -83,8 +113,10 @@ class HcclAllGatherTestBase(TestCase):
 
         for _ in range(world_size):
             rank, output = c2p.get()
-            self.assertEqual(output, cpu_expected,
-                             ("rank {} Expect receive tensor {} but got {}.").format(rank, cpu_expected, output))
+            self._assert_output_equal(
+                output,
+                cpu_expected,
+                ("rank {} Expect receive tensor {} but got {}.").format(rank, cpu_expected, output))
 
         for _ in range(world_size):
             p2c.put(0)
@@ -170,6 +202,20 @@ class HcclAllGatherTest(HcclAllGatherTestBase):
                 if shape[0] == np.bool_:
                     continue
                 _, input1 = create_common_tensor(shape, -10, 10)
+                expected = self._construct_excepted_result(input1, world_size)
+                self._test_multiprocess(HcclAllGatherTest._test_all_gather,
+                                        HcclAllGatherTest._init_dist_hccl, expected, input1, world_size)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_all_gather_uint_dist(self):
+        ranks = [2]
+        dtype_list = [np.uint16, np.uint32, np.uint64]
+        shape_format = [
+            [i, -1, [4, 9]] for i in dtype_list] + \
+            [[i, -1, [8]] for i in dtype_list]
+        for world_size in ranks:
+            for shape in shape_format:
+                _, input1 = create_common_tensor(shape, 0, 10)
                 expected = self._construct_excepted_result(input1, world_size)
                 self._test_multiprocess(HcclAllGatherTest._test_all_gather,
                                         HcclAllGatherTest._init_dist_hccl, expected, input1, world_size)
