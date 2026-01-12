@@ -209,6 +209,15 @@ class GridNpu(GridExpr):
         self.z_grid = grid_fn(2)
 
 
+def is_namedtuple_isinstance(obj):
+    return (
+        isinstance(obj, tuple) and 
+        hasattr(obj, '_fields') and 
+        hasattr(obj, '_asdict') and 
+        callable(getattr(obj, '_asdict'))
+    )
+
+
 class GridExprNpu(GridExpr):
     @staticmethod
     def from_meta_and_set_numel(
@@ -281,6 +290,8 @@ class TritonCompileResultNpu(TritonCompileResult):
         binary_shared = (
             binary.shared if hasattr(binary, "shared") else binary.metadata.shared
         )
+        if is_namedtuple_isinstance(binary.packed_metadata):
+            binary.packed_metadata = binary.packed_metadata._asdict()
 
         scope = {
             "grid_meta": cfg.kwargs,
@@ -494,7 +505,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 exc = e
         if len(compile_results) == 0:
             raise NoTritonConfigsError(
-                f"No valid triton configs. {type(exc).__name__}: {exc} \nStack trace:{exc_stack}"
+                f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
             )
         self.compile_results = compile_results
         self.configs = None
@@ -1521,6 +1532,60 @@ def _precompile_worker_parallel(self):
 
     if not self.configs:
         raise NoTritonConfigsError("No triton configs are available")
+    
+    config_len = len(self.configs)
+    compile_exc_results = [None for _ in range(config_len)]
+    compile_exc_stack_results = ["" for _ in range(config_len)]
+
+    def worker(i, kernel_config):
+        try:
+            return self._precompile_config(kernel_config)
+        except Exception as e:
+            import traceback
+            compile_exc_stack_results[i] = traceback.format_exc()
+            compile_exc_results[i] = e
+            return None
+
+    tasks = []
+    for i, c in enumerate(self.configs):
+        task_handler = compile_thread_pool.submit(worker, i, c)
+        tasks.append(task_handler)
+    
+    from torch._dynamo.device_interface import DeviceGuard
+    device_interface = self.get_device_interface()
+    # load binary to the correct device
+    compile_results = []
+    with DeviceGuard(device_interface, self.triton_meta["device"]):
+        # need to initialize context
+        device_interface.synchronize(device_interface.current_device())
+        for future in as_completed(tasks):
+            compiled_kernel = future.result()
+            if compiled_kernel is None:
+                continue
+            compile_results.append(compiled_kernel)
+
+    if len(compile_results) == 0:
+        raise NoTritonConfigsError(
+            f"No valid triton configs. {type(exc).__name__}: {exc} \nStack trace:{exc_stack}"
+        )
+    self.compile_results = compile_results
+    self.configs = None
+
+
+def precompile_parallel(
+    self,
+    warm_cache_only=False,
+    reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
+):
+    config_len = len(self.configs)
+    compile_results = [None for _ in range(config_len)]
+    exc_results = [None for _ in range(config_len)]
+    exc_stack_results = ["" for _ in range(config_len)]
+    task_queue = Queue()
+    
+    
+    for i, c in enumerate(self.configs):
+        task_queue.put((i, c))
 
     config_len = len(self.configs)
     compile_exc_results = [None for _ in range(config_len)]
@@ -1573,22 +1638,25 @@ def precompile_parallel(
     if warm_cache_only:
         self._precompile_worker_parallel()
         return
+    with self.lock:
+        thread_num = min(config_len, npu_config.max_precompiled_thread_num)
+        threads = []
+        if self.compile_results:
+            for result in self.compile_results:
+                TritonBundler.put(
+                    triton_hash_to_path_key(result.kernel.hash),
+                    self.triton_meta.get("device", 0),
+                )
+            self._make_launchers()
+            return
+        if self.launchers:
+            raise AssertionError("Before _precompile_worker, launchers must bt empty")
 
-    if self.compile_results:
-        for result in self.compile_results:
-            TritonBundler.put(
-                triton_hash_to_path_key(result.kernel.hash),
-                self.triton_meta.get("device", 0),
-            )
-        self._make_launchers()
-        return
+        if not self.configs:
+            raise NoTritonConfigsError("No triton configs are available")
 
-    if self.launchers:
-        raise AssertionError("Before _precompile_worker, launchers must bt empty")
-    if not self.configs:
-        raise NoTritonConfigsError("No triton configs are available")
-    if reload_kernel is not None:
-        self._reload_kernel = reload_kernel
+        if reload_kernel is not None:
+            self._reload_kernel = reload_kernel
 
     config_len = len(self.configs)
     compile_results = []
