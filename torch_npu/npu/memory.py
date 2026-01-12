@@ -167,6 +167,7 @@ def host_empty_cache():
     """
     torch_npu._C._npu_hostEmptyCache()
 
+
 def empty_virt_addr_cache():
     r"""Light-weight version of empty_cache(). It only unmaps virtual address,
     and store the free physical handles for later malloc.
