@@ -273,7 +273,7 @@ def _jit_script(obj, *args, **kwargs):
     except Exception:
         if not _warned_jit_fallback:
             _warned_jit_fallback = True    
-            warnings.warning(
+            warnings.warn(
                 "torch.jit.script failed, return function (warn only once)",
                 RuntimeWarning,
             )
