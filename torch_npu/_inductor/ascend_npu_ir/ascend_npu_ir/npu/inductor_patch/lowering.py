@@ -6612,7 +6612,7 @@ def split_last_continuous(lst):
 def sum_(x, axis=None, keepdims=False, *, dtype=None):
     if axis and axis[-1] < 0:
         offset = len(x.get_size())
-        axis = [ax + offset for ax in axis]
+        axis = [ax + offset if ax < 0 else ax for ax in axis]
     if (
         is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
     ) and dtype is None:
