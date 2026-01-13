@@ -926,6 +926,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 )
             ]
 
+
         (launcher, ) = self.launchers
         if launcher.store_cubin and (not benchmark_run or not self.cuda_kernel_saved):
             self.save_gpu_kernel(stream, launcher)
