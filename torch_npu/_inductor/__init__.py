@@ -4,8 +4,8 @@ if os.getenv('TORCHINDUCTOR_MAX_AUTOTUNE', '0') == '1':
     try:
         import torch_mlir
         from torch_mlir import ir
-    except Exception as import_error:
-        raise ImportError("torch_mlir is not installed, install it first.") from import_error
+    except:
+        raise ImportError("torch_mlir is not installed, install it first.")
     from .ascend_npu_ir.build_ext import build_ascend_npu_ir_ext, set_torch_npu_library_path
     _has_inited = False
     if not _has_inited:
@@ -38,6 +38,7 @@ else:
     from .runtime import _load_cached_autotuning
     from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
+    from .shape_handling import NPUShapeHandling, patch_shape_handling
 
     set_compile_threads()
     disable_comprehensive_padding()
@@ -101,11 +102,13 @@ else:
     _register_npu_inductor_fallbacks()
     _register_npu_inductor_decompositons()
 
+
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
         from torch._inductor.triton_heuristics import CachingAutotuner
         from .npu_triton_heuristics import benchmark_all_configs
         CachingAutotuner.benchmark_all_configs = benchmark_all_configs
+
 
     if (aggresive_autotune):
         _replace_benchmark_all_configs()
@@ -116,8 +119,33 @@ else:
     InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
     autotune_cache._load_cached_autotuning = _load_cached_autotuning
 
+
+    def patch_device_override_func():
+        def get_device_op_overrides_patch(device_name: str):
+            def register_cpu_backend():
+                from torch._inductor.codegen import cpu_device_op_overrides
+
+                return
+
+            def register_mps_backend():
+                from torch._inductor.codegen import mps_device_op_overrides
+
+                return
+
+            backend_factory = {"cpu": register_cpu_backend, "mps": register_mps_backend}
+
+            if device_name not in torch._inductor.codegen.common.device_op_overrides_dict:
+                if device_name not in backend_factory:
+                    raise ValueError("backend not found: ", device_name)
+                backend_factory[device_name]()
+
+            return torch._inductor.codegen.common.device_op_overrides_dict[device_name]
+
+        torch._inductor.graph.get_device_op_overrides = get_device_op_overrides_patch
+
     register_fa_pass()
     patch_cache_base_get_system()
     patch_is_gpu()
     patch_has_triton()
     disable_foreach()
+    patch_device_override_func()
