@@ -241,7 +241,7 @@ struct HostAllocator {
             Block &block = it->second;
             if (!block.allocated) {
                 if (aclrtFreeHost(block.ptr) != ACL_ERROR_NONE) {
-                    ASCEND_LOGE("free host pin failed!");
+                    ASCEND_LOGE("free host memory failed!");
                 } else {
                     it = blocks.erase(it);
                 }
