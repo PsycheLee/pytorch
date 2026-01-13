@@ -4,7 +4,7 @@ from torch.testing._internal.common_utils import run_tests
 from torch._inductor.codecache import CacheBase
 from testutils import TestUtils
 import torch_npu
-import torch_npu._inductor._lazy_init
+import torch_npu._inductor
 
 
 class TestCodeCache(TestUtils):
