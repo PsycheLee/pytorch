@@ -239,11 +239,12 @@ struct HostAllocator {
         // free and erase non-allocated blocks
         for (auto it = blocks.begin(); it != blocks.end();) {
             Block &block = it->second;
-            if (aclrtFreeHost(block.ptr) != ACL_ERROR_NONE) {
-                ASCEND_LOGE("free host pin failed!");
-            }
             if (!block.allocated) {
-                it = blocks.erase(it);
+                if (aclrtFreeHost(block.ptr) != ACL_ERROR_NONE) {
+                    ASCEND_LOGE("free host pin failed!");
+                } else {
+                    it = blocks.erase(it);
+                }
             } else {
                 block.streams.clear();
                 ++it;
