@@ -170,7 +170,8 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
     @staticmethod
     def frexp(x):
         cache_key = f"frexp({x})"
-        if cse_val := V.kernel.cse.try_get(cache_key):
+        cse_val = V.kernel.cse.try_get(cache_key)
+        if cse_val:
             return cse_val
 
         mantissa = V.kernel.cse.newvar(dtype=x.dtype, shape=x.shape)
