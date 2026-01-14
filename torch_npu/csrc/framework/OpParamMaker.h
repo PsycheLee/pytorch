@@ -403,6 +403,8 @@ private:
 void SetDeterministic(bool isOpapi = true);
 void SetDeterministicOps(bool deterministicAlgorithmsStatus);
 
+void SetStrongConsistency();
+
 } // namespace native
 } // namespace at_npu
 
