@@ -56,14 +56,7 @@ except ImportError:
 
 id_iter = count()
 
-FORCE_FALLBACK_KERNELS = {
-    "akg_fused_add_embedding_0_auto_fallback",
-    "akg_fused_add_mul_1_auto_fallback",
-    "akg_fused__native_batch_norm_legit_no_training_relu_2_auto_fallback",
-    "akg_fused_cat_3_auto_fallback",
-    "akg_fused_addmm_4_auto_fallback",
-    "akg_fused_sigmoid_5_auto_fallback"
-}
+FORCE_FALLBACK_KERNELS = {}
 
 def default_cache_dir() -> str:
     sanitized_username = re.sub(r'[\\/:*?"<>|]', "_", getpass.getuser())
@@ -203,6 +196,9 @@ class AkgScheduling(NpuMlirScheduling):
 
     def define_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
         print(f"[AKG] define_kernel: 开始定义 kernel, mode={mode}", flush=True)
+
+        if mode is None:
+            mode = anir_config._get_compile_mode()
         wrapper = V.graph.wrapper_code
         kernel_key = (src_code, tuple(mlir_kernel.non_contiguous_indices))
         
@@ -215,17 +211,25 @@ class AkgScheduling(NpuMlirScheduling):
                 if config.triton.descriptive_names
                 else ""
             )
-            kernel_name = "_".join(
-                ["akg", fused_name, wrapper.next_kernel_suffix(), "auto_fallback"]
-            )
+
+            if mode in ["complete_fallback", "auto_fallback"]:
+                fx_graph_suffix = f"{next(id_iter)}"
+                kernel_name = "_".join(["akg", fused_name, fx_graph_suffix, "auto_fallback"])
+            else:
+                kernel_suffix = wrapper.next_kernel_suffix()
+                kernel_name = "_".join(["akg", fused_name, kernel_suffix])
+            
             is_dynamic = mlir_kernel._is_dynamic
             current_device = V.graph.get_current_device_or_throw()
             
             traced_graph_hash = code_hash(
                 traced_graph.print_readable(print_output=False) + kernel_name
             )
-            
-            print(f"[AKG] define_kernel: kernel_name={kernel_name}, traced_graph_hash={traced_graph_hash}, is_dynamic={is_dynamic}, num_outputs={mlir_kernel.num_outputs}", flush=True)
+
+            num_call_functions = get_num_call_functions(mlir_kernel._gm)
+
+            if num_call_functions <= 1 or kernel_name in anir_config.force_fallback_kernel_names:
+                mode = "complete_fallback"
 
             kernel_meta = {
                 'device_str': current_device.type,
@@ -244,36 +248,58 @@ class AkgScheduling(NpuMlirScheduling):
 
             wrapper.src_to_kernel[kernel_key] = kernel_name
             subs_name = kernel_name if config.triton.unique_kernel_names else "akg_"
-
-            src_code = src_code.replace("MODEL_NAME", kernel_name)
-            _basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
             compile_wrapper = IndentedBuffer()
-            compile_wrapper.writeline(f"async_compile.akg_auto_fallback({subs_name!r}, '''")
-            compile_wrapper.splice(src_code, strip=True)
-            compile_wrapper.writeline(f"''', kernel_meta={kernel_meta})")
+            if mode == "auto_fallback":
+                src_code = src_code.replace("MODEL_NAME", kernel_name)
+                _basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
+            
+                compile_wrapper.writeline(f"async_compile.akg_auto_fallback({subs_name!r}, '''")
+                compile_wrapper.splice(src_code, strip=True)
+                compile_wrapper.writeline(f"''', kernel_meta={kernel_meta})")
 
-            metadata_comment = f"# kernel path: {kernel_path}"
-            origins, detailed_origins = get_kernel_metadata(mlir_kernel._snodes, wrapper)
-            metadata_comment += "\n" + origins + "\n" + detailed_origins
-            wrapper.define_kernel(
-                kernel_name, compile_wrapper.getvalue(), metadata_comment
-            )
+                metadata_comment = f"# kernel path: {kernel_path}"
+                origins, detailed_origins = get_kernel_metadata(mlir_kernel._snodes, wrapper)
+                metadata_comment += "\n" + origins + "\n" + detailed_origins
+                wrapper.define_kernel(
+                    kernel_name, compile_wrapper.getvalue(), metadata_comment
+                )
 
-            if metrics.is_metric_table_enabled("kernel_metadata"):
-                metrics.log_kernel_metadata(kernel_name, kernel_path, src_code)
-        
-            # 保存 FX graph 到缓存（用于 fallback）
-            cache_root = ensure_cache_dir()
-            dump_path = os.path.join(
-                cache_root, 
-                anir_config.traced_graph_cache or "traced_graph_cache", 
-                str(current_device.index), 
-                traced_graph_hash
-            )
-            if not os.path.exists(dump_path):
-                os.makedirs(dump_path, exist_ok=True)
-                to_folder(mlir_kernel._gm, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
-                print("[AKG] traced graph dumped to:", dump_path, flush=True)
-                print("[AKG] dump_path entries:", os.listdir(dump_path), flush=True)
+                if metrics.is_metric_table_enabled("kernel_metadata"):
+                    metrics.log_kernel_metadata(kernel_name, kernel_path, src_code)
+            elif mode == "complete_fallback":
+                compile_wrapper.writeline(f"async_compile.import_fx({kernel_name!r}, kernel_meta={kernel_meta})")
+                metadata_comment = f'"""\n{mlir_kernel._gm.print_readable(print_output=False)}\n"""'
+                wrapper.define_kernel(kernel_name, compile_wrapper.getvalue(), metadata_comment)
+            else:
+                # TODO
+                src_code = src_code.replace("MODEL_NAME", kernel_name)
+                _basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
+                compile_wrapper.writeline(f"async_compile.akg_auto_fallback({subs_name!r}, '''")
+                compile_wrapper.splice(src_code, strip=True)
+                compile_wrapper.writeline(f"''', kernel_meta={kernel_meta})")
+
+                metadata_comment = f"# kernel path: {kernel_path}"
+                origins, detailed_origins = get_kernel_metadata(mlir_kernel._snodes, wrapper)
+                metadata_comment += "\n" + origins + "\n" + detailed_origins
+                wrapper.define_kernel(
+                    kernel_name, compile_wrapper.getvalue(), metadata_comment
+                )
+
+                if metrics.is_metric_table_enabled("kernel_metadata"):
+                    metrics.log_kernel_metadata(kernel_name, kernel_path, src_code)
+
+            if mode in ["complete_fallback", "auto_fallback"]:
+                cache_root = ensure_cache_dir()
+                dump_path = os.path.join(
+                    cache_root, 
+                    anir_config.traced_graph_cache or "traced_graph_cache", 
+                    str(current_device.index), 
+                    traced_graph_hash
+                )
+                if not os.path.exists(dump_path):
+                    os.makedirs(dump_path, exist_ok=True)
+                    to_folder(mlir_kernel._gm, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
+                    print("[AKG] traced graph dumped to:", dump_path, flush=True)
+                    print("[AKG] dump_path entries:", os.listdir(dump_path), flush=True)
 
         return kernel_name
