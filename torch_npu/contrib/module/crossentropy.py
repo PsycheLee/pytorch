@@ -10,7 +10,7 @@ class LabelSmoothingCrossEntropy(nn.Module):
 
     Args:
         smooth_factor (float): default 0. If label_smoothing using, using 0.1([0, 1]) instead.
-        num_classes (float): classes numbers using for onehot.
+        num_classes (int): classes numbers using for onehot.
 
     Returns:
         float: tensors of shape (k, 5) and (k, 1). Labels are 0-based.
