@@ -166,6 +166,7 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
 
         var.mask_vars = indexing.mask_vars
         return var
+
     @staticmethod
     def frexp(x):
         cache_key = f"frexp({x})"

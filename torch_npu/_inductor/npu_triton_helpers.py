@@ -21,6 +21,7 @@ def minimum(a, b):
 triton_helpers.maximum = maximum
 triton_helpers.minimum = minimum
 
+
 @triton.jit
 def frexp(x):
     # TODO(isuruf): use inline_asm_elementwise here
