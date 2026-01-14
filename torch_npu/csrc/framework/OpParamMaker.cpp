@@ -152,15 +152,8 @@ inline void SetStrongConsistencyOption(bool strongConsistencyStatus)
     }
 }
 
-void SetStrongConsistency()
+void SetStrongConsistency(bool strongConsistencyStatus = at_npu::native::env::CheckStrongConsistency())
 {
-    bool flag = at_npu::native::env::CheckStrongConsistency();
-    int strongConsistencyStatus = 0;
-    if (flag) {
-        strongConsistencyStatus = 1;
-    } else {
-        strongConsistencyStatus = 0;
-    }
     SetStrongConsistencyOption(strongConsistencyStatus);
 }
 
