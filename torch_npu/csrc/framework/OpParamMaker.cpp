@@ -24,6 +24,7 @@ namespace native {
 
 static bool deterministicaclnn_oldstatus = false;
 static bool aclop_deterministicaclnn_oldstatus = false;
+static bool strongConsistencyaclnn_oldstatus = false;
 static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.dispatch");
 
 void OpAttrMaker::Set(aclopAttr *attr, const string &name, bool value)
@@ -131,6 +132,29 @@ void SetDeterministic(bool isOpapi)
 void SetDeterministicOps(bool deterministicAlgorithmsStatus)
 {
     SetDeterministicOption(deterministicAlgorithmsStatus, true);
+}
+
+inline void SetStrongConsistencyOption(bool strongConsistencyStatus)
+{
+    static bool ifInit = true;
+    if (ifInit) {
+        NPU_CHECK_ERROR(AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 0));
+        NPU_CHECK_ERROR(AclrtSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 0));
+        ifInit = false;
+    }
+
+    if (strongConsistencyaclnn_oldstatus != strongConsistencyStatus) {
+        NPU_CHECK_ERROR(
+            AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, strongConsistencyStatus ? 1 : 0));
+        NPU_CHECK_ERROR(
+            AclrtSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, strongConsistencyStatus ? 1 : 0));
+        strongConsistencyaclnn_oldstatus = strongConsistencyStatus;
+    }
+}
+
+void SetStrongConsistency(bool strongConsistencyStatus = at_npu::native::env::CheckStrongConsistency())
+{
+    SetStrongConsistencyOption(strongConsistencyStatus);
 }
 
 void OpCommandImpl::Run(
