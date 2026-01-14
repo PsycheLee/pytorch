@@ -487,11 +487,41 @@ def mem_get_info(device=None):
 
 
 def get_device_capability(device=None):
-    r"""Query the minor and major data of device. Cann does not
-    have a corresponding concept and is not supported. By default, it returns None
+    r"""Query the minor and major data of device.
+
+    This function can be configured via the TORCH_NPU_DEVICE_CAPABILITY environment variable. 
+    The format should be "major.minor", e.g., "9.0" or "8.0".
+
+    Args:
+        device (torch.device or int, optional): device for which to return the device capability.
+
+    Returns:
+        tuple(int, int): the device capability of the device. Returns the tuple(major, minor) configured via 
+        TORCH_NPU_DEVICE_CAPABILITY, or None if TORCH_NPU_DEVICE_CAPABILITY not configured.
+
+    Example:
+        >>> print(torch_npu.npu.get_device_capability())
+        None
+        >>> os.environ['TORCH_NPU_DEVICE_CAPABILITY'] = '8.0'
+        >>> print(torch_npu.npu.get_device_capability())
+        (8, 0)
+        >>> print(torch_npu.npu.get_device_capability(0))
+        (8, 0)
     """
-    warnings.warn("torch.npu.get_device_capability isn't implemented!")
-    return None
+    capability_str = os.getenv("TORCH_NPU_DEVICE_CAPABILITY")
+    
+    if not capability_str:
+        warnings.warn("You cann set the device capability via the environment variable TORCH_NPU_DEVICE_CAPABILITY.")
+        return None
+
+    try:
+        major, minor = map(int, capability_str.split('.'))
+        return (major, minor)
+    except (ValueError, AttributeError):
+        warnings.warn(
+            f"torch.npu.get_device_capability can't parse TORCH_NPU_DEVICE_CAPABILITY environment variable: {capability_str}"
+        )
+        return None
 
 
 def utilization(device=None):
