@@ -170,13 +170,13 @@ def _detect_non_cpu_tensor(graph):
 def patch_inductor_wrapper():
     from typing import Any, Optional
     from torch import _TorchCompileInductorWrapper
+    from torch.utils._config_module import Config, ConfigModule, _ConfigEntry
     src_call = _TorchCompileInductorWrapper.__call__
     src_apply_options = _TorchCompileInductorWrapper.apply_options
+    src_init = _TorchCompileInductorWrapper.__init__
+    src_get_config_copy = ConfigModule.get_config_copy
     
     def new_call(self, model_, inputs_):
-        if self.config.get('max_autotune', False):
-            import os
-            os.environ['TORCHINDUCTOR_MAX_AUTOTUNE'] = '1'
         if not is_inductor_npu_initialized():
             # For each model_, detect at most once.
             try:
@@ -195,9 +195,42 @@ def patch_inductor_wrapper():
                 register_inductor_npu()
             torch_npu._inductor.patch_shape_handling()
         src_apply_options(self, options)
+        
+    def new_get_config_copy(self) -> Dict[str, Any]:
+        ori_dict = src_get_config_copy(self)
+        if "mlir_backend" not in ori_dict:
+            ori_dict["mlir_backend"] = False
+            self._config["mlir_backend"] = _ConfigEntry(Config(default=False, value_type=bool))
+        return ori_dict
+    
+    def new_init(self, mode, options, dynamic):
+        src_init(self, mode, options, dynamic)
+        if self.config.get("mlir_backend", False):
+            import os	 
+            os.environ['TORCHINDUCTOR_MLIR_BACKEND'] = '1'
+            try:
+                import torch_mlir
+                from torch_mlir import ir
+            except ImportError as e:
+                raise ImportError("torch_mlir is not installed, install it first.") from e
+            from torch_npu._inductor.ascend_npu_ir.build_ext import (
+                build_ascend_npu_ir_ext,
+                set_torch_npu_library_path,
+            )
+
+            _has_inited = False
+            if not _has_inited:
+                _has_inited = True
+                build_ascend_npu_ir_ext()
+            set_torch_npu_library_path()
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
+                npu_inductor_plugin,
+            )
     
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.apply_options = new_apply_options
+    _TorchCompileInductorWrapper.__init__ = new_init
+    ConfigModule.get_config_copy = new_get_config_copy
 
 
 def patch_dynamo_optimize():
