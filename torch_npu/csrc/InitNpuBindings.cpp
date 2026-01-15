@@ -158,6 +158,9 @@ void THNPEvent_init(PyObject *module);
 void THNPGraph_init(PyObject *module);
 void THNPMemPool_init(PyObject* module);
 void THNPShapeHandling_init(PyObject* module);
+#ifndef BUILD_LIBTORCH
+void THDVM_init(PyObject* module);
+#endif
 PyMethodDef* THNPModule_get_methods();
 
 static std::vector<PyMethodDef> methods;
@@ -200,6 +203,9 @@ PyObject* initModule()
     THNPGraph_init(module);
     THNPMemPool_init(module);
     THNPShapeHandling_init(module);
+#ifndef BUILD_LIBTORCH
+    THDVM_init(module);
+#endif
 
     RegisterNPUDeviceProperties(module);
     BindGetDeviceProperties(module);
