@@ -678,7 +678,7 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
     cast_dtype_limit = [torch.float32, torch.int32, torch.bool]
     changed = False
     for node in list(graph.nodes):  # 使用list避免修改时迭代问题
-        if node.op == 'call_function'and node.target == torch.arange \
+        if node.op == 'call_function' and node.target == torch.arange \
             and node.kwargs.get('dtype', None) == torch.int64:
             # 步骤1: 动态提取 start/end/step (处理不同 args 长度)
             args_len = len(node.args)
