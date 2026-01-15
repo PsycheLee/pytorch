@@ -209,7 +209,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
     # axis mask
     def _codegen_mask(self):
         codegen_mask = self.is_tiling_axis and not self.is_no_loop_axis
-        if V.kernel.is_pure_simt_kernel():
+        if V.kernel.is_unified_simt_kernel():
             codegen_mask = self.is_tiling_axis
         if codegen_mask:
             BLOCK_NAME = f"{self.name.upper()}BLOCK"
@@ -742,7 +742,7 @@ class NPUIndexTritonKernel(TritonKernel):
             inductor_meta["kernel_num_gb"] = num_gb
 
         self.gen_numel_args(signature, triton_meta_signature, argdefs)
-        if self.is_pure_simt_kernel():
+        if self.is_unified_simt_kernel():
             triton_meta["configs"] = [config_of(signature)]
         self.triton_meta = triton_meta
 
@@ -814,7 +814,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 val = int(simplified_tree_numel)
             else:
                 continue
-            if self.is_pure_simt_kernel():
+            if self.is_unified_simt_kernel():
                 val = next_power_of_2(val)
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
         
@@ -826,7 +826,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 else:
                     continue
                 code.writeline(f"{axis.name}_numel = {val}")
-                if self.is_pure_simt_kernel():
+                if self.is_unified_simt_kernel():
                     code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {next_power_of_2(val)}")
                 else:
                     code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
@@ -1303,15 +1303,15 @@ class NPUIndexTritonKernel(TritonKernel):
             self.reduce_analysis = ReductionAnalysis(self)
         return self.reduce_analysis.reduced_dim
     
-    def is_pure_simt_kernel(self):
-        return self.npu_kernel_type == NPUKernelType.SIMT_ONLY
+    def is_unified_simt_kernel(self):
+        return self.npu_kernel_type == NPUKernelType.SIMT_ONLY or self.npu_kernel_type == NPUKernelType.SIMD_SIMT_MIX
 
     def filter_masks(self, mask_vars):
         mask_vars_copy = mask_vars.copy()
         masked_axis_name = []
         for node in self.sorted_axis:
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
-            if self.is_pure_simt_kernel():
+            if self.is_unified_simt_kernel():
                 if not node.is_tiling_axis:
                     continue
             else:
