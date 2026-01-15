@@ -6,6 +6,7 @@ from torch.testing._internal.common_utils import (
 from testutils import TestUtils
 from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import dtype_optimal_pass
 
+
 @instantiate_parametrized_tests
 class DtypeOptimalPass(TestUtils):
     def create_gm(self, fn):

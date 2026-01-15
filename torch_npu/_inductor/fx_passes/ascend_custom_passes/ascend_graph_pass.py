@@ -679,7 +679,7 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
     changed = False
     for node in list(graph.nodes):  # 使用list避免修改时迭代问题
         if node.op == 'call_function'and node.target == torch.arange \
-            and 'dtype' in node.kwargs and node.kwargs['dtype'] == torch.int64:
+            and node.kwargs.get('dtype', None) == torch.int64:
             # 步骤1: 动态提取 start/end/step (处理不同 args 长度)
             args_len = len(node.args)
             start = 0
@@ -700,16 +700,13 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
             step = node.kwargs.get('step', step)
             # 如果 end 为 None，假设无限或跳过 (罕见，但安全)
             if end is None:
-                log.warning(f"[inductor_fx_pas]: Skipping dynamic arange without end in {node}.")
                 continue
             # 静态范围检查 (所有参数是常量)
             if all(isinstance(p, (int, float)) for p in [start, step, end]):
-                if step == 0:
-                    log.warning(f"[inductor_fx_pas]: Skipping node {node} due to zero step.")
+                if step == 0:   
                     continue
                 # 如果 step 非整数且 dtype 是 int，警告 (arange 会自动转为 float)
                 if not isinstance(step, int):
-                    log.warning(f"[inductor_fx_pas]: Non-integer step {step} in {node}, fallback to original dtype.")
                     continue
                 # 计算序列长度和 min/max 值
                 num_elements = math.ceil((end - start) / step) if step > 0 else math.ceil((start - end) / -step)
@@ -721,7 +718,7 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
         if node.op == 'call_method':
             input_node = node.args[0]
             input_fake = input_node.meta.get('example_value', None) if hasattr(input_node, 'meta') else None
-            input_dtype = input_fake.dtype if input_fake != None  else None
+            input_dtype = input_fake.dtype if input_fake is not None else None
             target_dtype = node.args[1] if len(node.args) > 1 else node.kwargs.get('dtype', None)
             if input_dtype in cast_dtype_limit and node.target == 'to' and target_dtype == torch.int64:
                 node.args = (node.args[0], torch.int32)
