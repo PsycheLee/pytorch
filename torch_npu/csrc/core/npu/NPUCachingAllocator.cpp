@@ -1162,7 +1162,7 @@ public:
             NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
         }
 
-        if (C10_LIKELY(captures_underway.empty())) {
+        if (!CachingAllocatorConfig::lazy_process_events() && C10_LIKELY(captures_underway.empty())) {
             // Processes end-of-life events for outstanding allocations used on
             // multiple streams (checks if their NPU-side uses are complete and
             // recycles their memory if so)
@@ -1191,6 +1191,11 @@ public:
             get_free_block(params) ||
             // Trigger callbacks and retry search
             (trigger_free_memory_callbacks(params) && get_free_block(params));
+        if (!block_found && CachingAllocatorConfig::lazy_process_events() && C10_LIKELY(captures_underway.empty())) {
+            // Lazy process events and free memory
+            process_events(context);
+            block_found = get_free_block(params);
+        }
         // Can't reuse an existing block; try to get a new one.
         if (!block_found) {
             // Do garbage collection if the flag is set.
