@@ -73,6 +73,7 @@ class TestLinearWeightQuant(TestCase):
         self.assertRtolEqual(cpu_out, npu_out.numpy(), 0.01)
 
     @SupportedDevices(['Ascend910_95'])
+    @SupportedDevices(['Ascend950'])
     def test_npu_linear_weight_quant_weight_dtype_hif8(self):
         m = 2
         k = 64
