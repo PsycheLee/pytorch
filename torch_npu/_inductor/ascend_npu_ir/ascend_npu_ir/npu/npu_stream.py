@@ -1,15 +1,28 @@
+from typing import (
+    Callable, 
+    Optional, 
+    Sequence, 
+    List,
+    Tuple
+)
+
 import torch
 import torch_npu
 import torch.library
 from torch.library import Library
 
-from typing import Callable, Optional, Sequence, List, Tuple
+
+# Not good implementation, but no other way
+def get_current_raw_stream(device):
+    return torch.npu.current_stream(device).npu_stream
+
 
 NPU_STREAMS = {}
 NPU_EVENTS = {}
 
 # create a library to hold the custom op
 npu_stream_lib = Library("npu_stream", "FRAGMENT")  # noqa
+inductor_npu_lib = Library("inductor_npu", "FRAGMENT")  # noqa
 
 def direct_register_custom_op(
     op_name: str,
@@ -183,7 +196,6 @@ def graph_break(
         outputs.append(torch.ops.npu_utils.graph_break(inp))
     return outputs
 
-inductor_npu_lib = Library("inductor_npu", "FRAGMENT")  # noqa
 
 def npu_fusion_attention(
     query: torch.Tensor, 
@@ -231,11 +243,15 @@ def npu_fusion_attention(
         sync=sync
     )
 
-    seed = torch.tensor([seed], device='npu', dtype=torch.int64)
-    offset = torch.tensor([offset], device='npu', dtype=torch.int64)
-    numels = torch.tensor([numels], device='npu', dtype=torch.int64)
+    seed = torch.tensor([seed], dtype=torch.int64)
+    offset = torch.tensor([offset], dtype=torch.int64)
+    numels = torch.tensor([numels], dtype=torch.int64)
 
-    return attention_score, softmax_max, softmax_sum, softmax_out, seed, offset, numels
+    attn_ret = (attention_score, softmax_max, softmax_sum, softmax_out, )
+    dropout_ret = (seed, offset, numels,)
+
+    return *attn_ret, *dropout_ret
+
 
 def npu_fusion_attention_fake(
     query: torch.Tensor, 
@@ -259,7 +275,6 @@ def npu_fusion_attention_fake(
     sync: bool = False
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     B = query.size(0)
-    N = head_num
     S1 = query.size(2)
     S2 = key.size(2)
 
@@ -277,17 +292,15 @@ def npu_fusion_attention_fake(
     softmax_max = torch.empty([B, head_num, S1, 8], dtype=torch.float32, device=query.device)
     softmax_sum = torch.empty([B, head_num, S1, 8], dtype=torch.float32, device=query.device)
     softmax_out = torch.empty([0], dtype=query.dtype, device=query.device)
-    seed = torch.empty([1], dtype=torch.int64, device=query.device)
-    offset = torch.empty([1], dtype=torch.int64, device=query.device)
-    numels = torch.empty([1], dtype=torch.int64, device=query.device)
+    seed = torch.empty([1], dtype=torch.int64, device='cpu')
+    offset = torch.empty([1], dtype=torch.int64, device='cpu')
+    numels = torch.empty([1], dtype=torch.int64, device='cpu')
 
-    return (attention_score,
-            softmax_max,
-            softmax_sum,
-            softmax_out,
-            seed,
-            offset,
-            numels)
+    attn_ret = (attention_score, softmax_max, softmax_sum, softmax_out, )
+    dropout_ret = (seed, offset, numels, )
+
+    return *attn_ret, *dropout_ret
+
 
 direct_register_custom_op(
     op_name="npu_fusion_attention",
@@ -347,6 +360,7 @@ def npu_fusion_attention_grad(
 
     return dq, dk, dv, dpse
 
+
 def npu_fusion_attention_grad_fake(
     query: torch.Tensor,
     key: torch.Tensor, 
@@ -392,6 +406,7 @@ direct_register_custom_op(
     dispatch_key='PrivateUse1'
 )
 
+
 class InductorNpuAttentionFunction(torch.autograd.Function):
     @staticmethod
     def forward(ctx, query, key, value, head_num, input_layout, pse=None, padding_mask=None, atten_mask=None, scale=1.0,
@@ -413,13 +428,14 @@ class InductorNpuAttentionFunction(torch.autograd.Function):
         ctx.next_tockens = next_tockens
         ctx.inner_precise = inner_precise
         ctx.prefix = prefix
-        # ctx.actual_seq_qlen = actual_seq_qlen
-        # ctx.actual_seq_kvlen = actual_seq_kvlen
         ctx.sparse_mode = sparse_mode
         ctx.gen_mask_parallel = gen_mask_parallel
         ctx.sync = sync
 
-        return attention_score, softmax_max, softmax_sum, softmax_out, seed, offset, numels
+        attn_ret = (attention_score, softmax_max, softmax_sum, softmax_out, )
+        dropout_ret = (seed, offset, numels)
+
+        return *attn_ret, *dropout_ret
 
     @staticmethod
     def backward(ctx, grad_attention_score, grad_softmax_max, grad_softmax_sum, grad_softmax_out, grad_seed, grad_offset, grad_numels):
@@ -433,10 +449,9 @@ class InductorNpuAttentionFunction(torch.autograd.Function):
             actual_seq_qlen=actual_seq_qlen, actual_seq_kvlen=actual_seq_kvlen, sparse_mode=ctx.sparse_mode,
             gen_mask_parallel=ctx.gen_mask_parallel, sync=ctx.sync
         )
-        return (
-        grad_query, grad_key, grad_value, None, None, grad_pse, None, None, None, None, None, None, None, None, None,
-        None, None, None, None, None, None, None, None, None, None, None)
+        return (grad_query, grad_key, grad_value, None, None, grad_pse, ) + (None, ) * 20
     
+
 def inductor_npu_fusion_attention(query, key, value, head_num, input_layout, pse=None, padding_mask=None,
                                atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647,
                                next_tockens=2147483647,
@@ -446,6 +461,7 @@ def inductor_npu_fusion_attention(query, key, value, head_num, input_layout, pse
                                            atten_mask, scale, keep_prob, pre_tockens, next_tockens,
                                            inner_precise, prefix, actual_seq_qlen, actual_seq_kvlen, sparse_mode,
                                            gen_mask_parallel, sync)
+
 
 def apply_inductor_npu_attention_patch():
     torch.ops.npu.npu_fusion_attention = inductor_npu_fusion_attention
