@@ -14,6 +14,7 @@ import sysconfig
 from sysconfig import get_paths
 from pathlib import Path
 from typing import Union
+import hashlib
 
 import distutils.ccompiler
 import distutils.command.clean
@@ -53,10 +54,18 @@ PGO_MODE = 0
 if os.environ.get("PGO_MODE") is not None:
     PGO_MODE = int(os.environ.get("PGO_MODE"))
 
-# change to use cxx11.abi in default since 2.7
-USE_CXX11_ABI = True
-if os.environ.get("_GLIBCXX_USE_CXX11_ABI") is not None and os.environ.get("_GLIBCXX_USE_CXX11_ABI") == "0":
-    USE_CXX11_ABI = False
+USE_CXX11_ABI = False
+if platform.machine() == "aarch64":
+    # change to use cxx11.abi in default since 2.6 (arm)
+    USE_CXX11_ABI = True
+
+if os.environ.get("_GLIBCXX_USE_CXX11_ABI") is not None:
+    if os.environ.get("_GLIBCXX_USE_CXX11_ABI") == "1":
+        USE_CXX11_ABI = True
+        if platform.machine() == "x86_64":
+            VERSION += "+cxx11-abi"
+    else:
+        USE_CXX11_ABI = False
 
 
 def get_submodule_folders():
@@ -80,7 +89,7 @@ def get_submodule_folders():
 def check_submodules():
     def not_exists_or_empty(folder):
         return not os.path.exists(folder) or (
-                os.path.isdir(folder) and len(os.listdir(folder)) == 0
+            os.path.isdir(folder) and len(os.listdir(folder)) == 0
         )
 
     folders = get_submodule_folders()
@@ -98,7 +107,49 @@ def check_submodules():
             sys.exit(1)
 
 
+def file_sha256(filename):
+    """calculate file sha256"""
+    with open(filename, "rb") as f:
+        sha256 = hashlib.sha256()
+        sha256.update(f.read())
+        hash_value = sha256.hexdigest()
+        return hash_value
+
+
+def download_miniz():
+    # 设置基础路径
+    miniz_url = "https://gitee.com/mirrors/pytorch/raw/v2.6.0/third_party/miniz-3.0.2/miniz.h"
+    miniz_dir = os.path.join(BASE_DIR, "third_party/miniz-3.0.2")
+    
+    if os.path.exists(miniz_dir):  # 检查目录是否存在
+        try:
+            shutil.rmtree(miniz_dir)  # 递归删除整个目录及内容
+            print(f"has cleaned {miniz_dir}")
+        except Exception as e:
+            print(f"clean {miniz_dir} failed, error: {str(e)}")
+            raise RuntimeError(f"clean {miniz_dir} failed") from e
+    
+    os.makedirs(miniz_dir, exist_ok=True)  # 重建空目录
+
+    # 获取wget绝对路径
+    wget_path = shutil.which("wget")
+    if not wget_path:
+        raise RuntimeError("wget not found, please install wget")
+
+    # 使用绝对路径下载文件
+    subprocess.check_call([
+        wget_path, 
+        miniz_url,
+        "--no-check-certificate",
+        "-O", os.path.join(miniz_dir, "miniz.h")
+    ])
+    miniz_hash256 = file_sha256(os.path.join(miniz_dir, "miniz.h"))
+    if miniz_hash256 != "f959f5dfb5c5d3ed0f55f3e7e455afbe1e924d64d74cd2dd374740b9d87abfd0":
+        raise RuntimeError("the sha256sum of miniz.h is not incorrect.")
+    
+
 check_submodules()
+download_miniz()
 
 
 def get_sha(pytorch_root: Union[str, Path]) -> str:
@@ -122,7 +173,10 @@ def generate_torch_npu_version():
     sha = get_sha(torch_npu_root)
     if os.getenv("BUILD_WITHOUT_SHA") is None:
         global VERSION
-        VERSION += "+git" + sha[:7]
+        if USE_CXX11_ABI and platform.machine() == "x86_64":
+            VERSION += ".git" + sha[:7]
+        else:
+            VERSION += "+git" + sha[:7]
     with os.fdopen(os.open(version_path, flags, modes), 'w') as f:
         f.write("__version__ = '{version}'\n".format(version=VERSION))
         f.write("git_version = {}\n".format(repr(sha)))
@@ -219,7 +273,7 @@ def check_torchair_valid(base_dir):
     # build with submodule of torchair, if path of torchair is valid
     torchair_path = os.path.join(base_dir, 'third_party/torchair/torchair')
     return os.path.exists(torchair_path) and (
-            os.path.isdir(torchair_path) and len(os.listdir(torchair_path)) != 0
+        os.path.isdir(torchair_path) and len(os.listdir(torchair_path)) != 0
     )
 
 
@@ -235,7 +289,7 @@ def generate_dbg_files_and_strip():
     library_files = [Path(i) for i in library_dir.rglob('*.so')]
     for library_file in library_files:
         subprocess.check_call(["eu-strip", library_file, "-f",
-                               str(dbg_dir.joinpath(library_file.name)) + ".debug"], cwd=BASE_DIR)  # Compliant
+                                str(dbg_dir.joinpath(library_file.name)) + ".debug"], cwd=BASE_DIR)  # Compliant
 
 
 def patchelf_dynamic_library():
@@ -414,12 +468,12 @@ class CPPLibBuild(build_clib, object):
         if DISABLE_RPC == 'FALSE':
             if check_tensorpipe_valid(BASE_DIR):
                 cmake_args.append('-DBUILD_TENSORPIPE=on')
-
+        
         if ENABLE_LTO == "TRUE":
             cmake_args.append('-DENABLE_LTO=on')
         if PGO_MODE != 0:
             cmake_args.append('-DPGO_MODE=' + str(PGO_MODE))
-
+        
         if USE_CXX11_ABI:
             cmake_args.append('-DGLIBCXX_USE_CXX11_ABI=1')
 
@@ -517,7 +571,7 @@ def build_Pybind11Extension():
         ],
     )
     return build_Pybind11
-            
+
 
 def get_src_py_and_dst():
     ret = []
@@ -550,7 +604,7 @@ def get_src_py_and_dst():
         "third_party/hccl/inc/*/*.h",
         "third_party/acl/inc/*/*/*.h",
         "torch_npu/csrc/distributed/HCCLUtils.hpp",
-        "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
+        "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp",
     ]
     add_ops_files(BASE_DIR, header_files)
     glob_header_files = []
@@ -581,7 +635,7 @@ def get_src_py_and_dst():
             os.path.relpath(src, os.path.join(BASE_DIR, "patch/include")))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
-
+    
     aot_inductor_files = [
         # Follow torch v2.6.0.
         # These aoti_runtime/*.cpp don't compile to libtorch_npu,
@@ -602,7 +656,7 @@ def get_src_py_and_dst():
         )
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
-
+        
     anir_files = [
         "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/_C/*.cpp",
         "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/_C/include/*.h",
@@ -619,7 +673,7 @@ def get_src_py_and_dst():
             os.path.relpath(src, os.path.join(BASE_DIR, "torch_npu")))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
-
+    
     return ret
 
 
@@ -761,7 +815,9 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
 ]
 
-requirements = ['torch==2.7.1+cpu' if platform.machine() == 'x86_64' else 'torch==2.7.1']
+requirements = ['torch==2.6.0+cpu' if platform.machine() == 'x86_64' else 'torch==2.6.0']
+if USE_CXX11_ABI:
+    requirements = ['torch==2.6.0+cpu.cxx11.abi'] if platform.machine() == 'x86_64' else ['torch==2.6.0']
 
 ext_modules = [CppExtension(
             'torch_npu._C',
@@ -792,7 +848,6 @@ setup(
     package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
     ext_modules=ext_modules,
     install_requires=requirements,
-
     extras_require={
     },
     package_data={
