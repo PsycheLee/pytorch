@@ -2,8 +2,7 @@
 #define NPUVARIABLES_H
 
 namespace c10_npu {
-  enum class SocVersion
-  {
+  enum class SocVersion {
     UnsupportedSocVersion = -1,
     Ascend910PremiumA = 100,
     Ascend910ProA,
@@ -36,9 +35,9 @@ namespace c10_npu {
     Ascend950 = Ascend910_95
   };
 
-  void SetSocVersion(const char *const socVersion);
+  void SetSocVersion(const char* const socVersion);
 
-  const SocVersion &GetSocVersion();
+  const SocVersion& GetSocVersion();
 
   bool IsSupportInfNan();
 
