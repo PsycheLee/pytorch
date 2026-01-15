@@ -14,7 +14,7 @@ from .. import config
 class TileGenerator:
 
     def __init__(self, numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
-                 configs, dtype, npu_kernel_type=NPUKernelType.SIMD, input_ptr_num=0, dual_reduction=False):
+                  dtype, npu_kernel_type=NPUKernelType.SIMD, input_ptr_num=0, dual_reduction=False):
         self.numels = numels.copy()
 
         self.blocks = [x for x in self.numels]
@@ -25,9 +25,8 @@ class TileGenerator:
         self.no_loop_axis = no_loop_axis
         self.split_axis = split_axis
         self.low_dims = low_dims
-        self.configs = configs
+        self.configs = []
         self.dtype_bytes = get_byte_per_numel(dtype)
-        self.stop_numel = 1024 // self.dtype_bytes
         self.block_name = {}
         self.sub_block_name = {}
         self.persistent_reduction = persistent_reduction
@@ -52,6 +51,15 @@ class TileGenerator:
         self.program_threshold = 0 if self.max_total_numel < 128 else self.program_threshold
         self.npu_kernel_type = npu_kernel_type
 
+    def reset_configs(self):
+        self.config = []
+        self.blocks = [x for x in self.numels]
+        self.candidate_blocks = []
+        self.sub_blocks = self.blocks.copy()
+        for axis, _ in enumerate(self.axis_name):
+            if axis not in self.tiling_axis and axis not in self.split_axis:
+                self.blocks[axis] = 1
+                self.sub_blocks[axis] = 1
 
     def calcu_last_split_blocks(self, axis):
         splits = 1
@@ -99,6 +107,22 @@ class TileGenerator:
                 smallest = numel
         return smallest
 
+    def is_available_simt_config(self, cfg: Config):
+        numel_sum = 1
+        for key, value in cfg.kwargs.items():
+            if not key.endswith('SUB'):
+                continue
+            if key.startswith('R') and self.persistent_reduction:
+                new_key = 'r' + key[1]
+                position = self.axis_name.index(new_key)
+                value = next_power_of_2(self.numels[position])
+            numel_sum = numel_sum * value
+
+        if numel_sum * self.dtype_bytes > 8 * 1024:
+            return False
+        else:
+            return True
+
     def fill_config(self, cfg, blocks):
         for axis in self.split_axis:
             cfg[self.block_name[axis]] = blocks[axis]
@@ -110,6 +134,7 @@ class TileGenerator:
             else:
                 tiling_numel = min(self.aligned_numel(self.sub_blocks[axis]), blocks[axis])
             cfg[self.sub_block_name[axis]] = tiling_numel
+        cfg["compile_mode"] = str(self.npu_kernel_type)
 
     def find_config(self, cfg):
         for config_var in self.configs:
@@ -122,10 +147,18 @@ class TileGenerator:
         self.fill_config(newcfg, candi_block)
         total_numel = self.calculate_config_numel(newcfg)
         stop_numel_threshold = 0 if len(self.configs) < 10 or self.tiny_kernel else self.stop_numel + 100
-        if self.valid_tile_numel(total_numel) and not self.find_config(newcfg) and total_numel >= stop_numel_threshold:
-            self.configs.append(Config(newcfg, num_warps=1, num_stages=1))
-            return True
-        return False
+        if not self.valid_tile_numel(total_numel):
+            return False
+        if self.find_config(newcfg):
+            return False
+        if total_numel < stop_numel_threshold:
+            return False
+        
+        # This is tmp check for simt overflow, and will be removed latter
+        if self.npu_kernel_type == NPUKernelType.SIMT_ONLY and not self.is_available_simt_config(newcfg):
+            return False
+        self.configs.append(Config(newcfg, num_warps=1, num_stages=1))
+        return True
 
     def desecnd_all_low_dims_with_all_blocks(self):
         restore_sub_blocks = {}
@@ -254,8 +287,30 @@ class TileGenerator:
             new_cfg.append(config_copied)
         self.configs.extend(new_cfg)
 
-    def descend_split_tiling(self):
+    def add_simt_num_warps(self):
+        configs_without_num_warps = copy.deepcopy(self.configs)
+        def add_simt_configs(origin_cfg, cfg_num_warps):
+            new_cfg = copy.deepcopy(origin_cfg)
+            new_cfg.num_warps = cfg_num_warps
+            self.configs.append(new_cfg)
+            return new_cfg
 
+        for self_config in configs_without_num_warps:
+            add_simt_configs(self_config, 4)
+            add_simt_configs(self_config, 8)
+            add_simt_configs(self_config, 16)
+            add_simt_configs(self_config, 32)
+
+    def add_extra_options(self):
+        if self.npu_kernel_type != NPUKernelType.SIMT_ONLY:
+            self.add_multibuffer()
+        if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
+            self.add_simt_num_warps()
+
+    def descend_split_tiling(self, npu_kernel_type=None):
+        self.reset_configs()
+        if npu_kernel_type:
+            self.npu_kernel_type= npu_kernel_type
         tiling_not_low_dims = [x for x in self.tiling_axis if x not in self.low_dims]
 
         def descend_split_axis():
@@ -292,4 +347,6 @@ class TileGenerator:
                 # descend low dims, need to descend all axis at the same time
             self.descend_all_low_dims()
             break
-        self.add_multibuffer()
+        self.add_extra_options()
+
+        return self.configs

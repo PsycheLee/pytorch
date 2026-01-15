@@ -26,7 +26,7 @@ byte_per_numel = {
 class NPUKernelType(Enum):
     SIMD = "simd"
     SIMT_ONLY = "simt_only"
-    SIMT_TEMPLATE = "simt_template"
+    SIMT_TEMPLATE = "unstructured_in_simt"
 
     def __str__(self):
         return self.value
