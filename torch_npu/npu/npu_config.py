@@ -156,10 +156,6 @@ class _npuConfig:
             option = {"ALLOW_INTERNAL_FORMAT": "enable" if value else "disable"}
             torch_npu._C._npu_setOption(option)
 
-        if name == "strong_consistency":
-            option = {"STRONG_CONSISTENCY": "enable" if value else "disable"}
-            torch_npu._C._npu_setOption(option)
-
 
 class _allowHF32Matmul:
     @classmethod

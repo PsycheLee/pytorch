@@ -525,6 +525,9 @@ def _comm_switch_nic(ranks, useBackup):
     torch_npu.npu.synchronize()
     return torch_npu.distributed.distributed_c10d._comm_switch_nic(ranks, useBackup)
 
+def use_consistent_algorithms(isEnable):
+    option = {"STRONG_CONSISTENCY": "enable" if isEnable else "disable"}
+    torch_npu._C._npu_setOption(option)
 
 class _NPUBase:
     is_npu = True
