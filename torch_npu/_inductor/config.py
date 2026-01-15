@@ -103,11 +103,12 @@ check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
 auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
 fallback_warning = os.environ.get("INDUCTOR_ASCEND_FALLBACK_WARNING", False)
 
-# while INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE = 0, use simd and simt_only
-inductor_indirect_memory_simt_template = os.environ.get("INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE", "1") == "1"
-
-# use indirect mem options on a5
-inductor_support_simt = os.environ.get('TRITON_EMBEDDING_FUSION', False)
+inductor_indirect_memory_mode=None
+if "Ascend910_95" in target.arch:
+    # A5 INDUCTOR_INDIRECT_MEMORY_MODE: simt_template, simt_only, simd_simt_mix
+    inductor_indirect_memory_mode = os.environ.get("INDUCTOR_INDIRECT_MEMORY_MODE", None)
+    if inductor_indirect_memory_mode not in [None, 'simt_template', "simt_only", 'simd_simt_mix']:
+        inductor_indirect_memory_mode = 'simt_template'
 
 # Trace fx graph when lowering and dump.
 dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
@@ -129,10 +130,6 @@ acc_comp_tol = {
 
 if 220 <= get_soc_version() < 240 or get_soc_version() >= 250:
     num_vector_core = num_cube_core * 2
-
-arch_support_simt = False
-if "Ascend910_95" in target.arch:
-    arch_support_simt = os.environ.get('TRITON_EMBEDDING_FUSION', False)
 
 use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
 max_cat_size_in_per_kernel = 4 * 1024
