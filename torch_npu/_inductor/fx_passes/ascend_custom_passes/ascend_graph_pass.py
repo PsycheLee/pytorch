@@ -3,36 +3,36 @@ import torch
 import torch.fx
 from .register_custom_pass import register_custom_pass
 from ..utils.check_op_util import (
-    is_zero_like, 
-    check_op_by_targets, 
-    is_one_like, 
-    try_match, 
-    is_cast_node, 
-    normalize_dtype, 
-    get_node_dtype, 
-    get_cast_dtype, 
-    check_cat_op, 
-    get_input_node, 
-    get_input_kw_node, 
-    check_support_op, 
-    _get_tensor_meta, 
-    check_view, 
-    check_act_op, 
-    check_squeeze_op, 
-    check_unsqueeze_op, 
+    is_zero_like,
+    check_op_by_targets,
+    is_one_like,
+    try_match,
+    is_cast_node,
+    normalize_dtype,
+    get_node_dtype,
+    get_cast_dtype,
+    check_cat_op,
+    get_input_node,
+    get_input_kw_node,
+    check_support_op,
+    _get_tensor_meta,
+    check_view,
+    check_act_op,
+    check_squeeze_op,
+    check_unsqueeze_op,
     check_where_op,
     check_embedding_op,
 )
 from ..utils.get_binary_fold_result import (
-    get_binary_fold_result, 
-    get_node_meta, 
-    get_node_shape, 
-    get_node_unique_id, 
-    has_storage_or_layout, 
-    _get_fold_result, 
-    _fold_slice, 
-    _fold_slice_scatter, 
-    get_slice_dim, 
+    get_binary_fold_result,
+    get_node_meta,
+    get_node_shape,
+    get_node_unique_id,
+    has_storage_or_layout,
+    _get_fold_result,
+    _fold_slice,
+    _fold_slice_scatter,
+    get_slice_dim,
     get_pad_dim_and_size,
 )
 from ..utils.fx_pass_level import PassType
@@ -535,7 +535,7 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
         if hasattr(copy_meta, "device") and hasattr(in_meta, "device"):
             if in_meta.device != copy_meta.device:
                 return False
-            
+
         if "pin_memory" in copy.kwargs or "non_blocking" in copy.kwargs:
             return False
         if "memory_format" in copy.kwargs:
@@ -649,7 +649,7 @@ def fold_redundant_ops(graph: torch.fx.Graph):
                 if squeeze_node.args[0] is not view_node:
                     continue
                 in_meta = _get_tensor_meta(first_arg)
-                squeeze_out_meta = _get_tensor_meta(squeeze_node)  
+                squeeze_out_meta = _get_tensor_meta(squeeze_node)
                 if in_meta is None or squeeze_out_meta is None:
                     continue
                 if tuple(in_meta.shape) != tuple(squeeze_out_meta.shape):
@@ -671,15 +671,15 @@ def fold_redundant_ops(graph: torch.fx.Graph):
         if not any_removed:
             break
     eliminate_dead_code(graph, changed, fold_redundant_ops.__name__)
-    
-    
-@register_custom_pass(PassType.POST)     
+
+
+@register_custom_pass(PassType.POST)
 def embedding_indice_i64_to_i32_pass(graph: torch.fx.Graph) -> None:
     changed = False
     for node in graph.nodes:
         if not check_embedding_op(node):
             continue
-        
+
         indices_node = None
         args_id = -1
         if node.args[0].meta.get('tensor_meta') and node.args[0].meta.get('tensor_meta').dtype == torch.int64:
@@ -688,7 +688,7 @@ def embedding_indice_i64_to_i32_pass(graph: torch.fx.Graph) -> None:
         elif node.args[1].meta.get('tensor_meta') and node.args[1].meta.get('tensor_meta').dtype == torch.int64:
             indices_node = node.args[1]
             args_id = 1
-        
+
         if indices_node is not None:
             with graph.inserting_before(node):
                 new_indices = graph.call_function(
@@ -696,23 +696,34 @@ def embedding_indice_i64_to_i32_pass(graph: torch.fx.Graph) -> None:
                     args=(indices_node,),
                     kwargs={"dtype": torch.int32}
                 )
-                
+
                 new_args = list(node.args)
                 new_args[args_id] = new_indices
                 node.args = tuple(new_args)
-                
+
             changed = True
     eliminate_dead_code(graph, changed, embedding_indice_i64_to_i32_pass.__name__)
 
+
+# for struction reason, inductor-ascend can not fully support all dual reduction case
+# we add this graph pass to prevent dual reduction like x.sum()
+# eg.
+# x shape is [1, 1024, 2048]
+# x.sum() -> x.sum(dim=2).sum(dim=1).sum(dim=0)
 @register_custom_pass(PassType.POST)
 def unfold_dual_reduce_pass(graph: torch.fx.Graph) -> None:
     aten = torch.ops.aten
     changed = False
-    reduce_mapping = {
-        aten.sum.default: aten.sum.dim_IntList,
-        aten.sum.dim_IntList: aten.sum.dim_IntList,
+    # todo: add all reduce operator into reduce_operator_mapping
+    reduce_operator_mapping = {
+        "sum": aten.sum.dim_IntList,
     }
-    candidates = [node for node in graph.nodes if node.op == "call_function" and node.target in reduce_mapping.keys()]
+    candidates = \
+        [node for node in graph.nodes
+            if node.op == "call_function"
+            and hasattr(node.target, "_opname")
+            and node.target._opname in reduce_operator_mapping
+        ]
     for reduce in candidates:
         input_tensor = get_input_node(reduce, 0)
         shape = get_node_shape(input_tensor)
@@ -725,16 +736,17 @@ def unfold_dual_reduce_pass(graph: torch.fx.Graph) -> None:
         keep_dim = get_input_kw_node(reduce, "keepdim") or False
         dtype = get_input_kw_node(reduce, "dtype") or None
         # unfold reduction operator from low axis to high axis
-        unfold_dims = [[dims] for dim in sorted(dims, reverse=True)]
+        unfold_dims = [[dim] for dim in sorted(dims, reverse=True)]
         with graph.inserting_before(reduce):
             iter_input = input_tensor
             for unfold_dim in unfold_dims:
+                reduce_op = reduce_operator_mapping[reduce.target._opname]
                 unfolded_reduce = graph.call_function(
-                    reduce_mapping[reduce.target], args=(
-                        iter_input, unfold_dim, keep_dim, dtype
-                    )
+                    reduce_op, args=(
+                        iter_input, unfold_dim, keep_dim
+                    ), kwargs={"dtype": dtype}
                 )
-                unfolded_reduce.meta["val"] = input_tensor.meta["val"].sum(dim = unfold_dim)
+                unfolded_reduce.meta["val"] = reduce_op(input_tensor.meta["val"], unfold_dim, keep_dim, dtype=dtype)
                 iter_input = unfolded_reduce
             reduce.replace_all_uses_with(unfolded_reduce)
             graph.erase_node(reduce)
