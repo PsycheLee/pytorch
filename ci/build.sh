@@ -39,6 +39,11 @@ function parse_script_args() {
             args_num=$((args_num-1))
             shift
             ;;
+        --disable_dvm)
+            export DISABLE_DVM=TRUE
+            args_num=$((args_num-1))
+            shift
+            ;;
         --enable_pgo=*)
             pgo_mode=$(echo "${1}"|cut -d"=" -f2)
             case $pgo_mode in
