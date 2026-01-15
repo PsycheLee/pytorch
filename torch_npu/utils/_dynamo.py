@@ -187,6 +187,8 @@ def patch_inductor_wrapper():
         if self.config.get("mlir_backend", False):
             import os	 
             os.environ['TORCHINDUCTOR_MLIR_BACKEND'] = '1'
+            device_id = torch_npu.npu.current_device()
+            torch_npu._C._recovery_all_npu_stream(device_id)
             try:
                 import torch_mlir
                 from torch_mlir import ir
