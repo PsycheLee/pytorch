@@ -704,6 +704,44 @@ def embedding_indice_i64_to_i32_pass(graph: torch.fx.Graph) -> None:
             changed = True
     eliminate_dead_code(graph, changed, embedding_indice_i64_to_i32_pass.__name__)
 
+@register_custom_pass(PassType.POST)
+def unfold_dual_reduce_pass(graph: torch.fx.Graph) -> None:
+    aten = torch.ops.aten
+    changed = False
+    reduce_mapping = {
+        aten.sum.default: aten.sum.dim_IntList,
+        aten.sum.dim_IntList: aten.sum.dim_IntList,
+    }
+    candidates = [node for node in graph.nodes if node.op == "call_function" and node.target in reduce_mapping.keys()]
+    for reduce in candidates:
+        input_tensor = get_input_node(reduce, 0)
+        shape = get_node_shape(input_tensor)
+        if shape is None:
+            continue
+        dims = get_input_kw_node(reduce, "dim") or list(range(len(shape)))
+        # only for dual reduction
+        if not isinstance(dims, list) or len(dims) == 1:
+            continue
+        keep_dim = get_input_kw_node(reduce, "keepdim") or False
+        dtype = get_input_kw_node(reduce, "dtype") or None
+        # unfold reduction operator from low axis to high axis
+        unfold_dims = [[dims] for dim in sorted(dims, reverse=True)]
+        with graph.inserting_before(reduce):
+            iter_input = input_tensor
+            for unfold_dim in unfold_dims:
+                unfolded_reduce = graph.call_function(
+                    reduce_mapping[reduce.target], args=(
+                        iter_input, unfold_dim, keep_dim, dtype
+                    )
+                )
+                unfolded_reduce.meta["val"] = input_tensor.meta["val"].sum(dim = unfold_dim)
+                iter_input = unfolded_reduce
+            reduce.replace_all_uses_with(unfolded_reduce)
+            graph.erase_node(reduce)
+            changed = True
+
+        eliminate_dead_code(graph, changed, unfold_dual_reduce_pass.__name__)
+
 
 def eliminate_dead_code(graph, changed, fn_name):
     if changed:
