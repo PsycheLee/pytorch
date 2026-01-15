@@ -486,7 +486,7 @@ from torch._inductor.codegen.multi_kernel import MultiKernelCall
 import triton
 import triton.language as tl
 from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
-from torch_npu._inductor.utils import get_current_raw_stream as get_raw_stream
+from torch_npu._inductor import get_current_raw_stream as get_raw_stream
 from torch_npu._inductor import config as npu_config
 
 aten = torch.ops.aten
