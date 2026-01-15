@@ -48,6 +48,28 @@ class TestSum(TestUtils):
 
         self.assertEqual(std_sum, inductor_sum, atol=1e-1, rtol=1e-1)
 
+    def op_calc_dual_sum(self, input_element):
+        return torch.sum(input_element)
+
+    @parametrize('shape', [(1), (16), (2, 4), (2, 4, 1024), (2, 4, 1024, 2048), (1, 2, 4, 8, 1024)])
+    @parametrize('dtype', ['float32', 'float16', 'int64'])
+    def test_dual_reduction_persist_cases(self, shape, dtype):
+        input_element = self._generate_tensor(shape, dtype)
+        std_sum = self.op_calc_dual_sum(input_element)
+        compiled_op_calc_dual_sum = torch.compile(self.op_calc_dual_sum, backend="inductor", dynamic=False)
+        inductor_sum = compiled_op_calc_dual_sum(input_element)
+
+        self.assertEqual(std_sum, inductor_sum)
+
+    @parametrize('shape', [(5009), (7001), (2, 8096), (2, 4, 5000), (2, 4, 1024, 16384), (1, 2, 4, 8, 10000)])
+    @parametrize('dtype', ['float32', 'float16', 'int64'])
+    def test_dual_reduction_non_persist_cases(self, shape, dtype):
+        input_element = self._generate_tensor(shape, dtype)
+        std_sum = self.op_calc_dual_sum(input_element)
+        compiled_op_calc_dual_sum = torch.compile(self.op_calc_dual_sum, backend="inductor", dynamic=False)
+        inductor_sum = compiled_op_calc_dual_sum(input_element)
+
+        self.assertEqual(std_sum, inductor_sum)
 
 instantiate_parametrized_tests(TestSum)
 
