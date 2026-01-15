@@ -80,7 +80,7 @@ def get_submodule_folders():
 def check_submodules():
     def not_exists_or_empty(folder):
         return not os.path.exists(folder) or (
-                os.path.isdir(folder) and len(os.listdir(folder)) == 0
+            os.path.isdir(folder) and len(os.listdir(folder)) == 0
         )
 
     folders = get_submodule_folders()
@@ -219,7 +219,7 @@ def check_torchair_valid(base_dir):
     # build with submodule of torchair, if path of torchair is valid
     torchair_path = os.path.join(base_dir, 'third_party/torchair/torchair')
     return os.path.exists(torchair_path) and (
-            os.path.isdir(torchair_path) and len(os.listdir(torchair_path)) != 0
+        os.path.isdir(torchair_path) and len(os.listdir(torchair_path)) != 0
     )
 
 
@@ -235,7 +235,7 @@ def generate_dbg_files_and_strip():
     library_files = [Path(i) for i in library_dir.rglob('*.so')]
     for library_file in library_files:
         subprocess.check_call(["eu-strip", library_file, "-f",
-                               str(dbg_dir.joinpath(library_file.name)) + ".debug"], cwd=BASE_DIR)  # Compliant
+                                str(dbg_dir.joinpath(library_file.name)) + ".debug"], cwd=BASE_DIR)  # Compliant
 
 
 def patchelf_dynamic_library():
@@ -243,7 +243,6 @@ def patchelf_dynamic_library():
     library_files = [str(i) for i in library_dir.rglob('*.so')]
     for library_file in library_files:
         subprocess.check_call(["patchelf", "--remove-needed", "libgomp.so.1", library_file], cwd=BASE_DIR)  # Compliant
-
 
 def ascend_home_exists() -> bool:
     ascend_home = os.getenv("ASCEND_HOME_PATH", "")
@@ -414,12 +413,12 @@ class CPPLibBuild(build_clib, object):
         if DISABLE_RPC == 'FALSE':
             if check_tensorpipe_valid(BASE_DIR):
                 cmake_args.append('-DBUILD_TENSORPIPE=on')
-
+        
         if ENABLE_LTO == "TRUE":
             cmake_args.append('-DENABLE_LTO=on')
         if PGO_MODE != 0:
             cmake_args.append('-DPGO_MODE=' + str(PGO_MODE))
-
+        
         if USE_CXX11_ABI:
             cmake_args.append('-DGLIBCXX_USE_CXX11_ABI=1')
 
@@ -684,7 +683,8 @@ include_directories = [
     BASE_DIR,
     os.path.join(BASE_DIR, 'patch/include'),
     os.path.join(BASE_DIR, 'third_party/hccl/inc'),
-    os.path.join(BASE_DIR, 'third_party/acl/inc')
+    os.path.join(BASE_DIR, 'third_party/acl/inc'),
+    os.path.join(BASE_DIR, 'third_party/nlohmann/include')
 ]
 
 extra_link_args = []
@@ -761,7 +761,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
 ]
 
-requirements = ['torch==2.7.1+cpu' if platform.machine() == 'x86_64' else 'torch==2.7.1']
+requirements = ['torch==2.8.0+cpu' if platform.machine() == 'x86_64' else 'torch==2.8.0']
 
 ext_modules = [CppExtension(
             'torch_npu._C',
@@ -792,7 +792,6 @@ setup(
     package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
     ext_modules=ext_modules,
     install_requires=requirements,
-
     extras_require={
     },
     package_data={
