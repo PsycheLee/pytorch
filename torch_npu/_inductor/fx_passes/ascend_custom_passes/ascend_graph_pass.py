@@ -704,15 +704,21 @@ def embedding_indice_i64_to_i32_pass(graph: torch.fx.Graph) -> None:
             changed = True
     eliminate_dead_code(graph, changed, embedding_indice_i64_to_i32_pass.__name__)
 
+
+# for struction reason, inductor-ascend can not fully support all dual reduction case
+# we add this graph pass to prevent dual reduction like x.sum()
+# eg.
+# x shape is [1, 1024, 2048]
+# x.sum() -> x.sum(dim=2).sum(dim=1).sum(dim=0)
 @register_custom_pass(PassType.POST)
 def unfold_dual_reduce_pass(graph: torch.fx.Graph) -> None:
     aten = torch.ops.aten
     changed = False
+    # todo: add all reduce operator into reduce_mapping
     reduce_mapping = {
-        aten.sum.default: aten.sum.dim_IntList,
-        aten.sum.dim_IntList: aten.sum.dim_IntList,
+        "sum": aten.sum.dim_IntList,
     }
-    candidates = [node for node in graph.nodes if node.op == "call_function" and node.target in reduce_mapping.keys()]
+    candidates = [node for node in graph.nodes if node.op == "call_function" and node.target._opname in reduce_mapping.keys()]
     for reduce in candidates:
         input_tensor = get_input_node(reduce, 0)
         shape = get_node_shape(input_tensor)
@@ -729,12 +735,13 @@ def unfold_dual_reduce_pass(graph: torch.fx.Graph) -> None:
         with graph.inserting_before(reduce):
             iter_input = input_tensor
             for unfold_dim in unfold_dims:
+                reduce_op = reduce_mapping[reduce.target._opname]
                 unfolded_reduce = graph.call_function(
-                    reduce_mapping[reduce.target], args=(
+                    reduce_op, args=(
                         iter_input, unfold_dim, keep_dim, dtype
                     )
                 )
-                unfolded_reduce.meta["val"] = input_tensor.meta["val"].sum(dim = unfold_dim)
+                unfolded_reduce.meta["val"] = reduce_op(input_tensor.meta["val"], unfold_dim, keep_dim, dtype)
                 iter_input = unfolded_reduce
             reduce.replace_all_uses_with(unfolded_reduce)
             graph.erase_node(reduce)
