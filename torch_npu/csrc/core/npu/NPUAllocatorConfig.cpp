@@ -284,6 +284,19 @@ size_t CachingAllocatorConfig::parsePinnedUseBackgroundThreads(const std::vector
     return i;
 }
 
+size_t CachingAllocatorConfig::parseLazyProcessEvents(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+                    "Expected a single True/False argument for lazy_process_events", PTA_ERROR(ErrCode::PARAM));
+        m_lazy_process_events = (config[i] == "True");
+    } else {
+        TORCH_CHECK(false, "Error, expecting lazy_process_events value", PTA_ERROR(ErrCode::PARAM));
+    }
+    return i;
+}
+
 void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> supported_settings)
 {
     // If empty, set the default values
@@ -324,7 +337,10 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             i = parseRoundUpPower2Divisions(config, i);
         } else if (config[i] == "pinned_use_background_threads") {
             i = parsePinnedUseBackgroundThreads(config, i);
-        } else {
+        } else if (config[i] == "lazy_process_events") {
+            i = parseLazyProcessEvents(config, i);
+        }
+        else {
             TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));
         }
 

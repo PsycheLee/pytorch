@@ -59,6 +59,11 @@ public:
         return instance().m_pinned_use_background_threads;
     }
 
+    static bool lazy_process_events()
+    {
+        return instance().m_lazy_process_events;
+    }
+
     static CachingAllocatorConfig &instance()
     {
         static CachingAllocatorConfig *s_instance = ([]() {
@@ -83,6 +88,7 @@ private:
     size_t m_segment_size_mb;
     std::vector<size_t> m_roundup_power2_divisions;
     std::atomic<bool> m_pinned_use_background_threads; // A flag to enable background thread for processing events.
+    bool m_lazy_process_events = false;
 
     CachingAllocatorConfig()
         : m_max_split_size(std::numeric_limits<size_t>::max()),
@@ -106,6 +112,7 @@ private:
     size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
     size_t parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i);
     size_t parsePinnedUseBackgroundThreads(const std::vector<std::string> &config, size_t i);
+    size_t parseLazyProcessEvents(const std::vector<std::string> &config, size_t i);
 };
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
