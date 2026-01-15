@@ -1,0 +1,15 @@
+【合入说明】
+ 修改了crossentropy里面参数的数据类型说明
+【合入来源】
+ 修改了crossentropy里面参数的数据类型说明
+【PR链接】
+ master:
+ https://gitcode.com/Ascend/pytorch/pull/29556
+ v2.6.0:
+ https://gitcode.com/Ascend/pytorch/pull/29561
+ v2.7.1:
+ https://gitcode.com/Ascend/pytorch/pull/29560
+ v2.8.0:
+ https://gitcode.com/Ascend/pytorch/pull/29558
+ v2.9.0:
+ https://gitcode.com/Ascend/pytorch/pull/29557
