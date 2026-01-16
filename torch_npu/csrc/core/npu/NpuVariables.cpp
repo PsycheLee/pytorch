@@ -39,6 +39,7 @@ static std::map<std::string, SocVersion> socVersionMap = {
     {"Ascend910_9372", SocVersion::Ascend910_9372},
     {"Ascend910_9362", SocVersion::Ascend910_9362},
     {"Ascend950", SocVersion::Ascend950}};
+
 void SetSocVersion(const char* const socVersion)
 {
     if (socVersion == nullptr ||
