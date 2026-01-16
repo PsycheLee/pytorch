@@ -9,6 +9,8 @@
 
 ## 版本说明
 
+更多版本相关信息可参考[版本说明](./docs/zh/release_notes/release_notes.md)。
+
 ### PyTorch与Python版本配套表
 
 | PyTorch版本     | Python版本                                                     |
@@ -19,9 +21,10 @@
 | PyTorch2.3.1  | Python3.8.x, Python3.9.x, Python3.10.x, Python 3.11.x        |
 | PyTorch2.4.0  | Python3.8.x, Python3.9.x, Python3.10.x, Python 3.11.x        |
 | PyTorch2.5.1  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
-| PyTorch2.6.0  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
-| PyTorch2.7.1  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
-| PyTorch2.8.0  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
+| PyTorch2.6.0  | Python3.9.x, Python3.10.x, Python 3.11.x, Python 3.12.x      |
+| PyTorch2.7.1  | Python3.9.x, Python3.10.x, Python 3.11.x, Python 3.12.x      |
+| PyTorch2.8.0  | Python3.9.x, Python3.10.x, Python 3.11.x, Python 3.12.x      |
+| PyTorch2.9.0  | Python3.9.x, Python3.10.x, Python 3.11.x, Python 3.12.x      |
 
 
 
@@ -91,7 +94,7 @@
 
 ## 快速入门
 
-基于CNN模型识别手写数字的脚本，对在GPU上训练的该脚本代码进行修改，使其可以迁移到昇腾NPU上进行训练。具体操作请参见[Ascend Extension for PyTorch 快速入门](https://www.hiascend.com/document/detail/zh/Pytorch/710/fastexperience/fastexperience_0001.html)。
+基于CNN模型识别手写数字的脚本，对在GPU上训练的该脚本代码进行修改，使其可以迁移到昇腾NPU上进行训练。具体操作请参见[Ascend Extension for PyTorch 快速入门](./docs/zh/quick_start/quick_start.md)。
 
 ## 环境部署
 
@@ -122,9 +125,11 @@
    | x86     | Python3.9  | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.8.0%2Bcpu-cp39-cp39-manylinux_2_28_x86_64.whl#sha256=bda4f93d64dcd9ae5d51844bbccc6fcb7d603522bcc95d256b5fe3bdb9dccca3)                             |
    | x86     | Python3.10 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.8.0%2Bcpu-cp310-cp310-manylinux_2_28_x86_64.whl#sha256=16d75fa4e96ea28a785dfd66083ca55eb1058b6d6c5413f01656ca965ee2077e)                           |
    | x86     | Python3.11 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.8.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=cb06175284673a581dd91fb1965662ae4ecaba6e5c357aa0ea7bb8b84b6b7eeb)                           |
+   | x86     | Python3.12 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.8.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=cb9a8ba8137ab24e36bf1742cb79a1294bd374db570f09fc15a5e1318160db4e)                           |
    | aarch64 | Python3.9  | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.8.0%2Bcpu-cp39-cp39-manylinux_2_28_aarch64.whl#sha256=eac8b7ef5c7ca106daec5e829dfa8ca56ca47601db13b402d2608861ad3ab926)   |
    | aarch64 | Python3.10 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.8.0%2Bcpu-cp310-cp310-manylinux_2_28_aarch64.whl#sha256=b2149858b8340aeeb1f3056e0bff5b82b96e43b596fe49a9dba3184522261213) |
    | aarch64 | Python3.11 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.8.0%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl#sha256=680129efdeeec3db5da3f88ee5d28c1b1e103b774aef40f9d638e2cce8f8d8d8) |
+   | aarch64 | Python3.12 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.8.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl#sha256=610f600c102386e581327d5efc18c0d6edecb9820b4140d26163354a99cd800d) |
 
 2. **安装torch_npu依赖**
 
@@ -222,7 +227,7 @@ print(z)
 ```
 
 ## 卸载
-Pytorch框架训练环境的卸载可以参考[昇腾官方文档](https://www.hiascend.com/document/detail/zh/ModelZoo/pytorchframework/ptes/ptes_00032.html)。
+Pytorch框架训练环境的卸载可以参考[卸载](./docs/zh/installation_guide/uninstallation.md)。
 
 torch_npu的卸载只需执行命令：
 
@@ -242,18 +247,20 @@ torch_npu的卸载只需执行命令：
 | Atlas 训练系列产品     | Atlas 800 训练服务器（型号：9000） |
 |                       | Atlas 800 训练服务器（型号：9010） |
 |                       | Atlas 900 PoD（型号：9000）       |
+|                       | Atlas 900T PoD Lite              |
 |                       | Atlas 300T 训练卡（型号：9000）    |
 |                       | Atlas 300T Pro 训练卡（型号：9000）|
 | Atlas A2 训练系列产品  | Atlas 800T A2 训练服务器          |
 |                       | Atlas 900 A2 PoD 集群基础单元     |
 |                       | Atlas 200T A2 Box16 异构子框      |
-| Atlas A3 训练系列产品  | Atlas 800T A3 训练服务器          |
+| Atlas A3 训练系列产品  | Atlas 800T A3 超节点服务器        |
 |                       | Atlas 900 A3 SuperPoD 超节点     |
+|                       | A200T A3 Box8 超节点服务器       |
 
 昇腾推理设备包含以下型号，都可作为大模型的推理环境。
 | 产品系列               | 产品型号                         |
 |-----------------------|----------------------------------|
-| Atlas 800I A2推理产品  | Atlas 800I A2 推理服务器          |
+| Atlas A2 推理系列产品  | Atlas 800I A2 推理服务器          |
 
 ## 建议与交流
 
@@ -299,11 +306,14 @@ Ascend Extension for PyTorch版本分支的维护阶段如下：
 
 | 文档名称                   | 文档链接                                                     |
 | -------------------------- | ------------------------------------------------------------ |
-| 软件安装指南           | [参考链接](https://www.hiascend.com/document/detail/zh/Pytorch/720/configandinstg/instg/insg_0001.html) |
-| 网络模型迁移和训练 | [参考链接](https://www.hiascend.com/document/detail/zh/Pytorch/720/ptmoddevg/trainingmigrguide/PT_LMTMOG_0002.html) |
-| 算子适配           | [参考链接](https://www.hiascend.com/document/detail/zh/Pytorch/720/ptmoddevg/Frameworkfeatures/featuresguide_00021.html) |
-| PyTorch原生接口清单          | [参考链接](https://www.hiascend.com/document/detail/zh/Pytorch/720/apiref/PyTorchNativeapi/ptaoplist_000003.html) |
-| Ascend Extension for PyTorch自定义API参考          | [参考链接](https://www.hiascend.com/document/detail/zh/Pytorch/720/apiref/torchnpuCustomsapi/context/%E6%A6%82%E8%BF%B0.md) |
+| 软件安装指南           | [参考链接](./docs/zh/installation_guide/menu_installation_guide.md) |
+| 网络模型迁移和训练      | [参考链接](https://www.hiascend.com/document/detail/zh/Pytorch/730/ptmoddevg/trainingmigrguide/PT_LMTMOG_0002.html) |
+| 框架特性指南          | [参考链接](./docs/zh/framework_feature_guide_pytorch/menu_framework_feature.md) |
+| 自定义算子适配开发           | [参考链接](./docs/zh/framework_feature_guide_pytorch/custom_operator_adaptation.md) |
+| PyTorch原生接口清单          | [参考链接](./docs/zh/native_apis/menu_pt_native_apis.md) |
+| Ascend Extension for PyTorch自定义API参考      | [参考链接](https://gitcode.com/Ascend/op-plugin/blob/7.3.0/docs/menu_Pytorch_API.md) |
+| 环境变量参考          | [参考链接](./docs/zh/environment_variable_reference/menu_env_variable_reference.md) |
+| 故障处理          | [参考链接](./docs/zh/troubleshooting/menu_troubleshooting.md) |
 
 
 ## 许可证
