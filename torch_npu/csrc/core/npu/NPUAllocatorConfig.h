@@ -53,6 +53,11 @@ namespace c10_npu {
 
             static size_t roundup_power2_divisions(size_t size);
 
+            static bool lazy_process_events()
+            {
+                return instance().m_lazy_process_events;
+            } 	
+
             static CachingAllocatorConfig &instance()
             {
                 static CachingAllocatorConfig *s_instance = ([]() {
@@ -85,6 +90,8 @@ namespace c10_npu {
 
             std::vector<size_t> m_roundup_power2_divisions;
 
+            bool m_lazy_process_events = false;
+
             CachingAllocatorConfig()
                 : m_max_split_size(std::numeric_limits<size_t>::max()),
                   m_garbage_collection_threshold(0),
@@ -114,6 +121,8 @@ namespace c10_npu {
             size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
 
             size_t parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i);
+
+            size_t parseLazyProcessEvents(const std::vector<std::string> &config, size_t i);
         };
     } // namespace NPUCachingAllocator
 } // namespace c10_npu
