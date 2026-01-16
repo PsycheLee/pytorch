@@ -24,7 +24,7 @@ def get_npu_arch() -> Optional[str]:
 def _normalize_npu_arch(arch: str) -> str:
     if "910B" in arch or arch.startswith("Ascend910_93"):
         return "910B"
-    elif arch.startswith("Ascend910_95") :
+    elif arch.startswith("Ascend910_95"):
         return "910D"
     else:
         raise NotImplementedError(f"Unsupported npu arch: {arch}")
