@@ -95,6 +95,7 @@ std::string formatErrorCode(SubModule submodule, ErrCode errorCode);
 #define DEVICE_TASK_ABORT "reason=[device task abort]"
 #define DEVICE_MEM_ERROR "reason=[device mem error]"
 #define DEVICE_HBM_ECC_ERROR "reason=[hbm Multi-bit ECC error]"
+#define DEVICE_HBM_ECC_ERROR_V2 "reason=hbm Multi-bit ECC error"
 #define SUSPECT_DEVICE_MEM_ERROR "reason=[suspect device mem error]"
 #define HCCS_LINK_ERROR "reason=[link error]"
 #define HCCL_OP_RETRY_FAILED "reason=[hccl op retry failed]"
