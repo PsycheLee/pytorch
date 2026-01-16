@@ -384,12 +384,14 @@ void Repository::CheckDeviceError(int ret, std::string& err_msg)
     if (ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR) {
         acl_error = c10_npu::c10_npu_get_error_message();
     }
-    if (ret == ACL_ERROR_RT_DEVICE_MEM_ERROR || acl_error.find(DEVICE_HBM_ECC_ERROR) != std::string::npos) {
+    if (ret == ACL_ERROR_RT_DEVICE_MEM_ERROR || acl_error.find(DEVICE_MEM_ERROR) != std::string::npos) {
         if (checkUceErrAndRepair(false, err_msg)) {
             ASCEND_LOGE("UCE ERROR happened, set task queue status to UCE_EXIT");
             SetStatus(UCE_EXIT);
         }
-    } else if (ret == ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR || acl_error.find(DEVICE_HBM_ECC_ERROR) != std::string::npos) {
+    } else if (ret == ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR ||
+               acl_error.find(DEVICE_HBM_ECC_ERROR) != std::string::npos ||
+               acl_error.find(DEVICE_HBM_ECC_ERROR_V2) != std::string::npos) {
         record_mem_hbm_ecc_error();
         SetStatus(HBM_ECC_EXIT);
     } else if (ret == ACL_ERROR_RT_SUSPECT_DEVICE_MEM_ERROR || acl_error.find(SUSPECT_DEVICE_MEM_ERROR) != std::string::npos) {
