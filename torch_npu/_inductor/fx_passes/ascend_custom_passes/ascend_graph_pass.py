@@ -1,4 +1,5 @@
 import operator
+import math
 import torch
 import torch.fx
 from .register_custom_pass import register_custom_pass
@@ -675,7 +676,7 @@ def fold_redundant_ops(graph: torch.fx.Graph):
 @register_custom_pass(PassType.PRE)
 def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
     int32_min, int32_max = -2**31, 2**31 - 1
-    cast_dtype_limit = [torch.float32, torch.int32, torch.bool]
+    cast_dtype_limit = [torch.float32, torch.int32, torch.bool, torch.int16, torch.int8]
     changed = False
     for node in list(graph.nodes):  # 使用list避免修改时迭代问题
         if node.op == 'call_function' and node.target == torch.arange \
@@ -703,7 +704,7 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
                 continue
             # 静态范围检查 (所有参数是常量)
             if all(isinstance(p, (int, float)) for p in [start, step, end]):
-                if step == 0:   
+                if step == 0:
                     continue
                 # 如果 step 非整数且 dtype 是 int，警告 (arange 会自动转为 float)
                 if not isinstance(step, int):
@@ -712,7 +713,7 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
                 num_elements = math.ceil((end - start) / step) if step > 0 else math.ceil((start - end) / -step)
                 seq_min = min(start, start + (num_elements - 1) * step)
                 seq_max = max(start, start + (num_elements - 1) * step)
-                if isinstance(length, int) and seq_min > int32_min or seq_max < int32_max:
+                if seq_min > int32_min and seq_max < int32_max:
                     node.kwargs = {**node.kwargs, 'dtype': torch.int32}
                     changed = True
         if node.op == 'call_method':
@@ -721,7 +722,10 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
             input_dtype = input_fake.dtype if input_fake is not None else None
             target_dtype = node.args[1] if len(node.args) > 1 else node.kwargs.get('dtype', None)
             if input_dtype in cast_dtype_limit and node.target == 'to' and target_dtype == torch.int64:
-                node.args = (node.args[0], torch.int32)
+                if len(node.args) > 1:
+                    node.args = (node.args[0], torch.int32)  # 更新 positional dtype
+                else:
+                    node.kwargs = {**node.kwargs, 'dtype': torch.int32}  # 更新 kwargs dtype
                 changed = True
     eliminate_dead_code(graph, changed, dtype_optimal_pass.__name__)
 
