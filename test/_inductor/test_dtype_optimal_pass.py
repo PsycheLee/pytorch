@@ -28,12 +28,13 @@ class DtypeOptimalPass(TestUtils):
     def apply_pass(self, gm):
         """应用 pass 并返回修改后的 gm"""
         dtype_optimal_pass(gm.graph)
-        return gm.recompile()
+        gm.recompile()
+        return gm
 
     def test_static_safe_conversion_single_arg(self):
         """使用手动 GM 避免折叠"""
         gm = self.create_manual_gm_for_arange(end=2048)
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("dtype = torch.int32", modified_readable)
         self.assertIn("arange", modified_readable)  # 确认无折叠
@@ -41,42 +42,42 @@ class DtypeOptimalPass(TestUtils):
     def test_static_safe_conversion_multi_arg(self):
         """测试静态多参数，范围安全: arange(1000, 3000, 2, dtype=int64) -> int32"""
         gm = self.create_manual_gm_for_arange(start=1000, end=3000, step=2)
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("dtype = torch.int32", modified_readable)
 
     def test_static_fallback_out_of_range(self):
         """测试静态范围超出: arange(2**31 + 1, dtype=int64) -> 保留 int64"""
         gm = self.create_manual_gm_for_arange(end=2**31 + 1)
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("dtype = torch.int64", modified_readable)  # fallback
 
     def test_negative_step_safe(self):
         """测试负 step，范围安全: arange(2048, 0, -1, dtype=int64) -> int32"""        
         gm = self.create_manual_gm_for_arange(start=2048, end=0, step=-1)
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("dtype = torch.int32", modified_readable)
 
     def test_zero_step_skip(self):
         """测试 zero step: 跳过转换"""
         gm = self.create_manual_gm_for_arange(start=0, end=10, step=0)
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("dtype = torch.int64", modified_readable)  # 保留
 
     def test_non_integer_step_fallback(self):
         """测试非整数 step: fallback"""
         gm = self.create_manual_gm_for_arange(start=0, end=10, step=0.5)
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("dtype = torch.int64", modified_readable)  # fallback
     
     def test_non_int64_dtype_skip(self):
         """测试非 int64 dtype: 跳过"""
         gm = self.create_manual_gm_for_arange(end=2048, dtype=torch.float32)
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("dtype = torch.float32", modified_readable)  # 未变
 
@@ -93,7 +94,7 @@ class DtypeOptimalPass(TestUtils):
         original_readable = gm.print_readable()
         self.assertIn("to(torch.int64)", original_readable)
         
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("to(torch.int32)", modified_readable)
     
@@ -106,7 +107,7 @@ class DtypeOptimalPass(TestUtils):
         input_node = next(n for n in gm.graph.nodes if n.op == 'placeholder')
         input_node.meta['example_value'] = torch.tensor(True, dtype=torch.bool)  # 模拟 bool 输入
         
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("to(torch.int32)", modified_readable)
 
@@ -119,7 +120,7 @@ class DtypeOptimalPass(TestUtils):
         input_node = next(n for n in gm.graph.nodes if n.op == 'placeholder')
         input_node.meta['example_value'] = torch.tensor(1.0, dtype=torch.float32)
         
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("to(torch.float32)", modified_readable)  # 未变
     
@@ -132,7 +133,7 @@ class DtypeOptimalPass(TestUtils):
         input_node = next(n for n in gm.graph.nodes if n.op == 'placeholder')
         input_node.meta['example_value'] = torch.tensor(1.0, dtype=torch.float32)
         
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("view", modified_readable)  # 未变
     
@@ -144,7 +145,7 @@ class DtypeOptimalPass(TestUtils):
         gm = self.create_gm(fn)
         input_node = next(n for n in gm.graph.nodes if n.op == 'placeholder')
         input_node.meta['example_value'] = torch.tensor(1.0, dtype=torch.float32)
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("to(dtype = torch.int32)", modified_readable)
     
@@ -159,7 +160,7 @@ class DtypeOptimalPass(TestUtils):
         if 'example_value' in input_node.meta:
             del input_node.meta['example_value']
         
-        self.apply_pass(gm)
+        gm = self.apply_pass(gm)
         modified_readable = gm.print_readable()
         self.assertIn("to(torch.int64)", modified_readable)  # 未变
 
