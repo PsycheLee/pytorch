@@ -99,10 +99,7 @@ def get_binary_fold_result(
                         val_meta.shape
                     )
                 )
-                if 'val' in inp.meta:
-                    fake_inp = inp.meta['val']
-                    fake_expand = fake_inp.expand(val_meta.shape)
-                    expand.meta['val'] = fake_expand
+                propagate_fake_tensor(expand, inp, lambda fake: fake.expand(val_meta.shape))
             if node_meta.dtype != val_meta.dtype:
                 copy = graph.call_function(
                     torch.ops.prims.convert_element_type.default,
@@ -111,19 +108,13 @@ def get_binary_fold_result(
                         "dtype": val_meta.dtype
                     }
                 )
-                if 'val' in expand.meta:
-                    fake_expand = expand.meta['val']
-                    fake_copy = fake_expand.to(dtype=val_meta.dtype)
-                    copy.meta['val'] = fake_copy
+                propagate_fake_tensor(copy, expand, lambda fake: fake.to(dtype=val_meta.dtype))
             else:
                 copy = graph.call_function(
                     torch.ops.aten.clone.default,
                     args=(expand,),
                 )
-                if 'val' in expand.meta:
-                    fake_expand = expand.meta['val']
-                    fake_copy = fake_expand.clone()
-                    copy.meta['val'] = fake_copy
+                propagate_fake_tensor(copy, expand, lambda fake: fake.clone())
             return copy
     return None
 
@@ -143,12 +134,16 @@ def _get_fold_result(graph: torch.fx.Graph, src, dims: List[int], keep_dim: bool
                 dims,
             ),
         )
-        if 'val' in src.meta:
-            fake_src = src.meta['val']
-            fake_view = fake_src.squeeze(*dims)
-            view.meta['val'] = fake_view
+        propagate_fake_tensor(view, src, lambda fake: fake.squeeze(*dims))
         return view
-    
+
+
+def propagate_fake_tensor(node, input_node, simulate_fn):
+    if 'val' in input_node.meta:
+        fake_in = input_node.meta['val']
+        fake_out = simulate_fn(fake_in)
+        node.meta['val'] = fake_out
+
 
 def _fold_slice(node: torch.fx.Node, graph: torch.fx.Graph) -> bool:
     if len(node.args) < 4:
