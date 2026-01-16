@@ -563,26 +563,19 @@ class NpuMlirCompiler:
     def run(self, *args, **kwargs):
         args = list(args)
         
-        non_contiguous_inputs = None
-        non_contiguous_outputs = None
-
-        if non_contiguous_inputs is None:
-            non_contiguous_inputs = []
-            if self.num_call_functions > 0:
-                for idx, arg in enumerate(args[:-self.num_outputs]):
-                    if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
-                        args[idx] = args[idx].contiguous()
-                        non_contiguous_inputs.append(idx)
-        else:
-            for idx in non_contiguous_inputs:
-                args[idx] = args[idx].contiguous()
+        non_contiguous_inputs = []
+        if self.num_call_functions > 0:
+            for idx, arg in enumerate(args[:-self.num_outputs]):
+                if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
+                    args[idx] = args[idx].contiguous()
+                    non_contiguous_inputs.append(idx)
 
         contiguous_outputs = []
         
-        if non_contiguous_outputs is None:
-            non_contiguous_outputs = []
-            original_outputs = []
-            num_inputs = len(args) - self.num_outputs
+        non_contiguous_outputs = []
+        original_outputs = []
+        num_inputs = len(args) - self.num_outputs
+        if self.num_call_functions > 0:
             for idx, arg in enumerate(args[num_inputs:]):
                 if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
                     contiguous_output = torch.empty(
@@ -594,16 +587,6 @@ class NpuMlirCompiler:
                     args[arg_idx] = contiguous_output
                     non_contiguous_outputs.append(arg_idx)
                     contiguous_outputs.append(contiguous_output)
-        else:
-            original_outputs = []
-            for idx in non_contiguous_outputs:
-                contiguous_output = torch.empty(
-                    args[idx].shape, 
-                    dtype=args[idx].dtype, 
-                    device=args[idx].device)
-                original_outputs.append(args[idx])
-                args[idx] = contiguous_output
-                contiguous_outputs.append(contiguous_output)
     
         if not self.autotuned:
             if len(self.launchers) > 1:
@@ -622,6 +605,7 @@ class NpuMlirCompiler:
 
         if anir_config.fx_subgraph_dump_path and \
             anir_config.online_acc_comp and \
+            self.num_call_functions > 1 and \
             not is_fallback_kernel:
             output = self.acc_compare_and_dump(*args, **kwargs)
             if non_contiguous_outputs:
