@@ -70,7 +70,12 @@ from .lowering_op_list import (
     LOWERING_OVERRIDE_OP,
     A5_FALLBACK_LIST,
 )
-from .config import log
+
+from .npu_info import get_npu_version, NPUVersion
+from .config import (
+    log,
+    enable_A5_fallback_list,
+)
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
@@ -597,7 +602,7 @@ def clone(x, *, memory_format=None):
 
 
 def _register_npu_inductor_fallbacks():
-    if get_soc_version() >= 250:
+    if get_npu_version() == NPUVersion.A5 and enable_A5_fallback_list:
         # For A5, fallback all op in A5_FALLBACK_LIST
         a5_fallback_overload_set = set()
         _add_overload(A5_FALLBACK_LIST, a5_fallback_overload_set)
@@ -606,7 +611,7 @@ def _register_npu_inductor_fallbacks():
                 if isinstance(op, torch._ops.OpOverloadPacket) or \
                         isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
                     lowering.make_fallback(op)
-        log.info(f"fallback finished, len(A5_FALLBACK_LIST): {len(A5_FALLBACK_LIST)}, len(a5_fallback_overload_set): {len(a5_fallback_overload_set)}")
+        log.info(f"make_fallback finished, len(A5_FALLBACK_LIST): {len(A5_FALLBACK_LIST)}, len(a5_fallback_overload_set): {len(a5_fallback_overload_set)}")
     else:
         gen_set = set()
         _add_overload(GENERATE_LIST, gen_set)
