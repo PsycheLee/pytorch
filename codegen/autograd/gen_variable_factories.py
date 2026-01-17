@@ -9,7 +9,7 @@ from torchgen.packaged.autograd.gen_variable_factories import (
     is_factory_function,
 )
 
-from .utils import NPU_AUTOGRAD_FUNCTION
+# from .utils import NPU_AUTOGRAD_FUNCTION
 
 
 def gen_variable_factories(
