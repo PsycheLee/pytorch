@@ -164,8 +164,10 @@ class SplitTiling:
                 return True
                 # currently, the maximum dim that triton-ascend support is 2
             max_transpose_dims = 2
-            if (self.possible_need_permute or tiling_numel / total_numel >= 0.8) and \
-                    len(self.kernel.tiling_axis) >= min(max_transpose_dims, len(self.kernel.sorted_axis)) and not self.contiguous_reduction:
+            def can_stop():
+                return (self.possible_need_permute or tiling_numel / total_numel >= 0.8) and \
+                    len(self.kernel.tiling_axis) >= min(max_transpose_dims, len(self.kernel.sorted_axis)) and not self.contiguous_reduction
+            if can_stop:
                 return True
             return False
 
