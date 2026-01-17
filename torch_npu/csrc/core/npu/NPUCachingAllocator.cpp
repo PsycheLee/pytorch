@@ -3334,8 +3334,15 @@ private:
                 auto &e = it->second.front();
                 EventPool::Event event = std::move(e.first);
                 Block *block = e.second;
-
-                if (!event->query()) {
+                bool isEventCompleted = true;
+                try {
+                    isEventCompleted = event->query();
+                } catch (...) {
+                    ASCEND_LOGE("process_events() query event failed!");
+                    // event query failed, pop the event
+                    isEventCompleted = true;
+                }
+                if (!isEventCompleted) {
                     e.first = std::move(event);
                     break;
                 }
