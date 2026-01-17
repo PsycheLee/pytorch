@@ -753,6 +753,9 @@ def _register_npu_inductor_fallbacks():
 
             if len(valid_indices) != 1:
                 return False
+            select_dim = indices.index(valid_indices[0])
+            if select_dim == len(valid_indices) - 1:
+                return False
             return True
 
         if should_use_template():
