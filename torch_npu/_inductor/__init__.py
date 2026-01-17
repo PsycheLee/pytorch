@@ -28,6 +28,7 @@ else:
     from torch_npu.utils._inductor import NPUDeviceOpOverrides
 
     from . import config as npu_config
+    from . import config as npu_config
     from . import codegen
     from .npu_fusion_attention_graph import register_fa_pass
     from .config import (
