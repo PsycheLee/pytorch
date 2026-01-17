@@ -2,7 +2,7 @@ import torch._ops
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 from torch._inductor.decomposition import register_decomposition
 
-from .lowering import _init_set
+from .lowering import _add_overload
 
 aten = torch.ops.aten
 
@@ -22,7 +22,7 @@ DECOMPOSITION_OVERLOAD_OP = [
 
 def _register_npu_inductor_decompositons():
     overload_op_set = set()
-    _init_set(DECOMPOSITION_OVERLOAD_OP, overload_op_set)
+    _add_overload(DECOMPOSITION_OVERLOAD_OP, overload_op_set)
 
     for op in overload_op_set:
         if (op in decompositions):

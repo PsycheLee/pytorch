@@ -55,7 +55,7 @@ from .lowering_op_list import (
     GENERATE_LIST, 
     GENERATE_LIST2, 
     LOWERING_OVERRIDE_OP,
-    A5_EXTRA_FALLBACK_LIST,
+    A5_FALLBACK_LIST,
 )
 from .config import (
     inductor_indirect_memory_simt_template, 
@@ -126,29 +126,30 @@ prims = torch.ops.prims
 npu = torch.ops.npu
 
 
-def _init_set(input_list, output_set):
+def _add_overload(input_list, output_set):
     for fn in input_list:
-        output_set.add(fn)
         if isinstance(fn, torch._ops.OpOverloadPacket):
             for overload in fn.overloads():
                 other_fn = getattr(fn, overload)
                 output_set.add(other_fn)
+        else:
+            output_set.add(fn)
 
 
 def _register_npu_inductor_fallbacks():
     if get_soc_version() >= 250:
-        # For A5, fallback all op in A5_EXTRA_FALLBACK_LIST
+        # For A5, fallback all op in A5_FALLBACK_LIST
         a5_fallback_overload_set = set()
-        _init_set(A5_EXTRA_FALLBACK_LIST, a5_fallback_overload_set)
+        _add_overload(A5_FALLBACK_LIST, a5_fallback_overload_set)
         for op in lowering.lowerings:
             if op not in decompositions and op in a5_fallback_overload_set:
                 if isinstance(op, torch._ops.OpOverloadPacket) or \
                         isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
                     lowering.make_fallback(op)
-        log.info(f"fallback finished, len(A5_EXTRA_FALLBACK_LIST): {len(A5_EXTRA_FALLBACK_LIST)}, len(a5_fallback_overload_set): {len(a5_fallback_overload_set)}")
+        log.info(f"fallback finished, len(A5_FALLBACK_LIST): {len(A5_FALLBACK_LIST)}, len(a5_fallback_overload_set): {len(a5_fallback_overload_set)}")
     else:
         gen_set = set()
-        _init_set(GENERATE_LIST, gen_set)
+        _add_overload(GENERATE_LIST, gen_set)
         
         # 把不在白名单的op fallback
         for op in lowering.lowerings:
@@ -166,7 +167,7 @@ def _register_npu_inductor_fallbacks():
 
     # delete lowering op and its overloads which will be overrided
     overload_op_set = set()
-    _init_set(LOWERING_OVERRIDE_OP, overload_op_set)
+    _add_overload(LOWERING_OVERRIDE_OP, overload_op_set)
     for op in overload_op_set:
         if op in lowering.lowerings:
             del lowering.lowerings[op]
