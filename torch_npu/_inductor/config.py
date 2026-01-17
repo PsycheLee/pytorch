@@ -121,7 +121,7 @@ dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
 force_fallback_kernel_id = []
 
 # enable by default, it will be removed after verified
-enable_A5_fallback_list = os.environ.get('ENABLE_A5_FALLBACK_LIST', '1').lower() in ('1', 'true', 'yes')
+enable_fallback_list = os.environ.get('ENABLE_FALLBACK_LIST', '1').lower() in ('1', 'true', 'yes')
 
 acc_comp_tol = {
     torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},

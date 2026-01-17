@@ -69,11 +69,10 @@ from .lowering_op_list import (
     GENERATE_LIST2, 
     LOWERING_OVERRIDE_OP,
 )
-from .lowering_fallback_list import A5_FALLBACK_LIST
-from .npu_info import get_npu_version, NPUVersion
+from .lowering_fallback_list import FALLBACK_LIST
 from .config import (
     log,
-    enable_A5_fallback_list,
+    enable_fallback_list,
 )
 
 aten = torch.ops.aten
@@ -601,16 +600,16 @@ def clone(x, *, memory_format=None):
 
 
 def _register_npu_inductor_fallbacks():
-    if get_npu_version() == NPUVersion.A5 and enable_A5_fallback_list:
-        # For A5, fallback all op in A5_FALLBACK_LIST
-        a5_fallback_overload_set = set()
-        _add_overload(A5_FALLBACK_LIST, a5_fallback_overload_set)
+    if enable_fallback_list:
+        # fallback all op in FALLBACK_LIST
+        fallback_overload_set = set()
+        _add_overload(FALLBACK_LIST, fallback_overload_set)
         for op in lowering.lowerings:
-            if op not in decompositions and op in a5_fallback_overload_set:
+            if op not in decompositions and op in fallback_overload_set:
                 if isinstance(op, torch._ops.OpOverloadPacket) or \
                         isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
                     lowering.make_fallback(op)
-        log.info(f"make_fallback finished, len(A5_FALLBACK_LIST): {len(A5_FALLBACK_LIST)}, len(a5_fallback_overload_set): {len(a5_fallback_overload_set)}")
+        log.info(f"make_fallback finished, len(FALLBACK_LIST): {len(FALLBACK_LIST)}, len(fallback_overload_set): {len(fallback_overload_set)}")
     else:
         gen_set = set()
         _add_overload(GENERATE_LIST, gen_set)

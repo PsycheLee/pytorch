@@ -27,7 +27,7 @@ aten = torch.ops.aten
 prims = torch.ops.prims
 
 
-A5_FALLBACK_LIST = [
+FALLBACK_LIST = [
     _c10d_functional.all_gather_into_tensor,
     _c10d_functional.all_gather_into_tensor_coalesced,
     _c10d_functional.all_gather_into_tensor_out,
