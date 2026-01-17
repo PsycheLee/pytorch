@@ -68,9 +68,8 @@ from .lowering_op_list import (
     GENERATE_LIST, 
     GENERATE_LIST2, 
     LOWERING_OVERRIDE_OP,
-    A5_FALLBACK_LIST,
 )
-
+from .lowering_fallback_list import A5_FALLBACK_LIST
 from .npu_info import get_npu_version, NPUVersion
 from .config import (
     log,

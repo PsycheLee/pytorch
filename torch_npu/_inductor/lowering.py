@@ -55,8 +55,8 @@ from .lowering_op_list import (
     GENERATE_LIST, 
     GENERATE_LIST2, 
     LOWERING_OVERRIDE_OP,
-    A5_FALLBACK_LIST,
 )
+from .lowering_fallback_list import A5_FALLBACK_LIST
 from .config import (
     inductor_indirect_memory_simt_template, 
     lowering_cat_with_concat_kernel, 
