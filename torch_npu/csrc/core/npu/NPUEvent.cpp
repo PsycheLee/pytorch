@@ -274,4 +274,62 @@ void NPUEvent::moveHelper(NPUEvent&& other)
     std::swap(event_, other.event_);
 }
 
+NPUEventPtr EventPool::get(const c10::DeviceIndex device)
+{
+    // If the device is invalid, return a default event and no pooling
+    if (device < 0 || device >= (c10::DeviceIndex)pools_.size()) {
+        auto deleter = [](NPUEvent* event) {
+            delete event;
+        };
+        return NPUEventPtr(
+            std::make_unique<NPUEvent>(flags_).release(), deleter);
+    }
+
+    auto& pool = pools_[device];
+
+    // Create a destructor that returns the event to the appropriate device pool
+    auto destructor = [&pool](NPUEvent* event) noexcept {
+        if (event != nullptr) {
+            std::lock_guard<std::mutex> lock(pool.mutex_);
+            pool.event_pool_.emplace_back(event);
+        }
+    };
+
+    {
+        std::lock_guard<std::mutex> lock(pool.mutex_);
+        if (!pool.event_pool_.empty()) {
+            auto event = std::move(pool.event_pool_.back());
+            pool.event_pool_.pop_back();
+            return NPUEventPtr(event.release(), destructor);
+        }
+    }
+
+    return NPUEventPtr(
+        std::make_unique<NPUEvent>(flags_).release(),
+        destructor);
+}
+
+void EventPool::empty_cache()
+{
+    for (auto& pool : pools_) {
+        std::lock_guard<std::mutex> lock(pool.mutex_);
+        pool.event_pool_.clear();
+    }
+}
+
+void EventPool::init_num_events(const size_t num_events)
+{
+    for (c10::DeviceIndex device_idx = 0; device_idx < c10_npu::device_count(); ++device_idx) {
+        c10_npu::NPUGuard device_guard(device_idx);
+        std::vector<NPUEventPtr> temp_events;
+        temp_events.reserve(num_events);
+        for (size_t i = 0; i < num_events; ++i) {
+            auto event = get(device_idx);
+            // Record the event to ensure it's properly initialized
+            event->record();
+            temp_events.emplace_back(std::move(event));
+        }
+        // Events will be returned to pool when temp_events is destroyed
+    }
+}
 } // namespace c10_npu
