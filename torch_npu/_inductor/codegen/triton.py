@@ -1282,8 +1282,6 @@ class NPUIndexTritonKernel(TritonKernel):
         return sizes
 
     def is_contiguous_reduction(self):
-        if not inductor_npu_config.contiguous_multi_reduction:
-            return False
         def is_continugous_axis(axis_list):
             axis_set = set(axis_list)
             return len(axis_set) == (max(axis_set) - min(axis_set) + 1)
