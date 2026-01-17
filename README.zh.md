@@ -9,6 +9,8 @@
 
 ## 版本说明
 
+更多版本相关信息可参考[版本说明](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-7.3.0/docs/zh/release_notes/release_notes.md)。
+
 ### PyTorch与Python版本配套表
 
 | PyTorch版本     | Python版本                                                     |
