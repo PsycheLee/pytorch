@@ -1,11 +1,7 @@
 
-import os
 import torch
-import torch_npu
-from torch import tensor, device
-import torch.fx as fx
 from torch._dynamo.testing import rand_strided
-from torch.nn import *
+import torch_npu
 
 
 class Repro(torch.nn.Module):
@@ -19,7 +15,7 @@ class Repro(torch.nn.Module):
         unsqueeze = torch.ops.aten.unsqueeze.default(view_5, 0)
         permute_1 = torch.ops.aten.permute.default(unsqueeze, [3, 1, 2, 0, 4])
         squeeze = torch.ops.aten.squeeze.dim(permute_1, -2)
-        clone = torch.ops.aten.clone.default(squeeze, memory_format = torch.contiguous_format)
+        clone = torch.ops.aten.clone.default(squeeze, memory_format=torch.contiguous_format)
         select = torch.ops.aten.select.int(clone, 0, 0)
         view_6 = torch.ops.aten.view.default(select, [128, 2400, 16])
         permute_2 = torch.ops.aten.permute.default(view_6, [1, 0, 2])
