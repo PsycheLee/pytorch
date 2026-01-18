@@ -192,16 +192,16 @@ class SkipIfNotRegistered(object):
 
 class SupportedDevices:
     def __init__(self, supported_devices: List[str]) -> None:
-        self.supported_devices = supported_devices
+        self.supported_devices = sorted(supported_devices, key=len, reverse=True)
 
     def __call__(self, fn):
         @wraps(fn)
         def dep_fn(slf, *args, **kwargs):
-            device_name = torch_npu.npu.get_device_name(0)[:10]
-            if device_name == "Ascend910_":
-                device_name = torch_npu.npu.get_device_name(0)[:12]
-            if device_name not in self.supported_devices:
-                reason = f"Only run on {repr(self.supported_devices)}, current device is {device_name}."
+            device_name = torch_npu.npu.get_device_name(0)
+            is_supported = any(device_name.startswith(prefix) for prefix in self.supported_devices)
+
+            if not is_supported:
+                reason = f"Only run on devices with prefixes {repr(self.supported_devices)}, current device is {device_name}."
                 raise unittest.SkipTest(reason)
             return fn(slf, *args, **kwargs)
         
