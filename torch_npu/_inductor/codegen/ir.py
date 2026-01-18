@@ -1,9 +1,9 @@
 from typing import List, Tuple, Dict, Any, Optional, cast
 import os
 import itertools
+from math import gcd
 import sympy
 import torch
-from math import gcd
 from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv)
 from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import sympy_subs, sympy_index_symbol, has_free_symbols
@@ -302,6 +302,7 @@ def analyze_expression(expr, range_tree_nodes: Dict) -> Dict:
     # Start collection
     collect_expressions(expr, "")
     return result
+
 
 def calculate_max_remainder(coeff, length, divisor_or_mod):
     """
@@ -687,6 +688,7 @@ def eliminate_zero_term(term):
         return sympy.Integer(0)
     return term
 
+
 def eliminate_modular(term):
     """
     Eliminate unnecessary ModularIndexing expressions
@@ -748,6 +750,7 @@ def eliminate_modular(term):
     
     # Unsupported cases, return original expression
     return term
+
 
 def split_expression(expr):
     """
