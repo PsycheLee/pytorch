@@ -916,7 +916,7 @@ class NPUIndexTritonKernel(TritonKernel):
             range_val = self.sorted_axis[index]
             numof_tilings = len(self.tiling_axis)
             last_tiling = range_val.is_tiling_axis and numof_tilings >= 1 and range_val.tiling_order == len(
-                self.tiling_axis) - 1
+                self.tiling_axis) - self.numof_reduction_axis() - 1
             next_is_dual_reduction_tiling = index == len(
                 self.sorted_axis) - numof_tilings - 1 and self.numof_reduction_axis()
 
