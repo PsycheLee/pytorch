@@ -131,13 +131,13 @@ if 220 <= get_soc_version() < 240 or get_soc_version() >= 250:
     num_vector_core = num_cube_core * 2
 
 arch_support_simt = False
-if "Ascend910_95" in target.arch:
+if "Ascend910_95" in target.arch or "Ascend950" in target.arch:
     arch_support_simt = os.environ.get('TRITON_EMBEDDING_FUSION', False)
 
 use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
 max_cat_size_in_per_kernel = 4 * 1024
 lowering_cat_with_concat_kernel = False
-if ("Ascend910_95" in target.arch):
+if ("Ascend910_95" in target.arch or "Ascend950" in target.arch):
     lowering_cat_with_concat_kernel = True
 
 log_level_env = os.getenv('INDUCTOR_ASCEND_LOG_LEVEL', 'WARNING').upper()
