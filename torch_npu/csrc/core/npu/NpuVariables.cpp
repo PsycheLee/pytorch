@@ -37,8 +37,8 @@ static std::map<std::string, SocVersion> socVersionMap = {
     {"Ascend910_9381", SocVersion::Ascend910_9381},
     {"Ascend910_9382", SocVersion::Ascend910_9382},
     {"Ascend910_9372", SocVersion::Ascend910_9372},
-    {"Ascend910_9362", SocVersion::Ascend910_9362},
-    {"Ascend950", SocVersion::Ascend950}};
+    {"Ascend910_9362", SocVersion::Ascend910_9362}
+};
 
 void SetSocVersion(const char* const socVersion)
 {
@@ -108,7 +108,7 @@ bool IsBF16Supported()
 
 bool IsAclnnOnly()
 {
-    return GetSocVersion() >= SocVersion::Ascend950;
+    return GetSocVersion() >= SocVersion::Ascend910_95;
 }
 }  // namespace c10_npu
 
