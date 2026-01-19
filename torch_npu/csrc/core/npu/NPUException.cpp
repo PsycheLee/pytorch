@@ -226,7 +226,7 @@ std::string cacheDeviceErrorVerboseMsg()
         std::string err_msg = "AclrtGetErrorVerbose failed, device is " + std::to_string(device) +
             ", error code is " + std::to_string(ret) +
             ", error type is " + std::to_string(static_cast<int>(cacheInfo.info.errorType));
-        TORCH_CHECK(false, err_msg);
+        TORCH_CHECK(false, err_msg, PTA_ERROR(ErrCode::ACL));
     }
     cacheInfo.is_valid = true;
     set_device_error_info(cacheInfo);
@@ -249,7 +249,7 @@ bool repair_device_error()
         std::string err_msg = "AclrtRepairError failed, device is " + std::to_string(error_info.device) +
             ", error code is " + std::to_string(ret) +
             ", error type is " + std::to_string(static_cast<int>(error_info.info.errorType));
-        TORCH_CHECK(false, err_msg);
+        TORCH_CHECK(false, err_msg, PTA_ERROR(ErrCode::ACL));
     }
     return true;
 }
