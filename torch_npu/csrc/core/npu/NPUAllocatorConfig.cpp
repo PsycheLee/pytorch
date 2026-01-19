@@ -271,6 +271,20 @@ namespace c10_npu {
             return instance().m_roundup_power2_divisions[index];
         }
 
+        size_t CachingAllocatorConfig::parseLazyProcessEvents(const std::vector<std::string> &config, size_t i)
+        {
+            consumeToken(config, ++i, ':');
+
+            if (++i < config.size()) {
+                TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+                            "Expected a single True/False argument for lazy_process_events", PTA_ERROR(ErrCode::PARAM));
+                m_lazy_process_events = (config[i] == "True");
+            } else {
+                TORCH_CHECK(false, "Error, expecting lazy_process_events value", PTA_ERROR(ErrCode::PARAM));
+            }
+            return i;
+        }
+
         void CachingAllocatorConfig::parseArgs(const char *env, const std::set<std::string>& supported_settings)
         {
             // If empty, set the default values
@@ -308,7 +322,9 @@ namespace c10_npu {
                     i = parseSegmentSizeMb(config, i);
                 } else if (config[i] == "roundup_power2_divisions") {
                     i = parseRoundUpPower2Divisions(config, i);
-                } else {
+                } else if (config[i] == "lazy_process_events") {
+ 	                i = parseLazyProcessEvents(config, i);
+ 	            } else {
                     TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], OPS_ERROR(ErrCode::PARAM));
                 }
 
