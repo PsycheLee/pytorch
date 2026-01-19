@@ -192,7 +192,9 @@ class SkipIfNotRegistered(object):
 
 class SupportedDevices:
     def __init__(self, supported_devices: List[str]) -> None:
-        self.supported_devices = sorted(supported_devices, key=len, reverse=True)
+        if isinstance(supported_devices, str):
+            supported_devices = [supported_devices]
+        self.supported_devices = supported_devices
 
     def __call__(self, fn):
         @wraps(fn)
