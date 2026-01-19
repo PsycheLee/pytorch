@@ -142,7 +142,7 @@ def _add_overload(input_list, output_set):
 
 
 def _register_npu_inductor_fallbacks():
-    if enable_fallback_list:
+    if get_soc_version() >= 250 and enable_fallback_list:
         # fallback all op in FALLBACK_LIST
         fallback_overload_set = set()
         _add_overload(FALLBACK_LIST, fallback_overload_set)
