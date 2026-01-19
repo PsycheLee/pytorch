@@ -149,8 +149,8 @@ def _register_npu_inductor_fallbacks():
         for op in lowering.lowerings:
             if op in fallback_overload_set and op not in decompositions \
                 and isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-                    lowering.make_fallback(op)
-        log.info(f"len(lowering.lowerings): {len(lowering.lowerings)}, make_fallback finished, "
+                lowering.make_fallback(op)
+        log.info(f"len(lowering.lowerings): {len(lowering.lowerings)}, do fallback finished, "
                  f"len(FALLBACK_LIST): {len(FALLBACK_LIST)}, len(fallback_overload_set): {len(fallback_overload_set)}")
     else:
         gen_set = set()
