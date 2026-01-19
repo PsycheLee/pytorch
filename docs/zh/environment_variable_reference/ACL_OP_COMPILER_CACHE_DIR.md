@@ -2,7 +2,7 @@
 
 ## 功能描述
 
-通过此环境变量可配置算子编译磁盘缓存的目录。
+通过此环境变量可配置算子编译磁盘缓存的目录。这是一个测试
 
 优先级：ACL\_OP\_COMPILER\_CACHE\_DIR \> ASCEND\_CACHE\_PATH   \> 默认路径（$HOME/atc\_data）
 
