@@ -178,7 +178,9 @@ class TileGenerator:
                     self.desecnd_all_low_dims_with_all_blocks()
 
             if not self.candidate_blocks:
-                self.add_to_configs(self.blocks)
+                if self.add_to_configs(self.blocks):
+                    self.desecnd_all_low_dims_with_all_blocks()
+
             # tile numel reached threshold
             total_numel = self.calculate_total_numel()
             if total_numel <= self.stop_numel:
