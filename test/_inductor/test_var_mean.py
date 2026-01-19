@@ -10,7 +10,9 @@ class TestVarMean(TestUtils):
         return torch.var_mean(input_element, dim)
 
     # case：The shape must not be too large
-    @skip("skip ci codegen error")
+    @skip("skip ci codegen error: need loop generate, \
+          x0 = x0_offset + (loop_x0 * X0BLOCK_SUB) \
+          loop_x0 is not defined")
     @parametrize('shape', [(8, 64, 128)])
     @parametrize('dim', [0, 1, 2, (0, 2), (0, 1)])
     @parametrize('dtype', ['float32'])

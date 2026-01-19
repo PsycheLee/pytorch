@@ -29,7 +29,9 @@ class TestNativeBatchNorm(TestUtils):
         )
         return output, running_mean_out, running_var_out
 
-    @skip("skip ci codegen error")
+    @skip("skip ci codegen error: need loop generate, \
+          x0 = x0_offset + (loop_x0 * X0BLOCK_SUB) \
+          loop_x0 is not defined")
     @parametrize('shape', [(16, 32, 64)])
     @parametrize('dtype', ['float32'])
     def test_reduction_cases_shapes(self, shape, dtype):

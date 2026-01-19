@@ -9,7 +9,7 @@ class Test_issue70(TestUtils):
     def op_forward(self, x):
         return x.mean(-1)
 
-    @skip("skip ci codegen error")
+    @skip("skip ci: precision error, need fix latter")
     def test_issue70(self):
         compiled_net = torch.compile(self.op_forward, backend="inductor")
 
