@@ -10,6 +10,7 @@ from torch.distributed.distributed_c10d import ReduceOp
 from torch.distributed.tensor import DTensor
 from torch.distributed.device_mesh import _get_device_handle
 from torch.distributed.fsdp._fully_shard._fsdp_api import ReduceScatter
+from torch.distributed.fsdp._fully_shard._fsdp_param import lib
 from torch.distributed.fsdp._fully_shard._fsdp_common import (
     _get_dim0_padded_size,
     _raise_assert_with_print,
@@ -309,6 +310,11 @@ def _patched_foreach_reduce(
         all_reduce_event,
         None,
     )
+
+
+@torch.library.impl(lib, "copy_", "PrivateUse1")
+def copy_(tensor, data):
+    tensor.copy_(data)
 
 
 def _apply_fsdp_patch():
