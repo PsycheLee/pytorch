@@ -2,6 +2,7 @@ from typing import Dict, List, Set, Tuple
 
 from torch._inductor import lowering
 from torch._ops import OpOverload, OpOverloadPacket
+from torch._inductor import decomposition
 
 
 def write_to_file(items: Set[str], file_name: str):
@@ -26,7 +27,9 @@ def get_overload_set(inputs, output_set):
             output_set.add(fn)
             
 
-def compute_diff() -> None:
+def process_fallback_diff() -> None:
+    print(f"len(lowering.fallbacks): {len(lowering.fallbacks)}")
+    
     # for torch native
     native_fallback_unique_packets = {get_base_packet(op) for op in lowering.fallbacks}
     native_fallback_unique_packets = {str(op) for op in native_fallback_unique_packets}
@@ -34,7 +37,6 @@ def compute_diff() -> None:
     print(f"torch native, len(lowering.fallbacks): {len(lowering.fallbacks)}")
     print(f"len(native_fallback_unique_packets): {len(native_fallback_unique_packets)}")
     
-
     # for torch npu
     from torch_npu import _inductor
     npu_fallback_unique_packets = {get_base_packet(op) for op in lowering.fallbacks}
@@ -48,5 +50,18 @@ def compute_diff() -> None:
     write_to_file(sorted(npu_fallback_diff), "npu_fallback_diff.txt")
     print(f"len(npu_fallback_diff): {len(npu_fallback_diff)}")
 
+
+def process_decomposition() -> None:
+    print(f"len(decomposition.decompositions): {len(decomposition.decompositions)}")
+    
+    # unique decompositions
+    unique_decompositions = {get_base_packet(op) for op in decomposition.decompositions}
+    unique_decompositions = {str(op) for op in unique_decompositions}
+    write_to_file(sorted(unique_decompositions), "unique_decompositions.txt")
+    print(f"len(unique_decompositions): {len(unique_decompositions)}")
+    
+    
 if __name__ == "__main__":
-    compute_diff()
+    process_decomposition()
+    print('-' * 50)
+    process_fallback_diff()
