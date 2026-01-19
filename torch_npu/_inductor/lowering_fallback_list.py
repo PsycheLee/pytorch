@@ -10,7 +10,6 @@ from torch.ops import (
     _dtensor,
     mkldnn,
     onednn,
-    mkl,
 )
 from torch._higher_order_ops.cond import cond
 from torch._higher_order_ops.while_loop import while_loop
@@ -201,7 +200,7 @@ FALLBACK_LIST = [
     inductor.resize_storage_bytes_,
     invoke_quant,
     invoke_subgraph,
-    mkl._mkl_linear,
+    # mkl._mkl_linear,
     mkldnn._convolution_pointwise,
     mkldnn._convolution_pointwise_,
     mkldnn._convolution_transpose_pointwise,
