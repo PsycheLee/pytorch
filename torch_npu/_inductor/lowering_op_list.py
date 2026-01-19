@@ -88,6 +88,7 @@ GENERATE_LIST = [
     aten.bmm,
     aten.addmm,
     npu.npu_grouped_matmul,
+    torch.ops.higher_order.flex_attention,
 ]
 
 GENERATE_LIST2 = [
@@ -115,6 +116,7 @@ LOWERING_OVERLOAD_OP = [
     aten.bmm,
     aten.addmm,
     aten.slice_scatter
+    torch.ops.higher_order.flex_attention,
 ]
 
 INDIRECT_MEM_GENERATE_LIST = [
