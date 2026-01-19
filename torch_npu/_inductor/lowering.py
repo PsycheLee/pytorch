@@ -2,21 +2,13 @@ import sympy
 
 import torch._ops
 from torch._inductor import ir
-from torch._inductor import lowering
-from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
-from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper, StorageBox, View
-from torch._inductor.ir import Reduction, Pointwise
-from torch._inductor.lowering import sum_
+from torch._inductor.ir import ExpandView, TensorBox, Reduction, Pointwise
+from torch._inductor.decomposition import decompositions
 from torch._inductor.utils import sympy_product
-from torch._prims_common import (
-    is_boolean_dtype,
-    is_integer_dtype,
-    get_computation_dtype,
-    ELEMENTWISE_TYPE_PROMOTION_KIND,
-    Number
-)
+from torch._inductor.virtualized import V, ops
+from torch._inductor import lowering
 from torch._inductor.lowering import (
-    lowerings,
+    sum_,
     make_fallback,
     register_lowering,
     to_dtype,
@@ -27,27 +19,38 @@ from torch._inductor.lowering import (
     square,
     sub,
     fallback_handler,
-    is_boolean_type,
-    logical_and,
-    make_pointwise,
     _make_reduction_inner,
     _validate_reduction_axis,
     add_needs_realized_inputs,
     add_layout_constraint,
-    require_channels_last,
     _validate_dim,
     get_promoted_dtype,
     add,
     rsqrt,
-    mul
+    mul,
+    unsqueeze, 
+    index_put_as_masked_fill, 
+    index_put_fallback, 
+    needs_fallback_due_to_atomic_add_limitations, 
+    view, 
+    check_and_broadcast_indices, 
+    index_output_size_and_inner_fn, 
+    expand, 
+    clone, 
+    new_empty, 
+    scatter_fallback, 
+    full_like,
 )
-
+from torch._prims_common import (
+    is_boolean_dtype,
+    is_integer_dtype,
+    get_computation_dtype,
+    ELEMENTWISE_TYPE_PROMOTION_KIND,
+    Number
+)
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
-from torch._inductor.lowering import (unsqueeze, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view, check_and_broadcast_indices, index_output_size_and_inner_fn, expand, clone, new_empty, scatter_fallback, full_like)
-from torch._inductor.virtualized import V, ops
 
 from torch_npu.npu._backends import get_soc_version
-from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from torch_npu._inductor import ir as npu_ir
 
 from .ir import IndexputTemplate, ScatterTemplate
@@ -63,6 +66,11 @@ from .config import (
     log,
     enable_fallback_list,
 )
+
+aten = torch.ops.aten
+tr_c10d = torch.ops.tr_c10d
+prims = torch.ops.prims
+npu = torch.ops.npu
 
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
@@ -121,11 +129,6 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
     return inner
 
 lowering.make_reduction = make_reduction
-
-aten = torch.ops.aten
-tr_c10d = torch.ops.tr_c10d
-prims = torch.ops.prims
-npu = torch.ops.npu
 
 
 def _add_overload(input_list, output_set):
