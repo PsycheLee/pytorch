@@ -193,76 +193,162 @@ class NPUTritonScheduling(TritonScheduling):
 
         self.scheduler.free_buffers()
 
-    def define_kernel(self, src_code, node_schedule, kernel, traced_graph_hash: str):
+    def codegen_template(self, template_node, epilogue_nodes, only_gen_src_code=False):
+        _, (numel, rnumel) = template_node.group
+        assert rnumel == 1
+        kernel, render = template_node.node.make_kernel_render(template_node.node)
+        with kernel:
+            if not only_gen_src_code:
+                for node in [template_node, *epilogue_nodes]:
+                    node.mark_run()
+            partial_code = render()
+            with kernel.set_subgraph_body("<STORE_OUTPUT>"):
+                for node in epilogue_nodes:
+                    node.codegen(kernel.split_and_set_ranges(node.get_ranges()))
+
+        if not isinstance(partial_code, str):
+            partial_code.finalize_hook("<DEF_KERNEL>")
+            partial_code.finalize_hook("<ARGDEFS>", strict=False)
+        # finalize must be called after adding epilogue above
+        with V.set_kernel_handler(kernel):
+            with kernel.set_subgraph_body("<STORE_OUTPUT>"):
+                if isinstance(partial_code, str):
+                    src_code = partial_code
+                else:
+                    partial_code.finalize_hook("<STORE_OUTPUT>")
+                    src_code = partial_code.code
+            node_schedule = [template_node, *epilogue_nodes]
+
+            if config.benchmark_kernel:
+                num_gb = kernel.estimate_kernel_num_bytes() / 1e9
+                grid_args = V.graph.sizevars.size_hints(kernel.call_sizes)
+                assert kernel.meta is not None, "meta is None"
+                grid = kernel.grid_fn(*grid_args, kernel.meta)
+
+                src_code = (
+                    f"{kernel.imports_for_benchmark_kernel()}\n"
+                    f"{src_code}\n"
+                    f"{kernel.codegen_kernel_benchmark(num_gb, grid).getvalue()}"
+                )
+
+            if only_gen_src_code:
+                return src_code
+            kernel_name = self.define_kernel(src_code, node_schedule, kernel)
+
+        self.codegen_comment(node_schedule)
+        kernel.call_kernel(kernel_name, template_node.node)
+
+        V.graph.removed_buffers |= kernel.removed_buffers
+        V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
+        self.scheduler.free_buffers()
+        return None
+
+    def define_kernel(self, src_code, node_schedule, kernel, traced_graph_hash=None):
         wrapper = V.graph.wrapper_code
-        if (src_code, traced_graph_hash) in wrapper.src_to_kernel:
-            kernel_name = wrapper.src_to_kernel[(src_code, traced_graph_hash)]
+        
+        # Determine cache key based on whether traced_graph_hash is None
+        if traced_graph_hash is not None:
+            # Use (src_code, traced_graph_hash) as cache key
+            cache_key = (src_code, traced_graph_hash)
+            is_cv_mode = False
+        else:
+            # Use only src_code as cache key
+            cache_key = src_code
+            is_cv_mode = True
+        
+        # Check cache
+        if cache_key in wrapper.src_to_kernel:
+            kernel_name = wrapper.src_to_kernel[cache_key]
+            
+            # Handle replacement when dump_fx_graph is enabled
             if npu_config.dump_fx_graph:
                 src_code = src_code.replace(str(Placeholder.DESCRIPTIVE_NAME), kernel_name)
                 subs_name = kernel_name if config.triton.unique_kernel_names else "triton_"
                 src_code = src_code.replace(str(Placeholder.KERNEL_NAME), subs_name)
-                if traced_graph_hash:
-                    src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
-                    src_code = src_code.replace('TRACED_GRAPH_DIR', npu_config.traced_fx_graph_cache)
-        else:
-            fused_name = (
-                get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
-                if config.triton.descriptive_names
-                else ""
-            )
-            kernel_category = get_kernel_category_by_source_code(src_code)[:3]
-            kernel_name = "_".join(
-                ["triton", kernel_category, fused_name, wrapper.next_kernel_suffix()]
-            )
-            # use the original src_code as the key
-            wrapper.src_to_kernel[(src_code, traced_graph_hash)] = kernel_name
-            subs_name = kernel_name if config.triton.unique_kernel_names else "triton_"
-
-            # DESCRIPTIVE_NAME is used for profiling purposes; it shows the full kernel name
-            # even when unique_kernel_names is turned off. Meanwhile, KERNEL_NAME is sometimes set
-            # to "triton_" to maximize caching opportunities (when unique_kernel_names = False).
-            src_code = src_code.replace(str(Placeholder.DESCRIPTIVE_NAME), kernel_name)
-            src_code = src_code.replace(str(Placeholder.KERNEL_NAME), subs_name)
-            if traced_graph_hash:
+                # traced_graph_hash is definitely not None in non-cv mode
                 src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
                 src_code = src_code.replace('TRACED_GRAPH_DIR', npu_config.traced_fx_graph_cache)
-
-            src_code = src_code.replace("#pragma CMT", "#")
-
-            basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
-
-            compile_wrapper = IndentedBuffer()
-            compile_wrapper.writeline(f"async_compile.triton({subs_name!r}, '''")
-            compile_wrapper.splice(src_code, strip=True)
-            current_device = V.graph.get_current_device_or_throw()
-            compile_wrapper.writeline(f"''', device_str='{current_device.type}')")
-
-            metadata_comment = f"# kernel path: {kernel_path}"
-            origins, detailed_origins = get_kernel_metadata(node_schedule, wrapper)
-            metadata_comment += "\n" + origins + "\n" + detailed_origins
-            # Extra debug message for npu.
-            snode_str = ""
-            snodes = [node for node in node_schedule if node not in (DisableReduction, EnableReduction)]
-            snode_str = f"\n# SchedulerNodes: {snodes}"
-            metadata_comment += snode_str + "\n"
-            if npu_config.dump_fx_graph:
-                from ..lowering_fx import snodes_to_fx
-                gm = snodes_to_fx.get(str(snodes), "")
-                gm_str = "\n# Graph Module str:\n"
-                gm_str += "\n".join([f"# {line}" for line in gm.split("\n")])
-                metadata_comment += gm_str + "\n"
-
-            wrapper.define_kernel(
-                kernel_name, compile_wrapper.getvalue(), metadata_comment
-            )
-
-            # log kernel metadata for offline analysis.
-            # E.g. one can find all unaligned inner reduction and check if
-            # padding helps with the perf kernel by kernel.
-            if metrics.is_metric_table_enabled("kernel_metadata"):
-                metrics.log_kernel_metadata(kernel_name, kernel_path, src_code)
-
-        return kernel_name, src_code
+            
+            # Return different values based on mode
+            if is_cv_mode:
+                return kernel_name
+            else:
+                return kernel_name, src_code
+        
+        # Cache miss, create new kernel
+        # Generate fused_name
+        fused_name = (
+            get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
+            if config.triton.descriptive_names
+            else ""
+        )
+        
+        # Generate kernel_name
+        kernel_category = get_kernel_category_by_source_code(src_code)[:3]
+        kernel_name = "_".join(
+            ["triton", kernel_category, fused_name, wrapper.next_kernel_suffix()]
+        )
+        
+        # Save to cache
+        wrapper.src_to_kernel[cache_key] = kernel_name
+        
+        # Prepare substitution name
+        subs_name = kernel_name if config.triton.unique_kernel_names else "triton_"
+        
+        # Replace DESCRIPTIVE_NAME and KERNEL_NAME
+        src_code = src_code.replace(str(Placeholder.DESCRIPTIVE_NAME), kernel_name)
+        src_code = src_code.replace(str(Placeholder.KERNEL_NAME), subs_name)
+        
+        # Non-cv mode needs to handle traced_graph_hash
+        if traced_graph_hash:
+            src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
+            src_code = src_code.replace('TRACED_GRAPH_DIR', npu_config.traced_fx_graph_cache)
+        
+        # Handle CMT pragma
+        src_code = src_code.replace("#pragma CMT", "#")
+        
+        # Get kernel path
+        basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
+        
+        # Create compilation wrapper
+        compile_wrapper = IndentedBuffer()
+        compile_wrapper.writeline(f"async_compile.triton({subs_name!r}, '''")
+        compile_wrapper.splice(src_code, strip=True)
+        current_device = V.graph.get_current_device_or_throw()
+        compile_wrapper.writeline(f"''', device_str='{current_device.type}')")
+        
+        # Build metadata comment
+        metadata_comment = f"# kernel path: {kernel_path}"
+        origins, detailed_origins = get_kernel_metadata(node_schedule, wrapper)
+        metadata_comment += "\n" + origins + "\n" + detailed_origins
+        
+        # Add extra debug information for non-cv mode
+        snode_str = ""
+        snodes = [node for node in node_schedule if node not in (DisableReduction, EnableReduction)]
+        snode_str = f"\n# SchedulerNodes: {snodes}"
+        metadata_comment += snode_str + "\n"
+        
+        if npu_config.dump_fx_graph:
+            from ..lowering_fx import snodes_to_fx
+            gm = snodes_to_fx.get(str(snodes), "")
+            gm_str = "\n# Graph Module str:\n"
+            gm_str += "\n".join([f"# {line}" for line in gm.split("\n")])
+            metadata_comment += gm_str + "\n"
+        
+        # Define kernel
+        wrapper.define_kernel(
+            kernel_name, compile_wrapper.getvalue(), metadata_comment
+        )
+        
+        # Log kernel metadata for offline analysis
+        if metrics.is_metric_table_enabled("kernel_metadata"):
+            metrics.log_kernel_metadata(kernel_name, kernel_path, src_code)
+        
+        # Return different values based on mode
+        if is_cv_mode:
+            return kernel_name
+        else:
+            return kernel_name, src_code
 
     def benchmark_fused_nodes(self, nodes):
         with preserve_rng_state(), torch.npu.device(
