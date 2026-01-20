@@ -240,13 +240,14 @@ struct HostAllocator {
         for (auto it = blocks.begin(); it != blocks.end();) {
             Block &block = it->second;
             if (block.allocated || block.event_count != 0) {
+                ++it;
                 continue;
             }
-            if (aclrtFreeHost(block.ptr) != ACL_ERROR_NONE) {
-                ASCEND_LOGE("free host pin failed!");
-            } else {
-                it = blocks.erase(it);
+            aclError err = aclrtFreeHost(block.ptr);
+            if (err != ACL_ERROR_NONE) {
+                CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
             }
+            it = blocks.erase(it);
         }
     }
 
