@@ -54,9 +54,8 @@ void SetSocVersion(const char* const socVersion)
     auto const& iter = socVersionMap.find(socVersion);
     if (iter != socVersionMap.end()) {
         curSocVersion = iter->second;
-    } else if (inputVersion.compare(0, ascend91095.size(), ascend91095) == 0) {
-        curSocVersion = SocVersion::Ascend910_95;
-    } else if (inputVersion.compare(0, ascend950.size(), ascend950) == 0) {
+    } else if ((inputVersion.compare(0, ascend91095.size(), ascend91095) == 0 ||
+                inputVersion.compare(0, ascend950.size(), ascend950) == 0)) {
         curSocVersion = SocVersion::Ascend950;
     } else {
         std::string unsupported_soc(socVersion);
