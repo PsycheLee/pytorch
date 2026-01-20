@@ -57,7 +57,7 @@ void SetStrongConsistency()
             return true;
         }
         return false;
-    }
+    }();
     if (isStrongConsistencyExist) {
         if (at_npu::native::env::CheckStrongConsistency()) {
             NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 1));
