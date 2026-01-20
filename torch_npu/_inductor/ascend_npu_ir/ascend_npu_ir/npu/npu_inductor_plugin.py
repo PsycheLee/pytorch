@@ -52,6 +52,9 @@ npu_patch_meta()
 from torch._dynamo import config as dynamo_config
 dynamo_config.fake_tensor_cache_enabled = False
 
+if not hasattr(dynamo_config, "automatic_dynamic_symint_name"):
+    dynamo_config.automatic_dynamic_symint_name = set()
+
 from torch._inductor import config
 config.layout_optimization = False
 config.size_asserts = False
