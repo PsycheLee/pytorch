@@ -165,6 +165,7 @@ REGISTER_OPTION_BOOL_FUNCTION_UNIQ(CheckMmBmmNDDisable, MM_BMM_ND_ENABLE, "enabl
 REGISTER_OPTION(ALLOW_INTERNAL_FORMAT)
 REGISTER_OPTION_BOOL_FUNCTION(CheckForbidInternalFormat, ALLOW_INTERNAL_FORMAT, "enable", "disable")
 
+REGISTER_OPTION(STRONG_CONSISTENCY)
 bool CheckStrongConsistency() {
     const static bool isStrongConsistencyExist = []() -> bool {
         const std::string kMinRuntimeVersion = "8.5.0";
