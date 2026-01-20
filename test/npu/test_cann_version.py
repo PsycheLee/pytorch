@@ -11,7 +11,7 @@ class TestCANNversion(TestCase):
     def test_get_cann_version(self):
         version_env = get_cann_version_from_env()
         version = get_cann_version(module="CANN")
-        if not version_env.startswith("CANN") and version_env >= "8.1.RC1":
+        if not version_env.startswith("CANN") and version_env >= "7.7":
             is_match = (re.match("([0-9]+).([0-9]+).RC([0-9]+)", version)
                         or re.match("([0-9]+).([0-9]+).([0-9]+)", version)
                         or re.match("([0-9]+).([0-9]+).T([0-9]+)", version)
@@ -20,12 +20,12 @@ class TestCANNversion(TestCase):
 
     def test_compare_cann_version(self):
         version_env = get_cann_version_from_env()
-        if not version_env.startswith("CANN") and version_env >= "8.1.RC1":
-            result = _is_gte_cann_version("8.1.RC1", module="CANN")
+        if not version_env.startswith("CANN") and version_env >= "7.7":
+            result = _is_gte_cann_version("7.7", module="CANN")
             self.assertTrue(result, f"The env version is {version_env}, the result from _is_gte_cann_version is False")
         else:
             with self.assertRaisesRegex(RuntimeError,
-                    "When the version 7.0.0 is less than \"8.1.RC1\", this function is not supported"):
+                    "When the version 7.0.0 is less than \"7.7\", this function is not supported"):
                 _is_gte_cann_version("7.0.0", "CANN")
 
 
