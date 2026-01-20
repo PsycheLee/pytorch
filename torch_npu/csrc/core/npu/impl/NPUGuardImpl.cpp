@@ -9,6 +9,9 @@
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/NPUSerialization.h"
 #include "torch_npu/csrc/core/npu/NPUHooksInterface.h"
+#include "torch_npu/csrc/core/npu/NPUEventManager.h"
+#include <chrono>
+#include <thread>
 
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
@@ -119,7 +122,14 @@ void NPUGuardImpl::destroyEvent(void *event, const c10::DeviceIndex device_index
         return;
     }
     auto acl_event = static_cast<aclrtEvent>(event);
+    c10_npu::NPUEventManager &mgr = c10_npu::NPUEventManager::GetInstance();
+    bool isIpcEvent = mgr.IsIpcEvent(acl_event);
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::queue::LaunchLazyDestroyEventTask(acl_event, device_index));
+    if (!c10_npu::acl::IsExistCreateEventExWithFlag() ||
+        c10_npu::option::OptionsManager::GetPerStreamQueue() ||
+        isIpcEvent) {
+        mgr.QueryAndDestroyEvent();
+    }
     ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p", acl_event);
 }
 
@@ -158,6 +168,12 @@ void NPUGuardImpl::block(void *event, const c10::Stream &stream) const
     }
     aclrtEvent npu_event = static_cast<aclrtEvent>(event);
     NPUStream npu_stream{stream};
+    // If using multiple task queues or using IPC events across devices in a single process,
+    // it is necessary to ensure that the enqueued record is dequeued before wait.
+    c10_npu::NPUEventManager &mgr = c10_npu::NPUEventManager::GetInstance();
+    while ((c10_npu::option::OptionsManager::GetPerStreamQueue() || mgr.IsIpcEvent(npu_event)) && !mgr.IsEventRecorded(npu_event)) {
+        std::this_thread::sleep_for(std::chrono::microseconds(10)); // 10 us
+    }
     const auto orig_device = getDevice();
     setDevice(stream.device());
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::queue::LaunchWaitEventTask(npu_event, npu_stream, 0));
@@ -202,11 +218,11 @@ void NPUGuardImpl::synchronizeEvent(void* event) const
     }
 
     aclrtEvent npu_event = static_cast<aclrtEvent>(event);
-
-    NPUStatus ret = c10_npu::emptyAllNPUStream();
-    if (ret != NPU_STATUS_SUCCESS) {
-        ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
+    if (c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
+        while (!c10_npu::NPUEventManager::GetInstance().IsEventRecorded(npu_event)) {
+        }
     }
+
     NPU_CHECK_ERROR_WITHOUT_UCE(aclrtSynchronizeEvent(npu_event));
     ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", npu_event);
 #ifndef BUILD_LIBTORCH

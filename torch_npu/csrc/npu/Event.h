@@ -1,6 +1,7 @@
 #ifndef THNP_EVENT_INC
 #define THNP_EVENT_INC
 
+#include <torch/csrc/Event.h>
 #include <torch/csrc/python_headers.h>
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
