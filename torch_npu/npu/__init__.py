@@ -126,7 +126,8 @@ __all__ = [
     "obfuscation_initialize",
     "obfuscation_finalize",
     "obfuscation_calculate",
-    "set_op_timeout_ms"
+    "set_op_timeout_ms",
+    "use_consistent_algorithms"
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -519,6 +520,11 @@ def _lazy_new(cls, *args, **kwargs):
 def _comm_switch_nic(ranks, useBackup):
     torch_npu.npu.synchronize()
     return torch_npu.distributed.distributed_c10d._comm_switch_nic(ranks, useBackup)
+
+
+def use_consistent_algorithms(isEnable):
+    option = {"STRONG_CONSISTENCY": "enable" if isEnable else "disable"}
+    torch_npu._C._npu_setOption(option)
 
 
 class _NPUBase:
