@@ -1,7 +1,7 @@
 import os
+import numpy as np
 import torch
 import torch_npu
-import numpy as np
 
 from torch_npu.testing.testcase import TestCase, run_tests
 
@@ -13,8 +13,8 @@ class TestStrongConsistency(TestCase):
         B = 2048
         D = 4096
         R = 1000
-        a = torch.linspace(-R, R , B*D).reshape(B, D)
-        b = torch.linspace(-R, R , D*D).reshape(D, D)
+        a = torch.linspace(-R, R, B*D).reshape(B, D)
+        b = torch.linspace(-R, R, D*D).reshape(D, D)
         out1 = torch.mm(a[:1], b)
         out2 = torch.mm(a, b)[:1]
         self.assertEqual(np.array_equal(out1.cpu().numpy().view(np.uint32), out2.cpu().numpy().view(np.uint32)), True)
