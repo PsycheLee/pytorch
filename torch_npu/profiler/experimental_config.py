@@ -83,9 +83,6 @@ class _ExperimentalConfig:
                  sys_interconnection: bool = False):
         self._profiler_level = profiler_level
         self._aic_metrics = aic_metrics
-        if self._profiler_level != Constant.LEVEL_NONE:
-            if self._profiler_level != Constant.LEVEL0 and self._aic_metrics == Constant.AicMetricsNone:
-                self._aic_metrics = Constant.AicPipeUtilization
         self._l2_cache = l2_cache
         self._msprof_tx = msprof_tx
         self._mstx = mstx
@@ -178,10 +175,7 @@ class _ExperimentalConfig:
                 AiCMetrics.PipeUtilization, AiCMetrics.ArithmeticUtilization, AiCMetrics.ResourceConflictRatio,
                 AiCMetrics.MemoryAccess, AiCMetrics.AiCoreNone):
             print_warn_msg("Invalid parameter aic_metrics, reset it to default.")
-            if self._profiler_level == ProfilerLevel.Level0:
-                self._aic_metrics = AiCMetrics.AiCoreNone
-            else:
-                self._aic_metrics = AiCMetrics.PipeUtilization
+            self._aic_metrics = AiCMetrics.AiCoreNone
         if not isinstance(self._op_attr, bool):
             print_warn_msg("Invalid parameter op_attr, which must be of bool type, reset it to False.")
             self._op_attr = False
