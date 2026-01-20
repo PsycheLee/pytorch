@@ -27,12 +27,12 @@ public:
     bool IsEventWaited(aclrtEvent event);
     void ClearUnrecordedCount();
     void AddIpcEvent(aclrtEvent event);
+    bool IsIpcEvent(aclrtEvent event);
     ~NPUEventManager() {}
 
 private:
     void run(aclrtEvent event);
     void RemoveIpcEvent(aclrtEvent event);
-    bool IsIpcEvent(aclrtEvent event);
 
 private:
     std::mutex event_queue_mutex_;
