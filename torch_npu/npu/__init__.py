@@ -132,7 +132,8 @@ __all__ = [
     "host_memory_stats_as_nested_dict",
     "reset_accumulated_host_memory_stats",
     "reset_peak_host_memory_stats",
-    "use_consistent_algorithms"
+    "use_consistent_algorithms",
+    "are_consistent_algorithms_enable"
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -527,9 +528,14 @@ def _comm_switch_nic(ranks, useBackup):
     return torch_npu.distributed.distributed_c10d._comm_switch_nic(ranks, useBackup)
 
 
-def use_consistent_algorithms(isEnable):
-    option = {"STRONG_CONSISTENCY": "enable" if isEnable else "disable"}
+def use_consistent_algorithms(is_enable):
+    option = {"STRONG_CONSISTENCY": "enable" if is_enable else "disable"}
     torch_npu._C._npu_setOption(option)
+
+
+def are_consistent_algorithms_enable():
+    consistency_value = torch_npu._C._npu_getOption("STRONG_CONSISTENCY")
+    return consistency_value is not None and consistency_value.decode() == "enable"
 
 
 class _NPUBase:
