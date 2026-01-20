@@ -223,12 +223,20 @@ def find_common_positions(list1, list2):
 
 def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode], triton_kernel: TritonKernel, get_origin=False):
     call_inputs = []
-    for snode in snodes:
-        snode.node.data.traced_graph.last_node.name = snode.node.get_name()
-    if len(snodes) == 1:
-        traced_graph = snodes[0].node.data.traced_graph
+    if get_origin:
+        for snode in snodes:
+            snode.node.data.origin_graph.last_node.name = snode.node.get_name()
+        if len(snodes) == 1:
+            traced_graph = snodes[0].node.data.origin_graph
+        else:
+            traced_graph = merge_fx_graphs([snode.node.data.origin_graph for snode in snodes])
     else:
-        traced_graph = merge_fx_graphs([snode.node.data.traced_graph for snode in snodes])
+        for snode in snodes:
+            snode.node.data.traced_graph.last_node.name = snode.node.get_name()
+        if len(snodes) == 1:
+            traced_graph = snodes[0].node.data.traced_graph
+        else:
+            traced_graph = merge_fx_graphs([snode.node.data.traced_graph for snode in snodes])
     inputs = []
     for node in traced_graph.graph.nodes:
         if node.op == 'placeholder':
