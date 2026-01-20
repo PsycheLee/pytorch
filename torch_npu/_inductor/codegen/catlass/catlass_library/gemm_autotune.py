@@ -1,10 +1,10 @@
 import math
 import warnings
 
-from torch_npu._inductor import config
 from catlass_cppgen.catlass.arch.arch import Arch
 from catlass_cppgen.catlass.gemm_coord import GemmShape
-from catlass_cppgen.catlass.gemm.dispatch_policy import MmadMultiBatch 
+from catlass_cppgen.catlass.gemm.dispatch_policy import MmadMultiBatch
+from torch_npu._inductor import config
 
 
 def _generate_tile_desc(Block_M, Block_N, Block_K_l1, Block_K_l0):

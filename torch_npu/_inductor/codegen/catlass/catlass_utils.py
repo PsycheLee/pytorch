@@ -22,6 +22,7 @@ def get_npu_arch() -> Optional[str]:
         log.error("Error getting npu arch: %s", e)
         return None
 
+
 @functools.lru_cache(None)
 def try_import_catlass() -> bool:
     """
@@ -31,9 +32,6 @@ def try_import_catlass() -> bool:
     3. User specifies catlass_dir. The default is ../third_party/catlass/,
        which is the directory when developers build from source.
     """
-    # TODO: figure out whether fbcode is useful
-    # if npu_config.is_fbcode():
-    #     return True
 
     try:
         import catlass  # type: ignore[import-not-found]
@@ -110,6 +108,7 @@ def _normalize_npu_arch(arch: str) -> str:
     else:
         raise NotImplementedError(f"Unsupported npu arch: {arch}")
 
+
 def _normalize_npu_arch_to_atlas(arch: str) -> str:
     from catlass_cppgen.catlass.arch.arch import Arch
     if "910B" in arch or arch.startswith("Ascend910_93"):
@@ -118,6 +117,7 @@ def _normalize_npu_arch_to_atlas(arch: str) -> str:
         return Arch.AtlasA5
     else:
         raise NotImplementedError(f"Unsupported npu arch: {arch}")
+
 
 def _catlass_tensor_from_node(node):
     from catlass_cppgen.common.op_tensor import OpTensor
@@ -138,6 +138,7 @@ def _catlass_tensor_from_node(node):
         dtype=element,
     )
 
+
 @functools.lru_cache(None)
 def _gen_ops_cached(arch: str, op_tensors=None, is_group_mm=False) -> List[Any]:
     from catlass_cppgen.op.gemm import Gemm
@@ -153,7 +154,6 @@ def _gen_ops_cached(arch: str, op_tensors=None, is_group_mm=False) -> List[Any]:
     if (matmul.allow_hf32 and op_tensors[0].dtype == DataType.FLOAT and op_tensors[1].dtype == DataType.FLOAT):
         use_hf32 = True
 
-    # TODO: output dtype only decided matrix A, may need more measurements in future
     element_C = op_tensors[0].dtype
     if len(op_tensors) == 2:
         gemm_plan = Gemm(atlas_arch=arch, element_C=element_C, A=op_tensors[0], B=op_tensors[1])

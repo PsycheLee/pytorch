@@ -264,7 +264,7 @@ class CATLASSTemplateKernel(Kernel):
                 self.named_nodes[name] = node
                 self.args.input_buffers[node.get_name()] = name
 
-        for name, node in zip(names[len(inputs) : len(inputs) + len(outputs)], outputs):
+        for name, node in zip(names[len(inputs):len(inputs) + len(outputs)], outputs):
             if node is not None:
                 self.named_nodes[name] = node
                 self.args.output_buffers[node.get_name()] = name

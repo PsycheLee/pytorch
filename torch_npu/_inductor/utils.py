@@ -9,6 +9,7 @@ import torch_npu
 
 log = logging.getLogger("torch._inductor")
 
+
 # Not good implementation, but no other way
 def get_current_raw_stream(device):
     return torch.npu.current_stream(device).npu_stream
