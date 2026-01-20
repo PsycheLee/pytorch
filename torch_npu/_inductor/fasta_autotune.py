@@ -24,7 +24,7 @@ from torch._inductor import config
 import torch_npu
 from .codegen.tile_generator import TileGenerator
 from .config import log
-from .runtime.triton_heuristics import NPUCachingAutotuner
+from .runtime.triton_heuristics import NPUCachingAutotuner, write_to_csv, collect_autotune_stats
 from . import config as npu_config
 from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
 from .profiler import simple_trace_handler
@@ -998,6 +998,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             self.launchers = [self.best_launcher]
             return
 
+        self.cache_hit = False
         self.skip_precompile = False
         best_launcher = self.auto_tune_by_fasta_parallel(*args, **kwargs)
         best_launcher_time = time.perf_counter() - self.autotune_start_time
@@ -1544,9 +1545,13 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             return [], [], []
 
         try:
+            if collect_autotune_stats: bench_start_time = time.perf_counter()
             this_benchmark_fun = do_batch_benchmark_kernel_isolate
             timing_list, timing_sem_list, timing_std_list = this_benchmark_fun(tilling_kernel_list,
                                                                                this_active_num=profiler_active_num)
+            if collect_autotune_stats:
+                write_to_csv(self.get_fn_name(), "Benchmark configs", (time.perf_counter() - bench_start_time), len(self.launchers))
+
             if not len(timing_list) == len(self.launchers):
                 raise RuntimeError(f"not {len(timing_list)} == {len(self.launchers)}")
             timing_infos = {}
