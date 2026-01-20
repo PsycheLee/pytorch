@@ -83,9 +83,6 @@ class _ExperimentalConfig:
                  sys_interconnection: bool = False):
         self._profiler_level = profiler_level
         self._aic_metrics = aic_metrics
-        if self._profiler_level != Constant.LEVEL_NONE:
-            if self._profiler_level != Constant.LEVEL0 and self._aic_metrics == Constant.AicMetricsNone:
-                self._aic_metrics = Constant.AicPipeUtilization
         self._l2_cache = l2_cache
         self._msprof_tx = msprof_tx
         self._mstx = mstx
