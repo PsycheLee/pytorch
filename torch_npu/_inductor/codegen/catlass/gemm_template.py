@@ -735,6 +735,10 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         return (Bias, inputs, names)
 
     @staticmethod
+    def is_mixed_template(op: "GemmKernelBase") -> bool:
+        return getattr(op, "is_mix", False)
+    
+    @staticmethod
     def epilogue_fusion_type(op: "GemmKernelBase") -> int:
         fusion_type = 0
         if getattr(op, "is_support_relu", False):
