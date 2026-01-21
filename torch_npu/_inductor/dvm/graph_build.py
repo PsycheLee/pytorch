@@ -3,18 +3,10 @@ import torch.utils._pytree as pytree
 from torch.fx.node import Argument, Target
 from torch._inductor.utils import IndentedBuffer
 from torch._subclasses import FakeTensor
-from .op_emitter import DVM_OP_REGISTRY
+from .op_emitter import DVM_OP_REGISTRY, DVM_SUPPORT_TYPE, to_dvm_dtype
 from .fx_pass import annotate_mm_transpose_flags
 
 aten = torch.ops.aten
-
-DVM_SUPPORT_TYPE = [
-    torch.bfloat16,
-    torch.float16,
-    torch.bool,
-    torch.float32,
-    torch.int32,
-]
 
 
 def is_fx_dynamic(graph):
@@ -93,13 +85,13 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         val = meta["val"]
         if isinstance(val, torch.SymInt):
             self.cont_flag_input.append(True)
-            return "k.intref()"
-        elif isinstance(val, torch.SymFloat):
+            return "k.scalar(dvm.int64)"
+        if isinstance(val, torch.SymFloat):
             self.cont_flag_input.append(True)
-            return "k.floatref()"
+            return "k.scalar(dvm.float32)"
 
         is_contiguous = val.is_contiguous()
-        shape, stride, dtype = val.shape, val.stride(), val.dtype
+        shape, stride, dtype = val.shape, val.stride(), to_dvm_dtype(val.dtype)
         is_symbolic = any(
             isinstance(s, torch.SymInt) and s.node.is_symbolic() for s in shape
         )
@@ -125,7 +117,7 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
                 else:
                     if stride[-1] == 1 and shape[-1] != 1:
                         self.cont_flag_input.append(True)
-                        return f"k.view_load({shape}, {stride}, {dtype})"
+                        return f"k.view_load({shape}, {stride}, 0, {dtype})"
                     else:
                         self.cont_flag_input.append(False)
                         return f"k.load({shape}, {dtype})"
@@ -148,6 +140,14 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
                 meta.get("trans_b", False),
                 meta.get("use_bias", False),
             )
+
+        def _convert_dtype(value):
+            if isinstance(value, torch.dtype):
+                return to_dvm_dtype(value)
+            return value
+
+        args = pytree.tree_map(_convert_dtype, args)
+        kwargs = pytree.tree_map(_convert_dtype, kwargs)
         return func(*args, **kwargs)
 
     def output(
@@ -157,7 +157,8 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
 
         def codegen(out, node):
             if isinstance(node, torch.fx.Node):
-                return f"k.store({out}, {node.meta['val'].dtype})"
+                dtype = to_dvm_dtype(node.meta["val"].dtype)
+                return f"k.store(k.cast({out}, {dtype}))"
             return ""
 
         return pytree.tree_map(codegen, outs, self.current_node.args[0])
