@@ -1,6 +1,8 @@
 from functools import wraps, partial
+import sys
 import torch
 
+import torch_npu
 from torch_npu._C.dvm import (
     GraphSplitKernel,
     Kernel,
@@ -9,29 +11,15 @@ from torch_npu._C.dvm import (
     KernelType,
     KernelFlag,
     DynKernel,
+    DataType
 )
 
-
-
-def promote_bf16(fn):
-    @wraps(fn)
-    def wrapper(self, *args):
-        need_cast_back = False
-
-        def maybe_cast_arg(x):
-            nonlocal need_cast_back
-            if isinstance(x, NDObject) and self.get_dtype(x) == torch.bfloat16:
-                need_cast_back = True
-                return self.cast(x, torch.float32)
-            return x
-
-        new_args = tuple(maybe_cast_arg(a) for a in args)
-        out = fn(self, *new_args)
-        if need_cast_back:
-            out = self.cast(out, torch.bfloat16)
-        return out
-
-    return wrapper
+bool_ = DataType.bool
+float16 = DataType.float16
+bfloat16 = DataType.bfloat16
+float32 = DataType.float32
+int32 = DataType.int32
+int64 = DataType.int64
 
 
 unsupported_bf16_ops = [
@@ -85,18 +73,9 @@ KERNEL_FACTORY = {
 }
 
 
-def create_kernel(
-    ktype: str = "split",
-    dyn_shape: bool = False,
-):
-    factory = KERNEL_FACTORY[(ktype, dyn_shape)]
-    return factory()
-
-
 def kernel(
     ktype: str = "split",
     dyn_shape: bool = False,
-    dump_to_file="",
 ):
     """
     Kernel decorator factory.
@@ -110,12 +89,12 @@ def kernel(
 
     Additional attributes:
       - fn.kobj       : the underlying kernel object
-      - fn._dump_set  : internal set for dump de-duplication
     """
 
     def decorate(builder):
         # 1) Create kernel object
-        kobj = create_kernel(ktype, dyn_shape)
+        kobj = KERNEL_FACTORY[(ktype, dyn_shape)]()
+        kernel_name = getattr(builder, "__name__", "<unknown>")
 
         # 2) Let the builder populate the kernel object
         builder(kobj)
@@ -123,40 +102,93 @@ def kernel(
         # 3) Finalize kernel construction
         kobj.setup()
 
+        def _format_args(args):
+            dump_parts = []
+            arg_summaries = []
+            for a in args:
+                if isinstance(a, torch.Tensor):
+                    shape = tuple(a.shape)
+                    dump_parts.append(str(a.shape))
+                    arg_summaries.append(
+                        f"Tensor(shape={shape}, dtype={a.dtype}, device={a.device})"
+                    )
+                elif isinstance(a, torch.SymInt):
+                    name = type(a).__name__
+                    dump_parts.append(name)
+                    arg_summaries.append(name)
+                elif isinstance(a, torch.SymFloat):
+                    name = type(a).__name__
+                    dump_parts.append(name)
+                    arg_summaries.append(name)
+                else:
+                    arg_summaries.append(type(a).__name__)
+            return dump_parts, arg_summaries
+
+        def _post_run(args):
+            try:
+                torch_npu.npu.synchronize()
+            except Exception as exc:
+                dump_text = kobj.dump()
+                das_text = kobj.das()
+                dump_parts, arg_summaries = _format_args(args)
+                dump_id = ",".join(dump_parts)
+                msg = [
+                    "DVM debug sync failed.",
+                    f"kernel_name={kernel_name}",
+                    f"dump_id={dump_id}",
+                    f"args={arg_summaries}",
+                    f"dump={dump_text}",
+                    f"das={das_text}",
+                    f"error={type(exc).__name__}: {exc}",
+                ]
+                print("\n".join(msg), file=sys.stderr)
+                raise
+
         @wraps(builder)
         def fn(*args, **kwargs):
             outputs = kobj(*args, **kwargs)
-
-            if dump_to_file:
-                parts = []
-                for a in args:
-                    if isinstance(a, torch.Tensor):
-                        parts.append(str(a.shape))
-                    elif isinstance(a, torch.SymInt):
-                        parts.append(type(a).__name__)
-                dump_id = ",".join(parts)
-                if dump_id not in fn._dump_set:
-                    fn._dump_set.add(dump_id)
-                    with open(dump_to_file, "a") as fd:
-                        fd.write(f"{kobj.dump()}\n{kobj.das()}\n")
-
+            _post_run(args)
             return outputs
 
         def run(*args, **kwargs):
-            return kobj(*args)
+            outputs = kobj(*args, **kwargs)
+            _post_run(args)
+            return outputs
 
         # 6) Expose execution aliases and internal state
         fn.run = run  # `run` is an alias of `__call__`
         fn.kobj = kobj  # expose the underlying kernel object
-        fn._dump_set = set()  # dump de-duplication set
 
         return fn
 
     return decorate
 
 
-if Kernel:
-    for name in unsupported_bf16_ops:
-        if hasattr(Kernel, name):
-            setattr(Kernel, name, promote_bf16(getattr(Kernel, name)))
-    Kernel.set_deterministic(torch.are_deterministic_algorithms_enabled())
+def promote_bf16(fn):
+    @wraps(fn)
+    def wrapper(self, *args):
+        need_cast_back = False
+
+        def maybe_cast_arg(x):
+            nonlocal need_cast_back
+            if isinstance(x, NDObject) and x.dtype() == "bfloat16":
+                need_cast_back = True
+                return self.cast(x, float32)
+            return x
+
+        new_args = tuple(maybe_cast_arg(a) for a in args)
+        out = fn(self, *new_args)
+        if need_cast_back:
+            out = self.cast(out, bfloat16)
+        return out
+
+    return wrapper
+
+
+for name in unsupported_bf16_ops:
+    fn = getattr(Kernel, name, None)
+    if fn is not None:
+        wrapped = promote_bf16(fn)
+        setattr(Kernel, name, wrapped)
+
+Kernel.set_deterministic(torch.are_deterministic_algorithms_enabled())
