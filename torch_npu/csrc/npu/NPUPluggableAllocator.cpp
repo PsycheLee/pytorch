@@ -258,7 +258,10 @@ c10_npu::NPUCachingAllocator::DeviceStats NPUPluggableAllocator::getDeviceStats(
     if (get_device_stats_fn_) {
         return get_device_stats_fn_(device);
     } else {
-        TORCH_NPU_WARN("get_device_stats_fn_ is not define, please set by set_get_device_stats_fn");
+        TORCH_NPU_WARN("get_device_stats_fn_ is not defined. Zero usage statistics will be returned. "
+                      "If you need device statistics, you can set it by set_get_device_stats_fn.");
+        c10_npu::NPUCachingAllocator::DeviceStats zero_ds = { 0 };
+        return zero_ds;
     }
 }
 
