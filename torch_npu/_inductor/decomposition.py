@@ -36,3 +36,4 @@ def _register_npu_inductor_decompositons():
     def erfc(x):
         tensor = torch.ones_like(x) - torch.exp(x)
         return tensor
+# ci test
