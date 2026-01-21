@@ -209,13 +209,13 @@ class GridNpu(GridExpr):
         self.z_grid = grid_fn(2)
 
 
- def is_namedtuple_isinstance(obj):
- 	     return (
- 	         isinstance(obj, tuple) and 
- 	         hasattr(obj, '_fields') and 
- 	         hasattr(obj, '_asdict') and 
- 	         callable(getattr(obj, '_asdict'))
- 	     )
+def is_namedtuple_isinstance(obj):
+    return (
+        isinstance(obj, tuple) and 
+        hasattr(obj, '_fields') and 
+        hasattr(obj, '_asdict') and 
+        callable(getattr(obj, '_asdict'))
+    )
 
 
 class GridExprNpu(GridExpr):
