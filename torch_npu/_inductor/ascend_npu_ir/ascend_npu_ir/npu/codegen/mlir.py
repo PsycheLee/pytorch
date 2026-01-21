@@ -221,14 +221,22 @@ def find_common_positions(list1, list2):
     
     return merged_list, positions
 
-def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode], triton_kernel: TritonKernel):
+def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode], triton_kernel: TritonKernel, get_origin=False):
     call_inputs = []
-    for snode in snodes:
-        snode.node.data.traced_graph.last_node.name = snode.node.get_name()
-    if len(snodes) == 1:
-        traced_graph = snodes[0].node.data.traced_graph
+    if get_origin:
+        for snode in snodes:
+            snode.node.data.origin_graph.last_node.name = snode.node.get_name()
+        if len(snodes) == 1:
+            traced_graph = snodes[0].node.data.origin_graph
+        else:
+            traced_graph = merge_fx_graphs([snode.node.data.origin_graph for snode in snodes])
     else:
-        traced_graph = merge_fx_graphs([snode.node.data.traced_graph for snode in snodes])
+        for snode in snodes:
+            snode.node.data.traced_graph.last_node.name = snode.node.get_name()
+        if len(snodes) == 1:
+            traced_graph = snodes[0].node.data.traced_graph
+        else:
+            traced_graph = merge_fx_graphs([snode.node.data.traced_graph for snode in snodes])
     inputs = []
     for node in traced_graph.graph.nodes:
         if node.op == 'placeholder':
@@ -337,7 +345,7 @@ class NpuMlirScheduling(SIMDScheduling):
                 wrapper.header.splice(f"\n\n{metadata_comment}{compile_wrapper.getvalue()}")
             elif mode == "complete_fallback":
                 compile_wrapper.writeline(f"async_compile.import_fx({kernel_name!r}, kernel_meta={kernel_meta})")
-                metadata_comment = f'"""\n{mlir_kernel._gm.print_readable(print_output=False)}\n"""'
+                metadata_comment = f'"""\n{traced_graph}\n"""'
                 wrapper.define_kernel(kernel_name, compile_wrapper.getvalue(), metadata_comment)
             elif mode == "default":
                 compile_wrapper.writeline(f"async_compile.mlir({kernel_name!r}, '''")
@@ -361,7 +369,7 @@ class NpuMlirScheduling(SIMDScheduling):
                 dump_path = os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR"), anir_config.traced_graph_cache, str(current_device.index), traced_graph_hash)
                 if not os.path.exists(dump_path):
                     os.makedirs(dump_path, exist_ok=True)
-                    to_folder(mlir_kernel._gm, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
+                    to_folder(traced_graph, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
 
             if anir_config.fx_subgraph_dump_path is not None and mode in ["complete_fallback", "auto_fallback"]:
                 subgraph_dump_path = os.path.join(anir_config.fx_subgraph_dump_path, str(current_device.index), kernel_name)
@@ -405,10 +413,11 @@ class NpuMlirScheduling(SIMDScheduling):
                 anir_config.traced_graph_cache = "traced_graph_cache"
             os.makedirs(os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR"), anir_config.traced_graph_cache), exist_ok=True)
             traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes, kernel)
+            traced_graph_fallback, _, _ = create_fx_from_snodes_by_traced_graph(nodes, kernel, get_origin=True)
             mlir_kernel = NpuMlirKernel(traced_graph, nodes, call_args, **compile_kwargs)
             with V.set_kernel_handler(mlir_kernel):
                 src_code = mlir_kernel.codegen_kernel()
-            kernel_name = self.define_kernel(src_code, mlir_kernel, traced_graph)
+            kernel_name = self.define_kernel(src_code, mlir_kernel, traced_graph_fallback)
             log.debug("Generating kernel code with kernel_name: %s", kernel_name)
             kernel.kernel_name = kernel_name
             kernel.code_hash = code_hash(src_code)
