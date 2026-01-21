@@ -21,7 +21,7 @@ Install **PyTorch** through pip.
 ```bash
 pip3 install torch==2.7.1
 ```
-
+aaaaaaaaaaaaaaaaaaaaaaa
 **For x86:**
 
 ```bash
