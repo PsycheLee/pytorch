@@ -22,6 +22,25 @@ DVM_SUPPORT_FLOAT_TYPE = [
     torch.float32,
 ]
 
+DVM_DTYPE_MAP = {
+    torch.bfloat16: "dvm.bfloat16",
+    torch.float16: "dvm.float16",
+    torch.float32: "dvm.float32",
+    torch.int32: "dvm.int32",
+    torch.int64: "dvm.int64",
+    torch.bool: "dvm.bool",
+}
+
+
+def to_dvm_dtype(dtype):
+    if dtype is None:
+        dtype = torch.get_default_dtype()
+    if isinstance(dtype, torch.dtype):
+        if dtype not in DVM_DTYPE_MAP:
+            raise NotImplementedError(f"Unsupported dtype for DVM: {dtype}")
+        return DVM_DTYPE_MAP[dtype]
+    return dtype
+
 
 def _check_dtype(inputs, supported_dtypes):
     for inp in inputs:
@@ -269,7 +288,7 @@ def trunc(x):
     rule=cast_rule,
 )
 def cast(x, dtype):
-    return f"k.cast({x}, {dtype})"
+    return f"k.cast({x}, {to_dvm_dtype(dtype)})"
 
 
 @register_dvm_op(aten.expand.default)
@@ -283,9 +302,11 @@ def select(x, y, z):
 
 
 @register_dvm_op(aten.sum.dim_IntList, aten.sum.default)
-def reduce_sum(x, dim=None, keepdim=False, dtype=torch.float32):
+def reduce_sum(x, dim=None, keepdim=False, dtype=None):
     if dim is None:
         dim = []
+    if dtype is not None:
+        x = f"k.cast({x}, {to_dvm_dtype(dtype)})"
     return f"k.sum({x}, {to_shape(dim)}, {keepdim})"
 
 
@@ -329,7 +350,7 @@ def full(
     **kwargs,
 ):
     return (
-        f"k.broadcast_scalar({fill_value}, {to_shape(size)}, {kwargs.get('dtype')})"
+        f"k.full({fill_value}, {to_shape(size)}, {to_dvm_dtype(kwargs.get('dtype'))})"
     )
 
 
