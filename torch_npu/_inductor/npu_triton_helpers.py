@@ -20,3 +20,4 @@ def minimum(a, b):
 
 triton_helpers.maximum = maximum
 triton_helpers.minimum = minimum
+# ci test
