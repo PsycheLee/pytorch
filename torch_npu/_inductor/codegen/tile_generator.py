@@ -354,7 +354,6 @@ class TileGenerator:
         self.npu_kernel_type = npu_kernel_type
 
     def descend_split_tiling(self):
-
         tiling_not_low_dims = [x for x in self.tiling_axis if x not in self.low_dims]
         def descend_split_axis():
 
