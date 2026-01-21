@@ -4,9 +4,11 @@ import torch
 import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion
 
 
 class TestStrongConsistency(TestCase):
+    @SkipIfNotGteCANNVersion("8.5.0")
     def test_npu_matmul(self):
         torch.set_default_device('npu')
 
