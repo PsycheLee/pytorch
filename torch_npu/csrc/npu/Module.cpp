@@ -432,6 +432,21 @@ void RegisterNpuPluggableAllocator(PyObject* module)
                 malloc_fn, free_fn);
         });
     m.def(
+        "_npu_customAllocator",
+        [](uint64_t malloc_ptr, uint64_t free_ptr) {
+            using MallocFuncType = void*(size_t, int, aclrtStream);
+            using FreeFuncType = void(void*, size_t, int, aclrtStream);
+            using InitFuncType = void(int);
+            std::function<MallocFuncType> malloc_fn =
+                reinterpret_cast<MallocFuncType*>(malloc_ptr);
+            std::function<FreeFuncType> free_fn =
+                reinterpret_cast<FreeFuncType*>(free_ptr);
+            std::function<InitFuncType> init_fn =
+                reinterpret_cast<InitFuncType*>(init_ptr);
+            return torch::npu::NPUPluggableAllocator::createCustomAllocator(
+                malloc_fn, free_fn, init_fn);
+        });
+    m.def(
         "_npu_beginAllocateCurrentStreamToPool",
         [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
             auto stream = c10_npu::getCurrentNPUStream(device);

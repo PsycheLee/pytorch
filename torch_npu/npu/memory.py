@@ -695,7 +695,7 @@ class _NPUAllocator:
 class NPUPluggableAllocator(_NPUAllocator):
     r"""NPU memory allocator loaded from a so file."""
 
-    def __init__(self, path_to_so_file: str, alloc_fn_name: str, free_fn_name: str):
+    def __init__(self, path_to_so_file: str, alloc_fn_name: str, free_fn_name: str, init_fn_name: str | None = None):
         r"""Memory allocators are compiled in .so files and loaded dynamically using ctypes.
 
         To change the active allocator use the :func:`torch_npu.npu.change_current_allocator` function.
@@ -723,7 +723,14 @@ class NPUPluggableAllocator(_NPUAllocator):
             raise RuntimeError('alloc_fn is None' + pta_error(ErrCode.NOT_FOUND))
         if free_fn is None:
             raise RuntimeError('free_fn is None' + pta_error(ErrCode.NOT_FOUND))
-        self._allocator = torch_npu._C._npu_customAllocator(alloc_fn, free_fn)
+
+        if init_fn_name is None:
+            self._allocator = torch_npu._C._npu_customAllocator(alloc_fn, free_fn)
+        else:
+            init_fn = ctypes.cast(getattr(allocator, init_fn_name), ctypes.c_void_p).value
+            if init_fn is None:
+                raise RuntimeError('init_fn is None' + pta_error(ErrCode.NOT_FOUND))
+            self._allocator = torch_npu._C._npu_customAllocator(alloc_fn, free_fn, init_fn)
 
 
 def change_current_allocator(allocator: _NPUAllocator) -> None:

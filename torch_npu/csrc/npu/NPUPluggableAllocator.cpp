@@ -30,6 +30,12 @@ NPUPluggableAllocator::NPUPluggableAllocator(
     std::function<void(void*, size_t, int, aclrtStream)> free_fn)
     : alloc_fn_(std::move(alloc_fn)), free_fn_(std::move(free_fn)) {}
 
+NPUPluggableAllocator::NPUPluggableAllocator(
+    std::function<void*(size_t, int, aclrtStream)> alloc_fn,
+    std::function<void(void*, size_t, int, aclrtStream)> free_fn,
+    std::function<void(int)> init_fn)
+    : alloc_fn_(std::move(alloc_fn)), free_fn_(std::move(free_fn), init_fn_(std::move(init_fn)) {}
+
 NPUPluggableAllocator::NPUPluggableAllocator(NPUPluggableAllocator& other)
     : alloc_fn_(other.alloc_fn_),
       free_fn_(other.free_fn_),
@@ -433,6 +439,18 @@ std::shared_ptr<c10_npu::NPUCachingAllocator::NPUAllocator> createCustomAllocato
 {
     std::shared_ptr<NPUPluggableAllocator> allocator(
         new NPUPluggableAllocator(std::move(alloc_fn), std::move(free_fn)));
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device_count));
+    allocator->init(device_count);
+    return allocator;
+}
+
+std::shared_ptr<c10_npu::NPUCachingAllocator::NPUAllocator> createCustomAllocator(
+    std::function<void*(size_t, int, aclrtStream)> alloc_fn,
+    std::function<void(void*, size_t, int, aclrtStream)> free_fn,
+    std::function<void(int)> init_fn)
+{
+    std::shared_ptr<NPUPluggableAllocator> allocator(
+        new NPUPluggableAllocator(std::move(alloc_fn), std::move(free_fn), std::move(init_fn)));
     NPU_CHECK_ERROR(c10_npu::GetDevice(&device_count));
     allocator->init(device_count);
     return allocator;
