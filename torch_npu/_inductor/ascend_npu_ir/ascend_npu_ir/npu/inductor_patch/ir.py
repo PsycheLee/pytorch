@@ -263,6 +263,9 @@ def _patch_baseview_realize(self):
             fake_input = create_fake_input(size, stride, device, dtype)
             placeholder.meta['val'] = fake_input
         self._post_init_setattr("traced_graph", new_traced_graph)
+        origin_graph = buffer.data.get_origin_graph()
+        new_origin_graph, _ = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        self._post_init_setattr("origin_graph", new_origin_graph)
         return r
     else:
         return self.data.realize()
@@ -287,6 +290,9 @@ def _patch_baseview_realize_hint(self):
             fake_input = create_fake_input(size, stride, device, dtype)
             placeholder.meta['val'] = fake_input
         self._post_init_setattr("traced_graph", new_traced_graph)
+        origin_graph = buffer.data.get_origin_graph()
+        new_origin_graph, _ = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        self._post_init_setattr("origin_graph", new_origin_graph)
         return r
     else:
         return self.data.realize_hint()
@@ -311,6 +317,9 @@ def _patch_mark_reuse(self, users):
             fake_input = create_fake_input(size, stride, device, dtype)
             placeholder.meta['val'] = fake_input
         self._post_init_setattr("traced_graph", new_traced_graph)
+        origin_graph = buffer.data.get_origin_graph()
+        new_origin_graph, _ = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        self._post_init_setattr("origin_graph", new_origin_graph)
         return r
     else:
         return self.data.mark_reuse(users)
