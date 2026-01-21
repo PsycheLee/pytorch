@@ -50,7 +50,12 @@ class TileGenerator:
         self.program_threshold = config.num_vector_core // 8 if self.tiny_kernel else config.num_vector_core // 2
         self.program_threshold = 0 if self.max_total_numel < 128 else self.program_threshold
         self.npu_kernel_type = npu_kernel_type
-        self.real_tiling_axis = list(set(self.tiling_axis) - set(self.no_loop_axis))
+        self.real_tiling_axis = []
+        for tiling_axis in self.tiling_axis:
+            if tiling_axis in self.no_loop_axis:
+                continue
+            if self.axis_name[tiling_axis][0] == "r" and self.persistent_reduction:
+                continue
         self.split_axis_num = len(self.split_axis)
 
     def calcu_last_split_blocks(self, axis):
@@ -257,9 +262,9 @@ class TileGenerator:
                     self.add_to_configs(list(tuple(self.blocks)))
                 slow_decend_split = (total_programs > config.num_vector_core // 2)
 
-                if not slow_decend_split:
-                    self.blocks[axis] = numel // 2
-                    self.sub_blocks[axis] = self.blocks[axis]
+            if not slow_decend_split:
+                self.blocks[axis] = numel // 2
+                self.sub_blocks[axis] = self.blocks[axis]
             else:
                 step = numel // 4 if numel // 4 > 1 else 1
                 self.blocks[axis] = numel - step
@@ -323,7 +328,7 @@ class TileGenerator:
 
     def descend_split_tiling(self):
 
-
+        tiling_not_low_dims = [x for x in self.tiling_axis if x not in self.low_dims]
         def descend_split_axis():
 
             for axis_index in range(len(self.split_axis)):
@@ -333,8 +338,8 @@ class TileGenerator:
             total = self.calculate_total_numel()
             return total <= self.stop_numel
 
-        def desceond_tiling_dims():
-            for axis in self.tiling_axis:
+        def desceond_tiling_not_low_dims():
+            for axis in tiling_not_low_dims:
                 if self.axis_name[axis][0] == "r" and self.persistent_reduction:
                     continue
                 if axis in self.no_loop_axis:
@@ -353,7 +358,7 @@ class TileGenerator:
             if len(self.candidate_blocks) > 0:
                 self.sub_blocks = list(self.candidate_blocks[0])
             # descend tiling but not low dims
-            if desceond_tiling_dims():
+            if desceond_tiling_not_low_dims():
                 break
                 # descend low dims, need to descend all axis at the same time
             self.descend_all_low_dims()
