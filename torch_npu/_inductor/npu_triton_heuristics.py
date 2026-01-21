@@ -563,6 +563,10 @@ class NPUCachingAutotuner(CachingAutotuner):
             "multibuffer": cfg_kwargs.get('multibuffer', False),
             "compile_mode": compile_meta['compile_mode'],
         }
+        # pure simt stack overflow check
+        if compile_meta['compile_mode'] == NPUKernelType.SIMT_ONLY.compile_mode():
+            options['simt_stack_limit'] = npu_config.simt_default_warp_stacksize
+
         compile_kwargs = {
             "target": target,
             "options": options,

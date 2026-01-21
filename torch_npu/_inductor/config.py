@@ -138,6 +138,9 @@ if get_soc_version() >= 250:
         # simt only or simd_simt_mix only need small size for concat
         max_cat_size_in_per_kernel = 2 * 1024
 
+# simt default stacksize is 256 * 32 Byte
+simt_default_warp_stacksize = 256 * 32
+
 lowering_cat_with_concat_kernel = False
 if get_soc_version() >= 250:
     lowering_cat_with_concat_kernel = True
