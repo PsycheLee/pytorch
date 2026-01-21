@@ -22,6 +22,25 @@ DVM_SUPPORT_FLOAT_TYPE = [
     torch.float32,
 ]
 
+DVM_DTYPE_MAP = {
+    torch.bfloat16: "dvm.bfloat16",
+    torch.float16: "dvm.float16",
+    torch.float32: "dvm.float32",
+    torch.int32: "dvm.int32",
+    torch.int64: "dvm.int64",
+    torch.bool: "dvm.bool_",
+}
+
+
+def to_dvm_dtype(dtype):
+    if dtype is None:
+        dtype = torch.get_default_dtype()
+    if isinstance(dtype, torch.dtype):
+        if dtype not in DVM_DTYPE_MAP:
+            raise NotImplementedError(f"Unsupported dtype for DVM: {dtype}")
+        return DVM_DTYPE_MAP[dtype]
+    return dtype
+
 
 def _check_dtype(inputs, supported_dtypes):
     for inp in inputs:
@@ -42,8 +61,7 @@ def _check_dtype(inputs, supported_dtypes):
 
 def common_rule(node: torch.fx.Node):
     return _check_dtype(
-        pytree.arg_tree_leaves(
-            *node.args, **node.kwargs), DVM_SUPPORT_FLOAT_TYPE
+        pytree.arg_tree_leaves(*node.args, **node.kwargs), DVM_SUPPORT_FLOAT_TYPE
     ) and _check_dtype([node], supported_dtypes=DVM_SUPPORT_TYPE)
 
 
@@ -283,7 +301,7 @@ def select(x, y, z):
 
 
 @register_dvm_op(aten.sum.dim_IntList, aten.sum.default)
-def reduce_sum(x, dim=None, keepdim=False, dtype=torch.float32):
+def reduce_sum(x, dim=None, keepdim=False, dtype=None):
     if dim is None:
         dim = []
     return f"k.sum({x}, {to_shape(dim)}, {keepdim})"
@@ -322,15 +340,18 @@ def copy(x):
     return f"k.copy({x})"
 
 
+@register_dvm_op(aten.clone.default)
+def clone(x, memory_format=None):
+    return copy(x)
+
+
 @register_dvm_op(aten.full.default, rule=full_rule)
 def full(
     size,
     fill_value,
     **kwargs,
 ):
-    return (
-        f"k.broadcast_scalar({fill_value}, {to_shape(size)}, {kwargs.get('dtype')})"
-    )
+    return f"k.full({fill_value}, {to_shape(size)}, {kwargs.get('dtype')})"
 
 
 @register_dvm_op(aten.mm.default, aten.bmm.default, rule=mm_rule)
