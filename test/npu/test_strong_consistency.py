@@ -1,5 +1,4 @@
 import os
-import unittest
 import numpy as np
 import torch
 import torch_npu
@@ -8,11 +7,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion
 
 
-DEVICE_NAME = torch_npu.npu.get_device_name(0)[:10]
-
-
 class TestStrongConsistency(TestCase):
-    @unittest.skipIf(DEVICE_NAME == 'Ascend910A', "capture is not supported on 910A, skip this ut.")
     @SkipIfNotGteCANNVersion("8.5.0")
     def test_npu_matmul(self):
         torch.set_default_device('npu')
