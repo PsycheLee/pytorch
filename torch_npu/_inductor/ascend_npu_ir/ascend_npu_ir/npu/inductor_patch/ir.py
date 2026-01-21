@@ -47,6 +47,7 @@ def _patch_loops_get_traced_graph(self):
 def _patch_loops_get_origin_graph(self):
     return self.origin_graph
 
+
 @classmethod
 def _patch_loops_create(cls, *args, **kwargs):
     origin_node = kwargs.pop("origin_node", None)
@@ -97,7 +98,7 @@ def _patch_reduction_create(  # type: ignore[override]
     reduction_hint: ir.ReductionHint = ir.ReductionHint.DEFAULT,
     input_node: Optional[ir.IRNode] = None,
     traced_graph = None, 
-    origin_graph = None,
+    origin_graph = None, 
     node_name: str = None 
 
 ):
@@ -204,6 +205,7 @@ def _patch_baseview_get_traced_graph(self):
     if hasattr(self, 'traced_graph') and self.traced_graph is not None:
         return self.traced_graph
     return self.data.get_traced_graph()
+
 
 def _patch_baseview_get_origin_graph(self):
     if hasattr(self, 'origin_graph') and self.origin_graph is not None:
@@ -503,6 +505,7 @@ def _patch_buffer_get_traced_graph(self):
 ir.Buffer.traced_graph = None
 ir.Buffer.get_traced_graph = _patch_buffer_get_traced_graph
 
+
 def _patch_buffer_get_origin_graph(self):
     return self.origin_graph
 
@@ -511,6 +514,7 @@ ir.Buffer.get_origin_graph = _patch_buffer_get_origin_graph
 
 def _patch_concatkernel_get_traced_graph(self):
     return None
+
 
 def _patch_concatkernel_get_origin_graph(self):
     return None
@@ -551,7 +555,7 @@ def _patch_concatkernel_realize_into(cls, src, dst):
             for a, b in zip(src.get_size(), dst.get_size())
         ],
         traced_graph = new_graph,
-        origin_graph = origin_graph,
+        origin_graph = origin_graph, 
         node_name = node_name
     )
     return cls.realize_into(pw, dst)
@@ -689,6 +693,7 @@ def _patch_devicecopy_create(cls, x, device, non_blocking, traced_graph=None, or
 def _patch_devicecopy_get_traced_graph(self):
     return self.traced_graph
 
+
 def _patch_devicecopy_get_origin_graph(self):
     return self.origin_graph
 
@@ -702,6 +707,7 @@ def _patch_multioutput_get_traced_graph(self):
 
 ir.MultiOutput.get_traced_graph = _patch_multioutput_get_traced_graph
 
+
 def _patch_multioutput_get_origin_graph(self):
     return None
 
@@ -712,6 +718,7 @@ def _patch_mutablebox_get_name(self):
 
 def _patch_mutablebox_get_traced_graph(self):
     return self.data.get_traced_graph()
+
 
 def _patch_mutablebox_get_origin_graph(self):
     return self.data.get_origin_graph()
