@@ -266,15 +266,17 @@ def _dvm_can_fuse_horizontal(self, node1, node2):
 
 
 def _patch_lowering_type_checks():
+
     def _fallback_node_due_to_unsupported_type(
         node: torch.fx.Node, allow_cpu_inputs=True
     ):
-        for meta in pytree.tree_leaves(node.meta["val"]):
-            if not isinstance(meta, torch._subclasses.FakeTensor):
-                continue
+        if "val" in node.meta:
+            for meta in pytree.tree_leaves(node.meta["val"]):
+                if not isinstance(meta, torch._subclasses.FakeTensor):
+                    continue
 
-            if meta.is_cpu:
-                return True
+                if meta.is_cpu:
+                    return True
 
         if node.target in DVM_OP_REGISTRY:
             _, rule = DVM_OP_REGISTRY.get(node.target)
