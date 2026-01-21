@@ -221,6 +221,7 @@ def find_common_positions(list1, list2):
     
     return merged_list, positions
 
+
 def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode], triton_kernel: TritonKernel, get_origin=False):
     call_inputs = []
     if get_origin:
