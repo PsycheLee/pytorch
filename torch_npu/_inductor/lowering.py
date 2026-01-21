@@ -1,21 +1,14 @@
 import sympy
+
 import torch._ops
 from torch._inductor import ir
-from torch._inductor import lowering
-from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
-from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper, StorageBox, View
-from torch._inductor.ir import Reduction, Pointwise
-from torch._inductor.lowering import sum_
+from torch._inductor.ir import ExpandView, TensorBox, Reduction, Pointwise
+from torch._inductor.decomposition import decompositions
 from torch._inductor.utils import sympy_product
-from torch._prims_common import (
-    is_boolean_dtype,
-    is_integer_dtype,
-    get_computation_dtype,
-    ELEMENTWISE_TYPE_PROMOTION_KIND,
-    Number
-)
+from torch._inductor.virtualized import V, ops
+from torch._inductor import lowering
 from torch._inductor.lowering import (
-    lowerings,
+    sum_,
     make_fallback,
     register_lowering,
     to_dtype,
@@ -26,32 +19,59 @@ from torch._inductor.lowering import (
     square,
     sub,
     fallback_handler,
-    is_boolean_type,
-    logical_and,
-    make_pointwise,
     _make_reduction_inner,
     _validate_reduction_axis,
     add_needs_realized_inputs,
     add_layout_constraint,
-    require_channels_last,
     _validate_dim,
     get_promoted_dtype,
     add,
     rsqrt,
-    mul
+    mul,
+    unsqueeze, 
+    index_put_as_masked_fill, 
+    index_put_fallback, 
+    needs_fallback_due_to_atomic_add_limitations, 
+    view, 
+    check_and_broadcast_indices, 
+    index_output_size_and_inner_fn, 
+    expand, 
+    clone, 
+    new_empty, 
+    scatter_fallback, 
+    full_like,
 )
-
+from torch._prims_common import (
+    is_boolean_dtype,
+    is_integer_dtype,
+    get_computation_dtype,
+    ELEMENTWISE_TYPE_PROMOTION_KIND,
+    Number
+)
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
-from torch._inductor.lowering import (unsqueeze, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view, check_and_broadcast_indices, index_output_size_and_inner_fn, expand, clone, new_empty, scatter_fallback, full_like)
-from torch._inductor.virtualized import V, ops
-from torch_npu.npu._backends import get_soc_version
-from torch_npu import npu_dtype_cast, _npu_dtype_cast
+
 from torch_npu.npu._backends import get_soc_version
 from torch_npu._inductor import ir as npu_ir
 from torch_npu._inductor.codegen.triton_utils import NPUKernelType
+
 from .ir import IndexputTemplate, ScatterTemplate
-from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
-from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel
+from .lowering_op_list import (
+    GENERATE_LIST, 
+    GENERATE_LIST2, 
+    LOWERING_OVERRIDE_OP,
+)
+from .lowering_fallback_list import FALLBACK_LIST
+from .config import (
+    inductor_indirect_memory_mode, 
+    lowering_cat_with_concat_kernel, 
+    enable_fallback_list,
+    log,
+)
+
+aten = torch.ops.aten
+tr_c10d = torch.ops.tr_c10d
+prims = torch.ops.prims
+npu = torch.ops.npu
 
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
@@ -111,45 +131,52 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
 
 lowering.make_reduction = make_reduction
 
-aten = torch.ops.aten
-tr_c10d = torch.ops.tr_c10d
-prims = torch.ops.prims
-npu = torch.ops.npu
 
-
-def _init_set(input_list, output_set):
+def _add_overload(input_list, output_set):
     for fn in input_list:
-        output_set.add(fn)
         if isinstance(fn, torch._ops.OpOverloadPacket):
             for overload in fn.overloads():
                 other_fn = getattr(fn, overload)
                 output_set.add(other_fn)
+        else:
+            output_set.add(fn)
 
 
 def _register_npu_inductor_fallbacks():
-    gen_set = set()
-    _init_set(GENERATE_LIST, gen_set)
-    overload_op_set = set()
-    _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
+    if get_soc_version() >= 250 and enable_fallback_list:
+        # fallback all op in FALLBACK_LIST
+        fallback_overload_set = set()
+        _add_overload(FALLBACK_LIST, fallback_overload_set)
+        for op in lowering.lowerings:
+            if op in fallback_overload_set and op not in decompositions \
+                and isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+                lowering.make_fallback(op)
+        log.info(f"len(lowering.lowerings): {len(lowering.lowerings)}, do fallback finished, "
+                 f"len(FALLBACK_LIST): {len(FALLBACK_LIST)}, len(fallback_overload_set): {len(fallback_overload_set)}")
+    else:
+        gen_set = set()
+        _add_overload(GENERATE_LIST, gen_set)
+        
+        # 把不在白名单的op fallback
+        for op in lowering.lowerings:
+            if op not in decompositions and op not in gen_set:
+                if isinstance(op, torch._ops.OpOverloadPacket) or \
+                        isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+                    flag = False
+                    for gens in GENERATE_LIST2:
+                        if str(op).find(gens) != -1:
+                            flag = True
+                    if flag:
+                        continue
+                    else:
+                        lowering.make_fallback(op)
 
-    # 把不在白名单的op fallback
-    for op in lowerings:
-        if op not in decompositions and op not in gen_set:
-            if isinstance(op, torch._ops.OpOverloadPacket) or \
-                    isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-                flag = False
-                for gens in GENERATE_LIST2:
-                    if str(op).find(gens) != -1:
-                        flag = True
-                if flag:
-                    continue
-                else:
-                    make_fallback(op)
-                    FALLBACK_LIST.append(op)
-    # 把需要overload的op在lowering里删除
+    # delete lowering op and its overloads which will be overrided
+    overload_op_set = set()
+    _add_overload(LOWERING_OVERRIDE_OP, overload_op_set)
     for op in overload_op_set:
-        if op in lowerings:
-            del lowerings[op]
+        if op in lowering.lowerings:
+            del lowering.lowerings[op]
 
     # register the reductions useing custom make_reduction
     reduce_amax = register_lowering(aten.amax)(make_reduction("max"))

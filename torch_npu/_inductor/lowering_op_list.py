@@ -92,11 +92,10 @@ GENERATE_LIST2 = [
     "foreach"
 ]
 
-FALLBACK_LIST = []
-
-# Delete these op in lowering list and then update lowering list with new lowering,
-# otherwise, it will not use npu overload lowering.
-LOWERING_OVERLOAD_OP = [
+# The following op's lowering method will be overrided.
+# Thus, delete these op in lowering list and then update lowering list with new lowering method,
+# otherwise, its overriding-lowering-method will not work.
+LOWERING_OVERRIDE_OP = [
     aten.cumsum,
     aten.mean,
     aten.max,
@@ -129,7 +128,7 @@ INDIRECT_MEM_GENERATE_LIST = [
     aten._unsafe_index
 ]
 
-INDIRECT_MEM_OVERLOAD_LIST = [
+INDIRECT_MEM_OVERRIDE_LIST = [
     aten.embedding,
     aten.gather,
     aten.index,
