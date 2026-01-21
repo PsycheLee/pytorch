@@ -62,7 +62,7 @@ from .lowering_op_list import (
 )
 from .lowering_fallback_list import FALLBACK_LIST
 from .config import (
-	inductor_indirect_memory_mode,
+    inductor_indirect_memory_mode, 
     lowering_cat_with_concat_kernel, 
     enable_fallback_list,
     log,
