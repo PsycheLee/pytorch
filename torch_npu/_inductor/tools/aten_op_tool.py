@@ -1,3 +1,7 @@
+"""this tool is to compare the difference of lowerings.fallbacks between Pytorch native and torch_npu.
+It is helpful to set FALLBACK_LIST in lowering_fallback_list.py.
+"""
+
 from typing import Set
 
 from torch._inductor import lowering

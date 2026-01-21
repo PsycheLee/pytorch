@@ -1,3 +1,11 @@
+"""This file holds FALLBACK_LIST in which aten/primes ops will be fallbacked to AclNN op and 
+will not be allowed to lowering and fusion.
+
+There might be some reasons/problems on lowring and fusion currently for ops listed in FALLBACK_LIST: 
+compiling, precision, and performance. For a specific op, after its problem has been solved, 
+it will be removed from FALLBACK_LIST.
+"""
+
 import torch
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch.ops import (
