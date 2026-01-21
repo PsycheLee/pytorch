@@ -18,8 +18,6 @@
 #include <torch/csrc/THP.h>
 #include <fstream>
 #include <stdexcept>
-#include <utility>
-#include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
@@ -30,20 +28,89 @@ void TORCH_NPU_API THDVM_init(PyObject* module)
     using namespace dvm;
     auto torch_C_m = py::handle(module).cast<py::module>();
     auto dvm_m = torch_C_m.def_submodule("dvm", "DVM bindings");
-    RegDvmPy(dvm_m);
+    pybind11::enum_<KernelType>(dvm_m, "KernelType")
+        .value("kVector", KernelType::kVector)
+        .value("kCube", KernelType::kCube)
+        .value("kMix", KernelType::kMix)
+        .value("kParallel", KernelType::kParallel)
+        .value("kSplit", KernelType::kSplit)
+        .value("kEager", KernelType::kEager)
+        .export_values();
+    pybind11::enum_<KernelFlag>(dvm_m, "KernelFlag")
+        .value("kDynamic", KernelFlag::kDynamic)
+        .value("kUnifyWS", KernelFlag::kUnifyWS)
+        .value("kSpeculate", KernelFlag::kSpeculate)
+        .export_values();
 
-    pybind11::class_<TorchKernelPy, KernelPy, std::shared_ptr<TorchKernelPy> >(dvm_m, "TorchKernel")
-        .def(py::init<int, uint32_t>())
-        .def("set_kernel_info", &TorchKernelPy::SetKernelInfo, "set_kernel_info")
-        .def("setup", &TorchKernelPy::Setup, "setup")
-        .def("run", &TorchKernelPy::Run, "run kernel")
-        .def("__call__", &TorchKernelPy::Call, "call kernel");
+    shared_ptr_class_<NDObjectPy>(dvm_m, "NDObject");
+    shared_ptr_class_<NDSymInt>(dvm_m, "NDSymInt");
+    shared_ptr_class_<NDSymFloat>(dvm_m, "NDSymFloat");
 
-    pybind11::class_<DynKernelPy, TorchKernelPy, std::shared_ptr<DynKernelPy> >(dvm_m, "DynKernel")
-        .def(py::init<int, uint32_t>())
-        .def("scalar", &DynKernelPy::MakeScalar, "setup", py::arg("dtype") = DataTypePy(kDataTypeEnd));
+    shared_ptr_class_<KernelPy>(dvm_m, "Kernel")
+        .def(py::init<const KernelType&, uint32_t>())
+        .def("set_kernel_info", &KernelPy::SetKernelInfo, "set_kernel_info")
+        .def("get_dtype", &KernelPy::GetDtype, "get dtype")
+        .def("load", &KernelPy::Load, "load array")
+        .def("view_load", &KernelPy::ViewLoad, "load array")
+        .def("store", &KernelPy::Store, "store array", py::arg("input"), py::arg("dtype") = py::none())
+        .def("set_store_inplace", &KernelPy::SetStoreInplace, "store inplace")
+        .def("sqrt", &KernelPy::Unary<UnaryOpType::kSqrt>, "emit sqrt")
+        .def("abs", &KernelPy::Unary<UnaryOpType::kAbs>, "emit abs")
+        .def("log", &KernelPy::Unary<UnaryOpType::kLog>, "emit log")
+        .def("exp", &KernelPy::Unary<UnaryOpType::kExp>, "emit exp")
+        .def("reciprocal", &KernelPy::Unary<UnaryOpType::kReciprocal>, "emit reciprocal")
+        .def("isfinite", &KernelPy::Unary<UnaryOpType::kIsFinite>, "emit isfinite")
+        .def("logical_not", &KernelPy::Unary<UnaryOpType::kLogicalNot>, "emit logical_not")
+        .def("round", &KernelPy::Unary<UnaryOpType::kRound>, "emit round")
+        .def("floor", &KernelPy::Unary<UnaryOpType::kFloor>, "emit floor")
+        .def("ceil", &KernelPy::Unary<UnaryOpType::kCeil>, "emit ceil")
+        .def("trunc", &KernelPy::Unary<UnaryOpType::kTrunc>, "emit trunc")
+        .def("cast", &KernelPy::Cast, "emit cast op")
+        .def("element_any", &KernelPy::ElementAny, "emit element_any op")
+        .def("equal", &KernelPy::Binary<BinaryOpType::kEqual>, "emit equal")
+        .def("not_equal", &KernelPy::Binary<BinaryOpType::kNotEqual>, "emit not_equal")
+        .def("greater", &KernelPy::Binary<BinaryOpType::kGreater>, "emit greater")
+        .def("greater_equal", &KernelPy::Binary<BinaryOpType::kGreaterEqual>, "emit greater_equal")
+        .def("less", &KernelPy::Binary<BinaryOpType::kLess>, "emit less")
+        .def("less_equal", &KernelPy::Binary<BinaryOpType::kLessEqual>, "emit less_equal")
+        .def("add", &KernelPy::Binary<BinaryOpType::kAdd>, "emit add")
+        .def("sub", &KernelPy::Binary<BinaryOpType::kSub>, "emit sub")
+        .def("mul", &KernelPy::Binary<BinaryOpType::kMul>, "emit mul")
+        .def("div", &KernelPy::Binary<BinaryOpType::kDiv>, "emit div")
+        .def("pow", &KernelPy::Binary<BinaryOpType::kPow>, "emit pow")
+        .def("maximum", &KernelPy::Binary<BinaryOpType::kMaximum>, "emit maximum")
+        .def("minimum", &KernelPy::Binary<BinaryOpType::kMinimum>, "emit minimum")
+        .def("logical_and", &KernelPy::Binary<BinaryOpType::kLogicalAnd>, "emit logical_and")
+        .def("logical_or", &KernelPy::Binary<BinaryOpType::kLogicalOr>, "emit logical_or")
+        .def("select", &KernelPy::Select, "emit select op")
+        .def("broadcast", &KernelPy::Broadcast, "emit broadcast op")
+        .def("broadcast_scalar", &KernelPy::BroadcastScalar, "emit broadcast op")
+        .def("reshape", &KernelPy::Reshape, "emit reshape op")
+        .def("copy", &KernelPy::Copy, "emit copy op")
+        .def("sum", &KernelPy::Reduce<ReduceOpType::kSum>, "emit sum")
+        .def("max", &KernelPy::Reduce<ReduceOpType::kMax>, "emit max")
+        .def("min", &KernelPy::Reduce<ReduceOpType::kMin>, "emit min")
+        .def("one_hot", &KernelPy::OneHot, "emit onehot op")
+        .def("matmul", &KernelPy::MatMul, "emit matmul op", py::arg("lhs"), py::arg("rhs"), py::arg("trans_a"),
+             py::arg("trans_b"), py::arg("bias") = py::none())
+        .def("gmm", &KernelPy::GroupedMatMul, "emit grouped_matmul op", py::arg("lhs"), py::arg("rhs"),
+             py::arg("trans_a"), py::arg("trans_b"), py::arg("bias"), py::arg("group_list"), py::arg("group_type"),
+             py::arg("group_list_type") = 0)
+        .def("p_next", &KernelPy::ParallelNext, "parallel next")
+        .def("spec_next", &KernelPy::SpecNext, "spec next")
+        .def("das", &KernelPy::DisAssemble, "disassemble code")
+        .def("dump", &KernelPy::DumpGraph, "dump graph")
+        .def("setup", &KernelPy::Setup, "setup")
+        .def("__call__", &KernelPy::Call, "run kernel")
+        .def_static("set_deterministic", &KernelPy::SetDeterm, "set deterministic")
+        .def_static("set_online_tuning", &KernelPy::SetTuning, "set online tuning");
 
-    pybind11::class_<GraphSplitKernelPy, TorchKernelPy, std::shared_ptr<GraphSplitKernelPy> >(dvm_m, "GraphSplitKernel")
+    pybind11::class_<DynKernelPy, KernelPy, std::shared_ptr<DynKernelPy> >(dvm_m, "DynKernel")
+        .def(py::init<const KernelType&, uint32_t>())
+        .def("intref", &DynKernelPy::MakeNDSymInt, "setup")
+        .def("floatref", &DynKernelPy::MakeNDSymFloat, "setup");
+
+    pybind11::class_<GraphSplitKernelPy, KernelPy, std::shared_ptr<GraphSplitKernelPy> >(dvm_m, "GraphSplitKernel")
         .def(py::init<>());
 
     pybind11::class_<DynGraphSplitKernelPy, DynKernelPy, std::shared_ptr<DynGraphSplitKernelPy> >(dvm_m,
@@ -53,6 +120,26 @@ void TORCH_NPU_API THDVM_init(PyObject* module)
 
 namespace dvm {
 namespace {
+DType TorchDtype2DvmDType(at::ScalarType dtype)
+{
+    switch (dtype) {
+        case at::ScalarType::Float:
+            return DType::kFloat32;
+        case at::ScalarType::Half:
+            return DType::kFloat16;
+        case at::ScalarType::BFloat16:
+            return DType::kBFloat16;
+        case at::ScalarType::Int:
+            return DType::kInt32;
+        case at::ScalarType::Long:
+            return DType::kInt64;
+        case at::ScalarType::Bool:
+            return DType::kBool;
+        default:
+            return DType::kFloat32;
+    }
+}
+
 at::ScalarType DvmDType2TorchDtype(DType dtype)
 {
     switch (dtype) {
@@ -73,72 +160,21 @@ at::ScalarType DvmDType2TorchDtype(DType dtype)
     }
 }
 
-bool IsCurrentStreamCapturing()
-{
-    return static_cast<int>(c10_npu::currentStreamCaptureStatusMayInitCtx()) != 0;
-}
-
-class FakeWsAllocator : public WsAllocator {
-public:
-    explicit FakeWsAllocator(TorchKernelPy* kernel_py) : kernel_py_(kernel_py) {}
-
-    void* Alloc(size_t size) override
-    {
-        kernel_py_->SetWorkspaceSize(size);
-        return nullptr;
-    }
-
-private:
-    TorchKernelPy* kernel_py_ = nullptr;
-};
-
-class ExternalWsAllocator : public WsAllocator {
-public:
-    explicit ExternalWsAllocator(void* workspace_ptr) : workspace_ptr_(workspace_ptr) {}
-
-    void* Alloc(size_t) override { return workspace_ptr_; }
-
-private:
-    void* workspace_ptr_ = nullptr;
-};
-
-inline std::pair<at::Tensor, void*> AllocWorkspaceV1(size_t size)
-{
-    if (size == 0) {
-        return {at::Tensor(), nullptr};
-    }
-    at::TensorOptions options = at::TensorOptions(c10::DeviceType::PrivateUse1);
-    auto workspace_tensor = at::empty({static_cast<int64_t>(size)}, options.dtype(at::kByte));
-    auto workspace_ptr = const_cast<void*>(workspace_tensor.storage().data());
-    return {workspace_tensor, workspace_ptr};
-}
-
-inline std::pair<at::Tensor, void*> AllocWorkspaceV2(size_t size, aclrtStream stream)
-{
-    if (size == 0) {
-        return {at::Tensor(), nullptr};
-    }
-    auto workspace_tensor = at_npu::native::allocate_workspace(size, stream);
-    auto workspace_ptr = const_cast<void*>(workspace_tensor.storage().data());
-    return {workspace_tensor, workspace_ptr};
-}
-
 } // namespace
 
-TorchKernelPy::TorchKernelPy(int kernel_type, uint32_t flags)
-    : ws_size_(0), kernel_type_(kernel_type), kernel_flags_(flags)
+KernelPy::KernelPy(const KernelType& kernel_type, uint32_t flags)
 {
-    kernel_.Reset(static_cast<KernelType>(kernel_type), flags);
+    kernel_.Reset(kernel_type, flags);
 }
 
-TorchKernelPy::~TorchKernelPy()
+KernelPy::~KernelPy()
 {
     for (auto ref : shapes_) {
         delete ref;
     }
 }
 
-void TorchKernelPy::SetDeterm(bool enable)
+void KernelPy::SetDeterm(bool enable)
 {
     auto& conf = Config::Instance();
     if (enable) {
@@ -148,7 +184,7 @@ void TorchKernelPy::SetDeterm(bool enable)
     }
 }
 
-void TorchKernelPy::SetTuning(bool enable)
+void KernelPy::SetTuning(bool enable)
 {
     auto& conf = Config::Instance();
     if (enable) {
@@ -158,9 +194,20 @@ void TorchKernelPy::SetTuning(bool enable)
     }
 }
 
-IntArrayRef* TorchKernelPy::GetShapeRef(py::object shape) { return SymIntArraytoShapeRef(shape); }
+DynKernelPy::~DynKernelPy()
+{
+    for (auto ref : dyn_load_shapes_) {
+        delete ref;
+    }
+}
 
-ShapeRef* TorchKernelPy::SymIntArraytoShapeRef(py::object shape)
+at::ScalarType KernelPy::GetDtype(py::object op)
+{
+    auto obj = op.cast<NDOpPyPtr>()->Get();
+    return DvmDType2TorchDtype(kernel_.GetDType(obj));
+}
+
+ShapeRef* KernelPy::SymIntArraytoShapeRef(py::object shape)
 {
     auto shape_array = shape.cast<py::sequence>();
     auto& ref = shapes_.emplace_back(new ShapeWithRef(shape_array.size()));
@@ -170,7 +217,7 @@ ShapeRef* TorchKernelPy::SymIntArraytoShapeRef(py::object shape)
     return ref;
 }
 
-ShapeRef* TorchKernelPy::SymIntArraytoShapeRef(at::IntArrayRef shape_array)
+ShapeRef* KernelPy::SymIntArraytoShapeRef(at::IntArrayRef shape_array)
 {
     auto& ref = shapes_.emplace_back(new ShapeWithRef(shape_array.size()));
     for (size_t i = 0; i < ref->size; ++i) {
@@ -179,40 +226,233 @@ ShapeRef* TorchKernelPy::SymIntArraytoShapeRef(at::IntArrayRef shape_array)
     return ref;
 }
 
-py::object TorchKernelPy::Load(py::object shape, DataTypePy type)
+DynKernelPy::LoadShapeRef* DynKernelPy::GetDynLoadShapeRef(size_t dim_size)
 {
-    ShapeRef* shape_ref = SymIntArraytoShapeRef(shape);
-    auto op = kernel_.Load(nullptr, shape_ref, type);
-    loads_.emplace_back(op);
-    return ObjToPy(op);
+    static int64_t init_dyn_data[ShapeWithRef::MAX_SIZE] = {-1};
+    auto ref = new LoadShapeRef();
+    ref->shape.data = init_dyn_data;
+    ref->shape.size = dim_size;
+    ref->stride.data = nullptr;
+    ref->stride.size = 0;
+    dyn_load_shapes_.push_back(ref);
+    return ref;
 }
 
-py::object TorchKernelPy::ViewLoad(py::object shape, py::object stride, DataTypePy type)
+template <UnaryOpType op_type> py::object KernelPy::Unary(py::object input)
+{
+    auto in_obj = input.cast<NDOpPyPtr>()->Get();
+    auto op = kernel_.Unary(op_type, in_obj);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::Cast(py::object input, at::ScalarType dtype)
+{
+    auto in_obj = input.cast<NDOpPyPtr>()->Get();
+    auto op = kernel_.Cast(in_obj, TorchDtype2DvmDType(dtype));
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::Select(py::object cond, py::object lhs, py::object rhs)
+{
+    auto input1 = lhs.cast<NDOpPyPtr>()->Get();
+    auto input2 = rhs.cast<NDOpPyPtr>()->Get();
+    auto input0 = cond.cast<NDOpPyPtr>()->Get();
+    auto op = kernel_.Select(input0, input1, input2);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+template <ReduceOpType op_type> py::object KernelPy::Reduce(py::object input, py::object dims, bool keepdims)
+{
+    auto in_obj = input.cast<NDOpPyPtr>()->Get();
+    auto dims_ref = SymIntArraytoShapeRef(dims);
+    auto op = kernel_.Reduce(op_type, in_obj, dims_ref, keepdims);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+template <BinaryOpType op_type> py::object KernelPy::Binary(py::object lhs, py::object rhs)
+{
+    NDObject* op;
+    if (py::isinstance<py::int_>(lhs)) {
+        op = kernel_.Binary(op_type, lhs.cast<int>(), rhs.cast<NDOpPyPtr>()->Get());
+    } else if (py::isinstance<py::float_>(lhs)) {
+        op = kernel_.Binary(op_type, lhs.cast<float>(), rhs.cast<NDOpPyPtr>()->Get());
+    } else if (py::isinstance<py::int_>(rhs)) {
+        op = kernel_.Binary(op_type, lhs.cast<NDOpPyPtr>()->Get(), rhs.cast<int>());
+    } else if (py::isinstance<py::float_>(rhs)) {
+        op = kernel_.Binary(op_type, lhs.cast<NDOpPyPtr>()->Get(), rhs.cast<float>());
+    } else if (py::isinstance<NDSymInt>(lhs)) {
+        op = kernel_.Binary(op_type, &(lhs.cast<NDSymIntPtr>()->data_), rhs.cast<NDOpPyPtr>()->Get());
+    } else if (py::isinstance<NDSymFloat>(lhs)) {
+        op = kernel_.Binary(op_type, &(lhs.cast<NDSymFloatPtr>()->data_), rhs.cast<NDOpPyPtr>()->Get());
+    } else if (py::isinstance<NDSymInt>(rhs)) {
+        op = kernel_.Binary(op_type, lhs.cast<NDOpPyPtr>()->Get(), &(rhs.cast<NDSymIntPtr>()->data_));
+    } else if (py::isinstance<NDSymFloat>(rhs)) {
+        op = kernel_.Binary(op_type, lhs.cast<NDOpPyPtr>()->Get(), &(rhs.cast<NDSymFloatPtr>()->data_));
+    } else {
+        auto input1 = lhs.cast<NDOpPyPtr>()->Get();
+        auto input2 = rhs.cast<NDOpPyPtr>()->Get();
+        op = kernel_.Binary(op_type, input1, input2);
+    }
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::Broadcast(py::object input, py::object shape)
+{
+    auto shape_ref = SymIntArraytoShapeRef(shape);
+    auto in_obj = input.cast<NDOpPyPtr>()->Get();
+    auto op = kernel_.Broadcast(in_obj, shape_ref);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::BroadcastScalar(py::object scalar, py::object shape, at::ScalarType dtype)
+{
+    auto shape_ref = SymIntArraytoShapeRef(shape);
+    auto type_id = TorchDtype2DvmDType(dtype);
+    NDObject* op;
+    if (py::isinstance<py::int_>(scalar)) {
+        op = kernel_.Broadcast(scalar.cast<int>(), shape_ref, type_id);
+    } else if (py::isinstance<py::float_>(scalar)) {
+        op = kernel_.Broadcast(scalar.cast<float>(), shape_ref, type_id);
+    } else if (py::isinstance<NDSymInt>(scalar)) {
+        op = kernel_.Broadcast(&(scalar.cast<NDSymIntPtr>()->data_), shape_ref, type_id);
+    } else {
+        op = kernel_.Broadcast(&(scalar.cast<NDSymFloatPtr>()->data_), shape_ref, type_id);
+    }
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::Reshape(py::object input, py::object shape)
+{
+    auto in_obj = input.cast<NDOpPyPtr>()->Get();
+    auto shape_ref = SymIntArraytoShapeRef(shape);
+    auto op = kernel_.Reshape(in_obj, shape_ref);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::Copy(py::object input)
+{
+    auto in_obj = input.cast<NDOpPyPtr>()->Get();
+    auto op = kernel_.Copy(in_obj);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::OneHot(py::object indices, int depth, int axis, c10::Scalar on_value, c10::Scalar off_value,
+                            at::ScalarType dtype)
+{
+    auto indices_obj = indices.cast<NDOpPyPtr>()->Get();
+    auto depth_ref = new ShapeWithRef(1);
+    depth_ref->shape_data[0] = depth;
+    shapes_.push_back(depth_ref);
+    auto type_id = TorchDtype2DvmDType(dtype);
+    NDObject* op;
+    if (on_value.isIntegral(true)) {
+        op = kernel_.OneHot(indices_obj, depth_ref, axis, on_value.toInt(), off_value.toInt());
+    } else {
+        op = kernel_.OneHot(indices_obj, depth_ref, axis, on_value.toFloat(), off_value.toFloat());
+    }
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::Load(at::IntArrayRef shape, at::ScalarType dtype)
+{
+    ShapeRef* shape_ref = SymIntArraytoShapeRef(shape);
+    auto op = kernel_.Load(nullptr, shape_ref, TorchDtype2DvmDType(dtype));
+    loads_.emplace_back(op);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::ViewLoad(at::IntArrayRef shape, at::IntArrayRef stride, at::ScalarType dtype)
 {
     ShapeRef* shape_ref = SymIntArraytoShapeRef(shape);
     ShapeRef* stride_ref = SymIntArraytoShapeRef(stride);
-    auto op = kernel_.Load(nullptr, shape_ref, stride_ref, type);
+    const int64_t* offset_ptr = nullptr;
+    auto op = kernel_.Load(nullptr, shape_ref, stride_ref, offset_ptr, TorchDtype2DvmDType(dtype));
     loads_.emplace_back(op);
-    return ObjToPy(op);
+    return py::cast(std::make_shared<NDObjectPy>(op));
 }
 
-py::object TorchKernelPy::Store(py::object obj, DataTypePy type)
+py::object DynKernelPy::Load(at::IntArrayRef shape, at::ScalarType dtype)
 {
-    auto in_obj = PyToObj(obj);
-    if (type != kDataTypeEnd) {
-        in_obj = kernel_.Cast(in_obj, type);
+    auto ref = GetDynLoadShapeRef(shape.size());
+    ShapeRef* shape_ref = &ref->shape;
+    auto op = kernel_.Load(nullptr, shape_ref, TorchDtype2DvmDType(dtype));
+    loads_.emplace_back(op);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object DynKernelPy::ViewLoad(at::IntArrayRef shape, at::IntArrayRef stride, at::ScalarType dtype)
+{
+    auto ref = GetDynLoadShapeRef(shape.size());
+    ref->stride = ref->shape;
+    ShapeRef* shape_ref = &ref->shape;
+    ShapeRef* stride_ref = &ref->stride;
+    const int64_t* offset_ptr = nullptr;
+    auto op = kernel_.Load(nullptr, shape_ref, stride_ref, offset_ptr, TorchDtype2DvmDType(dtype));
+    loads_.emplace_back(op);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::Store(py::object obj, py::object dtype)
+{
+    auto in_obj = obj.cast<NDOpPyPtr>()->Get();
+    if (!dtype.is_none()) {
+        auto store_type = TorchDtype2DvmDType(dtype.cast<at::ScalarType>());
+        if (store_type != kernel_.GetDType(in_obj)) {
+            in_obj = kernel_.Cast(in_obj, store_type);
+        }
     }
     auto op = kernel_.Store(nullptr, in_obj);
-    return ObjToPy(stores_.emplace_back(op));
+    return py::cast(std::make_shared<NDObjectPy>(stores_.emplace_back(op)));
 }
 
-void TorchKernelPy::Setup()
+void KernelPy::SetStoreInplace(py::object obj)
+{
+    auto store = obj.cast<NDOpPyPtr>()->Get();
+    kernel_.SetStoreInplace(store);
+}
+
+py::object KernelPy::ElementAny(py::object input)
+{
+    auto in_obj = input.cast<NDOpPyPtr>()->Get();
+    auto op = kernel_.ElemAny(in_obj);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::MatMul(py::object lhs, py::object rhs, bool trans_a, bool trans_b, py::object bias)
+{
+    auto lhs_obj = lhs.cast<NDOpPyPtr>()->Get();
+    auto rhs_obj = rhs.cast<NDOpPyPtr>()->Get();
+    auto op =
+        kernel_.MatMul(lhs_obj, rhs_obj, trans_a, trans_b, bias.is_none() ? nullptr : bias.cast<NDOpPyPtr>()->Get());
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+py::object KernelPy::GroupedMatMul(py::object lhs, py::object rhs, bool trans_a, bool trans_b, py::object bias,
+                                   py::object group_list, int64_t group_type, int64_t group_list_type)
+{
+    auto lhs_obj = lhs.cast<NDOpPyPtr>()->Get();
+    auto rhs_obj = rhs.cast<NDOpPyPtr>()->Get();
+    NDObject* bias_obj = bias.is_none() ? nullptr : bias.cast<NDOpPyPtr>()->Get();
+    NDObject* group_list_obj = group_list.is_none() ? nullptr : group_list.cast<NDOpPyPtr>()->Get();
+    auto op = kernel_.GroupedMatMul(lhs_obj, rhs_obj, trans_a, trans_b, bias_obj, group_list_obj, GroupType(group_type),
+                                    (GroupListType)group_list_type);
+    return py::cast(std::make_shared<NDObjectPy>(op));
+}
+
+void KernelPy::ParallelNext() { kernel_.ParallelNext(); }
+void KernelPy::SpecNext() { kernel_.SpecNext(); }
+
+void KernelPy::Setup()
 {
     SetupRelocs();
     ws_size_ = kernel_.CodeGen();
 }
 
-void TorchKernelPy::SetupRelocs()
+std::string KernelPy::DisAssemble() { return kernel_.Das(); }
+
+std::string KernelPy::DumpGraph() { return kernel_.Dump(); }
+
+void KernelPy::SetupRelocs()
 {
     relocs_.clear();
     relocs_.reserve(loads_.size() + stores_.size());
@@ -224,31 +464,11 @@ void TorchKernelPy::SetupRelocs()
     }
 }
 
-TorchKernelPy::ParsedCallInputs TorchKernelPy::ParseTensorCallInputs(py::args inputs,
-                                                                     std::vector<at::Tensor>& tensor_refs) const
-{
-    TORCH_CHECK(inputs.size() == loads_.size(), "Call expects ", loads_.size(), " input tensors, got ", inputs.size());
-
-    auto addr = std::make_shared<std::vector<void*> >();
-    addr->resize(relocs_.size());
-    tensor_refs.reserve(loads_.size());
-    at::TensorOptions options;
-
-    for (size_t i = 0; i < loads_.size(); ++i) {
-        auto tensor = inputs[i].cast<at::Tensor>();
-        (*addr)[i] = tensor.data_ptr();
-        options = tensor.options();
-        tensor_refs.emplace_back(tensor);
-    }
-    return {addr, options};
-}
-
-py::object TorchKernelPy::Run(py::args args)
+py::object KernelPy::Call(py::args args)
 {
     const auto num_inputs = loads_.size();
     const auto num_outputs = stores_.size();
-    TORCH_CHECK(args.size() == num_inputs + num_outputs, "DVM kernel run expects ", num_inputs + num_outputs,
-                " tensors, got ", args.size());
+    TORCH_CHECK(args.size() == num_inputs + num_outputs);
     std::vector<at::Tensor> tensor_list;
     std::vector<std::pair<at::Tensor, at::Tensor> > out_refs;
     auto addr = std::make_shared<std::vector<void*> >();
@@ -257,11 +477,11 @@ py::object TorchKernelPy::Run(py::args args)
     addr->resize(num_inputs + num_outputs);
     for (size_t i = 0; i < args.size(); i++) {
         auto tensor = args[i].cast<at::Tensor>();
-        if (!contiguity_flags_.empty() && !contiguity_flags_[i]) {
+        if (!contiguity_flags_[i]) {
             if (i < num_inputs) {
                 tensor = tensor.contiguous();
             } else {
-                TORCH_CHECK(!tensor.is_contiguous(), "Expected non-contiguous output tensor at index ", i);
+                TORCH_CHECK(!tensor.is_contiguous());
                 tensor = out_refs.emplace_back(tensor, at::empty_like(tensor)).second;
             }
         }
@@ -270,16 +490,9 @@ py::object TorchKernelPy::Run(py::args args)
     }
 
     aclrtStream stream = c10_npu::getCurrentNPUStream().stream(false);
-    if (!IsCurrentStreamCapturing()) {
-        auto dvm_call = [this, addr, stream]() { return LaunchV2(addr->data(), stream); };
-        at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
-    } else {
-        auto [workspace_tensor, workspace_ptr] = AllocWorkspaceV1(ws_size_);
-        auto dvm_call = [this, addr, stream, workspace_ptr]() {
-            return LaunchV1(addr->data(), stream, workspace_ptr);
-        };
-        at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
-    }
+    auto dvm_call = [this, addr, stream]() { return Launch(addr->data(), stream); };
+
+    at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
 
     for (auto [ori_tensor, cur_tensor] : out_refs) {
         ori_tensor.copy_(cur_tensor);
@@ -287,28 +500,7 @@ py::object TorchKernelPy::Run(py::args args)
     return py::none();
 }
 
-py::object TorchKernelPy::Call(py::args args)
-{
-    const auto num_inputs = loads_.size();
-    const auto num_outputs = stores_.size();
-    std::vector<at::Tensor> tensor_list;
-    auto parsed = ParseTensorCallInputs(args, tensor_list);
-    auto ret = CreateOutputs(parsed.options, parsed.addr->data() + num_inputs);
-    aclrtStream stream = c10_npu::getCurrentNPUStream().stream(false);
-    if (!IsCurrentStreamCapturing()) {
-        auto dvm_call = [this, addr = parsed.addr, stream]() { return LaunchV2(addr->data(), stream); };
-        at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
-    } else {
-        auto [workspace_tensor, workspace_ptr] = AllocWorkspaceV1(ws_size_);
-        auto dvm_call = [this, addr = parsed.addr, stream, workspace_ptr]() {
-            return LaunchV1(addr->data(), stream, workspace_ptr);
-        };
-        at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
-    }
-    return ret;
-}
-
-py::object TorchKernelPy::CreateOutputs(const at::TensorOptions& options, void** addr)
+py::object KernelPy::CreateOutputs(const at::TensorOptions& options, void** addr)
 {
     auto create_output = [this, options](NDObject* store) -> at::Tensor {
         auto shape_ref = kernel_.GetShape(store);
@@ -331,41 +523,18 @@ py::object TorchKernelPy::CreateOutputs(const at::TensorOptions& options, void**
     return tuple_ret;
 }
 
-int TorchKernelPy::LaunchV2(void** addr, aclrtStream stream)
+void GraphSplitKernelPy::Setup()
 {
-    auto workspace_pair = AllocWorkspaceV2(ws_size_, stream);
-    auto workspace_ptr = workspace_pair.second;
-    return LaunchV1(addr, stream, workspace_ptr);
+    SetupRelocs();
+    kernel_.Infer();
 }
 
-int TorchKernelPy::LaunchV1(void** addr, aclrtStream stream, void* workspace_ptr)
+void DynGraphSplitKernelPy::Setup()
 {
-    for (size_t i = 0; i < relocs_.size(); ++i) {
-        relocs_[i].addr = addr[i];
-    }
-    return kernel_.Launch(relocs_.data(), relocs_.size(), workspace_ptr, stream);
+    SetupRelocs();
 }
 
-void* GraphSplitBase::Alloc(size_t size)
-{
-    auto [workspace_tensor, workspace_ptr] = AllocWorkspaceV2(size, stream_);
-    ws_ = std::move(workspace_tensor);
-    return workspace_ptr;
-}
-
-int GraphSplitBase::LaunchV1(Kernel& kernel, void** addr, aclrtStream stream, std::vector<RelocEntry>& relocs,
-                             void* workspace_ptr)
-{
-    for (size_t i = 0; i < relocs.size(); ++i) {
-        relocs[i].addr = addr[i];
-    }
-    ExternalWsAllocator allocator(workspace_ptr);
-    kernel.CodeGen(relocs.data(), relocs.size(), &allocator);
-    int ret = kernel.Launch(stream);
-    return ret;
-}
-
-int GraphSplitBase::LaunchV2(Kernel& kernel, void** addr, aclrtStream stream, std::vector<RelocEntry>& relocs)
+int GraphSplitBase::Launch(Kernel& kernel, void** addr, aclrtStream stream, std::vector<RelocEntry>& relocs)
 {
     stream_ = stream;
     for (size_t i = 0; i < relocs.size(); ++i) {
@@ -377,115 +546,83 @@ int GraphSplitBase::LaunchV2(Kernel& kernel, void** addr, aclrtStream stream, st
     return ret;
 }
 
-void GraphSplitKernelPy::Setup()
-{
-    SetupRelocs();
-    kernel_.Infer();
-    SetWorkspaceSize(0);
-    FakeWsAllocator fake_alloc(this);
-    kernel_.CodeGen(nullptr, 0, &fake_alloc);
-}
-
-py::object GraphSplitKernelPy::Run(py::args)
-{
-    TORCH_CHECK(false, "GraphSplitKernel::Run is unsupported. Use Call/__call__ to create outputs internally.");
-}
-
 py::object GraphSplitKernelPy::Call(py::args inputs)
 {
-    std::vector<at::Tensor> tensor_list;
-    auto parsed = ParseTensorCallInputs(inputs, tensor_list);
-    auto ret = CreateOutputs(parsed.options, parsed.addr->data() + loads_.size());
-    auto stream = c10_npu::getCurrentNPUStream().stream(false);
-    if (!IsCurrentStreamCapturing()) {
-        auto launch_call = [this, stream, addr = parsed.addr]() -> int {
-            return GraphSplitBase::LaunchV2(kernel_, addr->data(), stream, relocs_);
-        };
-        at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
-    } else {
-        auto [workspace_tensor, workspace_ptr] = AllocWorkspaceV1(ws_size_);
-        auto launch_call = [this, stream, addr = parsed.addr, workspace_ptr]() -> int {
-            return GraphSplitBase::LaunchV1(kernel_, addr->data(), stream, relocs_, workspace_ptr);
-        };
-        at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
+    TORCH_CHECK(inputs.size() == loads_.size());
+    auto addr = std::make_shared<std::vector<void*> >();
+    addr->resize(relocs_.size());
+    for (size_t i = 0; i < inputs.size(); i++) {
+        auto tensor = inputs[i].cast<at::Tensor>();
+        (*addr)[i] = tensor.data_ptr();
     }
+    auto options = inputs[0].cast<at::Tensor>().options();
+    auto ret = CreateOutputs(options, addr->data() + loads_.size());
+    auto stream = c10_npu::getCurrentNPUStream().stream(false);
+    auto launch_call = [this, stream, addr]() -> int {
+        return GraphSplitBase::Launch(kernel_, addr->data(), stream, relocs_);
+    };
+    at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
     return ret;
-}
-
-std::unique_ptr<DynKernelPy> DynGraphSplitKernelPy::CloneExecutor() const
-{
-    auto executor = std::make_unique<DynGraphSplitKernelPy>();
-    CloneExecutorStateTo(*executor);
-    return executor;
-}
-
-void DynGraphSplitKernelPy::Setup() { DynKernelPy::Setup(); }
-
-py::object DynGraphSplitKernelPy::Run(py::args)
-{
-    TORCH_CHECK(false, "DynGraphSplitKernel::Run is unsupported. Use Call/__call__ to create outputs internally.");
 }
 
 py::object DynGraphSplitKernelPy::Call(py::args inputs)
 {
-    TORCH_CHECK(!IsCurrentStreamCapturing(),
-                "DynGraphSplitKernel does not support stream capture: dynamic shape requires runtime Infer.");
-    auto* executor = static_cast<DynGraphSplitKernelPy*>(AcquireExecutor());
-    std::vector<at::Tensor> tensor_list;
-    auto parsed = executor->ParseDynCallInputs(inputs, tensor_list);
-
-    executor->UpdateSymShapeData();
-    executor->kernel_.Infer();
-    auto ret = executor->CreateOutputs(parsed.options, parsed.addr->data() + executor->loads_.size());
+    while (entry_cnt_ != exit_cnt_) {
+        sleep(0);
+    }
+    entry_cnt_++;
+    auto addr = std::make_shared<std::vector<void*> >();
+    addr->resize(relocs_.size());
+    at::TensorOptions options;
+    size_t input_index = 0;
+    size_t sym_int_index = 0;
+    size_t sym_float_index = 0;
+    for (size_t i = 0; i < inputs.size(); i++) {
+        if (THPVariable_Check(inputs[i].ptr())) {
+            auto tensor = inputs[i].cast<at::Tensor>();
+            (*addr)[input_index] = tensor.data_ptr();
+            auto ref = dyn_load_shapes_[input_index++];
+            if (ref->stride.data) {
+                ref->stride.data = tensor.strides().data();
+            }
+            ref->shape.data = tensor.sizes().data();
+            options = tensor.options();
+        } else if (py::isinstance<c10::SymFloat>(inputs[i])) {
+            sym_float_input_[sym_float_index++]->data_ =
+                static_cast<float>(inputs[i].cast<c10::SymFloat>().expect_float());
+        } else {
+            sym_input_[sym_int_index++]->data_ = static_cast<int32_t>(inputs[i].cast<c10::SymInt>().expect_int());
+        }
+    }
+    for (size_t i = 0; i < sym_shape_.size(); i++) {
+        for (size_t j = 0; j < shapes_[i]->size; j++) {
+            shapes_[i]->shape_data[j] = static_cast<int64_t>(sym_shape_[i][j]->data_.i32);
+        }
+    }
+    kernel_.Infer();
+    auto ret = CreateOutputs(options, addr->data() + loads_.size());
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
-    auto launch_call = [this, executor, stream, addr = parsed.addr]() -> int {
-        int ret = executor->GraphSplitBase::LaunchV2(executor->kernel_, addr->data(), stream, executor->relocs_);
-        ReleaseExecutor(executor);
+    auto launch_call = [this, stream, addr]() -> int {
+        auto ret = GraphSplitBase::Launch(kernel_, addr->data(), stream, relocs_);
+        exit_cnt_++;
         return ret;
     };
     at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
     return ret;
 }
 
-DynKernelPy::~DynKernelPy()
+int KernelPy::Launch(void** addr, aclrtStream stream)
 {
-    for (auto ref : dyn_load_shapes_) {
-        delete ref;
+    void* workspace_ptr = nullptr;
+    at::Tensor workspace_tensor;
+    if (ws_size_ != 0) {
+        workspace_tensor = at_npu::native::allocate_workspace(ws_size_, stream);
+        workspace_ptr = const_cast<void*>(workspace_tensor.storage().data());
     }
-}
-
-DynKernelPy::LoadShapeRef* DynKernelPy::GetDynLoadShapeRef(size_t dim_size)
-{
-    static int64_t init_dyn_data[ShapeWithRef::MAX_SIZE] = {-1};
-    auto ref = new LoadShapeRef();
-    ref->shape.data = init_dyn_data;
-    ref->shape.size = dim_size;
-    ref->stride.data = nullptr;
-    ref->stride.size = 0;
-    dyn_load_shapes_.push_back(ref);
-    return ref;
-}
-
-py::object DynKernelPy::Load(py::object shape, DataTypePy type)
-{
-    auto shape_seq = shape.cast<py::sequence>();
-    auto ref = GetDynLoadShapeRef(shape_seq.size());
-    ShapeRef* shape_ref = &ref->shape;
-    auto op = kernel_.Load(nullptr, shape_ref, type);
-    loads_.emplace_back(op);
-    return ObjToPy(op);
-}
-
-py::object DynKernelPy::ViewLoad(py::object shape, py::object stride, DataTypePy type)
-{
-    auto shape_seq = shape.cast<py::sequence>();
-    auto ref = GetDynLoadShapeRef(shape_seq.size());
-    ref->stride = ref->shape;
-    ShapeRef* shape_ref = &ref->shape;
-    ShapeRef* stride_ref = &ref->stride;
-    auto op = kernel_.Load(nullptr, shape_ref, stride_ref, type);
-    loads_.emplace_back(op);
-    return ObjToPy(op);
+    for (size_t i = 0; i < relocs_.size(); ++i) {
+        relocs_[i].addr = addr[i];
+    }
+    return kernel_.Launch(relocs_.data(), relocs_.size(), workspace_ptr, stream);
 }
 
 ShapeRef* DynKernelPy::SymIntArraytoShapeRef(py::object shape)
@@ -496,185 +633,47 @@ ShapeRef* DynKernelPy::SymIntArraytoShapeRef(py::object shape)
     for (size_t i = 0; i < ref->size; ++i) {
         ref->shape_data[i] = -1;
         if (py::isinstance<py::int_>(shape_array[i])) {
-            auto sym_ptr = const_input_.emplace_back(std::make_shared<ScalarRefPy>());
-            sym_ptr->data_ = shape_array[i].cast<int64_t>();
+            auto sym_ptr = const_input_.emplace_back(
+                std::make_shared<NDSymInt>(static_cast<int32_t>(shape_array[i].cast<int64_t>())));
             sym_shape.emplace_back(sym_ptr);
         } else {
-            sym_shape.emplace_back(shape_array[i].cast<ScalarRefPyPtr>());
+            sym_shape.emplace_back(shape_array[i].cast<NDSymIntPtr>());
         }
     }
     return ref;
 }
 
-void DynKernelPy::UpdateSymShapeData()
-{
-    for (size_t i = 0; i < sym_shape_.size(); i++) {
-        for (size_t j = 0; j < shapes_[i]->size; j++) {
-            shapes_[i]->shape_data[j] = sym_shape_[i][j]->data_.i64;
-        }
-    }
-}
-
-std::unique_ptr<DynKernelPy> DynKernelPy::CloneExecutor() const
-{
-    auto executor = std::make_unique<DynKernelPy>(kernel_type_, kernel_flags_);
-    CloneExecutorStateTo(*executor);
-    return executor;
-}
-
-void DynKernelPy::CloneExecutorStateTo(DynKernelPy& executor) const
-{
-    SplitCloneHelper helper;
-    std::unordered_map<ScalarRef*, ScalarRefPyPtr> scalar_to_owner;
-
-    executor.ws_size_ = ws_size_;
-    executor.op_name_ = op_name_;
-    executor.op_fullname_ = op_fullname_;
-    executor.contiguity_flags_ = contiguity_flags_;
-    executor.kernel_.SetNameHint(executor.op_name_.c_str(), executor.op_fullname_.c_str());
-
-    executor.shapes_.reserve(shapes_.size());
-    for (auto ref : shapes_) {
-        auto clone_ref = new ShapeWithRef(ref->size);
-        for (size_t i = 0; i < ref->size; ++i) {
-            clone_ref->shape_data[i] = ref->shape_data[i];
-        }
-        executor.shapes_.push_back(clone_ref);
-        helper.ref_map_[ref] = clone_ref;
-    }
-
-    executor.dyn_load_shapes_.reserve(dyn_load_shapes_.size());
-    for (auto ref : dyn_load_shapes_) {
-        auto clone_ref = new LoadShapeRef();
-        clone_ref->shape = ref->shape;
-        clone_ref->stride = ref->stride;
-        executor.dyn_load_shapes_.push_back(clone_ref);
-        helper.ref_map_[&ref->shape] = &clone_ref->shape;
-        helper.ref_map_[&ref->stride] = &clone_ref->stride;
-    }
-
-    auto clone_scalar = [&helper, &scalar_to_owner](const ScalarRefPyPtr& src, std::vector<ScalarRefPyPtr>& dst) {
-        auto clone = std::make_shared<ScalarRefPy>();
-        clone->data_ = src->data_;
-        helper.ref_map_[&src->data_] = &clone->data_;
-        scalar_to_owner[&clone->data_] = clone;
-        dst.push_back(clone);
-    };
-    for (const auto& scalar : const_input_) {
-        clone_scalar(scalar, executor.const_input_);
-    }
-    for (const auto& scalar : sym_scalar_input_) {
-        clone_scalar(scalar, executor.sym_scalar_input_);
-    }
-
-    executor.kernel_.Clone(kernel_, helper);
-    executor.loads_.reserve(loads_.size());
-    for (auto op : loads_) {
-        executor.loads_.push_back(helper.GetClone(op));
-    }
-    executor.stores_.reserve(stores_.size());
-    for (auto op : stores_) {
-        executor.stores_.push_back(helper.GetClone(op));
-    }
-
-    executor.sym_shape_.reserve(sym_shape_.size());
-    for (const auto& shape_scalars : sym_shape_) {
-        auto& clone_shape_scalars = executor.sym_shape_.emplace_back();
-        clone_shape_scalars.reserve(shape_scalars.size());
-        for (const auto& scalar : shape_scalars) {
-            auto it = helper.ref_map_.find(&scalar->data_);
-            TORCH_CHECK(it != helper.ref_map_.end(), "Failed to clone symbolic shape scalar reference.");
-            auto clone_scalar_ref = static_cast<ScalarRef*>(it->second);
-            auto owner_it = scalar_to_owner.find(clone_scalar_ref);
-            TORCH_CHECK(owner_it != scalar_to_owner.end(), "Failed to remap cloned symbolic shape scalar.");
-            clone_shape_scalars.push_back(owner_it->second);
-        }
-    }
-
-    executor.SetupRelocs();
-}
-
-TorchKernelPy::ParsedCallInputs DynKernelPy::ParseDynCallInputs(py::args inputs,
-                                                                std::vector<at::Tensor>& tensor_refs) const
-{
-    TORCH_CHECK(inputs.size() == dyn_load_shapes_.size() + sym_scalar_input_.size(), "Dynamic call expects ",
-                dyn_load_shapes_.size() + sym_scalar_input_.size(), " args, got ", inputs.size());
-
-    auto addr = std::make_shared<std::vector<void*> >();
-    addr->resize(relocs_.size());
-    tensor_refs.reserve(dyn_load_shapes_.size());
-    at::TensorOptions options;
-
-    size_t input_index = 0;
-    size_t sym_scalar_index = 0;
-    for (size_t i = 0; i < inputs.size(); ++i) {
-        if (THPVariable_Check(inputs[i].ptr())) {
-            auto tensor = inputs[i].cast<at::Tensor>();
-            (*addr)[input_index] = tensor.data_ptr();
-            auto ref = dyn_load_shapes_[input_index++];
-            if (ref->stride.data) {
-                ref->stride.data = tensor.strides().data();
-            }
-            ref->shape.data = tensor.sizes().data();
-            options = tensor.options();
-            tensor_refs.emplace_back(tensor);
-        } else if (py::isinstance<c10::SymFloat>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ =
-                static_cast<float>(inputs[i].cast<c10::SymFloat>().expect_float());
-        } else if (py::isinstance<c10::SymInt>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<c10::SymInt>().expect_int();
-        } else if (py::isinstance<py::float_>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<float>();
-        } else if (py::isinstance<py::int_>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<int64_t>();
-        } else {
-            const char* py_type = inputs[i].ptr() ? Py_TYPE(inputs[i].ptr())->tp_name : "<null>";
-            TORCH_CHECK(
-                false, "Unsupported dynamic input type at arg[", i,
-                "]. Expected one of: Tensor, c10::SymFloat, c10::SymInt, float, int. Got Python type: ", py_type);
-        }
-    }
-
-    TORCH_CHECK(input_index == dyn_load_shapes_.size(), "Dynamic call expects ", dyn_load_shapes_.size(),
-                " tensor inputs, got ", input_index);
-    TORCH_CHECK(sym_scalar_index == sym_scalar_input_.size(), "Dynamic call expects ", sym_scalar_input_.size(),
-                " scalar inputs, got ", sym_scalar_index);
-    return {addr, options};
-}
-
 void DynKernelPy::Setup()
 {
     SetupRelocs();
-    dyn_executors_.push_back(this);
 }
 
-py::object DynKernelPy::Run(py::args args)
+py::object DynKernelPy::Call(py::args args)
 {
-    TORCH_CHECK(!IsCurrentStreamCapturing(),
-                "DynKernel does not support stream capture: dynamic shape requires runtime CodeGen.");
     const auto num_inputs = loads_.size();
     const auto num_outputs = stores_.size();
-    const auto num_sym = sym_scalar_input_.size();
-    TORCH_CHECK(args.size() == num_inputs + num_outputs + num_sym, "DynKernel expects ",
-                num_inputs + num_outputs + num_sym, " args, got ", args.size());
+    const auto num_sym = sym_input_.size() + sym_float_input_.size();
+    const auto num_sym_float = sym_float_input_.size();
+    TORCH_CHECK(args.size() == num_inputs + num_outputs + num_sym);
     std::vector<at::Tensor> tensor_list;
     std::vector<std::pair<at::Tensor, at::Tensor> > out_refs;
 
     auto info = std::make_shared<DynamicInfo>();
     info->shape.reserve(num_inputs);
     info->strides.reserve(num_inputs);
-    info->scalars.reserve(num_sym);
+    info->symint.reserve(sym_input_.size());
+    info->symfloat.reserve(num_sym_float);
     info->addr.reserve(num_inputs + num_outputs);
     tensor_list.reserve(num_inputs + num_outputs);
     out_refs.reserve(num_outputs);
     for (size_t i = 0; i < args.size(); i++) {
         if (THPVariable_Check(args[i].ptr())) {
             auto tensor = args[i].cast<at::Tensor>();
-            if (!contiguity_flags_.empty() && !contiguity_flags_[i]) {
+            if (!contiguity_flags_[i]) {
                 if (i < num_inputs + num_sym) {
                     tensor = tensor.contiguous();
                 } else {
-                    TORCH_CHECK(!tensor.is_contiguous(), "Expected non-contiguous output tensor at index ", i);
+                    TORCH_CHECK(!tensor.is_contiguous());
                     tensor = out_refs.emplace_back(tensor, at::empty_like(tensor)).second;
                 }
             }
@@ -685,15 +684,9 @@ py::object DynKernelPy::Run(py::args args)
             tensor_list.emplace_back(tensor);
             info->addr.emplace_back(tensor.data_ptr());
         } else if (py::isinstance<c10::SymFloat>(args[i])) {
-            info->scalars.emplace_back(static_cast<float>(args[i].cast<c10::SymFloat>().expect_float()));
-        } else if (py::isinstance<c10::SymInt>(args[i])) {
-            info->scalars.emplace_back(args[i].cast<c10::SymInt>().expect_int());
-        } else if (py::isinstance<py::float_>(args[i])) {
-            info->scalars.emplace_back(args[i].cast<float>());
-        } else if (py::isinstance<py::int_>(args[i])) {
-            info->scalars.emplace_back(args[i].cast<int64_t>());
+            info->symfloat.emplace_back(static_cast<float>(args[i].cast<c10::SymFloat>().expect_float()));
         } else {
-            TORCH_CHECK(false, "Unsupported dynamic input type for DynKernel.");
+            info->symint.emplace_back(static_cast<int32_t>(args[i].cast<c10::SymInt>().expect_int()));
         }
     }
 
@@ -707,16 +700,19 @@ py::object DynKernelPy::Run(py::args args)
             }
             ref->shape.data = info->shape[i].data();
         }
-        for (size_t i = 0; i < sym_scalar_input_.size(); i++) {
-            if (info->scalars[i].type == kInt64) {
-                sym_scalar_input_[i]->data_ = info->scalars[i].i64;
-            } else {
-                sym_scalar_input_[i]->data_ = info->scalars[i].f32;
+        for (size_t i = 0; i < sym_input_.size(); i++) {
+            sym_input_[i]->data_ = info->symint[i];
+        }
+        for (size_t i = 0; i < sym_float_input_.size(); i++) {
+            sym_float_input_[i]->data_ = info->symfloat[i];
+        }
+        for (size_t i = 0; i < sym_shape_.size(); i++) {
+            for (size_t j = 0; j < shapes_[i]->size; j++) {
+                shapes_[i]->shape_data[j] = static_cast<int64_t>(sym_shape_[i][j]->data_.i32);
             }
         }
-        UpdateSymShapeData();
         ws_size_ = kernel_.CodeGen();
-        return LaunchV2(info->addr.data(), stream);
+        return Launch(info->addr.data(), stream);
     };
 
     at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
@@ -725,28 +721,6 @@ py::object DynKernelPy::Run(py::args args)
         ori_tensor.copy_(cur_tensor);
     }
     return py::none();
-}
-
-py::object DynKernelPy::Call(py::args args)
-{
-    TORCH_CHECK(!IsCurrentStreamCapturing(),
-                "DynKernel does not support stream capture: dynamic shape requires runtime CodeGen.");
-    auto* executor = AcquireExecutor();
-    const auto num_inputs = executor->loads_.size();
-    std::vector<at::Tensor> tensor_list;
-    auto parsed = executor->ParseDynCallInputs(args, tensor_list);
-
-    executor->UpdateSymShapeData();
-    executor->ws_size_ = executor->kernel_.CodeGen();
-    auto ret = executor->CreateOutputs(parsed.options, parsed.addr->data() + num_inputs);
-    aclrtStream stream = c10_npu::getCurrentNPUStream().stream(false);
-    auto dvm_call = [this, executor, addr = parsed.addr, stream]() {
-        int ret = executor->LaunchV2(addr->data(), stream);
-        ReleaseExecutor(executor);
-        return ret;
-    };
-    at_npu::native::OpCommand::RunOpApiV2(executor->op_name_, dvm_call);
-    return ret;
 }
 } // namespace dvm
 #endif // BUILD_LIBTORCH

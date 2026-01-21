@@ -49,7 +49,7 @@ def generate_dvm_fx_case(
             f"arg{i} = torch.empty_strided("
             f"torch.Size({tuple(v.shape)}), "
             f"{tuple(v.stride())}, "
-            f"dtype={v.dtype}, device='npu').uniform_(0, 1)"
+            f"dtype={v.dtype}).uniform_(0, 1).npu()"
         )
 
     input_code = "\n    ".join(input_lines)
@@ -67,7 +67,7 @@ def generate_dvm_fx_case(
             f"    out = compiled({fwd_args})",
         ]
     else:
-        fusion_env = 'os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"'
+        fusion_env = 'os.environ["TORCHINDUCTOR_MLIR_BACKEND"] = "1"'
         fusion_imports = "from torch_npu._inductor.dvm import mlir_fusion"
         compile_lines = [
             "compiled = torch.compile(model, backend=\"inductor\", dynamic=False)",
@@ -78,7 +78,6 @@ def generate_dvm_fx_case(
 
     test_code = f"""import torch
 import torch_npu
-from torch import device
 from torch.utils._pytree import tree_flatten
 import os
 {env_lines}
@@ -90,7 +89,7 @@ class {class_name}(torch.nn.Module):
 {_indent(gm.code, 4)}
 
 
-def _assert_close(ref, out, atol=2e-3, rtol=2e-3):
+def _assert_close(ref, out, atol=1e-4, rtol=1e-4):
     rf, rs = tree_flatten(ref)
     of, os = tree_flatten(out)
     assert rs == os, f"pytree mismatch\\nref={{rs}}\\nout={{os}}"
