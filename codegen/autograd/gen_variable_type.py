@@ -19,7 +19,7 @@ from torchgen.packaged.autograd.gen_variable_type import (
     emit_body, gen_wrapper_registration, GRADIENT_IMPLEMENTED_FOR_COMPLEX
 )
 
-# from .utils import NPU_AUTOGRAD_FUNCTION
+from .utils import NPU_AUTOGRAD_FUNCTION
 
 GRADIENT_IMPLEMENTED_FOR_COMPLEX.update((
     "stft",
