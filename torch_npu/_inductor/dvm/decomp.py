@@ -106,7 +106,7 @@ def sigmoid(a: torch.Tensor) -> torch.Tensor:
     orig_dtype = a.dtype
     if orig_dtype != torch.float32:
         a = a.to(torch.float32)
-    out = 1 / (1.0 + torch.exp(-a))
+    out = 1 / (1.0 + torch.exp(torch.neg(a)))
     if orig_dtype != torch.float32:
         out = out.to(orig_dtype)
     return out
