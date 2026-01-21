@@ -146,7 +146,6 @@ FALLBACK_LIST = [
     aten.lift_fresh,
     aten.lift_fresh_copy,
     aten.log10,
-    aten.log1p,
     aten.log2,
     aten.logical_and_,
     aten.logical_not_,
