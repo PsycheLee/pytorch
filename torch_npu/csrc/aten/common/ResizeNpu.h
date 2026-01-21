@@ -143,8 +143,12 @@ inline at::TensorImpl* resize_impl_npu_(
         self->set_sizes_contiguous(size);
         storage_size = self->numel();
     }
+    auto ks = self.key_set();
+ 	bool is_fake_or_meta = ks.has_all(c10::DispatchKeySet(c10::BackendComponent::MetaBit)) ||
+ 	ks.has_all(c10::DispatchKeySet(c10::DispatchKey::Python)) ||
+ 	self.is_meta();
     maybe_resize_storage_npu(self, storage_size, size);
-
+    
     return self;
 }
 
