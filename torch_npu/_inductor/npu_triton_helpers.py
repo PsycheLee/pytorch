@@ -8,9 +8,9 @@ except ImportError:
 from torch._inductor.runtime import triton_helpers
 
 try:
-    libdevice = tl.extra.cann.libdevice
+    extension = tl.extra.cann.extension
 except AttributeError:
-    libdevice = tl.extra.ascend.libdevice
+    libdevice = tl.extra.ascend.extension
 math = tl.math
 
 
