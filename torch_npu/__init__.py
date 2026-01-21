@@ -294,6 +294,9 @@ def _npu_shutdown():
         uninstall_static_kernel()
 
 
+patch_philox_rand_offset()
+patch_register_philox_rand()
+
 # register npu shutdown hook on exit
 atexit.register(_npu_shutdown)
 
