@@ -120,6 +120,37 @@ static inline void maybe_resize_storage_npu(
     }
 }
 
+void resize_bytes_meta_npu(
+    torch_npu::NPUStorageImpl& storage,
+    ptrdiff_t size,
+    c10::IntArrayRef new_size,)
+{
+    TORCH_CHECK(storage->resizable(), "Trying to resize storage that is not resizable");
+    storage.set_nbytes(size);
+  }
+  
+  static void maybe_resize_storage_meta_npu(
+    at::TensorImpl* self,
+    int64_t new_size,
+    c10::IntArrayRef size) 
+{
+    if (new_size <= 0) {
+      return;
+    }
+
+    if (!self->storage().unsafeGetStorageImpl()) {
+        AT_ERROR("Try to resize a tensor with null storage");
+    } 
+    int64_t new_size_bytes =
+            (new_size + self->storage_offset()) * static_cast<int64_t>(self->dtype().itemsize());
+    if (new_size_bytes > static_cast<int64_t>(self->storage().nbytes())) {
+      resize_bytes_meta_npu(
+        *torch_npu::NPUBridge::GetNpuStorageImpl(self->storage().unsafeGetStorageImpl()),
+        new_size_bytes,
+        size);
+    }
+  }
+
 inline at::TensorImpl* resize_impl_npu_(
     at::TensorImpl* self,
     c10::IntArrayRef size,
@@ -143,7 +174,16 @@ inline at::TensorImpl* resize_impl_npu_(
         self->set_sizes_contiguous(size);
         storage_size = self->numel();
     }
-    maybe_resize_storage_npu(self, storage_size, size);
+    auto ks = self.key_set();
+ 	bool is_fake_or_meta = ks.has_all(c10::DispatchKeySet(c10::BackendComponent::MetaBit)) ||
+ 	ks.has_all(c10::DispatchKeySet(c10::DispatchKey::Python)) ||
+ 	self.is_meta();
+ 	if (!is_fake_or_meta){
+        maybe_resize_storage_npu(self, storage_size, size);
+        }
+    else{
+        maybe_resize_storage_meta_npu(self, storage_size, size);
+        }
 
     return self;
 }
