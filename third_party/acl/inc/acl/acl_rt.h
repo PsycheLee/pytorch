@@ -2133,9 +2133,104 @@ ACL_FUNC_VISIBILITY aclError aclrtSetStreamAttribute(aclrtStream stream, aclrtSt
  */
 ACL_FUNC_VISIBILITY aclError aclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
 
+/**
+ * @ingroup AscendCL
+ * @brief Write data to the specified memory. Asynchronous Interface.
+ *
+ * @param devAddr [IN]  Memory address on the Device side.
+ * @param value [IN]   The data to be written into the memory.
+ * @param flag [IN]   Reserved parameter, currently fixed to 0.
+ * @param stream [IN]   stream handle
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtValueWrite(void* devAddr, uint64_t value, uint32_t flag, aclrtStream stream);
+
+/**
+ * @ingroup AscendCL
+ * @brief Unblock after the data in the specified memory meets certain conditions. Asynchronous Interface.
+ *
+ * @param devAddr [IN]  Memory address on the Device side.
+ * @param value [IN]   The value to be compared with the data in the memory.
+ * @param flag [IN]    comparison logic.
+ * @param stream [IN]  stream handle
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtValueWait(void* devAddr, uint64_t value, uint32_t flag, aclrtStream stream);
+
+/**
+ * @ingroup AscendCL
+ * @brief Add a callback function to be executed on the host
+ *        to the task queue of the Stream
+ *        Difference between this api and "aclrtLaunchCallback" is that
+ *        thread will be created and registered inside this interface
+ *        automatically, while "aclrtLaunchCallback" need manual registration.
+ *        For details please refer to official API document
+ * @param [in] stream   the stream to launch callback func
+ * @param [in] func     callback func to launch
+ *                      The function prototype of the callback function is:
+ *                      typedef void (*aclrtHostFunc)(void *args);
+ * @param [in] args     args for callback func
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
+
+/**
+ * @ingroup AscendCL
+ * @brief Get the pid for the current process on the physical device
+ * @param [out] pid value of pid
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtDeviceGetBareTgid(int32_t *pid);
+
+/**
+ * @ingroup AscendCL
+ * @brief share the handle that created by the process itself to other process
+ * @param [in] handle   mem handle created by aclrtMallocPhysical
+ * @param [in] handleType  reserved param, must be MEM_HANDLE_TYPE_NONE
+ * @param [in] flags  reserved param, must be 0
+ * @param [out] shareableHandle  shareable Handle
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtMemExportToShareableHandle(aclrtDrvMemHandle handle,
+    aclrtMemHandleType handleType, uint64_t flags,
+    uint64_t *shareableHandle);
+
+/**
+* @ingroup AscendCL
+* @brief import a mem allocation from a shareable Handle
+* @param [in] shareableHandle  shareable Handle
+* @param [in] deviceId  used to generate the handle in the specified Device Id
+* @param [out] handle handle in the process
+*
+* @retval ACL_SUCCESS The function is successfully executed.
+* @retval OtherValues Failure
+*/
+ACL_FUNC_VISIBILITY aclError aclrtMemImportFromShareableHandle(uint64_t shareableHandle,
+      int32_t deviceId, aclrtDrvMemHandle *handle);
+
+/**
+* @ingroup AscendCL
+* @brief set the process whitelist, only the process configured in the whitelist can use this shareableHandle
+* @param [in] shareableHandle  shareable Handle
+* @param [in] deviceId  used to generate the handle in the specified Device Id
+* @param [out] handle handle in the process
+*
+* @retval ACL_SUCCESS The function is successfully executed.
+* @retval OtherValues Failure
+*/
+ACL_FUNC_VISIBILITY aclError aclrtMemSetPidToShareableHandle(uint64_t shareableHandle,
+    int32_t *pid, size_t pidNum);
 #ifdef __cplusplus
 }
 #endif
 
 #endif // INC_EXTERNAL_ACL_ACL_RT_H_
-
