@@ -57,7 +57,7 @@ from torch._inductor.utils import (
     Placeholder,
     get_bounds_index_expr,
     upcast_compute_type,
-    sympy_product
+    sympy_product,
 )
 from torch._inductor.utils import sympy_index_symbol, generate_assert
 from torch._inductor.utils import sympy_subs
@@ -74,6 +74,8 @@ from torch.utils._sympy.symbol import SymT, symbol_is_type
 from torch.utils._sympy.value_ranges import bound_sympy, ValueRanges
 from torch._inductor.bounds import ValueRangeAnalysis
 from torch._inductor.runtime import triton_heuristics
+
+from torch_npu.npu._backends import get_soc_version
 
 from .. import config as inductor_npu_config
 
@@ -209,7 +211,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
     # axis mask
     def _codegen_mask(self):
         codegen_mask = self.is_tiling_axis and not self.is_no_loop_axis
-        if V.kernel.is_pure_simt_kernel():
+        if V.kernel.is_unified_simt_kernel():
             codegen_mask = self.is_tiling_axis
         if codegen_mask:
             BLOCK_NAME = f"{self.name.upper()}BLOCK"
@@ -303,13 +305,17 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
         BLOCK_NAME = f"{self.name.upper()}BLOCK"
         BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
 
+        dtype_cast_str = ""
+        if V.kernel.index_dtype == "tl.int64" and get_soc_version() >= 250:
+            dtype_cast_str = ".to(tl.int64)"
+
         if self.is_split_axis:
-            lines.append(f"{self.symbol()}_offset = tl.program_id({self.split_order}) * {BLOCK_NAME}")
+            lines.append(f"{self.symbol()}_offset = tl.program_id({self.split_order}){dtype_cast_str} * {BLOCK_NAME}")
 
         if self.is_no_loop_axis:
-            lines.append(f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB})")
+            lines.append(f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB}){dtype_cast_str}")
         elif self.is_tiling_axis:
-            lines.append(f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB})")
+            lines.append(f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB}){dtype_cast_str}")
             block = f"{BLOCK_NAME}" if self.is_split_axis else f"{self.symbol()}_numel"
             lines.append(f"loops_{self.name} = ({block} + {BLOCK_NAME_SUB} - 1) // {BLOCK_NAME_SUB}")
 
@@ -742,7 +748,7 @@ class NPUIndexTritonKernel(TritonKernel):
             inductor_meta["kernel_num_gb"] = num_gb
 
         self.gen_numel_args(signature, triton_meta_signature, argdefs)
-        if self.is_pure_simt_kernel():
+        if self.is_unified_simt_kernel():
             triton_meta["configs"] = [config_of(signature)]
         self.triton_meta = triton_meta
 
@@ -814,7 +820,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 val = int(simplified_tree_numel)
             else:
                 continue
-            if self.is_pure_simt_kernel():
+            if self.is_unified_simt_kernel():
                 val = next_power_of_2(val)
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
         
@@ -826,7 +832,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 else:
                     continue
                 code.writeline(f"{axis.name}_numel = {val}")
-                if self.is_pure_simt_kernel():
+                if self.is_unified_simt_kernel():
                     code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {next_power_of_2(val)}")
                 else:
                     code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
@@ -917,8 +923,6 @@ class NPUIndexTritonKernel(TritonKernel):
             numof_tilings = len(self.tiling_axis)
             last_tiling = range_val.is_tiling_axis and numof_tilings >= 1 and range_val.tiling_order == len(
                 self.tiling_axis) - 1
-            next_is_dual_reduction_tiling = index == len(
-                self.sorted_axis) - numof_tilings - 1 and self.numof_reduction_axis()
 
             is_last_axis = index == len(self.sorted_axis) - 1
             indexing_code = getattr(range_val, "indexing_code")
@@ -949,7 +953,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 if len(self.loads._lines) == 0 and len(self.stores._lines) == 0:
                     do_indent = False
                     indexing_code = None
-                if self.numof_reduction_axis() <= 1 and not range_val.is_no_loop_axis:
+                if not range_val.is_no_loop_axis:
                     do_indent = True
                     self.body.writeline(f"for loop_{range_val.name} in range(loops_{range_val.name}):")
                 loop_body(index, indexing_code, is_last_axis, do_indent=do_indent)
@@ -1303,15 +1307,15 @@ class NPUIndexTritonKernel(TritonKernel):
             self.reduce_analysis = ReductionAnalysis(self)
         return self.reduce_analysis.reduced_dim
     
-    def is_pure_simt_kernel(self):
-        return self.npu_kernel_type == NPUKernelType.SIMT_ONLY
+    def is_unified_simt_kernel(self):
+        return self.npu_kernel_type == NPUKernelType.SIMT_ONLY or self.npu_kernel_type == NPUKernelType.SIMD_SIMT_MIX
 
     def filter_masks(self, mask_vars):
         mask_vars_copy = mask_vars.copy()
         masked_axis_name = []
         for node in self.sorted_axis:
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
-            if self.is_pure_simt_kernel():
+            if self.is_unified_simt_kernel():
                 if not node.is_tiling_axis:
                     continue
             else:
@@ -1425,7 +1429,7 @@ class NPUIndexTritonKernel(TritonKernel):
         torch_acc_type = upcast_acc_dtype(src_dtype)
         result_var: Any = self.cse.newvar(dtype=torch_acc_type)
         result_var.mask_vars = {var for var in masks if var[0] != "r"}
-        cond = " & ".join(masks)
+        cond = f"({' & '.join(masks)}).reshape({dense_size_str})"
 
         def where_cond(tval, fval):
             if not cond:
@@ -1732,7 +1736,10 @@ class NPUIndexTritonKernel(TritonKernel):
         if isinstance(index, sympy.Integer):
             expand_str = f"{copy_shape}.shape" if copy_shape else self.dense_size_str()
             if (index != 0):
-                index_str = f"tl.full({expand_str}, {index_str}, tl.int32)"
+                if get_soc_version() >= 250:
+                    index_str = f"tl.full({expand_str}, {index_str}, {V.kernel.index_dtype})"
+                else:
+                    index_str = f"tl.full({expand_str}, {index_str}, tl.int32)"
             else:
                 index_str = f"tl.arange(0,1)"
             return IndexingOptions(index_str, OrderedSet(), expand_str, has_rindex, index)
@@ -2227,6 +2234,8 @@ class NPUIndexTritonKernel(TritonKernel):
             def index_select(src_name: str, weight_index: CSEVariable, indirect_var, set_indirect, bound, index_select_type) -> CSEVariable:
                 inductor_npu_config.log.debug(f"index_select: {src_name}, {weight_index}, {indirect_var}, {set_indirect}, {bound}, {index_select_type}")
 
+                from torch._inductor.utils import triton_type
+
                 def fallback_index_select_load(reason):
                     inductor_npu_config.log.info(f"fallback index_select to tl.load reason: {reason}, bound: {bound}")
                     new_indirect_var = V.ops.indirect_indexing(indirect_var, bound)
@@ -2321,9 +2330,9 @@ class NPUIndexTritonKernel(TritonKernel):
                 indirect_var = self.cse.generate(self.compute,
                                         f"tl.reshape({indirect_var}, ({indice_shape}, ))",
                                         dtype=dtype)
-                triton_type = triton_compute_type(dtype)
+                out_triton_type = triton_type(dtype)
                 out_var = self.cse.generate(self.compute,
-                                        f"tl.full(({shape_val}, ), 0, dtype={triton_type})",
+                                        f"tl.full(({shape_val}, ), 0, dtype={out_triton_type})",
                                         dtype=dtype)
                 line = f"extension.custom(\"__builtin_index_select\", {var}, {indirect_var}, dim={gather_dim}, bound={bound}, end_offset=({end_offset_val}, ), start_offset=({start_offset_val}, ), src_stride={src_stride}, out={out_var})"
                 index_select_var = self.cse.generate(self.compute,

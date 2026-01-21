@@ -52,6 +52,7 @@ from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mut
 
 from torch_npu.npu._backends import get_soc_version
 from torch_npu._inductor import ir as npu_ir
+from torch_npu._inductor.codegen.triton_utils import NPUKernelType
 
 from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_op_list import (
@@ -61,10 +62,10 @@ from .lowering_op_list import (
 )
 from .lowering_fallback_list import FALLBACK_LIST
 from .config import (
-    inductor_indirect_memory_simt_template, 
+	inductor_indirect_memory_mode,
     lowering_cat_with_concat_kernel, 
-    log,
     enable_fallback_list,
+    log,
 )
 
 aten = torch.ops.aten
@@ -225,11 +226,9 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cumsum)
     def cumsum(x, axis=None, dtype=None):
-        if (
-                is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
-        ) and dtype is None:
+        if (is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())) and dtype is None:
             # torch.int64->torch.int32
-            dtype = torch.int32
+            dtype = torch.int64 if get_soc_version() >= 250 else torch.int32
         if len(x.get_size()) == 0:
             if axis not in [0, -1]:
                 raise ValueError("axis must be 0 or -1")
@@ -284,7 +283,7 @@ def _register_npu_inductor_fallbacks():
         if node.meta.get("skip_lowering", False):
             return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
 
-        if not inductor_indirect_memory_simt_template:
+        if inductor_indirect_memory_mode != str(NPUKernelType.SIMT_TEMPLATE):
             return lowering.embedding(weight, indices)
 
         def invalid_embedding_input(x):
@@ -781,7 +780,7 @@ def _register_npu_inductor_fallbacks():
             if len(valid_indices) != 1:
                 return False
             select_dim = indices.index(valid_indices[0])
-            if select_dim == len(indices) - 1:
+            if select_dim == len(x_size) - 1:
                 return False
             return True
 
@@ -794,8 +793,6 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        if not inductor_indirect_memory_simt_template:
-            return lowering.cat(inputs, dim)
         if len(inputs) == 1:
             return clone(inputs[0])
         dim = _validate_dim(inputs[0], dim, 0)
@@ -863,9 +860,6 @@ def _register_npu_inductor_fallbacks():
         
         # native_layer_norm returns three values: output, mean, reciprocal of standard deviation
         return normalized, mean, inv_std
-
-    make_fallback(aten._log_softmax)
-    make_fallback(aten.nll_loss_forward)
     
     @register_lowering(triton_kernel_wrapper_mutation)
     def triton_kernel_wrap_(
