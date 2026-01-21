@@ -96,9 +96,11 @@ def TensorVariable_call_method(self, tx, name, args, kwargs):
         and isinstance(self.device, torch.device)
         and self.device.type == 'npu'
     ):
-        tensortype = next(k for k, v in tensortype_to_dtype.items() if self.dtype in v)
-        constant_result = ConstantVariable.create(f"torch.npu.{tensortype.__name__}")
-        
+        tensortype = next(
+            k for k, v in tensortype_to_dtype.items() if self.dtype in v)
+        constant_result = ConstantVariable.create(
+            f"torch.npu.{tensortype.__name__}")
+
         if len(args) == 1:
             return constant_result.getitem_const(args[0])
         elif args:
@@ -165,20 +167,20 @@ def patch_inductor_wrapper():
     from torch import _TorchCompileInductorWrapper
     src_call = _TorchCompileInductorWrapper.__call__
     src_apply_options = _TorchCompileInductorWrapper.apply_options
-    
+
     def new_call(self, model_, inputs_):
         if self.config.get('max_autotune', False):
             os.environ['TORCHINDUCTOR_MAX_AUTOTUNE'] = '1'
         register_inductor_npu()
         return src_call(self, model_, inputs_)
-    
+
     def new_apply_options(self, options: Optional[Dict[str, Any]]):
         if options is not None and options.get("enable_shape_handling", False):
             if not is_inductor_npu_initialized():
                 register_inductor_npu()
             torch_npu._inductor.patch_shape_handling()
         src_apply_options(self, options)
-    
+
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.apply_options = new_apply_options
 
@@ -206,6 +208,170 @@ def patch_dynamo_optimize():
     torch._dynamo.optimize = npu_optimize
 
 
+def patch_variable_builder_wrap_symint():
+    """
+    Patch VariableBuilder.wrap_symint to support automatic_dynamic_symint_name
+    """
+    from torch._dynamo.variables.builder import VariableBuilder
+    from torch._dynamo.pgo import (
+        auto_dynamic,
+        FrameStateSizeEntry,
+        process_automatic_dynamic,
+    )
+    from torch._dynamo.utils import is_constant_source
+    from torch._dynamo.guards import GuardBuilder
+    from torch._dynamo.variables import ConstantVariable
+    import torch._dynamo.config as config
+
+    if not hasattr(config, 'automatic_dynamic_symint_name'):
+        config.automatic_dynamic_symint_name = set()
+
+    try:
+        import inspect
+        source_code = inspect.getsource(VariableBuilder.wrap_symint)
+        if 'automatic_dynamic_symint_name' in source_code:
+            return
+    except (OSError, TypeError):
+        pass
+
+    if not hasattr(VariableBuilder, '_wrap_symint_original'):
+        VariableBuilder._wrap_symint_original = VariableBuilder.wrap_symint
+
+    def patched_wrap_symint(self, value):
+        """
+        Patched version of wrap_symint that supports automatic_dynamic_symint_name
+
+        only modify this code line:
+        FrameStateSizeEntry.make_scalar(
+            auto_dynamic if name in config.automatic_dynamic_symint_name else value
+        )
+        """
+        assert type(value) is int
+
+        if self.name in self.tx.output.unspec_variable_map:
+            return self.tx.output.unspec_variable_map[self.name]
+
+        shape_env = self.tx.output.shape_env
+        if TracingContext.get().force_unspec_int_unbacked_size_like:
+            wrapped_value = shape_env.create_unbacked_symint()
+            _constrain_range_for_size(wrapped_value)
+            self.tx.output.tracked_fakes.append(
+                TrackedFake(wrapped_value, self.source, None)
+            )
+
+        # NB: We do not do float.  For motivation, see
+        # https://docs.google.com/document/d/1INSCdYu1PxXcr43HrD82OudeEuS-qxQe1yZmLg2wy6A/edit
+        # but the general idea is that we generate kernels that can
+        # take unspecialized floats and use them in sizevar computation
+        elif not is_constant_source(self.get_source()):
+            if torch._dynamo.config.specialize_int:
+                # If specialize_int is False, also return
+                # a constant (but this should have been handled
+                # in the caller, TBH)
+                self.install_guards(GuardBuilder.CONSTANT_MATCH)
+                return ConstantVariable.create(value=value, source=self.source)
+
+            name = self.source.name()
+
+            automatic_dynamic_symint_name = getattr(
+                config, 'automatic_dynamic_symint_name', set())
+            scalar_value = (
+                auto_dynamic
+                if name in automatic_dynamic_symint_name
+                else value
+            )
+            frame_state_entry = process_automatic_dynamic(
+                self.tx,
+                name,
+                FrameStateSizeEntry.make_scalar(scalar_value),
+                is_unspecialized_nn_module=self.source.guard_source().is_unspecialized_nn_module(),
+            )
+
+            # TODO: This should be dynamic, as we in general do not
+            # know if bare integers are actually going to be sizevars
+            # and it is inappropriate to eagerly duck size them with
+            # real sizevars
+            normalized_source_name = normalize_source_name(self.source.name())
+            base_source = self.source
+            if isinstance(base_source, ChainedSource):
+                base_source = base_source.get_base()
+
+            if self.source.name() in get_dynamic_sources():
+                log.debug("%s marked dynamic via source whitelist",
+                          self.source.name())
+                dynamic_dim = DimDynamic.DYNAMIC
+            elif (
+                config.automatic_dynamic_shapes
+                and frame_state_entry.scalar is auto_dynamic
+            ):
+                dynamic_dim = get_automatic_dynamic_shapes_mark_as()
+            elif (
+                isinstance(base_source, LocalSource)
+                and base_source.dynamism is not None
+                and dict(base_source.dynamism).get(normalized_source_name, {0: False})[
+                    0
+                ]
+            ) or not config.assume_static_by_default:
+                dynamic_dim = DimDynamic.DYNAMIC
+            else:  # assume_static_by_default
+                # TODO: dynamic_dim = DimDynamic.STATIC should work but
+                # for some reason it doesn't
+                self.install_guards(GuardBuilder.CONSTANT_MATCH)
+                return ConstantVariable.create(value=value)
+
+            wrapped_value = shape_env.create_unspecified_symint_and_symbol(
+                value,
+                source=self.source,
+                dynamic_dim=dynamic_dim,
+            )
+
+            self.tx.output.tracked_fakes.append(
+                TrackedFake(wrapped_value, self.source, None)
+            )
+        else:
+            assert is_constant_source(self.get_source())
+            # TODO: Do I actually need guard for constant source?
+            self.install_guards(GuardBuilder.CONSTANT_MATCH)
+            return ConstantVariable.create(value=value, source=self.source)
+
+        assert not isinstance(self.get_source(), RandomValueSource)
+        install_guard(self.get_source().make_guard(GuardBuilder.TYPE_MATCH))
+
+        options = {"source": self.get_source()}
+
+        proxy = self.tx.output.root_tracer.create_graph_input(
+            re.sub(r"[^a-zA-Z0-9]+", "_", self.name),
+            type(wrapped_value),
+            wrapped_value,
+            source=self.get_source(),
+        )
+
+        sym_expr = wrapped_value.node.expr
+        assert isinstance(
+            sym_expr, sympy.Symbol), f"{sym_expr} is not a basic Symbol."
+        self.tx.output.root_tracer.bound_symbols[sym_expr] = proxy
+        unspec_var = SymNodeVariable(proxy, wrapped_value, **options)
+        self.tx.output.unspec_variable_map[self.name] = unspec_var
+
+        if not is_constant_source(self.get_source()):
+            if self.tx.export and not isinstance(self.get_source(), LocalSource):
+                raise AssertionError(
+                    f"Dynamo attempts to add additional input during export: value={wrapped_value}, source={self.get_source()}"
+                )
+
+            proxy.node.meta["grapharg"] = GraphArg(
+                self.get_source(),
+                wrapped_value,
+                pass_arg_as_tensor=False,
+                fake_tensor=None,
+                is_tensor=False,
+                example_strong_ref=wrapped_value,
+            )
+
+        return unspec_var
+    VariableBuilder.wrap_symint = patched_wrap_symint
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -215,3 +381,4 @@ def add_dynamo_methods():
     TensorVariable.call_method = TensorVariable_call_method
     patch_dynamo_optimize()
     patch_inductor_wrapper()
+    patch_variable_builder_wrap_symint()
