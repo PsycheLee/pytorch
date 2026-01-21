@@ -112,3 +112,4 @@ def patch_codegen_with_cpp_wrapper():
             return self.codegen()
     from torch._inductor.graph import GraphLowering
     GraphLowering.codegen_with_cpp_wrapper = npu_codegen_with_cpp_wrapper
+    # ci test
