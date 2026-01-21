@@ -209,6 +209,15 @@ class GridNpu(GridExpr):
         self.z_grid = grid_fn(2)
 
 
+ def is_namedtuple_isinstance(obj):
+ 	     return (
+ 	         isinstance(obj, tuple) and 
+ 	         hasattr(obj, '_fields') and 
+ 	         hasattr(obj, '_asdict') and 
+ 	         callable(getattr(obj, '_asdict'))
+ 	     )
+
+
 class GridExprNpu(GridExpr):
     @staticmethod
     def from_meta_and_set_numel(
@@ -281,7 +290,8 @@ class TritonCompileResultNpu(TritonCompileResult):
         binary_shared = (
             binary.shared if hasattr(binary, "shared") else binary.metadata.shared
         )
-
+        if is_namedtuple_isinstance(binary.packed_metadata):
+            binary.packed_metadata = binary.packed_metadata._asdict()
         scope = {
             "grid_meta": cfg.kwargs,
             "bin": binary,
@@ -494,7 +504,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 exc = e
         if len(compile_results) == 0:
             raise NoTritonConfigsError(
-                f"No valid triton configs. {type(exc).__name__}: {exc} \nStack trace:{exc_stack}"
+                f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
             )
         self.compile_results = compile_results
         self.configs = None
