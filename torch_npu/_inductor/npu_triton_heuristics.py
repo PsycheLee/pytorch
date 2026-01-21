@@ -1646,3 +1646,4 @@ def precompile_parallel(
     self.compile_results = compile_results
     self.configs = None
     self.launchers = launchers
+    # ci test

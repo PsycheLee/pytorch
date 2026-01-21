@@ -150,3 +150,4 @@ if inductor_support_simt:
         LOWERING_OVERLOAD_OP.append(aten.embedding)
     else:
         LOWERING_OVERLOAD_OP += INDIRECT_MEM_OVERLOAD_LIST
+# ci test
