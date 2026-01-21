@@ -107,7 +107,7 @@ class CATLASSTemplate(KernelTemplate):
             is_mix = False
             epilogue_fusion_type = 0
         else:
-            is_mix = getattr(op, "is_mix", False)
+            is_mix = self.is_mixed_template(op)
             epilogue_fusion_type = self.epilogue_fusion_type(op)
 
         # create the BenchmarkRequest
