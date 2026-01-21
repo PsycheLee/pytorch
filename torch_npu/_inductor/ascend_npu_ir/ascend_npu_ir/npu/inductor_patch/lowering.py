@@ -256,7 +256,7 @@ def process_ir_constant(inp: ExpandView) -> Union[TracedGraph, int, float]:
     return inp, skip
 
 
-def fetch_graphs(inputs: Optional[List[TensorBox]]):
+def fetch_graphs(inputs: Optional[List[TensorBox]], fetch_origin=False):
     if isinstance(inputs, (TensorBox, ir.StorageBox, ir.View, sympy.Symbol, ir.Constant, ir.ReinterpretView)):
         inputs = [inputs]
     input_graphs = []
@@ -273,7 +273,7 @@ def fetch_graphs(inputs: Optional[List[TensorBox]]):
                 input_graphs.append(inp)
                 continue
         name = inp.get_name()
-        traced_graph = inp.get_traced_graph()
+        traced_graph = inp.get_origin_graph() if fetch_origin else inp.get_traced_graph()
         if traced_graph is not None: 
             input_graphs.append(traced_graph)
             continue
@@ -626,7 +626,7 @@ def transform_args(
         # sometimes args are an immutable list so we can't mutate them
         def promote(arg):
             if isinstance(arg, TensorBox):
-                return to_dtype(arg, dtype)
+                return to_dtype(arg, dtype, need_dtype=True)
             elif isinstance(arg, ir.Constant):
                 return ir.Constant(value=arg.value, dtype=dtype, device=device)
             else:
@@ -642,7 +642,7 @@ def transform_args(
                     (args[i] for i in args_indices),
                     (kwargs[k] for k in kwargs_indices),
                 )
-            )
+            ), need_expand=True
         )
         size = list(broadcasted[0].get_size())
 
@@ -922,10 +922,17 @@ def make_pointwise(
 
         device = override_device or device
 
+        need_dtype = kwargs.pop('need_dtype', False)
         input_graphs = fetch_graphs(inputs)
         node_name = f'pointwise_{next(node_id)}'
         origin_fn = fn_to_aten_fn[fn]
         new_graph = merge_traced_graphs(input_graphs, origin_fn, node_name, **kwargs)
+
+        if not need_dtype:
+            input_graphs = fetch_graphs(inputs, fetch_origin=True)
+            origin_graph = merge_traced_graphs(input_graphs, origin_fn, node_name, **kwargs)
+        else:
+            origin_graph = fetch_graphs(inputs, fetch_origin=True)[0]
 
         return Pointwise.create(
             device=device,
@@ -934,6 +941,7 @@ def make_pointwise(
             ranges=ranges,
             node_name=node_name,
             traced_graph=new_graph,
+            origin_graph=origin_graph,
         )
 
     return inner
@@ -997,7 +1005,7 @@ def make_foreach_pointwise(pw_fn, allow_alpha=False):
     return inner
 
 
-def to_dtype(x: TensorBox, dtype: torch.dtype, copy=False):
+def to_dtype(x: TensorBox, dtype: torch.dtype, copy=False, need_dtype=False):
     src_dtype = x.get_dtype()
     if src_dtype == dtype:
         return clone(x) if copy else x
@@ -1005,7 +1013,7 @@ def to_dtype(x: TensorBox, dtype: torch.dtype, copy=False):
     def _to_dtype(x):
         return ops.to_dtype(x, dtype, src_dtype=src_dtype)
     register_fn_to_aten_fn(_to_dtype, aten.to.dtype)
-    return make_pointwise(_to_dtype, override_return_dtype=dtype, dtype=dtype)(x)
+    return make_pointwise(_to_dtype, override_return_dtype=dtype, dtype=dtype, need_dtype=need_dtype)(x)
 
 
 @register_lowering(torch._higher_order_ops._foreach_map, type_promotion_kind=None)
@@ -1111,7 +1119,10 @@ def to_device(x: TensorBox, device: torch.device, *, copy=False, non_blocking=Fa
     input_graphs = fetch_graphs([x, device])
     node_name = f'to_device_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, aten.to.device, node_name, dtype=src_dtype, copy=copy)
-    return TensorBox.create(ir.DeviceCopy.create(x, device, non_blocking, traced_graph=new_graph, node_name=node_name))
+
+    input_graphs = fetch_graphs([x, device], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.to.device, node_name, dtype=src_dtype, copy=copy)
+    return TensorBox.create(ir.DeviceCopy.create(x, device, non_blocking, traced_graph=new_graph, origin_graph=origin_graph, node_name=node_name))
 
 
 @register_lowering(prims.device_put, type_promotion_kind=None)
@@ -1244,7 +1255,7 @@ def where(cond, a, b):
 
 
 @register_lowering(aten.broadcast_tensors, broadcast=False, type_promotion_kind=None)
-def broadcast_tensors(*inputs):
+def broadcast_tensors(*inputs, **kwargs):
     if len(inputs) == 1 and isinstance(inputs[0], (list, tuple)):
         return broadcast_tensors(*inputs[0])
     target: List[sympy.Expr] = functools.reduce(
@@ -1274,7 +1285,8 @@ def broadcast_tensors(*inputs):
             )
             for a, b in zip(sizes, target)
         ):
-            x = expand(x, target)
+            need_broad = kwargs.pop('need_expand', False)
+            x = expand(x, target, need_broad)
         outputs.append(x)
     return outputs
 
@@ -1379,7 +1391,7 @@ def trunc(x):
 
 
 @register_lowering(aten.expand, type_promotion_kind=None)
-def expand(x, sizes):
+def expand(x, sizes, need_expand=False):
     from torch.fx.experimental.symbolic_shapes import free_unbacked_symbols
 
     (x,) = promote_constants([x])
@@ -1404,7 +1416,14 @@ def expand(x, sizes):
     input_graphs = fetch_graphs([x.data, tuple(sizes)])
     node_name = f'expand_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, aten.expand, node_name)
-    return TensorBox(ExpandView.create(x.data, tuple(sizes), traced_graph=new_graph, node_name=node_name))
+
+    if need_expand:
+        origin_graph = fetch_graphs([x.data], fetch_origin=True)[0]
+        create_sym_inputs(origin_graph, [tuple(sizes)])
+    else:
+        input_graphs = fetch_graphs([x.data, tuple(sizes)], fetch_origin=True)
+        origin_graph = merge_traced_graphs(input_graphs, aten.expand, node_name)
+    return TensorBox(ExpandView.create(x.data, tuple(sizes), traced_graph=new_graph, origin_graph=origin_graph, node_name=node_name))
 
 
 @register_lowering(prims.broadcast_in_dim, type_promotion_kind=None)
@@ -1433,6 +1452,8 @@ def repeat(x, repeats):
     node_name = f'repeat_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, aten.repeat, node_name)
     
+    input_graphs = fetch_graphs([x, repeats], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.repeat, node_name)
     old_size = list(x.get_size())
     if len(repeats) > len(old_size):
         old_size = [sympy.S.One] * (len(repeats) - len(old_size)) + old_size
@@ -1479,6 +1500,7 @@ def repeat(x, repeats):
         inner_fn=inner_fn,
         ranges=list(new_size),
         traced_graph=new_graph,
+        origin_graph=origin_graph,
         node_name=node_name
     )
 
@@ -1492,7 +1514,10 @@ def view(x, sizes):
     input_graphs = fetch_graphs([x.data, sizes])
     node_name = f'view_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, aten.reshape, node_name)
-    return TensorBox(View.create(x.data, sizes, traced_graph=new_graph, node_name=node_name))
+    
+    input_graphs = fetch_graphs([x.data, sizes], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.reshape, node_name)
+    return TensorBox(View.create(x.data, sizes, traced_graph=new_graph, origin_graph=origin_graph, node_name=node_name))
 
 
 @register_lowering(aten.permute, type_promotion_kind=None)
@@ -1502,7 +1527,10 @@ def permute(x, dims):
     input_graphs = fetch_graphs([x.data, dims])
     node_name = f'permute_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, aten.permute, node_name)
-    return TensorBox(PermuteView.create(x.data, tuple(dims), traced_graph=new_graph, node_name=node_name))
+
+    input_graphs = fetch_graphs([x.data, dims], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.permute, node_name)
+    return TensorBox(PermuteView.create(x.data, tuple(dims), traced_graph=new_graph, origin_graph=origin_graph, node_name=node_name))
 
 
 @register_lowering(aten.slice, type_promotion_kind=None)
@@ -1514,7 +1542,9 @@ def slice_(x, dim=0, start=0, end=2**63, step=1, clamp=True):
     node_name = f'slice_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, aten.slice, node_name, dim=dim, start=start, end=end, step=step)
     
-    return TensorBox(ir.SliceView.create(x.data, dim, start, end, step, clamp=clamp, traced_graph=new_graph, node_name=node_name))
+    input_graphs = fetch_graphs([x.data], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.slice, node_name, dim=dim, start=start, end=end, step=step)
+    return TensorBox(ir.SliceView.create(x.data, dim, start, end, step, clamp=clamp, traced_graph=new_graph, origin_graph=origin_graph, node_name=node_name))
 
 
 @register_lowering(aten.as_strided, type_promotion_kind=None)
@@ -1614,12 +1644,16 @@ def pointwise_cat(inputs, dim=0):
     node_name = f'cat_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, aten.cat, node_name, dim=dim)
 
+    input_graphs = fetch_graphs([inputs], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.cat, node_name, dim=dim)
+
     return Pointwise.create(
         device=inputs[0].get_device(),
         dtype=inputs[0].get_dtype(),
         inner_fn=inner_fn,
         ranges=new_size,
         traced_graph=new_graph,
+        origin_graph=origin_graph,
         node_name=node_name
     )
 
@@ -3148,12 +3182,16 @@ def clone(x, *, memory_format=None):
     input_graphs = fetch_graphs(x)
     node_name = f'clone_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, aten.clone, node_name)
+
+    input_graphs = fetch_graphs(x, fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.clone, node_name)
     return Pointwise.create(
         device=x.get_device(),
         dtype=x.get_dtype(),
         inner_fn=x.make_loader(),
         ranges=list(x.get_size()),
         traced_graph=new_graph,
+        origin_graph=origin_graph,
         node_name=node_name
     )
 
@@ -3206,6 +3244,7 @@ def iota(
         inner_fn=fn,
         ranges=[length],
         traced_graph=new_graph,
+        origin_graph=origin_graph,
         node_name=node_name
     )
 
@@ -3235,12 +3274,15 @@ def select_scatter(x, src, dim: int, index: int):
             x_loader(idx),
         )
 
+    input_graphs = fetch_graphs([x, src, dim, index], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.select_scatter, node_name)
     return Pointwise.create(
         device=x.get_device(),
         dtype=x.get_dtype(),
         inner_fn=inner_fn,
         ranges=list(x.get_size()),
         traced_graph=new_graph,
+        origin_graph=origin_graph,
         node_name=node_name
     )
 
@@ -3312,12 +3354,19 @@ def slice_scatter(x, src, dim=0, start=None, end=None, step=1):
             x_loader(idx),
         )
 
+    input_graphs = fetch_graphs([x, src], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.slice_scatter, node_name, \
+                                    dim=dim, 
+                                    start=start, 
+                                    end=end,
+                                    step=step)
     return Pointwise.create(
         device=x.get_device(),
         dtype=x.get_dtype(),
         inner_fn=inner_fn,
         ranges=list(x.get_size()),
         traced_graph=new_graph,
+        origin_graph=origin_graph,
         node_name=node_name
     )
 
@@ -3383,12 +3432,18 @@ def tensor(data, *, dtype=None, device=None, layout=None, pin_memory=False):
             torch.tensor(data, dtype=dtype, device=device)
         )
 
+    input_graphs = fetch_graphs([data], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, torch.tensor, node_name, \
+                                    dtype=dtype, 
+                                    device='npu',
+                                    pin_memory=False)
     return Pointwise.create(
         device=decode_device(device),
         dtype=dtype,
         inner_fn=inner_fn,
         ranges=ranges,
         traced_graph=new_graph,
+        origin_graph=origin_graph,
         node_name=node_name
     )
 
@@ -3752,12 +3807,18 @@ def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=
                                     scale_grad_by_freq=scale_grad_by_freq, 
                                     sparse=sparse)
 
+    input_graphs = fetch_graphs([weight, indices], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.embedding, node_name, \
+                                    padding_idx=padding_idx, 
+                                    scale_grad_by_freq=scale_grad_by_freq, 
+                                    sparse=sparse)
     return Pointwise.create(
         device=weight.get_device(),
         dtype=weight.get_dtype(),
         inner_fn=fn,
         ranges=new_size,
         traced_graph=new_graph,
+        origin_graph=origin_graph,
         node_name=node_name
     )
 
@@ -4617,12 +4678,16 @@ def constant_pad_nd(x, padding, fill_value=0):
     input_graphs = fetch_graphs([x, padding])
     node_name = f'constand_pad_nd_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, aten.constant_pad_nd, node_name, value=fill_value)
+
+    input_graphs = fetch_graphs([x, padding], fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, aten.constant_pad_nd, node_name, value=fill_value)
     return Pointwise.create(
         device=x.get_device(),
         dtype=x.get_dtype(),
         inner_fn=offset_fn,
         ranges=output_size,
         traced_graph=new_graph,
+        origin_graph=origin_graph,
         node_name=node_name
     )
 
@@ -6145,15 +6210,23 @@ def make_reduction(reduction_type: ReductionType, override_return_dtype=None):
             node_name = f'reshape_{next(node_id)}'
             input_graphs = fetch_graphs([x, new_size])
             new_graph = merge_traced_graphs(input_graphs, aten.reshape, node_name)
+
+            input_graphs = fetch_graphs([x, new_size], fetch_origin=True)
+            origin_graph = merge_traced_graphs(input_graphs, aten.reshape, node_name)
         else: 
             node_name = f'reduction_{next(node_id)}'
             input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))])
             new_graph = merge_traced_graphs(input_graphs, reduction_type_to_aten_fn[reduction_type], 
                                             node_name, keepdim=keepdims)
+            
+            input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))], fetch_origin=True)
+            origin_graph = merge_traced_graphs(input_graphs, reduction_type_to_aten_fn[reduction_type], 
+                                            node_name, keepdim=keepdims)
         result = Reduction.create(reduction_type=reduction_type, 
                                   input_node=x, 
                                   node_name=node_name, 
                                   traced_graph=new_graph, 
+                                  origin_graph=origin_graph, 
                                   **kwargs)
         if isinstance(
             result.data.data,  # type: ignore[attr-defined]
@@ -6371,6 +6444,9 @@ def pow(a, b):
         node_name = f'pointwise_{next(node_id)}'
         new_graph = merge_traced_graphs(input_graphs, aten.pow, node_name)
 
+        input_graphs = fetch_graphs([a, b], fetch_origin=True)
+        origin_graph = merge_traced_graphs(input_graphs, aten.pow, node_name)
+
         return Pointwise.create(
             device=a.get_device(),
             dtype=a.get_dtype(),
@@ -6378,6 +6454,7 @@ def pow(a, b):
             ranges=a.get_size(),
             node_name=node_name,
             traced_graph=new_graph,
+            origin_graph=origin_graph,
         )
 
     if isinstance(a, Number):
@@ -6411,12 +6488,16 @@ def mutate_to(changed, val, unsafe_alias=False):
         input_graphs = fetch_graphs([changed, val])
         node_name = f'copy__{next(node_id)}'
         new_graph = merge_traced_graphs(input_graphs, aten.copy_, node_name)
+
+        input_graphs = fetch_graphs([changed, val], fetch_origin=True)
+        origin_graph = merge_traced_graphs(input_graphs, aten.copy_, node_name)
         val = Pointwise.create(
             device=changed.get_device(),
             dtype=changed.get_dtype(),
             inner_fn=val.make_loader(),
             ranges=changed.get_size(),
             traced_graph=new_graph,
+            origin_graph=origin_graph,
             node_name=node_name
         ).data
         assert isinstance(val, ir.StorageBox)
