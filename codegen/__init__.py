@@ -2,7 +2,7 @@ import os
 import stat
 
 import torchgen.gen
-from codegen.utils import PathManager
+from .utils import PathManager
 
 
 def _write_if_changed_security(self, filename: str, contents: str) -> None:
