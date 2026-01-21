@@ -127,6 +127,7 @@ __all__ = [
     "obfuscation_finalize",
     "obfuscation_calculate",
     "set_op_timeout_ms",
+    "host_empty_cache",
     "use_consistent_algorithms"
 ]
 
