@@ -30,6 +30,38 @@ namespace aclops {
 
 std::atomic<bool> encounteredAclops(false);
 
+aclError LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt opt, const char *value)
+{
+    static auto acl_op_init_mode = c10_npu::option::OptionsManager::GetAclOpInitMode();
+    if (acl_op_init_mode == 0) {
+        return at_npu::native::AclSetCompileopt(opt, value);
+    } else {
+        std::lock_guard<std::mutex> lock(lazy_set_mutex_);
+        if (acl_op_call_) {
+            return at_npu::native::AclSetCompileopt(opt, value);
+        }
+        lazy_acl_opt_.emplace_back(std::make_pair(opt, std::string(value)));
+        return ACL_ERROR_NONE;
+    }
+}
+
+void LazyAclopSet::SetCompileopt()
+{
+    static auto acl_op_init_mode = c10_npu::option::OptionsManager::GetAclOpInitMode();
+    if (acl_op_init_mode == 0) {
+        return;
+    } else {
+        std::lock_guard<std::mutex> lock(lazy_set_mutex_);
+        if (!acl_op_call_) {
+            for (const auto &iter: lazy_acl_opt_) {
+                at_npu::native::AclSetCompileopt(&iter.first, (&iter.second).c_str());
+            }
+            lazy_acl_opt_.clear();
+            acl_op_call_ = true;
+        }
+    }
+}
+
 void SetHF32DefaultValue()
 {
     // The default value of the flag used to control whether HF32 is allowed on
