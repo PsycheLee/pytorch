@@ -955,7 +955,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         fast_a_log_message(content=f'enter precompile for expert')
         make_bucket_start_time = time.time()
         self.bucket_dict = self._make_bucket_and_filter_with_binary()
-        fast_a_log_message(content="make bucket and filter use {} s".format(time.time() - make_bucket_start_time))
+        fast_a_log_message(content="bucket and filter use {} s".format(time.time() - make_bucket_start_time))
         self._expert_configs_precompile()
 
     def autotuner(self, *args, stream, benchmark_run=False, **kwargs):
