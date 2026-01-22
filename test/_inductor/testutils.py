@@ -1,8 +1,8 @@
 from collections.abc import Sequence
 import os
+import csv
 import time
 import numpy as np
-import csv
 import torch
 from torch.testing._internal.common_utils import TestCase
 import torch_npu
@@ -36,18 +36,39 @@ class TestUtils(TestCase):
         else:
             raise ValueError('Invalid parameter \"dtype\" is found : {}'.format(dtype))
 
+class BenchmarkTestUtils(TestCase):
+
+    # Disable cache, make sure benchmark correct
+    force_disable_caches_config = False
+    recompile_limit = 8
+    profiling_file_path = None
+
     @staticmethod
-    def write_performance_info(file_name, perf_info):
-        if not file_name:
+    def setUpClass(self):
+        self.force_disable_caches_config = torch._inductor.config.force_disable_caches
+        self.recompile_limit_config = torch._dynamo.config.recompile_limit
+        torch._inductor.config.force_disable_caches = True
+        torch._dynamo.config.recompile_limit = 4096
+        file_exist = os.path.exists(file_name)
+        if file_exist:
+            os.remove(self.profiling_file_path)
+
+    @staticmethod
+    def tearDownClass(self):
+        torch._inductor.config.force_disable_caches = self.force_disable_caches_config
+        torch._dynamo.config.recompile_limit = self.recompile_limit_config
+
+    def write_performance_info(self, perf_info):
+        if not self.profiling_file_path:
             return
 
-        file_exist = os.path.exists(file_name)
+        file_exist = os.path.exists(self.profiling_file_path)
         fieldnames = list(perf_info.keys())
 
-        with open(file_name, 'a', newline='') as csvfile:            
+        with open(self.profiling_file_path, 'a', newline='') as csvfile:            
             writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
 
-            if not file_exist or os.path.getsize(file_name) == 0:
+            if not file_exist or os.path.getsize(self.profiling_file_path) == 0:
                 writer.writeheader()
 
             writer.writerow(perf_info)
