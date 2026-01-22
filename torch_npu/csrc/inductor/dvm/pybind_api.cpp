@@ -590,8 +590,14 @@ py::object DynGraphSplitKernelPy::Call(py::args inputs)
         } else if (py::isinstance<c10::SymFloat>(inputs[i])) {
             sym_float_input_[sym_float_index++]->data_ =
                 static_cast<float>(inputs[i].cast<c10::SymFloat>().expect_float());
-        } else {
+        } else if (py::isinstance<c10::SymInt>(inputs[i])) {
             sym_input_[sym_int_index++]->data_ = static_cast<int32_t>(inputs[i].cast<c10::SymInt>().expect_int());
+        } else if (py::isinstance<py::float_>(inputs[i])) {
+            sym_float_input_[sym_float_index++]->data_ = static_cast<float>(inputs[i].cast<double>());
+        } else if (py::isinstance<py::int_>(inputs[i])) {
+            sym_input_[sym_int_index++]->data_ = static_cast<int32_t>(inputs[i].cast<int64_t>());
+        } else {
+            TORCH_CHECK(false, "Unsupported dynamic input type for DynGraphSplitKernel.");
         }
     }
     for (size_t i = 0; i < sym_shape_.size(); i++) {
@@ -685,8 +691,14 @@ py::object DynKernelPy::Call(py::args args)
             info->addr.emplace_back(tensor.data_ptr());
         } else if (py::isinstance<c10::SymFloat>(args[i])) {
             info->symfloat.emplace_back(static_cast<float>(args[i].cast<c10::SymFloat>().expect_float()));
-        } else {
+        } else if (py::isinstance<c10::SymInt>(args[i])) {
             info->symint.emplace_back(static_cast<int32_t>(args[i].cast<c10::SymInt>().expect_int()));
+        } else if (py::isinstance<py::float_>(args[i])) {
+            info->symfloat.emplace_back(static_cast<float>(args[i].cast<double>()));
+        } else if (py::isinstance<py::int_>(args[i])) {
+            info->symint.emplace_back(static_cast<int32_t>(args[i].cast<int64_t>()));
+        } else {
+            TORCH_CHECK(false, "Unsupported dynamic input type for DynKernel.");
         }
     }
 
