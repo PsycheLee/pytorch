@@ -42,8 +42,7 @@ def _check_dtype(inputs, supported_dtypes):
 
 def common_rule(node: torch.fx.Node):
     return _check_dtype(
-        pytree.arg_tree_leaves(
-            *node.args, **node.kwargs), DVM_SUPPORT_FLOAT_TYPE
+        pytree.arg_tree_leaves(*node.args, **node.kwargs), DVM_SUPPORT_FLOAT_TYPE
     ) and _check_dtype([node], supported_dtypes=DVM_SUPPORT_TYPE)
 
 
@@ -328,9 +327,7 @@ def full(
     fill_value,
     **kwargs,
 ):
-    return (
-        f"k.broadcast_scalar({fill_value}, {to_shape(size)}, {kwargs.get('dtype')})"
-    )
+    return f"k.broadcast_scalar({fill_value}, {to_shape(size)}, {kwargs.get('dtype')})"
 
 
 @register_dvm_op(aten.mm.default, aten.bmm.default, rule=mm_rule)
@@ -352,3 +349,8 @@ def addmm(z, x, y, trans_a, trans_b, use_bias, beta=1, alpha=1):
     if alpha != 1:
         mm = mul(mm, alpha)
     return add(mm, z)
+
+
+@register_dvm_op(aten.clone.default)
+def clone(x, memory_format=None):
+    return copy(x)
