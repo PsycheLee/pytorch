@@ -66,7 +66,7 @@ PT_EXPORT {{kernel_call_signature}} {
     auto aicCoreNum = platform_ascendc::PlatformAscendCManager::GetInstance()->GetCoreNumAic();
 
     typename GemmKernel::Arguments arguments{
-        {{op.transform_params_for_construction(op.gen_params_device())}}
+        {{op.gen_params_device()}}
     };
     GemmAdapter gemm_op;
 
@@ -483,6 +483,9 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                     bias_tensor = _catlass_tensor_from_node(bias_buffer)
                     op.element_Bias = bias_tensor.dtype
                     op.layout_Bias = bias_tensor.layout
+                    # Add bias for fusion may exceed L1 tile
+                    # so we will try to adjust l1 tiling before rendering
+                    may_adjust_l1_tile_for_bias(op)
 
                 if relu_enabled:
                     if not getattr(op, "is_support_relu", False):
@@ -491,9 +494,6 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                         )
                     op.tune(relu_enable=True)
 
-                # Add bias for fusion may exceed L1 tile
-                # so we will try to adjust l1 tiling before rendering
-                may_adjust_l1_tile_for_bias(op)
                 Bias = bias_buffer
                 Y = output_buffer
                 evg_template = ""
