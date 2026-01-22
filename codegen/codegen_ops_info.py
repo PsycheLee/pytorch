@@ -9,8 +9,8 @@ import yaml
 from torchgen.code_template import CodeTemplate
 from torchgen.gen import FileManager
 
-from codegen.autograd.utils import VERSION_PART
-from codegen.utils import PathManager
+from .autograd.utils import VERSION_PART
+from .utils import PathManager
 
 project_path = Path(os.path.dirname(__file__)).parent
 op_plugin_info_path = os.path.realpath(os.path.join(
