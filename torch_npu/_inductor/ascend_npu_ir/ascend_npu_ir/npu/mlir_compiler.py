@@ -393,7 +393,7 @@ class NpuMlirCompiler:
 
     def accuracy_pass(self, fx_outputs, *args):
         num_inputs = len(args) - self.num_outputs
-        for idx, (actual, expected) in enumerate(zip(args[num_inputs:], fx_outputs)):
+        for _, (actual, expected) in enumerate(zip(args[num_inputs:], fx_outputs)):
             if actual.dtype != expected.dtype:
                 expected = expected.to(actual.dtype)
             acc_comp_tol = anir_config.acc_comp_tol.get(actual.dtype, anir_config.acc_comp_tol['default'])
