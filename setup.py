@@ -502,6 +502,52 @@ def get_src_py_and_dst():
         )
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
+        
+    anir_files = [
+        "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/_C/*.cpp",
+        "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/_C/include/*.h",
+        "torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/cpp_common/*",
+    ]
+    glob_anir_files = []
+    for regex_pattern in anir_files:
+        glob_anir_files += glob.glob(os.path.join(BASE_DIR, regex_pattern), recursive=True)
+
+    for src in glob_anir_files:
+        # Dst: torch_npu/_inductor/codegen/aoti_runtime/*.cpp
+        dst = os.path.join(
+            os.path.join(BASE_DIR, "build/packages/torch_npu/"),
+            os.path.relpath(src, os.path.join(BASE_DIR, "torch_npu")))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        ret.append((src, dst))
+
+
+    def add_torch_npu_codegen(codegen_src_dir, codegen_dst_dir):
+        codegen_files = glob.glob(
+            os.path.join(codegen_src_dir, '**/*.py'), recursive=True
+        ) + glob.glob(
+            os.path.join(codegen_src_dir, '**/*.yaml'), recursive=True
+        ) + glob.glob(
+            os.path.join(codegen_src_dir, '**/*.json'), recursive=True
+        )
+
+        # 按原目录结构复制到目标路径
+        for src in codegen_files:
+            dst = os.path.join(
+                codegen_dst_dir,
+                os.path.relpath(src, codegen_src_dir)  # 保留codegen内部的目录层级
+            )
+            print(os.path.relpath(src, codegen_src_dir))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)  # 确保目标目录存在
+            ret.append((src, dst))  # 加入文件复制列表
+
+    # 新增：提前创建 torch_npu_gen 根目录
+    torch_npu_gen_root = os.path.join(BASE_DIR, "build/packages/torch_npu_gen")
+    os.makedirs(torch_npu_gen_root, exist_ok=True)
+    # 将codegen复制到package路径
+    codegen_src_dir = os.path.join(BASE_DIR, "codegen")
+    codegen_dst_dir = os.path.join(BASE_DIR, "build/packages/torch_npu_gen")
+    add_torch_npu_codegen(codegen_src_dir, codegen_dst_dir)   # 添加torch_npu的路径
+    add_torch_npu_codegen(os.path.join(BASE_DIR, "third_party/op-plugin/codegen"), os.path.join(BASE_DIR, "build/packages/torch_npu_gen/op_codegen"))   # 添加op-plugin的路径
 
     return ret
 
@@ -654,7 +700,7 @@ setup(
     long_description_content_type="text/markdown",
     license="BSD License",
     classifiers=classifiers,
-    packages=["torch_npu"],
+    packages=["torch_npu", "torch_npu_gen"],    # 在torch_npu同级目录添加torch_npu_gen包
     libraries=[('torch_npu', {'sources': list()})],
     package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
     ext_modules=[
@@ -674,6 +720,11 @@ setup(
     package_data={
         'torch_npu': [
             '*.so', 'lib/*.so*',
+        ],
+        'torch_npu_gen': [
+            '*.py', '**/*.py',
+            '*.yaml', '**/*.yaml',
+            '*.json', '**/*.json',
         ],
     },
     cmdclass={
