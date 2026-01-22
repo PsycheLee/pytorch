@@ -1,6 +1,7 @@
+
 import os
 
-if os.getenv('TORCHINDUCTOR_MAX_AUTOTUNE', '0') == '1':
+if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
         import torch_mlir
         from torch_mlir import ir
@@ -29,32 +30,48 @@ else:
     from . import config as npu_config
     from . import codegen
     from .npu_fusion_attention_graph import register_fa_pass
-    from .config import aggresive_autotune, num_vector_core, set_compile_threads, disable_comprehensive_padding
+    from .config import (
+        aggresive_autotune, num_vector_core, set_compile_threads, 
+        disable_comprehensive_padding, max_precompiled_thread_num
+    )
     from .config import log as npulog
     from .decomposition import _register_npu_inductor_decompositons
+    from .graph import patch_count_bytes
     from .lowering import make_reduction, npu_make_fallback
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
     from .runtime import _load_cached_autotuning
     from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
+    from .scheduler import patch_scheduler
     from .shape_handling import NPUShapeHandling, patch_shape_handling
+    from .async_compile import patch_async_compile
+    from .autotune_process import patch_tuning_process, patch_tuning_process_pool
+    from .select_algorithm import patch_algorithm_selector
+    from .fx_passes import patch_pattern_mm_plus_mm
+    from .kernel import (
+        _register_npu_inductor_mm,
+        _register_npu_inductor_addmm,
+        _register_npu_inductor_bmm,
+        _register_npu_inductor_grouped_mm,
+    )
 
     set_compile_threads()
     disable_comprehensive_padding()
 
 
     def _inductor_register_backend_for_device():
-        from .codegen.scheduling import NPUTritonScheduling
+        from .codegen.npu_combined_scheduling import NPUCombinedScheduling
         from .codegen.wrapper import NPUWrapperCodeGen
         from .codegen.cpp_wrapper import CppWrapperNpu
-        register_backend_for_device('npu', NPUTritonScheduling, NPUWrapperCodeGen, CppWrapperNpu)
+        register_backend_for_device('npu', NPUCombinedScheduling, NPUWrapperCodeGen, CppWrapperNpu)
 
 
     _inductor_register_backend_for_device()
 
 
     def _inductor_register_device_op_overrides():
+        from torch._inductor.codegen import cpu_device_op_overrides
         register_device_op_overrides('npu', NewNPUDeviceOpOverrides())
 
 
@@ -83,7 +100,12 @@ else:
 
         patch_aot_code_compiler_compile()
 
-
+        if os.environ.get("PRE_GRAPH_OPTIMIZER") == "1": 
+            from .fx_passes.graph_match_pass import pre_grad_custom_pass_fuc 
+            pre_grad_custom_pass_fuc() 
+        if os.environ.get("POST_GRAD_GRAPH_OPTIMIZER") == "1": 
+            from .fx_passes.graph_match_pass import post_grad_custom_pass_fuc 
+            post_grad_custom_pass_fuc()
 
     if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
         patch_torch_for_aoti()
@@ -101,13 +123,30 @@ else:
 
     _register_npu_inductor_fallbacks()
     _register_npu_inductor_decompositons()
+    _register_npu_inductor_mm()
+    _register_npu_inductor_addmm()
+    _register_npu_inductor_bmm()
+    _register_npu_inductor_grouped_mm()
+    patch_pattern_mm_plus_mm()
+    patch_algorithm_selector()
+    patch_tuning_process()
+    patch_tuning_process_pool()
+    patch_async_compile()
+    patch_scheduler()
 
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
-        from torch._inductor.triton_heuristics import CachingAutotuner
-        from .npu_triton_heuristics import benchmark_all_configs
+        from torch._inductor.runtime.triton_heuristics import CachingAutotuner
+        from .npu_triton_heuristics import benchmark_all_configs, _benchmark_all_configs
+        CachingAutotuner._benchmark_all_configs = _benchmark_all_configs
         CachingAutotuner.benchmark_all_configs = benchmark_all_configs
+
+
+    def _replace_precompile():
+        from .npu_triton_heuristics import precompile_parallel, NPUCachingAutotuner, _precompile_worker_parallel
+        NPUCachingAutotuner.precompile = precompile_parallel
+        NPUCachingAutotuner._precompile_worker_parallel = _precompile_worker_parallel
 
 
     if (aggresive_autotune):
@@ -115,6 +154,9 @@ else:
         import os
 
         os.environ["TRITON_BENCH_METHOD"] = "npu"
+
+    if (max_precompiled_thread_num > 1):
+        _replace_precompile()
 
     InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
     autotune_cache._load_cached_autotuning = _load_cached_autotuning
@@ -145,10 +187,54 @@ else:
 
     register_fa_pass()
     patch_cache_base_get_system()
+    patch_count_bytes()
     patch_is_gpu()
     patch_has_triton()
     disable_foreach()
     patch_device_override_func()
 
 
+    def add_additional_op():
+        from torch._prims_common import ELEMENTWISE_TYPE_PROMOTION_KIND
+        from torch._inductor.ops_handler import OpsHandler
+        from torch._inductor.utils import register_op_dtype_propagation_rules
+
+        def cat_insert_slice(self, dst, src, offset, size, output_size):
+            return self._default("cat_insert_slice", (dst, src, offset, size, output_size), {})
+
+        OpsHandler.cat_insert_slice = cat_insert_slice
+        register_op_dtype_propagation_rules("cat_insert_slice", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+
+        def cat_store(self, dst, src, size, store_offset_index, output_buffer_index):
+            return self._default("cat_store", (dst, src, size, store_offset_index, output_buffer_index), {})
+
+        OpsHandler.cat_store = cat_store
+        register_op_dtype_propagation_rules("cat_store", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+
+        def index_select(self, name, index, indirect_var, set_indirect, bound, index_select_type):
+            return self._default("index_select", (name, index, indirect_var, set_indirect, bound, index_select_type), {})
+
+        OpsHandler.index_select = index_select
+        register_op_dtype_propagation_rules("index_select", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+
+        def gather_template(self, name, index, indirect_var, set_indirect, index_boundary):
+            return self._default("gather_template", (name, index, indirect_var, set_indirect, index_boundary), {})
+
+        OpsHandler.gather_template = gather_template
+        register_op_dtype_propagation_rules("gather_template", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+
+        def indexput_template(self, name, index, value, indirect_var, boundary):
+            return self._default("indexput_template", (name, index, value, indirect_var, boundary), {})
+
+        OpsHandler.indexput_template = indexput_template
+        register_op_dtype_propagation_rules("indexput_template", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+
+        def scatter_template(self, name, index, value, indirect_var, boundary):
+            return self._default("scatter_template", (name, index, value, indirect_var, boundary), {})
+
+        OpsHandler.scatter_template = scatter_template
+        register_op_dtype_propagation_rules("scatter_template", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+
+
+    add_additional_op()
 
