@@ -1,6 +1,6 @@
 import os
 
-if os.getenv('TORCHINDUCTOR_MAX_AUTOTUNE', '0') == '1':
+if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
         import torch_mlir
         from torch_mlir import ir
@@ -81,6 +81,13 @@ else:
         patch_fallback_kernel_codegen()
         patch_aot_code_compiler_compile()    
 
+        if os.environ.get("PRE_GRAPH_OPTIMIZER") == "1":
+            from .fx_passes.graph_match_pass import pre_grad_custom_pass_fuc
+            pre_grad_custom_pass_fuc()
+        if os.environ.get("POST_GRAD_GRAPH_OPTIMIZER") == "1":
+            from .fx_passes.graph_match_pass import post_grad_custom_pass_fuc
+            post_grad_custom_pass_fuc() 
+
 
     if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
         patch_torch_for_aoti()
@@ -102,7 +109,7 @@ else:
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
-        from torch._inductor.triton_heuristics import CachingAutotuner
+        from torch._inductor.runtime.triton_heuristics import CachingAutotuner
         from .npu_triton_heuristics import benchmark_all_configs
         CachingAutotuner.benchmark_all_configs = benchmark_all_configs
 
