@@ -103,12 +103,6 @@ check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
 auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
 fallback_warning = os.environ.get("INDUCTOR_ASCEND_FALLBACK_WARNING", False)
 
-# while INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE = 0, use simd and simt_only
-inductor_indirect_memory_simt_template = os.environ.get("INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE", "1") == "1"
-
-# use indirect mem options on a5
-inductor_support_simt = os.environ.get('TRITON_EMBEDDING_FUSION', False)
-
 # Trace fx graph when lowering and dump.
 dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
                 or check_accuracy \
@@ -130,14 +124,25 @@ acc_comp_tol = {
 if 220 <= get_soc_version() < 240 or get_soc_version() >= 250:
     num_vector_core = num_cube_core * 2
 
-arch_support_simt = False
-if "Ascend910_95" in target.arch:
-    arch_support_simt = os.environ.get('TRITON_EMBEDDING_FUSION', False)
-
 use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
 max_cat_size_in_per_kernel = 4 * 1024
+inductor_indirect_memory_mode = None
+if get_soc_version() >= 250:
+    # A5 INDUCTOR_INDIRECT_MEMORY_MODE: simt_template, simt_only, simd_simt_mix
+    inductor_indirect_memory_mode = os.environ.get("INDUCTOR_INDIRECT_MEMORY_MODE", "simd_simt_mix")
+    if inductor_indirect_memory_mode not in [None, "simt_template", "simt_only", "simd_simt_mix"]:
+        inductor_indirect_memory_mode = "simd_simt_mix"
+    # if mode in "simt_only", "simd_simt_mix", should use load store cat
+    if inductor_indirect_memory_mode not in ["simt_only", "simd_simt_mix"]:
+        use_store_in_cat = True
+        # simt only or simd_simt_mix only need small size for concat
+        max_cat_size_in_per_kernel = 2 * 1024
+
+# simt default stacksize is 256 * 32 Byte
+simt_default_warp_stacksize = 256 * 32
+
 lowering_cat_with_concat_kernel = False
-if ("Ascend910_95" in target.arch):
+if get_soc_version() >= 250:
     lowering_cat_with_concat_kernel = True
 
 log_level_env = os.getenv('INDUCTOR_ASCEND_LOG_LEVEL', 'WARNING').upper()
@@ -158,6 +163,18 @@ log = logging.getLogger(__name__)
 aggresive_autotune = os.getenv("INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE", '1').lower() in ('1', 'true')
 inductor_static_mode = os.environ.get('INDUCTOR_STATIC_MODE', '0').lower() in ('1', 'yes', 'true')
 profile_path = "./profile_result/"
+
+fasta_autotune = os.environ.get('FASTAUTOTUNE', "0") == "1"
+fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
+if fasta_autotune:
+    os.environ["ENABLE_PRINT_UB_BITS"] = "1"
+
+    if torch._inductor.config.compile_threads != 1:
+        log.warning(f"fasta is not temporarily compatible with multi-process compile, "
+                    f"fasta_autotune set TORCHINDUCTOR_COMPILE_THREADS "
+                    f"from {torch._inductor.config.compile_threads} to 1.")
+        os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
+        torch._inductor.config.compile_threads = 1
 
 max_precompiled_thread_num = os.cpu_count() // 2 # default precompile max thread num is half of the cpu count
 if "TORCHNPU_PRECOMPILE_THREADS" in os.environ:
