@@ -109,7 +109,7 @@ bool IsBF16Supported()
 
 bool IsAclnnOnly()
 {
-    return GetSocVersion() >= SocVersion::Ascend910_95;
+    return GetSocVersion() >= SocVersion::Ascend950;
 }
 }  // namespace c10_npu
 
