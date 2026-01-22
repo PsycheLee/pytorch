@@ -43,8 +43,10 @@ If the installation fails, use the download link or visit the [PyTorch official 
 |---------|----------------|-------------------------------------------|
 | x86     | Python3.10     | [link](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp310-cp310-manylinux_2_28_x86_64.whl)  |
 | x86     | Python3.11     | [link](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl)  |
+| x86     | Python3.12     | [link](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl)  |
 | aarch64 | Python3.10     | [link](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp310-cp310-manylinux_2_28_aarch64.whl) |
 | aarch64 | Python3.11     | [link](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl) |
+| aarch64 | Python3.12     | [link](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl) |
 
 3. **Install torch-npu**
 
@@ -142,8 +144,8 @@ Refer to [API of Ascend Extension for PyTorch](docs/api/torch_npu_apis.md) for m
 | PyTorch2.6.0    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 | PyTorch2.7.1    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 | PyTorch2.8.0    | Python3.9.x,Python3.10.x,Python3.11.x                     |
-| PyTorch2.9.0    | Python3.10.x,Python3.11.x                                 |
-| PyTorch2.10.0    | Python3.10.x,Python3.11.x                                |
+| PyTorch2.9.0    | Python3.10.x,Python3.11.x,Python3.12.x                    |
+| PyTorch2.10.0   | Python3.10.x,Python3.11.x,Python3.12.x                    |
 
 ## Ascend Auxiliary Software
 

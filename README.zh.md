@@ -22,8 +22,8 @@
 | PyTorch2.6.0  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
 | PyTorch2.7.1  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
 | PyTorch2.8.0  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
-| PyTorch2.9.0  | Python3.10.x,Python3.11.x                                    |
-| PyTorch2.10.0 | Python3.10.x,Python3.11.x                                    |
+| PyTorch2.9.0  | Python3.10.x, Python3.11.x, Python3.12.x                     |
+| PyTorch2.10.0 | Python3.10.x, Python3.11.x, Python3.12.x                     |
 
 
 ### 昇腾辅助软件
@@ -117,12 +117,14 @@
 
    若使用pip命令安装失败，请使用下载链接或进入[PyTorch官方网站](https://pytorch.org/)进行查询下载对应版本。
 
-   | 架构    | Python版本  | 下载链接                                                                                               |
+   | 架构    | Python版本  | 下载链接  |
    |---------|------------|-----------------------------------------------------------------------------------------------------------|
    | x86     | Python3.10 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp310-cp310-manylinux_2_28_x86_64.whl)  |
    | x86     | Python3.11 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl)  |
+   | x86     | Python3.12 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl)  |
    | aarch64 | Python3.10 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp310-cp310-manylinux_2_28_aarch64.whl) |
    | aarch64 | Python3.11 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl) |
+   | aarch64 | Python3.12 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.10.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl) |
 
 2. **安装torch_npu依赖**
 

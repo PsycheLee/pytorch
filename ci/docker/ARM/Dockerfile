@@ -1,4 +1,4 @@
-FROM pytorch/manylinux2_28_aarch64-builder:cpu-aarch64-2.9
+FROM pytorch/manylinux2_28_aarch64-builder:cpu-aarch64-66ed646875945a78e9671d054c763b71d55c742a
 
 ENV PATH /usr/local/bin:$PATH
 
@@ -8,9 +8,11 @@ RUN echo "alias ll='ls -l --color=auto'" >> /root/.bashrc
 RUN cd /usr/local/bin \
     && ln -sf /opt/_internal/cpython-3.10.18/bin/pip3.10 pip3.10 \
     && ln -sf /opt/_internal/cpython-3.11.13/bin/pip3.11 pip3.11 \
+    && ln -sf /opt/_internal/cpython-3.12.11/bin/pip3.12 pip3.12 \
     && ln -sf /opt/_internal/cpython-3.10.18/bin/pip3.10 pip3 \
     && ln -sf /opt/_internal/cpython-3.10.18/bin/python3.10 python3.10 \
     && ln -sf /opt/_internal/cpython-3.11.13/bin/python3.11 python3.11 \
+    && ln -sf /opt/_internal/cpython-3.12.11/bin/python3.12 python3.12 \
     && ln -sf /opt/_internal/cpython-3.10.18/bin/python3.10 python3
 
 # Set pip source
@@ -45,5 +47,9 @@ RUN pip3.10 install pyyaml  \
 RUN pip3.11 install pyyaml  \
     && pip3.11 install torch==2.10.0 \
     && pip3.11 install numpy==1.25.2
+
+RUN pip3.12 install pyyaml  \
+    && pip3.12 install torch==2.10.0 \
+    && pip3.12 install numpy==1.25.2
 
 WORKDIR /home
