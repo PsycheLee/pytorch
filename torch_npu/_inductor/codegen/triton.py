@@ -1327,9 +1327,18 @@ class NPUIndexTritonKernel(TritonKernel):
             masked_axis_name.append(node.name)
 
         # Be careful when remove mask from load store
-        # 1. Current only leave axis mask from sorted axis
-        # 2. If z0 is permute, maybe have z0_mask, z0_1_mask
-        # 3. xmask, x0_mask: if axis is x, will not remove x0_mask, can't just use startswith
+        # 1. When there is tmp variable in mask_vars, we assume it's the only mask variable for this axis
+        # 2. Current only leave axis mask from sorted axis
+        # 3. If z0 is permute, maybe have z0_mask, z0_1_mask
+        # 4. xmask, x0_mask: if axis is x, will not remove x0_mask, can't just use startswith
+        has_variable_mask = any(isinstance(mv, TritonCSEVariable) for mv in mask_vars)
+        if has_variable_mask:
+            # remove non-TritonCSEVariable mask
+            mask_vars.intersection_update(
+                mv for mv in mask_vars_copy if isinstance(mv, TritonCSEVariable)
+            )
+            return
+
         for mask_var in mask_vars_copy:
             valid_mask_var = False
             mask_var_str = str(mask_var)
