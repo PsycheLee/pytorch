@@ -14,6 +14,9 @@ EmbeddingParamInfo = [
     [(315511, 32), (128, )],
 ]
 
+IndexDtype = [torch.int64]
+TableDtype = [torch.float32]
+
 # table_shape, index_shape
 EmbeddingParamInfoBenchmark1 = [
     [(10001, 128), (128, 50)],
@@ -41,6 +44,9 @@ EmbeddingParamInfoBenchmark1 = [
     [(2048, 16), (1989, )],
     [(5, 8), (2, 128)],
     [(10001, 128), (2, 100)],
+    [(80000, 64), (16, 8, 128)],
+    [(120000, 256), (4, 2, 256)],
+    [(180000, 32), (64, 16, 32)]
 ]
 
 EmbeddingParamInfoBenchmark2 = [
@@ -72,11 +78,13 @@ class TestAtenEmbeddingSimt(TestUtils):
         return torch.ops.aten.embedding.default(embedding_table, index)
 
     @parametrize('shape_info', EmbeddingParamInfo)
-    def test_aten_embedding(self, shape_info, enable_profiling=False):
+    @parametrize('index_dtype', IndexDtype)
+    @parametrize('table_dtype', TableDtype)
+    def test_aten_embedding(self, shape_info, index_dtype, table_dtype, enable_profiling=False):
         [table_shape, index_shape] = shape_info
         embedding_vocabulary = table_shape[0]
-        index = torch.randint(0, embedding_vocabulary, size=index_shape, dtype=torch.int32).npu()
-        embedding_table = torch.randn(table_shape, requires_grad=False, dtype=torch.float32, device='npu')
+        index = torch.randint(0, embedding_vocabulary, size=index_shape, dtype=index_dtype, device='npu')
+        embedding_table = torch.randn(table_shape, requires_grad=False, dtype=table_dtype, device='npu')
         embedding_triton = torch.compile(self.embedding, backend="inductor", dynamic=False)
 
         def eager_fn():
@@ -84,7 +92,7 @@ class TestAtenEmbeddingSimt(TestUtils):
         
         def inductor_fn():
             return embedding_triton(embedding_table, index)
-        
+
         r = eager_fn()
         r1 = inductor_fn()
         self.assertEqual(r, r1)
@@ -92,7 +100,13 @@ class TestAtenEmbeddingSimt(TestUtils):
         if enable_profiling:
             eager_time = do_bench_using_profiling_npu(eager_fn)
             inductor_time = do_bench_using_profiling_npu(inductor_fn)
-            print(f"Embedding benchmark, table_shape: {table_shape}, index shape: {index_shape}, eager: {eager_time}, inductor_time: {inductor_time}")
+            self.write_performance_info("TestAtenEmbeddingSimt_perf.csv", {
+                "op type": "aten.embedding",
+                "shape": f"{shape_info}",
+                "dtype": f"({index_dtype}, {table_dtype})",
+                "eager_time": f"{eager_time:.2f}",
+                "inductor_time": f"{inductor_time:.2f}"
+            })
 
 instantiate_parametrized_tests(TestAtenEmbeddingSimt)
 

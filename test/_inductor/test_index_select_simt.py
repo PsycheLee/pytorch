@@ -40,7 +40,13 @@ class TestAtenIndexSelectSimt(TestUtils):
         if enable_profiling:
             eager_time = do_bench_using_profiling_npu(eager_fn)
             inductor_time = do_bench_using_profiling_npu(inductor_fn)
-            print(f"Gather benchmark, table_shape: {table_shape}, index shape: {index_shape}, eager: {eager_time}, inductor_time: {inductor_time}")
+            self.write_performance_info({
+                "op type": "aten.index_select",
+                "shape": f"{shape_info}",
+                "dtype": f"(torch.int64, torch.float32)",
+                "eager_time": f"{eager_time}"
+                "inductor_time": f"{inductor_time}"
+            })
 
 instantiate_parametrized_tests(TestAtenIndexSelectSimt)
 

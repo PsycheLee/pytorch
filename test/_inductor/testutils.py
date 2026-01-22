@@ -2,6 +2,7 @@ from collections.abc import Sequence
 import os
 import time
 import numpy as np
+import csv
 import torch
 from torch.testing._internal.common_utils import TestCase
 import torch_npu
@@ -34,3 +35,20 @@ class TestUtils(TestCase):
             return torch.randint(low=0, high=2, size=shape, device=torch.device("npu")).bool()
         else:
             raise ValueError('Invalid parameter \"dtype\" is found : {}'.format(dtype))
+
+    @staticmethod
+    def write_performance_info(file_name, perf_info):
+        if not file_name:
+            return
+
+        file_exist = os.path.exists(file_name)
+        fieldnames = list(perf_info.keys())
+
+        with open(file_name, 'a', newline='') as csvfile:            
+            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+
+            if not file_exist or os.path.getsize(file_name) == 0:
+                writer.writeheader()
+
+            writer.writerow(perf_info)
+
