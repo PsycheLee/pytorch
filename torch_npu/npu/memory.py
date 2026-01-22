@@ -725,12 +725,12 @@ class NPUPluggableAllocator(_NPUAllocator):
             raise RuntimeError('free_fn is None' + pta_error(ErrCode.NOT_FOUND))
 
         if init_fn_name is None:
-            self._allocator = torch_npu._C._npu_customAllocator(alloc_fn, free_fn)
+            super().__init__(torch_npu._C._npu_customAllocator(alloc_fn, free_fn))
         else:
             init_fn = ctypes.cast(getattr(allocator, init_fn_name), ctypes.c_void_p).value
             if init_fn is None:
                 raise RuntimeError('init_fn is None' + pta_error(ErrCode.NOT_FOUND))
-            self._allocator = torch_npu._C._npu_customAllocator(alloc_fn, free_fn, init_fn)
+            super().__init__(torch_npu._C._npu_customAllocator(alloc_fn, free_fn, init_fn))
 
 
 def change_current_allocator(allocator: _NPUAllocator) -> None:
