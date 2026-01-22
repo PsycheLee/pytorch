@@ -433,7 +433,7 @@ void RegisterNpuPluggableAllocator(PyObject* module)
         });
     m.def(
         "_npu_customAllocator",
-        [](uint64_t malloc_ptr, uint64_t free_ptr) {
+        [](uint64_t malloc_ptr, uint64_t free_ptr, uint64_t init_ptr) {
             using MallocFuncType = void*(size_t, int, aclrtStream);
             using FreeFuncType = void(void*, size_t, int, aclrtStream);
             using InitFuncType = void(int);

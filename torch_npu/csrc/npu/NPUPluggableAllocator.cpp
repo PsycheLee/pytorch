@@ -34,7 +34,7 @@ NPUPluggableAllocator::NPUPluggableAllocator(
     std::function<void*(size_t, int, aclrtStream)> alloc_fn,
     std::function<void(void*, size_t, int, aclrtStream)> free_fn,
     std::function<void(int)> init_fn)
-    : alloc_fn_(std::move(alloc_fn)), free_fn_(std::move(free_fn), init_fn_(std::move(init_fn)) {}
+    : alloc_fn_(std::move(alloc_fn)), free_fn_(std::move(free_fn)), init_fn_(std::move(init_fn)) {}
 
 NPUPluggableAllocator::NPUPluggableAllocator(NPUPluggableAllocator& other)
     : alloc_fn_(other.alloc_fn_),
