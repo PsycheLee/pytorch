@@ -307,6 +307,7 @@ class NpuMlirScheduling(SIMDScheduling):
 
             if mode in ["auto_fallback", "default"]:
                 src_code = src_code.replace("MODEL_NAME", kernel_name)
+                torch_mlir_ir_src_code = src_code
                 mlir_processor = MLIRProcessor()
                 src_code, kernel_info = mlir_processor.get_named_op_str(src_code, kernel_name, dynamic=mlir_kernel._is_dynamic)
             
@@ -325,6 +326,7 @@ class NpuMlirScheduling(SIMDScheduling):
 
             compile_wrapper = IndentedBuffer()
             if mode == "auto_fallback":
+                compile_wrapper.writeline(f"'''\n{kernel_name:} = \n{torch_mlir_ir_src_code}'''")
                 compile_wrapper.writeline(f"{kernel_name} = async_compile.mlir_auto_fallback({kernel_name!r}, '''")
                 compile_wrapper.splice(src_code, strip=True)
                 if 'PY_DIR_PATH' in os.environ:
