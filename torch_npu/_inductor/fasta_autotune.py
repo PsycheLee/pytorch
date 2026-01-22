@@ -889,6 +889,10 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         fast_a_log_message(content='total configs num is {}'.format(len(self.origin_configs)), tag='autotuner')
         fast_a_log_message(content='expert configs num is {}'.format(len(self.expert_configs)), tag='autotuner')
 
+        if FASTA_SETTING.autotune_method == 'Expert':
+            self.skip_precompile = False
+            self._precompile_for_expert()
+
     def _config_separation(self, configs):
         self.expert_configs = []
         if FASTA_SETTING.autotune_method != "Expert":
@@ -946,6 +950,13 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         this_pv.config.ub_usage / self.max_ub_usage_each_core[this_value_core_num] * 100,
                         this_pv.config.circle_num,
                         this_pv.config.from_expert), tag="autotuner")
+
+    def _precompile_for_expert(self):
+        fast_a_log_message(content=f'enter precompile for expert')
+        make_bucket_start_time = time.time()
+        self.bucket_dict = self._make_bucket_and_filter_with_binary()
+        fast_a_log_message(content="make bucket and filter use {} s".format(time.time() - make_bucket_start_time))
+        self._expert_configs_precompile()
 
     def autotuner(self, *args, stream, benchmark_run=False, **kwargs):
         use_origin_autotuner = False
@@ -1266,9 +1277,8 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
         self.expert_method_choose_core_num_list = this_core_num_list[:FASTA_SETTING.expert_min_bucket_num]
 
-    def _use_expert_configs(self, *args, **kwargs):
+    def _expert_configs_precompile(self):
         need_compile_configs = copy.deepcopy(self.expert_configs)
-        best_profile = None
 
         core_num_list = sorted(list(self.bucket_dict.keys()), reverse=True)
 
@@ -1285,14 +1295,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         self.configs = need_compile_configs
         self.add_mutibuffer_config()
         self.profiling_config_num += len(self.configs)
-        ans = self.precompile()
-        if ans == "NoneCompileResults":
-            fast_a_log_message(content='noneCompileResults', tag='precompile', level='warning')
-            return None
-        best_profile = self.profiling_and_get_best_config(args, best_profile, kwargs)
-        return best_profile
+        self.precompile()
 
-    def profiling_and_get_best_config(self, args, best_profile, kwargs):
+    def profiling_and_get_best_config(self, *args, **kwargs):
         timings = self.benchmark_all_configs_with_std(*args, **kwargs)
         profile_values = self.make_profile_values(timings)
         best_profile = self.find_best_launcher(profile_values, best_profile)
@@ -1304,13 +1309,13 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
     def auto_tune_by_fasta_parallel(self, *args, **kwargs):
         fast_a_log_message(content=f"======= enter fast autotuner kernel name: {self.get_fn_name()} =====")
-        autotune_start_time = time.time()
-        self.bucket_dict = self._make_bucket_and_filter_with_binary()
-        fast_a_log_message(content="make bucket and filter use {} s".format(time.time() - autotune_start_time),
-                           tag='autotuner')
         if FASTA_SETTING.autotune_method == 'Expert':
-            best_profile = self._use_expert_configs(*args, **kwargs)
+            best_profile = self.profiling_and_get_best_config(*args, **kwargs)
         elif FASTA_SETTING.autotune_method == "SampleStack":
+            autotune_start_time = time.time()
+            self.bucket_dict = self._make_bucket_and_filter_with_binary()
+            fast_a_log_message(content="make bucket and filter use {} s".format(time.time() - autotune_start_time),
+                               tag='autotuner')
             best_profile = self._sample_stack(*args, **kwargs)
         else:
             fast_a_log_message(content=f"fast autotuner method{FASTA_SETTING.autotune_method} is err", tag='error')
