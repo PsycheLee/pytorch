@@ -4,6 +4,9 @@ from testutils import TestUtils
 from torch_npu._inductor.config import inductor_indirect_memory_mode
 from torch_npu._inductor.npu_triton_heuristics import do_bench_using_profiling_npu
 
+torch._inductor.config.force_disable_caches = True
+torch._dynamo.config.recompile_limit = 4096
+
 # table_shape, index_shape
 EmbeddingParamInfo = [
     [(10001, 128), (128, 50)],

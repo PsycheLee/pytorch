@@ -1,8 +1,8 @@
 from collections.abc import Sequence
 import os
+import csv
 import time
 import numpy as np
-import csv
 import torch
 from torch.testing._internal.common_utils import TestCase
 import torch_npu
