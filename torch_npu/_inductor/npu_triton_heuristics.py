@@ -102,7 +102,7 @@ compile_thread_pool = CompileThreadPool()
 
 
 @contextmanager
-def create_profiler(torch_path):
+def create_profiler(torch_path, wait=0, warmup=1, active=1, repeat=1, skip_first=1):
     experimental_config = torch_npu.profiler._ExperimentalConfig(
         aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
         profiler_level=torch_npu.profiler.ProfilerLevel.Level0, )
@@ -112,7 +112,7 @@ def create_profiler(torch_path):
             record_shapes=False,
             profile_memory=False,
             with_stack=False,
-            schedule=torch_npu.profiler.schedule(wait=0, warmup=1, active=1, repeat=1, skip_first=1),
+            schedule=torch_npu.profiler.schedule(wait=wait, warmup=warmup, active=active, repeat=repeat, skip_first=skip_first),
             on_trace_ready=simple_trace_handler(profile_path),
             experimental_config=experimental_config) as prof:
         yield prof
@@ -1403,18 +1403,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
         REPEAT = 1
         SKIP_FIRST = 1
         TOTAL_STEP = (WAIT + WARMUP + ACTIVE + SKIP_FIRST) * REPEAT
-        with torch_npu.profiler.profile(
-                activities=[
-                    torch_npu.profiler.ProfilerActivity.NPU
-                ],
-                schedule=torch_npu.profiler.schedule(wait=WAIT, warmup=WARMUP, active=ACTIVE, repeat=REPEAT, skip_first=SKIP_FIRST),
-                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(autotune_path),
-                record_shapes=False,
-                profile_memory=False,
-                with_stack=False,
-                with_flops=False,
-                with_modules=False,
-                experimental_config=experimental_config) as prof:
+        with create_profiler(autotune_path, WAIT, WARMUP, ACTIVE, REPEAT, SKIP_FIRST) as prof:
             stream.synchronize()
             for _ in range(TOTAL_STEP):
                 for fn in tilling_kernel_list:
