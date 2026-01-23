@@ -1,7 +1,7 @@
 #ifndef NPUVARIABLES_H
 #define NPUVARIABLES_H
 
-namespace c10_npu {
+ namespace c10_npu {
 enum class SocVersion {
   UnsupportedSocVersion = -1,
   Ascend910PremiumA = 100,
@@ -31,7 +31,8 @@ enum class SocVersion {
   Ascend910_9382,
   Ascend910_9372,
   Ascend910_9362,
-  Ascend910_95 = 260
+  Ascend910_95 = 260,
+  Ascend950 = Ascend910_95
 };
 
 void SetSocVersion(const char* const socVersion);
