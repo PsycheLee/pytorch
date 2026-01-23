@@ -44,12 +44,17 @@ def _patch_loops_get_name(self):
 def _patch_loops_get_traced_graph(self):
     return self.traced_graph
 
+def _patch_loops_get_origin_graph(self):
+    return self.origin_graph
+
+
 @classmethod
 def _patch_loops_create(cls, *args, **kwargs):
     origin_node = kwargs.pop("origin_node", None)
     traced_graph = kwargs.pop("traced_graph", None)
     node_name = kwargs.pop("node_name", None) 
     tb = kwargs.pop("traceback", None)
+    origin_graph = kwargs.pop("origin_graph", None)
     r = cls(*args, **kwargs)
     # Need to explicitly set origin_node here to propagate it down.
     # todo(chilli): I think it would be better for IRNode to directly set
@@ -57,21 +62,24 @@ def _patch_loops_create(cls, *args, **kwargs):
     r._post_init_setattr("origin_node", origin_node)
     r._post_init_setattr("traceback", tb or r.traceback)
     r._post_init_setattr("traced_graph", traced_graph)
+    r._post_init_setattr("origin_graph", origin_graph)
     r._post_init_setattr("node_name", node_name)
     return ir.TensorBox.create(r)
 
 ir.Loops.get_name = _patch_loops_get_name
 ir.Loops.get_traced_graph = _patch_loops_get_traced_graph
+ir.Loops.get_origin_graph = _patch_loops_get_origin_graph
 ir.Loops.create = _patch_loops_create
 
 
-def _patch_pointwise_constant_to_device(self, device, traced_graph=None, node_name=None):
+def _patch_pointwise_constant_to_device(self, device, traced_graph=None, origin_graph=None, node_name=None):
     """Move this to a given device. Requires that all reads are to constants."""
     loader = self.make_loader()
     loader = patch.object(ir.ConstantBuffer, "override_device", device)(loader)
 
     r = ir.Pointwise(device, self.dtype, loader, self.ranges)
     r._post_init_setattr("traced_graph", traced_graph)
+    r._post_init_setattr("origin_graph", origin_graph)
     r._post_init_setattr("node_name", node_name)
     return r
 
@@ -90,6 +98,7 @@ def _patch_reduction_create(  # type: ignore[override]
     reduction_hint: ir.ReductionHint = ir.ReductionHint.DEFAULT,
     input_node: Optional[ir.IRNode] = None,
     traced_graph = None, 
+    origin_graph = None, 
     node_name: str = None 
 
 ):
@@ -130,6 +139,7 @@ def _patch_reduction_create(  # type: ignore[override]
             inner_fn=const_fn,
             ranges=list(ranges),
             traced_graph=traced_graph,
+            origin_graph=origin_graph,
             node_name=node_name
         )
 
@@ -152,6 +162,7 @@ def _patch_reduction_create(  # type: ignore[override]
             inner_fn=fn,
             ranges=ranges,
             traced_graph=traced_graph,
+            origin_graph=origin_graph,
             node_name=node_name) 
 
     if (
@@ -168,6 +179,7 @@ def _patch_reduction_create(  # type: ignore[override]
             ),
             ranges=ranges,
             traced_graph=traced_graph,
+            origin_graph=origin_graph,
             node_name=node_name
         )
 
@@ -182,6 +194,7 @@ def _patch_reduction_create(  # type: ignore[override]
         reduction_hint=reduction_hint,
     )
     r._post_init_setattr("traced_graph", traced_graph)
+    r._post_init_setattr("origin_graph", origin_graph)
     r._post_init_setattr("node_name", node_name)
 
     return ir.TensorBox.create(r)
@@ -193,7 +206,14 @@ def _patch_baseview_get_traced_graph(self):
         return self.traced_graph
     return self.data.get_traced_graph()
 
+
+def _patch_baseview_get_origin_graph(self):
+    if hasattr(self, 'origin_graph') and self.origin_graph is not None:
+        return self.origin_graph
+    return self.data.get_origin_graph()
+
 ir.BaseView.get_traced_graph = _patch_baseview_get_traced_graph
+ir.BaseView.get_origin_graph = _patch_baseview_get_origin_graph
 
 def _patch_base_view_get_reads(self):
     with patch.object(ir.FlexibleLayout, "allow_indexing", True):
@@ -243,6 +263,18 @@ def _patch_baseview_realize(self):
             fake_input = create_fake_input(size, stride, device, dtype)
             placeholder.meta['val'] = fake_input
         self._post_init_setattr("traced_graph", new_traced_graph)
+        
+        origin_graph = buffer.data.get_origin_graph()
+        new_origin_graph, origin_placeholder = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        if origin_placeholder is not None:
+            origin_placeholder.name = buf_name
+            device = buffer.get_device()
+            dtype = buffer.get_dtype()
+            size = buffer.get_size()
+            stride = buffer.get_stride()
+            fake_input = create_fake_input(size, stride, device, dtype)
+            origin_placeholder.meta['val'] = fake_input
+        self._post_init_setattr("origin_graph", new_origin_graph)
         return r
     else:
         return self.data.realize()
@@ -267,6 +299,18 @@ def _patch_baseview_realize_hint(self):
             fake_input = create_fake_input(size, stride, device, dtype)
             placeholder.meta['val'] = fake_input
         self._post_init_setattr("traced_graph", new_traced_graph)
+        
+        origin_graph = buffer.data.get_origin_graph()
+        new_origin_graph, origin_placeholder = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        if origin_placeholder is not None:
+            origin_placeholder.name = buf_name
+            device = buffer.get_device()
+            dtype = buffer.get_dtype()
+            size = buffer.get_size()
+            stride = buffer.get_stride()
+            fake_input = create_fake_input(size, stride, device, dtype)
+            origin_placeholder.meta['val'] = fake_input
+        self._post_init_setattr("origin_graph", new_origin_graph)
         return r
     else:
         return self.data.realize_hint()
@@ -291,6 +335,18 @@ def _patch_mark_reuse(self, users):
             fake_input = create_fake_input(size, stride, device, dtype)
             placeholder.meta['val'] = fake_input
         self._post_init_setattr("traced_graph", new_traced_graph)
+        
+        origin_graph = buffer.data.get_origin_graph()
+        new_origin_graph, origin_placeholder = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        if origin_placeholder is not None:
+            origin_placeholder.name = buf_name
+            device = buffer.get_device()
+            dtype = buffer.get_dtype()
+            size = buffer.get_size()
+            stride = buffer.get_stride()
+            fake_input = create_fake_input(size, stride, device, dtype)
+            origin_placeholder.meta['val'] = fake_input
+        self._post_init_setattr("origin_graph", new_origin_graph)
         return r
     else:
         return self.data.mark_reuse(users)
@@ -300,7 +356,7 @@ ir.BaseView.realize_hint = _patch_baseview_realize_hint
 ir.BaseView.mark_reuse = _patch_mark_reuse
 
 @classmethod
-def _patch_expandview_create(cls, x, new_size, traced_graph=None, node_name=None): 
+def _patch_expandview_create(cls, x, new_size, traced_graph=None, origin_graph=None, node_name=None): 
     new_size = cls._normalize_size(x, new_size)
 
     if ir.is_storage_and_layout(x):
@@ -326,11 +382,13 @@ def _patch_expandview_create(cls, x, new_size, traced_graph=None, node_name=None
         
         r = ir.ReinterpretView(data=storage, layout=new_layout)
         r._post_init_setattr("traced_graph", traced_graph)
+        r._post_init_setattr("origin_graph", origin_graph)
         r._post_init_setattr("node_name", node_name)
         return r
     
     r = ir.ExpandView(data=x, size=new_size)
     r._post_init_setattr("traced_graph", traced_graph)
+    r._post_init_setattr("origin_graph", origin_graph)
     r._post_init_setattr("node_name", node_name)
 
     return r
@@ -338,7 +396,7 @@ def _patch_expandview_create(cls, x, new_size, traced_graph=None, node_name=None
 ir.ExpandView.create = _patch_expandview_create
 
 @classmethod
-def _patch_permuteview_create(cls, x, dims, traced_graph=None, node_name=None):
+def _patch_permuteview_create(cls, x, dims, traced_graph=None, origin_graph=None, node_name=None):
     dims = cls._map_neg_dims(dims)
     assert OrderedSet(dims) == OrderedSet(range(len(dims)))
 
@@ -353,12 +411,14 @@ def _patch_permuteview_create(cls, x, dims, traced_graph=None, node_name=None):
         )
         r = ir.ReinterpretView(data=storage, layout=new_layout)
         r._post_init_setattr("traced_graph", traced_graph)
+        r._post_init_setattr("origin_graph", origin_graph)
         r._post_init_setattr("node_name", node_name)
         return r
 
     
     r = ir.PermuteView(data=x, dims=dims)
     r._post_init_setattr("traced_graph", traced_graph)
+    r._post_init_setattr("origin_graph", origin_graph)
     r._post_init_setattr("node_name", node_name)
     return r
 
@@ -366,7 +426,7 @@ ir.PermuteView.create = _patch_permuteview_create
 
 
 @classmethod
-def _patch_view_create(cls, x, new_size, traced_graph=None, node_name=None):
+def _patch_view_create(cls, x, new_size, traced_graph=None, origin_graph=None, node_name=None):
     assert isinstance(new_size, (tuple, list))
     old_size, new_size = cls.resolve_negative_size(x.get_size(), new_size)
 
@@ -388,6 +448,7 @@ def _patch_view_create(cls, x, new_size, traced_graph=None, node_name=None):
 
         r = cls(data=x, size=list(new_size), reindex=fake_reindex)
         r._post_init_setattr("traced_graph", traced_graph)
+        r._post_init_setattr("origin_graph", origin_graph)
         r._post_init_setattr("node_name", node_name)
         return r
     # TODO: a new class for FixedTransferLayout that output layout is constrained by input layout
@@ -410,12 +471,14 @@ def _patch_view_create(cls, x, new_size, traced_graph=None, node_name=None):
         )
         r = ir.ReinterpretView(data=storage, layout=new_layout)
         r._post_init_setattr("traced_graph", traced_graph)
+        r._post_init_setattr("origin_graph", origin_graph)
         r._post_init_setattr("node_name", node_name)
         return r
 
     reindex = cls.dynamic_reshape_indexer(old_size, new_size)
     r = cls(data=x, size=list(new_size), reindex=reindex)
     r._post_init_setattr("traced_graph", traced_graph)
+    r._post_init_setattr("origin_graph", origin_graph)
     r._post_init_setattr("node_name", node_name)
     return r
 
@@ -423,7 +486,7 @@ ir.View.create = _patch_view_create
 
 
 @classmethod
-def _patch_sliceview_create(cls, x, dim, start, end, step=1, clamp=True, traced_graph=None, node_name=None): # TODO: crm, clamp=True
+def _patch_sliceview_create(cls, x, dim, start, end, step=1, clamp=True, traced_graph=None, origin_graph=None, node_name=None): # TODO: crm, clamp=True
     step = sympy.expand(step)
     assert isinstance(step, sympy.Expr) or step > 0
     try:
@@ -453,6 +516,7 @@ def _patch_sliceview_create(cls, x, dim, start, end, step=1, clamp=True, traced_
         )
         r = ir.ReinterpretView(data=storage, layout=new_layout)
         r._post_init_setattr("traced_graph", traced_graph)
+        r._post_init_setattr("origin_graph", origin_graph)
         r._post_init_setattr("node_name", node_name)
         return r
 
@@ -465,6 +529,7 @@ def _patch_sliceview_create(cls, x, dim, start, end, step=1, clamp=True, traced_
     # redirect to a generic view
     r = ir.SliceView(data=x, size=new_size, reindex=reindex)
     r._post_init_setattr("traced_graph", traced_graph)
+    r._post_init_setattr("origin_graph", origin_graph)
     r._post_init_setattr("node_name", node_name)
     return r
 
@@ -476,7 +541,18 @@ def _patch_buffer_get_traced_graph(self):
 ir.Buffer.traced_graph = None
 ir.Buffer.get_traced_graph = _patch_buffer_get_traced_graph
 
+
+def _patch_buffer_get_origin_graph(self):
+    return self.origin_graph
+
+ir.Buffer.origin_graph = None
+ir.Buffer.get_origin_graph = _patch_buffer_get_origin_graph
+
 def _patch_concatkernel_get_traced_graph(self):
+    return None
+
+
+def _patch_concatkernel_get_origin_graph(self):
     return None
 
 @classmethod
@@ -503,6 +579,9 @@ def _patch_concatkernel_realize_into(cls, src, dst):
     input_graphs = fetch_graphs(src)
     node_name = f'clone_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.clone, node_name)
+
+    input_graphs = fetch_graphs(src, fetch_origin=True)
+    origin_graph = merge_traced_graphs(input_graphs, torch.ops.aten.clone, node_name)
     pw = ir.Pointwise.create(
         device=src.get_device(),
         dtype=src.get_dtype(),
@@ -512,11 +591,13 @@ def _patch_concatkernel_realize_into(cls, src, dst):
             for a, b in zip(src.get_size(), dst.get_size())
         ],
         traced_graph = new_graph,
+        origin_graph = origin_graph, 
         node_name = node_name
     )
     return cls.realize_into(pw, dst)
 
 ir.ConcatKernel.get_traced_graph = _patch_concatkernel_get_traced_graph
+ir.ConcatKernel.get_origin_graph = _patch_concatkernel_get_origin_graph
 ir.ConcatKernel.realize_into = _patch_concatkernel_realize_into
 
 def _patch_externkernel_copy_input(x):
@@ -533,6 +614,7 @@ def _patch_externkernel_copy_input(x):
         origin_node=x.get_origin_node(),
         traceback=x.get_traceback(),
         traced_graph=traced_graph, 
+        origin_graph=x.get_origin_graph(),
         node_name=node_name 
     )
     pw.realize()
@@ -608,13 +690,14 @@ def _patch_externkernel_convert_to_reinterpret_view(cls, x):
         ),
     )
     r._post_init_setattr("traced_graph", x.get_traced_graph())
+    r._post_init_setattr("origin_graph", x.get_origin_graph())
     r._post_init_setattr("node_name", x.get_name())
     return r
 
 ir.ExternKernel.convert_to_reinterpret_view = _patch_externkernel_convert_to_reinterpret_view
 
 @classmethod
-def _patch_devicecopy_create(cls, x, device, non_blocking, traced_graph=None, node_name=None):
+def _patch_devicecopy_create(cls, x, device, non_blocking, traced_graph=None, origin_graph=None, node_name=None):
     if (
         not x.is_extern()
         and all(r in V.graph.constants for r in x.get_read_names())
@@ -638,6 +721,7 @@ def _patch_devicecopy_create(cls, x, device, non_blocking, traced_graph=None, no
     )
     
     r._post_init_setattr("traced_graph", traced_graph)
+    r._post_init_setattr("origin_graph", origin_graph)
     r._post_init_setattr("node_name", node_name)
     return r
     
@@ -645,8 +729,13 @@ def _patch_devicecopy_create(cls, x, device, non_blocking, traced_graph=None, no
 def _patch_devicecopy_get_traced_graph(self):
     return self.traced_graph
 
+
+def _patch_devicecopy_get_origin_graph(self):
+    return self.origin_graph
+
 ir.DeviceCopy.create = _patch_devicecopy_create
 ir.DeviceCopy.get_traced_graph = _patch_devicecopy_get_traced_graph
+ir.DeviceCopy.get_origin_graph = _patch_devicecopy_get_origin_graph
 
 
 def _patch_multioutput_get_traced_graph(self):
@@ -654,14 +743,25 @@ def _patch_multioutput_get_traced_graph(self):
 
 ir.MultiOutput.get_traced_graph = _patch_multioutput_get_traced_graph
 
+
+def _patch_multioutput_get_origin_graph(self):
+    return None
+
+ir.MultiOutput.get_origin_graph = _patch_multioutput_get_origin_graph
+
 def _patch_mutablebox_get_name(self):
     return self.data.get_name()
 
 def _patch_mutablebox_get_traced_graph(self):
     return self.data.get_traced_graph()
 
+
+def _patch_mutablebox_get_origin_graph(self):
+    return self.data.get_origin_graph()
+
 ir.MutableBox.get_name = _patch_mutablebox_get_name
 ir.MutableBox.get_traced_graph = _patch_mutablebox_get_traced_graph
+ir.MutableBox.get_origin_graph = _patch_mutablebox_get_origin_graph
 
 @classmethod
 def _patch_mutationlayout_realize_into(cls, src, dst, unsafe_alias=False):
@@ -688,6 +788,9 @@ def _patch_mutationlayout_realize_into(cls, src, dst, unsafe_alias=False):
         node_name = f'copy__{next(node_id)}'
         new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.copy, node_name)
 
+        input_graphs = fetch_graphs([dst, src], fetch_origin=True)
+        origin_graph = merge_traced_graphs(input_graphs, torch.ops.aten.copy, node_name)
+
         src = ir.Pointwise.create(
             device=src.get_device(),
             dtype=src.get_dtype(),
@@ -697,6 +800,7 @@ def _patch_mutationlayout_realize_into(cls, src, dst, unsafe_alias=False):
                 for a, b in zip(src.get_size(), dst.get_size())
             ],
             traced_graph=new_graph,
+            origin_graph=origin_graph,
             node_name=node_name,
         ).data
 
