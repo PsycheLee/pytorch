@@ -54,10 +54,21 @@ void SetSocVersion(const char* const socVersion)
     auto const& iter = socVersionMap.find(socVersion);
     if (iter != socVersionMap.end()) {
         curSocVersion = iter->second;
+<<<<<<< HEAD
     } else if ((inputVersion.compare(0, ascend91095.size(), ascend91095) == 0 ||
                 inputVersion.compare(0, ascend950.size(), ascend950) == 0)) {
         curSocVersion = SocVersion::Ascend950;
     } else {
+=======
+    }
+    else if ((inputVersion.compare(0, ascend91095.size(), ascend91095) == 0 ||
+              inputVersion.compare(0, ascend950.size(), ascend950) == 0))
+    {
+        curSocVersion = SocVersion::Ascend950;
+    }
+    else
+    {
+>>>>>>> 62a7df5ec01b7622c743570a52046ae64c064016
         std::string unsupported_soc(socVersion);
         std::replace(std::begin(unsupported_soc), std::end(unsupported_soc), '_', ' ');
         AT_ERROR("Unsupported soc version: ", unsupported_soc);

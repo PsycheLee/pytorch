@@ -394,7 +394,11 @@ class TestTensorDtype(TestCase):
         self.assertEqual(tensor_f8e5m2.dtype, torch.float8_e5m2)
         self.assertEqual(tensor_f8e4m3fn.dtype, torch.float8_e4m3fn)
 
+<<<<<<< HEAD
     @SupportedDevices(['Ascend910_95','Ascend950'])
+=======
+    @SupportedDevices(["Ascend910_95", "Ascend950"])
+>>>>>>> 62a7df5ec01b7622c743570a52046ae64c064016
     def test_hif8(self):
         tensor = torch.randn([2, 2], dtype=torch.float16).npu()
         hif8_tensor = torch_npu.HiFloat8Tensor.to_hifloat8(tensor)
