@@ -1,10 +1,17 @@
 import triton
 import triton.language as tl
 
-import triton.language.extra.ascend.libdevice as libdevice
 from torch._inductor.runtime import triton_helpers
 
-libdevice = tl.extra.ascend.libdevice
+from .config import logging
+
+try:
+    extension = tl.extra.cann.extension
+    libdevice = tl.extra.cann.libdevice
+except Exception as e:
+    logging.debug(f"import tl.extra.cann.extension or tl.extra.cann.libdevice error: {e}")
+    libdevice = tl.extra.ascend.libdevice
+
 math = tl.math
 
 
