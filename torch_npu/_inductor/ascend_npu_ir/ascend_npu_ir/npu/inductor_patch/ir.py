@@ -263,8 +263,17 @@ def _patch_baseview_realize(self):
             fake_input = create_fake_input(size, stride, device, dtype)
             placeholder.meta['val'] = fake_input
         self._post_init_setattr("traced_graph", new_traced_graph)
+        
         origin_graph = buffer.data.get_origin_graph()
-        new_origin_graph, _ = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        new_origin_graph, origin_placeholder = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        if origin_placeholder is not None:
+            origin_placeholder.name = buf_name
+            device = buffer.get_device()
+            dtype = buffer.get_dtype()
+            size = buffer.get_size()
+            stride = buffer.get_stride()
+            fake_input = create_fake_input(size, stride, device, dtype)
+            origin_placeholder.meta['val'] = fake_input
         self._post_init_setattr("origin_graph", new_origin_graph)
         return r
     else:
@@ -290,8 +299,17 @@ def _patch_baseview_realize_hint(self):
             fake_input = create_fake_input(size, stride, device, dtype)
             placeholder.meta['val'] = fake_input
         self._post_init_setattr("traced_graph", new_traced_graph)
+        
         origin_graph = buffer.data.get_origin_graph()
-        new_origin_graph, _ = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        new_origin_graph, origin_placeholder = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        if origin_placeholder is not None:
+            origin_placeholder.name = buf_name
+            device = buffer.get_device()
+            dtype = buffer.get_dtype()
+            size = buffer.get_size()
+            stride = buffer.get_stride()
+            fake_input = create_fake_input(size, stride, device, dtype)
+            origin_placeholder.meta['val'] = fake_input
         self._post_init_setattr("origin_graph", new_origin_graph)
         return r
     else:
@@ -317,8 +335,17 @@ def _patch_mark_reuse(self, users):
             fake_input = create_fake_input(size, stride, device, dtype)
             placeholder.meta['val'] = fake_input
         self._post_init_setattr("traced_graph", new_traced_graph)
+        
         origin_graph = buffer.data.get_origin_graph()
-        new_origin_graph, _ = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        new_origin_graph, origin_placeholder = subtract_graph(self.origin_graph, origin_graph, node_name=buf_name)
+        if origin_placeholder is not None:
+            origin_placeholder.name = buf_name
+            device = buffer.get_device()
+            dtype = buffer.get_dtype()
+            size = buffer.get_size()
+            stride = buffer.get_stride()
+            fake_input = create_fake_input(size, stride, device, dtype)
+            origin_placeholder.meta['val'] = fake_input
         self._post_init_setattr("origin_graph", new_origin_graph)
         return r
     else:

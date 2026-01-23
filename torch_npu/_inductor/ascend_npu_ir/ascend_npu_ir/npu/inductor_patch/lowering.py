@@ -1419,6 +1419,7 @@ def expand(x, sizes, need_expand=False):
 
     if need_expand:
         origin_graph = fetch_graphs([x.data], fetch_origin=True)[0]
+        create_sym_inputs(origin_graph, [tuple(sizes)])
     else:
         input_graphs = fetch_graphs([x.data, tuple(sizes)], fetch_origin=True)
         origin_graph = merge_traced_graphs(input_graphs, aten.expand, node_name)
