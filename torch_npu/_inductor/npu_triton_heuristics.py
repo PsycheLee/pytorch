@@ -1385,12 +1385,6 @@ def _benchmark_all_configs(self, *args, **kwargs):
                 shutil.rmtree(base_path)
 
         stream = torch.npu.current_stream()
-        experimental_config = torch_npu.profiler._ExperimentalConfig(
-            aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
-            profiler_level=torch_npu.profiler.ProfilerLevel.Level0,
-            l2_cache=False,
-            data_simplification=False
-        )
 
         random_uuid = uuid.uuid4().hex
         md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
