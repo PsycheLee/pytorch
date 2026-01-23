@@ -466,6 +466,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
     ):
         if warm_cache_only:
+            self.kernel_name = self.get_fn_name()
             self._precompile_worker()
             return
         with self.lock:
@@ -787,6 +788,8 @@ class NPUCachingAutotuner(CachingAutotuner):
             self.fn_name = self.fn.fn.__name__
         except AttributeError:
             self.fn_name = "unknown"
+            if hasattr(self, 'kernel_name'):
+                self.fn_name = self.kernel_name
         return self.fn_name
 
     def fallback_to_fx(self, *args, launcher, stream, **kwargs):
@@ -1530,6 +1533,7 @@ def precompile_parallel(
             return
 
     if warm_cache_only:
+        self.kernel_name = self.get_fn_name()
         self._precompile_worker_parallel()
         return
 
