@@ -128,7 +128,7 @@ __all__ = [
     "obfuscation_calculate",
     "set_op_timeout_ms",
     "use_consistent_algorithms",
-    "are_consitent_algorithms_enable"
+    "are_consistent_algorithms_enable"
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -528,7 +528,7 @@ def use_consistent_algorithms(is_enable):
     torch_npu._C._npu_setOption(option)
 
 
-def are_consitent_algorithms_enable():
+def are_consistent_algorithms_enable():
     consistency_value = torch_npu._C._npu_getOption("STRONG_CONSISTENCY")
     return consistency_value is not None and consistency_value.decode() == "enable"
 
