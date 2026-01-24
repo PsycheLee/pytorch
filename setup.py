@@ -823,6 +823,7 @@ classifiers = [
 requirements = ['torch==2.6.0+cpu' if platform.machine() == 'x86_64' else 'torch==2.6.0']
 if USE_CXX11_ABI:
     requirements = ['torch==2.6.0+cpu.cxx11.abi'] if platform.machine() == 'x86_64' else ['torch==2.6.0']
+requirements.append("triton-ascend==3.2.0")
 
 ext_modules = [CppExtension(
             'torch_npu._C',
