@@ -625,6 +625,46 @@ def get_src_py_and_dst():
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
 
+    def add_torch_npu_codegen(codegen_src_dir, codegen_dst_dir, skip_init_py=False):
+        """
+        复制codegen目录下的文件到目标路径
+        :param codegen_src_dir: 源torchnpugen目录
+        :param codegen_dst_dir: 目标目录
+        :param skip_init_py: 是否跳过__init__.py文件(避免覆盖torch_npu的版本)
+        """
+        codegen_files = glob.glob(
+            os.path.join(codegen_src_dir, '**/*.py'), recursive=True
+        ) + glob.glob(
+            os.path.join(codegen_src_dir, '**/*.yaml'), recursive=True
+        ) + glob.glob(
+            os.path.join(codegen_src_dir, '**/*.json'), recursive=True
+        )
+
+        # 按原目录结构复制到目标路径
+        for src in codegen_files:
+            # 如果需要跳过__init__.py，则直接跳过
+            if skip_init_py and os.path.basename(src) == '__init__.py':
+                continue
+
+            dst = os.path.join(
+                codegen_dst_dir,
+                os.path.relpath(src, codegen_src_dir)  # 保留torchnpugen内部的目录层级
+            )
+            print(os.path.relpath(src, codegen_src_dir))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)  # 确保目标目录存在
+            ret.append((src, dst))  # 加入文件复制列表
+
+    # 新增：提前创建 torchnpugen 根目录
+    torchnpugen_root = os.path.join(BASE_DIR, "build/packages/torchnpugen")
+    os.makedirs(torchnpugen_root, exist_ok=True)
+    # 将codegen复制到package路径
+    codegen_src_dir = os.path.join(BASE_DIR, "torchnpugen")
+    codegen_dst_dir = os.path.join(BASE_DIR, "build/packages/torchnpugen")
+    # 复制torch_npu的codegen（保留其__init__.py）
+    add_torch_npu_codegen(codegen_src_dir, codegen_dst_dir, skip_init_py=False)   # 添加torch_npu的路径
+    # 复制op-plugin的codegen（跳过其__init__.py，避免覆盖）
+    add_torch_npu_codegen(os.path.join(BASE_DIR, "third_party/op-plugin/torchnpugen"), codegen_dst_dir, skip_init_py=True)   # 添加op-plugin的路径
+
     return ret
 
 
@@ -793,7 +833,7 @@ setup(
     long_description_content_type="text/markdown",
     license="BSD License",
     classifiers=classifiers,
-    packages=find_packages(where=os.path.relpath(os.path.join(BASE_DIR, "build/packages"))),
+    packages=["torch_npu", "torchnpugen"],
     libraries=[('torch_npu', {'sources': list()})],
     package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
     ext_modules=ext_modules,
@@ -807,6 +847,11 @@ setup(
             'lib/*.so*',
             '_inductor/ascend_npu_ir/ascend_npu_ir/*.so*',
             '_inductor/ascend_npu_ir/ascend_npu_ir/lib/*.so*',
+        ],
+        'torchnpugen': [
+            '*.py', '**/*.py',
+            '*.yaml', '**/*.yaml',
+            '*.json', '**/*.json',
         ],
     },
     cmdclass={
