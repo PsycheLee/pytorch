@@ -201,14 +201,52 @@ private:
             c10_npu::SetCurrentDevice();
         }
 
+        bool host_registed = false;
         auto start = std::chrono::steady_clock::now();
-        aclError err = aclrtMallocHost(ptr, size);
-        if (err != ACL_ERROR_NONE) {
-            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+        if (c10_npu::acl::AclrtMallocHostWithCfgExist()) {
+            aclrtMallocAttrValue attrValue;
+            attrValue.vaFlag = 1;
+
+            aclrtMallocAttribute attributes[1];
+            attributes[0].attr = ACL_RT_MEM_ATTR_VA_FLAG;
+            attributes[0].value = attrValue;
+
+            aclrtMallocConfig cfg;
+            cfg.numAttrs = 1;
+            cfg.attrs = attributes;
+
+            aclError mallocError = c10_npu::acl::AclrtMallocHostWithCfg(ptr, size, &cfg);
+            // if feature not support, then fall back to the old logic
+            if (ACL_ERROR_RT_FEATURE_NOT_SUPPORT == mallocError) {
+                ASCEND_LOGD("The current version of driver does not support the VA address normalization feature.");
+                NPU_CHECK_ERROR(aclrtMallocHost(ptr, size), "aclrtMallocHost");
+            } else {
+                NPU_CHECK_ERROR(mallocError, "aclrtMallocHostWithCfg");
+                if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_npu_host_register()) {
+                    void *svmPtr = nullptr;
+                    aclrtHostRegisterType regType = ACL_HOST_REGISTER_MAPPED;
+                    if (c10_npu::acl::AclrtHostRegister(*ptr, size, regType, &svmPtr) != ACL_ERROR_NONE){
+                        NPU_CHECK_ERROR(aclrtFreeHost(*ptr));
+                        TORCH_CHECK(false, "aclrtHostRegister failed.", PTA_ERROR(ErrCode::ACL));
+                    }
+                    host_registed = true;
+                    ASCEND_LOGD("Host memory registered successfully, the ptr is %p, the svmPtr is %p", *ptr, svmPtr);
+                }
+            }
+        } else {
+            aclError err = aclrtMallocHost(ptr, size);
+            if (err != ACL_ERROR_NONE) {
+                CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+            }
         }
+
         if (*ptr != nullptr) { // we add the segment pointer here when initialization, but it does not matter
             std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
             npu_ptrs_.insert(*ptr);
+            if (host_registed) {
+                TORCH_INTERNAL_ASSERT_DEBUG_ONLY(user_host_resgiter.count(*ptr) == 0);
+                user_host_resgiter[*ptr] = host_registed;
+            }
         }
         auto end = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
@@ -223,12 +261,22 @@ private:
     {
         auto start = std::chrono::steady_clock::now();
         void* ptr = block->ptr_;
+        bool use_register = false;
+        {
+            std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+            TORCH_INTERNAL_ASSERT_DEBUG_ONLY(user_host_resgiter.count(ptr) == 1);
+            use_register = user_host_resgiter[ptr];
+        }
+        if (use_register) {
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtHostUnregister(ptr), "aclrtHostUnregister");
+        }
         aclError err = aclrtFreeHost(block->ptr_);
         if (err != ACL_ERROR_NONE) {
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
         }
         if (ptr != nullptr) {
             std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+            user_host_resgiter.erase(ptr);
             npu_ptrs_.erase(block->ptr_);
         }
         auto end = std::chrono::steady_clock::now();
@@ -271,6 +319,7 @@ private:
 private:
     std::mutex npu_ptrs_mutex_;
     ska::flat_hash_set<void*> npu_ptrs_;
+    ska::flat_hash_map<void*, bool> user_host_resgiter;
 };
 
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b)
@@ -1145,6 +1194,10 @@ struct NPUCachingHostAllocator final
     {
         std::call_once(init_config, [this] {
             if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
+                if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_npu_host_register()) {
+                    ASCEND_LOGW(
+                        "The pinned_use_npu_host_register will be ignored when pin_memory_expandable_segments is True");
+                }
                 impl_ = std::unique_ptr(std::move(expandableHostAllocatorImpl));
             } else {
                 impl_ = std::unique_ptr(std::move(cachingHostAllocatorImpl));
