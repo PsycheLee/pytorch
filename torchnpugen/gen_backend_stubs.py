@@ -734,7 +734,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
                 register_dispatch_key_func=dest.RegisterDispatchKey,
             )
 
-        gen_quantize_register(fm, backend_indices["NPUQuantize"])
+        gen_quantize_register(fm, backend_indices=backend_indices["NPUQuantize"])
 
         pta_template_dir = os.path.join(pathlib.Path(__file__).parent.absolute(), "templates")
         fm = FileManager(install_dir=output_dir, template_dir=pta_template_dir, dry_run=dry_run)
