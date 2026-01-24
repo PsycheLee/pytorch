@@ -60,9 +60,9 @@ void SetStrongConsistency()
     }();
     if (isStrongConsistencyExist) {
         if (at_npu::native::env::CheckStrongConsistency()) {
-            NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 1));
+            NPU_CHECK_ERROR(at_npu::native::AclrtSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 1));
         } else {
-            NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 0));
+            NPU_CHECK_ERROR(at_npu::native::AclrtSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 0));
         }
     }
 }
