@@ -86,6 +86,7 @@ GENERATE_LIST = [
     aten.bmm,
     aten.addmm,
     npu.npu_grouped_matmul,
+    aten.slice_scatter
 ]
 
 GENERATE_LIST2 = [
