@@ -342,8 +342,13 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
         try {
             ret = cur_paras->customHandler();
         } catch (std::exception &e) {
-            if (ContainsAny(std::string(e.what()), {DEVICE_TASK_ABORT, DEVICE_MEM_ERROR, DEVICE_HBM_ECC_ERROR,
-                SUSPECT_DEVICE_MEM_ERROR, HCCS_LINK_ERROR, HCCL_OP_RETRY_FAILED, SUSPECT_REMOTE_ERROR})) {
+            if (ContainsAny(std::string(e.what()), {DEVICE_TASK_ABORT, DEVICE_TASK_ABORT_V2,
+                                                    DEVICE_MEM_ERROR, DEVICE_MEM_ERROR_V2,
+                                                    DEVICE_HBM_ECC_ERROR, DEVICE_HBM_ECC_ERROR_V2,
+                                                    SUSPECT_DEVICE_MEM_ERROR, SUSPECT_DEVICE_MEM_ERROR_V2,
+                                                    HCCS_LINK_ERROR, HCCS_LINK_ERROR_V2, HCCS_LINK_ERROR_V3,
+                                                    HCCL_OP_RETRY_FAILED, HCCL_OP_RETRY_FAILED_V2,
+                                                    SUSPECT_REMOTE_ERROR, SUSPECT_REMOTE_ERROR_V2})) {
                 ret = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
             } else {
                 ret = ACL_ERROR_INVALID_PARAM;
@@ -436,8 +441,13 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas *in, aclrtStream stream)
     try {
         ret = cur_paras->customHandler();
     } catch (std::exception &e) {
-        if (ContainsAny(std::string(e.what()), {DEVICE_TASK_ABORT, DEVICE_MEM_ERROR, DEVICE_HBM_ECC_ERROR,
-            SUSPECT_DEVICE_MEM_ERROR, HCCS_LINK_ERROR, HCCL_OP_RETRY_FAILED, SUSPECT_REMOTE_ERROR})) {
+        if (ContainsAny(std::string(e.what()), {DEVICE_TASK_ABORT, DEVICE_TASK_ABORT_V2,
+                                                DEVICE_MEM_ERROR, DEVICE_MEM_ERROR_V2,
+                                                DEVICE_HBM_ECC_ERROR, DEVICE_HBM_ECC_ERROR_V2,
+                                                SUSPECT_DEVICE_MEM_ERROR, SUSPECT_DEVICE_MEM_ERROR_V2,
+                                                HCCS_LINK_ERROR, HCCS_LINK_ERROR_V2, HCCS_LINK_ERROR_V3,
+                                                HCCL_OP_RETRY_FAILED, HCCL_OP_RETRY_FAILED_V2,
+                                                SUSPECT_REMOTE_ERROR, SUSPECT_REMOTE_ERROR_V2})) {
             ret = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         } else {
             ret = ACL_ERROR_INVALID_PARAM;
@@ -627,7 +637,7 @@ int ValueWriteFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
     auto cur_paras = static_cast<c10_npu::queue::EventParas *>(in->paramVal);
     logger->debug("ValueWriteFunc Run, stream = %p, event = %p.", stream, cur_paras->event);
 
-    aclError ret = aclrtValueWrite(cur_paras->event, 1, 0, stream);
+    aclError ret = c10_npu::acl::AclrtValueWrite(cur_paras->event, 1, stream);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         if (ret_temp != ACL_ERROR_NONE) {
@@ -649,7 +659,7 @@ int ValueWaitResetFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::EventParas *>(in->paramVal);
     logger->debug("ValueWaitResetFunc Run, stream = %p, event = %p.", stream, cur_paras->event);
-    aclError ret = aclrtValueWait(cur_paras->event, 1, ACL_VALUE_WAIT_EQ, stream);
+    aclError ret = c10_npu::acl::AclrtValueWait(cur_paras->event, stream);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         if (ret_temp != ACL_ERROR_NONE) {
@@ -662,7 +672,7 @@ int ValueWaitResetFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
     }
 
     logger->debug("ValueResetFunc Run, stream = %p, event = %p.", stream, cur_paras->event);
-    ret = aclrtValueWrite(cur_paras->event, 0, 0, stream);
+    ret = c10_npu::acl::AclrtValueWrite(cur_paras->event, 0, stream);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         if (ret_temp != ACL_ERROR_NONE) {

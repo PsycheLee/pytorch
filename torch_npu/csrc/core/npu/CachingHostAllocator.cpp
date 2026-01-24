@@ -206,9 +206,17 @@ struct HostAllocator {
         // Since events on different devices or streams may occur out of order,
         // the processing of some events may be delayed.
         while (!npu_events.empty()) {
+            bool isEventCompleted = true;
             auto &e = npu_events.front();
             EventPool::Event event = std::move(e.first);
-            if (!event->query()) {
+            try {
+                isEventCompleted = event->query();
+            } catch (...) {
+                ASCEND_LOGE("processEvents() query event failed!");
+                // event query failed, pop the event
+                isEventCompleted = true;
+            }
+            if (!isEventCompleted) {
                 e.first = std::move(event);
                 break;
             }
@@ -239,15 +247,15 @@ struct HostAllocator {
         // free and erase non-allocated blocks
         for (auto it = blocks.begin(); it != blocks.end();) {
             Block &block = it->second;
-            if (aclrtFreeHost(block.ptr) != ACL_ERROR_NONE) {
-                ASCEND_LOGE("free host pin failed!");
-            }
-            if (!block.allocated) {
-                it = blocks.erase(it);
-            } else {
-                block.streams.clear();
+            if (block.allocated || block.event_count != 0) {
                 ++it;
+                continue;
             }
+            aclError err = aclrtFreeHost(block.ptr);
+            if (err != ACL_ERROR_NONE) {
+                CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+            }
+            it = blocks.erase(it);
         }
     }
 
