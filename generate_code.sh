@@ -32,16 +32,16 @@ ${python_execute} -m torchnpugen.gen_backend_stubs  \
 
 ${python_execute} -m torchnpugen.autograd.gen_autograd \
   --out_dir="$CDIR/torch_npu/csrc/aten" \
-  --autograd_dir="$CDIR/codegen/autograd" \
+  --autograd_dir="$CDIR/torchnpugen/autograd" \
   --npu_native_function_dir="$source_yaml"
 
 ${python_execute} -m torchnpugen.codegen_ops_info
 
-if [ -f $CDIR/third_party/op-plugin/codegen/templates/_op_plugin_docs.py ]; then
+if [ -f $CDIR/third_party/op-plugin/torchnpugen/templates/_op_plugin_docs.py ]; then
   if [ -f $CDIR/torch_npu/_op_plugin_docs.py ]; then
       # remove _op_plugin_docs.py
       rm $CDIR/torch_npu/_op_plugin_docs.py
       echo "Existing _op_plugin_docs.py in torch_npu deleted."
   fi
-  cp -f $CDIR/third_party/op-plugin/codegen/templates/_op_plugin_docs.py $CDIR/torch_npu/_op_plugin_docs.py
+  cp -f $CDIR/third_party/op-plugin/torchnpugen/templates/_op_plugin_docs.py $CDIR/torch_npu/_op_plugin_docs.py
 fi

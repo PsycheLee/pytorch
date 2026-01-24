@@ -1,4 +1,4 @@
-from torch._inductor.torchnpugen.common import DeviceOpOverrides, register_device_op_overrides
+from torch._inductor.codegen.common import DeviceOpOverrides, register_device_op_overrides
 
 
 class NPUDeviceOpOverrides(DeviceOpOverrides):
