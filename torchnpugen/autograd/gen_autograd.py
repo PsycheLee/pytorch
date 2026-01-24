@@ -5,7 +5,7 @@ repository, run:
 python -m torchnpugen.autograd.gen_autograd \
        --npu_native_function_dir="./torch_npu/csrc/aten/npu_native_functions.yaml" \
        --out_dir=$OUTPUT_DIR \
-       --autograd_dir="./codegen/autograd/"
+       --autograd_dir="./torchnpugen/autograd/"
 
 Where $OUTPUT_DIR is where you would like the files to be
 generated.  In the full build system, OUTPUT_DIR is
