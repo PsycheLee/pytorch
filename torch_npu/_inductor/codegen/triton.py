@@ -48,7 +48,7 @@ from torch._inductor.codegen.triton import (
     get_kernel_category_by_source_code,
     get_fused_kernel_name
 )
-from torch._inductor.codegen.triton_utils import config_of, signature_of, signature_to_meta
+from torch._inductor.codegen.triton_utils import config_of, signature_of, signature_to_meta, should_unwrap_unspec_arg
 from torch._inductor.dtype_propagation import DtypePropagationOpsHandler
 from torch._inductor.runtime.hints import ReductionHint
 from torch._inductor.runtime.runtime_utils import next_power_of_2
@@ -125,6 +125,59 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
     @staticmethod
     def ceil(x):
         return f"tl_math.ceil({x})"
+
+    @staticmethod
+    def masked(mask, body, other):
+        if mask is not None and torch.version.hip is not None:
+            mask = V.kernel.cse.generate(
+                V.kernel.compute,
+                f"{mask}.to(tl.int1)",
+                dtype=torch.bool,
+            )
+
+        nodes = body.graph.find_nodes(op="output")
+
+        need_where = False
+        # If we have a tl.load with a masking operator and no other value
+        # we can add the mask here and the other value to the tl.load
+        # operator to save the branching cost.
+        for node in nodes:
+            for arg in node.args:
+                if arg.target != "load" or should_unwrap_unspec_arg(arg.args[1]):
+                    need_where = True
+                    break
+
+        value = None if need_where else other
+
+        current_subblock = None
+        for block_name, body_var in body.body.subblocks.items():
+            if body_var == body:
+                current_subblock = block_name
+                break
+
+        before_subblock = V.kernel.current_subblock
+        V.kernel.current_subblock = current_subblock
+        with V.kernel.mask_loads(mask, value=value) as new_mask:
+            result = body()
+        V.kernel.current_subblock = before_subblock
+
+        if need_where:
+            # Remove once CSEVariables track the dtype
+            if result.bounds.is_bool:
+                other = bool(other)
+            # Take dtype from result to prevent accidental promotion
+            other = V.kernel.cse.generate(
+                V.kernel.compute,
+                f"tl.full({result}.shape, {constant_repr(other)}, {result}.dtype)",
+                bounds=ValueRanges.wrap(other),
+                dtype=result.dtype,
+            )
+            ret = ops.where(new_mask, result, other)
+        else:
+            ret = result
+
+        ret.mask_vars.discard(new_mask)
+        return ret
 
     @classmethod
     def index_expr(cls, expr, dtype):
@@ -472,6 +525,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.reduce_analysis = None
         self.load_store_indexing = None
         self.npu_kernel_type = NPUKernelType.SIMD
+        self.current_subblock = None
 
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
@@ -1355,6 +1409,17 @@ class NPUIndexTritonKernel(TritonKernel):
                     node.is_no_loop_axis):
                     continue
 
+            # Assume schedule node will not fusion having masked_subblock
+            subblock_name = V.kernel.current_subblock
+            if subblock_name:
+                subblock_axis = {}
+                for schedule_node in V.kernel.node_schedule:
+                    subblock_axis = schedule_node._body.masked_indexing.get(subblock_name, {})
+                    if subblock_axis:
+                        break
+                if node.name in subblock_axis:
+                    continue
+
             masked_axis_name.append(node.name)
 
         # Be careful when remove mask from load store
@@ -1362,6 +1427,9 @@ class NPUIndexTritonKernel(TritonKernel):
         # 2. If z0 is permute, maybe have z0_mask, z0_1_mask
         # 3. xmask, x0_mask: if axis is x, will not remove x0_mask, can't just use startswith
         for mask_var in mask_vars_copy:
+            valid_mask_var = False
+            if isinstance(mask_var, TritonCSEVariable):
+                continue
             mask_var_str = str(mask_var)
             matched_axis = None
 
