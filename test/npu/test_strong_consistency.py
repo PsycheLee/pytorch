@@ -8,8 +8,8 @@ from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion
 
 
 class TestStrongConsistency(TestCase):
-    def test_are_consitent_algorithms_enable(self):
-        self.assertEqual(torch_npu.npu.are_consitent_algorithms_enable(), True)
+    def test_are_consistent_algorithms_enable(self):
+        self.assertEqual(torch_npu.npu.are_consistent_algorithms_enable(), True)
 
     @SkipIfNotGteCANNVersion("9.0.0")
     def test_npu_matmul(self):
