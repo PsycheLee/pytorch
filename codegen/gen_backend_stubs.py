@@ -38,15 +38,15 @@ import torchgen.api.dispatcher as dispatcher
 import torchgen.api.native as native
 from torchgen.api.cpp import JIT_TO_CPP_DEFAULT
 from torchgen.gen_backend_stubs import gen_dispatchkey_nativefunc_headers
-from codegen.gen_functionalization_type import gen_functionalization_definition, gen_functionalization_registration
+from torchnpugen.gen_functionalization_type import gen_functionalization_definition, gen_functionalization_registration
 
-from codegen.utils import (get_torchgen_dir, rename_privateuse1_dispatch_key, gen_unstructured, add_header_to_template_file,
+from torchnpugen.utils import (get_torchgen_dir, rename_privateuse1_dispatch_key, gen_unstructured, add_header_to_template_file,
                            get_grouped_native_functions_optional_out, parse_npu_yaml, get_opplugin_wrap_name,
                            get_target_functions, merge_custom_yaml, field_tag, gen_custom_yaml_path,
                            update_opapi_info, is_opapi, update_internal_format_opapi_info, PathManager, filt_exposed_api, get_target_native_registration,
                            NativeFunctionsGroupOptionalOut, gen_device_check, filt_compositeimplicitautograd_api,
                            DEVICE_NOCHECK_SET)
-from codegen.custom_functions import (parse_custom_yaml, gen_custom_trace, gen_custom_ops_patch,
+from torchnpugen.custom_functions import (parse_custom_yaml, gen_custom_trace, gen_custom_ops_patch,
                                       gen_custom_functions_dispatch)
 
 torchgen.model.dispatch_keys.append(torchgen.model.DispatchKey.AutogradPrivateUse1)
