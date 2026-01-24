@@ -86,6 +86,7 @@ GENERATE_LIST = [
     aten.bmm,
     aten.addmm,
     npu.npu_grouped_matmul,
+    aten.slice_scatter
 ]
 
 GENERATE_LIST2 = [
@@ -113,6 +114,7 @@ LOWERING_OVERLOAD_OP = [
     aten.mm,
     aten.bmm,
     aten.addmm,
+    aten.slice_scatter
 ]
 
 INDIRECT_MEM_GENERATE_LIST = [
