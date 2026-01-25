@@ -25,6 +25,8 @@ _device_constructors()
 
 warnings.filterwarnings(action='once')
 
+use_jit_script = False
+
 __all__ = []
 torch_fn_white_list = ['logspace', 'randint', 'hann_window', 'rand', 'full_like', 'ones_like', 'rand_like', 'randperm',
                        'arange', 'frombuffer', 'normal', '_empty_per_channel_affine_quantized', 'empty_strided',
@@ -267,16 +269,16 @@ _warned_jit_fallback = False
 
 
 def _jit_script(obj, *args, **kwargs):
-    global _warned_jit_fallback
-    try:
-        return _real_jit_script(obj, *args, **kwargs)
-    except Exception:
+
+    if use_jit_script:
         if not _warned_jit_fallback:
             _warned_jit_fallback = True    
             warnings.warn(
-                "torch.jit.script failed, return function (warn only once)",
+                "using torch.jit.script success",
                 RuntimeWarning,
             )
+        return _real_jit_script(obj, *args, **kwargs)
+    else:
         return obj
 
 
