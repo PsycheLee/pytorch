@@ -870,7 +870,7 @@
     "signature": "(*args, wrap_storage=None, dtype=None, device=None, _internal=False)"
   },
   "torch_npu.npu.NPUPluggableAllocator": {
-    "signature": "(path_to_so_file: str, alloc_fn_name: str, free_fn_name: str, init_fn_name: str | None = None)"
+    "signature": "(path_to_so_file: str, alloc_fn_name: str, free_fn_name: str, init_fn_name: str = '')"
   },
   "torch_npu.npu.ShortStorage": {
     "signature": "(*args, wrap_storage=None, dtype=None, device=None, _internal=False)"
@@ -1290,7 +1290,7 @@
     "signature": "(tensor: torch.Tensor)"
   },
   "torch_npu.npu.memory.NPUPluggableAllocator": {
-    "signature": "(path_to_so_file: str, alloc_fn_name: str, free_fn_name: str)"
+    "signature": "(path_to_so_file: str, alloc_fn_name: str, free_fn_name: str, init_fn_name: str = '')"
   },
   "torch_npu.npu.memory.caching_allocator_alloc": {
     "signature": "(size, device=None, stream=None)"

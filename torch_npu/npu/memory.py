@@ -695,7 +695,7 @@ class _NPUAllocator:
 class NPUPluggableAllocator(_NPUAllocator):
     r"""NPU memory allocator loaded from a so file."""
 
-    def __init__(self, path_to_so_file: str, alloc_fn_name: str, free_fn_name: str, init_fn_name: str | None = None):
+    def __init__(self, path_to_so_file: str, alloc_fn_name: str, free_fn_name: str, init_fn_name: str = ''):
         r"""Memory allocators are compiled in .so files and loaded dynamically using ctypes.
 
         To change the active allocator use the :func:`torch_npu.npu.change_current_allocator` function.
@@ -709,6 +709,9 @@ class NPUPluggableAllocator(_NPUAllocator):
             free_fn_name(str): Name of the function to perform the memory release
                 in the so file. The signature must be:
                 void free_fn_name(void* ptr, size_t size, aclrtStream stream);
+            init_fn_name(str): Name of the function to perform the allocator init
+                in the so file. The signature must be:
+                void init_fn_name(int device_count);
 
         .. warning::
             This is currently supported only in unix OSs
@@ -724,7 +727,7 @@ class NPUPluggableAllocator(_NPUAllocator):
         if free_fn is None:
             raise RuntimeError('free_fn is None' + pta_error(ErrCode.NOT_FOUND))
 
-        if init_fn_name is None:
+        if init_fn_name == '':
             super().__init__(torch_npu._C._npu_customAllocator(alloc_fn, free_fn))
         else:
             init_fn = ctypes.cast(getattr(allocator, init_fn_name), ctypes.c_void_p).value
