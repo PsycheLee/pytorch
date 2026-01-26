@@ -25,8 +25,6 @@ _device_constructors()
 
 warnings.filterwarnings(action='once')
 
-use_jit_script = False
-
 __all__ = []
 torch_fn_white_list = ['logspace', 'randint', 'hann_window', 'rand', 'full_like', 'ones_like', 'rand_like', 'randperm',
                        'arange', 'frombuffer', 'normal', '_empty_per_channel_affine_quantized', 'empty_strided',
@@ -269,16 +267,16 @@ _warned_jit_fallback = False
 
 
 def _jit_script(obj, *args, **kwargs):
-
-    if use_jit_script:
+    global _warned_jit_fallback
+    try:
+        return _real_jit_script(obj, *args, **kwargs)
+    except Exception:
         if not _warned_jit_fallback:
             _warned_jit_fallback = True    
             warnings.warn(
-                "using torch.jit.script success",
+                "torch.jit.script failed, return function (warn only once)",
                 RuntimeWarning,
             )
-        return _real_jit_script(obj, *args, **kwargs)
-    else:
         return obj
 
 
@@ -393,15 +391,6 @@ def _patch_nametuple(nametuple):
                 device_ids = _replace_cuda_to_npu_in_list(device_ids, False)
         return original__new__(cls, *args, **kwargs)
     nametuple.__new__ = new_nametuple__new__
-    
-    
-def _compose_wrappers(*wrappers):
-
-    def compose(f):
-        for wrapper in wrappers:
-            f = wrapper(f)
-        return f
-    return compose
 
 
 def _init():
@@ -455,15 +444,13 @@ def _init():
     _device_wrapper(torch.fft, ['fftfreq', 'rfftfreq'])
 
     # torch.distributed
-    torch.distributed.init_process_group = _compose_wrappers(_wrapper_cuda, _wrapper_hccl)(
-        torch.distributed.init_process_group)
+    torch.distributed.init_process_group = _wrapper_hccl(torch.distributed.init_process_group)
     torch.distributed.is_nccl_available = torch.distributed.is_hccl_available
     torch.distributed.ProcessGroup._get_backend = _wrapper_cuda(torch.distributed.ProcessGroup._get_backend)
     torch.distributed.fsdp.fully_sharded_data_parallel.FullyShardedDataParallel.__init__ = \
         _wrapper_cuda(torch.distributed.fsdp.fully_sharded_data_parallel.FullyShardedDataParallel.__init__)
-    if hasattr(torch.distributed, 'init_device_mesh'):
-        _del_nccl_device_backend_map()
-        torch.distributed.device_mesh.init_device_mesh = _wrapper_cuda(torch.distributed.device_mesh.init_device_mesh)
+    _del_nccl_device_backend_map()
+    torch.distributed.device_mesh.init_device_mesh = _wrapper_cuda(torch.distributed.device_mesh.init_device_mesh)
     torch.distributed.distributed_c10d._new_group_with_tag = _wrapper_hccl(
         torch.distributed.distributed_c10d._new_group_with_tag)
     torch.distributed.device_mesh.DeviceMesh.__init__ = _wrapper_cuda(torch.distributed.device_mesh.DeviceMesh.__init__)
