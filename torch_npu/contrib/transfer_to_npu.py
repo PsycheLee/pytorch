@@ -269,7 +269,7 @@ _warned_jit_fallback = False
 
 def _jit_script(obj, *args, **kwargs):
     global _warned_jit_fallback
-    if _dynamo.use_jit_script
+    if _dynamo.use_jit_script:
         if not _warned_jit_fallback:
             _warned_jit_fallback = True    
             warnings.warn(
