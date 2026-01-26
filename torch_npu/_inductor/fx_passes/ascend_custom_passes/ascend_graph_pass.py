@@ -1,4 +1,5 @@
 import operator
+import math
 import torch
 import torch.fx
 from .register_custom_pass import register_custom_pass
@@ -21,7 +22,6 @@ from ..utils.check_op_util import (
     check_squeeze_op, 
     check_unsqueeze_op, 
     check_where_op,
-    check_embedding_op,
 )
 from ..utils.get_binary_fold_result import (
     get_binary_fold_result, 
