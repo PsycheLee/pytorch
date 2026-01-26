@@ -273,7 +273,7 @@ def _jit_script(obj, *args, **kwargs):
         if not _warned_jit_fallback:
             _warned_jit_fallback = True    
             warnings.warn(
-                "using torch.jit.script success",
+                "using torch.jit.script successfully",
                 RuntimeWarning,
             )
         return _real_jit_script(obj, *args, **kwargs)
