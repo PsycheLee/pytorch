@@ -51,8 +51,18 @@ If the installation fails, use the download link or visit the [PyTorch official 
 3. **Install torch-npu**
 
 ```
-pip3 install torch-npu==2.6.0.post3
+pip3 install torch-npu==2.6.0.post5
 ```
+
+4. **Installing torch_npu in an Offline Environment (Optional)**
+
+- Prepare the torch_npu wheel package in advance.
+- Use `--no-deps` for installation to only install `torch_npu` itself and avoid triggering dependency resolution, which could attempt to install `triton-ascend`.
+
+  Example command:
+   ```bash
+   pip3 install torch_npu-2.6.0.post5-cp310-cp310-manylinux_2_28_aarch64.whl --no-deps
+   ```
 
 ### From Source
 

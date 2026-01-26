@@ -145,6 +145,15 @@
    ```
    如需要保存安装日志，可在pip3 install命令后面加上参数 `--log <PATH>`，并对您指定的目录`<PATH>`做好权限管控。
 
+4. **无网环境安装torch_npu（可选）**
+- 提前准备好torch_npu的wheel包
+- 通过 `--no-deps` 安装，只安装torch_npu本体，不触发依赖解析，避免尝试安装triton-ascend
+
+  示例如下
+   ```bash
+   pip3 install torch_npu-2.6.0.post5-cp310-cp310-manylinux_2_28_aarch64.whl --no-deps
+   ```
+
 ### 使用源代码进行安装
 
 某些特殊场景下，用户可能需要自行编译**torch_npu**。可以根据[昇腾辅助软件表](#昇腾辅助软件)和[PyTorch与Python版本配套表](#pytorch与python版本配套表)选择合适的分支。
