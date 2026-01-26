@@ -1218,18 +1218,18 @@ class NPUFastAutotuner(NPUCachingAutotuner):
     def _update_value_record(self, bucket):
         if bucket.state == 'end':
             if bucket.best_config_profile_value:
-                self.record_core_best_value[bucket.vector_core_num] = bucket.best_config_profile_value.profiler_time
+                self.record_core_best_value[bucket.core_num] = bucket.best_config_profile_value.profiler_time
                 if self.best_value_from_core < 0:
-                    self.best_value_from_core = bucket.vector_core_num
+                    self.best_value_from_core = bucket.core_num
                     self.best_profiling_ub_usage = bucket.best_config_profile_value.config.ub_usage
                 elif bucket.best_config_profile_value.profiler_time < self.record_core_best_value[
                     self.best_value_from_core]:
-                    self.best_value_from_core = bucket.vector_core_num
+                    self.best_value_from_core = bucket.core_num
                     self.best_profiling_ub_usage = bucket.best_config_profile_value.config.ub_usage
                 self.print_profile_value(bucket.best_config_profile_value, full_info=True)
             else:
-                if bucket.vector_core_num in self.record_core_best_value.keys():
-                    del self.record_core_best_value[bucket.vector_core_num]
+                if bucket.core_num in self.record_core_best_value.keys():
+                    del self.record_core_best_value[bucket.core_num]
 
     def dynamic_generate_config_parallel(self):
         if self.expert_configs_profiling:
