@@ -16,6 +16,10 @@ std::shared_ptr<c10_npu::NPUCachingAllocator::NPUAllocator> getCurrentAllocator(
 std::shared_ptr<c10_npu::NPUCachingAllocator::NPUAllocator> createCustomAllocator(
     std::function<void*(size_t, int, aclrtStream)> alloc_fn,
     std::function<void(void*, size_t, int, aclrtStream)> free_fn);
+std::shared_ptr<c10_npu::NPUCachingAllocator::NPUAllocator> createCustomAllocator(
+    std::function<void*(size_t, int, aclrtStream)> alloc_fn,
+    std::function<void(void*, size_t, int, aclrtStream)> free_fn,
+    std::function<void(int)> init_fn);
 void changeCurrentAllocator(
     const std::shared_ptr<c10_npu::NPUCachingAllocator::NPUAllocator>&
         allocator);
@@ -33,6 +37,10 @@ struct NPUPluggableAllocator
     NPUPluggableAllocator(
         std::function<void*(size_t, int, aclrtStream)> alloc_fn,
         std::function<void(void*, size_t, int, aclrtStream)> free_fn);
+    NPUPluggableAllocator(
+        std::function<void*(size_t, int, aclrtStream)> alloc_fn,
+        std::function<void(void*, size_t, int, aclrtStream)> free_fn,
+        std::function<void(int)> init_fn);
 
     NPUPluggableAllocator(NPUPluggableAllocator& other);
 
