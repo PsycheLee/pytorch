@@ -12,6 +12,8 @@ class TestReduction(TestUtils):
         self.original_fastautotune = os.environ.get("FASTAUTOTUNE")
         self.original_compile_threads = torch._inductor.config.compile_threads
         os.environ["FASTAUTOTUNE"] = "1"
+        import torch_npu
+        import torch_npu._inductor
 
     def tearDown(self):
         torch._inductor.config.compile_threads = self.original_compile_threads
@@ -19,6 +21,8 @@ class TestReduction(TestUtils):
             os.environ["FASTAUTOTUNE"] = self.original_fastautotune
         else:
             del os.environ["FASTAUTOTUNE"]
+        import torch_npu
+        import torch_npu._inductor
 
     def forward(self, add: "f32[1, 2, 2304]", primals_2: "f32[32, 2304]", primals_5: "f32[1, 9600, 2304]"):
         split = torch.ops.aten.split.Tensor(add, 1, 1)
