@@ -4,8 +4,6 @@ import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
 from unittest import skip
-import torch_npu
-import torch_npu._inductor
 
 
 class TestFastAutotuneVarMean(TestUtils):
