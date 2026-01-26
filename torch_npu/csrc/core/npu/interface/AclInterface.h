@@ -224,6 +224,8 @@ aclError AclmdlRIExecuteAsync(aclmdlRI modelRI, aclrtStream stream);
 
 aclError AclmdlRIDestroy(aclmdlRI modelRI);
 
+size_t AddPadSize();
+
 bool IsCaptureSupported();
 
 aclError AclmdlRICaptureTaskGrpBegin(aclrtStream stream);
