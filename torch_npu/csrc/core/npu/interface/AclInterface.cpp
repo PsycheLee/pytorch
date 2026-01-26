@@ -1019,6 +1019,7 @@ aclError AclmdlRIDestroy(aclmdlRI modelRI)
     return func(modelRI);
 }
 
+
 bool IsCaptureSupported()
 {
     static bool is_support = false;
