@@ -328,7 +328,7 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
         } else if (config[i] == "pin_memory_expandable_segments") {
             i = parsePinMemoryExpandableSegments(config, i);
         } else if (config[i] == "pinned_use_npu_host_register") {
-            i =
+            i = parsePinnedUseNpuHostRegister(config, i);
         } else if (config[i] == "base_addr_aligned_kb") {
             i = parseAddrAlignSize(config, i);
         } else if (config[i] == "page_size") {
