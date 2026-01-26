@@ -34,6 +34,7 @@
 #include "torch_npu/csrc/core/npu/NPUPeerToPeerAccess.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
+#include "torch_npu/csrc/core/npu/Simulation.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
@@ -171,6 +172,34 @@ void RegisterNPUDeviceProperties(PyObject* module)
 
     m.def("_npu_isHistoryEnabled",
           []() { return c10_npu::NPUCachingAllocator::isHistoryEnabled(); });
+
+    // Dry-run / simulation mode helpers.
+    m.def("_npu_is_simulation_run", []() { return c10_npu::simulation::IsEnabled(); });
+    m.def("_npu_simulation_memory_stats", []() {
+        py::dict d;
+        if (!c10_npu::simulation::IsEnabled()) {
+            return d;
+        }
+        auto s = c10_npu::simulation::GetMemoryStats();
+        size_t free_b = 0;
+        size_t total_b = 0;
+        (void)c10_npu::simulation::GetMemInfo(&free_b, &total_b);
+        d["current_reserved_bytes"] = s.current_reserved_bytes;
+        d["peak_reserved_bytes"] = s.peak_reserved_bytes;
+        d["total_allocated_bytes"] = s.total_allocated_bytes;
+        d["total_freed_bytes"] = s.total_freed_bytes;
+        d["outstanding_allocations"] = s.outstanding_allocations;
+        d["free_bytes"] = free_b;
+        d["total_bytes"] = total_b;
+        d["soc_name"] = std::string(c10_npu::simulation::SocName());
+        d["device_count"] = c10_npu::simulation::DeviceCount();
+        return d;
+    });
+    m.def("_npu_reset_simulation_memory_stats", []() {
+        if (c10_npu::simulation::IsEnabled()) {
+            c10_npu::simulation::ResetMemoryStats();
+        }
+    });
 }
 
 std::string GetDeviceName()
@@ -200,16 +229,16 @@ void initDeviceProperty(int64_t deviceid)
     } else {
         device_properties[deviceid].name = std::string(device_name);
     }
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
     device_properties[deviceid].totalGlobalMem = device_total;
 
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_AI_CORE_NUM, &cube_core_num));
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_AI_CORE_NUM, &cube_core_num));
     device_properties[deviceid].cube_core_num = cube_core_num;
 
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_VECTOR_CORE_NUM, &vector_core_num));
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_VECTOR_CORE_NUM, &vector_core_num));
     device_properties[deviceid].vector_core_num = vector_core_num;
 
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_L2_SIZE, &L2_cache_size));
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_L2_SIZE, &L2_cache_size));
     device_properties[deviceid].L2_cache_size = L2_cache_size;
 
     if (c10_npu::acl::IsExistDeviceGetUuid()) {
@@ -260,7 +289,7 @@ NPUDeviceMem* GetDeviceMemories(int64_t deviceid)
     c10_npu::NPUGuard guard(deviceid);
     size_t device_free;
     size_t device_total;
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
     memory.totalGlobalMem = device_total;
     memory.freeMem = device_free;
     return &memory;

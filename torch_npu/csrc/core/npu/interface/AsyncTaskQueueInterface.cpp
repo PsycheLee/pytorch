@@ -1,6 +1,7 @@
 #include "AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include <ATen/record_function.h>
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
@@ -102,7 +103,7 @@ void AsyncCopyTask::LaunchCopyTask()
             NPU_CHECK_ERROR(c10_npu::acl::AclrtMemcpyAsyncWithCondition(copyParam_.dst, copyParam_.dstLen, copyParam_.src, copyParam_.srcLen,
                 copyParam_.kind, stream));
         } else {
-            NPU_CHECK_ERROR(aclrtMemcpyAsync(copyParam_.dst, copyParam_.dstLen, copyParam_.src, copyParam_.srcLen,
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtMemcpyAsync(copyParam_.dst, copyParam_.dstLen, copyParam_.src, copyParam_.srcLen,
                 copyParam_.kind, stream));
         }
     }
@@ -212,7 +213,7 @@ void EventTask::LaunchRecordTask(c10_npu::NPUStream npuStream, unsigned int flag
             ASCEND_LOGI("External Event: aclrtValueWrite is successfully executed, stream=%p, event=%p", npuStream.stream(false),
                 eventParam_.event);
         } else {
-            NPU_CHECK_ERROR(aclrtRecordEvent(eventParam_.event, npuStream));
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtRecordEvent(eventParam_.event, npuStream));
             ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, stream=%p, event=%p", npuStream.stream(false),
                 eventParam_.event);
         }
@@ -264,7 +265,7 @@ void EventTask::LaunchWaitTask(c10_npu::NPUStream npuStream, unsigned int flags)
             ASCEND_LOGI("External Event: aclrtValueWait and aclrtValueWrite is successfully executed, stream=%p, event=%p",
                 npuStream.stream(false), eventParam_.event);
         } else {
-            NPU_CHECK_ERROR(aclrtStreamWaitEvent(npuStream, eventParam_.event));
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtStreamWaitEvent(npuStream, eventParam_.event));
             ASCEND_LOGI("Event: aclrtStreamWaitEvent is successfully executed, stream=%p, event=%p",
                 npuStream.stream(false), eventParam_.event);
         }

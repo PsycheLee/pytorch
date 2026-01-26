@@ -7,6 +7,7 @@
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
+#include "torch_npu/csrc/core/npu/Simulation.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 
 namespace torch_npu {
@@ -45,13 +46,13 @@ struct NPUMethods : public ProfilerStubs {
         aclrtEvent npu_event = nullptr;
         TORCH_NPU_CHECK(c10_npu::acl::AclrtCreateEventWithFlag(&npu_event, ACL_EVENT_TIME_LINE));
         *event = std::shared_ptr<void>(npu_event, [](aclrtEvent ptr) {
-            TORCH_NPU_CHECK(aclrtDestroyEvent(ptr));
+            TORCH_NPU_CHECK(c10_npu::simulation::IsEnabled() ? ACL_SUCCESS : aclrtDestroyEvent(ptr));
         });
         static auto stream = c10_npu::getCurrentNPUStream();
         if (cpu_ns) {
             *cpu_ns = c10::getTime();
         }
-        TORCH_NPU_CHECK(aclrtRecordEvent(npu_event, stream));
+        TORCH_NPU_CHECK(c10_npu::simulation::IsEnabled() ? ACL_SUCCESS : aclrtRecordEvent(npu_event, stream));
         ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed.");
     }
 
@@ -59,6 +60,9 @@ struct NPUMethods : public ProfilerStubs {
         const ProfilerVoidEventStub* event1_,
         const ProfilerVoidEventStub* event2_) const override
     {
+        if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+            return 0.0f;
+        }
         auto event1 = event1_->get();
         auto event2 = event2_->get();
         TORCH_NPU_CHECK(aclrtSynchronizeEvent(event1));

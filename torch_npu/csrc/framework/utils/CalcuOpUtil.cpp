@@ -129,13 +129,13 @@ static std::unordered_map<const aclDataType, const at::ScalarType>
 aclError AclrtMemcpyAsyncParamCheck(
     void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind, aclrtStream stream)
 {
-    auto ret = aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
+    auto ret = c10_npu::acl::AclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
     return ret;
 }
 
 aclError AclrtMemcpyParamCheck(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind)
 {
-    auto ret = aclrtMemcpy(dst, destMax, src, count, kind);
+    auto ret = c10_npu::acl::AclrtMemcpy(dst, destMax, src, count, kind);
     return ret;
 }
 } // namespace

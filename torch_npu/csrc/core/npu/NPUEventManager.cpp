@@ -1,5 +1,6 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
+#include "torch_npu/csrc/core/npu/Simulation.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
@@ -23,7 +24,7 @@ void NPUEventManager::run(aclrtEvent event)
         trigger->traceNpuEventDeletion(reinterpret_cast<uintptr_t>(event));
     }
 #endif
-    int err = aclrtDestroyEvent(event);
+    int err = c10_npu::simulation::IsEnabled() ? ACL_SUCCESS : aclrtDestroyEvent(event);
     if (err != ACL_ERROR_NONE) {
         CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
         C10_NPU_SHOW_ERR_MSG();
@@ -68,7 +69,7 @@ aclError NPUEventManager::QueryAndDestroyEvent()
 aclError NPUEventManager::LazyDestroy(aclrtEvent npu_event)
 {
     if (c10_npu::acl::IsExistCreateEventExWithFlag() && !c10_npu::option::OptionsManager::GetPerStreamQueue() && !IsIpcEvent(npu_event)) {
-        int err = aclrtDestroyEvent(npu_event);
+        int err = c10_npu::simulation::IsEnabled() ? ACL_SUCCESS : aclrtDestroyEvent(npu_event);
         if (err == ACL_ERROR_NONE) {
             ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p", npu_event);
         } else {
@@ -95,7 +96,7 @@ void NPUEventManager::ClearEvent()
             trigger->traceNpuEventDeletion(reinterpret_cast<uintptr_t>(event));
         }
 #endif
-        auto err = aclrtDestroyEvent(event);
+        auto err = c10_npu::simulation::IsEnabled() ? ACL_SUCCESS : aclrtDestroyEvent(event);
         if (err != ACL_ERROR_NONE) {
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
             NPU_CHECK_WARN(err);

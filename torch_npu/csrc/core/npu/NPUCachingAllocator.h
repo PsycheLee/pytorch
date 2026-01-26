@@ -301,7 +301,7 @@ inline void raw_delete(void* ptr)
 inline void init()
 {
     uint32_t device_count = 0;
-    NPU_CHECK_ERROR(aclrtGetDeviceCount(&device_count));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtGetDeviceCount(&device_count));
     return get()->init(device_count);
 }
 

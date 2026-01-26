@@ -385,7 +385,7 @@ struct ExpandableSegment {
         if (max_handles_ == 0) {
             size_t device_free;
             size_t device_total;
-            NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
             // we allocate enough address space for 1 1/8 the total memory on the NPU.
             // This allows for some cases where we have to unmap pages earlier in the
             // segment to put them at the end.
@@ -1221,7 +1221,7 @@ public:
             if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 size_t device_free;
                 size_t device_total;
-                NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
 
                 std::string allowed_info;
                 if (set_fraction) {
@@ -1557,7 +1557,7 @@ public:
     {
         size_t device_free;
         size_t device_total;
-        NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
         allowed_memory_maximum = static_cast<size_t>(fraction * device_total);
         set_fraction = true;
     }
@@ -2734,7 +2734,7 @@ private:
             ipc_handle_map.erase(it);
         }
 
-        aclrtFree((void *)block->ptr);
+        c10_npu::acl::AclrtFree((void *)block->ptr);
         total_allocated_memory -= block->size;
 
         auto *pool = block->pool;
@@ -3029,7 +3029,7 @@ static void uncached_delete(void *ptr)
         c10_npu::npuSynchronizeDevice(false);
     }
     ASCEND_LOGD("Without NPUCachingAllocator, free by aclrtFree.");
-    NPU_CHECK_ERROR(aclrtFree(ptr));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtFree(ptr));
 }
 
 void local_raw_delete(void *ptr);

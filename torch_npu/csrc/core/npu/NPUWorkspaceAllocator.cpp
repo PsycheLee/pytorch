@@ -89,7 +89,7 @@ public:
             if (block->data_ptr != nullptr) {
                 ASCEND_LOGI("NPUWorkspaceAllocator free by aclrtFree: size=%zu", block->size);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeDeviceWithTimeout());
-                NPU_CHECK_ERROR(aclrtFree(block->data_ptr));
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtFree(block->data_ptr));
                 update_stat(stats.reserved_bytes, -block->size);
 #ifndef BUILD_LIBTORCH
                 if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
@@ -230,7 +230,7 @@ public:
         for (const auto& block_pair : blocks) {
             if (block_pair.second->data_ptr != nullptr) {
                 ASCEND_LOGI("NPUWorkspaceAllocator free by aclrtFree: size=%zu", block_pair.second->size);
-                NPU_CHECK_ERROR(aclrtFree(block_pair.second->data_ptr));
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtFree(block_pair.second->data_ptr));
                 update_stat(stats.reserved_bytes, -block_pair.second->size);
 #ifndef BUILD_LIBTORCH
                 if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
@@ -401,7 +401,7 @@ private:
 static void uncached_delete(void* ptr)
 {
     NPU_CHECK_WARN(c10_npu::acl::AclrtSynchronizeDeviceWithTimeout());
-    NPU_CHECK_ERROR(aclrtFree(ptr));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtFree(ptr));
 }
 
 static void local_raw_delete(void* ptr);
@@ -432,7 +432,7 @@ public:
         if ((*new_ptr) == nullptr) {
             size_t device_free;
             size_t device_total;
-            NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
 
             auto retmsg = std::string("NPU out of memory. NPUWorkspaceAllocator tried to allocate ") +
                 format_size(size) + "(NPU " + std::to_string(device) + "; " +
@@ -585,7 +585,7 @@ c10::Allocator* get()
 void init()
 {
     uint32_t device_count = 0;
-    NPU_CHECK_ERROR(aclrtGetDeviceCount(&device_count));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtGetDeviceCount(&device_count));
     workspace_allocator.init(device_count);
 }
 

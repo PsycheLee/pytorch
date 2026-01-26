@@ -15,6 +15,7 @@
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPUAffinityController.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
+#include "torch_npu/csrc/core/npu/Simulation.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
@@ -120,10 +121,22 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     if (init_flag_) {
         return INIT_SUCC;
     }
+
+    // Dry-run / simulation mode: do not touch real device or CANN runtime.
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        c10_npu::NPUCachingAllocator::init();
+        c10_npu::NPUWorkspaceAllocator::init();
+        device_id_ = (device_id < 0) ? 0 : device_id;
+        NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::SetDevice(device_id_));
+        c10_npu::SetSocVersion(c10_npu::simulation::SocName());
+        init_flag_ = true;
+        ASCEND_LOGI("SIMULATION_RUN enabled: initialized torch_npu in simulation mode (no real device/CANN calls).");
+        return INIT_SUCC;
+    }
     std::string json_path = GetAclConfigJsonPath();
     const char *json_path_ptr = json_path == "" ? nullptr : json_path.c_str();
     ASCEND_LOGD("get acl json path:%s.", json_path_ptr);
-    auto init_ret = aclInit(json_path_ptr);
+    auto init_ret = c10_npu::acl::AclInit(json_path_ptr);
     // The aclinit function is an important low-level aclInit interface that can only be called once in PTA.
     // However, because of the different business codes, aclinit may be successfully invoked by other frameworks or components.
     // ACL_ERROR_REPEAT_INITIALIZE means that aclInit is not called by PTA, so we save the flag variable to control aclFinalize.
@@ -147,7 +160,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
 
     if (!c10_npu::is_lazy_set_device()) {
         // There's no need to call c10_npu::GetDevice at the start of the process, because device 0 may not be needed
-        auto ret = aclrtGetDevice(&device_id_);
+        auto ret = c10_npu::acl::AclrtGetDevice(&device_id_);
         if (ret != ACL_ERROR_NONE) {
             device_id_ = (device_id == -1) ? 0 : device_id;
             NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
@@ -231,7 +244,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::LazyInitialize(int device_id)
     }
 
     // There's no need to call c10_npu::GetDevice at the start of the process, because device 0 may not be needed
-    auto ret = aclrtGetDevice(&device_id_);
+    auto ret = c10_npu::acl::AclrtGetDevice(&device_id_);
 
     if (c10_npu::IsSupportInfNan()) {
         c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_INFNAN);
@@ -291,7 +304,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Finalize()
             // Maintain a basic point of view, who applies for the resource, the resource is released by whom.
             // If aclInit is not a PTA call, then aclFinalize should not be a PTA call either.
             if (repeat_init_acl_flag_) {
-                NPU_CHECK_WARN(aclFinalize());
+                NPU_CHECK_WARN(c10_npu::acl::AclFinalize());
             }
         },
         ReleasePriority::PriorityLast);

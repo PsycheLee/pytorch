@@ -1,6 +1,7 @@
 #include "Stress_detect.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/interface/MlInterface.h"
 
 std::atomic<bool> StressDetector::task_in_progress(false);
@@ -77,7 +78,7 @@ void StressDetector::worker_thread()
         }
 
         // Task complete, free memory
-        aclrtFree(workspaceAddr);
+        c10_npu::acl::AclrtFree(workspaceAddr);
 
         // Set task result and reset flags
         task_in_progress.store(false);
