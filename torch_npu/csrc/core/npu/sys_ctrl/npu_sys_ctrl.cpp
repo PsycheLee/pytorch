@@ -24,7 +24,9 @@
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/framework/LazyInitAclops.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include  "torch_npu/csrc/toolkit/profiler/common/utils.h"
+#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #ifdef SUCCESS
 #undef SUCCESS
 #endif
@@ -46,6 +48,24 @@ void SetDefaultAllowInternalFromatDisable()
 
     c10_npu::option::SetOption("ALLOW_INTERNAL_FORMAT", "disable");
     ASCEND_LOGI("Set ALLOW_INTERNAL_FORMAT default value disable.");
+}
+
+void SetStrongConsistency()
+{
+    const static bool isStrongConsistencyExist = []() {
+        const std::string kMinRuntimeVersion = "8.5.0";
+        if (IsGteCANNVersion(kMinRuntimeVersion, "RUNTIME")) {
+            return true;
+        }
+        return false;
+    }();
+    if (isStrongConsistencyExist) {
+        if (at_npu::native::env::CheckStrongConsistency()) {
+            NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 1));
+        } else {
+            NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 0));
+        }
+    }
 }
 
 #ifndef BUILD_LIBTORCH
@@ -192,6 +212,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
 
     if (!c10_npu::is_lazy_set_device()) {
         NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
+        SetStrongConsistency();
         NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
     }
 
@@ -240,6 +261,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::LazyInitialize(int device_id)
     }
 
     NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
+    SetStrongConsistency();
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
 
     lazy_init_flag_ = true;
@@ -283,8 +305,8 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Finalize()
             NPU_CHECK_WARN(c10_npu::DestroyUsedStreams());
             NPU_CHECK_WARN(c10_npu::ResetUsedDevices());
 #ifndef BUILD_LIBTORCH
-            if (c10d::symmetric_memory::Shmem_finalize_exist()) {
-                auto ret = c10d::symmetric_memory::Shmem_finalize();
+            if (c10d::symmetric_memory::Aclshmem_finalize_exist()) {
+                auto ret = c10d::symmetric_memory::Aclshmem_finalize();
                 ASCEND_LOGI("shmem_finalize emd, ret is %d", ret);
             }
 #endif
