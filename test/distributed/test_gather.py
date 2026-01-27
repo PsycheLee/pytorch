@@ -6,18 +6,35 @@ import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch.testing._internal.common_utils import find_free_port
 
 
 class HcclGatherTest(TestCase):
     _UINT_DTYPES = (torch.uint16, torch.uint32, torch.uint64)
 
+    @staticmethod
+    def _set_spawn_env():
+        init_method = os.environ.get("INIT_METHOD", "env://")
+        if init_method != "env://":
+            return
+        os.environ.setdefault('MASTER_ADDR', '127.0.0.1')
+        if "MASTER_PORT" not in os.environ:
+            os.environ["MASTER_PORT"] = str(find_free_port())
+
     @classmethod
     def _init_dist_hccl(cls, rank, world_size):
-        os.environ['MASTER_ADDR'] = '127.0.0.1'
-        os.environ['MASTER_PORT'] = '29500'
         os.environ['HCCL_WHITELIST_DISABLE'] = '1'
+        init_method = os.environ.get("INIT_METHOD", "env://")
         torch_npu.npu.set_device(rank)
-        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
+        if init_method == "env://":
+            dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
+        else:
+            dist.init_process_group(
+                backend='hccl',
+                world_size=world_size,
+                rank=rank,
+                init_method=init_method,
+            )
         return dist
 
     def _is_uint_tensor(self, value):
@@ -74,6 +91,7 @@ class HcclGatherTest(TestCase):
 
 
     def _test_multiprocess(self, f, init_pg, proc_data, world_size):
+        self._set_spawn_env()
         input1, output1, expected = proc_data
         ctx = mp.get_context('spawn')
         c2p = ctx.Queue(world_size)
