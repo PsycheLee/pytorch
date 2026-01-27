@@ -243,10 +243,8 @@ private:
         if (*ptr != nullptr) { // we add the segment pointer here when initialization, but it does not matter
             std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
             npu_ptrs_.insert(*ptr);
-            if (host_registed) {
-                TORCH_INTERNAL_ASSERT_DEBUG_ONLY(user_host_resgiter.count(*ptr) == 0);
-                user_host_resgiter[*ptr] = host_registed;
-            }
+            TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_resgiter.count(*ptr) == 0);
+            use_host_resgiter[*ptr] = host_registed;
         }
         auto end = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
@@ -264,8 +262,8 @@ private:
         bool use_register = false;
         {
             std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
-            TORCH_INTERNAL_ASSERT_DEBUG_ONLY(user_host_resgiter.count(ptr) == 1);
-            use_register = user_host_resgiter[ptr];
+            TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_resgiter.count(ptr) == 1);
+            use_register = use_host_resgiter[ptr];
         }
         if (use_register) {
             NPU_CHECK_ERROR(c10_npu::acl::AclrtHostUnregister(ptr), "aclrtHostUnregister");
@@ -276,7 +274,7 @@ private:
         }
         if (ptr != nullptr) {
             std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
-            user_host_resgiter.erase(ptr);
+            use_host_resgiter.erase(ptr);
             npu_ptrs_.erase(block->ptr_);
         }
         auto end = std::chrono::steady_clock::now();
@@ -319,7 +317,7 @@ private:
 private:
     std::mutex npu_ptrs_mutex_;
     ska::flat_hash_set<void*> npu_ptrs_;
-    ska::flat_hash_map<void*, bool> user_host_resgiter;
+    ska::flat_hash_map<void*, bool> use_host_resgiter;
 };
 
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b)
