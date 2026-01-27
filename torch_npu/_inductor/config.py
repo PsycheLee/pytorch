@@ -143,6 +143,10 @@ if get_soc_version() >= 250:
 # simt default stacksize is 256 * 32 Byte
 simt_default_warp_stacksize = 256 * 32
 
+# nddma switch
+default_nddma_switch = '1' if get_soc_version() >= 250 else '0'
+nddma_switch = os.getenv("TORCHINDUCTOR_NDDMA", default_nddma_switch) == '1'
+
 lowering_cat_with_concat_kernel = False
 if get_soc_version() >= 250:
     lowering_cat_with_concat_kernel = True
