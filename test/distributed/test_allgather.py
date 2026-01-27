@@ -1,7 +1,8 @@
 import unittest
 import os
 import tempfile
-import socket
+import signal
+import time
 from random import randint
 
 import numpy as np
@@ -11,7 +12,6 @@ import torch.multiprocessing as mp
 import torch_npu
 
 import torch_npu.distributed
-from torch.testing._internal.common_utils import find_free_port
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
@@ -21,56 +21,101 @@ class HcclAllGatherTestBase(TestCase):
     _UINT_DTYPES = (torch.uint16, torch.uint32, torch.uint64)
 
     @staticmethod
-    def _ports_available(base_port, count):
-        sockets = []
+    def _pid_alive(pid):
         try:
-            for port in range(base_port, base_port + count):
-                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                sock.bind(("0.0.0.0", port))
-                sockets.append(sock)
+            os.kill(pid, 0)
             return True
-        except OSError:
+        except ProcessLookupError:
             return False
-        finally:
-            for sock in sockets:
-                sock.close()
+        except PermissionError:
+            return True
+
+    @staticmethod
+    def _find_listen_inodes(port):
+        inodes = set()
+        for path in ("/proc/net/tcp", "/proc/net/tcp6"):
+            try:
+                with open(path, "r") as handle:
+                    next(handle, None)
+                    for line in handle:
+                        parts = line.split()
+                        if len(parts) < 10:
+                            continue
+                        local_addr = parts[1]
+                        state = parts[3]
+                        if state != "0A":
+                            continue
+                        port_hex = local_addr.split(":")[1]
+                        if int(port_hex, 16) == port:
+                            inodes.add(parts[9])
+            except FileNotFoundError:
+                continue
+        return inodes
 
     @classmethod
-    def _find_free_port_range(cls, count=16, start=20000, end=60000, attempts=100):
-        upper = end - count
-        if upper <= start:
-            return int(find_free_port())
-        for _ in range(attempts):
-            base_port = randint(start, upper)
-            if cls._ports_available(base_port, count):
-                return base_port
-        return int(find_free_port())
+    def _find_pids_by_inodes(cls, inodes):
+        if not inodes:
+            return set()
+        pids = set()
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            fd_dir = os.path.join("/proc", pid, "fd")
+            try:
+                for fd in os.listdir(fd_dir):
+                    try:
+                        target = os.readlink(os.path.join(fd_dir, fd))
+                    except FileNotFoundError:
+                        continue
+                    if target.startswith("socket:[") and target[8:-1] in inodes:
+                        pids.add(int(pid))
+                        break
+            except (FileNotFoundError, PermissionError):
+                continue
+        return pids
+
+    @classmethod
+    def _ensure_port_free(cls, port, timeout=1.0):
+        inodes = cls._find_listen_inodes(port)
+        pids = cls._find_pids_by_inodes(inodes)
+        pids.discard(os.getpid())
+        if not pids:
+            return
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                continue
+        end_time = time.time() + timeout
+        while time.time() < end_time:
+            if not any(cls._pid_alive(pid) for pid in pids):
+                return
+            time.sleep(0.05)
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                continue
 
     @staticmethod
     def _set_spawn_env():
         cleanup = {}
-        def set_if_absent(key, value):
-            if key not in os.environ:
-                cleanup[key] = None
-                os.environ[key] = value
+
+        def set_env(key, value):
+            cleanup[key] = os.environ.get(key)
+            os.environ[key] = value
+
+        set_env('MASTER_ADDR', '127.0.0.1')
+        set_env('MASTER_PORT', '29500')
+        HcclAllGatherTestBase._ensure_port_free(29500)
 
         init_method = os.environ.get("INIT_METHOD", "env://")
-        if init_method == "env://":
-            set_if_absent('MASTER_ADDR', '127.0.0.1')
-            set_if_absent('MASTER_PORT', str(find_free_port()))
-        elif init_method.startswith("file://"):
+        if init_method.startswith("file://"):
             cleanup["INIT_METHOD"] = init_method
             init_path = init_method[len("file://"):]
             init_dir = os.path.dirname(init_path) if init_path else None
             with tempfile.NamedTemporaryFile(prefix="shared_init_file_", dir=init_dir, delete=False) as tmp_file:
                 os.environ["INIT_METHOD"] = f"file://{tmp_file.name}"
-
-        if "HCCL_IF_BASE_PORT" not in os.environ:
-            cleanup["HCCL_IF_BASE_PORT"] = None
-            os.environ["HCCL_IF_BASE_PORT"] = str(
-                HcclAllGatherTestBase._find_free_port_range()
-            )
         return cleanup
 
     @staticmethod
@@ -83,6 +128,8 @@ class HcclAllGatherTestBase(TestCase):
 
     @classmethod
     def _init_dist_hccl(cls, rank, world_size):
+        os.environ['MASTER_ADDR'] = '127.0.0.1'
+        os.environ['MASTER_PORT'] = '29500'
         os.environ['HCCL_WHITELIST_DISABLE'] = '1'
         init_method = os.environ.get("INIT_METHOD", "env://")
         torch_npu.npu.set_device(rank)
