@@ -30,6 +30,7 @@ from torch._inductor.utils import (
     get_kernel_metadata,
 )
 from torch._inductor.virtualized import V
+from torch._dynamo.device_interface import get_interface_for_device
 from torch_mlir.compiler_utils import OutputType
 from torch._functorch.aot_autograd import (
     set_model_name,
@@ -222,6 +223,10 @@ class AkgScheduling(NpuMlirScheduling):
             is_dynamic = mlir_kernel._is_dynamic
             current_device = V.graph.get_current_device_or_throw()
             
+            device_interface = get_interface_for_device(current_device.type)
+            device = torch.device(current_device.type, current_device.index)
+            device_name = device_interface.get_compute_capability(device)
+            
             traced_graph_hash = code_hash(
                 traced_graph.print_readable(print_output=False) + kernel_name
             )
@@ -234,6 +239,7 @@ class AkgScheduling(NpuMlirScheduling):
             kernel_meta = {
                 'device_str': current_device.type,
                 'device_index': current_device.index,
+                'device_name': device_name,
                 'kernel_name': kernel_name,
                 'num_outputs': mlir_kernel.num_outputs,
                 'non_contiguous_indices': mlir_kernel.non_contiguous_indices,
@@ -244,7 +250,7 @@ class AkgScheduling(NpuMlirScheduling):
                 'num_call_functions': get_num_call_functions(mlir_kernel._gm),
             }
 
-            print(f"[AKG] define_kernel: kernel_meta prepared - device={kernel_meta['device_str']}:{kernel_meta['device_index']}, traced_graph_cache={kernel_meta['traced_graph_cache']}", flush=True)
+            print(f"[AKG] define_kernel: kernel_meta prepared - device={kernel_meta['device_str']}:{kernel_meta['device_index']}, device_name={kernel_meta.get('device_name')}, traced_graph_cache={kernel_meta['traced_graph_cache']}", flush=True)
 
             wrapper.src_to_kernel[kernel_key] = kernel_name
             subs_name = kernel_name if config.triton.unique_kernel_names else "akg_"
