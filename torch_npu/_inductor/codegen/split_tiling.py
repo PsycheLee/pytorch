@@ -52,7 +52,7 @@ class SplitTiling:
                     return True
         return False
 
-     def is_contiguous_reduction(self):
+    def is_contiguous_reduction(self):
         def is_continugous_axis(axis_list):
             axis_set = set(axis_list)
             return len(axis_set) == (max(axis_set) - min(axis_set) + 1)
@@ -171,16 +171,13 @@ class SplitTiling:
                 if self.kernel.tiling_axis
                 else 1
             )
-            if self.kernel.numof_reduction_axis() > 1 and all(
-                self.kernel.range_tree_nodes[var].is_tiling_axis
-                for var in self.kernel.reduction_axis_list()
-            ):
-                return True
+
             # currently, the maximum dim that triton-ascend support is 2
-            max_transpose_dims = 2
             def can_stop():
-                return (self.possible_need_permute or tiling_numel / total_numel >= 0.8) and \
-                    len(self.kernel.tiling_axis) >= min(max_transpose_dims, len(self.kernel.sorted_axis)) and not self.contiguous_reduction
+                return self.kernel.numof_reduction_axis() > 1 and all(
+                    self.kernel.range_tree_nodes[var].is_tiling_axis
+                    for var in self.kernel.reduction_axis_list()
+                ) and not self.contiguous_reduction
                     
             if can_stop():
                 return True
