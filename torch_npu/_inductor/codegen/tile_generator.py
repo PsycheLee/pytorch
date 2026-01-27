@@ -357,6 +357,7 @@ class TileGenerator:
     def tune_simt_num_warps(self, tune_num_warps_list=None):
         num_warps_list = num_warps_list if tune_num_warps_list else [4, 8, 16, 32]
         configs_without_num_warps = copy.deepcopy(self.configs)
+        self.configs = []
         for self_config in configs_without_num_warps:
             for cfg_num_warps in num_warps_list:
                 new_cfg = copy.deepcopy(self_config)
