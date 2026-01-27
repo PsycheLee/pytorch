@@ -1,5 +1,8 @@
 import unittest
 import os
+import tempfile
+import signal
+import time
 from random import randint
 
 import numpy as np
@@ -15,17 +18,161 @@ from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
 class HcclAllGatherTestBase(TestCase):
+    _UINT_DTYPES = (torch.uint16, torch.uint32, torch.uint64)
+
+    @staticmethod
+    def _pid_alive(pid):
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+
+    @staticmethod
+    def _find_listen_inodes(port):
+        inodes = set()
+        for path in ("/proc/net/tcp", "/proc/net/tcp6"):
+            try:
+                with open(path, "r") as handle:
+                    next(handle, None)
+                    for line in handle:
+                        parts = line.split()
+                        if len(parts) < 10:
+                            continue
+                        local_addr = parts[1]
+                        state = parts[3]
+                        if state != "0A":
+                            continue
+                        port_hex = local_addr.split(":")[1]
+                        if int(port_hex, 16) == port:
+                            inodes.add(parts[9])
+            except FileNotFoundError:
+                continue
+        return inodes
+
+    @classmethod
+    def _find_pids_by_inodes(cls, inodes):
+        if not inodes:
+            return set()
+        pids = set()
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            fd_dir = os.path.join("/proc", pid, "fd")
+            try:
+                for fd in os.listdir(fd_dir):
+                    try:
+                        target = os.readlink(os.path.join(fd_dir, fd))
+                    except FileNotFoundError:
+                        continue
+                    if target.startswith("socket:[") and target[8:-1] in inodes:
+                        pids.add(int(pid))
+                        break
+            except (FileNotFoundError, PermissionError):
+                continue
+        return pids
+
+    @classmethod
+    def _ensure_port_free(cls, port, timeout=1.0):
+        inodes = cls._find_listen_inodes(port)
+        pids = cls._find_pids_by_inodes(inodes)
+        pids.discard(os.getpid())
+        if not pids:
+            return
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                continue
+        end_time = time.time() + timeout
+        while time.time() < end_time:
+            if not any(cls._pid_alive(pid) for pid in pids):
+                return
+            time.sleep(0.05)
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                continue
+
+    @staticmethod
+    def _set_spawn_env():
+        cleanup = {}
+
+        def set_env(key, value):
+            cleanup[key] = os.environ.get(key)
+            os.environ[key] = value
+
+        set_env('MASTER_ADDR', '127.0.0.1')
+        set_env('MASTER_PORT', '29500')
+        HcclAllGatherTestBase._ensure_port_free(29500)
+
+        init_method = os.environ.get("INIT_METHOD", "env://")
+        if init_method.startswith("file://"):
+            cleanup["INIT_METHOD"] = init_method
+            init_path = init_method[len("file://"):]
+            init_dir = os.path.dirname(init_path) if init_path else None
+            with tempfile.NamedTemporaryFile(prefix="shared_init_file_", dir=init_dir, delete=False) as tmp_file:
+                os.environ["INIT_METHOD"] = f"file://{tmp_file.name}"
+        return cleanup
+
+    @staticmethod
+    def _restore_spawn_env(cleanup):
+        for key, old_value in cleanup.items():
+            if old_value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old_value
 
     @classmethod
     def _init_dist_hccl(cls, rank, world_size):
         os.environ['MASTER_ADDR'] = '127.0.0.1'
         os.environ['MASTER_PORT'] = '29500'
         os.environ['HCCL_WHITELIST_DISABLE'] = '1'
+        init_method = os.environ.get("INIT_METHOD", "env://")
         torch_npu.npu.set_device(rank)
-        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
+        if init_method == "env://":
+            dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
+        else:
+            dist.init_process_group(
+                backend='hccl',
+                world_size=world_size,
+                rank=rank,
+                init_method=init_method,
+            )
         return dist
 
+    def _is_uint_tensor(self, value):
+        if not isinstance(value, torch.Tensor):
+            return False
+        return value.dtype in self._UINT_DTYPES
+
+    def _use_uint_compare(self, left, right):
+        return self._is_uint_tensor(left) or self._is_uint_tensor(right)
+
+    def _assert_tensor_equal(self, output, expected, message):
+        if self._use_uint_compare(output, expected):
+            self.assertTrue(torch.equal(output, expected), message)
+            return
+        self.assertEqual(output, expected, message)
+
+    def _assert_output_equal(self, output, expected, message):
+        if isinstance(output, torch.Tensor) and isinstance(expected, torch.Tensor):
+            self._assert_tensor_equal(output, expected, message)
+            return
+
+        if isinstance(output, list) and isinstance(expected, list):
+            self.assertEqual(len(output), len(expected), message)
+            for out_item, exp_item in zip(output, expected):
+                self._assert_tensor_equal(out_item, exp_item, message)
+            return
+
+        self.assertEqual(output, expected, message)
+
     def _test_multiprocess(self, f, init_pg, expected, input1, world_size):
+        cleanup = self._set_spawn_env()
         ctx = mp.get_context('spawn')
         c2p = ctx.Queue(world_size)
         p2c = ctx.Queue(world_size)
@@ -48,8 +195,10 @@ class HcclAllGatherTestBase(TestCase):
 
         for p in ps:
             p.join()
+        self._restore_spawn_env(cleanup)
 
     def _test_multiprocess_with_error(self, f, init_pg, input1, world_size):
+        cleanup = self._set_spawn_env()
         ctx = mp.get_context('spawn')
         ps = []
 
@@ -63,8 +212,10 @@ class HcclAllGatherTestBase(TestCase):
         for p in ps:
             p.join()
             self.assertEqual(p.exitcode, 0, "subprocess exit with abnormal code.")
+        self._restore_spawn_env(cleanup)
 
     def _test_multiprocess_with_inputlist(self, f, init_pg, cpu_expected, inputlist, world_size):
+        cleanup = self._set_spawn_env()
         ctx = mp.get_context('spawn')
         c2p = ctx.Queue(world_size)
         p2c = ctx.Queue(world_size)
@@ -91,6 +242,7 @@ class HcclAllGatherTestBase(TestCase):
 
         for p in ps:
             p.join()
+        self._restore_spawn_env(cleanup)
 
     def _construct_excepted_result(self, inputs, world_size, op=dist.all_gather):
         if op == dist.all_gather:
@@ -170,6 +322,20 @@ class HcclAllGatherTest(HcclAllGatherTestBase):
                 if shape[0] == np.bool_:
                     continue
                 _, input1 = create_common_tensor(shape, -10, 10)
+                expected = self._construct_excepted_result(input1, world_size)
+                self._test_multiprocess(HcclAllGatherTest._test_all_gather,
+                                        HcclAllGatherTest._init_dist_hccl, expected, input1, world_size)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_all_gather_uint_dist(self):
+        ranks = [2]
+        dtype_list = [np.uint16, np.uint32, np.uint64]
+        shape_format = [
+            [i, -1, [4, 9]] for i in dtype_list] + \
+            [[i, -1, [8]] for i in dtype_list]
+        for world_size in ranks:
+            for shape in shape_format:
+                _, input1 = create_common_tensor(shape, 0, 10)
                 expected = self._construct_excepted_result(input1, world_size)
                 self._test_multiprocess(HcclAllGatherTest._test_all_gather,
                                         HcclAllGatherTest._init_dist_hccl, expected, input1, world_size)
