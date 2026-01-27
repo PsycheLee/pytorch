@@ -213,14 +213,15 @@ class TileConfig:
 
 class FastATileGenerator(TileGenerator):
     def __init__(self, numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
-                 configs, dtype, npu_kernel_type="simd", input_ptr_num=0, dual_reduction=False):
+                 dtype, npu_kernel_type="simd", input_ptr_num=0, dual_reduction=False):
         super().__init__(numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
-                 configs, dtype, npu_kernel_type, input_ptr_num, dual_reduction)
+                 dtype, npu_kernel_type, input_ptr_num, dual_reduction)
 
         self.expert_configs = None
         self.aligned_numel_num = None
         self.num_vector_core = None
         self.max_ub_size_numel = None
+        self.configs = []
 
     def add_multibuffer(self):
         """
@@ -486,6 +487,7 @@ class FastATileGenerator(TileGenerator):
                                          core_num=cfg.vector_core_num)
             temp_config.circle_num = cfg.cal_circle_num()
             self.configs.append(temp_config)
+        return self.configs
 
 
 class NPUFastABucket:
