@@ -890,6 +890,11 @@ public:
         return instance().m_expandable_segments;
     }
 
+    static bool pinned_use_npu_host_register()
+    {
+        return instance().m_pinned_use_npu_host_register;
+    }
+
     static size_t base_addr_aligned_size()
     {
         return instance().m_base_addr_aligned_size;
@@ -924,6 +929,7 @@ private:
     size_t m_max_split_size;
     double m_garbage_collection_threshold;
     bool m_expandable_segments;
+    bool m_pinned_use_npu_host_register;
     bool set_expandable_segments_flag = false;
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
@@ -934,6 +940,7 @@ private:
         : m_max_split_size(std::numeric_limits<size_t>::max()),
           m_garbage_collection_threshold(0),
           m_expandable_segments(false),
+          m_pinned_use_npu_host_register(false),
           m_base_addr_aligned_size(kAlignRoundLarge),
           m_segment_size_mb(0),
           m_roundup_power2_divisions(kRoundUpPowerOfTwoIntervals, 0)
@@ -944,6 +951,7 @@ private:
     size_t parseMaxSplitSize(const std::vector<std::string> &config, size_t i);
     size_t parseGarbageCollectionThreshold(const std::vector<std::string> &config, size_t i);
     size_t parseExpandableSegments(const std::vector<std::string> &config, size_t i);
+    size_t parsePinnedUseNpuHostRegister(const std::vector<std::string> &config, size_t i);
     size_t parseAddrAlignSize(const std::vector<std::string> &config, size_t i);
     size_t parsePageSize(const std::vector<std::string> &config, size_t i);
     size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
@@ -1029,6 +1037,19 @@ size_t CachingAllocatorConfig::parseExpandableSegments(const std::vector<std::st
         }
     } else {
         TORCH_CHECK(false, "Error, expecting expandable_segments value", PTA_ERROR(ErrCode::PARAM));
+    }
+    return i;
+}
+
+size_t CachingAllocatorConfig::parsePinnedUseNpuHostRegister(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+                    "Expected a single True/False argument for pinned_use_npu_host_register", OPS_ERROR(ErrCode::PARAM));
+        m_pinned_use_npu_host_register = (config[i] == "True");
+    } else {
+        TORCH_CHECK(false, "Error, expecting m_pinned_use_npu_host_register value", OPS_ERROR(ErrCode::VALUE));
     }
     return i;
 }
@@ -1200,6 +1221,8 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
         } else if (config[i] == "expandable_segments") {
             set_expandable_segments_flag = true;
             i = parseExpandableSegments(config, i);
+        } else if (config[i] == "pinned_use_npu_host_register") {
+            i = parsePinnedUseNpuHostRegister(config, i);
         } else if (config[i] == "base_addr_aligned_kb") {
             i = parseAddrAlignSize(config, i);
         } else if (config[i] == "page_size") {

@@ -43,6 +43,17 @@ struct Block : public BlockSize {
         : BlockSize(size, ptr), allocated(allocated), event_count(0), streams() {}
 };
 
+void innerInitNPU()
+{
+    // check whether we need std::call_once here
+    C10_LOG_API_USAGE_ONCE("aten.init.npu");
+    c10_npu::NpuSysCtrl::SysStatus status =
+            c10_npu::NpuSysCtrl::GetInstance().Initialize();
+    if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
+        ASCEND_LOGE("Npu init fail.");
+    }
+}
+
 class EventPool {
 public:
     using Event = std::unique_ptr<
@@ -137,12 +148,45 @@ struct HostAllocator {
         // Round up the allocation to the nearest power of two to improve reuse.
         size_t roundSize = c10::llvm::PowerOf2Ceil(size);
         // allocate a new block if no cached allocation is found
-        err = aclrtMallocHost(ptr, roundSize);
-        if (err != ACL_ERROR_NONE) {
-            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
-            return err;
+        bool host_registed = false;
+        if (c10_npu::acl::AclrtMallocHostWithCfgExist()) {
+            aclrtMallocAttrValue attrValue;
+            attrValue.vaFlag = 1;
+
+            aclrtMallocAttribute attributes[1];
+            attributes[0].attr = ACL_RT_MEM_ATTR_VA_FLAG;
+            attributes[0].value = attrValue;
+
+            aclrtMallocConfig cfg;
+            cfg.numAttrs = 1;
+            cfg.attrs = attributes;
+
+            aclError mallocError = c10_npu::acl::AclrtMallocHostWithCfg(ptr, roundSize, &cfg);
+            // if feature not support, then fall back to the old logic
+            if (ACL_ERROR_RT_FEATURE_NOT_SUPPORT == mallocError) {
+                ASCEND_LOGD("The current version of driver does not support the VA address normalization feature.");
+                NPU_CHECK_ERROR(aclrtMallocHost(ptr, roundSize), "aclrtMallocHost");
+            } else {
+                NPU_CHECK_ERROR(mallocError, "aclrtMallocHostWithCfg");
+                if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_npu_host_register()) {
+                    if (c10_npu::acl::AclrtHostRegisterV2(*ptr, roundSize, ACL_HOST_REG_MAPPED) != ACL_ERROR_NONE) {
+                        NPU_CHECK_ERROR(aclrtFreeHost(*ptr));
+                        TORCH_CHECK(false, "aclrtHostRegister failed.", PTA_ERROR(ErrCode::ACL));
+                    }
+                    host_registed = true;
+                    ASCEND_LOGD("Host memory registered successfully, the ptr is %p", *ptr);
+                }
+            }
+        } else {
+            aclError err = aclrtMallocHost(ptr, roundSize);
+            if (err != ACL_ERROR_NONE) {
+                CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+                return err;
+            }
         }
 
+        TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_resgiter.count(*ptr) == 0);
+        use_host_resgiter[*ptr] = host_registed;
         blocks.insert({*ptr, Block(roundSize, *ptr, true)});
         return ACL_ERROR_NONE;
     }
@@ -251,10 +295,19 @@ struct HostAllocator {
                 ++it;
                 continue;
             }
-            aclError err = aclrtFreeHost(block.ptr);
+
+            void* ptr = block.ptr;
+            TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_resgiter.count(ptr) == 1);
+            bool use_register = use_host_resgiter[ptr];
+            if (use_register) {
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtHostUnregister(ptr), "aclrtHostUnregister");
+            }
+
+            aclError err = aclrtFreeHost(ptr);
             if (err != ACL_ERROR_NONE) {
                 CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
             }
+            use_host_resgiter.erase(ptr);
             it = blocks.erase(it);
         }
     }
@@ -304,6 +357,8 @@ private:
 
     // outstanding ACL events
     std::deque<std::pair<EventPool::Event, void *>> npu_events;
+
+    ska::flat_hash_map<void*, bool> use_host_resgiter;
 };
 } // namespace
 
@@ -324,6 +379,15 @@ aclError CachingHostAllocator_recordEvent(
 
 bool CachingHostAllocator_isPinned(void *ptr)
 {
+    if (c10_npu::acl::AclrtPointerGetAttributesExist()) {
+        innerInitNPU();
+        if (c10_npu::GetLocalDevice() < 0) {
+            c10_npu::SetCurrentDevice();
+        }
+        aclrtPtrAttributes attributes;
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtPointerGetAttributes(ptr, &attributes), "aclrtPointerGetAttributes");
+        return ACL_MEM_LOCATION_TYPE_HOST == attributes.location.type;
+    }
     return getHostAllocator().isPinndPtr(ptr);
 }
 
@@ -380,12 +444,7 @@ at::Allocator *getCachingHostAllocator()
 
 c10::Allocator *getPinnedMemoryAllocator()
 {
-    C10_LOG_API_USAGE_ONCE("aten.init.npu");
-    c10_npu::NpuSysCtrl::SysStatus status =
-        c10_npu::NpuSysCtrl::GetInstance().Initialize();
-    if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
-        ASCEND_LOGE("Npu init fail.");
-    }
+    innerInitNPU();
     return getCachingHostAllocator();
 }
 
@@ -409,7 +468,7 @@ aclError process_unregistered_mem_location_type(c10_npu::NPUStream stream, aclrt
 void process_host_mem_location_type(c10_npu::NPUStream stream, aclrtMemcpyKind kind, void* ptr)
 {
     ASCEND_LOGD("The memory is registered.");
-    if (CachingHostAllocator_isPinned(ptr)) {
+    if (getHostAllocator().isPinndPtr(ptr)) {
         ASCEND_LOGD("The ptr is allocated by torch_npu, then need to record stream.");
         NPU_CHECK_ERROR(CachingHostAllocator_recordEvent(ptr, kind, stream), "stream record failed.");
     }
@@ -431,7 +490,7 @@ void process_non_blocking_copy(void* ptr, void* currentPtr, c10_npu::NPUStream s
         }
     } else {
         ASCEND_LOGD("The AclrtPointerGetAttributes func does not exist.")
-        if (CachingHostAllocator_isPinned(ptr)) {
+        if (getHostAllocator().isPinndPtr(ptr)) {
             ASCEND_LOGD("The ptr is allocated by torch_npu, then need to record stream.");
             NPU_CHECK_ERROR(CachingHostAllocator_recordEvent(ptr, kind, stream), "stream record failed.");
         } else {
