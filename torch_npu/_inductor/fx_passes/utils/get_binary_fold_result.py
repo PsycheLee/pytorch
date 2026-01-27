@@ -149,6 +149,8 @@ def propagate_fake_tensor(node, input_node, simulate_fn):
         for inp in input_node:
             if 'val' in inp.meta:
                 fake_inputs.append(inp.meta['val'])
+        if len(fake_inputs) == 0:
+            return
         fake_out = simulate_fn(fake_inputs)
         node.meta['val'] = fake_out
         return
