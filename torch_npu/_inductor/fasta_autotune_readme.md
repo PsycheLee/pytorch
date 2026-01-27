@@ -505,29 +505,383 @@ fast_a_log_message(content=f"low dim axis is {self.low_dims}", tag='tile_gen')
 
 ---
 
-#### 4.2 get_block_and_sub_list() 方法 (247-306行)
+#### 4.2 get_block_and_sub_list() 方法详解 (247-306行)
 
-**功能**: 生成 block 和 sub_block 的候选列表
+**功能**: SampleStack 模式下生成 block 和 sub_block 的候选列表
 
-**参数说明**:
-- `start_core_num`: 起始核心数（大值 → 小block）
-- `stop_core_num`: 停止核心数（小值 → 大block）
-- `start_ub`: 起始UB使用率（大值）
-- `stop_ub`: 停止UB使用率（小值）
+---
 
-**生成策略**:
+##### 方法签名
+
 ```python
-# 对每个轴
-if axis in split_axis:
-    # 生成不同核心数对应的block大小
-    block_list = [ceil_divide(numel, core_num)
-                  for core_num in range(start, stop, step)]
+def get_block_and_sub_list(self, start_core_num, stop_core_num, core_num_step,
+                           start_ub, stop_ub, sub_block_step):
+    """
+    生成 block 和 sub_block 列表
 
-if axis in tiling_axis:
-    # 对每个block，生成多个sub_block候选
-    for b in block_list:
-        sub_block_list = range(start_sub_block, stop_sub_block, -step)
-        final_list.append([b, sb] for sb in sub_block_list)
+    参数:
+        start_core_num(int): 起始核心数（大值 → 小block）
+        stop_core_num(int): 停止核心数（小值 → 大block）
+        core_num_step(int): 核心数步长
+        start_ub(float): 起始UB大小（大值）
+        stop_ub(float): 停止UB大小（小值）
+        sub_block_step(int): sub_block步长
+    """
+```
+
+---
+
+##### 核心逻辑
+
+**对每个轴的处理流程**:
+
+```python
+for axis, _ in enumerate(self.axis_name):
+    final_list = []
+
+    # 情况1: 轴不在 tiling 或 split 中
+    if not self.is_axis_in_tiling_or_split(axis):
+        final_list.append([1, 1])  # 不进行分块
+        continue
+
+    # 情况2: 轴在 split_axis 中（需要分到不同核心）
+    elif axis in self.split_axis:
+        # 特殊处理: 持久化reduction轴
+        if self.persistent_reduction and self.axis_name[axis][0] == "r":
+            final_list = [[self.blocks[axis], self.blocks[axis]]]
+            continue
+
+        # 生成不同核心数对应的block大小
+        block_list = []
+        for use_core_num in range(start_core_num, stop_core_num - core_num_step, -core_num_step):
+            block_list.append(math.ceil(self.numels[axis] / use_core_num))
+
+        # 去重并排序（从大到小）
+        block_set = set(block_list)
+        block_list = sorted(list(block_set), reverse=True)
+
+    # 情况3: 轴不在 split_axis 中
+    else:
+        block_list = [self.blocks[axis]]  # 使用默认block大小
+
+    # 对每个block生成sub_block
+    if self.persistent_reduction and self.axis_name[axis][0] == "r":
+        # 持久化reduction: sub_block = block
+        for b in block_list:
+            final_list.append([b, b])
+
+    elif axis in self.tiling_axis and axis not in self.no_loop_axis:
+        # 正常tiling轴: 生成多个sub_block
+        for b in block_list:
+            start_sub_block = min(self.aligned_numel(b), start_ub)
+
+            if b > 32:
+                # 大block: 生成一系列sub_block
+                stop_sub_block = stop_ub
+                sub_block_list = list(range(
+                    start_sub_block,
+                    stop_sub_block - sub_block_step,
+                    -sub_block_step
+                ))
+
+                # 持久化reduction: 添加更多小值
+                if self.persistent_reduction:
+                    add_list = list(range(stop_sub_block - 1, 0, -1))
+                    sub_block_list += add_list
+            else:
+                # 小block: 直接到1
+                stop_sub_block = 1
+                sub_block_list = list(range(start_sub_block, stop_sub_block - 1, -1))
+
+            for sb in sub_block_list:
+                final_list.append([b, sb])
+
+    else:
+        # 其他情况: sub_block = block
+        for b in block_list:
+            final_list.append([b, b])
+
+    block_and_sub_list_in_function.append(final_list)
+```
+
+---
+
+##### 参数说明
+
+| 参数 | 类型 | 含义 | 示例 |
+|------|------|------|------|
+| `start_core_num` | int | 起始核心数 | 32 |
+| `stop_core_num` | int | 停止核心数 | 1 |
+| `core_num_step` | int | 核心数步长 | 1 |
+| `start_ub` | int | 起始UB大小（对齐后） | 65536 |
+| `stop_ub` | int | 停止UB大小 | 8 |
+| `sub_block_step` | int | sub_block步长 | 8 |
+
+---
+
+##### 示例：2维tensor [1024, 1024]
+
+```python
+# 输入
+numels = [1024, 1024]
+split_axis = [0, 1]
+tiling_axis = [0, 1]
+start_core_num = 32
+stop_core_num = 1
+start_ub = 65536
+stop_ub = 8
+sub_block_step = 8
+
+# Axis 0 处理:
+# block_list = [ceil(1024/32), ceil(1024/31), ..., ceil(1024/1)]
+# block_list = [32, 33, 34, 41, 45, 51, 64, 128, 256, 512, 1024]
+
+# 对 block=512:
+#   start_sub_block = min(aligned(512), 65536) = 512
+#   sub_block_list = [512, 504, 496, ..., 16, 8]
+#   final_list 添加: [512, 512], [512, 504], [512, 496], ..., [512, 8]
+
+# 对 block=64:
+#   start_sub_block = min(aligned(64), 65536) = 64
+#   sub_block_list = [64, 56, 48, 40, 32, 24, 16, 8]
+#   final_list 添加: [64, 64], [64, 56], ..., [64, 8]
+
+# Axis 1 处理: 同理
+
+# 返回:
+# [
+#   [[32,32], [33,33], ..., [1024,1024], [1024,992], ..., [1024,8]],  # axis 0
+#   [[32,32], [33,33], ..., [1024,1024], [1024,992], ..., [1024,8]]   # axis 1
+# ]
+```
+
+---
+
+##### 关键特性
+
+1. **去重处理**: 使用 `set()` 去除重复的 block 大小
+2. **对齐处理**: 使用 `aligned_numel()` 对齐 UB 大小
+3. **特殊处理持久化reduction**: sub_block 可以小于 stop_ub
+4. **分步生成**: sub_block 按步长递减，避免生成过多配置
+
+---
+
+#### 4.3 get_block_and_sub_list_ceil_divide() 方法详解 (330-391行)
+
+**功能**: Expert 模式下生成 block 和 sub_block 的候选列表
+
+**核心区别**: 使用 `ceil_divide` 和基于循环次数的 sub_block 生成策略
+
+---
+
+##### 方法签名
+
+```python
+def get_block_and_sub_list_ceil_divide(self, start_core_num, stop_core_num,
+                                       core_num_step, stop_ub):
+    """
+    使用 ceil_divide 方法生成 block 和 sub_block 列表
+
+    参数:
+        start_core_num(int): 起始核心数（大值 → 小block）
+        stop_core_num(int): 停止核心数（小值 → 大block）
+        core_num_step(int): 核心数步长
+        stop_ub(float): 停止UB大小
+    """
+```
+
+---
+
+##### 核心逻辑
+
+**第一步: 选择对齐轴** (340-351行)
+
+```python
+aligned_axis = []
+not_r_axis = []
+r_axis = []
+
+# 分类轴
+for axis, name in enumerate(self.axis_name):
+    if self.persistent_reduction and name[0] == "r":
+        r_axis.append(axis)  # reduction轴
+    else:
+        not_r_axis.append(axis)
+
+# 选择对齐轴
+if len(r_axis) > 0 and self.numels[r_axis[0]] % self.aligned_numel_num == 0:
+    aligned_axis.append(r_axis[0])  # 优先选择reduction轴
+else:
+    aligned_axis.append(max(not_r_axis))  # 否则选择最大非reduction轴
+```
+
+**对齐轴的作用**: 该轴的 sub_block 会严格对齐到 `aligned_numel` (32/dtype_bytes)
+
+---
+
+**第二步: 生成配置** (353-390行)
+
+```python
+block_and_sub_list_in_function = []
+
+for axis, _ in enumerate(self.axis_name):
+    final_list = []
+
+    # 情况1: 轴不在 tiling/split 中 或 是持久化reduction轴
+    if (not self.is_axis_in_tiling_or_split(axis)) or \
+       (self.persistent_reduction and self.axis_name[axis][0] == "r"):
+        final_list = [[self.blocks[axis], self.blocks[axis]]]
+        continue
+
+    # 情况2: 生成block列表
+    block_list = []
+    if axis in self.split_axis:
+        for use_core_num in range(start_core_num, stop_core_num - core_num_step, -core_num_step):
+            block_list.append(ceil_divide(self.numels[axis], use_core_num))
+        block_set = set(block_list)
+        block_list = sorted(list(block_set), reverse=True)
+    else:
+        block_list = [self.blocks[axis]]
+
+    # 情况3: 生成sub_block（使用循环次数策略）
+    if axis in self.tiling_axis and axis not in self.no_loop_axis:
+        for b in block_list:
+            aligned_flag = axis in aligned_axis  # 是否对齐轴
+
+            if b > 32:
+                if aligned_flag:
+                    this_time_stop_ub = self.aligned_numel(stop_ub)  # 对齐
+                else:
+                    this_time_stop_ub = stop_ub  # 不对齐
+            else:
+                this_time_stop_ub = 1
+
+            # 使用基于循环次数的方法生成sub_block
+            sub_block_list = self.cal_sub_blocks_with_circle_num(
+                block_size=b,
+                this_stop_ub=this_time_stop_ub,
+                aligned=aligned_flag
+            )
+
+            for sb in sub_block_list:
+                final_list.append([b, sb])
+
+    else:
+        # 其他情况: sub_block = block
+        for b in block_list:
+            final_list.append([b, b])
+
+    block_and_sub_list_in_function.append(final_list)
+```
+
+---
+
+##### 辅助方法: cal_sub_blocks_with_circle_num()
+
+**功能**: 基于循环次数生成 sub_block 列表
+
+```python
+def cal_sub_blocks_with_circle_num(self, block_size, this_stop_ub, aligned=False):
+    this_sub_block_set = set()
+    last_sub_block = block_size + 2 * self.aligned_numel_num
+
+    # 尝试不同的循环次数
+    for this_circle_num in range(1, block_size + 1):
+        this_sub_block = ceil_divide(block_size, this_circle_num)
+
+        # 如果太小，停止
+        if this_sub_block < this_stop_ub:
+            break
+
+        # 检查间隔或是否小于32
+        if (last_sub_block - this_sub_block >= self.aligned_numel_num) or this_sub_block < 32:
+            if aligned:
+                this_sub_block_set.add(self.strict_aligned_numel(this_sub_block))
+            else:
+                this_sub_block_set.add(this_sub_block)
+            last_sub_block = this_sub_block
+
+    return sorted(list(this_sub_block_set), reverse=True)
+```
+
+**核心思想**:
+- `circle_num = ceil(block_size / sub_block_size)`
+- 不同的 `circle_num` 对应不同的 sub_block 大小
+- 通过间隔控制避免生成太多相似的配置
+
+---
+
+##### 示例对比
+
+**假设**: tensor [1024, 1024], block_size=512
+
+**get_block_and_sub_list (SampleStack)**:
+```python
+# 按固定步长递减
+sub_block_list = [512, 504, 496, 488, ..., 16, 8]
+# 数量: (512 - 8) / 8 + 1 = 64 个
+```
+
+**get_block_and_sub_list_ceil_divide (Expert)**:
+```python
+# 基于循环次数
+circle_num=1:  sub_block=512  (ceil(512/1))
+circle_num=2:  sub_block=256  (ceil(512/2))
+circle_num=3:  sub_block=171  (ceil(512/3))
+circle_num=4:  sub_block=128  (ceil(512/4))
+...
+circle_num=64: sub_block=8   (ceil(512/64))
+
+# 间隔过滤后: [512, 256, 171, 128, 103, 85, 73, 64, 57, 51, 46, 43, 40, 37, 35, 32, 26, 23, 21, 20, 19, 18]
+# 数量: 约 20-30 个（远少于 SampleStack）
+```
+
+---
+
+##### 两种方法对比
+
+| 特性 | get_block_and_sub_list | get_block_and_sub_list_ceil_divide |
+|------|------------------------|-------------------------------------|
+| **使用模式** | SampleStack | Expert |
+| **sub_block生成** | 固定步长递减 | 基于循环次数 |
+| **配置数量** | 较多 | 较少 |
+| **覆盖范围** | 连续覆盖 | 关键点覆盖 |
+| **对齐处理** | 简单对齐 | 选择性严格对齐 |
+| **适用场景** | 充分搜索 | 快速筛选 |
+
+---
+
+##### 关键概念解释
+
+**什么是 circle_num（循环次数）？**
+
+```python
+circle_num = ceil(block_size / sub_block_size)
+
+# 例如: block_size=512, sub_block_size=64
+# circle_num = ceil(512 / 64) = 8
+# 含义: 需要循环8次才能处理完512个元素
+
+# 例如: block_size=512, sub_block_size=512
+# circle_num = ceil(512 / 512) = 1
+# 含义: 只需1次循环
+```
+
+**为什么基于 circle_num 生成？**
+
+1. **性能关键点**: circle_num 是决定 kernel 性能的关键因素
+2. **减少配置**: 只测试关键的 circle_num 值（1, 2, 3, 4, 8, 16...）
+3. **避免冗余**: 相邻的 circle_num 对应的 sub_block 差异不大
+
+**对齐轴的作用**:
+
+```python
+# 假设 aligned_numel_num = 8 (float32)
+# 对齐轴: sub_block 必须是 8 的倍数
+# [512, 256, 128, 64, 32, 16, 8]
+
+# 非对齐轴: sub_block 可以是任意值
+# [512, 256, 171, 128, 103, 85, 73, 64, ...]
 ```
 
 ---
