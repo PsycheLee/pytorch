@@ -1,4 +1,5 @@
 import os
+import tempfile
 import torch
 import torch.distributed as dist
 import torch.multiprocessing as mp
@@ -15,11 +16,19 @@ class HcclGatherTest(TestCase):
     @staticmethod
     def _set_spawn_env():
         init_method = os.environ.get("INIT_METHOD", "env://")
-        if init_method != "env://":
-            return
-        os.environ.setdefault('MASTER_ADDR', '127.0.0.1')
-        if "MASTER_PORT" not in os.environ:
-            os.environ["MASTER_PORT"] = str(find_free_port())
+        if init_method == "env://":
+            os.environ.setdefault('MASTER_ADDR', '127.0.0.1')
+            if "MASTER_PORT" not in os.environ:
+                os.environ["MASTER_PORT"] = str(find_free_port())
+            return None
+        if not init_method.startswith("file://"):
+            return None
+        old_init_method = init_method
+        init_path = init_method[len("file://"):]
+        init_dir = os.path.dirname(init_path) if init_path else None
+        with tempfile.NamedTemporaryFile(prefix="shared_init_file_", dir=init_dir, delete=False) as tmp_file:
+            os.environ["INIT_METHOD"] = f"file://{tmp_file.name}"
+        return old_init_method
 
     @classmethod
     def _init_dist_hccl(cls, rank, world_size):
@@ -91,7 +100,7 @@ class HcclGatherTest(TestCase):
 
 
     def _test_multiprocess(self, f, init_pg, proc_data, world_size):
-        self._set_spawn_env()
+        old_init_method = self._set_spawn_env()
         input1, output1, expected = proc_data
         ctx = mp.get_context('spawn')
         c2p = ctx.Queue(world_size)
@@ -116,6 +125,8 @@ class HcclGatherTest(TestCase):
 
         for p in ps:
             p.join()
+        if old_init_method is not None:
+            os.environ["INIT_METHOD"] = old_init_method
 
     @skipIfUnsupportMultiNPU(2)
     def test_gather_dist(self):
