@@ -223,14 +223,12 @@ private:
             } else {
                 NPU_CHECK_ERROR(mallocError, "aclrtMallocHostWithCfg");
                 if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_npu_host_register()) {
-                    void *svmPtr = nullptr;
-                    aclrtHostRegisterType regType = ACL_HOST_REGISTER_MAPPED;
-                    if (c10_npu::acl::AclrtHostRegister(*ptr, size, regType, &svmPtr) != ACL_ERROR_NONE){
+                    if (c10_npu::acl::AclrtHostRegisterV2(*ptr, size, ACL_HOST_REG_MAPPED) != ACL_ERROR_NONE){
                         NPU_CHECK_ERROR(aclrtFreeHost(*ptr));
                         TORCH_CHECK(false, "aclrtHostRegister failed.", PTA_ERROR(ErrCode::ACL));
                     }
                     host_registed = true;
-                    ASCEND_LOGD("Host memory registered successfully, the ptr is %p, the svmPtr is %p", *ptr, svmPtr);
+                    ASCEND_LOGD("Host memory registered successfully, the ptr is %p", *ptr);
                 }
             }
         } else {
