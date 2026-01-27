@@ -253,6 +253,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
 
 namespace c10_npu {
 
+// test
 struct MemUceInfo {
     int device;
     aclrtMemUceInfo info[MAX_MEM_UCE_INFO_ARRAY_SIZE];
@@ -275,6 +276,7 @@ struct MemUceInfo {
     }
 };
 
+// test
 C10_NPU_API const char *c10_npu_get_error_message();
 
 C10_NPU_API const std::string c10_npu_check_error_message(std::string& errmsg);
@@ -307,4 +309,5 @@ std::string handleSuspectRemoteError(int errorCode);
 
 bool isCannOOM(const std::string &errMsg);
 
+// test
 } // namespace c10_npu

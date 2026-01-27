@@ -14,6 +14,7 @@ struct aclrtMemUsageInfo;
 struct aclOpExecutor;
 struct aclrtUuid;
 struct aclrtIpcEventHandle;
+// test
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -42,6 +43,7 @@ enum aclrtDevResLimitType {
 };
 using aclrtDevResLimitType = enum aclrtDevResLimitType;
 
+// test
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
  */
@@ -338,6 +340,8 @@ aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
 aclError AclrtValueWait(void* event, aclrtStream stream);
 
 aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream);
+
+// test
 
 } // namespace acl
 } // namespace c10_npu

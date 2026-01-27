@@ -1,6 +1,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
 
@@ -31,6 +32,7 @@ std::unordered_map<ErrCode, std::string> errCodeMap = {
     {ErrCode::GE, "call ge api failed"}
 };
 
+// test
 c10::WarningHandler* getBaseHandler_()
 {
     static c10::WarningHandler warning_handler_ = c10::WarningHandler();
@@ -112,6 +114,7 @@ void clear_mem_uce_info()
     memUceInfo.clear();
 }
 
+// test
 const std::string c10_npu_check_error_message(std::string& errmsg)
 {
     static const std::regex errorRegex(R"(^E[1-9A-Z]9999)");
@@ -167,6 +170,7 @@ const char *c10_npu_get_error_message()
     }
 }
 
+// test
 void record_mem_hbm_ecc_error()
 {
     MemUceInfo memUceInfo_;

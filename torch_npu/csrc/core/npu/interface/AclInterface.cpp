@@ -120,6 +120,7 @@ LOAD_FUNCTION(aclrtDeviceGetUuid)
 LOAD_FUNCTION(aclrtMallocHostWithCfg)
 LOAD_FUNCTION(aclrtValueWait)
 LOAD_FUNCTION(aclrtValueWrite)
+// test
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -1561,6 +1562,8 @@ aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid* uuid)
     TORCH_CHECK(func, "Failed to find function aclrtDeviceGetUuid", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(deviceId, uuid);
 }
+
+// test
 
 } // namespace acl
 } // namespace c10
