@@ -1,5 +1,7 @@
 import os
 import tempfile
+import socket
+from random import randint
 import torch
 import torch.distributed as dist
 import torch.multiprocessing as mp
@@ -14,21 +16,65 @@ class HcclGatherTest(TestCase):
     _UINT_DTYPES = (torch.uint16, torch.uint32, torch.uint64)
 
     @staticmethod
+    def _ports_available(base_port, count):
+        sockets = []
+        try:
+            for port in range(base_port, base_port + count):
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("0.0.0.0", port))
+                sockets.append(sock)
+            return True
+        except OSError:
+            return False
+        finally:
+            for sock in sockets:
+                sock.close()
+
+    @classmethod
+    def _find_free_port_range(cls, count=16, start=20000, end=60000, attempts=100):
+        upper = end - count
+        if upper <= start:
+            return int(find_free_port())
+        for _ in range(attempts):
+            base_port = randint(start, upper)
+            if cls._ports_available(base_port, count):
+                return base_port
+        return int(find_free_port())
+
+    @staticmethod
     def _set_spawn_env():
+        cleanup = {}
+        def set_if_absent(key, value):
+            if key not in os.environ:
+                cleanup[key] = None
+                os.environ[key] = value
+
         init_method = os.environ.get("INIT_METHOD", "env://")
         if init_method == "env://":
-            os.environ.setdefault('MASTER_ADDR', '127.0.0.1')
-            if "MASTER_PORT" not in os.environ:
-                os.environ["MASTER_PORT"] = str(find_free_port())
-            return None
-        if not init_method.startswith("file://"):
-            return None
-        old_init_method = init_method
-        init_path = init_method[len("file://"):]
-        init_dir = os.path.dirname(init_path) if init_path else None
-        with tempfile.NamedTemporaryFile(prefix="shared_init_file_", dir=init_dir, delete=False) as tmp_file:
-            os.environ["INIT_METHOD"] = f"file://{tmp_file.name}"
-        return old_init_method
+            set_if_absent('MASTER_ADDR', '127.0.0.1')
+            set_if_absent('MASTER_PORT', str(find_free_port()))
+        elif init_method.startswith("file://"):
+            cleanup["INIT_METHOD"] = init_method
+            init_path = init_method[len("file://"):]
+            init_dir = os.path.dirname(init_path) if init_path else None
+            with tempfile.NamedTemporaryFile(prefix="shared_init_file_", dir=init_dir, delete=False) as tmp_file:
+                os.environ["INIT_METHOD"] = f"file://{tmp_file.name}"
+
+        if "HCCL_IF_BASE_PORT" not in os.environ:
+            cleanup["HCCL_IF_BASE_PORT"] = None
+            os.environ["HCCL_IF_BASE_PORT"] = str(
+                HcclGatherTest._find_free_port_range()
+            )
+        return cleanup
+
+    @staticmethod
+    def _restore_spawn_env(cleanup):
+        for key, old_value in cleanup.items():
+            if old_value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old_value
 
     @classmethod
     def _init_dist_hccl(cls, rank, world_size):
@@ -100,7 +146,7 @@ class HcclGatherTest(TestCase):
 
 
     def _test_multiprocess(self, f, init_pg, proc_data, world_size):
-        old_init_method = self._set_spawn_env()
+        cleanup = self._set_spawn_env()
         input1, output1, expected = proc_data
         ctx = mp.get_context('spawn')
         c2p = ctx.Queue(world_size)
@@ -125,6 +171,7 @@ class HcclGatherTest(TestCase):
 
         for p in ps:
             p.join()
+        self._restore_spawn_env(cleanup)
         if old_init_method is not None:
             os.environ["INIT_METHOD"] = old_init_method
 

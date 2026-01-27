@@ -5,35 +5,3 @@ setuptools
 auditwheel
 
 torch==2.9.0
-
-test_all_gather_dist_different_shape (__main__.HcclAllGatherTest) ... Process SpawnProcess-22:
-Process SpawnProcess-21:
-Traceback (most recent call last):
-  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/multiprocessing/process.py", line 314, in _bootstrap
-    self.run()
-  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/multiprocessing/process.py", line 108, in run
-    self._target(*self._args, **self._kwargs)
-  File "/home/w00959236/codebase/pytorch/test/distributed/test_allgather.py", line 216, in _test_all_gather_different_shape
-    pg.all_gather(gather_tensor, input1)
-  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/site-packages/torch/distributed/c10d_logger.py", line 81, in wrapper
-    return func(*args, **kwargs)
-  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/site-packages/torch/distributed/distributed_c10d.py", line 3728, in all_gather
-    work = group.allgather([tensor_list], [tensor])
-RuntimeError: create_config:build/CMakeFiles/torch_npu.dir/compiler_depend.ts:142 HCCL function error: hcclCommInitRootInfoConfig(numRanks, &rootInfo, rank, config, &(comm->hcclComm_)), error code is 7 
-[ERROR] 2026-01-27-15:07:46 (PID:856962, Device:1, RankID:-1) ERR02200 DIST call hccl api failed.
-[PID: 856962] 2026-01-27-15:07:46.302.237 Bind_Failed(EJ0003): Failed to bind the IP port. Reason: The IP address and port have been bound already.
-
-Traceback (most recent call last):
-  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/multiprocessing/process.py", line 314, in _bootstrap
-    self.run()
-  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/multiprocessing/process.py", line 108, in run
-    self._target(*self._args, **self._kwargs)
-  File "/home/w00959236/codebase/pytorch/test/distributed/test_allgather.py", line 216, in _test_all_gather_different_shape
-    pg.all_gather(gather_tensor, input1)
-  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/site-packages/torch/distributed/c10d_logger.py", line 81, in wrapper
-    return func(*args, **kwargs)
-  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/site-packages/torch/distributed/distributed_c10d.py", line 3728, in all_gather
-    work = group.allgather([tensor_list], [tensor])
-RuntimeError: create_config:build/CMakeFiles/torch_npu.dir/compiler_depend.ts:142 HCCL function error: hcclCommInitRootInfoConfig(numRanks, &rootInfo, rank, config, &(comm->hcclComm_)), error code is 7 
-[ERROR] 2026-01-27-15:07:46 (PID:856886, Device:0, RankID:-1) ERR02200 DIST call hccl api failed.
-[PID: 856886] 2026-01-27-15:07:46.302.729 Bind_Failed(EJ0003): Failed to bind the IP port. Reason: The IP address and port have been bound already.
