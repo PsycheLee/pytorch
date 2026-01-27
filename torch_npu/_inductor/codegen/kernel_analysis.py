@@ -230,10 +230,9 @@ class ReductionAnalysis:
         return sizes
 
     def dense_reduction_list(self) -> List[str]:
- 	 
- 	         reduction_sizes = [f"{x.name.upper()}BLOCK_SUB" for x in self.kernel.reduction_axis_list()]
- 	         reduction_sizes = list(reversed(reduction_sizes))
- 	         return reduction_sizes
+        reduction_sizes = [f"{x.name.upper()}BLOCK_SUB" for x in self.kernel.reduction_axis_list()]
+        reduction_sizes = list(reversed(reduction_sizes))
+        return reduction_sizes
  	 
     def dense_post_reduction_list(self) -> List[str]:
         reduction_list_str = f"{' * '.join(self.dense_reduction_list())}"
