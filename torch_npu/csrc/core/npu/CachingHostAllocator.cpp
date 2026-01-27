@@ -223,7 +223,7 @@ private:
             } else {
                 NPU_CHECK_ERROR(mallocError, "aclrtMallocHostWithCfg");
                 if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_npu_host_register()) {
-                    if (c10_npu::acl::AclrtHostRegisterV2(*ptr, size, ACL_HOST_REG_MAPPED) != ACL_ERROR_NONE){
+                    if (c10_npu::acl::AclrtHostRegisterV2(*ptr, size, ACL_HOST_REG_MAPPED) != ACL_ERROR_NONE) {
                         NPU_CHECK_ERROR(aclrtFreeHost(*ptr));
                         TORCH_CHECK(false, "aclrtHostRegister failed.", PTA_ERROR(ErrCode::ACL));
                     }
