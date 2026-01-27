@@ -34,12 +34,23 @@ void process_host_mem_location_type(const c10::Storage& storage, c10_npu::NPUStr
 // process non_blocking copy between host and device
 void process_non_blocking_copy(const c10::Storage& storage, void *currentPtr, c10_npu::NPUStream stream, aclrtMemcpyKind kind);
 
+void innerInitNPU();
+
 TORCH_NPU_API bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream);
 
 // Releases cached pinned memory allocations via npuHostFree
 TORCH_NPU_API void CachingHostAllocator_emptyCache();
 
 inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
+    if (c10_npu::acl::AclrtPointerGetAttributesExist()) {
+        innerInitNPU();
+        if (c10_npu::GetLocalDevice() < 0) {
+            c10_npu::SetCurrentDevice();
+        }
+        aclrtPtrAttributes attributes;
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtPointerGetAttributes(ptr, &attributes), "aclrtPointerGetAttributes");
+        return ACL_MEM_LOCATION_TYPE_HOST == attributes.location.type;
+    }
     return at_npu::native::ptr_exist(ptr);
 }
 
