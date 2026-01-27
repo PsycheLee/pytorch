@@ -1,10 +1,11 @@
-from unittest import skip
+from unittest
 import torch
 from torch.testing._internal.common_utils import run_tests
 from testutils import TestUtils
 import torch_npu
 
 
+@unittest.skip("This test is not supported yet")
 class Test_issue59(TestUtils):
     def layernorm_backward(self, x, y, z):
         sum = torch.sum(x)
@@ -20,7 +21,6 @@ class Test_issue59(TestUtils):
         mean_2 = rsqrt / torch.numel(rsqrt)
         return mul, add, mean_2
 
-    @skip("skip ci error")
     def test_issue59(self):
         device = 'npu'
         x = torch.randn((1, 1024), device=device, dtype=torch.float32)
