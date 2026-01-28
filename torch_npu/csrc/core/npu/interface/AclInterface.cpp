@@ -1020,6 +1020,21 @@ aclError AclmdlRIDestroy(aclmdlRI modelRI)
     return func(modelRI);
 }
 
+
+size_t AddPadSize()
+{
+    static size_t add_size = -1;
+    if (add_size == -1) {
+        if (GetSocVersion() >= SocVersion::Ascend910_95) {
+            add_size = 0;
+        } else {
+            add_size = 32;
+        }
+    }
+    return add_size;
+}
+
+
 bool IsCaptureSupported()
 {
     static bool is_support = false;
