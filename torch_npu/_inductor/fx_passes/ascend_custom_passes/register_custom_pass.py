@@ -19,7 +19,7 @@ def register_custom_pass(pass_type: int = PassType.PRE, fx_pass_level: int = FxP
         shut_down_list = [p.strip() for p in shut_down_str.split(',') if p.strip()]
         # 如果函数名在关闭列表中，则跳过注册（关闭该 pass）
         if fn.__name__ in shut_down_list:
-            log.debug(f"Skipping registration of {fn.__name__} due to SHUT_DOWN_FX_PASS_LIST")
+            log.debug(f"Ingnoring registration of {fn.__name__}")
             return fn  # 返回原函数，不注册
         else:
             # 否则正常注册
