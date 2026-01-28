@@ -11,6 +11,7 @@ torch_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu.default_stream",
         "torch.npu.stream",
         "torch.npu.set_stream",
+        "torch_npu.npu.synchronize"
     ],
     TorchInGraphFunctionVariable,
 )
