@@ -48,7 +48,7 @@ bool checkFilePathReadable(const std::string& file)
     return false;
 }
 
-// HCCL DataType mapping, test
+// HCCL DataType mapping
 std::map<at::ScalarType, HcclDataType> kScalarTypeToHcclDataType = {
     {at::kByte, HCCL_DATA_TYPE_UINT8},
     {at::kChar, HCCL_DATA_TYPE_INT8},
@@ -62,7 +62,7 @@ std::map<at::ScalarType, HcclDataType> kScalarTypeToHcclDataType = {
     {at::kBFloat16, HCCL_DATA_TYPE_BFP16},
     {at::ScalarType::Float8_e4m3fn, HCCL_DATA_TYPE_FP8E4M3},
     {at::ScalarType::Float8_e5m2, HCCL_DATA_TYPE_FP8E5M2},
-};
+}; // test
 
 // test
 std::map<HcclDataType, std::string> kHcclDataTypeToStringMap = {
