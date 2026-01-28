@@ -1,11 +1,13 @@
-from typing import cast, Optional, Callable
+from collections import defaultdict
+from functools import reduce
+from typing import cast, Callable, Optional, Sequence, Union
+import operator
 
 import torch
 from torch import distributed as dist
-from torch.distributed.distributed_c10d import _resolve_process_group
-from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_enabled, TrainingState
+from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_enabled
 from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
-from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup, AllGatherState
+from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup
 from torch.distributed.distributed_c10d import ReduceOp
 from torch.distributed.tensor import DTensor
 from torch.distributed.device_mesh import _get_device_handle
@@ -14,11 +16,60 @@ from torch.distributed.fsdp._fully_shard._fsdp_common import (
     _get_dim0_padded_size,
     _raise_assert_with_print,
     _to_dtype_if_needed,
+    TrainingState,
 )
 
 from torch.distributed.fsdp._fully_shard._fsdp_collectives import _get_gradient_divide_factors, foreach_reduce_scatter_copy_in, _div_if_needed
 
 import torch_npu
+
+
+class FSDPMemCache:
+    def __init__(self):
+        self.buffers = defaultdict(list) # dtype -> buffer list
+        self.used = defaultdict(list)    # dtype -> bool list
+
+    def _get_storage_ptr(self, tensor: torch.Tensor) -> int:
+        return tensor.storage().data_ptr()
+
+    def allocate(
+        self,
+        size: Sequence[int | torch.SymInt],
+        *,
+        dtype: torch.dtype,
+        device: torch.device
+    ) -> torch.Tensor:
+        buffer_list = self.buffers[dtype]
+        used = self.used[dtype]
+        for i, buffer in enumerate(buffer_list):
+            if not used[i]:
+                needed_numel = reduce(operator.mul, size)
+                if buffer.numel() < needed_numel:
+                    buffer = torch.empty(size, dtype=dtype, device=device)
+                    buffer_list[i] = buffer
+                used[i] = True
+                return buffer[:needed_numel].view(size)
+
+        buffer = torch.empty(size, dtype=dtype, device=device)
+        buffer_list.append(buffer)
+        used.append(True)
+        return buffer
+
+    def free(self, tensor: torch.Tensor):
+        # if tensor is not from this cache, do nothing
+        buffer_list = self.buffers[tensor.dtype]
+        storage_ptr = self._get_storage_ptr(tensor)
+        for i, buffer in enumerate(buffer_list):
+            if self._get_storage_ptr(buffer) == storage_ptr:
+                self.used[tensor.dtype][i] = False
+                return
+
+    def clear(self):
+        self.buffers.clear()
+        self.used.clear()
+
+
+_fsdp_mem_cache = FSDPMemCache()
 
 
 def _patched_finalize_backward(self):
@@ -216,6 +267,9 @@ def _patched_foreach_reduce(
                     partial_reduce_output += reduce_output
                 else:
                     partial_reduce_output = reduce_output
+                # free memory cache for reduce-scatter input
+                _fsdp_mem_cache.free(reduce_scatter_input)
+                reduce_scatter_comm._mem_cache_flag = False
                 return (
                     reduce_scatter_input,
                     reduce_scatter_event,
@@ -301,6 +355,9 @@ def _patched_foreach_reduce(
     # stream (for optimizer). To ensure its memory is not reused for later
     # RSs, we do not need extra synchronization since the sharded parameters
     # hold refs through the end of backward.
+    # free memory cache for reduce-scatter input
+    _fsdp_mem_cache.free(reduce_scatter_input)
+    reduce_scatter_comm._mem_cache_flag = False
     return (
         reduce_scatter_input,
         reduce_scatter_event,
@@ -311,10 +368,69 @@ def _patched_foreach_reduce(
     )
 
 
+def _patched_fsdp_param_group_init(original_func):
+    def wrapper(self, *args, **kwargs):
+        original_func(self, *args, **kwargs)
+        # set _use_mem_cache to fsdp_params
+        if self.modules and self.fsdp_params:
+            use_mem_cache = getattr(self.modules[0], "_use_mem_cache", False)
+            self._all_gather_comm._use_mem_cache = use_mem_cache
+            self._reduce_scatter_comm._use_mem_cache = use_mem_cache
+    return wrapper
+
+
+def _patched_all_gather_allocate(
+    self,
+    size: Sequence[Union[int, torch.SymInt]],
+    *,
+    dtype: torch.dtype,
+    device: torch.device,
+) -> torch.Tensor:
+    if getattr(self, "_use_mem_cache", False):
+        return _fsdp_mem_cache.allocate(size, dtype=dtype, device=device)
+    return torch.empty(*size, dtype=dtype, device=device)
+
+
+def _patched_wait_all_gather_streams_on_event(original_func):
+    def wrapper(self, event: Optional[torch.Event]):
+        original_func(self, event)
+        # if previous layer deferred free for overlap, free its output in current comm_ctx.all_gather_state
+        if self._training_state == TrainingState.FORWARD and self.comm_ctx.all_gather_state:
+            prev_all_gather_output = self.comm_ctx.all_gather_state.all_gather_result.all_gather_output
+            _fsdp_mem_cache.free(prev_all_gather_output)
+        # if current layer no need to defer free, free output after all_gather_copy_out event
+        elif self._all_gather_result:
+            all_gather_output = self._all_gather_result.all_gather_output
+            _fsdp_mem_cache.free(all_gather_output)
+    return wrapper
+
+
+def _patched_reduce_scatter_allocate(
+    self,
+    size: Sequence[Union[int, torch.SymInt]],
+    *,
+    dtype: torch.dtype,
+    device: torch.device,
+) -> torch.Tensor:
+    # foreach_reduce allocates memory for both input and output, we only cache the input, i.e. on the first call
+    if getattr(self, "_use_mem_cache", False) and not getattr(self, "_mem_cache_flag", False):
+        self._mem_cache_flag = True
+        return _fsdp_mem_cache.allocate(size, dtype=dtype, device=device)
+    return torch.empty(*size, dtype=dtype, device=device)
+
+
 def _apply_fsdp_patch():
+    FSDPParamGroup.__init__ = _patched_fsdp_param_group_init(FSDPParamGroup.__init__)
+    FSDPParamGroup._wait_all_gather_streams_on_event \
+        = _patched_wait_all_gather_streams_on_event(FSDPParamGroup._wait_all_gather_streams_on_event)
     FSDPParamGroup.finalize_backward = _patched_finalize_backward
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.DefaultAllGather.allocate = _patched_all_gather_allocate
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.DefaultReduceScatter.allocate = _patched_reduce_scatter_allocate
     torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs \
         = _patched_get_param_all_gather_inputs
     torch.ops.fsdp.all_gather_copy_in = _patched_all_gather_copy_in
     torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_reduce = _patched_foreach_reduce
+    # _fsdp_param_group imported these functions before patching
+    torch.distributed.fsdp._fully_shard._fsdp_param_group.DefaultAllGather.allocate = _patched_all_gather_allocate
+    torch.distributed.fsdp._fully_shard._fsdp_param_group.DefaultReduceScatter.allocate = _patched_reduce_scatter_allocate
     torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_reduce = _patched_foreach_reduce
