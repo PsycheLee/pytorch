@@ -12,6 +12,7 @@ namespace c10_npu {
         constexpr size_t kRoundUpPowerOfTwoStart = 1ULL << 20; // 1 MB
         constexpr size_t kRoundUpPowerOfTwoEnd = 1ULL << 36;   // 64 GB
         constexpr size_t kRoundUpPowerOfTwoIntervals = 16;
+        constexpr size_t kLargeBuffer = 20971520;             // "large" allocations may be packed in 20 MiB blocks
 
         class CachingAllocatorConfig {
         public:

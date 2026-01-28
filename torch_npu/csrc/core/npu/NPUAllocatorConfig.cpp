@@ -8,6 +8,16 @@
 
 namespace c10_npu {
     namespace NPUCachingAllocator {
+        bool isDigit(std::string str)
+        {
+            if (str.empty()) {
+                return false;
+            }
+            return std::all_of(str.begin(), str.end(), [](unsigned char c) {
+                return std::isdigit(c);
+            });
+        }
+
         void CachingAllocatorConfig::lexArgs(const char *env, std::vector<std::string> &config)
         {
             std::vector<char> buf;
