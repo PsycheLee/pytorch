@@ -315,6 +315,7 @@ private:
 private:
     std::mutex npu_ptrs_mutex_;
     ska::flat_hash_set<void*> npu_ptrs_;
+    ska::flat_hash_map<void*, bool> use_host_resgiter;
 };
 
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b)
