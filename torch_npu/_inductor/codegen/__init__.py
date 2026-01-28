@@ -17,7 +17,7 @@ from torch_npu._inductor.codegen.triton import select_index_dtype
 from torch_npu._inductor.codegen.triton import is_compatible
 
 from ..config import log as npulog
-from .triton import truediv
+from .triton import truediv, patch_TritonCSEVariable__init__
 
 
 Reduction.num_splits = num_splits
@@ -30,6 +30,7 @@ LoopBody.__call__ = loopbody__call__
 TritonScheduling.select_index_dtype = select_index_dtype
 TritonScheduling.create_tiling = create_tiling
 TritonOverrides.truediv = truediv
+TritonCSEVariable.__init__ = patch_TritonCSEVariable__init__
 # triton kernel
 setattr(SIMDKernel, 'is_compatible', is_compatible)
 
