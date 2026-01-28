@@ -158,7 +158,7 @@ def _register_npu_inductor_fallbacks():
                     else:
                         make_fallback(op)
                         fallback_list.append(op)
-        log.info(f"len(fallback_list): {len(fallback_list)}, do fallback finished with GENERATE_LIST" 
+        log.info(f"len(fallback_list): {len(fallback_list)}, do fallback finished with GENERATE_LIST")
             
     # 把需要overload的op在lowering里删除
     overload_op_set = set()
