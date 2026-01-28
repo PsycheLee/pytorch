@@ -144,6 +144,7 @@ def _register_npu_inductor_fallbacks():
         gen_set = set()
         _init_set(GENERATE_LIST, gen_set)
         # 把不在白名单的op fallback
+        fallback_list = []
         for op in lowerings:
             if op not in decompositions and op not in gen_set:
                 if isinstance(op, torch._ops.OpOverloadPacket) or \
@@ -156,12 +157,13 @@ def _register_npu_inductor_fallbacks():
                         continue
                     else:
                         make_fallback(op)
-        log.info(f"len(lowerings): {len(lowerings)}, do fallback finished with GENERATE_LIST" 
+                        fallback_list.append(op)
+        log.info(f"len(fallback_list): {len(fallback_list)}, do fallback finished with GENERATE_LIST" 
             
     # 把需要overload的op在lowering里删除
     overload_op_set = set()
     _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
-    
+
     for op in overload_op_set:
         if op in lowerings:
             del lowerings[op]
