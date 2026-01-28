@@ -14,8 +14,8 @@ from torch.nn.parameter import UninitializedTensorMixin
 from torch._utils import _get_device_module
 from torch.utils import cpp_extension
 from torch.autograd.profiler_util import Kernel
-import torch_npu
 from torh_npu.utils import _dynamo
+import torch_npu
 
 try:
     from packaging.version import Version as Version

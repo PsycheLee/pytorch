@@ -19,6 +19,7 @@ from torch_npu.dynamo import _get_global_npu_backend
 
 use_jit_script = False
 
+
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
     def call_function(self, tx, args, kwargs):
         return NPUAutocastModeVariable.create(self.value, args, kwargs)      
