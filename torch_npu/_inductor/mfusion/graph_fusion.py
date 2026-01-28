@@ -103,22 +103,34 @@ def _format_sympy_list(items) -> str:
 
 def mfusion_graph_fusion(graph: Graph) -> None:
     gm: GraphModule = graph.owning_module
-    try:
-        from mfusion.torch.inductor import fuse_and_optimize
-    except Exception as exc:
-        logger.warning("mfusion not available: %s", exc)
-        return
-    out = fuse_and_optimize(gm)
-    if out is None:
-        return
-    if isinstance(out, GraphModule):
-        if out is not gm:
-            gm.graph = out.graph
-        gm.recompile()
-        return
-    if isinstance(out, Graph):
-        gm.graph = out
-        gm.recompile()
+    from mfusion.torch.inductor import fuse_and_optimize
+
+    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
+        import_mlir_module_from_fx,
+    )
+    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
+        export_mlir_module_to_fx,
+    )
+    from torch_mlir import ir as mlir_ir
+    from torch_mlir.dialects import torch as torch_d
+
+    mlir_module = import_mlir_module_from_fx(gm)
+    mlir_str = str(mlir_module)
+
+    out = fuse_and_optimize(mlir_str)
+    assert out is not None, "mfusion fuse output must not be None"
+    assert isinstance(out, str), "mfusion fuse output must be a string"
+
+    with mlir_ir.Context() as ctx:
+        ctx.allow_unregistered_dialects = True
+        torch_d.register_dialect(ctx)
+        out_module = mlir_ir.Module.parse(out)
+
+    out_gm = export_mlir_module_to_fx(out_module)
+
+    if out_gm is not gm:
+        gm.graph = out_gm.graph
+    gm.recompile()
 
 
 def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule) -> None:
