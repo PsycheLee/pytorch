@@ -1463,18 +1463,19 @@ class NPUIndexTritonKernel(TritonKernel):
             masked_value = value
 
             if reduction_type in {"argmax", "argmin", "max", "min"}:
-                reduce_axis = get_reduction_axis()
-                broadcast_string: str
-                reshape_str = self.reduce_analysis.get_reduce_dim_reshape(reduce_axis)
-                broadcast_string = f"tl.broadcast_to({reduce_axis.symbol()}.reshape({reshape_str}), {masked_value}.shape)"
-                accumulator_index = str(
-                    self.cse.generate(
-                        self.compute,
-                        broadcast_string,
-                        dtype=torch.int64
-                    )
-                )
+                
                 if reduction_type == "argmax" or reduction_type == "argmin":
+                    reduce_axis = get_reduction_axis()
+                    broadcast_string: str
+                    reshape_str = self.reduce_analysis.get_reduce_dim_reshape(reduce_axis)
+                    broadcast_string = f"tl.broadcast_to({reduce_axis.symbol()}.reshape({reshape_str}), {masked_value}.shape)"
+                    accumulator_index = str(
+                        self.cse.generate(
+                            self.compute,
+                            broadcast_string,
+                            dtype=torch.int64
+                        )
+                    )
                     root_op = {"argmax": "max", "argmin": "min"}[reduction_type]
                     final_argreduce(
                         self.compute, result_var, masked_value, accumulator_index
