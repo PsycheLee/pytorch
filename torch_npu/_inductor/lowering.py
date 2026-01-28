@@ -28,7 +28,6 @@ from torch._inductor.lowering import (
     sub,
     fallback_handler,
     is_boolean_type,
-    logical_and,
     make_pointwise,
     _make_reduction_inner,
     _validate_reduction_axis,
@@ -52,7 +51,7 @@ from torch_npu._inductor import ir as npu_ir
 from torch_npu._inductor.codegen.triton_utils import NPUKernelType
 from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, LOWERING_OVERLOAD_OP
-from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel, logical_and
+from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel, log
 
 from .lowering_fallback_list import FALLBACK_LIST
 
