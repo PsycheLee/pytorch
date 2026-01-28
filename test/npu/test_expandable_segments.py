@@ -9,8 +9,10 @@ from torch.testing._internal.common_utils import TestCase, run_tests, TEST_PRIVA
 
 os.environ["PYTORCH_NPU_ALLOC_CONF"] = "expandable_segments:True"
 
+device_name = torch_npu.npu.get_device_name(0)[:10]
 
 class Test_expandable_segments(TestCase):
+    @unittest.skipIf(device_name == "Ascend910B4", "Ascend910B4 is not supported")
     def test_empty_virt_addr_cache(self):
         gc.collect()
         torch_npu.npu.empty_cache()
