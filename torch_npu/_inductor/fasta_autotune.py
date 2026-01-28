@@ -1537,8 +1537,8 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         time_cost[tiling_index] = np.mean(data_list)
                         time_std[tiling_index] = np.std(data_list)
                         time_sem[tiling_index] = time_std[tiling_index] / math.sqrt(len(data_list))
-
-                    delete_file(torch_path)
+                    if not collect_autotune_stats:
+                        delete_file(torch_path)
                     return time_cost, time_sem, time_std
 
             delete_file(torch_path)
