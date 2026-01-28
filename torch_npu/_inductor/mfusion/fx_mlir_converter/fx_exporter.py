@@ -1,0 +1,387 @@
+# Copyright 2025 Huawei Technologies Co., Ltd
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""
+FX Exporter that converts a torch-mlir Module (in the 'torch' dialect) back into a
+torch.fx.GraphModule.
+"""
+
+import operator
+from typing import Dict, Any, Optional
+
+import torch
+import torch.fx
+from torch_mlir import ir
+from torch_mlir.extras.fx_importer import (
+    TORCH_DTYPE_TO_INT,
+    TORCH_LAYOUT_TO_INT,
+    TORCH_MEMORY_FORMAT_TO_INT,
+)
+
+__all__ = [
+    "FxExporter",
+    "export_mlir_module_to_fx",
+]
+
+# Reverse mappings for enums for converting integer flags back to torch types.
+INT_TO_TORCH_DTYPE = {v: k for k, v in TORCH_DTYPE_TO_INT.items()}
+INT_TO_TORCH_LAYOUT = {v: k for k, v in TORCH_LAYOUT_TO_INT.items()}
+INT_TO_TORCH_MEMORY_FORMAT = {v: k for k, v in TORCH_MEMORY_FORMAT_TO_INT.items()}
+
+
+def _get_python_value_from_attr(attr: ir.Attribute) -> Any:
+    """Extracts a Python primitive value from an MLIR attribute."""
+    if isinstance(attr, ir.IntegerAttr):
+        return attr.value
+    elif isinstance(attr, ir.FloatAttr):
+        return attr.value
+    elif isinstance(attr, ir.StringAttr):
+        return attr.value
+    elif isinstance(attr, ir.BoolAttr):
+        return attr.value
+    else:
+        raise NotImplementedError(f"unknown attr type: {type(attr)}")
+
+
+def _get_schema_type_from_mlir_type(mlir_type: ir.Type) -> str:
+    """Converts an MLIR type to a schema string representation."""
+    mlir_type_str = str(mlir_type)
+    if mlir_type_str in ("!torch.vtensor", "!torch.tensor"):
+        return "Tensor"
+    elif mlir_type_str == "!torch.int":
+        return "int"
+    elif mlir_type_str == "!torch.float":
+        return "float"
+    else:
+        return "Any"
+
+
+def _get_schema_from_func_op(func_op: ir.Operation) -> str:
+    """Constructs a function schema string from an MLIR func op."""
+    func_type = ir.FunctionType(ir.TypeAttr(func_op.attributes["function_type"]).value)
+
+    arg_types = func_type.inputs
+    ret_types = func_type.results
+
+    arg_strs = [
+        f"{_get_schema_type_from_mlir_type(t)} arg{i}" for i, t in enumerate(arg_types)
+    ]
+    args_str = ", ".join(arg_strs)
+
+    if len(ret_types) == 1:
+        ret_str = _get_schema_type_from_mlir_type(ret_types[0])
+    else:
+        ret_str = (
+            f"({', '.join([_get_schema_type_from_mlir_type(t) for t in ret_types])})"
+        )
+
+    return f"({args_str}) -> {ret_str}"
+
+
+def _get_op_target(op_name: str) -> Any:
+    """Resolves a torch.ops target from an MLIR op name string."""
+    # Convert 'torch.aten.add.Tensor' -> torch.ops.aten.add.Tensor
+    if not op_name.startswith("torch."):
+        raise NotImplementedError(f"unknown op: {op_name}")
+
+    name = op_name[6:]  # Strip "torch."
+    parts = name.split(".")
+
+    # Traverse torch.ops
+    try:
+        curr = torch.ops
+        for p in parts:
+            curr = getattr(curr, p)
+        return curr
+    except AttributeError:
+        raise NotImplementedError(f"unknown op: {op_name}")
+
+
+def _convert_arg_by_schema(arg_value: Any, schema_arg_type: Any) -> Any:
+    """Converts argument values based on the expected schema type (e.g. enum conversion)."""
+    if str(schema_arg_type) == "ScalarType":  # internal repr for dtype
+        if isinstance(arg_value, int) and arg_value in INT_TO_TORCH_DTYPE:
+            return INT_TO_TORCH_DTYPE[arg_value]
+    elif str(schema_arg_type) == "Layout":
+        if isinstance(arg_value, int) and arg_value in INT_TO_TORCH_LAYOUT:
+            return INT_TO_TORCH_LAYOUT[arg_value]
+    elif str(schema_arg_type) == "MemoryFormat":
+        if isinstance(arg_value, int) and arg_value in INT_TO_TORCH_MEMORY_FORMAT:
+            return INT_TO_TORCH_MEMORY_FORMAT[arg_value]
+    return arg_value
+
+
+class FxExporter:
+    """Exports an MLIR module (torch dialect) to a torch.fx.GraphModule."""
+
+    def __init__(self):
+        self.graph = torch.fx.Graph()
+        self.value_map: Dict[ir.Value, Any] = (
+            {}
+        )  # Maps MLIR Value to FX Node or Python Value
+        self.constants_module = torch.nn.Module()
+        self.module: Optional[ir.Module] = None
+
+    def export(self, module: ir.Module) -> torch.fx.GraphModule:
+        """
+        Export an MLIR module to a torch.fx.GraphModule.
+        Assumes the module contains a 'main' function or takes the first function found.
+        """
+        self.module = module
+        # Find the main function
+        main_func = None
+        for op in module.body.operations:
+            op_name = op.operation.name if hasattr(op, "operation") else op.name
+            if op_name == "func.func":
+                # Check symbol name
+                if op.attributes["sym_name"].value == "main":
+                    main_func = op
+                    break
+
+        if main_func is None:
+            # Fallback: take the first func
+            for op in module.body.operations:
+                op_name = op.operation.name if hasattr(op, "operation") else op.name
+                if op_name == "func.func":
+                    main_func = op
+                    break
+
+        if main_func is None:
+            raise ValueError("No function found in MLIR module")
+
+        return self.export_func(main_func)
+
+    def export_func(self, func_op: ir.Operation) -> torch.fx.GraphModule:
+        """Export a specific MLIR FuncOp to a torch.fx.GraphModule."""
+        self._process_func(func_op)
+        return torch.fx.GraphModule(self.constants_module, self.graph)
+
+    def _process_func(self, func_op: ir.Operation):
+        # We assume single block function for now (functionalized)
+        if len(func_op.regions[0].blocks) != 1:
+            raise ValueError("Only single-block functions are supported.")
+
+        block = func_op.regions[0].blocks[0]
+
+        # Process arguments
+        for i, arg in enumerate(block.arguments):
+            node = self.graph.placeholder(f"arg{i}")
+            self.value_map[arg] = node
+
+        # Process operations
+        for op in block.operations:
+            self._process_op(op)
+
+    def _process_op(self, op: ir.Operation):
+        # Use op.operation.name to be safe against attribute shadowing
+        op_name = op.operation.name if hasattr(op, "operation") else op.name
+
+        if op_name.startswith("torch.constant."):
+            self._process_constant(op)
+        elif op_name.startswith("torch.aten.") or op_name.startswith("torch.prims."):
+            self._process_aten_op(op)
+        elif op_name == "torch.operator":
+            self._process_operator(op)
+        elif op_name == "func.return":
+            self._process_return(op)
+        elif op_name == "torch.prim.ListConstruct":
+            self._process_list_construct(op)
+        elif op_name == "torch.prim.ListUnpack":
+            self._process_list_unpack(op)
+        elif op_name == "torch.prim.TupleConstruct":
+            self._process_tuple_construct(op)
+        elif op_name == "torch.prim.TupleUnpack":
+            self._process_tuple_unpack(op)
+        elif op_name == "torch.prim.NumToTensor.Scalar":
+            self._process_num_to_tensor(op)
+        elif op_name == "torch.copy.to_vtensor":
+            self._process_copy_to_vtensor(op)
+        elif op_name == "torch.overwrite.tensor.contents":
+            self._process_overwrite_tensor_contents(op)
+        elif op_name in ("torch.symbolic_int", "torch.bind_symbolic_shape"):
+            pass  # Ignore symbolic ops
+        else:
+            raise NotImplementedError(f"unknown op: {op_name}")
+
+    def _process_copy_to_vtensor(self, op: ir.Operation):
+        # Pass-through for value tensor conversion
+        val = self.value_map[op.operands[0]]
+        self.value_map[op.results[0]] = val
+
+    def _process_overwrite_tensor_contents(self, op: ir.Operation):
+        # Convert back to copy_ (inplace copy)
+        source = self.value_map[op.operands[0]]
+        dest = self.value_map[op.operands[1]]
+        self.graph.call_function(torch.ops.aten.copy_, (dest, source, False))
+
+    def _process_constant(self, op: ir.Operation):
+        op_name = op.operation.name if hasattr(op, "operation") else op.name
+        if op_name == "torch.constant.none":
+            val = None
+        else:
+            val = _get_python_value_from_attr(op.attributes["value"])
+        self.value_map[op.results[0]] = val
+
+    def _process_list_construct(self, op: ir.Operation):
+        inputs = [self.value_map[arg] for arg in op.operands]
+        self.value_map[op.results[0]] = inputs
+
+    def _process_list_unpack(self, op: ir.Operation):
+        input_list = self.value_map[op.operands[0]]
+        if isinstance(input_list, (list, tuple)):
+            for i, result in enumerate(op.results):
+                self.value_map[result] = input_list[i]
+        else:
+            for i, result in enumerate(op.results):
+                node = self.graph.call_function(operator.getitem, (input_list, i))
+                self.value_map[result] = node
+
+    def _process_tuple_construct(self, op: ir.Operation):
+        inputs = tuple(self.value_map[arg] for arg in op.operands)
+        self.value_map[op.results[0]] = inputs
+
+    def _process_tuple_unpack(self, op: ir.Operation):
+        self._process_list_unpack(op)
+
+    def _process_num_to_tensor(self, op: ir.Operation):
+        input_val = self.value_map[op.operands[0]]
+        node = self.graph.call_function(torch.as_tensor, (input_val,))
+        self.value_map[op.results[0]] = node
+
+    def _process_return(self, op: ir.Operation):
+        args = [self.value_map[arg] for arg in op.operands]
+        if len(args) == 0:
+            self.graph.output(None)
+        elif len(args) == 1:
+            self.graph.output(args[0])
+        else:
+            self.graph.output(tuple(args))
+
+    def _process_operator(self, op: ir.Operation):
+        target_name = op.attributes["name"].value
+        if "subgraph" in op.attributes:
+            self._register_fused_operator(op, target_name)
+
+        target = _get_op_target(target_name)
+        self._process_aten_op_with_target(op, target)
+
+    def _register_fused_operator(self, op: ir.Operation, target_name: str):
+        # Check if op is already registered
+        try:
+            _get_op_target(target_name)
+            return
+        except NotImplementedError:
+            pass
+
+        if "subgraph" not in op.attributes:
+            raise ValueError(f"Operator {target_name} missing 'subgraph' attribute")
+
+        subgraph_name = op.attributes["subgraph"].value
+
+        if self.module is None:
+            raise RuntimeError("Module not set in FxExporter")
+
+        sub_func = None
+        for o in self.module.body.operations:
+            op_name = o.operation.name if hasattr(o, "operation") else o.name
+            if (
+                op_name == "func.func"
+                and o.attributes["sym_name"].value == subgraph_name
+            ):
+                sub_func = o
+                break
+
+        if sub_func is None:
+            raise ValueError(f"Subgraph {subgraph_name} not found")
+
+        # torch.fused.mul_add -> fused::mul_add
+        parts = target_name.split(".")
+        if len(parts) < 3:
+            raise ValueError(f"Malformed fused op name: {target_name}")
+
+        lib_name = parts[1]
+        op_name = "_".join(parts[2:])
+        full_op_name = f"{lib_name}::{op_name}"
+
+        # Recursively export subgraph
+        sub_exporter = FxExporter()
+        sub_gm = sub_exporter.export_func(sub_func)
+        schema = _get_schema_from_func_op(sub_func)
+
+        # Register custom op dynamically
+        @torch.library.custom_op(full_op_name, mutates_args=(), schema=schema)
+        def _fused_impl(*args):
+            return sub_gm(*args)
+
+        @_fused_impl.register_fake
+        def _(*args):
+            return sub_gm(*args)
+
+    def _process_aten_op(self, op: ir.Operation):
+        op_name = op.operation.name if hasattr(op, "operation") else op.name
+
+        # Handle special case for copy
+        if op_name == "torch.aten.copy":
+            # In MLIR, torch.aten.copy returns a new tensor. In FX/PyTorch, it's typically used in-place or as copy_
+            # Here we treat it as passing through the new value (arg1).
+            # arg0 is destination, arg1 is source, arg2 is non_blocking
+            self.value_map[op.results[0]] = self.value_map[op.operands[1]]
+            return
+
+        target = _get_op_target(op_name)
+        self._process_aten_op_with_target(op, target)
+
+    def _process_aten_op_with_target(self, op: ir.Operation, target: Any):
+        args = []
+        kwargs = {}
+
+        schema = getattr(target, "_schema", None)
+        schema_args = schema.arguments if schema else []
+
+        mapped_operands = [self.value_map[arg] for arg in op.operands]
+
+        if schema:
+            for i, arg_val in enumerate(mapped_operands):
+                if i < len(schema_args):
+                    arg_schema = schema_args[i]
+                    arg_type = arg_schema.type
+                    val = _convert_arg_by_schema(arg_val, arg_type)
+
+                    if arg_schema.kwarg_only:
+                        kwargs[arg_schema.name] = val
+                    else:
+                        args.append(val)
+                else:
+                    args.append(arg_val)
+            args = tuple(args)
+        else:
+            args = tuple(mapped_operands)
+
+        node = self.graph.call_function(target, args, kwargs)
+
+        if len(op.results) == 1:
+            self.value_map[op.results[0]] = node
+        elif len(op.results) > 1:
+            for i, res in enumerate(op.results):
+                getitem_node = self.graph.call_function(operator.getitem, (node, i))
+                self.value_map[res] = getitem_node
+        else:
+            # Op has no results (e.g. side-effect only), node is already created in graph
+            pass
+
+
+def export_mlir_module_to_fx(module: ir.Module) -> torch.fx.GraphModule:
+    """Wrapper function to export an MLIR module to FX."""
+    exporter = FxExporter()
+    return exporter.export(module)
