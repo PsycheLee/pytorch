@@ -87,7 +87,7 @@ def are_long_distant_nodes(
         abs(node2.min_order - node1.max_order),
     )
     # GPU default score is 64, A5 use 35 to avoiding runtime errors in large kernels.
-    return proximity_score > 35
+    return proximity_score > 20
 
 
 @classmethod
