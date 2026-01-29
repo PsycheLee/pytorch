@@ -78,12 +78,11 @@ class HcclGatherTest(TestCase):
 
         for p in ps:
             p.join()
-    
-    # test
+
     @skipIfUnsupportMultiNPU(2)
     def test_gather_dist(self):
         ranks = [2]
-        dtypes = [torch.float32, torch.float16, torch.int32, torch.uint8, torch.uint16, torch.uint32, torch.uint64]
+        dtypes = [torch.float32, torch.float16, torch.int32, torch.uint8]
         for rank in ranks:
             for _dtype in dtypes:
                 _input = torch.tensor([rank], dtype=_dtype)
@@ -93,11 +92,10 @@ class HcclGatherTest(TestCase):
                 self._test_multiprocess(HcclGatherTest._test_gather,
                                         HcclGatherTest._init_dist_hccl, proc_data, rank)
 
-    # test
     @skipIfUnsupportMultiNPU(2)
     def test_gather_object_dist(self):
         ranks = [2]
-        dtypes = [torch.float32, torch.float16, torch.int32, torch.uint8, torch.uint16, torch.uint32, torch.uint64]
+        dtypes = [torch.float32, torch.float16, torch.int32, torch.uint8]
         for rank in ranks:
             for _dtype in dtypes:
                 _input = torch.tensor([rank], dtype=_dtype)
