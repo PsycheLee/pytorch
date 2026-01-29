@@ -119,6 +119,32 @@ class ProcessGroupHCCLTest(TestCase):
             ProcessGroupHCCLTest._init_pg_hccl,
             self.world_size)
 
+    def test_shared_broadcast_hccl_uint_dtypes(self):
+        base = torch.tensor([1, 2, 4, 8], dtype=torch.float16).reshape(2, 2)
+        shared_tensors = [base * (2 ** (i * 4)) for i in range(self.world_size)]
+        for dtype_name in ["uint16", "uint32", "uint64"]:
+            dtype = getattr(torch, dtype_name, getattr(torch_npu, dtype_name, None))
+            self.assertIsNotNone(dtype, f"{dtype_name} not available")
+            self._test_multiprocess(
+                ProcessGroupHCCLTest._test_broadcast_process,
+                (shared_tensors, dtype_name),
+                ProcessGroupHCCLTest._init_pg_hccl,
+                1)
+
+
+    def test_shared_allgather_hccl_uint_dtypes(self):
+        base = torch.tensor([1, 2, 4, 8], dtype=torch.float16).reshape(2, 2)
+        shared_tensors = [base * (2 ** (i * 4)) for i in range(self.world_size)]
+        for dtype_name in ["uint16", "uint32", "uint64"]:
+            dtype = getattr(torch, dtype_name, getattr(torch_npu, dtype_name, None))
+            self.assertIsNotNone(dtype, f"{dtype_name} not available")
+            self._test_multiprocess(
+                ProcessGroupHCCLTest._test_allgather_process,
+                (shared_tensors, dtype_name),
+                ProcessGroupHCCLTest._init_pg_hccl,
+                self.world_size)
+
+
 
 class ComputeBucketAssignmentTest(TestCase):
     def test_single_limit_single_dtype(self):
