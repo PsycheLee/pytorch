@@ -396,8 +396,6 @@ at::Tensor OpPreparation::apply_tensor_without_format(const at::Tensor &src)
 {
     if (src.dim() == 0) {
         c10::SmallVector<int64_t, 1> sizes = {0};
-        std::cout<<"before: "<<apply_tensor_use_empty(0, src.options());<<std::endl;
-        std::cout<<"after: "<<apply_tensor_use_empty({0}, src.options());<<std::endl;
         return apply_tensor_use_empty(sizes, src.options());
     }
     return apply_tensor_use_empty(src.sizes(), src.options());
