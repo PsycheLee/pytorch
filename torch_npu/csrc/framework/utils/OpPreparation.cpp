@@ -394,10 +394,7 @@ inline at::Tensor apply_tensor_use_empty(c10::IntArrayRef sizes, const c10::Tens
 
 at::Tensor OpPreparation::apply_tensor_without_format(const at::Tensor &src)
 {
-    if (src.dim() == 0) {
-        c10::SmallVector<int64_t, 1> sizes = {0};
-        return apply_tensor_use_empty(sizes, src.options());
-    }
+    // test
     return apply_tensor_use_empty(src.sizes(), src.options());
 }
 
