@@ -7,6 +7,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/core/npu/interface/AclCallLogger.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -287,12 +288,31 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
     if (flag == ACL_EVENT_EXTERNAL && IsExistValueWaitAndWrite()) {
         ASCEND_LOGI("External Event: Create the external event via AclrtMallocAlign32");
         const uint32_t eventMemSize = 32;
-        return AclrtMallocAlign32(event, eventMemSize, ACL_MEM_MALLOC_NORMAL_ONLY);
+        ACL_CALL(
+            "AclrtMallocAlign32",
+            AclrtMallocAlign32(event, eventMemSize, ACL_MEM_MALLOC_NORMAL_ONLY),
+            "event=%p, size=%u, flag=ACL_MEM_MALLOC_NORMAL_ONLY",
+            (void*)event,
+            eventMemSize
+        );
     }
     if (func_ex == nullptr) {
-        return func(event, flag);
+        ACL_CALL(
+            "aclrtCreateEventWithFlag",
+            func(event, flag),
+            "event=%p, flag=%u",
+            (void*)event,
+            flag
+        );
     }
-    return func_ex(event, flag);
+
+    ACL_CALL(
+        "aclrtCreateEventExWithFlag",
+        func_ex(event, flag),
+        "event=%p, flag=%u",
+        (void*)event,
+        flag
+    );
 }
 
 aclError AclQueryEventWaitStatus(aclrtEvent event, aclrtEventWaitStatus *waitStatus)
