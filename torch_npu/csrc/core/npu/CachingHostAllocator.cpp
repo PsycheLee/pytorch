@@ -163,13 +163,17 @@ struct HostAllocator {
             cfg.attrs = attributes;
 
             aclError mallocError = c10_npu::acl::AclrtMallocHostWithCfg(ptr, roundSize, &cfg);
+            bool pinned_mem_register = c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_mem_register();
             // if feature not support, then fall back to the old logic
             if (ACL_ERROR_RT_FEATURE_NOT_SUPPORT == mallocError) {
-                ASCEND_LOGD("The current version of driver does not support the VA address normalization feature.");
+                if (pinned_mem_register) {
+                    TORCH_NPU_WARN_ONCE("The pinned_mem_register configuration does not take effect, the current driver version does not support this feature."
+                    "To use this feature, you need to upgrade to version 25.5.0 or higher");
+                }
                 NPU_CHECK_ERROR(aclrtMallocHost(ptr, roundSize), "aclrtMallocHost");
             } else {
                 NPU_CHECK_ERROR(mallocError, "aclrtMallocHostWithCfg");
-                if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_npu_host_register()) {
+                if (pinned_mem_register) {
                     if (c10_npu::acl::AclrtHostRegisterV2(*ptr, roundSize, ACL_HOST_REG_MAPPED) != ACL_ERROR_NONE) {
                         NPU_CHECK_ERROR(aclrtFreeHost(*ptr));
                         TORCH_CHECK(false, "aclrtHostRegister failed.", PTA_ERROR(ErrCode::ACL));
