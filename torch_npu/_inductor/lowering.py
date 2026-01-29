@@ -853,3 +853,4 @@ def _register_npu_inductor_fallbacks():
             kernel_args={**kwargs, **constant_args},
         )
         return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}
+# ci test
