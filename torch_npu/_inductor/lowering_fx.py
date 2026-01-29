@@ -72,6 +72,7 @@ from torch.utils._sympy.functions import (
     Identity,
     ModularIndexing,
 )
+from torch_npu.npu._backends import get_soc_version
 from .config import log
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 
@@ -2325,7 +2326,7 @@ def _register_npu_inductor_fallbacks():
                 is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
         ) and dtype is None:
             # torch.int64->torch.int32
-            dtype = torch.int32
+            dtype = torch.int64 if get_soc_version() >= 250 else torch.int32
         if len(x.get_size()) == 0:
             if axis not in [0, -1]:
                 raise ValueError("axis must be 0 or -1")
@@ -2432,27 +2433,34 @@ def _register_npu_inductor_fallbacks():
             node_name=node_name
         )
 
-    def lowering_index_select(weight, dim, indices, traced_graph, node_name):
+    def lowering_index_select(weight, dim, indices, index_select_type, traced_graph, node_name):
         if not isinstance(weight, TensorBox):
             raise TypeError(f"Expected weight to be a TensorBox, got {type(weight)}.")
         if not isinstance(indices, TensorBox):
             raise TypeError(f"Expected indices to be a TensorBox, got {type(indices)}.")
         if "int" not in str(indices.get_dtype()):
             raise TypeError(f"indices must have integer dtype, got {indices.get_dtype()}.")
+        weight_loader = weight.make_loader()
         indices_loader = indices.make_loader()
         indices_ndim = len(indices.get_size())
         weight_size = weight.get_size()
-        new_size = [*indices.get_size(), *weight_size[1:]]
+        new_size = [*weight_size[:dim], *indices.get_size(), *weight_size[dim + 1:]]
 
         def fn(idx):
             if len(idx) != len(new_size):
                 raise ValueError(f"Length mismatch: len(idx)={len(idx)} != len(new_size)={len(new_size)} ({idx} != {new_size})")
-            var_index = indices_loader(idx[:indices_ndim])
-            set_indirect = ops.indirect_indexing(var_index, weight_size[0])
-            weight_idx = [set_indirect] + [*idx[indices_ndim:]]
-            index_loader = weight.data.make_indexer()
-            loader_name = weight.data.get_name()
-            return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[0]))
+            is_indirect_idx = any(['tmp' in str(var) or 'indirect' in str(var) for var in idx])
+            var_index = indices_loader(idx[dim:dim + indices_ndim])
+            set_indirect = ops.indirect_indexing(var_index, weight_size[dim])
+            weight_idx = [*idx[:dim]] + [set_indirect] + [*idx[dim + indices_ndim:]]
+            if is_indirect_idx:
+                return weight_loader(weight_idx)      
+            try:
+                index_loader = weight.data.make_indexer()
+                loader_name = weight.data.get_name()
+                return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[dim]), index_select_type)
+            except Exception as e:
+                return weight_loader(weight_idx)
         return Pointwise.create(
             device=weight.get_device(),
             dtype=weight.get_dtype(),
@@ -2470,7 +2478,7 @@ def _register_npu_inductor_fallbacks():
         input_graphs = fetch_graphs([weight, indices])
         node_name = f'embedding_{next(node_id)}'
         new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.embedding.default, node_name, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
-        return lowering_index_select(weight, 0, indices, new_graph, node_name)
+        return lowering_index_select(weight, 0, indices, 'embedding', new_graph, node_name)
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
