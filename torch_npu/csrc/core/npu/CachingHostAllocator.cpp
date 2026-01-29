@@ -209,13 +209,17 @@ private:
             cfg.attrs = attributes;
 
             aclError mallocError = c10_npu::acl::AclrtMallocHostWithCfg(ptr, size, &cfg);
+            bool pinned_mem_register = c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_mem_register();
             // if feature not support, then fall back to the old logic
             if (ACL_ERROR_RT_FEATURE_NOT_SUPPORT == mallocError) {
-                ASCEND_LOGD("The current version of driver does not support the VA address normalization feature.");
+                if (pinned_mem_register) {
+                    TORCH_NPU_WARN_ONCE("The pinned_mem_register configuration does not take effect, the current driver version does not support this feature."
+                    "To use this feature, you need to upgrade to version 25.5.0 or higher");
+                }
                 NPU_CHECK_ERROR(aclrtMallocHost(ptr, size), "aclrtMallocHost");
             } else {
                 NPU_CHECK_ERROR(mallocError, "aclrtMallocHostWithCfg");
-                if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_npu_host_register()) {
+                if (pinned_mem_register) {
                     if (c10_npu::acl::AclrtHostRegisterV2(*ptr, size, ACL_HOST_REG_MAPPED) != ACL_ERROR_NONE) {
                         NPU_CHECK_ERROR(aclrtFreeHost(*ptr));
                         TORCH_CHECK(false, "aclrtHostRegister failed.", PTA_ERROR(ErrCode::ACL));
@@ -1158,9 +1162,9 @@ static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
 {
     std::call_once(initConfig, [] {
         if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
-            if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_npu_host_register()) {
+            if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_mem_register()) {
                 TORCH_NPU_WARN_ONCE(
-                        "The pinned_use_npu_host_register will be ignored when pin_memory_expandable_segments is True");
+                    "The pinned_mem_register configuration does not take effect when pin_memory_expandable_segments is set to True.");
             }
             hostAllocator.setAllocator(std::move(expandableHostAllocatorImpl));
         } else {
