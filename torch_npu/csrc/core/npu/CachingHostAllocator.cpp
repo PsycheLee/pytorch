@@ -1192,7 +1192,7 @@ struct NPUCachingHostAllocator final
             if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
                 if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_npu_host_register()) {
                     TORCH_NPU_WARN_ONCE(
-                            "The pinned_use_npu_host_register will be ignored when pin_memory_expandable_segments is True");
+                        "The pinned_use_npu_host_register will be ignored when pin_memory_expandable_segments is True");
                 }
                 impl_ = std::unique_ptr(std::move(expandableHostAllocatorImpl));
             } else {
