@@ -7,6 +7,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/core/npu/interface/AclCallLogger.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -290,9 +291,22 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
         return AclrtMallocAlign32(event, eventMemSize, ACL_MEM_MALLOC_NORMAL_ONLY);
     }
     if (func_ex == nullptr) {
-        return func(event, flag);
+        return ACL_CALL(
+            "aclrtCreateEventWithFlag",
+            func(event, flag),
+            "event=%p, flag=%u",
+            event,
+            flag
+        );
+
     }
-    return func_ex(event, flag);
+    return ACL_CALL(
+        "aclrtCreateEventWithFlag",
+        func_ex(event, flag),
+        "event=%p, flag=%u",
+        event,
+        flag
+    );
 }
 
 aclError AclQueryEventWaitStatus(aclrtEvent event, aclrtEventWaitStatus *waitStatus)
