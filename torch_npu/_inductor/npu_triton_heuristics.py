@@ -425,6 +425,7 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         self.exceptions = []
         self.fn_name = None
+        self.is_filtered_config = False
 
     @staticmethod
     def api_accuracy_checker(expected, actual, kernel_name, dump_path):
@@ -615,6 +616,40 @@ class NPUCachingAutotuner(CachingAutotuner):
                 cfg.real_ub_size = required_ub_bits
             raise
         return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
+
+    def _filter_unable_compile_config_precompile(self, need_compile_configs):
+        if not need_compile_configs:
+            fast_a_log_message(content='no need compile configs', tag='filter precompile', level='warning')
+            return None, None, None
+
+        if not isinstance(need_compile_configs, list):
+            need_compile_configs = [need_compile_configs]
+
+        config_len = len(need_compile_configs)
+        thread_num = min(config_len, npu_config.max_precompiled_thread_num)
+        compile_results = [None] * config_len
+        exc_results = [None] * config_len
+        exc_stack_results = [None] * config_len
+
+        with self.lock:
+            with ThreadPoolExecutor(max_workers=thread_num) as executor:
+                future_to_index = {
+                    executor.submit(self._precompile_config, c): idx
+                    for idx, c in enumerate(need_compile_configs)
+                }
+
+                for future in as_completed(future_to_index):
+                    idx = future_to_index[future]
+                    try:
+                        result = future.result()
+                        if result:
+                            compile_results[idx] = result
+                    except Exception as e:
+                        import traceback
+                        exc_stack_results[idx] = traceback.format_exc()
+                        exc_results[idx] = e
+
+        return compile_results, exc_results, exc_stack_results
 
     def _make_launchers(self):
         if len(self.launchers) == len(self.compile_results):
@@ -1536,6 +1571,63 @@ def precompile_parallel(
         warm_cache_only=False,
         reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
 ):
+    if not self.is_filtered_config:
+        config_dict = {}
+        npu_kernel_type = NPUKernelType(self.inductor_meta.get("npu_kernel_type", "simd"))
+        if npu_kernel_type != NPUKernelType.SIMT_ONLY:
+            for conf in self.configs:
+                is_multibuffer = conf.kwargs.get('multibuffer', False)
+                if config_dict.get(is_multibuffer, None) is None:
+                    config_dict[is_multibuffer] = []
+                config_dict[is_multibuffer].append(conf)
+        else:
+            for conf in self.configs:
+                num_warps = conf.kwargs.num_warps
+                if config_dict.get(num_warps, None) is None:
+                    config_dict[num_warps] = []
+                config_dict[num_warps].append(conf)
+
+        self.configs = []
+        for conf_list in config_dict.values():
+            conf_list.sort(key=lambda x: x.kwargs['total_numel'], reverse=True)
+
+            left = 0
+            right = len(conf_list) - 1
+            window_size = 128
+            
+            start_compile_id = -1
+            if left + window_size >= right:
+                continue
+
+            while left + window_size < right:
+                mid = (left + right) // 2
+                start = max(left, mid - window_size // 2)
+                end = min(right, start + window_size)
+                compile_results, final_exc, final_exc_stack = self._filter_unable_compile_config_precompile(conf_list[start: end])
+                found_in_window = False
+                for i, compile_result in enumerate(compile_results):
+                    if compile_result:
+                        succeed_id = start + i 
+                        if start_compile_id == -1 or succeed_id < start_compile_id:
+                            start_compile_id = succeed_id
+                        found_in_window = True
+
+                        right = succeed_id - 1
+                        break
+                if not found_in_window:
+                    left = end
+
+            if start_compile_id == -1:
+                raise NoTritonConfigsError(
+                    f"No valid triton configs. {type(final_exc).__name__}: {final_exc} \nStack trace:{final_exc_stack}"
+                )
+
+            conf_list = conf_list[start_compile_id:]
+            if len(conf_list) > 200:
+                conf_list = conf_list[:200]
+            self.configs.extend(conf_list)
+            self.is_filtered_config = True
+
     if hasattr(self, "skip_precompile"):
         if self.skip_precompile:
             return
