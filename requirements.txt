@@ -5,3 +5,30 @@ setuptools
 auditwheel
 
 torch==2.7.1
+
+(wzw2.7_py10) [root@90 test]# python npu/test_tensors.py -v -k test_set_printoptions
+test_set_printoptions (__main__.TestTensor) ... [W129 19:21:14.529092480 compiler_depend.ts:164] Warning: Device do not support double dtype now, dtype cast replace with float. (function operator())
+ERROR
+
+======================================================================
+ERROR: test_set_printoptions (__main__.TestTensor)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/w00959236/codebase/pytorch/test/npu/test_tensors.py", line 137, in test_set_printoptions
+    self.assertEqual(x.__repr__(), str(x))
+  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/site-packages/torch/_tensor.py", line 590, in __repr__
+    return torch._tensor_str._str(self, tensor_contents=tensor_contents)
+  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/site-packages/torch/_tensor_str.py", line 710, in _str
+    return _str_intern(self, tensor_contents=tensor_contents)
+  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/site-packages/torch/_tensor_str.py", line 631, in _str_intern
+    tensor_str = _tensor_str(self, indent)
+  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/site-packages/torch/_tensor_str.py", line 363, in _tensor_str
+    formatter = _Formatter(get_summarized_data(self) if summarize else self)
+  File "/root/miniconda3/envs/wzw2.7_py10/lib/python3.10/site-packages/torch/_tensor_str.py", line 191, in __init__
+    nonzero_finite_max / nonzero_finite_min > 1000.0
+RuntimeError: Boolean value of Tensor with no values is ambiguous
+
+----------------------------------------------------------------------
+Ran 1 test in 0.180s
+
+FAILED (errors=1)
