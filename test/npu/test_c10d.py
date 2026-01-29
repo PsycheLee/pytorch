@@ -155,17 +155,6 @@ class ProcessGroupHCCLTest(TestCase):
                 ProcessGroupHCCLTest._init_pg_hccl,
                 1)
 
-    def test_shared_broadcast_hccl_float8_e8m0fnu(self):
-        dtype = getattr(torch, "float8_e8m0fnu", getattr(torch_npu, "float8_e8m0fnu", None))
-        if dtype is None:
-            self.skipTest("float8_e8m0fnu not available")
-        base = torch.tensor([1, 2, 4, 8], dtype=torch.float16).reshape(2, 2)
-        shared_tensors = [base * (2 ** (i * 4)) for i in range(self.world_size)]
-        self._test_multiprocess(
-            ProcessGroupHCCLTest._test_broadcast_process,
-            (shared_tensors, "float8_e8m0fnu"),
-            ProcessGroupHCCLTest._init_pg_hccl,
-            1)
 
     def test_shared_allgather_hccl_uint_dtypes(self):
         base = torch.tensor([1, 2, 4, 8], dtype=torch.float16).reshape(2, 2)
@@ -179,17 +168,6 @@ class ProcessGroupHCCLTest(TestCase):
                 ProcessGroupHCCLTest._init_pg_hccl,
                 self.world_size)
 
-    def test_shared_allgather_hccl_float8_e8m0fnu(self):
-        dtype = getattr(torch, "float8_e8m0fnu", getattr(torch_npu, "float8_e8m0fnu", None))
-        if dtype is None:
-            self.skipTest("float8_e8m0fnu not available")
-        base = torch.tensor([1, 2, 4, 8], dtype=torch.float16).reshape(2, 2)
-        shared_tensors = [base * (2 ** (i * 4)) for i in range(self.world_size)]
-        self._test_multiprocess(
-            ProcessGroupHCCLTest._test_allgather_process,
-            (shared_tensors, "float8_e8m0fnu"),
-            ProcessGroupHCCLTest._init_pg_hccl,
-            self.world_size)
 
 
 class ComputeBucketAssignmentTest(TestCase):

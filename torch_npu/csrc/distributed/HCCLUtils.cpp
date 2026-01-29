@@ -82,7 +82,6 @@ std::map<HcclDataType, std::string> kHcclDataTypeToStringMap = {
     {HCCL_DATA_TYPE_BFP16, "at::kBFloat16"},
     {HCCL_DATA_TYPE_FP8E4M3, "at::ScalarType::Float8_e4m3fn"},
     {HCCL_DATA_TYPE_FP8E5M2, "at::ScalarType::Float8_e5m2"},
-    {HCCL_DATA_TYPE_FP8E8M0, "at::ScalarType::Float8_e8m0fnu"},
 };
 
 // Helper function that gets the data type and issues error if not supported
