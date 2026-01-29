@@ -31,6 +31,8 @@ def _trigger_set_logs_decorator(func):
 def _logging_patch():
     torch._logging.set_logs = _trigger_set_logs_decorator(torch._logging.set_logs)
 
+# export TORCH_NPU_LOGS=acl=debug
+# export TORCH_NPU_ACL_LOG_ALLOW=aclrtCreateEventWithFlag,aclrtSetOpWaitTimeout
 
 def _add_logging_module():
     torch._logging._internal.register_log("memory", "torch_npu.memory")
@@ -41,3 +43,5 @@ def _add_logging_module():
     torch._logging._internal.register_log("op_plugin", "torch_npu.op_plugin")
     torch._logging._internal.register_log("shmem", "torch_npu.symmetric_memory")
     torch._logging._internal.register_log("env", "torch_npu.env")
+    torch._logging._internal.register_log("acl", "torch_npu.acl")
+
