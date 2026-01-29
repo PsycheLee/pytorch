@@ -7,6 +7,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "AclCallLogger.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -271,6 +272,14 @@ aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream)
 
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
 {
+    c10_npu::acl::log::logCall(
+        "aclrtCreateEventWithFlag",
+        ([&] {
+            std::ostringstream os;
+            os << "event=" << event << ", flag=" << flag;
+            return os.str();
+        })()
+    );
     typedef aclError(*AclrtCreateEventWithFlagFunc)(aclrtEvent*, uint32_t);
     // Recommend aclrtCreateEventExWithFlag.
     // Differences from aclrtCreateEventWithFlag:
@@ -297,6 +306,15 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
 
 aclError AclQueryEventWaitStatus(aclrtEvent event, aclrtEventWaitStatus *waitStatus)
 {
+    c10_npu::acl::log::logCall(
+        "aclrtQueryEventWaitStatus",
+        ([&] {
+            std::ostringstream os;
+            os << "event=" << event
+               << ", waitStatus=" << waitStatus;
+            return os.str();
+        })()
+    );
     typedef aclError (*aclQueryEventWaitStatus)(aclrtEvent event, aclrtEventWaitStatus *waitStatus);
     static aclQueryEventWaitStatus func = nullptr;
     if (func == nullptr) {
