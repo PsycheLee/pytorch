@@ -1119,7 +1119,7 @@ aclError AclrtHostRegisterV2(void *ptr, uint64_t size, uint32_t flag)
 
     TORCH_CHECK(func, "Failed to find function aclrtHostRegisterV2", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(ptr, size, flag);
-} 	 
+}
 
 aclError AclrtHostUnregister(void *ptr)
 {
