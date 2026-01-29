@@ -78,13 +78,13 @@ namespace c10_npu {
             std::vector<size_t> m_roundup_power2_divisions;
 
             CachingAllocatorConfig()
-                    : m_max_split_size(std::numeric_limits<size_t>::max()),
-                      m_garbage_collection_threshold(0),
-                      m_expandable_segments(false),
-                      m_pinned_use_npu_host_register(false),
-                      m_base_addr_aligned_size(kAlignRoundLarge),
-                      m_segment_size_mb(0),
-                      m_roundup_power2_divisions(kRoundUpPowerOfTwoIntervals, 0)
+                : m_max_split_size(std::numeric_limits<size_t>::max()),
+                  m_garbage_collection_threshold(0),
+                  m_expandable_segments(false),
+                  m_pinned_use_npu_host_register(false),
+                  m_base_addr_aligned_size(kAlignRoundLarge),
+                  m_segment_size_mb(0),
+                  m_roundup_power2_divisions(kRoundUpPowerOfTwoIntervals, 0)
             {}
 
             void lexArgs(const char *env, std::vector<std::string> &config);

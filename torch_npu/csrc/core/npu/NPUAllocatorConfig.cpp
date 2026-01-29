@@ -184,14 +184,14 @@ namespace c10_npu {
                                 OPS_ERROR(ErrCode::VALUE));
                     size_t value = static_cast<size_t>(stoull(config[i]));
                     TORCH_CHECK(value == 0 || c10::llvm::isPowerOf2_64(value),
-                                "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
-                                OPS_ERROR(ErrCode::VALUE));
+                        "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
+                        OPS_ERROR(ErrCode::VALUE));
                     if (config[value_index] == ">") {
                         std::fill(
-                                m_roundup_power2_divisions.begin() +
+                            m_roundup_power2_divisions.begin() +
                                 static_cast<std::vector<size_t>::difference_type>(last_index + 1),
-                                m_roundup_power2_divisions.end(),
-                                value);
+                            m_roundup_power2_divisions.end(),
+                            value);
                     } else {
                         size_t boundary = static_cast<size_t>(stoull(config[value_index]));
                         TORCH_CHECK(c10::llvm::isPowerOf2_64(boundary),
@@ -202,10 +202,10 @@ namespace c10_npu {
 
                         if (first_value) {
                             std::fill(
-                                    m_roundup_power2_divisions.begin(),
-                                    m_roundup_power2_divisions.begin() +
+                                m_roundup_power2_divisions.begin(),
+                                m_roundup_power2_divisions.begin() +
                                     static_cast<std::vector<size_t>::difference_type>(index),
-                                    value);
+                                value);
                             first_value = false;
                         }
                         m_roundup_power2_divisions[index] = value;
@@ -217,17 +217,17 @@ namespace c10_npu {
                     }
                 }
                 TORCH_INTERNAL_ASSERT(
-                        i < config.size(),
-                        "Expected closing bracket ']' while parsing roundup_power2_divisions");
+                    i < config.size(),
+                    "Expected closing bracket ']' while parsing roundup_power2_divisions");
             } else {
                 size_t value = static_cast<size_t>(stoull(config[i]));
                 TORCH_CHECK(value == 0 || c10::llvm::isPowerOf2_64(value),
                             "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
                             OPS_ERROR(ErrCode::VALUE));
                 std::fill(
-                        m_roundup_power2_divisions.begin(),
-                        m_roundup_power2_divisions.end(),
-                        value);
+                    m_roundup_power2_divisions.begin(),
+                    m_roundup_power2_divisions.end(),
+                    value);
             }
             return i;
         }
