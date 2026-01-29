@@ -125,7 +125,7 @@ export PYTORCH_NPU_ALLOC_CONF=pin_memory_expandable_segments:True
         -   若未配置page\_size，内存申请粒度为2MB。
 
     -   当申请内存小于等于1MB时：配置page\_size也不生效，内存申请粒度为2MB。
--   pin_memory_expandable_segments特性要求最低torch_npu版本为2.7.1、Ascend HDK 25.5.0及以上版本、CANN商发8.5.0及以上版本使用。
+-   pin_memory_expandable_segments特性要求在torch_npu版本2.7.1及以上版本、Ascend HDK 25.5.0及以上版本、CANN商发8.5.0及以上版本使用。
 
 ## 支持的型号
 
