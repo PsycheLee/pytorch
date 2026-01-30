@@ -1,0 +1,8 @@
+FILE(GLOB _INDUCTOR_SRCS
+         *.cpp
+         dvm/*.cpp)
+
+LIST(APPEND INDUCTOR_SRCS ${_INDUCTOR_SRCS})
+
+# Pass to parent
+set(INDUCTOR_SRCS ${INDUCTOR_SRCS} PARENT_SCOPE)
