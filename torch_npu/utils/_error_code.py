@@ -42,6 +42,30 @@ class ErrCode(Enum):
         return self.value[1]
 
 
+def is_interactive_command_line():
+    # check whether it is standard python interactive environment
+    if hasattr(sys, 'ps1'):
+        return True
+
+    # check whether it is IPython or Jupyter environment
+    try:
+        __IPYTHON__ # noqa: F821
+        return True
+    except NameError:
+        pass
+
+    # check whether it is Python REPL mode
+    if sys.flags.interactive:
+        return True
+
+    # check whether it is notebook mode
+    if 'ipykernel' in sys.modules:
+        return True
+
+    return False
+
+
+
 def _format_error_msg(submodule, error_code):
     def get_device_id():
         try:
@@ -92,7 +116,10 @@ def prof_error(error: ErrCode) -> str:
 
 
 def get_env_compact_error_output():
-    return int(os.getenv("TORCH_NPU_COMPACT_ERROR_OUTPUT", "0"))
+    sign = int(os.getenv("TORCH_NPU_COMPACT_ERROR_OUTPUT", "0"))
+    if not sign and is_interactive_command_line:
+        sign = 1
+    return sign
 
 
 class _NPUExceptionHandler(object):
