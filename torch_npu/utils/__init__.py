@@ -15,7 +15,8 @@ from ._dynamo import add_dynamo_methods
 from ._inductor import _inductor_register_device_op_overrides
 from ._optim import add_optim_method
 from .asd_detector import set_asd_loss_scale, register_asd_hook
-from .utils import _print_error_log, _print_warn_log, _print_info_log, _apply_npu_show_warning, _should_print_warning
+from .utils import _print_error_log, _print_warn_log, _print_info_log, _apply_npu_show_warning, _should_print_warning,\
+    _is_interactive_command_line
 from ._step import add_perf_dump_patch
 from .flops_count import _FlopsCounter as FlopsCounter
 from .affinity import _set_thread_affinity as set_thread_affinity
