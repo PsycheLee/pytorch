@@ -59,6 +59,7 @@ except ImportError as e:
                    + pta_error(ErrCode.NOT_FOUND) 
     raise
 
+from torch_npu.utils.utils import is_interactive_command_line
 import torch_npu.npu.amp
 import torch_npu.npu.aclnn
 import torch_npu.optim
@@ -315,7 +316,7 @@ _inductor_register_device_op_overrides()
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
 
-if hasattr(sys, 'ps1'):
+if is_interactive_command_line():
     os.environ["TASK_QUEUE_ENABLE"] = '0'
     warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
                      Do not set it to 1 to prevent some unknown errors")
