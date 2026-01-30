@@ -980,6 +980,53 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             self.save_cache_hook(self.launchers[0].config, best_launcher_time)
         fast_a_log_message(content=f'autotuner use time {best_launcher_time / 10e9} s', tag='autotuner')
 
+    def _filter_unable_compile_config_precompile(self, need_compile_configs):
+        if not need_compile_configs:
+            fast_a_log_message(content='no need compile configs', tag='filter precompile', level='warning')
+            return None, None, None
+
+        if not isinstance(need_compile_configs, list):
+            need_compile_configs = [need_compile_configs]
+
+        config_len = len(need_compile_configs)
+        thread_num = min(config_len, npu_config.max_precompiled_thread_num)
+        compile_results = [None] * config_len
+        exc_results = [None] * config_len
+        exc_stack_results = [None] * config_len
+
+        def worker(i, kernel_config):
+            try:
+                return self._precompile_config(kernel_config)
+            except Exception as e:
+                import traceback
+                compile_exc_stack_results[i] = traceback.format_exc()
+                compile_exc_results[i] = e
+                return None
+
+        with self.lock:
+            tasks = []
+            for i, c in enumerate(need_compile_configs):
+                task_handler = compile_thread_pool.submit(self._precompile_config, c)
+                tasks.append(task_handler)
+
+            with ThreadPoolExecutor(max_workers=thread_num) as executor:
+                future_to_index = {
+                    executor.submit(self._precompile_config, c): idx
+                    for idx, c in enumerate(need_compile_configs)
+                }
+
+                for future in as_completed(future_to_index):
+                    idx = future_to_index[future]
+                    try:
+                        result = future.result()
+                        if result:
+                            compile_results[idx] = result
+                    except Exception as e:
+                        import traceback
+                        exc_stack_results[idx] = traceback.format_exc()
+                        exc_results[idx] = e
+
+        return compile_results, exc_results, exc_stack_results
 
     @staticmethod
     def _max_divisor_except_self(n, max_set=None):

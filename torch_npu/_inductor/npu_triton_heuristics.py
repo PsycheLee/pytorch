@@ -425,6 +425,8 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         self.exceptions = []
         self.fn_name = None
+        npu_kernel_type = NPUKernelType(self.inductor_meta.get("npu_kernel_type", "simd"))
+        self.need_filter_config = (npu_kernel_type == NPUKernelType.SIMD_SIMT_MIX) or not npu_config.fasta_autotune
         self.is_filtered_config = False
 
     @staticmethod
@@ -583,7 +585,9 @@ class NPUCachingAutotuner(CachingAutotuner):
             "target": target,
             "options": options,
         }
-
+        start_time = 0
+        if log.isEnabledFor(logging.DEBUG):
+            start_time = time.time()
         try:
             binary = None
             binary = triton.compile(*compile_args, **compile_kwargs)
@@ -599,6 +603,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             log.warning(e)
             log.warning("The current Triton or compiler version does not support the feature of printing UB usage. "
                         "Please upgrade!")
+            log.debug(f"config: {cfg_kwargs} compile failed, cost time: {time.time() - start_time}s")
             return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
 
         except Exception:
@@ -608,6 +613,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 self.fn.src,
                 compile_meta,
             )
+            log.debug(f"config: {cfg_kwargs} compile failed, cost time: {time.time() - start_time}s")
             import traceback
             ts = traceback.format_exc()
             match = re.search(r"ub overflow.*?requires (\d+) bits", ts)
@@ -615,73 +621,84 @@ class NPUCachingAutotuner(CachingAutotuner):
                 required_ub_bits = int(match.group(1))
                 cfg.real_ub_size = required_ub_bits
             raise
+        log.debug(f"config: {cfg_kwargs} compile success, cost time: {time.time() - start_time}s")
         return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
 
-    def _filter_unable_compile_config_precompile(self, need_compile_configs):
-        if not need_compile_configs:
-            fast_a_log_message(content='no need compile configs', tag='filter precompile', level='warning')
-            return None, None, None
+    def _precompile_worker_parallel(self, need_compile_configs):
+        if self.compile_results:
+            for result in self.compile_results:
+                TritonBundler.put(
+                    triton_hash_to_path_key(result.kernel.hash),
+                    self.triton_meta.get("device", 0),
+                )
+            return
 
-        if not isinstance(need_compile_configs, list):
-            need_compile_configs = [need_compile_configs]
+        if self.launchers:
+            raise AssertionError("Before _precompile_worker, launchers must bt empty")
+
+        if not need_compile_configs:
+            raise NoTritonConfigsError("No triton configs are available")
 
         config_len = len(need_compile_configs)
-        thread_num = min(config_len, npu_config.max_precompiled_thread_num)
-        compile_results = [None] * config_len
-        exc_results = [None] * config_len
-        exc_stack_results = [None] * config_len
+        compile_exc_results = [None for _ in range(config_len)]
+        compile_exc_stack_results = ["" for _ in range(config_len)]
 
-        with self.lock:
-            with ThreadPoolExecutor(max_workers=thread_num) as executor:
-                future_to_index = {
-                    executor.submit(self._precompile_config, c): idx
-                    for idx, c in enumerate(need_compile_configs)
-                }
+        def worker(i, kernel_config):
+            try:
+                return self._precompile_config(kernel_config)
+            except Exception as e:
+                import traceback
+                compile_exc_stack_results[i] = traceback.format_exc()
+                compile_exc_results[i] = e
+                return None
 
-                for future in as_completed(future_to_index):
-                    idx = future_to_index[future]
-                    try:
-                        result = future.result()
-                        if result:
-                            compile_results[idx] = result
-                    except Exception as e:
-                        import traceback
-                        exc_stack_results[idx] = traceback.format_exc()
-                        exc_results[idx] = e
+        tasks = []
+        for i, c in enumerate(need_compile_configs):
+            task_handler = compile_thread_pool.submit(worker, i, c)
+            tasks.append(task_handler)
 
-        return compile_results, exc_results, exc_stack_results
+        from torch._dynamo.device_interface import DeviceGuard
+        device_interface = self.get_device_interface()
+        # load binary to the correct device
+        compile_results = []
+        with DeviceGuard(device_interface, self.triton_meta["device"]):
+            # need to initialize context
+            device_interface.synchronize(device_interface.current_device())
+            for future in as_completed(tasks):
+                compiled_kernel = future.result()
+                if compiled_kernel is None:
+                    continue
+                compile_results.append(compiled_kernel)
+
+        return compile_results, compile_exc_results, compile_exc_stack_results
 
     def filter_configs(self):
-        if not self.is_filtered_config:
+        max_configs_threshold = 500
+        if not self.is_filtered_config and len(self.configs) > max_configs_threshold and self.need_filter_config:
             log.info(f"before filter, config count = {len(self.configs)}")
             config_dict = {}
             npu_kernel_type = NPUKernelType(self.inductor_meta.get("npu_kernel_type", "simd"))
             if npu_kernel_type == NPUKernelType.SIMD:
                 for conf in self.configs:
                     is_multibuffer = "True" if conf.kwargs.get('multibuffer', False) else "False"
-                    if config_dict.get(is_multibuffer, None) is None:
-                        config_dict[is_multibuffer] = []
-                    config_dict[is_multibuffer].append(conf)
+                    config_dict.setdefault(is_multibuffer, []).append(conf)
             else:
+                # consider simt_simd_mix, num_warps and multibuffer will be used as key of bucket according to simt_only and simd/unstructured_simt
                 for conf in self.configs:
                     key = ""
                     if conf.kwargs["compile_mode"] == "simt_only":
-                        key = conf.num_warps
+                        key = "num_warps-" + str(conf.num_warps)
                     else:
-                        key = "True" if conf.kwargs.get('multibuffer', False) else "False"
-                    if config_dict.get(key, None) is None:
-                        config_dict[key] = []
-                    config_dict[key].append(conf)
-            self.configs = []
+                        key = "multibuffer-True" if conf.kwargs.get('multibuffer', False) else "multibuffer-False"
+                    config_dict.setdefault(key, []).append(conf)
+            tmp_configs = []
             final_exc = None
             final_exc_stack = None
             for key, conf_list in config_dict.items():
                 conf_list.sort(key=lambda x: x.kwargs['total_numel'], reverse=True)
-
                 left = 0
                 right = len(conf_list) - 1
-                window_size = 56
-                
+                window_size = 56             
                 start_compile_id = -1
                 if left + window_size >= right:
                     continue
@@ -690,7 +707,9 @@ class NPUCachingAutotuner(CachingAutotuner):
                     mid = (left + right) // 2
                     start = max(left, mid - window_size // 2)
                     end = min(right, start + window_size)
-                    compile_results, final_exc, final_exc_stack = self._filter_unable_compile_config_precompile(conf_list[start: end])
+                    # parallel compile configs[start: end] within configs[left: right] to make sure useful configs will not be missed 
+                    # bacause of failed compilation of some specific config
+                    compile_results, final_exc, final_exc_stack = self._precompile_worker_parallel(conf_list[start: end])
                     found_in_window = False
                     for i, compile_result in enumerate(compile_results):
                         if compile_result:
@@ -703,18 +722,15 @@ class NPUCachingAutotuner(CachingAutotuner):
                             break
                     if not found_in_window:
                         left = end
-
+                # even all configs in conf_list compile failed, the final config which takes least ub will be added to configs
                 conf_list = conf_list[start_compile_id:]
                 max_config_num = 150 if key in ["True", "False"] else 100
                 if len(conf_list) > max_config_num:
                     conf_list = conf_list[:max_config_num]
-                self.configs.extend(conf_list)
+                tmp_configs.extend(conf_list)
                 self.is_filtered_config = True
-
-            if len(self.configs) == 0:
-                raise NoTritonConfigsError(
-                        f"No valid triton configs. {type(final_exc[0]).__name__}: {final_exc[0]} \nStack trace:{final_exc_stack[0]}"
-                    )
+            if tmp_configs:
+                self.configs = tmp_configs
             log.info(f"after filter, config count = {len(self.configs)}")
 
 
@@ -1579,66 +1595,14 @@ def _benchmark_all_configs(self, *args, **kwargs):
     return timings
 
 
-def _precompile_worker_parallel(self):
-    if self.compile_results:
-        for result in self.compile_results:
-            TritonBundler.put(
-                triton_hash_to_path_key(result.kernel.hash),
-                self.triton_meta.get("device", 0),
-            )
-        return
-
-    if self.launchers:
-        raise AssertionError("Before _precompile_worker, launchers must bt empty")
-
-    if not self.configs:
-        raise NoTritonConfigsError("No triton configs are available")
-
-    config_len = len(self.configs)
-    compile_exc_results = [None for _ in range(config_len)]
-    compile_exc_stack_results = ["" for _ in range(config_len)]
-
-    def worker(i, kernel_config):
-        try:
-            return self._precompile_config(kernel_config)
-        except Exception as e:
-            import traceback
-            compile_exc_stack_results[i] = traceback.format_exc()
-            compile_exc_results[i] = e
-            return None
-
-    tasks = []
-    for i, c in enumerate(self.configs):
-        task_handler = compile_thread_pool.submit(worker, i, c)
-        tasks.append(task_handler)
-
-    from torch._dynamo.device_interface import DeviceGuard
-    device_interface = self.get_device_interface()
-    # load binary to the correct device
-    compile_results = []
-    with DeviceGuard(device_interface, self.triton_meta["device"]):
-        # need to initialize context
-        device_interface.synchronize(device_interface.current_device())
-        for future in as_completed(tasks):
-            compiled_kernel = future.result()
-            if compiled_kernel is None:
-                continue
-            compile_results.append(compiled_kernel)
-
-    if len(compile_results) == 0:
-        raise NoTritonConfigsError(
-            f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
-        )
-    self.compile_results = compile_results
-    self.configs = None
-
 
 def precompile_parallel(
         self,
         warm_cache_only=False,
         reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
-):
-    self.filter_configs()
+):  
+    if self.configs:
+        self.filter_configs()
 
     if hasattr(self, "skip_precompile"):
         if self.skip_precompile:
@@ -1646,7 +1610,13 @@ def precompile_parallel(
 
     if warm_cache_only:
         self.kernel_name = self.get_fn_name()
-        self._precompile_worker_parallel()
+        self.compile_results, compile_exc_results, compile_exc_stack_results = self._precompile_worker_parallel(self.configs)
+        
+        if len(self.compile_results) == 0:
+            raise NoTritonConfigsError(
+                f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
+            )
+        self.configs = None
         return
 
     if self.compile_results:
