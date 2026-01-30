@@ -314,6 +314,38 @@ def get_indirect_index(loop_body, find_node, node_map):
 
     return analyze_all_index(all_indexs)
 
+def define_npu_kernel_type(loop_body):
+    if inductor_indirect_memory_mode != str(NPUKernelType.SIMD_SIMT_MIX):
+        return NPUKernelType(inductor_indirect_memory_mode)
+
+    # for indirect_mem + sum pattern, use simt only is enough
+    node_map = {}
+    for node in loop_body.root_block.graph.nodes:
+        node_map[node.name] = node
+        if 'reduction' == node.name:
+            # reduction_type_index 3
+            # reduction_index_pos 3
+            reduction_type_pos = 3
+            reduction_index_pos = 4
+            reduction_type = node.args[reduction_type_pos]
+            if reduction_type != 'sum':
+                continue
+            reduction_index = str(node.args[reduction_index_pos])
+            if 'load' not in reduction_index:
+                continue
+            # 2 is load index position
+            load_node = node_map[reduction_index]
+            if load_node.args[2].name not in node_map:
+                continue
+            get_load_index = node_map[load_node.args[2].name]
+            load_index = get_load_index.args[0]
+            if load_index not in loop_body.indexing:
+                continue
+            if 'indirect' in str(loop_body.indexing[load_index]):
+                return NPUKernelType.SIMT_ONLY
+
+    return NPUKernelType(inductor_indirect_memory_mode)
+
 
 def generate_indirect_replacements(self):
     '''
@@ -343,7 +375,7 @@ def generate_indirect_replacements(self):
             continue
         indirect_var_symbol = sympy_index_symbol(indirect_var)
         if inductor_indirect_memory_mode:
-            V.kernel.npu_kernel_type = NPUKernelType(inductor_indirect_memory_mode)
+            V.kernel.npu_kernel_type = define_npu_kernel_type(self)
         indirect_node_map[indirect_var] = node
 
         load_index = get_indirect_index(self, node, node_map)
