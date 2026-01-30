@@ -13,3 +13,6 @@
 [submodule "third_party/Tensorpipe"]
 	path = third_party/Tensorpipe
 	url = https://gitee.com/ascend/Tensorpipe.git
+[submodule "third_party/dvm/dvm"]
+	path = third_party/dvm/dvm
+	url = https://gitcode.com/mindspore/dvm.git
