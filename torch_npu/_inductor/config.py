@@ -1,12 +1,19 @@
 import logging
 import os  # noqa: C101
 from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
+
 import torch
 from torch._inductor import config
 from triton.runtime.driver import driver
+import torch._inductor.config as inductor_config
+
 from torch_npu.npu._backends import get_soc_version
 
 from .utils import classproperty
+
+
+# To enable DoubleBuffer in NPU-IR, we disable the inplace_buffers which make triton DSL share in/out within the same arg
+inductor_config.inplace_buffers = False
 
 enable_npu_indexing = True
 
