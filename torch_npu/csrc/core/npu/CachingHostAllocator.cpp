@@ -44,17 +44,6 @@ struct Block : public BlockSize {
         : BlockSize(size, ptr), allocated(allocated), event_count(0), streams() {}
 };
 
-void innerInitNPU()
-{
-    // check whether we need std::call_once here
-    C10_LOG_API_USAGE_ONCE("aten.init.npu");
-    c10_npu::NpuSysCtrl::SysStatus status =
-            c10_npu::NpuSysCtrl::GetInstance().Initialize();
-    if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
-        ASCEND_LOGE("Npu init fail.");
-    }
-}
-
 class EventPool {
 public:
     using Event = std::unique_ptr<
@@ -149,8 +138,8 @@ struct HostAllocator {
         // Round up the allocation to the nearest power of two to improve reuse.
         size_t roundSize = c10::llvm::PowerOf2Ceil(size);
         // allocate a new block if no cached allocation is found
-        bool host_registed = false;
-        if (c10_npu::acl::AclrtMallocHostWithCfgExist()) {
+        bool host_registered = false;
+        if (c10_npu::acl::AclrtMallocHostWithCfgExist() && va_feature_support_atomic_.load()) {
             aclrtMallocAttrValue attrValue;
             attrValue.vaFlag = 1;
 
@@ -166,6 +155,7 @@ struct HostAllocator {
             bool pinned_mem_register = c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_mem_register();
             // if feature not support, then fall back to the old logic
             if (ACL_ERROR_RT_FEATURE_NOT_SUPPORT == mallocError) {
+                va_feature_support_atomic_.store(false);
                 if (pinned_mem_register) {
                     TORCH_NPU_WARN_ONCE("The pinned_mem_register configuration does not take effect, the current driver version does not support this feature."
                     "To use this feature, you need to upgrade to version 25.5.0 or higher");
@@ -174,12 +164,8 @@ struct HostAllocator {
             } else {
                 NPU_CHECK_ERROR(mallocError, "aclrtMallocHostWithCfg");
                 if (pinned_mem_register) {
-                    if (c10_npu::acl::AclrtHostRegisterV2(*ptr, roundSize, ACL_HOST_REG_MAPPED) != ACL_ERROR_NONE) {
-                        NPU_CHECK_ERROR(aclrtFreeHost(*ptr));
-                        TORCH_CHECK(false, "aclrtHostRegister failed.", PTA_ERROR(ErrCode::ACL));
-                    }
-                    host_registed = true;
-                    ASCEND_LOGD("Host memory registered successfully, the ptr is %p", *ptr);
+                    NPU_CHECK_ERROR(c10_npu::acl::AclrtHostRegisterV2(*ptr, roundSize, ACL_HOST_REG_MAPPED), "aclrtHostRegister failed.");
+                    host_registered = true;
                 }
             }
         } else {
@@ -190,8 +176,8 @@ struct HostAllocator {
             }
         }
 
-        TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_resgiter.count(*ptr) == 0);
-        use_host_resgiter[*ptr] = host_registed;
+        TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_register.count(*ptr) == 0);
+        use_host_register[*ptr] = host_registered;
         blocks.insert({*ptr, Block(roundSize, *ptr, true)});
         return ACL_ERROR_NONE;
     }
@@ -302,8 +288,8 @@ struct HostAllocator {
             }
 
             void* ptr = block.ptr;
-            TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_resgiter.count(ptr) == 1);
-            bool use_register = use_host_resgiter[ptr];
+            TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_register.count(ptr) == 1);
+            bool use_register = use_host_register[ptr];
             if (use_register) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtHostUnregister(ptr), "aclrtHostUnregister");
             }
@@ -312,7 +298,7 @@ struct HostAllocator {
             if (err != ACL_ERROR_NONE) {
                 CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
             }
-            use_host_resgiter.erase(ptr);
+            use_host_register.erase(ptr);
             it = blocks.erase(it);
         }
     }
@@ -363,8 +349,12 @@ private:
     // outstanding ACL events
     std::deque<std::pair<EventPool::Event, void *>> npu_events;
 
-    ska::flat_hash_map<void*, bool> use_host_resgiter;
+    ska::flat_hash_map<void*, bool> use_host_register;
+
+    static std::atomic<bool> va_feature_support_atomic_;
 };
+
+std::atomic<bool> HostAllocator::va_feature_support_atomic_{true};
 } // namespace
 
 static HostAllocator& getHostAllocator()
@@ -385,7 +375,9 @@ aclError CachingHostAllocator_recordEvent(
 bool CachingHostAllocator_isPinned(void *ptr)
 {
     if (c10_npu::acl::AclrtPointerGetAttributesExist()) {
-        innerInitNPU();
+        if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+            return false;
+        }
         if (c10_npu::GetLocalDevice() < 0) {
             c10_npu::SetCurrentDevice();
         }
@@ -449,7 +441,12 @@ at::Allocator *getCachingHostAllocator()
 
 c10::Allocator *getPinnedMemoryAllocator()
 {
-    innerInitNPU();
+    C10_LOG_API_USAGE_ONCE("aten.init.npu");
+    c10_npu::NpuSysCtrl::SysStatus status =
+            c10_npu::NpuSysCtrl::GetInstance().Initialize();
+    if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
+        ASCEND_LOGE("Npu init fail.");
+    }
     return getCachingHostAllocator();
 }
 
