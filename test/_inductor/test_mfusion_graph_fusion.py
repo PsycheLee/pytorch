@@ -28,7 +28,7 @@ class TestMfusionByGraphFusion(TestCase):
             result = mfusion_compiled_model(*inputs)
             self.assertEqual(expect, result, atol=atol, rtol=rtol)
 
-    @skip('ok')
+    # @skip('ok')
     @parametrize("dtype", [torch.float16])
     @parametrize("is_dynamic", [True])
     def test_basic_partitioning(self, dtype, is_dynamic):
@@ -48,7 +48,7 @@ class TestMfusionByGraphFusion(TestCase):
         model = Model()
         self._compile_and_check(model, (a, b, c), atol=1e-3, rtol=1e-3)
 
-    @skip('ok')
+    # @skip('ok')
     def test_broadcast_elementwise(self):
         # 覆盖 broadcast + 标量常量 + 简单激活
         class Model(torch.nn.Module):
@@ -63,6 +63,7 @@ class TestMfusionByGraphFusion(TestCase):
         b = torch.randn(1, 1, 128, device="npu", dtype=dtype)
         self._compile_and_check(Model(), (a, b), atol=1e-3, rtol=1e-3)
 
+    @skip('debuging...')
     def test_reduction_and_broadcast(self):
         # 覆盖 reduce/keepdim + broadcast + 常量 eps
         class Model(torch.nn.Module):

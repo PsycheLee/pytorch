@@ -22,8 +22,8 @@ from torch_mlir import ir
 from torch_mlir.dialects import torch as torch_d
 from torch_mlir.dialects import func
 
-from torch_npu._inductor.mfusion.fx_mlir_converter import export_mlir_module_to_fx
-from torch_npu._inductor.mfusion.fx_mlir_converter import import_mlir_module_from_fx
+from fx_mlir_converter import export_mlir_module_to_fx
+from fx_mlir_converter import import_mlir_module_from_fx
 
 
 class TestModule(nn.Module):
@@ -124,6 +124,49 @@ def fuse_mul_add_pass(module: ir.Module):
             mul_op.operation.erase()
 
 
+def _run_roundtrip_pass(g: torch.fx.Graph) -> None:
+    """
+    A custom compilation pass that round-trips the FX graph through MLIR.
+    It exports the graph to MLIR and then imports it back to FX, replacing the original graph.
+    It also handles metadata restoration (FakeTensorProp) which is crucial for Inductor.
+    """
+    gm = g.owning_module
+    print("FX Graph Before Import:")
+    gm.print_readable()
+
+    # Extract inputs for metadata restoration
+    example_inputs = []
+    for node in g.nodes:
+        if node.op == "placeholder":
+            example_inputs.append(node.meta.get("val"))
+
+    mlir_module = import_mlir_module_from_fx(gm)
+    print("MLIR Module:")
+    print(mlir_module)
+
+    new_gm = export_mlir_module_to_fx(mlir_module)
+    print("FX Graph After Export:")
+    new_gm.print_readable()
+
+    # Restore metadata using FakeTensorProp
+    if example_inputs and all(x is not None for x in example_inputs):
+        from torch.fx.passes.fake_tensor_prop import FakeTensorProp
+
+        mode = None
+        for x in example_inputs:
+            if hasattr(x, "fake_mode"):
+                mode = x.fake_mode
+                break
+
+        if mode:
+            with mode:
+                FakeTensorProp(new_gm).propagate(*example_inputs)
+        else:
+            FakeTensorProp(new_gm).propagate(*example_inputs)
+
+    gm.graph = new_gm.graph
+
+
 class TestFxRoundtrip(unittest.TestCase):
 
     def test_fused_op_roundtrip(self):
@@ -165,22 +208,8 @@ class TestFxRoundtrip(unittest.TestCase):
     def test_inductor_with_roundtrip_pass(self):
         import torch._inductor.config as inductor_config
 
-        def roundtrip_pass(g: torch.fx.Graph):
-            gm = torch.fx.GraphModule(torch.nn.Module(), g)
-            print("FX Graph Before Import:")
-            gm.print_readable()
-
-            mlir_module = import_mlir_module_from_fx(gm)
-            print("MLIR Module:")
-            print(mlir_module)
-
-            new_gm = export_mlir_module_to_fx(mlir_module)
-            print("FX Graph After Export:")
-            new_gm.print_readable()
-            return new_gm.graph
-
         original_custom_pre_pass = inductor_config.post_grad_custom_pre_pass
-        inductor_config.post_grad_custom_pre_pass = roundtrip_pass
+        inductor_config.post_grad_custom_pre_pass = _run_roundtrip_pass
 
         try:
             model = TestModule()
@@ -196,51 +225,6 @@ class TestFxRoundtrip(unittest.TestCase):
         finally:
             inductor_config.post_grad_custom_pre_pass = original_custom_pre_pass
 
-    def test_inductor_with_roundtrip_pass_v2(self):
-        import torch._inductor.config as inductor_config
-
-        class TestModuleForRoundtrip(torch.nn.Module):
-            def __init__(self, *args, **kwargs):
-                super().__init__(*args, **kwargs)
-
-            def forward(self, a, b, c):
-                add = a + b
-                mul = add * c
-                return mul
-
-        def roundtrip_pass(g: torch.fx.Graph):
-            # gm = torch.fx.GraphModule(torch.nn.Module(), g)
-            gm = g.owning_module
-            print("FX Graph Before Import:")
-            gm.print_readable()
-
-            mlir_module = import_mlir_module_from_fx(gm)
-            print("MLIR Module:")
-            print(mlir_module)
-
-            new_gm = export_mlir_module_to_fx(mlir_module)
-            print("FX Graph After Export:")
-            new_gm.print_readable()
-            gm.graph = new_gm.graph
-            # return new_gm.graph
-
-        original_custom_pre_pass = inductor_config.post_grad_custom_pre_pass
-        inductor_config.post_grad_custom_pre_pass = roundtrip_pass
-
-        try:
-            model = TestModuleForRoundtrip()
-            shape = (512, 4, 1024)
-            a = torch.normal(0, 0.1, size=shape, dtype=torch.float16).npu()
-            b = torch.normal(0, 0.1, size=shape, dtype=torch.float16).npu()
-            c = torch.normal(0, 0.1, size=shape, dtype=torch.float16).npu()
-            compiled_model = torch.compile(model, backend="inductor", fullgraph=True)
-
-            expected_res = model(a, b, c)
-            res = compiled_model(a, b, c)
-
-            self.assertTrue(torch.allclose(res, expected_res))
-        finally:
-            inductor_config.post_grad_custom_pre_pass = original_custom_pre_pass
 
 if __name__ == "__main__":
     unittest.main()
