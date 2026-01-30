@@ -710,6 +710,10 @@ class NPUCachingAutotuner(CachingAutotuner):
                     # parallel compile configs[start: end] within configs[left: right] to make sure useful configs will not be missed 
                     # bacause of failed compilation of some specific config
                     compile_results, final_exc, final_exc_stack = self._precompile_worker_parallel(conf_list[start: end])
+                    if not compile_results and self.compile_results:
+                        log.warning(f"kernel: {self.get_fn_name()}, compile result already exists, stop filter configs.")
+                        return
+
                     found_in_window = False
                     for i, compile_result in enumerate(compile_results):
                         if compile_result:
