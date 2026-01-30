@@ -18,7 +18,10 @@ def register_custom_pass(pass_type: int = PassType.PRE, fx_pass_level: int = FxP
         # 解析为列表，忽略空项
         shut_down_list = [p.strip() for p in shut_down_str.split(',') if p.strip()]
         # 如果函数名在关闭列表中，则跳过注册（关闭该 pass）
-        if fn.__name__ in shut_down_list:
+        if "all" in shut_down_list:
+            log.debug(f"Ingnoring all registration in graph optimizer.")
+            return
+        elif fn.__name__ in shut_down_list:
             log.debug(f"Ingnoring registration of {fn.__name__}")
             return fn  # 返回原函数，不注册
         else:
