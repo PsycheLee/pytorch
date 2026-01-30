@@ -175,28 +175,8 @@ class FxExporter:
         block = func_op.regions[0].blocks[0]
 
         # Process arguments
-        arg_names = None
-        try:
-            if "mfusion_arg_names" in func_op.attributes:
-                arg_names = []
-                names_attr = func_op.attributes["mfusion_arg_names"]
-                for i in range(len(block.arguments)):
-                    if i >= len(names_attr):
-                        break
-                    arg_names.append(names_attr[i].value)
-        except Exception:
-            arg_names = None
-
         for i, arg in enumerate(block.arguments):
-            ph_name = (
-                arg_names[i]
-                if isinstance(arg_names, list)
-                and i < len(arg_names)
-                and isinstance(arg_names[i], str)
-                and arg_names[i]
-                else f"arg{i}"
-            )
-            node = self.graph.placeholder(ph_name)
+            node = self.graph.placeholder(f"arg{i}")
             self.value_map[arg] = node
 
         # Process operations
@@ -362,6 +342,16 @@ class FxExporter:
         target = _get_op_target(op_name)
         self._process_aten_op_with_target(op, target)
 
+    def _trim_default_args(self, pos_args_info):
+        """Trims trailing arguments that match their default values."""
+        while pos_args_info:
+            val, default_val, has_default = pos_args_info[-1]
+            if has_default and val == default_val:
+                pos_args_info.pop()
+            else:
+                break
+        return tuple(x[0] for x in pos_args_info)
+
     def _process_aten_op_with_target(self, op: ir.Operation, target: Any):
         args = []
         kwargs = {}
@@ -372,6 +362,10 @@ class FxExporter:
         mapped_operands = [self.value_map[arg] for arg in op.operands]
 
         if schema:
+            # Temporary list to hold positional args and their defaults
+            # (value, default_value, has_default)
+            pos_args_info = []
+
             for i, arg_val in enumerate(mapped_operands):
                 if i < len(schema_args):
                     arg_schema = schema_args[i]
@@ -381,10 +375,19 @@ class FxExporter:
                     if arg_schema.kwarg_only:
                         kwargs[arg_schema.name] = val
                     else:
-                        args.append(val)
+                        # Check for default value support
+                        has_default = False
+                        if hasattr(arg_schema, "has_default_value"):
+                            has_default = arg_schema.has_default_value()
+
+                        pos_args_info.append(
+                            (val, arg_schema.default_value, has_default)
+                        )
                 else:
-                    args.append(arg_val)
-            args = tuple(args)
+                    # Extra args (varargs?), assume no default to be safe
+                    pos_args_info.append((arg_val, None, False))
+
+            args = self._trim_default_args(pos_args_info)
         else:
             args = tuple(mapped_operands)
 

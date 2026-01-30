@@ -334,7 +334,7 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     # NOTE: placeholder names/targets may change after roundtrip, so we must
     # restore placeholder metas by position, not by name.
     debug_meta = os.getenv("MFUSION_GRAPH_FUSION_DEBUG_META", "0") == "1"
-    snapshot = _mfusion_snapshot_metas(gm, debug_meta=debug_meta)
+    # snapshot = _mfusion_snapshot_metas(gm, debug_meta=debug_meta)
 
     _mfusion_print_fx_graph(gm, "# Before torch-mlir -> fx, FX Graph:")
 
@@ -366,9 +366,9 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
 
     # 4.restore meta info
-    _mfusion_restore_metas_after_roundtrip(gm, snapshot=snapshot, debug_meta=debug_meta)
-    _mfusion_refresh_faketensor_metas(gm)
-    _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
+    # _mfusion_restore_metas_after_roundtrip(gm, snapshot=snapshot, debug_meta=debug_meta)
+    # _mfusion_refresh_faketensor_metas(gm)
+    # _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
 
     gm.recompile()
 
