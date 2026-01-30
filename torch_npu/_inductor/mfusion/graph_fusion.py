@@ -3,7 +3,7 @@ import logging
 
 import torch
 from torch.fx import Graph, GraphModule, Node
-from typing import Optional, Any
+from typing import Optional, Any, NamedTuple
 from torch._inductor import config as inductor_config
 from torch._inductor.codegen.common import IndentedBuffer
 from torch._inductor.codegen.simd import code_hash
@@ -35,7 +35,10 @@ def _mfusion_meta_summary(obj: Any, max_list_items: int = 8) -> Any:
         if isinstance(obj, (int, float, bool, str)) or obj is None:
             return obj
         if isinstance(obj, (list, tuple)):
-            items = [_mfusion_meta_summary(x, max_list_items=max_list_items) for x in obj[:max_list_items]]
+            items = [
+                _mfusion_meta_summary(x, max_list_items=max_list_items)
+                for x in obj[:max_list_items]
+            ]
             if len(obj) > max_list_items:
                 items.append(f"...(+{len(obj) - max_list_items} more)")
             return items
@@ -51,6 +54,179 @@ def _mfusion_meta_summary(obj: Any, max_list_items: int = 8) -> Any:
         return {"type": type(obj).__name__, "repr": repr(obj)[:300]}
     except Exception as exc:
         return {"type": type(obj).__name__, "error": repr(exc)}
+
+
+class _MFusionMetaSnapshot(NamedTuple):
+    placeholders: list[dict[str, Any]]
+    meta_by_name: dict[str, dict[str, Any]]
+
+
+def _mfusion_print_banner(title: str) -> None:
+    print("=" * 100)
+    print(title)
+    print("=" * 100)
+
+
+def _mfusion_print_fx_graph(gm: GraphModule, title: str) -> None:
+    _mfusion_print_banner(title)
+    gm.print_readable()
+    gm.graph.print_tabular()
+    print("=" * 100)
+
+
+def _mfusion_print_mlir(mlir_text: str, title: str) -> None:
+    _mfusion_print_banner(title)
+    print(mlir_text)
+    print("=" * 100)
+
+
+def _mfusion_log_saved_metas(
+    gm: GraphModule,
+    old_placeholders: list[dict[str, Any]],
+    old_meta_by_name: dict[str, dict[str, Any]],
+) -> None:
+    logger.warning(
+        "[mfusion_graph_fusion][debug] saved placeholder metas (count=%s):",
+        len(old_placeholders),
+    )
+    for i, ph in enumerate(old_placeholders):
+        logger.warning(
+            "[mfusion_graph_fusion][debug]   saved placeholder idx=%s name=%s val=%s unbacked_bindings=%s",
+            i,
+            ph.get("name"),
+            _mfusion_meta_summary(ph.get("val")),
+            _mfusion_meta_summary(ph.get("unbacked_bindings")),
+        )
+
+    # Only log nodes we actually saved in old_meta_by_name (i.e., had "val").
+    nodes_with_meta = [n for n in gm.graph.nodes if n.name in old_meta_by_name]
+    logger.warning(
+        "[mfusion_graph_fusion][debug] saved node metas (count=%s):",
+        len(nodes_with_meta),
+    )
+    for n in nodes_with_meta:
+        logger.warning(
+            "[mfusion_graph_fusion][debug]   saved node name=%s op=%s target=%s meta_keys=%s val=%s unbacked_bindings=%s",
+            n.name,
+            n.op,
+            str(getattr(n, "target", None)),
+            sorted(list(n.meta.keys())),
+            _mfusion_meta_summary(n.meta.get("val", None)),
+            _mfusion_meta_summary(n.meta.get("unbacked_bindings", None)),
+        )
+
+
+def _mfusion_snapshot_metas(
+    gm: GraphModule, *, debug_meta: bool
+) -> _MFusionMetaSnapshot:
+    """
+    Snapshot `node.meta["val"]` (and optional `unbacked_bindings`) before FX<->MLIR
+    roundtrip. Placeholder names may change after roundtrip, so we store placeholder
+    metas by position (list order) and store other node metas by name as best-effort.
+    """
+    old_placeholders: list[dict[str, Any]] = []
+    old_meta_by_name: dict[str, dict[str, Any]] = {}
+
+    for n in gm.graph.nodes:
+        if "val" in n.meta:
+            meta = {
+                "val": n.meta["val"],
+                "unbacked_bindings": n.meta.get("unbacked_bindings", None),
+            }
+            old_meta_by_name[n.name] = meta
+            if n.op == "placeholder":
+                old_placeholders.append({"name": n.name, **meta})
+        else:
+            logger.warning(
+                "[mfusion_graph_fusion][debug] node name=%s op=%s has no val meta",
+                n.name,
+                n.op,
+            )
+
+    if debug_meta:
+        _mfusion_log_saved_metas(gm, old_placeholders, old_meta_by_name)
+
+    return _MFusionMetaSnapshot(
+        placeholders=old_placeholders, meta_by_name=old_meta_by_name
+    )
+
+
+def _mfusion_restore_metas_after_roundtrip(
+    gm: GraphModule, *, snapshot: _MFusionMetaSnapshot, debug_meta: bool
+) -> None:
+    # Restore placeholder metas by position (names change: a/b/c -> arg0/arg1/arg2).
+    new_placeholders = [n for n in gm.graph.nodes if n.op == "placeholder"]
+    for i, n in enumerate(new_placeholders):
+        if i >= len(snapshot.placeholders):
+            break
+        if n.meta.get("val") is not None:
+            logger.warning(
+                "[mfusion_graph_fusion][debug] placeholder idx=%s new_name=%s already has val=%s",
+                i,
+                n.name,
+                _mfusion_meta_summary(n.meta.get("val")),
+            )
+            continue
+        meta = snapshot.placeholders[i]
+        n.meta["val"] = meta["val"]
+        if meta.get("unbacked_bindings") is not None:
+            n.meta["unbacked_bindings"] = meta["unbacked_bindings"]
+        if debug_meta:
+            logger.warning(
+                "[mfusion_graph_fusion][debug] restored placeholder idx=%s old_name=%s -> new_name=%s val=%s unbacked_bindings=%s",
+                i,
+                meta.get("name"),
+                n.name,
+                _mfusion_meta_summary(meta.get("val")),
+                _mfusion_meta_summary(meta.get("unbacked_bindings")),
+            )
+
+    # Restore any remaining metas by name (get_attr etc.), best-effort.
+    for n in gm.graph.nodes:
+        if "val" in n.meta:
+            logger.warning(
+                "[mfusion_graph_fusion][debug] node name=%s op=%s already has val=%s",
+                n.name,
+                n.op,
+                _mfusion_meta_summary(n.meta.get("val")),
+            )
+            continue
+        meta = snapshot.meta_by_name.get(n.name)
+        if not meta:
+            logger.warning(
+                "[mfusion_graph_fusion][debug] node name=%s op=%s has no meta to restore",
+                n.name,
+                n.op,
+            )
+            continue
+        n.meta["val"] = meta["val"]
+        if meta.get("unbacked_bindings") is not None:
+            n.meta["unbacked_bindings"] = meta["unbacked_bindings"]
+        if debug_meta:
+            logger.warning(
+                "[mfusion_graph_fusion][debug] restored non-placeholder name=%s op=%s target=%s val=%s unbacked_bindings=%s",
+                n.name,
+                n.op,
+                str(getattr(n, "target", None)),
+                _mfusion_meta_summary(meta.get("val")),
+                _mfusion_meta_summary(meta.get("unbacked_bindings")),
+            )
+
+
+def _mfusion_refresh_faketensor_metas(gm: GraphModule) -> None:
+    # Recompute faketensor meta for call_function nodes in the new graph.
+    # This must run under Inductor fake mode (V.fake_mode is set by Inductor).
+    try:
+        from torch._inductor.fx_utils import FakeTensorUpdater
+
+        updater = FakeTensorUpdater(gm.graph)
+        # Force processing all nodes in the reconstructed graph.
+        updater.processed_hashes.clear()
+        updater.incremental_update()
+    except Exception as exc:
+        logger.warning(
+            "mfusion graph_fusion failed to refresh node.meta['val']: %s", exc
+        )
 
 
 def _is_mfusion_op(fallback_kernel) -> bool:
@@ -137,8 +313,16 @@ def _format_sympy_list(items) -> str:
 
 
 def mfusion_graph_fusion(graph: Graph) -> None:
+    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
+        import_mlir_module_from_fx,
+    )
+    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
+        export_mlir_module_to_fx,
+    )
+    from torch_mlir import ir as mlir_ir
+    from torch_mlir.dialects import torch as torch_d
+
     gm: GraphModule = graph.owning_module
-    #from mfusion.torch.inductor import fuse_and_optimize
     # NOTE [Inductor meta['val'] invariants]
     # Inductor expects FX nodes to carry FakeTensor metadata in `node.meta["val"]`
     # (placeholders/get_attr/call_function, etc.). Post-grad passes run with a
@@ -150,147 +334,42 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     # NOTE: placeholder names/targets may change after roundtrip, so we must
     # restore placeholder metas by position, not by name.
     debug_meta = os.getenv("MFUSION_GRAPH_FUSION_DEBUG_META", "0") == "1"
+    snapshot = _mfusion_snapshot_metas(gm, debug_meta=debug_meta)
 
-    old_placeholders: list[dict] = []
-    old_meta_by_name: dict[str, dict] = {}
-    for n in gm.graph.nodes:
-        if "val" in n.meta:
-            meta = {"val": n.meta["val"], "unbacked_bindings": n.meta.get("unbacked_bindings", None)}
-            old_meta_by_name[n.name] = meta
-            if n.op == "placeholder":
-                old_placeholders.append({"name": n.name, **meta})
+    _mfusion_print_fx_graph(gm, "# Before torch-mlir -> fx, FX Graph:")
 
-    if debug_meta:
-        logger.warning(
-            "[mfusion_graph_fusion][debug] saved placeholder metas (count=%s):",
-            len(old_placeholders),
-        )
-        for i, ph in enumerate(old_placeholders):
-            logger.warning(
-                "[mfusion_graph_fusion][debug]   saved placeholder idx=%s name=%s val=%s unbacked_bindings=%s",
-                i,
-                ph.get("name"),
-                _mfusion_meta_summary(ph.get("val")),
-                _mfusion_meta_summary(ph.get("unbacked_bindings")),
-            )
-
-        # Only log nodes we actually saved in old_meta_by_name (i.e., had "val").
-        nodes_with_meta = [n for n in gm.graph.nodes if n.name in old_meta_by_name]
-        logger.warning(
-            "[mfusion_graph_fusion][debug] saved node metas (count=%s):",
-            len(nodes_with_meta),
-        )
-        for n in nodes_with_meta:
-            logger.warning(
-                "[mfusion_graph_fusion][debug]   saved node name=%s op=%s target=%s meta_keys=%s val=%s unbacked_bindings=%s",
-                n.name,
-                n.op,
-                str(getattr(n, "target", None)),
-                sorted(list(n.meta.keys())),
-                _mfusion_meta_summary(n.meta.get("val", None)),
-                _mfusion_meta_summary(n.meta.get("unbacked_bindings", None)),
-            )
-
-    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
-        import_mlir_module_from_fx,
-    )
-    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
-        export_mlir_module_to_fx,
-    )
-    from torch_mlir import ir as mlir_ir
-    from torch_mlir.dialects import torch as torch_d
-
-    print('-' * 100)
-    print('# Before torch-mlir -> fx, FX Graph:')
-    print('-' * 100)
-    gm.graph.print_tabular()
-    print('-' * 100)
-
+    # 1.fx -> torch-mlir
     mlir_module = import_mlir_module_from_fx(gm)
     mlir_str = str(mlir_module)
+    _mfusion_print_mlir(mlir_str, "# After torch-mlir -> fx, MLIR Module:")
 
-    print('-' * 100)
-    print('# After torch-mlir -> fx, MLIR Module:')
-    print('-' * 100)
-    print(mlir_str)
-    print('-' * 100)
+    # 2.graph fusion
+    skip_mfusion = os.getenv("MFUSION_SKIP_FUSION", "0") == "1"
+    if skip_mfusion:
+        logger.warning("SKIP mfusion...")
+        fused_mlir_str = mlir_str
+    else:
+        from mfusion.torch.inductor import fuse_and_optimize
+        fused_mlir_str = fuse_and_optimize(mlir_str)
+        assert fused_mlir_str is not None, "mfusion fuse output must not be None"
+        assert isinstance(fused_mlir_str, str), "mfusion fuse output must be a string"
 
-    #out = fuse_and_optimize(mlir_str)
-    print('[WARN] skip mfusion...')
-    out = mlir_str
-    assert out is not None, "mfusion fuse output must not be None"
-    assert isinstance(out, str), "mfusion fuse output must be a string"
-
-    # with mlir_ir.Context() as ctx:
-    #     ctx.allow_unregistered_dialects = True
-    #     torch_d.register_dialect(ctx)
-    #     out_module = mlir_ir.Module.parse(out)
-    out_module = mlir_module
-
+    # 3.torch-mlir -> fx
+    with mlir_ir.Context() as ctx:
+        ctx.allow_unregistered_dialects = True
+        torch_d.register_dialect(ctx)
+        out_module = mlir_ir.Module.parse(fused_mlir_str)
     out_gm = export_mlir_module_to_fx(out_module)
 
-    if out_gm is not gm:
-        gm.graph = out_gm.graph
-        if True:
-            gm.recompile()
-            print('-' * 100)
-            print('# After torch-mlir -> fx, FX Graph:')
-            print('-' * 100)
-            gm.graph.print_tabular()
-            print('-' * 100)
-            return
-        # Restore placeholder metas by position (names change: a/b/c -> arg0/arg1/arg2).
-        new_placeholders = [n for n in gm.graph.nodes if n.op == "placeholder"]
-        for i, n in enumerate(new_placeholders):
-            if i >= len(old_placeholders):
-                break
-            if n.meta.get("val") is not None:
-                continue
-            meta = old_placeholders[i]
-            n.meta["val"] = meta["val"]
-            # if meta.get("unbacked_bindings") is not None:
-            #     n.meta["unbacked_bindings"] = meta["unbacked_bindings"]
-            if debug_meta:
-                logger.warning(
-                    "[mfusion_graph_fusion][debug] restored placeholder idx=%s old_name=%s -> new_name=%s val=%s unbacked_bindings=%s",
-                    i,
-                    meta.get("name"),
-                    n.name,
-                    _mfusion_meta_summary(meta.get("val")),
-                    _mfusion_meta_summary(meta.get("unbacked_bindings")),
-                )
+    assert out_gm is not None and out_gm is not gm
+    gm.graph = out_gm.graph
+    _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
 
-        # Restore any remaining metas by name (get_attr etc.), best-effort.
-        for n in gm.graph.nodes:
-            if "val" in n.meta:
-                continue
-            meta = old_meta_by_name.get(n.name)
-            if not meta:
-                continue
-            n.meta["val"] = meta["val"]
-            if meta.get("unbacked_bindings") is not None:
-                n.meta["unbacked_bindings"] = meta["unbacked_bindings"]
-            if debug_meta:
-                logger.warning(
-                    "[mfusion_graph_fusion][debug] restored non-placeholder name=%s op=%s target=%s val=%s unbacked_bindings=%s",
-                    n.name,
-                    n.op,
-                    str(getattr(n, "target", None)),
-                    _mfusion_meta_summary(meta.get("val")),
-                    _mfusion_meta_summary(meta.get("unbacked_bindings")),
-                )
+    # 4.restore meta info
+    _mfusion_restore_metas_after_roundtrip(gm, snapshot=snapshot, debug_meta=debug_meta)
+    _mfusion_refresh_faketensor_metas(gm)
+    _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
 
-        # Recompute faketensor meta for call_function nodes in the new graph.
-        # This must run under Inductor fake mode (V.fake_mode is set by Inductor).
-        try:
-            from torch._inductor.fx_utils import FakeTensorUpdater
-
-            updater = FakeTensorUpdater(gm.graph)
-            # Force processing all nodes in the reconstructed graph.
-            updater.processed_hashes.clear()
-            updater.incremental_update()
-        except Exception as exc:
-            logger.warning("mfusion graph_fusion failed to refresh node.meta['val']: %s", exc)
     gm.recompile()
 
 
@@ -468,15 +547,15 @@ class MFusionPatch:
     @staticmethod
     def enable() -> None:
         if not MFusionPatch._enabled:
-            # MFusionPatch._orig_generate_fallback_kernel = (
-            #     PythonWrapperCodegen.generate_fallback_kernel
-            # )
+            MFusionPatch._orig_generate_fallback_kernel = (
+                PythonWrapperCodegen.generate_fallback_kernel
+            )
             MFusionPatch._orig_post_grad_custom_post_pass = (
                 inductor_config.post_grad_custom_post_pass
             )
-            # PythonWrapperCodegen.generate_fallback_kernel = (
-            #     _mfusion_generate_fallback_kernel
-            # )
+            PythonWrapperCodegen.generate_fallback_kernel = (
+                _mfusion_generate_fallback_kernel
+            )
             inductor_config.post_grad_custom_post_pass = mfusion_graph_fusion
             MFusionPatch._enabled = True
 
@@ -484,9 +563,9 @@ class MFusionPatch:
     def disable() -> None:
         if not MFusionPatch._enabled:
             return
-        # PythonWrapperCodegen.generate_fallback_kernel = (
-        #     MFusionPatch._orig_generate_fallback_kernel
-        # )
+        PythonWrapperCodegen.generate_fallback_kernel = (
+            MFusionPatch._orig_generate_fallback_kernel
+        )
         inductor_config.post_grad_custom_post_pass = (
             MFusionPatch._orig_post_grad_custom_post_pass
         )
