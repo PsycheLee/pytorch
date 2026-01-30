@@ -650,7 +650,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 import traceback
                 compile_exc_stack_results[i] = traceback.format_exc()
                 compile_exc_results[i] = e
-                return [], None, None
+                return None
 
         tasks = []
         for i, c in enumerate(need_compile_configs):
@@ -1612,7 +1612,7 @@ def precompile_parallel(
         self.kernel_name = self.get_fn_name()
         self.compile_results, compile_exc_results, compile_exc_stack_results = self._precompile_worker_parallel(self.configs)
         
-        if len(self.compile_results) == 0:
+        if len(self.compile_results) == 0 and compile_exc_results is not None and compile_exc_stack_results is not None:
             raise NoTritonConfigsError(
                 f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
             )
