@@ -1,0 +1,99 @@
+2026-01-30 16:21:39,901 - WARNING - [mfusion_graph_fusion][debug] saved placeholder metas (count=3):
+2026-01-30 16:21:39,902 - WARNING - [mfusion_graph_fusion][debug]   saved placeholder idx=0 name=arg0_1 val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,902 - WARNING - [mfusion_graph_fusion][debug]   saved placeholder idx=1 name=arg1_1 val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,902 - WARNING - [mfusion_graph_fusion][debug]   saved placeholder idx=2 name=arg2_1 val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,903 - WARNING - [mfusion_graph_fusion][debug] saved node metas (count=6):
+2026-01-30 16:21:39,903 - WARNING - [mfusion_graph_fusion][debug]   saved node name=arg0_1 op=placeholder target=arg0_1 meta_keys=['mutation_region_id', 'seq_nr', 'tensor_meta', 'val'] val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,903 - WARNING - [mfusion_graph_fusion][debug]   saved node name=arg1_1 op=placeholder target=arg1_1 meta_keys=['mutation_region_id', 'seq_nr', 'tensor_meta', 'val'] val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,903 - WARNING - [mfusion_graph_fusion][debug]   saved node name=arg2_1 op=placeholder target=arg2_1 meta_keys=['mutation_region_id', 'seq_nr', 'tensor_meta', 'val'] val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,903 - WARNING - [mfusion_graph_fusion][debug]   saved node name=add op=call_function target=aten.add.Tensor meta_keys=['from_node', 'mutation_region_id', 'original_aten', 'seq_nr', 'source_fn_stack', 'stack_trace', 'tensor_meta', 'val'] val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,903 - WARNING - [mfusion_graph_fusion][debug]   saved node name=mul op=call_function target=aten.mul.Tensor meta_keys=['from_node', 'mutation_region_id', 'original_aten', 'seq_nr', 'source_fn_stack', 'stack_trace', 'tensor_meta', 'val'] val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,904 - WARNING - [mfusion_graph_fusion][debug]   saved node name=output op=output target=output meta_keys=['mutation_region_id', 'original_aten', 'original_output_strides', 'seq_nr', 'user_visible_output_idxs', 'val'] val=[{'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False}] unbacked_bindings=None
+2026-01-30 16:21:39,938 - WARNING - SKIP mfusion...
+2026-01-30 16:21:39,954 - WARNING - [mfusion_graph_fusion][debug] restored placeholder idx=0 old_name=arg0_1 -> new_name=arg0_1 val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,954 - WARNING - [mfusion_graph_fusion][debug] restored placeholder idx=1 old_name=arg1_1 -> new_name=arg1_1 val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,955 - WARNING - [mfusion_graph_fusion][debug] restored placeholder idx=2 old_name=arg2_1 -> new_name=arg2_1 val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:21:39,955 - WARNING - [mfusion_graph_fusion][debug] node name=arg0_1 op=placeholder already has val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False}
+2026-01-30 16:21:39,955 - WARNING - [mfusion_graph_fusion][debug] node name=arg1_1 op=placeholder already has val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False}
+2026-01-30 16:21:39,955 - WARNING - [mfusion_graph_fusion][debug] node name=arg2_1 op=placeholder already has val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False}
+2026-01-30 16:21:39,955 - WARNING - [mfusion_graph_fusion][debug] node name=add_tensor op=call_function has no meta to restore
+2026-01-30 16:21:39,955 - WARNING - [mfusion_graph_fusion][debug] node name=mul_tensor op=call_function has no meta to restore
+2026-01-30 16:21:39,955 - WARNING - [mfusion_graph_fusion][debug] restored non-placeholder name=output op=output target=output val=[{'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False}] unbacked_bindings=None
+W0130 16:21:45.935000 94806 torch/_inductor/debug.py:454] [0/0] model__1_inference_3 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_16_21_39_800815-pid_94806/torchinductor/model__1_inference_3.0
+.
+----------------------------------------------------------------------
+Ran 1 test in 7.192s
+
+OK
+====================================================================================================
+# Before torch-mlir -> fx, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1: "f16[512, 4, 1024]", arg1_1: "f16[512, 4, 1024]", arg2_1: "f16[512, 4, 1024]"):
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:25 in forward, code: add = a + b
+        add: "f16[512, 4, 1024]" = torch.ops.aten.add.Tensor(arg0_1, arg1_1);  arg0_1 = arg1_1 = None
+        
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:26 in forward, code: mul = add * c
+        mul: "f16[512, 4, 1024]" = torch.ops.aten.mul.Tensor(add, arg2_1);  add = arg2_1 = None
+        return (mul,)
+        
+opcode         name    target           args              kwargs
+-------------  ------  ---------------  ----------------  --------
+placeholder    arg0_1  arg0_1           ()                {}
+placeholder    arg1_1  arg1_1           ()                {}
+placeholder    arg2_1  arg2_1           ()                {}
+call_function  add     aten.add.Tensor  (arg0_1, arg1_1)  {}
+call_function  mul     aten.mul.Tensor  (add, arg2_1)     {}
+output         output  output           ((mul,),)         {}
+====================================================================================================
+====================================================================================================
+# After torch-mlir -> fx, MLIR Module:
+====================================================================================================
+module {
+  func.func @main(%arg0: !torch.vtensor<[512,4,1024],f16>, %arg1: !torch.vtensor<[512,4,1024],f16>, %arg2: !torch.vtensor<[512,4,1024],f16>) -> !torch.vtensor<[512,4,1024],f16> attributes {mfusion_arg_names = ["arg0_1", "arg1_1", "arg2_1"], torch.assume_strict_symbolic_shapes} {
+    %int1 = torch.constant.int 1
+    %0 = torch.aten.add.Tensor %arg0, %arg1, %int1 : !torch.vtensor<[512,4,1024],f16>, !torch.vtensor<[512,4,1024],f16>, !torch.int -> !torch.vtensor<[512,4,1024],f16>
+    %1 = torch.aten.mul.Tensor %0, %arg2 : !torch.vtensor<[512,4,1024],f16>, !torch.vtensor<[512,4,1024],f16> -> !torch.vtensor<[512,4,1024],f16>
+    return %1 : !torch.vtensor<[512,4,1024],f16>
+  }
+}
+
+====================================================================================================
+====================================================================================================
+# After torch-mlir -> fx, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1, arg1_1, arg2_1):
+        # No stacktrace found for following nodes
+        add_tensor = torch.ops.aten.add.Tensor(arg0_1, arg1_1, alpha = 1);  arg0_1 = arg1_1 = None
+        mul_tensor = torch.ops.aten.mul.Tensor(add_tensor, arg2_1);  add_tensor = arg2_1 = None
+        return mul_tensor
+        
+opcode         name        target           args                  kwargs
+-------------  ----------  ---------------  --------------------  ------------
+placeholder    arg0_1      arg0_1           ()                    {}
+placeholder    arg1_1      arg1_1           ()                    {}
+placeholder    arg2_1      arg2_1           ()                    {}
+call_function  add_tensor  aten.add.Tensor  (arg0_1, arg1_1)      {'alpha': 1}
+call_function  mul_tensor  aten.mul.Tensor  (add_tensor, arg2_1)  {}
+output         output      output           (mul_tensor,)         {}
+====================================================================================================
+====================================================================================================
+# After restore meta, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1: "f16[512, 4, 1024]", arg1_1: "f16[512, 4, 1024]", arg2_1: "f16[512, 4, 1024]"):
+        # No stacktrace found for following nodes
+        add_tensor: "f16[512, 4, 1024]" = torch.ops.aten.add.Tensor(arg0_1, arg1_1, alpha = 1);  arg0_1 = arg1_1 = None
+        mul_tensor: "f16[512, 4, 1024]" = torch.ops.aten.mul.Tensor(add_tensor, arg2_1);  add_tensor = arg2_1 = None
+        return mul_tensor
+        
+opcode         name        target           args                  kwargs
+-------------  ----------  ---------------  --------------------  ------------
+placeholder    arg0_1      arg0_1           ()                    {}
+placeholder    arg1_1      arg1_1           ()                    {}
+placeholder    arg2_1      arg2_1           ()                    {}
+call_function  add_tensor  aten.add.Tensor  (arg0_1, arg1_1)      {'alpha': 1}
+call_function  mul_tensor  aten.mul.Tensor  (add_tensor, arg2_1)  {}
+output         output      output           (mul_tensor,)         {}
+====================================================================================================
