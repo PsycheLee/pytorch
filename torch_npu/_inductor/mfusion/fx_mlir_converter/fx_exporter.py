@@ -175,8 +175,28 @@ class FxExporter:
         block = func_op.regions[0].blocks[0]
 
         # Process arguments
+        arg_names = None
+        try:
+            if "mfusion_arg_names" in func_op.attributes:
+                arg_names = []
+                names_attr = func_op.attributes["mfusion_arg_names"]
+                for i in range(len(block.arguments)):
+                    if i >= len(names_attr):
+                        break
+                    arg_names.append(names_attr[i].value)
+        except Exception:
+            arg_names = None
+
         for i, arg in enumerate(block.arguments):
-            node = self.graph.placeholder(f"arg{i}")
+            ph_name = (
+                arg_names[i]
+                if isinstance(arg_names, list)
+                and i < len(arg_names)
+                and isinstance(arg_names[i], str)
+                and arg_names[i]
+                else f"arg{i}"
+            )
+            node = self.graph.placeholder(ph_name)
             self.value_map[arg] = node
 
         # Process operations
