@@ -9,6 +9,7 @@ import ctypes
 import warnings
 
 from functools import wraps
+from torch_npu.utils.utils import is_interactive_command_line
 
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
@@ -314,7 +315,7 @@ _inductor_register_device_op_overrides()
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
 
-if hasattr(sys, 'ps1'):
+if is_interactive_command_line():
     os.environ["TASK_QUEUE_ENABLE"] = '0'
     warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
                      Do not set it to 1 to prevent some unknown errors")
