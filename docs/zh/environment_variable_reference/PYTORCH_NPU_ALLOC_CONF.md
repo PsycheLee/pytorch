@@ -52,7 +52,7 @@
 
 -   pin\_memory\_expandable\_segments:<value\>，使能pin_memory内存池扩展段功能，即虚拟内存特性。
 
-    默认为False。如果设置为True，此设置将指示`pin_memory`缓存分配器内存池物理内存申请粒度为20MB（不可配置），创建的内存块后续可以扩展，以便能更好地处理内存使用中频繁变更内存大小的情况，同时`pin_memory`内存块计数相关统计指标不再支持（值为：0）。如果设置为False，关闭pin_memory内存池扩展段功能，使用原有的内存申请方式。
+    默认为False。如果设置为True，此设置将指示pin_memory缓存分配器内存池物理内存申请粒度为20MB（不可配置），创建的内存块后续可以扩展，以便能更好地处理内存使用中频繁变更内存大小的情况，同时pin_memory内存块计数相关统计指标不参与统计（默认值：0）。如果设置为False，关闭pin_memory内存池扩展段功能，使用原有的内存申请方式。
 
 
 > [!NOTE]  
@@ -125,7 +125,7 @@ export PYTORCH_NPU_ALLOC_CONF=pin_memory_expandable_segments:True
         -   若未配置page\_size，内存申请粒度为2MB。
 
     -   当申请内存小于等于1MB时：配置page\_size也不生效，内存申请粒度为2MB。
--   pin_memory_expandable_segments特性要求最低torch_npu版本为2.7.1、Ascend HDK 25.5.0及以上版本、CANN商发8.5.0及以上版本使用。
+-   pin_memory_expandable_segments特性要求最低Ascend Extension for PyTorch 7.3.0之后版本、Ascend HDK 25.5.0及以上版本、CANN商发8.5.0及以上版本使用。
 
 ## 支持的型号
 
