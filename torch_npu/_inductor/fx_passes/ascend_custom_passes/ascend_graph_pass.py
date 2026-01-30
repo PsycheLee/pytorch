@@ -432,7 +432,7 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                 other_val = other_node
             else:
                 other_shape = get_node_shape(other_node)
-                other_val = other_node.meta['val']
+                other_val = get_node_meta(other_node)
             result_shape = get_node_shape(user)
             view_shape = get_node_shape(node)
             orig_shape = get_node_shape(node.args[0])
