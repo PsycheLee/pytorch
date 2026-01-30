@@ -62,7 +62,7 @@ class TestAtenIndexSimt(BenchmarkTestUtils):
         [table_shape, indice_shape, table_dtype, indice_dtype, enable_profiling] = para_info
         indices = []
         for bound in table_shape:
-            indice = torch.randint(0, bound, size=indice_shape, dtype=indice_dtype, device='npu')
+            indice = torch.randint(-bound + 1, bound, size=indice_shape, dtype=indice_dtype, device='npu')
             indices.append(indice)
         table = torch.randn(table_shape, requires_grad=False, dtype=table_dtype, device='npu')
 
