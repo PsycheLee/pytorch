@@ -3,6 +3,7 @@ FILE(GLOB _FRAMEWORK_SRCS
     aoe/*.cpp
     autograd/*.cpp
     contiguous/*.cpp
+    dvm/*.cpp
     interface/*.cpp
     utils/*.cpp)
 
