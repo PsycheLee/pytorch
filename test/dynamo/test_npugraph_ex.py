@@ -191,9 +191,9 @@ class TestNpuGraphEx(TestCase):
         def demo(x):
             with torch.npu.npugraph_ex.scope.npu_stream_switch('1'):
                 mm = torch.mm(x, x)
-                abs = torch.abs(mm)
+                res = torch.abs(mm)
                 record = torch.npu.npugraph_ex.ops.record()
-            add = torch.add(abs, 1)
+            add = torch.add(res, 1)
             torch.npu.npugraph_ex.ops.wait([record])
             sub = torch.sub(x, mm)
             return add, sub
