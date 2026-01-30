@@ -614,7 +614,7 @@ class NPUIndexTritonKernel(TritonKernel):
             "store_cubin": config.triton.store_cubin,
             "force_disable_caches": config.force_disable_caches,
             "profile_bandwidth_with_do_bench_using_profiling": config.profile_bandwidth_with_do_bench_using_profiling,
-            "npu_kernel_type": str(self.npu_kernel_type)
+            "npu_kernel_type": self.define_npu_kernel_type()
         }
         return inductor_meta
 
@@ -1103,6 +1103,13 @@ class NPUIndexTritonKernel(TritonKernel):
                 return True
 
         return False
+
+    def define_npu_kernel_type(self):
+        # If have cat node, maybe multi embedding cat status, simt only will be fast in most case
+        if self.contains_cat_node() and self.npu_kernel_type == NPUKernelType.SIMD_SIMT_MIX:
+            self.npu_kernel_type = NPUKernelType.SIMT_ONLY
+
+        return str(self.npu_kernel_type)
 
     def find_reduction_node(self):
         node = self.current_node
