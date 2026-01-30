@@ -76,6 +76,7 @@ from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_colle
     add_optim_method, _inductor_register_device_op_overrides, \
     _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch
 from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
+from torch_npu.utils.utils import is_interactive_command_line
 from torch_npu.npu._format import _apply_npu_format_patch
 import torch_npu.utils._afd_ops
 import torch_npu.utils.custom_ops
@@ -314,7 +315,7 @@ _inductor_register_device_op_overrides()
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
 
-if hasattr(sys, 'ps1'):
+if is_interactive_command_line():
     os.environ["TASK_QUEUE_ENABLE"] = '0'
     warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
                      Do not set it to 1 to prevent some unknown errors")
