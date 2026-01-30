@@ -994,20 +994,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         exc_results = [None] * config_len
         exc_stack_results = [None] * config_len
 
-        def worker(i, kernel_config):
-            try:
-                return self._precompile_config(kernel_config)
-            except Exception as e:
-                import traceback
-                compile_exc_stack_results[i] = traceback.format_exc()
-                compile_exc_results[i] = e
-                return None
-
         with self.lock:
-            tasks = []
-            for i, c in enumerate(need_compile_configs):
-                task_handler = compile_thread_pool.submit(self._precompile_config, c)
-                tasks.append(task_handler)
 
             with ThreadPoolExecutor(max_workers=thread_num) as executor:
                 future_to_index = {

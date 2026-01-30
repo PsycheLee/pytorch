@@ -631,7 +631,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                     triton_hash_to_path_key(result.kernel.hash),
                     self.triton_meta.get("device", 0),
                 )
-            return
+            return [], None, None
 
         if self.launchers:
             raise AssertionError("Before _precompile_worker, launchers must bt empty")
@@ -650,7 +650,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 import traceback
                 compile_exc_stack_results[i] = traceback.format_exc()
                 compile_exc_results[i] = e
-                return None
+                return [], None, None
 
         tasks = []
         for i, c in enumerate(need_compile_configs):
