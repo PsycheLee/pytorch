@@ -188,4 +188,36 @@ def import_mlir_module_from_fx(gm: torch.fx.GraphModule) -> ir.Module:
         func_name="main",
         import_symbolic_shape_expressions=True,
     )
+    # Preserve original FX placeholder names across the FX->MLIR->FX roundtrip.
+    #
+    # IMPORTANT: We cannot use func.func `arg_attrs` here because the MLIR parser
+    # enforces that argument attributes are dialect attributes, and the torch/func
+    # dialects do not define a suitable attribute for "argument name". Since we
+    # roundtrip through `str(module)` + `parse(...)` in `mfusion_graph_fusion`, any
+    # non-conforming arg attribute will make parsing fail.
+    #
+    # Instead, we attach a plain function attribute `mfusion_arg_names` holding an
+    # ArrayAttr<StringAttr> of placeholder names.
+    try:
+        main_func = None
+        for _op in fx_importer.module.body.operations:
+            _op_name = _op.operation.name if hasattr(_op, "operation") else _op.name
+            if _op_name != "func.func":
+                continue
+            if "sym_name" not in _op.attributes:
+                continue
+            if _op.attributes["sym_name"].value != "main":
+                continue
+            main_func = _op
+            break
+        if main_func is not None and "mfusion_arg_names" not in main_func.attributes:
+            placeholder_names: List[str] = [
+                n.name for n in prog.graph.nodes if n.op == "placeholder"
+            ]
+            with torch_mlir_context:
+                main_func.attributes["mfusion_arg_names"] = ir.ArrayAttr.get(
+                    [ir.StringAttr.get(name) for name in placeholder_names]
+                )
+    except Exception:
+        pass
     return fx_importer.module
