@@ -121,26 +121,6 @@ class PathManager:
             msg = f"The path permission check failed: {path}"
             raise RuntimeError(msg)
 
-CI_SKIP_OPTIMIZER = {
-    # TIMM
-    "convmixer_768_32",  # accuracy
-    "hrnet_w18",  # Stack issue in fx
-    # HF
-    "pnasnet5large",  # Stack issue in fx
-    "MobileBertForMaskedLM",  # Stack issue in fx
-    "MobileBertForQuestionAnswering",  # Stack issue in fx
-    "PegasusForConditionalGeneration",  # OOM
-}
-
-CI_SKIP_DYNAMIC_BATCH_ONLY = {
-    "sam",
-    # It iterates over the batch, which is dynamic, and dynamo chokes
-    # We should be able to graphbreak there.
-    "doctr_det_predictor",
-    "dlrm",
-}
-
-
 callbacks = []
 def register_callback(callback):
     callbacks.append(callback)
@@ -842,9 +822,9 @@ class BenchmarkRunner:
             self.autocast = torch_npu.npu.amp.autocast
 
     def init_optimizer(self, name, device, params):
-        if device == "cuda" and self.args.training and name not in CI_SKIP_OPTIMIZER:
+        if device == "cuda" and self.args.training:
             self.optimizer = torch.optim.SGD(params, lr=0.01, foreach=True)
-        elif device == "npu" and self.args.training and name not in CI_SKIP_OPTIMIZER:
+        elif device == "npu" and self.args.training:
             # Currently, npu dynamo doesn't support foreach=True.
             # There may be changes here in the future.
             self.optimizer = torch.optim.SGD(params, lr=0.01, foreach=False)
@@ -868,10 +848,6 @@ class BenchmarkRunner:
         return set()
 
     @property
-    def skip_models_for_cpu(self):
-        return set()
-
-    @property
     def slow_models(self):
         return set()
 
@@ -889,10 +865,6 @@ class BenchmarkRunner:
 
     @property
     def force_amp_for_fp16_bf16_models(self):
-        return set()
-
-    @property
-    def skip_not_suitable_for_training_models(self):
         return set()
 
     @property
@@ -1762,15 +1734,11 @@ def run(runner, args, original_dir=None):
 
     if args.training:
         runner.model_iter_fn = runner.forward_and_backward_pass
-        runner.skip_models.update(runner.skip_not_suitable_for_training_models)
     else:
         runner.model_iter_fn = runner.forward_pass
 
     if args.devices == ["cpu"]:
         runner.skip_models.update(runner.very_slow_models)
-        runner.skip_models.update(runner.skip_models_for_cpu)
-    elif args.devices == ["cuda"]:
-        runner.skip_models.update(runner.skip_models_for_cuda)
 
     if args.no_skip:
         runner.skip_models.clear()
@@ -1916,7 +1884,6 @@ def run(runner, args, original_dir=None):
             if (
                 args.dynamic_batch_only
                 and batch_size > 1
-                and model_name not in CI_SKIP_DYNAMIC_BATCH_ONLY
             ):
                 tree_map_only(torch.Tensor, detect_and_mark_batch, example_inputs)
                 if not marked:
