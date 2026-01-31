@@ -1616,7 +1616,7 @@ def precompile_parallel(
         self.kernel_name = self.get_fn_name()
         start_time = time.time()
         self.compile_results, compile_exc_results, compile_exc_stack_results = self._precompile_worker_parallel(self.configs)
-        log.debug(f"kernel: {self.get_fn_name()} precompile cost time: {time.time() - start_time}s")
+        log.info(f"kernel: {self.get_fn_name()} precompile cost time: {time.time() - start_time}s")
         if len(self.compile_results) == 0 and compile_exc_results is not None and compile_exc_stack_results is not None:
             raise NoTritonConfigsError(
                 f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
