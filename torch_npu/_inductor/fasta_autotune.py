@@ -981,7 +981,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         fast_a_log_message(content=f'autotuner use time {best_launcher_time / 10e9} s', tag='autotuner')
 
     def _filter_unable_compile_config_precompile(self, need_compile_configs):
-
         if not need_compile_configs:
             fast_a_log_message(content='no need compile configs', tag='filter precompile', level='warning')
             return None, None, None
@@ -996,6 +995,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         exc_stack_results = [None] * config_len
 
         with self.lock:
+
             with ThreadPoolExecutor(max_workers=thread_num) as executor:
                 future_to_index = {
                     executor.submit(self._precompile_config, c): idx
