@@ -139,7 +139,8 @@ struct HostAllocator {
         size_t roundSize = c10::llvm::PowerOf2Ceil(size);
         // allocate a new block if no cached allocation is found
         bool host_registered = false;
-        if (c10_npu::acl::AclrtMallocHostWithCfgExist() && va_feature_support_atomic_.load()) {
+        static bool va_feature_support = true;
+        if (c10_npu::acl::AclrtMallocHostWithCfgExist() && va_feature_support) {
             aclrtMallocAttrValue attrValue;
             attrValue.vaFlag = 1;
 
@@ -155,7 +156,7 @@ struct HostAllocator {
             bool pinned_mem_register = c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_mem_register();
             // if feature not support, then fall back to the old logic
             if (ACL_ERROR_RT_FEATURE_NOT_SUPPORT == mallocError) {
-                va_feature_support_atomic_.store(false);
+                va_feature_support = false;
                 if (pinned_mem_register) {
                     TORCH_NPU_WARN_ONCE("The pinned_mem_register configuration does not take effect, the current driver version does not support this feature."
                     "To use this feature, you need to upgrade to version 25.5.0 or higher");
@@ -350,11 +351,7 @@ private:
     std::deque<std::pair<EventPool::Event, void *>> npu_events;
 
     ska::flat_hash_map<void*, bool> use_host_register;
-
-    static std::atomic<bool> va_feature_support_atomic_;
 };
-
-std::atomic<bool> HostAllocator::va_feature_support_atomic_{true};
 } // namespace
 
 static HostAllocator& getHostAllocator()
@@ -416,9 +413,7 @@ struct CachingHostAllocator final : public at::Allocator {
         AT_ASSERT(size >= 0, PTA_ERROR(ErrCode::VALUE));
         void *ptr = nullptr;
         if (size > 0) {
-            if (getHostAllocator().malloc(&ptr, size) != ACL_ERROR_NONE) {
-                ASCEND_LOGE("allocate host pinned memory fail");
-            }
+            NPU_CHECK_ERROR(getHostAllocator().malloc(&ptr, size), "allocate host pinned memory fail");
         }
         return {ptr, ptr, &CachingHostDeleter, at::DeviceType::CPU};
     }
