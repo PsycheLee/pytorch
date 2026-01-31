@@ -310,10 +310,6 @@ class TorchBenchmarkRunner(BenchmarkRunner):
         batch_size=None,
         part=None,
     ):
-        if self.args.enable_activation_checkpointing:
-            raise NotImplementedError(
-                "Activation checkpointing not implemented for Torchbench models"
-            )
         is_training = self.args.training
         use_eval_mode = self.args.use_eval_mode
         dynamic_shapes = self.args.dynamic_shapes
@@ -410,31 +406,71 @@ class TorchBenchmarkRunner(BenchmarkRunner):
         self.validate_model(model, example_inputs)
         return device, benchmark.name, model, example_inputs, batch_size
 
+    def _get_models_from_file(self, file_path):
+        """Read model names from a file, one per line."""
+        if not os.path.exists(file_path):
+            return set()
+
+        with open(file_path, 'r') as f:
+            models = {line.strip() for line in f if line.strip()}
+        return models
+
+    def _get_models_from_directory(self, directory):
+        """Get model names from subdirectories in the given directory."""
+        if not os.path.exists(directory):
+            return set()
+
+        models = set()
+        for item in os.listdir(directory):
+            item_path = os.path.join(directory, item)
+            if os.path.isdir(item_path):
+                models.add(item)
+        return models
+    
     def iter_model_names(self, args):
         from torchbenchmark import _list_canary_model_paths, _list_model_paths
 
-        models = _list_model_paths()
-        models += [
+        # Get models from torchbenchmark repository
+        torchbenchmark_models = _list_model_paths()
+        torchbenchmark_models += [
             f
             for f in _list_canary_model_paths()
             if os.path.basename(f) in CANARY_MODELS
         ]
-        models.sort()
 
-        start, end = self.get_benchmark_indices(len(models))
-        for index, model_path in enumerate(models):
-            if index < start or index >= end:
-                continue
+        torchbenchmark_model_names = {os.path.basename(m) for m in torchbenchmark_models}
 
-            model_name = os.path.basename(model_path)
-            if (
-                not re.search("|".join(args.filter), model_name, re.I)
-                or re.search("|".join(args.exclude), model_name, re.I)
-                or model_name in args.exclude_exact
-                or model_name in self.skip_models
-            ):
-                continue
+        # Get models from torchbench_models_list.txt file
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        list_file = os.path.join(script_dir, "torchbench_models_list.txt")
+        file_model_names = self._get_models_from_file(list_file)
 
+        # Find intersection between torchbenchmark and file list
+        torchbench_intersection = torchbenchmark_model_names & file_model_names
+
+        # Log models that are in file but not in torchbenchmark
+        models_not_in_torchbench = file_model_names - torchbenchmark_model_names
+        if models_not_in_torchbench:
+            logging.warning(
+                "The following models from torchbench_models_list.txt are not available "
+                "in the torchbenchmark repository and will be skipped: %s",
+                ", ".join(sorted(models_not_in_torchbench))
+            )
+
+        # Get models from benchmarks/models directory
+        models_dir = os.path.join(script_dir, "models")
+        custom_model_names = self._get_models_from_directory(models_dir)
+
+        # Combine: intersection of torchbenchmark + file, union with custom models
+        final_model_names = torchbench_intersection | custom_model_names
+
+        # Apply skip_models filter
+        final_model_names -= self.skip_models
+
+        # Sort for consistent ordering
+        sorted_models = sorted(final_model_names)
+
+        for _, model_name in enumerate(sorted_models):
             yield model_name
 
     def pick_grad(self, name, is_training):
