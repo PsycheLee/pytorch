@@ -457,11 +457,6 @@ def speedup_experiment(args, model_iter_fn, model, example_inputs, **kwargs):
         p.export_chrome_trace(name)
     median = np.median(timings, axis=0)
     speedup = median[0] / median[1]
-    if args.dump_raw_metrics:
-        np.save(
-            f"{output_filename[:-4]}-raw_timings-{current_name}-{current_device}.npy",
-            timings,
-        )
 
     first_headers = ["dev", "name", "batch_size"]
     first_fields = [current_device, current_name, current_batch_size]
@@ -952,10 +947,6 @@ class BenchmarkRunner:
         return set()
 
     @property
-    def skip_accuracy_checks_large_models_dashboard(self):
-        return set()
-
-    @property
     def skip_accuracy_check_as_eager_non_deterministic(self):
         return set()
 
@@ -1126,9 +1117,6 @@ class BenchmarkRunner:
 
             output_csv(output_filename, headers, fields)
             return accuracy_status
-
-        if name in self.skip_accuracy_checks_large_models_dashboard:
-            return record_status("pass_due_to_skip", dynamo_start_stats=start_stats)
 
         # Collect the fp64 reference outputs to be used later for accuracy checking.
         fp64_outputs = None
@@ -1408,19 +1396,6 @@ class BenchmarkRunner:
                 name, model, example_inputs, optimize_ctx, experiment, tag
             )
             print(status)
-        if self.args.timing:
-            from torch._dynamo.utils import op_count, print_time_report
-            from torch.utils._stats import simple_call_counter
-
-            print_time_report()
-            stats = "STATS: "
-            stats = stats + " | ".join(
-                itertools.chain(
-                    [f"call_* op count: {op_count}"],
-                    (f"{key}:{value}" for key, value in simple_call_counter.items()),
-                )
-            )
-            print(stats)
         stats = get_dynamo_stats()
         stats.subtract(start_stats)
 
@@ -1455,13 +1430,6 @@ class BenchmarkRunner:
 
 def help(fn):
     return fn.__doc__
-
-
-diff_branch_default = "DIFF-BRANCH-DEFAULT"
-
-
-def should_diff_branch(args):
-    return args.diff_branch != diff_branch_default
 
 
 def parse_args(args=None):
@@ -1505,22 +1473,6 @@ def parse_args(args=None):
         help="run models that are in the global SKIP list",
     )
     parser.add_argument(
-        "--dump-raw-metrics",
-        action="store_true",
-        help="dump raw timing metrics from speedup experiment",
-    )
-    parser.add_argument(
-        "--log-operator-inputs",
-        action="store_true",
-        default=False,
-    )
-    parser.add_argument(
-        "--channels-last",
-        action="store_true",
-        default=False,
-        help="use channels last format",
-    )
-    parser.add_argument(
         "--batch-size", "--batch_size", type=int, help="batch size for benchmarking"
     )
     parser.add_argument(
@@ -1535,12 +1487,6 @@ def parse_args(args=None):
     )
     parser.add_argument(
         "--freezing", action="store_true", help="turn on freezing", default=False
-    )
-    parser.add_argument(
-        "--dashboard", action="store_true", help="Flag to tell that its a Dashboard run"
-    )
-    parser.add_argument(
-        "--skip-fp64-check", action="store_true", help="skip accuracy check using fp64"
     )
     parser.add_argument(
         "--fast", "-f", action="store_true", help="skip slow benchmarks"
@@ -1601,9 +1547,6 @@ def parse_args(args=None):
         help="Only assume batch dimension is dynamic.  Implies --dynamic-shapes",
     )
     parser.add_argument(
-        "--specialize-int", action="store_true", help="Run with specialize_int=True."
-    )
-    parser.add_argument(
         "--use-eval-mode",
         action="store_true",
         help="sets model.eval() to reduce randomness",
@@ -1612,16 +1555,6 @@ def parse_args(args=None):
         "--skip-accuracy-check",
         action="store_true",
         help="keeps running even when accuracy fails",
-    )
-    parser.add_argument(
-        "--generate-aot-autograd-stats",
-        action="store_true",
-        help="Generates AOT Autograd stats like how mnay graphs are sent to AOT",
-    )
-    parser.add_argument(
-        "--inductor-settings",
-        action="store_true",
-        help="Use same settings as --inductor for baseline comparisons",
     )
     parser.add_argument(
         "--output",
@@ -1649,11 +1582,6 @@ def parse_args(args=None):
         "--profiler-trace-name",
         "--profiler_trace_name",
         help="Overwrites exported trace name",
-    )
-    parser.add_argument(
-        "--diff-branch",
-        default=diff_branch_default,
-        help="delta current branch against given branch.",
     )
     parser.add_argument(
         "--tag", default=None, help="Specify a tag to be included in csv files."
@@ -1726,7 +1654,6 @@ def parse_args(args=None):
         want to verify the numerical correctness of graidents. But that may
         cause time measurement not accurate""",
     )
-    parser.add_argument("--timing", action="store_true", help="Emits phase timing")
 
     parser.add_argument(
         "--progress",
@@ -1739,19 +1666,6 @@ def parse_args(args=None):
         type=int,
         default=2000,
         help="timeout (second) for benchmarking.",
-    )
-
-    parser.add_argument(
-        "--per_process_memory_fraction",
-        type=float,
-        default=1,
-        help="Set per-process GPU memory fraction (limit) for reducing usable size and reproducing OOMs",
-    )
-
-    parser.add_argument(
-        "--no-translation-validation",
-        action="store_true",
-        help="Disable translation validation for accuracy builds.",
     )
 
     parser.add_argument(
@@ -1794,11 +1708,6 @@ def parse_args(args=None):
         help="measure speedup with a given backend",
     )
     group.add_argument("--nothing", action="store_true", help=help(null_experiment))
-    group.add_argument(
-        "--log-conv-args",
-        action="store_true",
-        help="Dump convolution input/weight/bias's shape/stride/dtype and other options to json",
-    )
 
     mode_group = parser.add_mutually_exclusive_group(required=True)
     mode_group.add_argument(
@@ -1844,21 +1753,6 @@ def main(runner, original_dir=None):
     if is_npu_available and args.only:
         patch_model(args.only)
 
-    if should_diff_branch(args):
-        import git
-
-        # We do this here so we error out earlier if there's an issue
-        repo = git.Repo()
-        if repo.is_dirty():
-            raise RuntimeError(
-                "--diff-branch called on dirty branch. Commit, stash, or reset."
-            )
-        main_branch = repo.active_branch.name
-        if main_branch == args.diff_branch:
-            raise RuntimeError(
-                f"--diff-branch: current branch is same as {args.diff_branch} branch, what are you diffing?"
-            )
-
     args.use_distributed = (args.ddp) and args.only
     if args.multiprocess:
         # NB: Do NOT query device count before CUDA initialization; we're
@@ -1895,8 +1789,6 @@ def run(runner, args, original_dir=None):
     if args.dynamic_shapes:
         if not args.dynamic_batch_only:
             torch._dynamo.config.assume_static_by_default = False
-    if args.specialize_int:
-        torch._dynamo.config.specialize_int = True
     if args.ddp:
         # TODO: we could also hook DDP bench up to --speedup bench, _not_ for mgpu e2e perf,
         # but just to measure impact on singlenode of performing graph-breaks.
@@ -2095,31 +1987,9 @@ def run(runner, args, original_dir=None):
         else:
             args.profiler_trace_name = args.profiler_trace_name
 
-    if args.no_translation_validation:
-        # Overwrite 'translation_validation' config, if specified.
-        torch._dynamo.config.translation_validation = False
-
     experiment = functools.partial(experiment, args, runner.model_iter_fn)
 
-    if args.only and should_diff_branch(args):
-        import git
-
-        repo = git.Repo()
-        main_branch = repo.active_branch.name
-        try:
-            # Adding diff-branch again to the args will override previous value
-            call_args = (
-                [sys.executable] + sys.argv + [f"--diff-branch={diff_branch_default}"]
-            )
-            # Run for main branch
-            subprocess.check_call(call_args + [f"--tag={main_branch}"])
-            # Run for comparison branch
-            repo.git.checkout(args.diff_branch)
-            subprocess.check_call(call_args + [f"--tag={args.diff_branch}"])
-        finally:
-            # Go back to main branch
-            repo.git.checkout(main_branch)
-    elif args.only:
+    if args.only:
         # use aclnn by default, otherwise compared with aclop
         if os.environ.get("USE_ACLOP", "0").upper() in ["1", "ON"]:
             torch_npu.npu.set_compile_mode(jit_compile=True)
@@ -2202,11 +2072,6 @@ def run(runner, args, original_dir=None):
                 if not marked:
                     raise AssertionError(f"nothing in example_inputs had a dim with {batch_size}")
 
-            if args.per_process_memory_fraction != 1:
-                torch.cuda.set_per_process_memory_fraction(
-                    args.per_process_memory_fraction
-                )
-
             model, example_inputs = runner.cast_based_on_args(model, example_inputs)
             runner.run_one_model(
                 name,
@@ -2216,18 +2081,6 @@ def run(runner, args, original_dir=None):
                 experiment,
                 explain=args.explain,
                 tag=args.tag,
-            )
-        if args.generate_aot_autograd_stats:
-            stats_file = output_filename.split(".csv")[0] + "_stats.csv"
-            output_csv(
-                stats_file,
-                ("dev", "name", "batch_size", "total_aot_graphs", "ok_aot_graphs"),
-                [
-                    current_device,
-                    current_name,
-                    current_batch_size,
-                    *Stats.aot_summary(),
-                ],
             )
         # exec callback functions registered in npu_support.py
         for fn in callbacks:
@@ -2269,11 +2122,8 @@ def run(runner, args, original_dir=None):
                     output_csv(output_filename, headers, row)
 
             try:
-                timeout = args.timeout
-                if should_diff_branch(args):
-                    timeout *= 2
                 subprocess.check_call(
-                    [sys.executable] + sys.argv + [f"--only={name}"], timeout=timeout
+                    [sys.executable] + sys.argv + [f"--only={name}"], timeout=args.timeout
                 )
             except subprocess.TimeoutExpired:
                 print("TIMEOUT", file=sys.stderr)
@@ -2290,5 +2140,5 @@ def compile_with_backend(args):
 
 if __name__ == "__main__":
     raise RuntimeError(
-        f"You shouldn't run {sys.argv[0]} directly, instead try timm_model.py, torchbench.py or hugginface.py"
+        f"You shouldn't run {sys.argv[0]} directly, instead try torchbench.py"
     )
