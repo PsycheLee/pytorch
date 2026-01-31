@@ -1079,15 +1079,6 @@ class BenchmarkRunner:
         if self.optimizer is not None:
             self.optimizer.step()
 
-    def get_benchmark_indices(self, length):
-        start = self._args.partition_id * (length // self._args.total_partitions)
-        end = (
-            (self._args.partition_id + 1) * (length // self._args.total_partitions)
-            if self._args.partition_id < self._args.total_partitions - 1
-            else length
-        )
-        return start, end
-
     def deepcopy_and_maybe_ddp(self, model):
         model = self.deepcopy_model(model)
         if self.args.ddp:
