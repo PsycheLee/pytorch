@@ -10,7 +10,7 @@ class TestFloor(TestUtils):
         result = torch.floor(first_element)
         return result
 
-    @unittest.skip("Temporarily close, accelarate ci access control")
+    @unittest.skip("it takes too long, not supported yet")
     @parametrize('shape', TestUtils._pointwise_demo_shapes)
     @parametrize('dtype', ['float16', 'float32', 'bfloat16', 'int32', 'int64'])
     def test_pointwise_cases(self, shape, dtype):

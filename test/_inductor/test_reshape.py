@@ -16,7 +16,7 @@ class TestReshape(TestUtils):
         y = a + b
         return y
 
-    @unittest.skip("Temporarily close, accelarate ci access control")
+    @unittest.skip("it takes too long, not supported yet")
     @parametrize('shape', [(1, 12, 256, 8)])
     @parametrize('dtype', ['float32', 'int32', 'float16', 'bfloat16', 'int64'])
     def test_view_cases(self, shape, dtype):
