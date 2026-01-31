@@ -478,6 +478,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         # Fuse the epilogue nodes on-fly or using Catlass Epilogue Visitor Graph (EVG)
         is_evg_fusion = False
         if epilogue_nodes:
+            op = copy.deepcopy(op)
             try:
                 (relu_enabled, bias_buffer, output_buffer) = self._try_fast_fusion(
                     epilogue_nodes, Y.get_name()
