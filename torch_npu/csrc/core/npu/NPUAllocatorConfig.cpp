@@ -368,7 +368,7 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             m_pinned_mem_register = false;
         }
 
-        if (m_pin_memory_expandable_segments) {
+        if (m_pinned_mem_register && m_pin_memory_expandable_segments) {
             m_pinned_mem_register = false;
             TORCH_NPU_WARN_ONCE("pinned_mem_register setting failure, this feature is not supported when pin_memory_expandable_segments is set to `True`,"
                 " now change to `False`.");
