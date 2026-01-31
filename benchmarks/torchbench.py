@@ -67,18 +67,6 @@ USE_SMALL_BATCH_SIZE = {
     "llama_v2_7b_16h": 1,
 }
 
-DETECTRON2_MODELS = {
-    "detectron2_fasterrcnn_r_101_c4",
-    "detectron2_fasterrcnn_r_101_dc5",
-    "detectron2_fasterrcnn_r_101_fpn",
-    "detectron2_fasterrcnn_r_50_c4",
-    "detectron2_fasterrcnn_r_50_dc5",
-    "detectron2_fasterrcnn_r_50_fpn",
-    "detectron2_maskrcnn_r_101_c4",
-    "detectron2_maskrcnn_r_101_fpn",
-    "detectron2_maskrcnn_r_50_fpn",
-}
-
 SKIP = {
     "detectron2_maskrcnn",
     "fambench_xlmr",
@@ -89,45 +77,16 @@ SKIP = {
     "maml",
 }
 
-SKIP_FOR_CPU = {
-    "hf_T5_generate",  # OOMs
-    "cm3leon_generate",  # model is CUDA only
-    "nanogpt_generate",  # timeout
-    "sam",  # timeout
-    "llama_v2_7b_16h",  # model is CUDA only
-    "stable_diffusion",  # flaky
-    "torchrec_dlrm",  # requires FBGEMM, CUDA only
+# These models support only train mode. So accuracy checking can't be done in 
+# eval mode. 
+ONLY_TRAINING_MODE = { 
+    "tts_angular", 
+    "tacotron2", 
+    "demucs", 
+    "hf_Reformer", 
+    "pytorch_struct", 
+    "yolov3", 
 }
-
-SKIP_FOR_CUDA = {
-    "gat",  # only works on CPU
-    "gcn",  # only works on CPU
-    "sage",  # only works on CPU
-}
-
-# Additional models that are skipped in training
-SKIP_TRAIN = {
-    # not designed for training
-    "pyhpc_equation_of_state",
-    "pyhpc_isoneutral_mixing",
-    "pyhpc_turbulent_kinetic_energy",
-    "maml",
-    "llama",
-    "llama_v2_7b_16h",
-}
-SKIP_TRAIN.update(DETECTRON2_MODELS)
-
-# These models support only train mode. So accuracy checking can't be done in
-# eval mode.
-ONLY_TRAINING_MODE = {
-    "tts_angular",
-    "tacotron2",
-    "demucs",
-    "hf_Reformer",
-    "pytorch_struct",
-    "yolov3",
-}
-ONLY_TRAINING_MODE.update(DETECTRON2_MODELS)
 
 # Need lower tolerance on GPU. GPU kernels have non deterministic kernels for these models.
 REQUIRE_HIGHER_TOLERANCE = {
@@ -192,18 +151,6 @@ SLOW_BENCHMARKS = {
     "vision_maskrcnn",  # 99s
 }
 
-TRT_NOT_YET_WORKING = {
-    "alexnet",
-    "resnet18",
-    "resnet50",
-    "mobilenet_v2",
-    "mnasnet1_0",
-    "squeezenet1_1",
-    "shufflenetv2_x1_0",
-    "vgg16",
-    "resnext50_32x4d",
-}
-
 DONT_CHANGE_BATCH_SIZE = {
     "demucs",
     "pytorch_struct",
@@ -242,14 +189,6 @@ class TorchBenchmarkRunner(BenchmarkRunner):
         return SKIP
 
     @property
-    def skip_models_for_cpu(self):
-        return SKIP_FOR_CPU
-
-    @property
-    def skip_models_for_cuda(self):
-        return SKIP_FOR_CUDA
-
-    @property
     def slow_models(self):
         return SLOW_BENCHMARKS
 
@@ -260,14 +199,6 @@ class TorchBenchmarkRunner(BenchmarkRunner):
     @property
     def non_deterministic_models(self):
         return NONDETERMINISTIC
-
-    @property
-    def skip_not_suitable_for_training_models(self):
-        return SKIP_TRAIN
-
-    @property
-    def failing_fx2trt_models(self):
-        return TRT_NOT_YET_WORKING
 
     @property
     def force_amp_for_fp16_bf16_models(self):
@@ -358,16 +289,6 @@ class TorchBenchmarkRunner(BenchmarkRunner):
         gc.collect()
         batch_size = benchmark.batch_size
 
-        # Torchbench has quite different setup for yolov3, so directly passing
-        # the right example_inputs
-        if model_name == "yolov3":
-            example_inputs = (torch.rand(batch_size, 3, 384, 512).to(device),)
-        if model_name == "maml_omniglot":
-            batch_size = 5
-            if example_inputs[0].shape[0] != batch_size:
-                raise AssertionError
-        if model_name == "vision_maskrcnn":
-            batch_size = 1
         # global current_name, current_device
         # current_device = device
         # current_name = benchmark.name
