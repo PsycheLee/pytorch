@@ -44,13 +44,16 @@
 
 
 ## 运行测试
-1. 在./benchmarks/dynamo目录中运行模型
+1. 在./benchmarks目录中运行模型
     ```
+    # 使能--only，运行指定模型
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --only BERT_pytorch --iterations 50
-    ```
-    --accuracy指对图模式的精度、E2E时间进行测试。
 
-    --only参数指定要运行的模型，用户可参考torchbench_models_list.txt中的模型进行设置。
+
+    # 不使能--only，默认运行torchbench_models_list.txt目录下的所有模型
+    python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50
+    ```
+    --accuracy同时对图模式的精度、E2E时间进行测试。
 
     --backend参数指定图模式后端，inductor后端目前指定为mlir。
 
