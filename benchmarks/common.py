@@ -256,53 +256,6 @@ def summarize_graph_break(filename):
         df.to_csv(f"{log_file.rstrip('.csv')}_deduped.csv", index=False)
 
 
-def print_summary(filename, print_dataframe=False):
-    if not (filename and os.path.exists(filename)):
-        return
-    data = pd.read_csv(filename)
-    if "tag" in data.columns:
-        for tag in data.tag.unique():
-            if tag == "0.0000":
-                continue  # This happens for failed runs
-            print(f"\nSummary for tag={tag}:")
-            print_summary_table(data[data.tag == tag], print_dataframe=print_dataframe)
-    else:
-        print_summary_table(data, print_dataframe=print_dataframe)
-    summarize_graph_break(filename)
-
-
-def print_summary_table(data, print_dataframe=False):
-    if print_dataframe:
-        pd.options.display.max_rows = 1000
-        pd.options.display.max_columns = 1000
-        pd.options.display.width = 2000
-        print(data)
-    width = max(map(len, data.columns))
-    for col in data.columns:
-        try:
-            if col in ("dev", "name", "batch_size", "tag"):
-                continue
-            elif col in ("pct_ops", "pct_time"):
-                print(col.ljust(width), f"{data[col].mean():.3%}")
-            elif col in ("graphs", "graph_calls", "captured_ops", "total_ops"):
-                print(col.ljust(width), f"{data[col].mean():.3f}")
-            elif col in ("compilation_latency"):
-                print(col.ljust(width), f"mean={data[col].mean():.3f} seconds")
-            elif col in ("compression_ratio"):
-                print(col.ljust(width), f"mean={data[col].mean():.3f}x")
-            elif col in ("accuracy"):
-                pass_rate = (data[col] == "pass").mean()
-                print(col.ljust(width), f"pass_rate={100*pass_rate:.2f}%")
-            else:
-                cdata = data[col]
-                print(
-                    col.ljust(width),
-                    f"gmean={gmean(cdata):.2f}x mean={cdata.mean():.3f}x",
-                )
-        except Exception as e:
-            pass
-
-
 def timed(
     model,
     model_iter_fn,
@@ -947,10 +900,6 @@ class BenchmarkRunner:
         return set()
 
     @property
-    def skip_accuracy_check_as_eager_non_deterministic(self):
-        return set()
-
-    @property
     def get_tolerance_and_cosine_flag(self, is_training, current_device, name):
         raise NotImplementedError()
 
@@ -1188,8 +1137,7 @@ class BenchmarkRunner:
             is_same = True
             try:
                 if (
-                    name not in self.skip_accuracy_check_as_eager_non_deterministic
-                    and not same(
+                    not same(
                         correct_result,
                         correct_rerun_result,
                         fp64_ref=None,
@@ -1229,9 +1177,6 @@ class BenchmarkRunner:
                 )
                 return record_status(accuracy_status, dynamo_start_stats=start_stats)
 
-            if name in self.skip_accuracy_check_as_eager_non_deterministic:
-                return record_status("pass_due_to_skip", dynamo_start_stats=start_stats)
-
             try:
                 if not same(
                     correct_result,
@@ -1247,10 +1192,7 @@ class BenchmarkRunner:
                 is_same = False
 
             if not is_same:
-                if self.args.skip_accuracy_check:
-                    accuracy_status = "pass_due_to_skip"
-                else:
-                    accuracy_status = "fail_accuracy"
+                accuracy_status = "fail_accuracy"
                 return record_status(accuracy_status, dynamo_start_stats=start_stats)
 
         return record_status(accuracy_status, dynamo_start_stats=start_stats)
@@ -1313,12 +1255,6 @@ class BenchmarkRunner:
             compression_ratio = (
                 eager_peak_mem / dynamo_peak_mem if dynamo_peak_mem else 0.0
             )
-            if self.args.print_memory:
-                print(
-                    f"memory: eager: {eager_peak_mem:.2f} GB, "
-                    f"dynamo: {dynamo_peak_mem:.2f} GB, "
-                    f"ratio: {compression_ratio:.2f}"
-                )
 
             if experiment.func is speedup_experiment:
                 experiment_kwargs["compilation_latency"] = compilation_time
@@ -1371,7 +1307,6 @@ class BenchmarkRunner:
         example_inputs,
         optimize_ctx,
         experiment,
-        explain=False,
         tag=None,
     ):
         mode = "train" if self.args.training else "eval"
@@ -1399,14 +1334,7 @@ class BenchmarkRunner:
         stats = get_dynamo_stats()
         stats.subtract(start_stats)
 
-        if explain:
-            print(
-                f"Dynamo produced {stats['unique_graphs']} graphs "
-                f"covering {stats['calls_captured']} ops with "
-                f"{stats['graph_breaks']} graph breaks ({stats['unique_graph_breaks']} unique)"
-            )
-
-        if explain or self.args.log_graph_breaks or self.args.print_graph_breaks:
+        if self.args.log_graph_breaks or self.args.print_graph_breaks:
             filename = f"{output_filename.rstrip('.csv')}_graph_breaks.csv"
 
             def add_double_quotes(x):
@@ -1434,15 +1362,6 @@ def help(fn):
 
 def parse_args(args=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--filter", "-k", action="append", help="filter benchmarks with regexp"
-    )
-    parser.add_argument(
-        "--exclude", "-x", action="append", help="filter benchmarks with regexp"
-    )
-    parser.add_argument(
-        "--exclude-exact", action="append", help="filter benchmarks with exact match"
-    )
     parser.add_argument(
         "--devices", "--device", "-d", action="append", help="cpu or cuda"
     )
@@ -1489,9 +1408,6 @@ def parse_args(args=None):
         "--freezing", action="store_true", help="turn on freezing", default=False
     )
     parser.add_argument(
-        "--fast", "-f", action="store_true", help="skip slow benchmarks"
-    )
-    parser.add_argument(
         "--only",
         help="""Run just one model from torchbench. Or
         specify the path and class name of the model in format like:
@@ -1527,11 +1443,6 @@ def parse_args(args=None):
         help="Wraps model in DDP before running it, and uses dynamo DDPOptmizer (graph breaks) by default.",
     )
     parser.add_argument(
-        "--no-optimize-ddp",
-        action="store_true",
-        help="Disables dynamo DDPOptimizer (graph breaks). (Applies only when using --ddp benchmark mode).",
-    )
-    parser.add_argument(
         "--distributed-master-port",
         default="6789",
         help="Port to bind for for torch.distributed.  Use the default unless it's conflicting with another user",
@@ -1545,16 +1456,6 @@ def parse_args(args=None):
         "--dynamic-batch-only",
         action="store_true",
         help="Only assume batch dimension is dynamic.  Implies --dynamic-shapes",
-    )
-    parser.add_argument(
-        "--use-eval-mode",
-        action="store_true",
-        help="sets model.eval() to reduce randomness",
-    )
-    parser.add_argument(
-        "--skip-accuracy-check",
-        action="store_true",
-        help="keeps running even when accuracy fails",
     )
     parser.add_argument(
         "--output",
@@ -1587,24 +1488,9 @@ def parse_args(args=None):
         "--tag", default=None, help="Specify a tag to be included in csv files."
     )
     parser.add_argument(
-        "--explain",
-        action="store_true",
-        help="print some graph/op statistics during the run, similar to .explain()",
-    )
-    parser.add_argument(
         "--stats",
         action="store_true",
         help="print graph counter stats",
-    )
-    parser.add_argument(
-        "--print-memory",
-        action="store_true",
-        help="print extra memory statistics",
-    )
-    parser.add_argument(
-        "--print-dataframe-summary",
-        action="store_true",
-        help="print dataframe result used for calculating accuracy",
     )
     parser.add_argument(
         "--cold-start-latency",
@@ -1628,11 +1514,6 @@ def parse_args(args=None):
         help="Disables split reductions for Inductor",
     )
     parser.add_argument(
-        "--disable-divisible-by-16",
-        action="store_true",
-        help="Disables divisible by 16 hint to Triton for Inductor",
-    )
-    parser.add_argument(
         "--inductor-compile-mode",
         default=None,
         help="torch.compile mode argument for inductor runs.",
@@ -1653,12 +1534,6 @@ def parse_args(args=None):
         help="""Whether to collect outputs for training. Set this to true if we
         want to verify the numerical correctness of graidents. But that may
         cause time measurement not accurate""",
-    )
-
-    parser.add_argument(
-        "--progress",
-        action="store_true",
-        help="Print n/k models message between each model run.",
     )
 
     parser.add_argument(
@@ -1775,10 +1650,6 @@ def run(runner, args, original_dir=None):
     # Pass the parsed args object to benchmark runner object
     runner.args = args
 
-    args.filter = args.filter or [r"."]
-    args.exclude = args.exclude or [r"^$"]
-    args.exclude_exact = args.exclude_exact or []
-
     if args.inductor:
         if args.backend is not None:
             raise AssertionError
@@ -1797,16 +1668,6 @@ def run(runner, args, original_dir=None):
             raise AssertionError("DDP benchmark is currently only hooked up to --accuracy bench")
         if not args.training:
             raise AssertionError("DDP benchmark requires --training mode")
-        if args.no_optimize_ddp:
-            torch._dynamo.config.optimize_ddp = False
-        else:
-            # TODO(whc) after enabling DDPOptimizer by default this could be removed or assert
-            torch._dynamo.config.optimize_ddp = True
-        if args.only == "dlrm":
-            log.error(
-                "DLRM+DDP is unsupported as it requires sharding the embedding layer separately from DDP"
-            )
-            return sys.exit(-1)
     if args.accuracy:
         # Use small batch size. We use >1 batch size to ensure we test
         # batch_norm type of operators that work on batch dims.
@@ -1823,9 +1684,6 @@ def run(runner, args, original_dir=None):
                 args.batch_size = 8
 
         # Remove sources of randomness
-        if runner.suite_name not in ("timm_models", "huggingface"):
-            # TODO - Using train mode for timm_models and HF models. Move to train mode for Torchbench as well.
-            args.use_eval_mode = True
         inductor_config.fallback_random = True
         if args.only is not None and args.only not in {
             "alexnet",
@@ -1861,10 +1719,6 @@ def run(runner, args, original_dir=None):
 
     if args.device_index is not None:
         os.environ["CUDA_VISIBLE_DEVICES"] = args.device_index
-
-    elif args.performance:
-        # Ensure that we test on real scenarios
-        args.use_eval_mode = False
 
     def __check_if_transfer_to_npu():
         return torch.cuda.is_available == is_npu_available
@@ -1912,9 +1766,6 @@ def run(runner, args, original_dir=None):
     else:
         runner.model_iter_fn = runner.forward_pass
 
-    if args.fast:
-        runner.skip_models.update(runner.slow_models)
-
     if args.devices == ["cpu"]:
         runner.skip_models.update(runner.very_slow_models)
         runner.skip_models.update(runner.skip_models_for_cpu)
@@ -1955,7 +1806,6 @@ def run(runner, args, original_dir=None):
     #         not args.disable_persistent_reductions
     #     )
     #     inductor_config.split_reductions = not args.disable_split_reductions
-    #     inductor_config.triton.divisible_by_16 = not args.disable_divisible_by_16
     #     inductor_config.cpp_wrapper = args.cpp_wrapper
     #     if args.inference:
     #         inductor_config.freezing = args.freezing
@@ -2079,7 +1929,6 @@ def run(runner, args, original_dir=None):
                 example_inputs,
                 optimize_ctx,
                 experiment,
-                explain=args.explain,
                 tag=args.tag,
             )
         # exec callback functions registered in npu_support.py
@@ -2095,8 +1944,7 @@ def run(runner, args, original_dir=None):
         for i, name in enumerate(model_names):
             current_name = name
             placeholder_batch_size = 0
-            if args.progress:
-                print(f"Running model {i+1}/{nmodels}", flush=True)
+            print(f"Running model {i+1}/{nmodels}", flush=True)
 
             def write_csv(status):
                 if args.accuracy:
@@ -2131,7 +1979,6 @@ def run(runner, args, original_dir=None):
             except subprocess.SubprocessError:
                 print("ERROR", file=sys.stderr)
                 write_csv("infra_error")
-        print_summary(output_filename, print_dataframe=args.print_dataframe_summary)
 
 
 def compile_with_backend(args):

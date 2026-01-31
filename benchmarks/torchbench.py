@@ -212,12 +212,6 @@ DONT_CHANGE_BATCH_SIZE = {
 }
 
 
-SKIP_ACCURACY_CHECK_AS_EAGER_NON_DETERMINISTIC_MODELS = {
-    # Models that deterministic algorithms can not be turned on for eager mode.
-    "Background_Matting",
-}
-
-
 MAX_BATCH_SIZE_FOR_ACCURACY_CHECK = {
     "hf_GPT2": 2,
     "pytorch_unet": 2,
@@ -279,12 +273,6 @@ class TorchBenchmarkRunner(BenchmarkRunner):
     def force_amp_for_fp16_bf16_models(self):
         return FORCE_AMP_FOR_FP16_BF16_MODELS
 
-    @property
-    def skip_accuracy_check_as_eager_non_deterministic(self):
-        if self.args.accuracy and self.args.training:
-            return SKIP_ACCURACY_CHECK_AS_EAGER_NON_DETERMINISTIC_MODELS
-        return set()
-
     def load_model(
         self,
         device,
@@ -293,7 +281,6 @@ class TorchBenchmarkRunner(BenchmarkRunner):
         part=None,
     ):
         is_training = self.args.training
-        use_eval_mode = self.args.use_eval_mode
         dynamic_shapes = self.args.dynamic_shapes
         candidates = [
             f"torchbenchmark.models.{model_name}",
@@ -364,7 +351,7 @@ class TorchBenchmarkRunner(BenchmarkRunner):
         model, example_inputs = benchmark.get_module()
 
         # Models that must be in train mode while training
-        if is_training and (not use_eval_mode or model_name in ONLY_TRAINING_MODE):
+        if is_training and model_name in ONLY_TRAINING_MODE:
             model.train()
         else:
             model.eval()
