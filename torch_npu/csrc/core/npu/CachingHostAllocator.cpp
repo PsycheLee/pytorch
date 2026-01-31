@@ -203,7 +203,8 @@ private:
 
         bool host_registered = false;
         auto start = std::chrono::steady_clock::now();
-        if (c10_npu::acl::AclrtMallocHostWithCfgExist() && va_feature_support_atomic_.load()) {
+        static bool va_feature_support = true;
+        if (c10_npu::acl::AclrtMallocHostWithCfgExist() && va_feature_support) {
             aclrtMallocAttrValue attrValue;
             attrValue.vaFlag = 1;
 
@@ -219,7 +220,7 @@ private:
             bool pinned_mem_register = c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_mem_register();
             // if feature not support, then fall back to the old logic
             if (ACL_ERROR_RT_FEATURE_NOT_SUPPORT == mallocError) {
-                va_feature_support_atomic_.store(false);
+                va_feature_support = false;
                 if (pinned_mem_register) {
                     TORCH_NPU_WARN_ONCE("The pinned_mem_register configuration does not take effect, the current driver version does not support this feature."
                     "To use this feature, you need to upgrade to version 25.5.0 or higher");
@@ -317,10 +318,7 @@ private:
     std::mutex npu_ptrs_mutex_;
     ska::flat_hash_set<void*> npu_ptrs_;
     ska::flat_hash_map<void*, bool> use_host_register;
-    static std::atomic<bool> va_feature_support_atomic_;
 };
-
-std::atomic<bool> NPUCachingHostAllocatorImpl::va_feature_support_atomic_{true};
 
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b)
 {
