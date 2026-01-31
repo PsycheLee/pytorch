@@ -22,8 +22,8 @@ from torch_mlir import ir
 from torch_mlir.dialects import torch as torch_d
 from torch_mlir.dialects import func
 
-from fx_mlir_converter import export_mlir_module_to_fx
-from fx_mlir_converter import import_mlir_module_from_fx
+from torch_npu._inductor.mfusion.fx_mlir_converter import export_mlir_module_to_fx
+from torch_npu._inductor.mfusion.fx_mlir_converter import import_mlir_module_from_fx
 
 
 class TestModule(nn.Module):

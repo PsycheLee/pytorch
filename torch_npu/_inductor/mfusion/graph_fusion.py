@@ -1,5 +1,6 @@
 import os
 import logging
+from contextlib import nullcontext
 
 import torch
 from torch.fx import Graph, GraphModule, Node
@@ -336,6 +337,10 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     debug_meta = os.getenv("MFUSION_GRAPH_FUSION_DEBUG_META", "0") == "1"
     # snapshot = _mfusion_snapshot_metas(gm, debug_meta=debug_meta)
 
+    # 0.Extract inputs for metadata restoration
+    example_inputs = [
+        node.meta.get("val") for node in graph.nodes if node.op == "placeholder"
+    ]
     _mfusion_print_fx_graph(gm, "# Before torch-mlir -> fx, FX Graph:")
 
     # 1.fx -> torch-mlir
@@ -350,6 +355,7 @@ def mfusion_graph_fusion(graph: Graph) -> None:
         fused_mlir_str = mlir_str
     else:
         from mfusion.torch.inductor import fuse_and_optimize
+
         fused_mlir_str = fuse_and_optimize(mlir_str)
         assert fused_mlir_str is not None, "mfusion fuse output must not be None"
         assert isinstance(fused_mlir_str, str), "mfusion fuse output must be a string"
@@ -366,9 +372,22 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
 
     # 4.restore meta info
+    # v1:
     # _mfusion_restore_metas_after_roundtrip(gm, snapshot=snapshot, debug_meta=debug_meta)
     # _mfusion_refresh_faketensor_metas(gm)
-    # _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
+    # v2:
+    # Restore metadata using FakeTensorProp
+    if example_inputs and all(x is not None for x in example_inputs):
+        from torch.fx.passes.fake_tensor_prop import FakeTensorProp
+
+        mode = nullcontext()
+        for x in example_inputs:
+            if hasattr(x, "fake_mode"):
+                mode = x.fake_mode
+                break
+        with mode:
+            FakeTensorProp(gm).propagate(*example_inputs)
+    _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
 
     gm.recompile()
 
