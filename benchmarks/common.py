@@ -1079,15 +1079,6 @@ class BenchmarkRunner:
         if self.optimizer is not None:
             self.optimizer.step()
 
-    def get_benchmark_indices(self, length):
-        start = self._args.partition_id * (length // self._args.total_partitions)
-        end = (
-            (self._args.partition_id + 1) * (length // self._args.total_partitions)
-            if self._args.partition_id < self._args.total_partitions - 1
-            else length
-        )
-        return start, end
-
     def deepcopy_and_maybe_ddp(self, model):
         model = self.deepcopy_model(model)
         if self.args.ddp:
@@ -1485,19 +1476,6 @@ def parse_args(args=None):
         "--exclude-exact", action="append", help="filter benchmarks with exact match"
     )
     parser.add_argument(
-        "--total-partitions",
-        type=int,
-        default=1,
-        choices=range(1, 10),
-        help="Total number of partitions we want to divide the benchmark suite into",
-    )
-    parser.add_argument(
-        "--partition-id",
-        type=int,
-        default=0,
-        help="ID of the benchmark suite partition to be run. Used to divide CI tasks",
-    )
-    parser.add_argument(
         "--devices", "--device", "-d", action="append", help="cpu or cuda"
     )
     parser.add_argument("--device-index", help="CUDA device index")
@@ -1748,11 +1726,6 @@ def parse_args(args=None):
         want to verify the numerical correctness of graidents. But that may
         cause time measurement not accurate""",
     )
-    parser.add_argument(
-        "--enable-activation-checkpointing",
-        action="store_true",
-        help="Enables activation checkpointing for HF models",
-    )
     parser.add_argument("--timing", action="store_true", help="Emits phase timing")
 
     parser.add_argument(
@@ -2000,10 +1973,6 @@ def run(runner, args, original_dir=None):
     elif args.performance:
         # Ensure that we test on real scenarios
         args.use_eval_mode = False
-
-    if args.partition_id > args.total_partitions or args.partition_id < 0:
-        print("Invalid partition id")
-        return sys.exit(-1)
 
     def __check_if_transfer_to_npu():
         return torch.cuda.is_available == is_npu_available
