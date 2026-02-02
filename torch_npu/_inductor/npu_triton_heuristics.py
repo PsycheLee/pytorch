@@ -594,10 +594,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             if binary is None:
                 raise Exception("Triton compilation failed") from e
 
-            # 该错误是表示编译通过，但ub数据取不到
-            log.warning(e)
-            log.warning("The current Triton or compiler version does not support the feature of printing UB usage. "
-                        "Please upgrade!")
+            # mistake is metadata no required_ub_bits, but binary work.
             return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
 
         except Exception:
@@ -1218,11 +1215,11 @@ def triton_config_npu_index(
     if npu_config.fasta_autotune:
         from .fasta_autotune import FastATileGenerator
         tile_generator = FastATileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
-                                            persistent_reduction=persistent_reduction, configs=configs,
+                                            persistent_reduction=persistent_reduction,
                                             dtype=split_axis_dtype,
                                             npu_kernel_type=npu_kernel_type,
                                             input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
-        tile_generator.descend_split_tiling()
+        configs = tile_generator.descend_split_tiling()
     else:
         tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
                                        persistent_reduction=persistent_reduction, 
