@@ -7,60 +7,17 @@
 #include <dlfcn.h>
 #include <memory>
 
-extern "C" {
-#pragma pack(1)
-typedef struct ApiDef {
-    unsigned short int magicNumber;
-    unsigned short int level;
-    unsigned int type;
-    unsigned int threadId;
-    unsigned int reserve;
-    unsigned long int beginTime;
-    unsigned long int endTime;
-    unsigned long int itemId;
-}MsprofApi;
-
-typedef struct NodeBasicInfo {
-    unsigned long int opName;
-    unsigned int taskType;
-    unsigned long int opType;
-    unsigned int blockDim;
-    unsigned int opFlag;
-}MsprofNodeBasicInfo;
-
-typedef struct CompactInfo {
-    unsigned short int magicNumber;
-    unsigned short int level;
-    unsigned int type;
-    unsigned int threadId;
-    unsigned int dataLen;
-    unsigned long int timeStamp;
-    union {
-        unsigned char info[40];
-        MsprofNodeBasicInfo nodeBasicInfo;
-    } data;
-}MsprofCompactInfo;
-
-extern int MsprofReportApi(unsigned int agingFlag, const MsprofApi *api);
-extern int MsprofReportCompactInfo(unsigned int  agingFlag, const void* data, unsigned int length);
-extern unsigned long int  MsprofGetHashId(char *hashInfo, size_t length);
-extern unsigned long int  MsprofSysCycleTime();
-
-extern aclError aclrtMallocHost(void **hostPtr, size_t size);
-extern aclError aclrtMalloc(void **devPtr, size_t size, aclrtMemMallocPolicy policy);
-extern aclError aclrtMemcpy(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind);
-
-extern aclError aclrtFreeHost(void *hostPtr);
-extern aclError aclrtFree(void *devPtr);
+#include "third_party/acl/inc/experiment/msprof/toolchain/prof_api.h"
+#include "third_party/acl/inc/experiment/msprof/toolchain/prof_common.h"
 
 typedef struct TilingMem {
     std::unique_ptr<void, decltype(&aclrtFreeHost)> arg_tiling_host;
     std::unique_ptr<void, decltype(&aclrtFree)> arg_tiling_device;
     TilingMem()
-        : arg_tiling_host(nullptr, aclrtFreeHost), 
-          arg_tiling_device(nullptr, aclrtFree) 
+        : arg_tiling_host(nullptr, aclrtFreeHost),
+          arg_tiling_device(nullptr, aclrtFree)
     {}
-}TilingMemInfo;
+} TilingMemInfo;
 
 TilingMemInfo MEM_CACHE;
 
@@ -68,13 +25,12 @@ typedef struct WorkspaceMem {
     std::unique_ptr<void, decltype(&aclrtFreeHost)> arg_workspace_host;
     std::unique_ptr<void, decltype(&aclrtFree)> arg_workspace_device;
     WorkspaceMem()
-        : arg_workspace_host(nullptr, aclrtFreeHost), 
-          arg_workspace_device(nullptr, aclrtFree) 
+        : arg_workspace_host(nullptr, aclrtFreeHost),
+          arg_workspace_device(nullptr, aclrtFree)
     {}
-}WorkspaceMemInfo;
+} WorkspaceMemInfo;
 
 WorkspaceMemInfo MEM_WORK_CACHE;
-}
 
 rtError_t common_launch(char* kernelName, const void* func, uint32_t gridX,
                         void* args, uint32_t argsSize, rtStream_t stream)
