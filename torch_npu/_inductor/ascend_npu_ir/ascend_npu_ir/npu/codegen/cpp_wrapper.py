@@ -62,6 +62,8 @@ def cpp_launcher(signature, kernel_name, ranks, dynamic=False) -> str:
 #include <dlfcn.h>
 #include <iostream>
 
+using torch::mlir;
+
 typedef struct _DevicePtrInfo {{
   void *dev_ptr;
   bool valid;
@@ -278,6 +280,8 @@ PyMODINIT_FUNC PyInit___launcher(void) {{
 #include <cpp_common.h>
 #include <stdbool.h>
 #include <string>
+
+using torch::mlir;
 
 typedef struct _DevicePtrInfo {{
   void *dev_ptr;
