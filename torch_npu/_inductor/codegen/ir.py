@@ -3,97 +3,73 @@ import os
 import itertools
 from math import gcd
 import sympy
+from sympy import Integer
 import torch
-from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv)
+from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv, sympy_product)
 from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import sympy_subs, sympy_index_symbol, has_free_symbols
 from torch._inductor.virtualized import V
 from torch._inductor.loop_body import MemoryUsageType
+from torch._inductor.codegen.common import BackendFeature
+from torch._inductor import config
 from torch.utils._sympy.value_ranges import IntInfinity, ValueRanges
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
 from .triton_utils import get_indirect_var, get_indirect_mem_var, NPUKernelType
 from ..config import log, inductor_indirect_memory_mode
 
+def reduction_split_factor(reduction_ranges):
+    ranges = [num for num in reduction_ranges if num > 1]
+    if len(ranges) == 0:
+        return 1
+    return min(ranges)
 
-# NPU doesn't need to support ReductionHint.OUTER, and persistent reduction
+
 def num_splits(
-        device,
-        dst_dtype,
-        src_dtype,
-        inner_fn,
-        ranges,
-        reduction_ranges,
-        reduction_type,
-        reduction_numel,
-        input_node: Optional[IRNode] = None,
+    device,
+    dst_dtype,
+    src_dtype,
+    inner_fn,
+    ranges,
+    reduction_ranges,
+    reduction_type,
+    reduction_numel,
+    input_node = None,
 ):
-    return ReductionHint.DEFAULT, 1
+    def _is_static(x: object) -> bool:
+        return isinstance(x, (int, Integer))
 
+    reduction_numel_hint = V.graph.sizevars.symbolic_hint(reduction_numel)
+    numel_hint = V.graph.sizevars.symbolic_hint(sympy_product(ranges))
 
-def detect_flattened_dims(kernel, index):
-    new_vars = {}
-    if not isinstance(index, (sympy.core.add.Add, ModularIndexing, FloorDiv)):
-        return new_vars
+    should_split = reduction_type == "scan" or (
+        not V.graph.has_feature(device, BackendFeature.REDUCE_TO_SINGLE_ELEMENT)
+        and reduction_type
+        not in (
+            "argmax",
+            "argmin",
+        )
+        and config.split_reductions
+    )
+    if not (_is_static(reduction_numel_hint) and _is_static(numel_hint)):
+        # We don't support unbacked symints
+        return ReductionHint.DEFAULT, 1
 
-    def detect_flattened_axis(expr):
-        def init_new_vars(var, length):
-            if var not in new_vars:
-                new_vars[var] = {length: [None, None]}
-            if length not in new_vars[var]:
-                new_vars[var][length] = [None, None]
-
-        if isinstance(expr, ModularIndexing):
-            var, divisor, length = expr.args
-            init_new_vars(var, length)
-            new_vars[var][length][1] = (expr, divisor, length)
-        elif isinstance(expr, FloorDiv):
-            var, divisor = expr.args
-            init_new_vars(var, divisor)
-            # over than 1 node_schedule, var may be deleted in kernel.range_tree_nodes
-            # it shoule be find in range_tree_nodes_removed dict
-            if (var in kernel.range_tree_nodes):
-                numel = kernel.range_tree_nodes[var].length
-            else:
-                numel = kernel.range_tree_nodes_removed[var].length
-
-            length = expr.eval(numel, divisor)
-            new_vars[var][divisor][0] = (expr, divisor, length)
-
-        else:
-            for x in expr.args:
-                detect_flattened_axis(x)
-
-    # add
-    if isinstance(index, sympy.core.add.Add):
-        for x in index.args:
-            detect_flattened_axis(x)
-    elif isinstance(index, (ModularIndexing, FloorDiv)):
-        detect_flattened_axis(index)
+    if should_split:
+        inner_reduction_splits = reduction_split_factor
     else:
-        pass
+        def inner_reduction_splits(
+            reduction_numel_hint: int,
+            numel_hint: int,
+        ) -> int:
+            return 1
 
-    # make sure FloorDiv, MouldarIndexing must be in-pair
-    for var, divisors in new_vars.items():
-        if var in kernel.range_tree_nodes:
-            parent_axis = kernel.range_tree_nodes[var]
-        else:
-            parent_axis = kernel.range_tree_nodes_removed[var]
-        for divisor, pair in divisors.items():
-            if not pair[0] and not pair[1]:
-                pass
-            # FloorDiv not inplace
-            elif not pair[0]:
-                _, _, length = pair[1]
-                expr = FloorDiv(var, length)
-                new_vars[var][divisor][0] = (expr, length, parent_axis.length // length)
-            # ModularIndexing not inplace
-            elif not pair[1]:
-                expr = ModularIndexing(var, 1, divisor)
-                new_vars[var][divisor][1] = (expr, 1, divisor)
-            else:
-                pass
-
-    return new_vars
+    if numel_hint == 1:
+        split = inner_reduction_splits(reduction_ranges)
+        if split == 1:
+            # No need to split.
+            return ReductionHint.INNER, split
+        return ReductionHint.INNER, split
+    return ReductionHint.DEFAULT, 1
 
 
 def rebuild_flattened_dims(indexing):
