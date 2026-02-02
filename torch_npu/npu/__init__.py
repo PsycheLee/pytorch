@@ -530,18 +530,18 @@ def _comm_switch_nic(ranks, useBackup):
 
 
 def set_deterministic_level(level):
-    warnings.warn("After using 'torch_npu.npu.set_deterministic_level', \
-                     please do not use 'torch.use_deterministic_algorithms' anymore, \
-                     as it may cause unknown errors.")
+    warnings.warn("After using 'torch_npu.npu.set_deterministic_level', "
+                  "please do not use 'torch.use_deterministic_algorithms' anymore, "
+                  "as it may cause unknown errors.")
     if level == 0 and torch.are_deterministic_algorithms_enabled():
-        warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' \
-                         conflicts with 'torch.use_deterministic_algorithms'. \
-                         'torch.use_deterministic_algorithms' has been configured to 'False'")
+        warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' "
+                      "conflicts with 'torch.use_deterministic_algorithms'. "
+                      "'torch.use_deterministic_algorithms' has been configured to 'False'")
         torch.use_deterministic_algorithms(False)
     elif level >= 1 and not torch.are_deterministic_algorithms_enabled():
-        warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' \
-                         conflicts with 'torch.use_deterministic_algorithms'. \
-                         'torch.use_deterministic_algorithms' has been configured to 'True'")
+        warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' "
+                      "conflicts with 'torch.use_deterministic_algorithms'. "
+                      "'torch.use_deterministic_algorithms' has been configured to 'True'")
         torch.use_deterministic_algorithms(True)
     torch_npu._C._npu_set_deterministic_level(level)
 
