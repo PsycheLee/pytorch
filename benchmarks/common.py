@@ -122,8 +122,11 @@ class PathManager:
             raise RuntimeError(msg)
 
 callbacks = []
+
+
 def register_callback(callback):
     callbacks.append(callback)
+
 
 def model_specified_by_path(path_and_class_str):
     return ":" in path_and_class_str
@@ -135,14 +138,12 @@ def load_model_from_path(path_and_class_str):
         k, v = kvstr.split(":")
         configs[k] = v
 
-    for name in ["path", "class"]:
-        if name not in configs:
-            raise RuntimeError(
-                "Invalid --only arguments. Check help message for the correct format"
-            )
-
-    path = configs["path"]
-    class_name = configs["class"]
+    path = configs.get("path")
+    class_name = configs.get("class")
+    if not path or not class_name:
+        raise RuntimeError(
+            "Invalid --only arguments. Check help message for the correct format"
+        )
 
     if path[:1] != "/":
         raise RuntimeError(
@@ -197,7 +198,6 @@ def patch_torch_manual_seed():
         from torch._C import default_generator
 
         seed = 1337
-        import torch.cuda
 
         if not torch.cuda._is_in_bad_fork():
             torch.cuda.manual_seed_all(seed)
@@ -327,14 +327,10 @@ def speedup_experiment(args, model_iter_fn, model, example_inputs, **kwargs):
 
     Writes to ./speedups.csv
     """
-    # if args.dynamic_shapes:
-    #     return speedup_experiment_ds(args, model_iter_fn, model, example_inputs)
 
     timings = np.zeros((args.repeat, 2), np.float64)
     # if we randomize the input, we should also check the result is correct
     should_randomize_input = args.randomize_input
-
-    import contextlib
 
     from torch._inductor.utils import maybe_profile
 
@@ -489,12 +485,11 @@ def speedup_experiment_ds(args, model_iter_fn, model, example_inputs):
     speedups_median = np.median(speedups)
     speedups_var = np.var(speedups)
 
-    # TODO this x[0] is not going to work in general but bert only has 1 input
     shapes = [x[0].shape for x in example_inputs]
     shape_keys = sorted(set(shapes))
     shape_speedups = {
         shape: [
-            it[1] for it in filter(lambda it: it[0] == shape, zip(shapes, speedups))
+            speedup for s, speedup in zip(shapes, speedups) if s == shape
         ]
         for shape in shape_keys
     }
@@ -548,8 +543,8 @@ def baselines(models, model_iter_fn, example_inputs, args):
             if model is not None:
                 try:
                     timings[rep, idx] = timed(model, model_iter_fn, example_inputs)
-                except Exception:
-                    pass
+                except Exception as e:
+                    log.warning("Model %s failed during timing: %s", name, e)
     pvalue = [
         ttest_ind(timings[:, 0], timings[:, i]).pvalue
         for i in range(1, timings.shape[1])
@@ -606,7 +601,7 @@ def download_retry_decorator(download_fn):
                 else:
                     raise RuntimeError(
                         f"Failed to load model '{args}' with following error(s): {str(e)}."
-                    )
+                    ) from e
 
     return wrapper
 
@@ -725,7 +720,6 @@ class DummyGradScaler:
 
 
 def get_dynamo_stats():
-    # TODO: consider deepcopy'ing the entire counters struct and
     # adding a helper to do subtraction on it
     return collections.Counter(
         {
@@ -814,7 +808,6 @@ class BenchmarkRunner:
             #  which is bad as Gradscaler has state and can adjust the scaling
             #  factor between eager and dynamo run, making accuracy check
             #  harder.
-            # self.grad_scaler = torch.cuda.amp.GradScaler(init_scale=2.0)
             self.autocast = torch.cuda.amp.autocast
         elif (self.args.bfloat16 or self.args.amp) and self.args.devices == ["cpu"]:
             self.autocast = torch.cpu.amp.autocast
@@ -871,8 +864,7 @@ class BenchmarkRunner:
     def failing_torchinductor_models(self):
         return set()
 
-    @property
-    def get_tolerance_and_cosine_flag(self, is_training, current_device, name):
+    def get_tolerance_and_cosine_flag(self, is_training, curr_device, name):
         raise NotImplementedError()
 
     @property
@@ -971,7 +963,7 @@ class BenchmarkRunner:
             print(f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms")
         prof.stop()
 
-        steps = step_times[start_step : end_step + 1]
+        steps = step_times[start_step:end_step + 1]
         if steps:
             total_ms = sum(steps)
             avg_ms = total_ms / len(steps)
@@ -1195,9 +1187,9 @@ class BenchmarkRunner:
                     total = psutil.virtual_memory().total
                     percentage = psutil.Process(os.getpid()).memory_percent()
                     peak_mem = percentage * total / 10**9
-            except Exception:
+            except Exception as e:
                 log.exception("Backend %s failed in warmup()", mode)
-                return sys.exit(-1)
+                raise RuntimeError(f"Backend {mode} failed in warmup()") from e
             dynamo_stats = get_dynamo_stats()
             dynamo_stats.subtract(start_stats)
             return latency, peak_mem, dynamo_stats
@@ -1326,10 +1318,6 @@ class BenchmarkRunner:
 
         if self.args.stats:
             Stats.print_summary()
-
-
-def help(fn):
-    return fn.__doc__
 
 
 def parse_args(args=None):
@@ -1554,7 +1542,7 @@ def parse_args(args=None):
         choices=torch._dynamo.list_backends(exclude_tags=None),
         help="measure speedup with a given backend",
     )
-    group.add_argument("--nothing", action="store_true", help=help(null_experiment))
+    group.add_argument("--nothing", action="store_true", help="A no-op experiment useful for making sure TorchBenchark alone works properly")
 
     mode_group = parser.add_mutually_exclusive_group(required=True)
     mode_group.add_argument(
@@ -1633,7 +1621,6 @@ def run(runner, args, original_dir=None):
         if not args.dynamic_batch_only:
             torch._dynamo.config.assume_static_by_default = False
     if args.ddp:
-        # TODO: we could also hook DDP bench up to --speedup bench, _not_ for mgpu e2e perf,
         # but just to measure impact on singlenode of performing graph-breaks.
         # Left it as a follow up to keep this PR isolated.
         if not args.accuracy:
@@ -1643,7 +1630,6 @@ def run(runner, args, original_dir=None):
     if args.accuracy:
         # Use small batch size. We use >1 batch size to ensure we test
         # batch_norm type of operators that work on batch dims.
-        # TODO - Go through the failures for batch size = 2
         if args.batch_size is None:
             if runner.suite_name == "huggingface":
                 args.batch_size = 1
@@ -1744,7 +1730,7 @@ def run(runner, args, original_dir=None):
         runner.skip_models.clear()
 
     experiment = null_experiment
-    global current_name, current_device, current_batch_size, output_filename, optimize_ctx
+    global current_name, current_device, current_batch_size, output_filename
     optimize_ctx = contextlib.nullcontext()
 
     if args.inductor:
@@ -1873,10 +1859,10 @@ def run(runner, args, original_dir=None):
             # NB: Assumes only the first batch-y like dimension is the batch
             marked = False
 
-            def detect_and_mark_batch(t):
+            def detect_and_mark_batch(t, target_size=batch_size):
                 nonlocal marked
                 for i, s in enumerate(t.size()):
-                    if s == batch_size:
+                    if s == target_size:
                         torch._dynamo.mark_dynamic(t, i)
                         marked = True
                         break
@@ -1913,7 +1899,7 @@ def run(runner, args, original_dir=None):
             placeholder_batch_size = 0
             print(f"Running model {i+1}/{nmodels}", flush=True)
 
-            def write_csv(status):
+            def write_csv(status, name=name, placeholder_batch_size=placeholder_batch_size):
                 if args.accuracy:
                     headers = ["dev", "name", "batch_size", "accuracy"]
                     rows = [
