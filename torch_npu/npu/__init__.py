@@ -131,7 +131,7 @@ __all__ = [
     "set_deterministic_level",
     "get_deterministic_level",
     "use_compatible_impl",
-    "are_compatible_impl_enable"
+    "are_compatible_impl_enabled"
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -602,7 +602,7 @@ def use_compatible_impl(is_enable):
     torch_npu._C._npu_setOption(option)
 
 
-def are_compatible_impl_enable():
+def are_compatible_impl_enabled():
     compatible_value = torch_npu._C._npu_getOption("COMPATIBLE_IMPL")
     return compatible_value is not None and compatible_value.decode() == "enable"
 
