@@ -1,0 +1,39 @@
+import torch
+from torch.testing._internal.common_utils import (
+    run_tests,
+    parametrize,
+    instantiate_parametrized_tests,
+)
+from testutils import TestUtils
+import torch_npu
+
+
+class TestSqueeze(TestUtils):
+
+    @parametrize('shape', [(2, 2)])
+    @parametrize('dtype', ['int32'])
+    def test_squeeze_cases(self, shape, dtype):
+        def op_calc(x, y):
+            x = x * y
+            t = torch.empty(
+                size=x.shape,
+                dtype=x.dtype,
+                device=torch.npu.current_device(),
+            )
+            out = x + y + t
+            return out
+
+        x = self._generate_tensor(shape, dtype)
+        y = self._generate_tensor(shape, dtype)
+        std_result = op_calc(x, y)
+        compile_result = torch.compile(op_calc, backend='inductor')(x, y)
+        self.assertEqual(std_result, compile_result, atol=1e-5, rtol=1e-5)
+
+
+
+
+instantiate_parametrized_tests(TestSqueeze)
+
+
+if __name__ == "__main__":
+    run_tests()
