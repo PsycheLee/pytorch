@@ -129,7 +129,6 @@ __all__ = [
     "set_op_timeout_ms",
     "host_empty_cache",
     "set_deterministic_level",
-    "get_deterministic_level",
     "use_compatible_impl",
     "are_compatible_impl_enabled"
 ]
@@ -584,7 +583,7 @@ def set_deterministic_level(level):
     torch_npu._C._npu_set_deterministic_level(level)
 
 
-def get_deterministic_level():
+def _get_deterministic_level():
     level = torch_npu._C._npu_get_deterministic_level()
     if level == 0 and torch.are_deterministic_algorithms_enabled() == True:
         level = 1

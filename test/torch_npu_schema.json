@@ -1163,9 +1163,6 @@
   "torch_npu.npu.set_deterministic_level": {
     "signature": "(level)"
   },
-  "torch_npu.npu.get_deterministic_level": {
-    "signature": "()"
-  },
   "torch_npu.npu.use_compatible_impl": {
     "signature": "(is_enable)"
   },

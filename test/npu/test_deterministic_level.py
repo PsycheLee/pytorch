@@ -9,8 +9,8 @@ from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion
 
 @unittest.skip("This test is not supported yet")
 class TestCompatibleImpl(TestCase):
-    def test_get_deterministic_level(self):
-        self.assertEqual(torch_npu.npu.get_deterministic_level(), 2)
+    def test__get_deterministic_level(self):
+        self.assertEqual(torch_npu.npu._get_deterministic_level(), 2)
 
     @SkipIfNotGteCANNVersion("9.0.0")
     def test_npu_matmul(self):
