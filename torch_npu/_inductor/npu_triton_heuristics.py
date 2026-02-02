@@ -102,7 +102,7 @@ compile_thread_pool = CompileThreadPool()
 
 
 @contextmanager
-def create_profiler(torch_path):
+def create_profiler(torch_path, wait=0, warmup=1, active=1, repeat=1, skip_first=1):
     experimental_config = torch_npu.profiler._ExperimentalConfig(
         aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
         profiler_level=torch_npu.profiler.ProfilerLevel.Level0, )
@@ -112,7 +112,7 @@ def create_profiler(torch_path):
             record_shapes=False,
             profile_memory=False,
             with_stack=False,
-            schedule=torch_npu.profiler.schedule(wait=0, warmup=1, active=1, repeat=1, skip_first=1),
+            schedule=torch_npu.profiler.schedule(wait=wait, warmup=warmup, active=active, repeat=repeat, skip_first=skip_first),
             on_trace_ready=simple_trace_handler(profile_path),
             experimental_config=experimental_config) as prof:
         yield prof
@@ -209,6 +209,15 @@ class GridNpu(GridExpr):
         self.z_grid = grid_fn(2)
 
 
+def is_namedtuple_isinstance(obj):
+    return (
+        isinstance(obj, tuple) and 
+        hasattr(obj, '_fields') and 
+        hasattr(obj, '_asdict') and 
+        callable(getattr(obj, '_asdict'))
+    )
+
+
 class GridExprNpu(GridExpr):
     @staticmethod
     def from_meta_and_set_numel(
@@ -281,7 +290,8 @@ class TritonCompileResultNpu(TritonCompileResult):
         binary_shared = (
             binary.shared if hasattr(binary, "shared") else binary.metadata.shared
         )
-
+        if is_namedtuple_isinstance(binary.packed_metadata):
+            binary.packed_metadata = binary.packed_metadata._asdict()
         scope = {
             "grid_meta": cfg.kwargs,
             "bin": binary,
@@ -456,6 +466,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
     ):
         if warm_cache_only:
+            self.kernel_name = self.get_fn_name()
             self._precompile_worker()
             return
         with self.lock:
@@ -494,7 +505,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 exc = e
         if len(compile_results) == 0:
             raise NoTritonConfigsError(
-                f"No valid triton configs. {type(exc).__name__}: {exc} \nStack trace:{exc_stack}"
+                f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
             )
         self.compile_results = compile_results
         self.configs = None
@@ -583,10 +594,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             if binary is None:
                 raise Exception("Triton compilation failed") from e
 
-            # 该错误是表示编译通过，但ub数据取不到
-            log.warning(e)
-            log.warning("The current Triton or compiler version does not support the feature of printing UB usage. "
-                        "Please upgrade!")
+            # mistake is metadata no required_ub_bits, but binary work.
             return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
 
         except Exception:
@@ -777,6 +785,8 @@ class NPUCachingAutotuner(CachingAutotuner):
             self.fn_name = self.fn.fn.__name__
         except AttributeError:
             self.fn_name = "unknown"
+            if hasattr(self, 'kernel_name'):
+                self.fn_name = self.kernel_name
         return self.fn_name
 
     def fallback_to_fx(self, *args, launcher, stream, **kwargs):
@@ -1205,11 +1215,11 @@ def triton_config_npu_index(
     if npu_config.fasta_autotune:
         from .fasta_autotune import FastATileGenerator
         tile_generator = FastATileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
-                                            persistent_reduction=persistent_reduction, configs=configs,
+                                            persistent_reduction=persistent_reduction,
                                             dtype=split_axis_dtype,
                                             npu_kernel_type=npu_kernel_type,
                                             input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
-        tile_generator.descend_split_tiling()
+        configs = tile_generator.descend_split_tiling()
     else:
         tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
                                        persistent_reduction=persistent_reduction, 
@@ -1366,7 +1376,15 @@ def _benchmark_all_configs(self, *args, **kwargs):
 
         device_interface = self.get_device_interface()
         stream = device_interface.get_raw_stream(device_interface.current_device())
-        tilling_kernel_list.append(kernel_call(launcher))
+        kernel_call_fn = kernel_call(launcher)
+        tilling_kernel_list.append(kernel_call_fn)
+        
+        # Make sure single tiling run success
+        try:
+            kernel_call_fn()
+            torch.npu.synchronize()
+        except Exception as e:
+            raise RuntimeError(f"Run [{self.fn.__name__}] \n tiling [{launcher.config}] \n") from e
 
     def do_batch_benchmark(tilling_kernel_list):
 
@@ -1375,12 +1393,6 @@ def _benchmark_all_configs(self, *args, **kwargs):
                 shutil.rmtree(base_path)
 
         stream = torch.npu.current_stream()
-        experimental_config = torch_npu.profiler._ExperimentalConfig(
-            aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
-            profiler_level=torch_npu.profiler.ProfilerLevel.Level0,
-            l2_cache=False,
-            data_simplification=False
-        )
 
         random_uuid = uuid.uuid4().hex
         md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
@@ -1393,18 +1405,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
         REPEAT = 1
         SKIP_FIRST = 1
         TOTAL_STEP = (WAIT + WARMUP + ACTIVE + SKIP_FIRST) * REPEAT
-        with torch_npu.profiler.profile(
-                activities=[
-                    torch_npu.profiler.ProfilerActivity.NPU
-                ],
-                schedule=torch_npu.profiler.schedule(wait=WAIT, warmup=WARMUP, active=ACTIVE, repeat=REPEAT, skip_first=SKIP_FIRST),
-                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(autotune_path),
-                record_shapes=False,
-                profile_memory=False,
-                with_stack=False,
-                with_flops=False,
-                with_modules=False,
-                experimental_config=experimental_config) as prof:
+        with create_profiler(autotune_path, WAIT, WARMUP, ACTIVE, REPEAT, SKIP_FIRST) as prof:
             stream.synchronize()
             for _ in range(TOTAL_STEP):
                 for fn in tilling_kernel_list:
@@ -1537,6 +1538,7 @@ def precompile_parallel(
             return
 
     if warm_cache_only:
+        self.kernel_name = self.get_fn_name()
         self._precompile_worker_parallel()
         return
 
