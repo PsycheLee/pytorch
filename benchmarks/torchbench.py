@@ -10,10 +10,7 @@ from os.path import abspath, exists
 
 import torch
 
-try:
-    from .common import BenchmarkRunner, main
-except ImportError:
-    from common import BenchmarkRunner, main
+from common import BenchmarkRunner, main
 
 from torch._dynamo.testing import collect_results, reduce_to_scalar_loss
 from torch._dynamo.utils import clone_inputs
@@ -288,10 +285,6 @@ class TorchBenchmarkRunner(BenchmarkRunner):
             model.eval()
         gc.collect()
         batch_size = benchmark.batch_size
-
-        # global current_name, current_device
-        # current_device = device
-        # current_name = benchmark.name
 
         self.validate_model(model, example_inputs)
         return device, benchmark.name, model, example_inputs, batch_size

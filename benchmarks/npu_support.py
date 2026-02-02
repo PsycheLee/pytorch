@@ -7,11 +7,10 @@ from typing import Optional, Tuple, Type, Union
 
 import torch
 import torch.nn as nn
+import torchair
+import common
 import torch_npu
 from torch_npu.dynamo.torchair._utils.path_manager import PathManager
-
-import common
-import torchair
 
 log = logging.getLogger(__name__)
 _patch_table = {}
@@ -197,7 +196,7 @@ def _patch_model_3():
     # But in graph, there will be a fusion pass to prevent it happens, causing acc check fail.
     try:
         from transformers.models.t5.modeling_t5 import T5Attention
-    except (ImportError, ModuleNotFoundError):
+    except ImportError:
         log.warning("Import transformers failed or could not get T5Attention "
                     "from module transformers.models.t5.modeling_t5")
         return
@@ -218,7 +217,7 @@ def _patch_model_4():
     try:
         import transformers
         from transformers.models.bart.modeling_bart import BartAttention
-    except (ImportError, ModuleNotFoundError):
+    except ImportError:
         log.warning("Import transformers failed or could not get BartAttention "
                     "from module transformers.models.bart.modeling_bart")
         return
@@ -377,6 +376,7 @@ def _patch_model_7():
     """
     from torchbenchmark.models.soft_actor_critic.nets import StochasticActor, SquashedNormal, BetaDist
     import torch.nn.functional as F
+
     def new_forward(self, state):
         x = F.relu(self.fc1(state))
         x = F.relu(self.fc2(x))
@@ -426,7 +426,7 @@ def _patch_model_9():
             import torch.nn.functional as F
             from timm.layers.std_conv import ScaledStdConv2dSame
             from timm.layers.padding import pad_same
-        except (ImportError, ModuleNotFoundError):
+        except ImportError:
             log.warning("Import timm failed or could not get ScaledStdConv2dSame"
                         "from module timm.layers.std_conv.ScaledStdConv2dSame")
             return
@@ -447,7 +447,7 @@ def _patch_model_9():
 
     try:
         from torchbenchmark.models.timm_nfnet import Model
-    except (ImportError, ModuleNotFoundError):
+    except ImportError:
         log.warning("Import Model failed or could not find timm_nfnet"
                     "from module torchbenchmark.models.timm_nfnet.Model")
         return
@@ -463,13 +463,13 @@ def _patch_model_9():
 def _patch_model_10():
     try:
         from torch_npu.contrib import transfer_to_npu
-    except (ImportError, ModuleNotFoundError):
+    except ImportError:
         log.warning("NPU_FlAG is False!")
         return
 
     try:
         from torchbenchmark.models.nvidia_deeprecommender.nvtrain import DeepRecommenderTrainBenchmark
-    except (ImportError, ModuleNotFoundError):
+    except ImportError:
         log.warning("Import nvidia_deeprecommender failed or could not get DeepRecommenderTrainBenchmark"
                     "from module torchbenchmark.models.nvidia_deeprecommender.nvtrain.DeepRecommenderTrainBenchmark")
         return
@@ -486,7 +486,7 @@ def _patch_model_11():
         try:
             from torchbenchmark.models.functorch_dp_cifar10 import Model
             import torchvision.models as models
-        except (ImportError, ModuleNotFoundError):
+        except ImportError:
             log.warning("import torchvision fail or could not get Model from module "
                         "torchbenchmark.models.functorch_dp_cifar10")
             return
@@ -509,7 +509,7 @@ def _patch_model_11():
 def create_fusion_switch_file():
     fusion_config = {}
     fusion_config.setdefault("Switch", {}).setdefault("GraphFusion", {})["AddLayerNormFusionPass"] = "off"
-    fusion_config_file = os.getcwd() + "/fusion_switch.cfg"
+    fusion_config_file = os.path.join(os.getcwd(), "fusion_switch.cfg")
     PathManager.check_path_writeable_and_safety(fusion_config_file)
     with os.fdopen(os.open(fusion_config_file, os.O_WRONLY | os.O_CREAT, mode=600), 'w') as f:
         json.dump(fusion_config, f)
@@ -555,7 +555,7 @@ def _patch_model_13():
 
     try:
         from torch_npu.contrib import transfer_to_npu
-    except (ImportError, ModuleNotFoundError):
+    except ImportError:
         log.warning("NPU_FlAG is False!")
         return
 
@@ -563,7 +563,7 @@ def _patch_model_13():
         import torchvision.models as models
         from torchbenchmark.models.moco import Model
         from torchbenchmark.models.moco.moco.builder import MoCo
-    except (ImportError, ModuleNotFoundError):
+    except ImportError:
         log.warning("import torchvision fail or could not get Model,MoCo from module torchbenchmark.models.moco ")
         return
 
@@ -607,15 +607,15 @@ def _patch_model_13():
             return [batches[2 * ind], batches[2 * ind + 1]], 0
 
         batches = []
-        for i in range(4):
+        for _ in range(4):
             batches.append(torch.randn(self.batch_size, 3, 224, 224).to(self.device))
         self.example_inputs = torch.utils.data.DataLoader(range(2), collate_fn=collate_train_fn)
         if torch.cuda.is_available():
-            for i, (images, _) in enumerate(self.example_inputs):
+            for _, (images, _) in enumerate(self.example_inputs):
                 images[0] = images[0].cuda(device=0, non_blocking=True)
                 images[1] = images[1].cuda(device=0, non_blocking=True)
         else:
-            for i, (images, _) in enumerate(self.example_inputs):
+            for _, (images, _) in enumerate(self.example_inputs):
                 images[0] = images[0].npu(device=0, non_blocking=True)
                 images[1] = images[1].npu(device=0, non_blocking=True)
 
@@ -625,7 +625,7 @@ def _patch_model_13():
         try:
             import torchvision
             from torchvision.models.resnet import ResNet
-        except (ImportError, ModuleNotFoundError):
+        except ImportError:
             log.warning("Import torchvision failed or could not get ResNet "
                         "from module torchvision.models.resnet")
             return
@@ -708,7 +708,7 @@ def _patch_model_18():
     if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
         try:
             import torchvision.models as models
-        except (ImportError, ModuleNotFoundError):
+        except ImportError:
             log.warning("Import torchvision failed or could not get models "
                     "from module torchvision.models")
             return
