@@ -3,7 +3,9 @@ FILE(GLOB _INDUCTOR_SRCS
          aoti_runner/*.cpp
          aoti_torch/*.cpp
          aoti_package/*.cpp
-         dvm/*.cpp)
+         dvm/*.cpp
+         mlir/*.cpp
+         mlir/cpp_common/*.cpp)
 
 LIST(APPEND INDUCTOR_SRCS ${_INDUCTOR_SRCS})
 

@@ -22,7 +22,7 @@ from .utils import (
 )
 from .. import config as anir_config
 from ..cache import get_cache_manager
-from .._C import load_kernel_binary
+from torch_npu import _C as torch_npu_C
 from .codegen.cpp_wrapper import cpp_launcher
 
 
@@ -215,7 +215,7 @@ class NpuMlirCompiler:
                                                                                     cache_kernel_path)
             return self.get_launch_dynamic(function, tiling_func, tiling_size)
         else:
-            function = load_kernel_binary(self.kernel_name, cache_kernel_path)
+            function = torch_npu_C.mlir.load_kernel_binary(self.kernel_name, cache_kernel_path)
             return self.get_launch(function)
     
     def register_launcher(self, 
