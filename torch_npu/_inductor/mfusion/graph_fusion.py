@@ -10,6 +10,7 @@ from torch._inductor.codegen.common import IndentedBuffer
 from torch._inductor.codegen.simd import code_hash
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen, pexpr
 from torch._inductor.virtualized import V
+from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torch_npu._inductor.dvm.graph_build import DvmCodegenInterpreter
 
@@ -17,6 +18,7 @@ from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.utils import is_fx_dyna
 
 
 logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
 
 
 def _mfusion_meta_summary(obj: Any, max_list_items: int = 8) -> Any:
@@ -55,6 +57,47 @@ def _mfusion_meta_summary(obj: Any, max_list_items: int = 8) -> Any:
         return {"type": type(obj).__name__, "repr": repr(obj)[:300]}
     except Exception as exc:
         return {"type": type(obj).__name__, "error": repr(exc)}
+
+
+def _build_fake_inputs_from_meta(meta_vals: list[Any]) -> Optional[list[Any]]:
+    assert all(v is not None for v in meta_vals), "invalid meta_vals"
+    fake_mode: Optional[FakeTensorMode] = None
+    for v in meta_vals:
+        if hasattr(v, "fake_mode"):
+            fake_mode = v.fake_mode
+            break
+    if fake_mode is None:
+        fake_mode = FakeTensorMode()
+    args: list[Any] = []
+    for v in meta_vals:
+        if isinstance(v, torch.Tensor):
+            args.append(fake_mode.from_tensor(v))
+        else:
+            args.append(v)
+    return args
+
+
+def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
+    if not _fused_subgraph_cache:
+        return
+    from torch.fx.passes.fake_tensor_prop import FakeTensorProp
+
+    for node in gm.graph.nodes:
+        if node.op != "call_function":
+            continue
+        target = node.target
+        op_name = getattr(target, "_name", None)
+        if not op_name or op_name not in _fused_subgraph_cache:
+            continue
+        payload = _fused_subgraph_cache.get(op_name, None)
+        assert isinstance(payload, dict), "invalid payload"
+        sub_gm = payload.get("sub_gm")
+        assert isinstance(sub_gm, GraphModule), "invalid sub_gm"
+
+        fake_inputs = [arg.meta.get("val") for arg in node.args]
+        # fake_inputs = _build_fake_inputs_from_meta(fake_inputs)
+        assert fake_inputs is not None, "invalid fake_inputs"
+        FakeTensorProp(sub_gm).propagate(*fake_inputs)
 
 
 class _MFusionMetaSnapshot(NamedTuple):
@@ -231,13 +274,15 @@ def _mfusion_refresh_faketensor_metas(gm: GraphModule) -> None:
 
 
 def _is_mfusion_op(fallback_kernel) -> bool:
-    op_overload = getattr(fallback_kernel, "op_overload", None)
-    if op_overload is None:
-        return False
-    if getattr(op_overload, "namespace", None) == "mfusion":
-        return True
-    name = getattr(op_overload, "_name", "")
-    return isinstance(name, str) and name.startswith("mfusion::")
+    logger.warning('is_mfusion_op: %s', fallback_kernel.op_overload._name)
+    return fallback_kernel.op_overload._name.startswith("mfusion::")
+    # op_overload = getattr(fallback_kernel, "op_overload", None)
+    # if op_overload is None:
+    #     return False
+    # if getattr(op_overload, "namespace", None) == "mfusion":
+    #     return True
+    # name = getattr(op_overload, "_name", "")
+    # return isinstance(name, str) and name.startswith("mfusion::")
 
 
 def _ensure_graph_module(orig_graph) -> Optional[GraphModule]:
@@ -250,6 +295,17 @@ def _ensure_graph_module(orig_graph) -> Optional[GraphModule]:
 
 def _get_mfusion_orig_graph(fallback_kernel) -> Optional[GraphModule]:
     op_overload = getattr(fallback_kernel, "op_overload", None)
+    op_name = getattr(op_overload, "_name", None)
+
+    assert op_name, f"invalid op_name: {op_name}"
+
+    global _fused_subgraph_cache
+    if op_name and op_name in _fused_subgraph_cache:
+        logger.warning("Found custom_op %s in cache", op_name)
+        return _ensure_graph_module(_fused_subgraph_cache[op_name]["sub_gm"])
+
+    # todo: maybe delete it
+    logger.warning("No custom_op found for %s", op_name)
     orig_graph = getattr(op_overload, "__orig_graph__", None)
     if orig_graph is None and hasattr(op_overload, "_op"):
         orig_graph = getattr(op_overload._op, "__orig_graph__", None)
@@ -313,6 +369,9 @@ def _format_sympy_list(items) -> str:
     return "[" + ", ".join(pexpr(item) for item in items) + "]"
 
 
+_fused_subgraph_cache = {}
+
+
 def mfusion_graph_fusion(graph: Graph) -> None:
     from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
         import_mlir_module_from_fx,
@@ -369,6 +428,10 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
     assert out_gm is not None and out_gm is not gm
     gm.graph = out_gm.graph
+    payloads = getattr(out_gm, "_mfusion_payloads", None)
+    assert payloads is not None, "mfusion payloads must not be None"
+    global _fused_subgraph_cache
+    _fused_subgraph_cache = payloads
     _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
 
     # 4.restore meta info
@@ -387,6 +450,7 @@ def mfusion_graph_fusion(graph: Graph) -> None:
                 break
         with mode:
             FakeTensorProp(gm).propagate(*example_inputs)
+    _propagate_subgraph_meta_from_main(gm)
     _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
 
     gm.recompile()
@@ -399,8 +463,10 @@ def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule) 
     code = cg.code.getvalue().replace(cg.KERNEL_NAME_PLACEHOLDER, kernel_name)
     self.header.splice(code)
 
+    logger.warning('dvm codegen: %s', code)
+
     buf_name = fallback_kernel.get_name()
-    args_list = list(args[1:])
+    args_list = list(args)
     if len(args_list) != len(cg.cont_flag_input):
         raise RuntimeError(
             "mfusion dvm codegen arg mismatch: "
@@ -541,21 +607,19 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule) 
 
 
 def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
+    logger.warning('generate fallback kernel: %s', fallback_kernel)
     if not _is_mfusion_op(fallback_kernel):
         return MFusionPatch._orig_generate_fallback_kernel(self, fallback_kernel, args)
 
+    logger.warning('generate dvm/akg kernel...')
     sub_gm = _get_mfusion_orig_graph(fallback_kernel)
     if sub_gm is None:
         raise RuntimeError("mfusion custom_op has no __orig_graph__")
     use_akg = os.getenv("TORCHINDUCTOR_USE_AKG", "0") == "1"
-    try:
-        if use_akg:
-            _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm)
-        else:
-            _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm)
-    except Exception as exc:
-        logger.warning("mfusion codegen fallback to original path: %s", exc)
-        return MFusionPatch._orig_generate_fallback_kernel(self, fallback_kernel, args)
+    if use_akg:
+        _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm)
+    else:
+        _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm)
 
 
 class MFusionPatch:
