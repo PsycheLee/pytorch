@@ -12,6 +12,7 @@ import subprocess
 import copy
 import torch
 import torch.nn as nn
+import torch_npu
 from typing import Any, Tuple
 from sympy import Expr
 from pathlib import Path
@@ -101,12 +102,17 @@ def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
     cc_cmd += [f"-I{py_include_dir}"]
 
     anir_path = str(Path(os.path.realpath(__file__)).parent.parent)
-    lib_dir = os.path.join(anir_path, 'lib')
+    torch_npu_root = Path(torch_npu.__file__).resolve().parent
+    cpp_common_dir = torch_npu_root / "csrc" / "inductor" / "mlir"
+    pkg_acl_inc_dir = torch_npu_root / "include" / "third_party" / "acl" / "inc"
+    repo_acl_inc_dir = torch_npu_root.parent / "third_party" / "acl" / "inc"
+    acl_inc_dir = pkg_acl_inc_dir if pkg_acl_inc_dir.exists() else repo_acl_inc_dir
+    torch_npu_lib_dir = torch_npu_root / "lib"
     cc_cmd += [
-        f"-I{os.path.join(anir_path, '_C/include')}",
-        f"-I{os.path.join(anir_path, 'cpp_common')}",
-        f"-L{lib_dir}",
-        "-lcpp_common", f"-Wl,-rpath,{lib_dir}",
+        f"-I{acl_inc_dir}",
+        f"-I{cpp_common_dir}",
+        f"-L{torch_npu_lib_dir}",
+        "-ltorch_npu", f"-Wl,-rpath,{torch_npu_lib_dir}",
         "-std=c++17", f"-D_GLIBCXX_USE_CXX11_ABI={ABI_TAG}", "-shared"
         ]
     cc_cmd += ["-fPIC", "-o", so_path]
