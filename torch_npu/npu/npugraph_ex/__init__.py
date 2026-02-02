@@ -3,9 +3,9 @@ __all__ = ["compile_fx", "register_replacement"]
 from typing import Match
 
 try:
-    from torch._inductor.pattern_matcher import  fwd_only
+    from torch._inductor.pattern_matcher import fwd_only
 except ImportError:
-    from torch._inductor.pattern_matcher import  inference_graph as fwd_only
+    from torch._inductor.pattern_matcher import inference_graph as fwd_only
 
 from . import experimental
 from . import inference
@@ -28,8 +28,8 @@ def _return_true(match: Match):
 
 
 def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true,
- 	                          search_fn_pattern=None):
- 	     import torchair
- 	     return torchair.patterns.pattern_pass_manager.register_replacement(search_fn, replace_fn, example_inputs,
- 	                                                                        trace_fn=trace_fn, extra_check=extra_check,
- 	                                                                        search_fn_pattern=search_fn_pattern)
+                         search_fn_pattern=None):
+    import torchair
+    return torchair.patterns.pattern_pass_manager.register_replacement(search_fn, replace_fn, example_inputs,
+                                                                       trace_fn=trace_fn, extra_check=extra_check,
+                                                                       search_fn_pattern=search_fn_pattern)
