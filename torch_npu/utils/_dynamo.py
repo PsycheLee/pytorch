@@ -19,6 +19,8 @@ import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
 from torch_npu.utils._triton import patch_triton_for_dynamo
 
+use_jit_script = False
+
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
     def call_function(self, tx, args, kwargs):
@@ -117,6 +119,8 @@ class _InductorNpuRegistry:
     def register_inductor_npu(cls):
         if cls.has_initialized() or cls._disabled_register:
             return
+        from torch._inductor.async_compile import AsyncCompile
+        AsyncCompile.warm_pool()
         from torch_npu import _inductor
         cls._has_inited = True
     
