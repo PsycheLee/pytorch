@@ -117,6 +117,8 @@ class _InductorNpuRegistry:
         if cls.has_initialized() or cls._disabled_register:
             return
         from torch._inductor.async_compile import AsyncCompile
+        import os
+        os.environ["TORCH_WARM_POOL"] = "1"
         AsyncCompile.warm_pool()
         from torch_npu import _inductor
 
