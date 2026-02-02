@@ -17,6 +17,7 @@ from typing import (
 import sympy
 import torch
 from torch._inductor import config, ir
+from torch._inductor.shape_propagation import BlockShapeType
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.common import (
     IndentedBuffer,
@@ -180,6 +181,18 @@ def truediv(x, y):
             out = f"{out}.to({triton_type(out_dtype)})"
 
     return out
+
+
+def patch_TritonCSEVariable__init__(
+    self,
+    name: str,
+    bounds: ValueRanges[Any],
+    dtype: torch.dtype,
+    shape: BlockShapeType = None,
+) -> None:
+    super(TritonCSEVariable, self).__init__(name, bounds, dtype, shape=shape)
+    self.mask_vars: OrderedSet[str] = OrderedSet()
+    assert dtype is not None, "TritonCSEVariable must have dtype"
     
 
 @staticmethod
@@ -1172,7 +1185,10 @@ class NPUIndexTritonKernel(TritonKernel):
     ) -> Union[CSEVariable, Tuple[CSEVariable, ...]]:
         if not self.inside_reduction:
             raise RuntimeError("assert self.inside_reduction")
-        masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}
+        if self.persistent_reduction and self.numof_reduction_axis() == 1:
+            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis if node.name[0] != "r"}
+        else:
+            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}
         self.filter_masks(masks)
         masks = sorted(masks)
         if self._load_mask:
