@@ -106,7 +106,7 @@ aclError UnuseStreamResInCurrentThread();
 
 C10_NPU_API uint32_t GetResInCurrentThread(int32_t type);
 
-void SetDeterministicLevel();
+void SetDeterministicLevel(uint32_t level);
 
 uint32_t GetDeterministicLevel();
 
