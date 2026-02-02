@@ -1,5 +1,6 @@
 import torch
 
+
 class CUDAProfiler:
     def __init__(self, enable=False, warmup=10, active=20, with_stack=False, with_memory=False, record_shapes=False, save_path="./profile"):
         self.enable = enable
