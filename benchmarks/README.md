@@ -40,7 +40,7 @@
     ```
     https://ossci-datasets.s3.amazonaws.com/torchbench/data/speech_transformer_inputs.tar.gz
     ```
-    下载后的数据集放到指定目录下./benchmarks/dynamo/benchmark/torchbenchmark/data/.data/
+    下载后的数据集放到指定目录下./benchmarks/benchmark/torchbenchmark/data/.data/
 
 
 ## 运行测试
