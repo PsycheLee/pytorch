@@ -22,7 +22,7 @@ from .utils import (
 )
 from .. import config as anir_config
 from ..cache import get_cache_manager
-from .._C import load_kernel_binary
+from torch_npu._C.mlir import load_kernel_binary
 from .codegen.cpp_wrapper import cpp_launcher
 
 
