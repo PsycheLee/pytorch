@@ -17,12 +17,15 @@ FX Exporter that converts a torch-mlir Module (in the 'torch' dialect) back into
 torch.fx.GraphModule.
 """
 
+import logging
 import operator
+import re
 from typing import Dict, Any, Optional
 
 import torch
 import torch.fx
 from torch_mlir import ir
+from torch._subclasses.fake_tensor import FakeTensorMode
 from torch_mlir.extras.fx_importer import (
     TORCH_DTYPE_TO_INT,
     TORCH_LAYOUT_TO_INT,
@@ -33,6 +36,8 @@ __all__ = [
     "FxExporter",
     "export_mlir_module_to_fx",
 ]
+
+logger = logging.getLogger(__name__)
 
 # Reverse mappings for enums for converting integer flags back to torch types.
 INT_TO_TORCH_DTYPE = {v: k for k, v in TORCH_DTYPE_TO_INT.items()}
@@ -89,6 +94,79 @@ def _get_schema_from_func_op(func_op: ir.Operation) -> str:
     return f"({args_str}) -> {ret_str}"
 
 
+def _tensor_from_mlir_type(mlir_type: ir.Type) -> Optional[torch.Tensor]:
+    type_str = str(mlir_type)
+    match = re.match(r"!torch\.(?:vtensor|tensor)<\[(.*?)\],\s*([a-z0-9]+)>", type_str)
+    if match is None:
+        return None
+    shape_str, dtype_str = match.groups()
+    dims: list[int] = []
+    for dim in shape_str.split(","):
+        dim = dim.strip()
+        if not dim or dim == "?" or not dim.lstrip("-").isdigit():
+            dims.append(1)
+        else:
+            dims.append(int(dim))
+
+    dtype_map = {
+        "f16": torch.float16,
+        "f32": torch.float32,
+        "f64": torch.float64,
+        "bf16": torch.bfloat16,
+        "i64": torch.int64,
+        "i32": torch.int32,
+        "i8": torch.int8,
+        "ui8": torch.uint8,
+        "i1": torch.bool,
+    }
+    dtype = dtype_map.get(dtype_str, None)
+    if dtype is None:
+        return None
+    return torch.empty(dims, dtype=dtype)
+
+
+def _attach_placeholder_meta_from_func(
+    gm: torch.fx.GraphModule, func_op: ir.Operation
+) -> None:
+    func_type = ir.FunctionType(ir.TypeAttr(func_op.attributes["function_type"]).value)
+    arg_types = list(func_type.inputs)
+    arg_index = 0
+    for node in gm.graph.nodes:
+        if node.op != "placeholder":
+            continue
+        if arg_index >= len(arg_types):
+            break
+        val = _tensor_from_mlir_type(arg_types[arg_index])
+        if val is not None:
+            node.meta["val"] = val
+        arg_index += 1
+
+
+def _build_fake_inputs(gm: torch.fx.GraphModule) -> Optional[list[Any]]:
+    fake_mode = FakeTensorMode()
+    args: list[Any] = []
+    for node in gm.graph.nodes:
+        if node.op != "placeholder":
+            continue
+        val = node.meta.get("val", None)
+        if val is None:
+            return None
+        if isinstance(val, torch.Tensor):
+            args.append(fake_mode.from_tensor(val))
+        else:
+            args.append(val)
+    return args
+
+
+def _propagate_fake_meta(gm: torch.fx.GraphModule) -> None:
+    from torch.fx.passes.fake_tensor_prop import FakeTensorProp
+
+    args = _build_fake_inputs(gm)
+    if args is None:
+        return
+    FakeTensorProp(gm).propagate(*args)
+
+
 def _get_op_target(op_name: str) -> Any:
     """Resolves a torch.ops target from an MLIR op name string."""
     # Convert 'torch.aten.add.Tensor' -> torch.ops.aten.add.Tensor
@@ -103,6 +181,8 @@ def _get_op_target(op_name: str) -> Any:
         curr = torch.ops
         for p in parts:
             curr = getattr(curr, p)
+        if isinstance(curr, torch._ops.OpOverloadPacket):
+            return curr.default
         return curr
     except AttributeError:
         raise NotImplementedError(f"unknown op: {op_name}")
@@ -132,6 +212,7 @@ class FxExporter:
         )  # Maps MLIR Value to FX Node or Python Value
         self.constants_module = torch.nn.Module()
         self.module: Optional[ir.Module] = None
+        self.mfusion_payloads: Dict[str, Dict[str, Any]] = {}
 
     def export(self, module: ir.Module) -> torch.fx.GraphModule:
         """
@@ -165,7 +246,9 @@ class FxExporter:
     def export_func(self, func_op: ir.Operation) -> torch.fx.GraphModule:
         """Export a specific MLIR FuncOp to a torch.fx.GraphModule."""
         self._process_func(func_op)
-        return torch.fx.GraphModule(self.constants_module, self.graph)
+        gm = torch.fx.GraphModule(self.constants_module, self.graph)
+        setattr(gm, "_mfusion_payloads", self.mfusion_payloads)
+        return gm
 
     def _process_func(self, func_op: ir.Operation):
         # We assume single block function for now (functionalized)
@@ -270,13 +353,25 @@ class FxExporter:
 
     def _process_operator(self, op: ir.Operation):
         target_name = op.attributes["name"].value
-        if "subgraph" in op.attributes:
-            self._register_fused_operator(op, target_name)
+        subgraph_attr = (
+            op.attributes["mfusion.subgraph"]
+            if "mfusion.subgraph" in op.attributes
+            else None
+        )
+        if subgraph_attr is None and "subgraph" in op.attributes:
+            subgraph_attr = op.attributes["subgraph"]
+
+        if subgraph_attr is not None:
+            subgraph_name = subgraph_attr.value
+            target_name = f"{target_name}__{subgraph_name}"
+            self._register_fused_operator(op, target_name, subgraph_name)
 
         target = _get_op_target(target_name)
         self._process_aten_op_with_target(op, target)
 
-    def _register_fused_operator(self, op: ir.Operation, target_name: str):
+    def _register_fused_operator(
+        self, op: ir.Operation, target_name: str, subgraph_name: str
+    ):
         # Check if op is already registered
         try:
             _get_op_target(target_name)
@@ -284,10 +379,17 @@ class FxExporter:
         except NotImplementedError:
             pass
 
-        if "subgraph" not in op.attributes:
+        if subgraph_name is None:
             raise ValueError(f"Operator {target_name} missing 'subgraph' attribute")
 
-        subgraph_name = op.attributes["subgraph"].value
+        subgraph_mlir_attr = (
+            op.attributes["mfusion.subgraph_mlir"]
+            if "mfusion.subgraph_mlir" in op.attributes
+            else None
+        )
+        if subgraph_mlir_attr is None and "subgraph_mlir" in op.attributes:
+            subgraph_mlir_attr = op.attributes["subgraph_mlir"]
+        subgraph_mlir = subgraph_mlir_attr.value if subgraph_mlir_attr else None
 
         if self.module is None:
             raise RuntimeError("Module not set in FxExporter")
@@ -317,6 +419,8 @@ class FxExporter:
         # Recursively export subgraph
         sub_exporter = FxExporter()
         sub_gm = sub_exporter.export_func(sub_func)
+        # _attach_placeholder_meta_from_func(sub_gm, sub_func)
+        # _propagate_fake_meta(sub_gm)
         schema = _get_schema_from_func_op(sub_func)
 
         # Register custom op dynamically
@@ -327,6 +431,13 @@ class FxExporter:
         @_fused_impl.register_fake
         def _(*args):
             return sub_gm(*args)
+
+        self.mfusion_payloads[full_op_name] = {
+            "sub_gm": sub_gm,
+            "subgraph_mlir": subgraph_mlir,
+            "subgraph": subgraph_name,
+            "torch_name": target_name,
+        }
 
     def _process_aten_op(self, op: ir.Operation):
         op_name = op.operation.name if hasattr(op, "operation") else op.name
@@ -357,6 +468,7 @@ class FxExporter:
         kwargs = {}
 
         schema = getattr(target, "_schema", None)
+        logger.warning('schema: %s', schema)
         schema_args = schema.arguments if schema else []
 
         mapped_operands = [self.value_map[arg] for arg in op.operands]

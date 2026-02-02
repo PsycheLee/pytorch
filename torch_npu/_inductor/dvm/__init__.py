@@ -1,3 +1,4 @@
+import logging
 from functools import wraps, partial
 import sys
 import torch
@@ -14,6 +15,8 @@ from torch_npu._C.dvm import (
 
 
 debug_mode = False
+logger = logging.getLogger(__name__)
+
 
 bool_ = DataType.bool
 float16 = DataType.float16
@@ -62,6 +65,7 @@ def kernel(
     def decorate(builder):
         kobj = KERNEL_FACTORY[(ktype, dyn_shape)]()
         kernel_name = getattr(builder, "__name__", "<unknown>")
+        logger.warning('create dvm kernel: %s, dyn_shape: %s', ktype, dyn_shape)
 
         builder(kobj)
         kobj.setup()
