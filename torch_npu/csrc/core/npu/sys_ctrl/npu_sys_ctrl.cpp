@@ -50,7 +50,7 @@ void SetDefaultAllowInternalFromatDisable()
 void SetDeterministicFromLevel()
 {
     const static bool isAclStrongConsistencyExist = []() {
-        const std::string kMinRuntimeVersion = "8.5.0";
+        const std::string kMinRuntimeVersion = "8.5.1";
         if (IsGteCANNVersion(kMinRuntimeVersion, "RUNTIME")) {
             return true;
         }
@@ -76,6 +76,7 @@ void SetDeterministicFromLevel()
     NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
     NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_STRONG_CONSISTENCY, 0));
 }
+
 #ifndef BUILD_LIBTORCH
 std::string GetTorchNpuFile()
 {
