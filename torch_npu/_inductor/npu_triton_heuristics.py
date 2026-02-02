@@ -594,10 +594,10 @@ class NPUCachingAutotuner(CachingAutotuner):
             if binary is None:
                 raise Exception("Triton compilation failed") from e
 
-            # 该错误是表示编译通过，但ub数据取不到
-            log.warning(e)
-            log.warning("The current Triton or compiler version does not support the feature of printing UB usage. "
-                        "Please upgrade!")
+            # 该错误是表示编译通过，但ub数据取不到	 
+            log.warning(e) 
+            log.warning("The current Triton or compiler version does not support the feature of printing UB usage. " 
+                         "Please upgrade!")
             return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
 
         except Exception:
