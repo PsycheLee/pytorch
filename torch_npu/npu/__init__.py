@@ -575,7 +575,7 @@ def set_deterministic_level(level):
                          conflicts with 'torch.use_deterministic_algorithms'. \
                          'torch.use_deterministic_algorithms' has been configured to 'False'")
         torch.use_deterministic_algorithms(False)
-    else if level >=1 and torch.are_deterministic_algorithms_enabled() == False:
+    elif level >=1 and torch.are_deterministic_algorithms_enabled() == False:
         warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' \
                          conflicts with 'torch.use_deterministic_algorithms'. \
                          'torch.use_deterministic_algorithms' has been configured to 'True'")
