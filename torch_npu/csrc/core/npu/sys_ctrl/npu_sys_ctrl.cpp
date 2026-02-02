@@ -50,7 +50,7 @@ void SetDefaultAllowInternalFromatDisable()
 void SetDeterministicFromLevel()
 {
     const static bool isAclStrongConsistencyExist = []() {
-        const std::string kMinRuntimeVersion = "8.5.1";
+        const std::string kMinRuntimeVersion = "8.5.0";
         if (IsGteCANNVersion(kMinRuntimeVersion, "RUNTIME")) {
             return true;
         }
