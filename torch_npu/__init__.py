@@ -108,6 +108,7 @@ _cann_package_check()
 def _wrap_torch_error_func(func):
     @wraps(func)
     def wrapper(*args, **kwargs):
+        print(123)
         raise RuntimeError(f"torch.{func.__name__} is deprecated and will be removed in future version. "
                            f"Use torch_npu.{func.__name__} instead." + pta_error(ErrCode.NOT_SUPPORT))
 
