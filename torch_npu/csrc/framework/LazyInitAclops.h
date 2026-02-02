@@ -1,7 +1,11 @@
-#ifndef AT_NPU_ACOPLS_LAZYINITACLOPS_H_
-#define AT_NPU_ACOPLS_LAZYINITACLOPS_H_
+#ifndef AT_NPU_ACLOPS_LAZYINITACLOPS_H_
+#define AT_NPU_ACLOPS_LAZYINITACLOPS_H_
 
 #include "third_party/acl/inc/acl/acl_op_compiler.h"
+#include <mutex>
+#include <vector>
+#include <string>
+#include <utility>
 
 namespace at_npu {
 namespace aclops {
@@ -11,9 +15,9 @@ public:
     static void SetCompileopt();
 
 private:
-    std::mutex lazy_set_mutex_;
-    bool acl_op_call_ = false;
-    std::vector<std::pair<aclCompileOpt, std::string>> lazy_acl_opt_;
+    static std::mutex lazy_set_mutex_;
+    static bool acl_op_call_ = false;
+    static std::vector<std::pair<aclCompileOpt, std::string>> lazy_acl_opt_;
 };
 
 void InitAclops();
@@ -23,4 +27,4 @@ void InitializeJitCompilationMode();
 }  // namespace aclops
 }  // namespace at_npu
 
-#endif  // AT_NPU_ACOPLS_LAZYINITACLOPS_H_
+#endif  // AT_NPU_ACLOPS_LAZYINITACLOPS_H_
