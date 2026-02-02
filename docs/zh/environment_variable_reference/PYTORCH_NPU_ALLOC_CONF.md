@@ -54,7 +54,7 @@
 
     默认为False。如果设置为True，此设置将指示pin_memory缓存分配器内存池物理内存申请粒度为20MB（不可配置），创建的内存块后续可以扩展，以便能更好地处理内存使用中频繁变更内存大小的情况，同时pin_memory内存块计数相关统计指标不参与统计（默认值：0）。如果设置为False，关闭pin_memory内存池扩展段功能，使用原有的内存申请方式。
 
--   pinned\_mem\_register:<value\>，设置pin_memory内存启用host register功能。
+-   pinned\_mem\_register:<value\>，设置pin_memory内存是否启用host register功能。
 
     默认为False。如果设置为True，此设置将指示pin_memory内存启用host register功能，将pin_memory内存映射注册为Device可访问的内存地址。如果设置为False，关闭host register功能。
 
