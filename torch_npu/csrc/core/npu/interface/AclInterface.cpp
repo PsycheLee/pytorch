@@ -1,4 +1,5 @@
 #include "AclInterface.h"
+#include "AclCallLogger.h"
 #include <dlfcn.h>
 #include "third_party/op-plugin/op_plugin/utils/op_api_common.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
@@ -271,6 +272,15 @@ aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream)
 
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
 {
+     c10_npu::acl::log::logCall(
+ 	         "aclrtCreateEventWithFlag",
+ 	         ([&] {
+ 	             std::ostringstream os;
+ 	             os << "event=" << event << ", flag=" << flag;
+ 	             return os.str();
+ 	         })()
+ 	);
+
     typedef aclError(*AclrtCreateEventWithFlagFunc)(aclrtEvent*, uint32_t);
     // Recommend aclrtCreateEventExWithFlag.
     // Differences from aclrtCreateEventWithFlag:
@@ -297,6 +307,16 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
 
 aclError AclQueryEventWaitStatus(aclrtEvent event, aclrtEventWaitStatus *waitStatus)
 {
+    c10_npu::acl::log::logCall(
+        "aclrtQueryEventWaitStatus",
+        ([&] {
+            std::ostringstream os;
+            os << "event=" << event
+               << ", waitStatus=" << waitStatus;
+            return os.str();
+        })()
+    );
+
     typedef aclError (*aclQueryEventWaitStatus)(aclrtEvent event, aclrtEventWaitStatus *waitStatus);
     static aclQueryEventWaitStatus func = nullptr;
     if (func == nullptr) {
