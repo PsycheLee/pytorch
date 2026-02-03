@@ -22,15 +22,15 @@ class TestUnfoldDualReductionPass(TestUtils):
             elif node.op == 'call_function' and 'val' not in node.meta:
                 # 模拟reduction节点的meta（基于input）
                 if 'val' in node.args[0].meta if hasattr(node.args[0], 'meta') else False:
-                        input_val = node.args[0].meta['val']
-                        # 简单模拟shape（实际Inductor会填充）
-                        if hasattr(input_val, 'shape'):
-                            node.meta['val'] = torch.empty(input_val.shape, dtype=input_val.dtype, device='meta')  # meta tensor
+                    input_val = node.args[0].meta['val']
+                    # 简单模拟shape（实际Inductor会填充）
+                    if hasattr(input_val, 'shape'):
+                        node.meta['val'] = torch.empty(input_val.shape, dtype=input_val.dtype, device='meta')  # meta tensor
         gm.graph.lint()
         return gm
 
     def _apply_pass(self, gm, skip_meta=False):
-        if skip_meta == True:
+        if skip_meta is True:
             gm = self._setup_meta_for_inductor_simulation(gm)
         unfold_dual_reduction_pass(gm.graph)
         gm.graph.lint()
@@ -44,7 +44,7 @@ class TestUnfoldDualReductionPass(TestUtils):
     def test_basic_dual_sum(self):
         # Test unfolding sum with dims=[0,1]
         def f(x):
-            return torch.ops.aten.sum.dim_IntList(x, dim=[0,1])
+            return torch.ops.aten.sum.dim_IntList(x, dim=[0, 1])
         gm = symbolic_trace(f)
         orig_out = gm(self.input_tensor)
         gm = self._apply_pass(gm)
@@ -57,7 +57,7 @@ class TestUnfoldDualReductionPass(TestUtils):
     def test_multi_dim_sum(self):
         # Test with dims=[1,0,2] -> unfolded to [2],[1],[0]
         def f(x):
-            return torch.ops.aten.sum.dim_IntList(x, dim=[1,0,2])
+            return torch.ops.aten.sum.dim_IntList(x, dim=[1, 0, 2])
         
         gm = symbolic_trace(f)
         orig_out = gm(self.input_tensor)
@@ -87,7 +87,7 @@ class TestUnfoldDualReductionPass(TestUtils):
     def test_no_dim_full_reduction(self):
         # No dim: default to all dims, if >1, unfold
         def f(x):
-            return torch.ops.aten.sum.dim_IntList(x, dim=[2,1,0])
+            return torch.ops.aten.sum.dim_IntList(x, dim=[2, 1, 0])
         
         gm = symbolic_trace(f)
         orig_out = gm(self.input_tensor)
@@ -101,9 +101,9 @@ class TestUnfoldDualReductionPass(TestUtils):
         self._check_graph_contains(gm.graph, torch.ops.aten.sum.dim_IntList, count=3)
 
     def test_keepdim_true(self):
-        # keepdim=True
+        # when the keepdim is True
         def f(x):
-            return torch.ops.aten.sum.dim_IntList(x, dim=[0,1], keepdim=True)
+            return torch.ops.aten.sum.dim_IntList(x, dim=[0, 1], keepdim=True)
         
         gm = symbolic_trace(f)
         orig_out = gm(self.input_tensor)
@@ -118,7 +118,7 @@ class TestUnfoldDualReductionPass(TestUtils):
     def test_with_dtype(self):
         # Specify dtype
         def f(x):
-            return torch.ops.aten.sum.dim_IntList(x, dim=[0,1], dtype=torch.int64)
+            return torch.ops.aten.sum.dim_IntList(x, dim=[0, 1], dtype=torch.int64)
         
         gm = symbolic_trace(f)
         orig_out = gm(self.input_tensor)
@@ -148,7 +148,7 @@ class TestUnfoldDualReductionPass(TestUtils):
     def test_unknown_shape_skip(self):
         # Mock a node with no shape
         def f(x):
-            return torch.ops.aten.sum.dim_IntList(x, dim=[0,1])
+            return torch.ops.aten.sum.dim_IntList(x, dim=[0, 1])
         
         gm = symbolic_trace(f)
         # Manually remove shape meta to simulate None
@@ -164,7 +164,7 @@ class TestUnfoldDualReductionPass(TestUtils):
     def test_multiple_reductions(self):
         # Multiple sum nodes
         def f(x):
-            s1 = torch.ops.aten.sum.dim_IntList(x, dim=[0,1])
+            s1 = torch.ops.aten.sum.dim_IntList(x, dim=[0, 1])
             s2 = torch.ops.aten.sum.dim_IntList(s1, dim=[0])
             return s2
         
@@ -182,12 +182,12 @@ class TestUnfoldDualReductionPass(TestUtils):
     def test_dead_code_elimination(self):
         # Test if dead code is eliminated after replacement
         def f(x):
-            s = torch.ops.aten.sum.dim_IntList(x, dim=[0,1])
+            s = torch.ops.aten.sum.dim_IntList(x, dim=[0, 1])
             return s * 2  # Ensure replacement propagates
         
         gm = symbolic_trace(f)
         # Apply pass, which should call eliminate_dead_code if changed
-        self._apply_pass(gm)
+        gm = self._apply_pass(gm)
         
         # Check no orphaned nodes (manual check via node count or lint)
         gm.graph.lint()  # Should not raise
