@@ -155,7 +155,7 @@ class TileGenerator:
 
     def calc_cfg_programs(self, cfg):
         grids = []
-        for i, block in enumerate(self.blocks):
+        for i, _ in enumerate(self.blocks):
             block_name = self.block_name.get(i, "")
             config_block = cfg.get(block_name, None)
             if config_block is None:
@@ -443,7 +443,7 @@ class TileGenerator:
             break
         self.add_extra_options()
         if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
-            self.configs.sort(key = lambda x: x.kwargs['remain_programs'], reverse=False)
+            self.configs.sort(key=lambda x: x.kwargs['remain_programs'], reverse=False)
             if self.configs[0].kwargs['remain_programs'] == 0:
                 split_index = len(self.configs)
                 for i, conf in enumerate(self.configs):
