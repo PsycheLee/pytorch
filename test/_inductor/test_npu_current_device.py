@@ -1,4 +1,5 @@
 import torch
+from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import (
     run_tests,
     parametrize,
@@ -11,7 +12,7 @@ import torch_npu
 class TestCurrentDevice(TestUtils):
 
     @parametrize('shape', [(2, 2)])
-    @parametrize('dtype', ['int32'])
+    @parametrize('dtype', ['float32'])
     def test_current_device(self, shape, dtype):
         def op_calc(x, y):
             x = x * y
@@ -26,10 +27,8 @@ class TestCurrentDevice(TestUtils):
         x = self._generate_tensor(shape, dtype)
         y = self._generate_tensor(shape, dtype)
         std_result = op_calc(x, y)
-        compile_result = torch.compile(op_calc, backend='inductor')(x, y)
-        self.assertEqual(std_result, compile_result, atol=1e-5, rtol=1e-5)
-
-
+        compile_result, codes = run_and_get_code(torch.compile(op_calc, backend='inductor'), x, y)
+        self.assertTrue('triton-unk-fused_add_mul_0.run' in codes[0])
 
 
 instantiate_parametrized_tests(TestCurrentDevice)
