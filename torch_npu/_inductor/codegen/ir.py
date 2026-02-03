@@ -337,7 +337,7 @@ def define_npu_kernel_type(loop_body):
         node_map[node.name] = node
         if 'reduction' == node.name:
             reduction_type_pos = 3 # 3 is reduction_type_pos
-            reduction_index_pos = 4 # 4 is 
+            reduction_index_pos = 4 # 4 is reduction object index pos
             load_index_pos = 2 # 2 is load index position
             reduction_type = node.args[reduction_type_pos]
             if reduction_type != 'sum':
