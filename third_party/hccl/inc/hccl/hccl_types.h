@@ -134,7 +134,7 @@ typedef struct HcclCommConfigDef {
     uint32_t hcclRdmaServiceLevel;
     uint32_t hcclWorldRankID;
     uint64_t hcclJobID;
-    uint32_t hcclQos
+    uint32_t hcclQos;
 } HcclCommConfig;
 
 typedef enum {
