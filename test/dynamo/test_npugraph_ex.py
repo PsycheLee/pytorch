@@ -174,6 +174,7 @@ class TestNpuGraphEx(TestCase):
                 return add_result, mm_result, mm1, add2, C
 
         model = Model().npu()
+        self.assertIsNotNone(model.tagged_event1, ">>> npu_tagged_event_record: 66")
         model = torch.compile(model, backend="npugraph_ex", fullgraph=True, dynamic=False)
         in1 = torch.randn(1000, 1000, dtype=torch.float16, device="npu")
         in2 = torch.randn(1000, 1000, dtype=torch.float16, device="npu")
