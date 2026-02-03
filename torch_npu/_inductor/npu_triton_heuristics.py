@@ -582,7 +582,9 @@ class NPUCachingAutotuner(CachingAutotuner):
             "target": target,
             "options": options,
         }
-
+        start_time = 0
+        if log.isEnabledFor(logging.DEBUG):
+            start_time = time.time()
         try:
             binary = None
             binary = triton.compile(*compile_args, **compile_kwargs)
@@ -591,6 +593,7 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         except AttributeError as e:
             # 该错误表示编译无法通过（一些情况下也会被这个Exception捕获）
+            log.debug(f"config: {cfg_kwargs} compile failed, cost time: {time.time() - start_time}s")
             if binary is None:
                 raise Exception("Triton compilation failed") from e
 
@@ -604,6 +607,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 self.fn.src,
                 compile_meta,
             )
+            log.debug(f"config: {cfg_kwargs} compile failed, cost time: {time.time() - start_time}s")
             import traceback
             ts = traceback.format_exc()
             match = re.search(r"ub overflow.*?requires (\d+) bits", ts)
@@ -611,6 +615,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 required_ub_bits = int(match.group(1))
                 cfg.real_ub_size = required_ub_bits
             raise
+        log.debug(f"config: {cfg_kwargs} compile success, cost time: {time.time() - start_time}s")
         return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
 
     def _make_launchers(self):
@@ -681,6 +686,59 @@ class NPUCachingAutotuner(CachingAutotuner):
         CudaKernelParamCache.set(key, params, binary, bin_type='cubin')  # CudaKernelParam
 
         self.cuda_kernel_saved = True
+
+    def _precompile_worker_parallel(self):
+        if self.compile_results:
+            for result in self.compile_results:
+                TritonBundler.put(
+                    triton_hash_to_path_key(result.kernel.hash),
+                    self.triton_meta.get("device", 0),
+                )
+            return
+
+        if self.launchers:
+            raise AssertionError("Before _precompile_worker, launchers must bt empty")
+
+        if not self.configs:
+            raise NoTritonConfigsError("No triton configs are available")
+
+        config_len = len(self.configs)
+        compile_exc_results = [None for _ in range(config_len)]
+        compile_exc_stack_results = ["" for _ in range(config_len)]
+
+        def worker(i, kernel_config):
+            try:
+                return self._precompile_config(kernel_config)
+            except Exception as e:
+                import traceback
+                compile_exc_stack_results[i] = traceback.format_exc()
+                compile_exc_results[i] = e
+                return None
+
+        tasks = []
+        for i, c in enumerate(self.configs):
+            task_handler = compile_thread_pool.submit(worker, i, c)
+            tasks.append(task_handler)
+
+        from torch._dynamo.device_interface import DeviceGuard
+        device_interface = self.get_device_interface()
+        # load binary to the correct device
+        compile_results = []
+        with DeviceGuard(device_interface, self.triton_meta["device"]):
+            # need to initialize context
+            device_interface.synchronize(device_interface.current_device())
+            for future in as_completed(tasks):
+                compiled_kernel = future.result()
+                if compiled_kernel is None:
+                    continue
+                compile_results.append(compiled_kernel)
+
+        if len(compile_results) == 0:
+            raise NoTritonConfigsError(
+                f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
+            )
+        self.compile_results = compile_results
+        self.configs = None
 
     # bench method is called by torch, grid can not be modified
     def bench(self, launcher, *args, with_profiler=False, **kwargs):
@@ -1474,60 +1532,6 @@ def _benchmark_all_configs(self, *args, **kwargs):
     return timings
 
 
-def _precompile_worker_parallel(self):
-    if self.compile_results:
-        for result in self.compile_results:
-            TritonBundler.put(
-                triton_hash_to_path_key(result.kernel.hash),
-                self.triton_meta.get("device", 0),
-            )
-        return
-
-    if self.launchers:
-        raise AssertionError("Before _precompile_worker, launchers must bt empty")
-
-    if not self.configs:
-        raise NoTritonConfigsError("No triton configs are available")
-
-    config_len = len(self.configs)
-    compile_exc_results = [None for _ in range(config_len)]
-    compile_exc_stack_results = ["" for _ in range(config_len)]
-
-    def worker(i, kernel_config):
-        try:
-            return self._precompile_config(kernel_config)
-        except Exception as e:
-            import traceback
-            compile_exc_stack_results[i] = traceback.format_exc()
-            compile_exc_results[i] = e
-            return None
-
-    tasks = []
-    for i, c in enumerate(self.configs):
-        task_handler = compile_thread_pool.submit(worker, i, c)
-        tasks.append(task_handler)
-
-    from torch._dynamo.device_interface import DeviceGuard
-    device_interface = self.get_device_interface()
-    # load binary to the correct device
-    compile_results = []
-    with DeviceGuard(device_interface, self.triton_meta["device"]):
-        # need to initialize context
-        device_interface.synchronize(device_interface.current_device())
-        for future in as_completed(tasks):
-            compiled_kernel = future.result()
-            if compiled_kernel is None:
-                continue
-            compile_results.append(compiled_kernel)
-
-    if len(compile_results) == 0:
-        raise NoTritonConfigsError(
-            f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
-        )
-    self.compile_results = compile_results
-    self.configs = None
-
-
 def precompile_parallel(
         self,
         warm_cache_only=False,
@@ -1539,7 +1543,9 @@ def precompile_parallel(
 
     if warm_cache_only:
         self.kernel_name = self.get_fn_name()
+        start_time = time.time()
         self._precompile_worker_parallel()
+        log.info(f"kernel: {self.get_fn_name()} precompile cost time: {time.time() - start_time}s")
         return
 
     if self.compile_results:
