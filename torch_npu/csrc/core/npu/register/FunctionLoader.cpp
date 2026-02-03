@@ -1,8 +1,56 @@
+#include <cstdlib>
+#include <vector>
+#include <string>
+#include <sstream>
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 
 namespace c10_npu {
 namespace option {
+
+static std::vector<std::string> split(const std::string &s, char delimiter) {
+    std::vector<std::string> tokens;
+    std::string token;
+    std::istringstream tokenStream(s);
+    while (std::getline(tokenStream, token, delimiter)) {
+        if (!token.empty()) {
+            tokens.push_back(token);
+        }
+    }
+    return tokens;
+}
+
+// 新增工具函数：从LD_PRELOAD的so库中查找函数
+static void* find_func_in_ld_preload(const std::string &funcName) {
+    // 读取LD_PRELOAD环境变量
+    const char* ld_preload = getenv("LD_PRELOAD");
+    // 未配置LD_PRELOAD
+    if (ld_preload == nullptr || strlen(ld_preload) == 0) {
+        return nullptr;
+    }
+    // 分割LD_PRELOAD中的so路径
+    std::vector<std::string> so_paths = split(ld_preload, ':');
+    
+    // 遍历每个so库，尝试查找函数
+    for (const auto& so_path : so_paths) {
+        // 以RTLD_LAZY（延迟解析）+ RTLD_LOCAL（符号仅当前句柄可见）打开so
+        void* handle = dlopen(so_path.c_str(), RTLD_LAZY | RTLD_LOCAL);
+        if (handle == nullptr) {
+            dlerror();
+            continue; 
+        }
+        // 查找目标函数
+        void* func = dlsym(handle, funcName.c_str());
+        if (func != nullptr) {
+            dlclose(handle); 
+            return func;
+        }
+        dlerror();
+        dlclose(handle);
+    }
+    // LD_PRELOAD中未找到目标函数
+    return nullptr;
+}
 
 FunctionLoader::FunctionLoader(const std::string &name, int flags)
 {
@@ -24,6 +72,11 @@ void FunctionLoader::Set(const std::string &name)
 
 void *FunctionLoader::Get(const std::string &name)
 {
+    void* func_from_preload = find_func_in_ld_preload(name);
+    if (func_from_preload != nullptr) {
+        return func_from_preload;
+    }
+    
     if (this->handle == nullptr) {
         auto handle = dlopen(this->fileName.c_str(), this->flags);
         if (handle == nullptr) {
