@@ -716,6 +716,10 @@ class NPUCachingAutotuner(CachingAutotuner):
         self.autotune_time_taken_ns = (
                 self.precompile_time_taken_ns + benchmark_time_taken_ns
         )
+        log.info(
+            f"{self.get_fn_name()} autotune benchmark takes: {benchmark_time_taken_ns / 1e9} s, "
+            f"bese config: {str(self.launchers[0].config)}"
+        )
         if self.save_cache_hook:
             self.save_cache_hook(self.launchers[0].config, self.autotune_time_taken_ns)
 
@@ -1353,10 +1357,10 @@ def benchmark_all_configs(self, *args, **kwargs):
 def _benchmark_all_configs(self, *args, **kwargs):
     log.info(f"candidate launcher count = {len(self.launchers)}")
     
-    tilling_kernel_list = []
+    kernels_call = []
 
-    def kernel_call(launcher):
-        def call_kernel():
+    def make_kernel_call(launcher):
+        def kernel_call():
             if launcher.config.pre_hook is not None:
                 launcher.config.pre_hook(
                     {**dict(zip(self.arg_names, args)), **launcher.config.kwargs}
@@ -1368,7 +1372,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
                 stream=stream,
             )
 
-        return call_kernel
+        return kernel_call
 
     for launcher in self.launchers:
         if not self.custom_kernel and launcher.n_spills > config.triton.spill_threshold:
@@ -1376,17 +1380,17 @@ def _benchmark_all_configs(self, *args, **kwargs):
 
         device_interface = self.get_device_interface()
         stream = device_interface.get_raw_stream(device_interface.current_device())
-        kernel_call_fn = kernel_call(launcher)
-        tilling_kernel_list.append(kernel_call_fn)
+        fn = make_kernel_call(launcher)
+        kernels_call.append(fn)
         
         # Make sure single tiling run success
         try:
-            kernel_call_fn()
+            fn()
             torch.npu.synchronize()
         except Exception as e:
             raise RuntimeError(f"Run [{self.fn.__name__}] \n tiling [{launcher.config}] \n") from e
 
-    def do_batch_benchmark(tilling_kernel_list):
+    def do_batch_profile(funcs):
 
         def delete_file(base_path):
             if os.path.exists(base_path):
@@ -1397,7 +1401,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
         random_uuid = uuid.uuid4().hex
         md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
 
-        tiling_length = len(tilling_kernel_list)
+        num_funcs = len(funcs)
         autotune_path = os.path.join(os.getcwd(), "profile_result", f"triton_{md5_hash}")
         WAIT = 1
         WARMUP = 1
@@ -1408,7 +1412,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
         with create_profiler(autotune_path, WAIT, WARMUP, ACTIVE, REPEAT, SKIP_FIRST) as prof:
             stream.synchronize()
             for _ in range(TOTAL_STEP):
-                for fn in tilling_kernel_list:
+                for fn in funcs:
                     fn()
                 torch.npu.synchronize()
                 prof.step()
@@ -1422,10 +1426,10 @@ def _benchmark_all_configs(self, *args, **kwargs):
                 target_file = os.path.join(root, file)
                 df = pd.read_csv(target_file)
                 triton_rows = df[df['Name'].str.startswith('triton', na=False)]
-                time_cost = [0] * tiling_length
-                for tiling_index in range(tiling_length):
+                time_cost = [0] * num_funcs
+                for i in range(num_funcs):
                     for active_index in range(ACTIVE):
-                        time_cost[tiling_index] += triton_rows.iloc[tiling_index + tiling_length * active_index]['Duration(us)']
+                        time_cost[i] += triton_rows.iloc[i + num_funcs * active_index]['Duration(us)']
                 time_cost = list(map(lambda x: x / ACTIVE, time_cost))
                 delete_file(autotune_path)
                 return time_cost
@@ -1433,26 +1437,26 @@ def _benchmark_all_configs(self, *args, **kwargs):
         delete_file(autotune_path)
         return []
 
-    def try_do_benchmark_using_mspti(tilling_kernel_list):
+    def batch_bench(funcs):
         try:
-            timinglist = mspti_batch_benchmark(tilling_kernel_list, filter_list=["triton"])
+            times_cost = mspti_batch_benchmark(funcs, filter_list=["triton"])
         except Exception as e:
             # mspti profiling failed, fallback to pta profiling
-            timinglist = []
+            times_cost = []
 
-        if len(timinglist) != len(self.launchers):
-            timinglist = do_batch_benchmark(tilling_kernel_list)
-        return timinglist
+        if len(times_cost) != len(self.launchers):
+            times_cost = do_batch_profile(funcs)
+        return times_cost
 
     try:
-        timinglist = try_do_benchmark_using_mspti(tilling_kernel_list)
-        if not len(timinglist) == len(self.launchers):
-            raise RuntimeError("not len(timinglist) == len(self.launchers)")
-        timings = {launcher: timing for launcher, timing in zip(self.launchers, timinglist)}
+        times_cost = batch_bench(kernels_call)
+        if not len(times_cost) == len(self.launchers):
+            raise RuntimeError("not len(times_cost) == len(self.launchers)")
+        timings = {launcher: timing for launcher, timing in zip(self.launchers, times_cost)}
     except Exception as e:
-        print("some cases in batch benchmark has error! Logging Exception as:")
-        print(e)
-        print("switched to single bench...")
+        log.warning("some cases in batch benchmark has error! Logging Exception as:")
+        log.warning(e)
+        log.warning("switched to single bench...")
         timings = {
             launcher: self.bench(launcher, *args, **kwargs)
             for launcher in self.launchers
