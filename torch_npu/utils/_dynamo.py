@@ -116,6 +116,11 @@ class _InductorNpuRegistry:
     def register_inductor_npu(cls):
         if cls.has_initialized() or cls._disabled_register:
             return
+        ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
+        os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+        from torch._inductor.async_compile import AsyncCompile
+        AsyncCompile.warm_pool()
+        os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
         if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
             from torch_npu._inductor import _lazy_init
         else:
