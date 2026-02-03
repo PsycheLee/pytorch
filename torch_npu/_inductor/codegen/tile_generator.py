@@ -35,7 +35,8 @@ class TileGenerator:
         self.max_total_numel = functools.reduce(lambda x, y: x * y, self.blocks) if self.blocks else 1
         self.tiny_kernel = self.max_total_numel < 128 * 1024
         self.input_ptr_num = 3 if input_ptr_num == 0 else min(input_ptr_num, 3)
-        self.max_numel_threshold = 256 // self.input_ptr_num * 1024 // self.dtype_bytes if self.npu_kernel_type != NPUKernelType.SIMT_ONLY else 128 // self.input_ptr_num * 1024 // self.dtype_bytes
+        local_mem_size = 128 * 1024 if self.npu_kernel_type == NPUKernelType.SIMT_ONLY else config.ub_size
+        self.max_numel_threshold = local_mem_size // self.input_ptr_num // self.dtype_bytes
         self.stop_numel = min(self.max_numel_threshold, self.max_total_numel // (config.num_vector_core * self.dtype_bytes)) // 8
         for axis, name in enumerate(self.axis_name):
             if axis not in tiling_axis and axis not in split_axis:
@@ -442,6 +443,7 @@ class TileGenerator:
             self.descend_all_low_dims()
             break
         self.add_extra_options()
+        # if kernel is simt_only and 0 remain_programs exists within configs, only these configs with 0 remain_programs will be kept
         if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
             self.configs.sort(key=lambda x: x.kwargs['remain_programs'], reverse=False)
             if self.configs[0].kwargs['remain_programs'] == 0:
