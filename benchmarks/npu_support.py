@@ -491,7 +491,9 @@ def _patch_model_11():
                         "torchbenchmark.models.functorch_dp_cifar10")
             return
 
-        def new_init(self, test, device, batch_size=None, extra_args=[]):
+        def new_init(self, test, device, batch_size=None, extra_args=None):
+            if extra_args is None:
+                extra_args = []
             super(Model, self).__init__(test=test, device=device, batch_size=32, extra_args=extra_args)
             self.model = models.__dict__['resnet18'](
                 pretrained=False, norm_layer=(lambda c: nn.GroupNorm(min(c, 32), c)))
@@ -567,7 +569,9 @@ def _patch_model_13():
         log.warning("import torchvision fail or could not get Model,MoCo from module torchbenchmark.models.moco ")
         return
 
-    def new_init(self, test, device, batch_size=None, extra_args=[]):
+    def new_init(self, test, device, batch_size=None, extra_args=None):
+        if extra_args is None:
+            extra_args = []
         super(Model, self).__init__(test=test, device=device, batch_size=batch_size, extra_args=extra_args)
         self.opt = Namespace(**{
             "arch": "resnet50", "epochs": 2, "start_epoch": 0, "lr": 0.03, "schedule": [120, 160], "momentum": 0.9,
@@ -728,7 +732,9 @@ def _patch_model_18():
         else:
             raise RuntimeError("args.only expect model resnet50, resnet152 or resnext50_32x4d")
 
-        def new_init(self, test, device, batch_size=None, extra_args=[]):
+        def new_init(self, test, device, batch_size=None, extra_args=None):
+            if extra_args is None:
+                extra_args = []
             super(Model, self).__init__(model_name=model, test=test, device=device,
                                         batch_size=32, weights=weight,
                                         extra_args=extra_args)
