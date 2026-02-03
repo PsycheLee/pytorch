@@ -1552,5 +1552,5 @@ def precompile_parallel(
         return
 
     self._precompile_worker_parallel()
-    self.self._make_launchers()
+    self._make_launchers()
     log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - start_time}s")
