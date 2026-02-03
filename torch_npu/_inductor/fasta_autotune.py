@@ -421,7 +421,7 @@ class FastATileGenerator(TileGenerator):
         if self.npu_kernel_type != NPUKernelType.SIMD:
             return self.configs
 
-        if len(self.axis_name[0]) == 0:
+        if len(self.axis_name) == 0:
             return self.configs
 
         if FASTA_SETTING.autotune_method == "Expert":
@@ -855,6 +855,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         self.origin_configs = []
         self.expert_configs = []
         self.use_origin_autotuner = False
+        self.autotune_start_time = time.perf_counter()
         if len(configs) == 1:
             self.use_origin_autotuner = True
             return
@@ -990,10 +991,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             self.launchers = [self.best_launcher]
             return
 
-        start_time = time.time_ns()
         self.skip_precompile = False
         best_launcher = self.auto_tune_by_fasta_parallel(*args, **kwargs)
-        best_launcher_time = time.time_ns() - start_time
+        best_launcher_time = time.perf_counter() - self.autotune_start_time
 
         if best_launcher is None:
             super().autotuner(*args, stream=stream, benchmark_run=benchmark_run, **kwargs)
@@ -1003,8 +1003,8 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         self.launchers = [self.best_launcher]
 
         if self.save_cache_hook:
-            self.save_cache_hook(self.launchers[0].config, best_launcher_time)
-        fast_a_log_message(content=f'autotuner time {best_launcher_time / 1e9} s', tag='autotuner')
+            self.save_cache_hook(self.launchers[0].config, best_launcher_time * 1e9)
+        fast_a_log_message(content=f'autotuner time {best_launcher_time} s', tag='autotuner')
 
     def _filter_unable_compile_config_precompile(self, need_compile_configs):
 
