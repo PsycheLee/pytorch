@@ -213,12 +213,6 @@ def synchronize():
 
 
 def summarize_graph_break(filename):
-    """
-    Sorts and de-dupes the graphs breaks on the reason string. Note that this
-    function is just a best effort to reduce the logging information. We could
-    miss some graph breaks because of de-duping. We can further refine this
-    function as need arises.
-    """
     log_file = f"{filename.rstrip('.csv')}_graph_breaks.csv"
     if os.path.exists(log_file):
         df = pd.read_csv(log_file)
@@ -361,7 +355,7 @@ def speedup_experiment(args, model_iter_fn, model, example_inputs, **kwargs):
 
             # interleave the runs to handle frequency scaling and load changes
             with maybe_mark_profile(p=p, mark="expected"):
-                timings[rep, 0], expected_output = timed(
+                timings[rep, 0], _ = timed(
                     model,
                     model_iter_fn,
                     inputs,
@@ -371,7 +365,7 @@ def speedup_experiment(args, model_iter_fn, model, example_inputs, **kwargs):
                 )
 
             with maybe_mark_profile(p=p, mark="actual"):
-                timings[rep, 1], actual_output = timed(
+                timings[rep, 1], _ = timed(
                     model,
                     frozen_model_iter_fn,
                     inputs,
@@ -1197,7 +1191,6 @@ class BenchmarkRunner:
         # Cast the model to float16/float32 as necessary
         model, example_inputs = self.maybe_cast(model, example_inputs)
 
-        # Use distributed wrapping as necessary
         model = self.deepcopy_and_maybe_ddp(model)
 
         self.init_optimizer(name, current_device, model.parameters())
@@ -1231,38 +1224,7 @@ class BenchmarkRunner:
                 model.name = name
             results.append(experiment(model, example_inputs, **experiment_kwargs))
             return " ".join(map(str, results))
-
-    def minify_model(
-        self,
-        name,
-        model,
-        example_inputs,
-        optimize_ctx,
-        experiment,
-        tag,
-    ):
-        logging.info("Minifying %s...", name)
-        os.environ["TORCH_COMPILE_DEBUG"] = "1"
-        os.environ["TORCHDYNAMO_REPRO_AFTER"] = "dynamo"
-        os.environ["TORCHDYNAMO_REPRO_LEVEL"] = "4"
-
-        self.check_accuracy(name, model, example_inputs, optimize_ctx, experiment, tag)
-
-        if self.args.output_directory:
-            repro_dir = self.args.output_directory
-        else:
-            repro_dir = torch._dynamo.config.base_dir
-
-        try:
-            shutil.move("repro.py", f"{repro_dir}/{name}_repro.py")
-        except OSError as e:
-            logging.error("Could not find repro script for model %s", name)
-        else:
-            logging.info(
-                "Repro script for model %s with minified graph saved to %s",
-                name,
-                repro_dir,
-            )
+        
 
     def run_one_model(
         self,
@@ -1286,10 +1248,6 @@ class BenchmarkRunner:
                 name, model, example_inputs, optimize_ctx, experiment, tag
             )
             print(status)
-            if status == "fail_accuracy" and self.args.minify:
-                self.minify_model(
-                    name, model, example_inputs, optimize_ctx, experiment, tag
-                )
         elif self.args.performance:
             status = self.run_performance_test(
                 name, model, example_inputs, optimize_ctx, experiment, tag
@@ -1501,12 +1459,6 @@ def parse_args(args=None):
         type=int,
         default=2000,
         help="timeout (second) for benchmarking.",
-    )
-
-    parser.add_argument(
-        "--minify",
-        action="store_true",
-        help="Enable minification when failure is below tolerance. Save repro script for each model.",
     )
 
     parser.add_argument(
@@ -1753,16 +1705,6 @@ def run(runner, args, original_dir=None):
             output_filename = f"accuracy_{args.backend}.csv"
         else:
             output_filename = f"speedup_{args.backend}.csv"
-
-    # if args.inductor or args.backend == "inductor" or args.export_aot_inductor:
-    #     inductor_config.triton.cudagraphs = not args.disable_cudagraphs
-    #     inductor_config.triton.persistent_reductions = (
-    #         not args.disable_persistent_reductions
-    #     )
-    #     inductor_config.split_reductions = not args.disable_split_reductions
-    #     inductor_config.cpp_wrapper = args.cpp_wrapper
-    #     if args.inference:
-    #         inductor_config.freezing = args.freezing
 
     runner.setup_amp()
 
