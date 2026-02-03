@@ -850,7 +850,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         self._reload_kernel = None
         self.origin_configs = []
         self.expert_configs = []
+        self.use_origin_autotuner = False
         if len(configs) == 1:
+            self.use_origin_autotuner = True
             return
 
         self.skip_precompile = True
@@ -894,7 +896,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         fast_a_log_message(content='total configs num is {}'.format(len(self.origin_configs)), tag='autotuner')
         fast_a_log_message(content='expert configs num is {}'.format(len(self.expert_configs)), tag='autotuner')
 
-        self.use_origin_autotuner = False
         if len(self.origin_configs) <= 1 or len(self.configs) == 1:
             self.use_origin_autotuner = True
         if FASTA_SETTING.is_in_kernel_black_list(self.get_fn_name()):
@@ -999,7 +1000,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
         if self.save_cache_hook:
             self.save_cache_hook(self.launchers[0].config, best_launcher_time)
-        fast_a_log_message(content=f'autotuner use time {best_launcher_time / 10e9} s', tag='autotuner')
+        fast_a_log_message(content=f'autotuner time {best_launcher_time / 1e9} s', tag='autotuner')
 
     def _filter_unable_compile_config_precompile(self, need_compile_configs):
 
@@ -1193,7 +1194,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 final_configs = temp_final_configs
                 give_config_core_num = temp_give_config_core_num
 
-        fast_a_log_message(content='Expert method find ub max usage use {} times compile totally'.format(
+        fast_a_log_message(content='Expert method find ub max usage {} times compile totally'.format(
             turn_num + 1), tag='binary filter')
 
         if self.precompiled_thread_num <= 10:
@@ -1587,16 +1588,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         for k, v in timing_infos.items():
             self.coordesc_tuner.cache_benchmark_result(k.config, v[0])
 
-        if log.isEnabledFor(logging.DEBUG):
-            for k, v in timing_infos.items():
-                log.debug(
-                    "%s: %f, nreg %d, nspill %d, #shared-mem %s",
-                    k.config,
-                    v,
-                    k.n_regs,
-                    k.n_spills,
-                    k.shared,
-                )
         return timing_infos
 
     def bench_event(self, launcher, *args, **kwargs):
