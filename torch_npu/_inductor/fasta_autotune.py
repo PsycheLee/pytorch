@@ -906,7 +906,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         if FASTA_SETTING.is_in_kernel_black_list(self.get_fn_name()):
             self.use_origin_autotuner = True
         #  fasta is not support simt/simt_mix autotune
-        if NPUKernelType(inductor_meta.get("npu_kernel_type", "simd")) != NPUKernelType.SIMD :
+        if NPUKernelType(inductor_meta.get("npu_kernel_type", "simd")) != NPUKernelType.SIMD:
             self.use_origin_autotuner = True
 
         if self.use_origin_autotuner:
