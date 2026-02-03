@@ -1,10 +1,13 @@
 #include "torch_npu/csrc/logging/LogContext.h"
+#include <cstdlib>
+#include <sstream>
 
 namespace npu_logging {
 
 LogContext &LogContext::GetInstance()
 {
     static LogContext instance;
+    instance.parseFilterFromEnv();
     return instance;
 }
 
