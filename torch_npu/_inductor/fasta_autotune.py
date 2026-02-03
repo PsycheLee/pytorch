@@ -27,7 +27,7 @@ from .codegen.tile_generator import TileGenerator
 from .config import log
 from .npu_triton_heuristics import NPUCachingAutotuner
 from . import config as npu_config
-from .codegen.triton_utils import get_byte_per_numel
+from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
 from .profiler import simple_trace_handler
 
 
@@ -212,7 +212,7 @@ class TileConfig:
 
 class FastATileGenerator(TileGenerator):
     def __init__(self, numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
-                 dtype, npu_kernel_type="simd", input_ptr_num=0, dual_reduction=False):
+                 dtype, npu_kernel_type=NPUKernelType.SIMD, input_ptr_num=0, dual_reduction=False):
         super().__init__(numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
                  dtype, npu_kernel_type, input_ptr_num, dual_reduction)
 
@@ -415,6 +415,10 @@ class FastATileGenerator(TileGenerator):
                                              ub_usage=self.calculate_config_numel(cfg.kwargs) / self.max_ub_size_numel,
                                              core_num=self.calc_total_programs_by_config(cfg.kwargs))
                 self.configs.append(temp_config)
+
+        # fasta do not support simt/simt_mix/simt_template
+        if self.npu_kernel_type != NPUKernelType.SIMD:
+            return self.configs
 
         if FASTA_SETTING.autotune_method == "Expert":
             block_and_sub_list = self.get_block_and_sub_list_ceil_divide(start_core_num=self.num_vector_core,
@@ -895,6 +899,13 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             self.use_origin_autotuner = True
         if FASTA_SETTING.is_in_kernel_black_list(self.get_fn_name()):
             self.use_origin_autotuner = True
+        #  fasta is not support simt/simt_mix autotune
+        if NPUKernelType(inductor_meta.get("npu_kernel_type", "simd")) != NPUKernelType.SIMD :
+            self.use_origin_autotuner = True
+
+        if self.use_origin_autotuner:
+            self.configs = self.origin_configs
+            return
 
         if FASTA_SETTING.autotune_method == "Expert":
             self.skip_precompile = False
