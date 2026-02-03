@@ -320,6 +320,7 @@ def define_npu_kernel_type(loop_body):
         'mul',
         'add'
     ]
+
     def check_pointwise_op(reduction_index):
         for pointwise_op in pointwise_op_list:
             if pointwise_op in reduction_index:
@@ -344,9 +345,9 @@ def define_npu_kernel_type(loop_body):
             reduction_index = str(node.args[reduction_index_pos])
                     
             if check_pointwise_op(reduction_index):
-                if reduction_index not in node_map:
-                    continue
-                pointwise_node = node_map[reduction_index]
+                pointwise_node = node_map.get(reduction_index, None)
+                if pointwise_node is None:
+                    continue 
                 pointwise_inputs = pointwise_node.args
                 for pointwise_input in pointwise_inputs:
                     if 'load' not in pointwise_input.name:
