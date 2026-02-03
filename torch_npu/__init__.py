@@ -327,19 +327,3 @@ if hasattr(sys, 'ps1'):
 def _autoload():
     # We should restore this switch as sub processes need to inherit its value
     os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
-
-
-def _patch_aot_autograd():
-    from torch._dynamo.backends.common import AotAutograd
-
-    orig_call = AotAutograd.__call__
-
-    def call_with_npu_passes(self, gm, example_inputs, **kwargs):
-        if (torch_npu.utils._dynamo.is_inductor_npu_initialized()):
-            from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_aot_autograd_pass import apply_ascend_aot_autograd_pass
-            apply_ascend_aot_autograd_pass(gm)
-        return orig_call(self, gm, example_inputs, **kwargs)
-
-    AotAutograd.__call__ = call_with_npu_passes
-    
-_patch_aot_autograd()
