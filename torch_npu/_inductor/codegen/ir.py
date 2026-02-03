@@ -352,9 +352,9 @@ def define_npu_kernel_type(loop_body):
                 for pointwise_input in pointwise_inputs:
                     if 'load' not in pointwise_input.name:
                         continue
-                    if node_map.get(pointwise_input.name, None) is None:
+                    load_node = node_map.get(pointwise_input.name, None)
+                    if load_node is None:
                         continue
-                    load_node = node_map[pointwise_input.name]
                     if load_node.args[load_index_pos].name not in node_map:
                         continue
                     get_load_index = node_map[load_node.args[load_index_pos].name]
