@@ -329,3 +329,4 @@ aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
 
 } // namespace acl
 } // namespace c10_npu
+// ci test
