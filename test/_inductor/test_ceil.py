@@ -26,3 +26,4 @@ instantiate_parametrized_tests(TestRelu)
 
 if __name__ == "__main__":
     run_tests()
+# ci test
