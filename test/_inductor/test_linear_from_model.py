@@ -23,12 +23,14 @@ def run_case1():
             
     
     mod = Repro()
-    mod = torch.compile(mod, backend="inductor", dynamic=False)
+    compile_mod = torch.compile(mod, backend="inductor", dynamic=False)
 
     with torch.no_grad():
         view_473 = rand_strided((1, 2048, 32128), (65798144, 32128, 1), device='npu', dtype=torch.float32)
         amax_20 = rand_strided((1, 1, 32128), (32128, 32128, 1), device='npu', dtype=torch.float32)
-        result = mod(view_473, amax_20)
+        eager_res = mod(view_473, amax_20)
+        compile_res = compile_mod(view_473, amax_20)
+        torch.testing.assert_close(compile_res, eager_res)
 
 
 def run_case2():
@@ -77,7 +79,7 @@ def run_case3():
     input1, input2 = [torch.randn(1, 12, 4096, 8, requires_grad=False, dtype=torch.float32, device="npu") for _ in range(2)]
     input3 = torch.randn(4096, 1, 96, requires_grad=False, dtype=torch.float32, device="npu")
 
-    c_foo_with_permute_reshape = torch.compile(foo_with_permute_reshape, backend="inductor")
+    c_foo_with_permute_reshape = torch.compile(foo_with_permute_reshape, backend="inductor", dynamic=False)
 
     compile_r = c_foo_with_permute_reshape(input1, input2, input3)
     eager_r = foo_with_permute_reshape(input1, input2, input3)

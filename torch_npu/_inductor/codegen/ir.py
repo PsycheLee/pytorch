@@ -41,6 +41,9 @@ def num_splits(
 
     reduction_numel_hint = V.graph.sizevars.symbolic_hint(reduction_numel)
     numel_hint = V.graph.sizevars.symbolic_hint(sympy_product(ranges))
+    if not (_is_static(reduction_numel_hint) and _is_static(numel_hint)):
+        # We don't support unbacked symints
+        return ReductionHint.DEFAULT, 1
 
     should_split = reduction_type == "scan" or (
         not V.graph.has_feature(device, BackendFeature.REDUCE_TO_SINGLE_ELEMENT)
@@ -51,24 +54,15 @@ def num_splits(
         )
         and config.split_reductions
     )
-    if not (_is_static(reduction_numel_hint) and _is_static(numel_hint)):
-        # We don't support unbacked symints
-        return ReductionHint.DEFAULT, 1
 
     if should_split:
         inner_reduction_splits = reduction_split_factor
     else:
-        def inner_reduction_splits(
-            reduction_numel_hint: int,
-            numel_hint: int,
-        ) -> int:
+        def inner_reduction_splits(reduction_ranges):
             return 1
 
     if numel_hint == 1:
         split = inner_reduction_splits(reduction_ranges)
-        if split == 1:
-            # No need to split.
-            return ReductionHint.INNER, split
         return ReductionHint.INNER, split
     return ReductionHint.DEFAULT, 1
 
@@ -292,7 +286,7 @@ def remove_zero_terms(indexing, var_ranges):
             indexing[key] = new_expr
 
 
-def analyze_expression(expr, range_tree_nodes: Dict) -> Dict:
+def analyze_expression(expr, range_tree_nodes):
     """
     Analyze the entire expression, identify all FloorDiv and ModularIndexing expressions
     and determine if they can be split
@@ -427,6 +421,8 @@ def analyze_floordiv_expression(expr, range_tree_nodes: Dict) -> Dict:
     result["details"]["num_symbols"] = num_symbols
     result["details"]["symbols"] = list(free_symbols)
     
+    # Multi-dimensional memory access expressions (≥2 dimensions) require splitting;
+    # unary(single-dimension) expressions do not.
     if num_symbols < 2:
         result["can_split"] = True
         result["reason"] = f"num_symbols {num_symbols} < 2, no need split"
