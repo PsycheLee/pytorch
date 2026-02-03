@@ -591,7 +591,7 @@ def _get_deterministic_level():
         return level
     if level >= 1 and not torch.are_deterministic_algorithms_enabled():
         level = 0     
-        torch_npu.set_deterministic_level(level)
+        torch_npu.npu.set_deterministic_level(level)
         return level
     return level
 
