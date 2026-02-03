@@ -1,3 +1,4 @@
+import os
 import sys
 import inspect
 from typing import Dict, List
@@ -115,6 +116,11 @@ class _InductorNpuRegistry:
     def register_inductor_npu(cls):
         if cls.has_initialized() or cls._disabled_register:
             return
+        ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
+        os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+        from torch._inductor.async_compile import AsyncCompile
+        AsyncCompile.warm_pool()
+        os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
         from torch_npu import _inductor
         cls._has_inited = True
 
