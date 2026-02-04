@@ -135,23 +135,6 @@ at::Tensor NPUNativeFunctions::_to_copy(
 
 at::Tensor NPUNativeFunctions::to(
     const at::Tensor& self,
-    c10::Device device,
-    at::ScalarType dtype,
-    bool non_blocking,
-    bool copy,
-    c10::optional<c10::MemoryFormat> optional_memory_format)
-{
-    device = ensure_has_index(device);
-    return to_impl_npu(
-        self,
-        self.options().device(device).dtype(dtype).memory_format(
-            optional_memory_format),
-        non_blocking,
-        copy);
-}
-
-at::Tensor NPUNativeFunctions::to(
-    const at::Tensor& self,
     at::ScalarType dtype,
     bool non_blocking,
     bool copy,
@@ -166,19 +149,14 @@ at::Tensor NPUNativeFunctions::to(
             "dtype cast replace with float.");
     }
     dtype = (dtype == at::ScalarType::Double) ? at::ScalarType::Float : dtype;
-    return custom_ops::_npu_dtype_cast(self, dtype);
-}
-
-at::Tensor NPUNativeFunctions::to(
-    const at::Tensor& self,
-    const at::Tensor& other,
-    bool non_blocking,
-    bool copy,
-    c10::optional<c10::MemoryFormat> optional_memory_format)
-{
-    auto options = other.options();
-    return to_impl_npu(
-        self, options.memory_format(optional_memory_format), non_blocking, copy);
+    return at::_to_copy(
+        self,
+        dtype,
+        std::nullopt,
+        std::nullopt,
+        std::nullopt,
+        non_blocking,
+        optional_memory_format);
 }
 
 } // namespace native
