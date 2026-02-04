@@ -908,6 +908,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         #  fasta is not support simt/simt_mix autotune
         if NPUKernelType(inductor_meta.get("npu_kernel_type", "simd")) != NPUKernelType.SIMD:
             self.use_origin_autotuner = True
+            log.info(f"kernel is simt: {self.get_fn_name()}, kernel type: {inductor_meta.get('npu_kernel_type')}")
 
         if self.use_origin_autotuner:
             self.configs = self.expert_configs
