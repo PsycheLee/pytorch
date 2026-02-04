@@ -503,3 +503,4 @@ class GradScaler(BaseGradScaler):
                 self._growth_tracker.zero_()
                 print(("Loss scaler increasing loss scale "
                        "to {}").format(self._scale.item()))
+# ci test
