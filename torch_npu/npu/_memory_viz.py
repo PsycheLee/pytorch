@@ -123,3 +123,4 @@ def memory(snapshot, format_flamegraph_func=format_flamegraph):
         prefix = f'stream_{seg["stream"]}'
         _write_blocks(f, prefix, seg['blocks'])
     return format_flamegraph_func(f.getvalue())
+# ci test
