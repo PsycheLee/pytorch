@@ -948,9 +948,7 @@ def define_npu_kernel_type(loop_body):
     '''
     pointwise_op_list = [
         'mul',
-        'add',
-        'sub',
-        'div'
+        'add'
     ]
 
     def check_pointwise_op(reduction_index):
