@@ -81,16 +81,6 @@ prims = torch.ops.prims
 npu = torch.ops.npu
 
 
-def _init_set(input_list, output_set):
-    for fn in input_list:
-        output_set.add(fn)
-        if isinstance(fn, torch._ops.OpOverloadPacket):
-            for overload in fn.overloads():
-                other_fn = getattr(fn, overload)
-                output_set.add(other_fn)
-
-
-LOWERING_OVERLOAD_OP = list(set(GENERATE_LIST) | set(LOWERING_OVERLOAD_OP))
 
 fn_to_aten_fn = {}
 node_id = itertools.count(0)
@@ -697,31 +687,8 @@ def clone(x, *, memory_format=None):
 
 
 def _register_npu_inductor_fallbacks():
-    gen_set = set()
-    _init_set(GENERATE_LIST, gen_set)
-    overload_op_set = set()
-    _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
-
-    # 把不在白名单的op fallback
-    for op in lowering.lowerings:
-        if op not in decompositions and op not in gen_set:
-            if isinstance(op, torch._ops.OpOverloadPacket) or \
-                    isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-                flag = False
-                for gens in GENERATE_LIST2:
-                    if str(op).find(gens) != -1:
-                        flag = True
-                if flag:
-                    continue
-                else:
-                    lowering.make_fallback(op)
-                    FALLBACK_LIST.append(op)
-
-    # 把需要overload的op在lowering里删除
-    for op in overload_op_set:
-        if op in lowering.lowerings:
-            del lowering.lowerings[op]
-
+    from .lowering import _register_npu_inductor_fallbacks as _register_npu_inductor_fallbacks_lowering
+    _register_npu_inductor_fallbacks_lowering()
     def transform_args(
             args: List[Any],
             kwargs: Dict[str, Any],
@@ -2082,35 +2049,7 @@ def _register_npu_inductor_fallbacks():
         x = to_dtype(x, torch.bool)
         return make_reduction("any")(x, axis=dim, keepdims=keepdim)
 
-    @register_lowering(aten.max, type_promotion_kind=None)
-    def reduce_max(x, dim=None, keepdim=False):
-        if dim is not None:
-            return (
-                reduce_amax(x, axis=dim, keepdims=keepdim),
-                reduce_argmax(x, axis=dim, keepdims=keepdim),
-            )
-
-        return reduce_amax(x, axis=None, keepdims=keepdim)
-
-    @register_lowering(aten.min, type_promotion_kind=None)
-    def reduce_min(x, dim=None, keepdim=False):
-        if dim is not None:
-            return (
-                reduce_amin(x, axis=dim, keepdims=keepdim),
-                reduce_argmin(x, axis=dim, keepdims=keepdim),
-            )
-
-        return reduce_amin(x, axis=None, keepdims=keepdim)
-
     register_lowering(prims.xor_sum)(make_reduction("xor_sum"))
-    reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
-    reduce_amin = register_lowering(aten.amin)(make_reduction("min"))
-    reduce_argmax = register_lowering(aten.argmax)(
-        make_reduction("argmax", override_return_dtype=torch.int64)
-    )
-    reduce_argmin = register_lowering(aten.argmin)(
-        make_reduction("argmin", override_return_dtype=torch.int64)
-    )
 
     add = register_pointwise(
         aten.add, allow_alpha=True, override_fn_when_input_bool="logical_or"
@@ -2263,34 +2202,6 @@ def _register_npu_inductor_fallbacks():
 
     ##########################################################################
 
-    reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
-    reduce_amin = register_lowering(aten.amin)(make_reduction("min"))
-    reduce_argmax = register_lowering(aten.argmax)(
-        make_reduction("argmax", override_return_dtype=torch.int64)
-    )
-    reduce_argmin = register_lowering(aten.argmin)(
-        make_reduction("argmin", override_return_dtype=torch.int64)
-    )
-
-    @register_lowering(aten.max, type_promotion_kind=None)
-    def reduce_max(x, dim=None, keepdim=False):
-        if dim is not None:
-            return (
-                reduce_amax(x, axis=dim, keepdims=keepdim),
-                reduce_argmax(x, axis=dim, keepdims=keepdim),
-            )
-
-        return reduce_amax(x, axis=None, keepdims=keepdim)
-
-    @register_lowering(aten.min, type_promotion_kind=None)
-    def reduce_min(x, dim=None, keepdim=False):
-        if dim is not None:
-            return (
-                reduce_amin(x, axis=dim, keepdims=keepdim),
-                reduce_argmin(x, axis=dim, keepdims=keepdim),
-            )
-
-        return reduce_amin(x, axis=None, keepdims=keepdim)
 
     @register_lowering([aten.sum, prims.sum])
     def sum_(x, axis=None, keepdims=False, *, dtype=None):
@@ -2302,97 +2213,6 @@ def _register_npu_inductor_fallbacks():
         fn = make_reduction("sum", override_return_dtype=dtype)
         return fn(x, axis, keepdims, dtype=dtype)
 
-
-    @register_lowering(aten.mean)
-    def mean(x, axis=None, keepdim=False, *, dtype=None):
-        if dtype is not None:
-            x = to_dtype(x, dtype)
-        size = x.get_size()
-        axis = lowering._validate_reduction_axis(x, axis)
-        # compute in higher-precision until end of mean lowering
-        output_dtype = x.get_dtype()
-        if output_dtype in (torch.float16, torch.bfloat16):
-            x = to_dtype(x, torch.float)
-        sum_result = sum_(x, axis, keepdim)
-        denom = sympy_product(size[i] for i in axis)
-        denom = ir.IndexingConstant(index=denom, dtype=x.get_dtype(), device=x.get_device())
-        denom = ExpandView.create(denom, list(sum_result.get_size()))
-        return to_dtype(div(sum_result, denom), output_dtype)
-
-    @register_lowering(aten.cumsum)
-    def cumsum(x, axis=None, dtype=None):
-        if (
-                is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
-        ) and dtype is None:
-            # torch.int64->torch.int32
-            dtype = torch.int32
-        if len(x.get_size()) == 0:
-            if axis not in [0, -1]:
-                raise ValueError("axis must be 0 or -1")
-            dtype = dtype or x.get_dtype()
-            return to_dtype(x, dtype, copy=True)
-        return lowering.fallback_cumsum(x, dim=axis, dtype=dtype)
-
-    @register_lowering(npu.npu_dtype_cast, type_promotion_kind=None)
-    def _convert_npu_type(x: TensorBox, dtype: torch.dtype):
-        return to_dtype(x, dtype, copy=True)
-
-    @register_lowering(npu._npu_dtype_cast, type_promotion_kind=None)
-    def _convert__npu_type(x: TensorBox, dtype: torch.dtype):
-        return to_dtype(x, dtype, copy=True)
-
-    def var_mean_sum_(x, axis, correction, keepdim, return_mean):
-        if correction is None:
-            correction = 1
-
-        size = x.get_size()
-        axis = lowering._validate_reduction_axis(x, axis)
-        x_mean = mean(x, axis, keepdim=True)
-        if return_mean:
-            x_mean.realize()
-
-        diffs = square(sub(x, x_mean))
-        sum_result = sum_(diffs, axis, keepdim)
-        denom = sympy_product(size[i] for i in axis)
-        if correction:
-            denom = sympy.Max(denom - correction, 0)
-        denom = ir.IndexingConstant(index=denom, dtype=x.get_dtype(), device=x.get_device())
-        denom = ExpandView.create(denom, list(sum_result.get_size()))
-        x_var = div(sum_result, denom)
-        if not return_mean:
-            return (x_var,)
-
-        x_mean = x_mean if keepdim else squeeze(x_mean, axis)
-        return x_var, x_mean
-
-    def var_mean_helper_(x, *, axis, correction, keepdim, return_mean):
-        out_dtype = x.get_dtype()
-        compute_dtype = get_computation_dtype(out_dtype)
-        x = to_dtype(x, compute_dtype, copy=False)
-        kwargs = dict(
-            x=x,
-            axis=axis,
-            correction=correction,
-            keepdim=keepdim,
-            return_mean=return_mean,
-        )
-        output = (
-            var_mean_sum_(**kwargs)
-        )
-        output = tuple(to_dtype(x, out_dtype, copy=False) for x in output)
-        return output[0] if not return_mean else output
-
-    @register_lowering(aten.var_mean)
-    def var_mean(x, axis=None, *, correction=None, keepdim=False):
-        return var_mean_helper_(
-            x, axis=axis, correction=correction, keepdim=keepdim, return_mean=True
-        )
-
-    @register_lowering([aten.var, prims.var])
-    def var_(x, axis=None, *, correction=None, keepdim=False):
-        return var_mean_helper_(
-            x, axis=axis, correction=correction, keepdim=keepdim, return_mean=False
-        )
 
     def inductor_embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
         if sparse:
@@ -2432,139 +2252,5 @@ def _register_npu_inductor_fallbacks():
             node_name=node_name
         )
 
-    def lowering_index_select(weight, dim, indices, traced_graph, node_name):
-        if not isinstance(weight, TensorBox):
-            raise TypeError(f"Expected weight to be a TensorBox, got {type(weight)}.")
-        if not isinstance(indices, TensorBox):
-            raise TypeError(f"Expected indices to be a TensorBox, got {type(indices)}.")
-        if "int" not in str(indices.get_dtype()):
-            raise TypeError(f"indices must have integer dtype, got {indices.get_dtype()}.")
-        indices_loader = indices.make_loader()
-        indices_ndim = len(indices.get_size())
-        weight_size = weight.get_size()
-        new_size = [*indices.get_size(), *weight_size[1:]]
 
-        def fn(idx):
-            if len(idx) != len(new_size):
-                raise ValueError(f"Length mismatch: len(idx)={len(idx)} != len(new_size)={len(new_size)} ({idx} != {new_size})")
-            var_index = indices_loader(idx[:indices_ndim])
-            set_indirect = ops.indirect_indexing(var_index, weight_size[0])
-            weight_idx = [set_indirect] + [*idx[indices_ndim:]]
-            index_loader = weight.data.make_indexer()
-            loader_name = weight.data.get_name()
-            return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[0]))
-        return Pointwise.create(
-            device=weight.get_device(),
-            dtype=weight.get_dtype(),
-            inner_fn=fn,
-            ranges=new_size,
-            traced_graph=traced_graph,
-            node_name=node_name
-        )
 
-    @register_lowering(aten.embedding, type_promotion_kind=None)
-    def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
-        node = V.current_node
-        if node.meta.get("skip_lowering", False):
-            return lowering.fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
-        input_graphs = fetch_graphs([weight, indices])
-        node_name = f'embedding_{next(node_id)}'
-        new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.embedding.default, node_name, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
-        return lowering_index_select(weight, 0, indices, new_graph, node_name)
-
-    @register_lowering(aten.cat)
-    def cat(inputs, dim=0):
-        if len(inputs) == 1:
-            return clone(inputs[0])
-
-        from torch_npu._inductor import ir as npu_ir
-        from torch_npu._inductor.config import lowering_cat_with_concat_kernel
-        if lowering_cat_with_concat_kernel:
-            def is_reindex_view(x) -> bool:
-                if isinstance(x, (TensorBox, ir.StorageBox)):
-                    return is_reindex_view(x.data)
-                if isinstance(x, ir.View) and "ModularIndexing" in x.reindex_str():
-                    return True
-                return False
-
-            for inp in inputs:
-                if is_reindex_view(inp):
-                    return TensorBox(npu_ir.ConcatKernel.create(inputs, dim, True))
-
-            input_dims = len(inputs[0].get_size())
-            if input_dims > 1 and (dim == -1 or dim == input_dims - 1):
-                return TensorBox(npu_ir.ConcatKernel.create(inputs, dim, False))
-            else:
-                return lowering.fallback_handler(aten.cat.default)(inputs, dim)
-        else:
-            dim = _validate_dim(inputs[0], dim, 0)
-            dtype = lowering.get_promoted_dtype(
-                *inputs,
-                type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
-
-            )
-            inputs = [to_dtype(inp, dtype) for inp in inputs]
-            return TensorBox(ir.ConcatKernel.create(inputs, dim))
-
-    @register_lowering(aten.native_layer_norm)
-    def native_layer_norm(
-        x,
-        normalized_shape, 
-        weight=None,
-        bias=None,
-        eps=1e-5
-    ):
-        if x.dtype == torch.bfloat16 or x.dtype == torch.float16:
-            return lowering.fallback_handler(aten.native_layer_norm.default)(x, normalized_shape, weight, bias, eps)
-        if not isinstance(normalized_shape, (list, tuple)):
-            normalized_shape = (normalized_shape,)
-        
-        normalized_ndim = len(normalized_shape)
-        input_shape = x.get_size()
-        
-        reduce_dims = list(range(len(input_shape) - normalized_ndim, len(input_shape)))
-        
-        var, mean = var_mean_helper_(
-            x=x,
-            axis=reduce_dims,
-            correction=0,
-            keepdim=True,
-            return_mean=True
-        )
-        
-        x_normalized = sub(x, mean)
-        eps_tensor = ir.IndexingConstant(index=eps, dtype=var.get_dtype(), device=var.get_device())
-        eps_tensor = ExpandView.create(eps_tensor, var.get_size())
-        var_eps = add(var, eps_tensor)
-        inv_std = rsqrt(var_eps)
-        normalized = mul(x_normalized, inv_std)
-        
-        if weight is not None:
-            normalized = mul(normalized, weight)
-        if bias is not None:
-            normalized = add(normalized, bias)
-        
-        return normalized, mean, inv_std
-
-    lowering.make_fallback(aten._log_softmax)
-    lowering.make_fallback(aten.nll_loss_forward)
-    
-    @register_lowering(triton_kernel_wrapper_mutation)
-    def triton_kernel_wrap_(
-        *,
-        kernel_idx,
-        constant_args_idx,
-        grid,
-        tma_descriptor_metadata,
-        kwargs,
-    ):
-        from torch._higher_order_ops.triton_kernel_wrap import kernel_side_table
-
-        constant_args = kernel_side_table.get_constant_args(constant_args_idx)
-        ir.UserDefinedTritonKernel(
-            kernel_idx=kernel_idx,
-            grid=grid,
-            tma_descriptor_metadata=tma_descriptor_metadata,
-            kernel_args={**kwargs, **constant_args},
-        )
-        return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}
