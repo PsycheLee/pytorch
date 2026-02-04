@@ -54,7 +54,7 @@ def get_cxx_compiler():
     cxx = os.environ.get("CXX") or os.environ.get("CC")
     if cxx:
         return cxx
-    for compiler in ["clang++", "g++"]:
+    for compiler in ["g++", "clang++"]:
         if path := shutil.which(compiler):
             return path
     raise RuntimeError("Failed to find C++ compiler (tried clang++, g++)")
