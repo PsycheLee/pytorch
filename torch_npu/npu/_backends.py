@@ -97,3 +97,4 @@ def get_soc_version():
     torch_npu.npu._lazy_init()
     soc_version = torch_npu._C._npu_get_soc_version()
     return soc_version
+# ci test    
