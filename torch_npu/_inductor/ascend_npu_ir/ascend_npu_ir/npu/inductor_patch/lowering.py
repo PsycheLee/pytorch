@@ -6546,6 +6546,16 @@ def div_prim(a, b):
     return make_pointwise(fn)(a, b)
 
 
+@register_lowering([aten.sub], broadcast=True)
+def sub(a, b):
+    if isinstance(a, Number):
+        return add(mul(b, -1), a)
+    else:
+        fn = ops_wrapper(aten.sub.__name__)
+        fn = register_fn_to_aten_fn(fn, aten.sub)
+        return make_pointwise(fn)(a, b)
+
+
 @register_lowering(
     [aten.true_divide, aten.div.Tensor],
     broadcast=True,
@@ -6879,7 +6889,6 @@ relu = register_pointwise(aten.relu)
 sigmoid = register_pointwise_numeric_ldf64(aten.sigmoid)
 sqrt = register_pointwise_numeric_ldf64(aten.sqrt)
 square = register_pointwise(aten.square)
-sub = register_pointwise(aten.sub, allow_alpha=True)
 register_pointwise_numeric_ldf64(aten.cos)
 register_pointwise_numeric_ldf64(aten.sin)
 abs = register_pointwise(aten.abs)
