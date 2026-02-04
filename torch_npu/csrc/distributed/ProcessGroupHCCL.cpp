@@ -1380,7 +1380,12 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
 #endif
 
     LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor completed.";
+<<<<<<< HEAD
     TORCH_NPU_HCCL_LOGI("process group destroyed, group id is %s.", options_->group_id.c_str());
+=======
+    ASCEND_LOGI("process group destroyed, group id is %s.", options_->group_id.c_str());
+    logger->info("process group destroyed, group id is %s.", options_->group_id.c_str());
+>>>>>>> 53ac061ce (refactor shutdown and destructor to match torch behavior)
 }
 
 #ifndef BUILD_LIBTORCH
