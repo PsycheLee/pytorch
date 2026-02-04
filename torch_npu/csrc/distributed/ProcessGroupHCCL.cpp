@@ -1270,7 +1270,7 @@ void ProcessGroupHCCL::waitForFutureOrTimeout(
     }
 }
 
-void ProcessGroupHCCL::shutdown(c10::optional<std::string> reason)
+void ProcessGroupHCCL::shutdown()
 {
     LOG(INFO) << logPrefix() << "Starting to destroy process group, flushing operations.";
     
