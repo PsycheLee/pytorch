@@ -30,7 +30,7 @@ class TestUnfoldDualReductionPass(TestUtils):
         return gm
 
     def _apply_pass(self, gm, skip_meta=False):
-        if skip_meta is True:
+        if skip_meta is False:
             gm = self._setup_meta_for_inductor_simulation(gm)
         unfold_dual_reduction_pass(gm.graph)
         gm.graph.lint()
