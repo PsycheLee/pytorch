@@ -15,6 +15,7 @@ from torch._inductor.codegen.simd import schedule_log, scheduler, WhyNoFuse, Tri
 from torch._inductor.codegen.triton import (TritonScheduling, log, config)
 from torch._inductor.codegen.triton import (
     TritonScheduling,
+    BaseSchedulerNode,
     config,
     schedule_log,
     get_fused_kernel_name,
@@ -57,6 +58,36 @@ def flatten_groups(nums):
         else:
             res.append(i)
     return res
+
+
+@classmethod
+def are_long_distant_nodes(
+    self, node1: BaseSchedulerNode, node2: BaseSchedulerNode
+) -> bool:
+    """
+    This function prevents fusion for nodes that can increase memory
+    footprint. This problem is more common in horizontal fusion, where nodes
+    that are far apart in the original order get fused, lengthening the live
+    intervals of tensors. This is very evident in models with activation
+    checkpointing, where the recomputed nodes from different checkpointed
+    regions get fused and significantly increase the memory footprint.
+
+    The current attempt is a quick, possibly hacky, heuristic to prevent the
+    fusion of nodes that are far away in the original order.
+
+    A better but difficult to implement heurisitic would be to use live
+    intervals of the buffers, find region of peak pressure in the original
+    program and prevent fusion that crosses that peak region. We might need
+    special care or good approximation in this implementation, as fusion of
+    node changes live intervals, and re-computing live intervals and peak
+    memory after each fusion can introduce large compilation overhead.
+    """
+    proximity_score = max(
+        abs(node1.min_order - node2.max_order),
+        abs(node2.min_order - node1.max_order),
+    )
+    # GPU default score is 64, A5 use 20 to avoiding runtime errors in large kernels.
+    return proximity_score > 20
 
 
 @classmethod
@@ -210,6 +241,8 @@ class NPUTritonScheduling(TritonScheduling):
                 if config.triton.descriptive_names
                 else ""
             )
+            if len(fused_name) > 35:
+                fused_name = fused_name[0:35]
             kernel_category = get_kernel_category_by_source_code(src_code)[:3]
             kernel_name = "_".join(
                 ["triton", kernel_category, fused_name, wrapper.next_kernel_suffix()]
@@ -569,7 +602,7 @@ class NPUTritonScheduling(TritonScheduling):
             if kernel.inside_reduction:
                 kernel.reduce_analysis = ReductionAnalysis(kernel)
                 # pure_simt_kernel, high dim reduction don't use persitent reduction
-                if kernel.is_pure_simt_kernel() and kernel.reduction_dim() != len(kernel.golden_var_list) - 1:
+                if kernel.is_unified_simt_kernel() and kernel.reduction_dim() != len(kernel.golden_var_list) - 1:
                     kernel.persistent_reduction = False
             # no_loop_axis depends on persistent reduction
             split_tiling.select_no_loop_axis()
