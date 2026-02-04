@@ -209,7 +209,8 @@ def parse_backend_yaml(
     if not isinstance(yaml_values, dict):
         raise TypeError("yaml_values is not dict")
 
-    valid_keys = ['backend', 'cpp_namespace', 'supported', 'autograd', 'custom', 'custom_autograd', 'symint', 'quant']
+    # NestedTensor is a stub for now. (Not yet implemented.)
+    valid_keys = ['backend', 'cpp_namespace', 'supported', 'autograd', 'custom', 'custom_autograd', 'symint', 'quant', 'nestedtensor']
 
     yaml_backend = yaml_values.pop('backend', None)
     true_backend = 'PrivateUse1' if yaml_backend == 'NPU' else yaml_backend
@@ -273,6 +274,11 @@ def parse_backend_yaml(
         raise TypeError(f'expected "quant" to be a list, but got: {quant}')
     quant = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in quant]
 
+    nestedtensor = yaml_values.pop('nestedtensor', [])
+    if not isinstance(nestedtensor, list):
+        raise TypeError(f'expected "nestedtensor" to be a list, but got: {nestedtensor}')
+    nestedtensor = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in nestedtensor]
+
     # custom_supported is only supported for filt expose api, and is not useful here.
     yaml_values.pop('custom_supported', [])
     if (len(yaml_values.keys()) > 0):
@@ -313,6 +319,13 @@ the behavior of autograd for some operators on your backend. However "Autograd{b
         if quant_key in backend_indices:
             raise KeyError("quant_key should not be in backend_indices.")
         backend_indices[str(backend_key) + quant_key] = quant_idx
+
+    nestedtensor_key = "Nestedtensor"
+    if len(nestedtensor) > 0:
+        nestedtensor_idx = create_backend_index(nestedtensor, symint_set, backend_key, native_functions_map, cpp_namespace)
+        if nestedtensor_key in backend_indices:
+            raise KeyError("nestedtensor_key should not be in backend_indices.")
+        backend_indices[str(backend_key) + nestedtensor_key] = nestedtensor_idx
 
     # check_grouped_native_functions(backend_key, autograd_key, backend_indices, grouped_native_functions)
     return ParsedExternalYaml(true_backend, backend_key, autograd_key, cpp_namespace, backend_indices)
@@ -591,6 +604,54 @@ m.impl("${schema}", TORCH_FN(op_plugin::${kernel}));"""
         ).split('\n'),
     })
 
+def gen_nestedtensor_register(
+    fm: FileManager,
+    backend_indices: BackendIndex,
+):
+    ns_helper = NamespaceHelper(namespace_str="at")
+
+    nestedtensor_dict: Dict[str, str] = {}
+    for op_name, metadata in backend_indices.index.items():
+        nestedtensor_dict[op_name] = metadata.kernel
+
+    static_template = CodeTemplate(
+        """\
+TORCH_LIBRARY_IMPL(aten, $dispatch_key, m) {
+$dispatch_registrations_body
+m.impl("unbind.int", TORCH_FN(at::native::NestedTensor_unbind));
+m.impl("values", TORCH_FN(at::native::values_nested));
+m.impl("_nested_tensor_size", TORCH_FN(at::native::_nested_tensor_size));
+};"""
+    )
+    kernel_template = CodeTemplate(
+        """\
+m.impl("${schema}", TORCH_FN(op_plugin::${kernel}));"""
+    )
+    static_init_dispatch_registrations = static_template.substitute(
+        dispatch_key="NestedTensorPrivateUse1",
+        dispatch_registrations_body=[kernel_template.substitute(schema=kv[0], kernel=kv[1]) for kv in nestedtensor_dict.items()]
+    )
+    fm.write_with_template(f'NestedTensorRegister.cpp', 'RegisterDispatchKey.cpp', lambda: {
+        'extra_cuda_headers': '',
+        'external_backend_headers': '',
+        'namespaced_headers': '',
+        'DispatchKey': 'NPU',
+        'dispatch_headers': '',
+        'ops_headers': '',
+        'dispatch_helpers': '',
+        'dispatch_definitions': fm.substitute_with_template(
+            'RegisterDispatchDefinitions.ini',
+            lambda: {
+                'ns_prologue': ns_helper.prologue,
+                'ns_epilogue': ns_helper.epilogue,
+                'static_init_dispatch_registrations': static_init_dispatch_registrations,
+                'deferred_dispatch_registrations': '',
+                'dispatch_namespace': '',
+                'dispatch_namespaced_definitions': '',
+                'dispatch_anonymous_definitions': '',
+            },
+        ).split('\n'),
+    })
 
 def gen_functionalization(fm: FileManager,
         selector: "SelectiveBuilder",
@@ -735,6 +796,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
             )
 
         gen_quantize_register(fm, backend_indices=backend_indices["NPUQuantize"])
+        gen_nestedtensor_register(fm, backend_indices=backend_indices["NPUNestedtensor"])
 
         pta_template_dir = os.path.join(pathlib.Path(__file__).parent.absolute(), "templates")
         fm = FileManager(install_dir=output_dir, template_dir=pta_template_dir, dry_run=dry_run)
