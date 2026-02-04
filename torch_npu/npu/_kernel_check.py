@@ -85,3 +85,4 @@ class KernelPathManager:
             os.remove(lock_file)
         except FileNotFoundError as err:
             _print_info_log(err)
+# ci test
