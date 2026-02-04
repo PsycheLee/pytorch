@@ -984,19 +984,19 @@ def define_npu_kernel_type(loop_body):
                     return NPUKernelType.SIMT_ONLY
                     
             elif check_pointwise_op(reduction_index):
-                if reduction_index not in node_map:
-                    continue
-                pointwise_node = node_map[reduction_index]
+                pointwise_node = node_map.get(reduction_index, None)
+                if pointwise_node is None:
+                    continue           
                 pointwise_inputs = pointwise_node.args
                 for pointwise_input in pointwise_inputs:
                     if 'load' not in pointwise_input.name:
                         continue
-                    if node_map.get(pointwise_input.name, None) is None:
+                    load_node = node_map.get(pointwise_input.name, None)
+                    if load_node is None:
                         continue
-                    load_node = node_map[pointwise_input.name]
-                    if load_node.args[load_index_pos].name not in node_map:
-                        continue
-                    get_load_index = node_map[load_node.args[load_index_pos].name]
+                    get_load_index = node_map.get(load_node.args[load_index_pos].name, None)
+                    if get_load_index is None:
+                        continue                 
                     load_index = get_load_index.args[0]
                     if load_index not in loop_body.indexing:
                         continue
