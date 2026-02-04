@@ -21,3 +21,4 @@ class NPUFFTPlanCache:
 
     def clear(self):
         torch_npu._C._npu_clear_fft_plan_cache()
+# ci test
