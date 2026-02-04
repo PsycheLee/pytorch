@@ -908,7 +908,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         #  fasta is not support simt/simt_mix autotune
         if NPUKernelType(inductor_meta.get("npu_kernel_type", "simd")) != NPUKernelType.SIMD:
             self.use_origin_autotuner = True
-            log.info(f"kernel is simt: {self.get_fn_name()}, kernel type: {inductor_meta.get('npu_kernel_type')}")
 
         if self.use_origin_autotuner:
             self.configs = self.expert_configs
@@ -1199,7 +1198,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 final_configs = temp_final_configs
                 give_config_core_num = temp_give_config_core_num
 
-        fast_a_log_message(content='Expert method find ub max usage {} times compile totally'.format(
+        fast_a_log_message(content='Expert method find ub max usage use {} times compile totally'.format(
             turn_num + 1), tag='binary filter')
 
         if self.precompiled_thread_num <= 10:
