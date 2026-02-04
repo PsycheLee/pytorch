@@ -129,7 +129,7 @@ def _init_set(input_list, output_set):
 
 
 def _register_npu_inductor_fallbacks():
-    enable_fallback_list = os.environ.get('ENABLE_FALLBACK_LIST', '0').lower() in ('1', 'true', 'yes')
+    enable_fallback_list = os.environ.get('ENABLE_FALLBACK_LIST', '1').lower() in ('1', 'true', 'yes')
     if get_soc_version() >= 250 and enable_fallback_list:
         fallback_overload_set = set()
         _init_set(FALLBACK_LIST, fallback_overload_set)
