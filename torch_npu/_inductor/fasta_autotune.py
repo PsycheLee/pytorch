@@ -910,7 +910,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             self.use_origin_autotuner = True
 
         if self.use_origin_autotuner:
-            self.configs = self.origin_configs
+            self.configs = self.expert_configs
             return
 
         if FASTA_SETTING.autotune_method == "Expert":
