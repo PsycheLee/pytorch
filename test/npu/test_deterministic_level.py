@@ -8,9 +8,9 @@ from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion
 
 
 @unittest.skip("This test is not supported yet")
-class TestStrongConsistency(TestCase):
-    def test_are_consistent_algorithms_enable(self):
-        self.assertEqual(torch_npu.npu.are_consistent_algorithms_enable(), True)
+class TestCompatibleImpl(TestCase):
+    def test__get_deterministic_level(self):
+        self.assertEqual(torch_npu.npu._get_deterministic_level(), 2)
 
     @SkipIfNotGteCANNVersion("9.0.0")
     def test_npu_matmul(self):
@@ -27,5 +27,5 @@ class TestStrongConsistency(TestCase):
 
 
 if __name__ == "__main__":
-    torch_npu.npu.use_consistent_algorithms(True)
+    torch_npu.npu.set_deterministic_level(2)
     run_tests()
