@@ -1,5 +1,5 @@
 # Ascend Extension for PyTorch
-
+1
 ## Overview
 
 This repository develops the **Ascend Extension for PyTorch** named **torch_npu** to adapt **Ascend NPU** to **PyTorch** so that developers who use the **PyTorch** can obtain powerful compute capabilities of **Ascend AI Processors**.
