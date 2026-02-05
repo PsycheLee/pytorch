@@ -1,6 +1,7 @@
 #include "AclInterface.h"
-#include "AclCallDecorator.h"
+#include <unistd.h>
 #include <dlfcn.h>
+#include "AclCallDecorator.h"
 #include "third_party/op-plugin/op_plugin/utils/op_api_common.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
@@ -365,6 +366,13 @@ aclError AclIpcOpenEventHandle(aclrtIpcEventHandle handle, aclrtEvent *event)
 bool IsSupportIpcEvent()
 {
     const static bool is_support = []() -> bool {
+        constexpr long supported_page_size = 4096;
+        long size = sysconf(_SC_PAGE_SIZE);
+        if (size != supported_page_size) {
+            ASCEND_LOGD("IsSupportIpcEvent return false because page size %ld is not supported.", size);
+            return false;
+        }
+
         if (!IsExistCreateEventExWithFlag()) {
             ASCEND_LOGD("IsSupportIpcEvent return false because aclrtCreateEventExWithFlag does not exist.");
             return false;
@@ -1244,7 +1252,7 @@ aclError AclrtIpcMemGetExportKey(void *devPtr, size_t size, char *key, size_t le
 
 aclError AclrtIpcMemSetImportPid(const char *key, int32_t *pid, size_t num)
 {
-    ACL_CALL_LOG("aclrtIpcMemSetImportPid", "key=" << (key ? key : "nullptr") << ", pid=" << pid << ", num=" << num);
+    ACL_CALL_LOG("aclrtIpcMemSetImportPid", "has_key=" << (key != nullptr) << ", pid=" << pid << ", num=" << num);
     typedef aclError (*AclrtIpcMemSetImportPid)(const char *, int32_t *, size_t);
     static AclrtIpcMemSetImportPid func = nullptr;
     if (func == nullptr) {
@@ -1257,8 +1265,7 @@ aclError AclrtIpcMemSetImportPid(const char *key, int32_t *pid, size_t num)
 
 aclError AclrtIpcMemImportByKey(void **devPtr, const char *key, uint64_t flag)
 {
-    ACL_CALL_LOG("aclrtIpcMemImportByKey", "devPtr=" << devPtr << ", key=" << (key ? key : "nullptr")
-             << ", flag=" << flag);
+    ACL_CALL_LOG("aclrtIpcMemImportByKey","devPtr=" << devPtr << ", has_key=" << (key != nullptr) << ", flag=" << flag);
     typedef aclError (*AclrtIpcMemImportByKey)(void **, const char *, uint64_t);
     static AclrtIpcMemImportByKey func = nullptr;
     if (func == nullptr) {
@@ -1271,7 +1278,7 @@ aclError AclrtIpcMemImportByKey(void **devPtr, const char *key, uint64_t flag)
 
 aclError AclrtIpcMemClose(const char *key)
 {
-    ACL_CALL_LOG("aclrtIpcMemClose", "key=" << (key ? key : "nullptr"));
+    ACL_CALL_LOG("aclrtIpcMemClose", "has_key=" << (key != nullptr));
     typedef aclError (*AclrtIpcMemClose)(const char *);
     static AclrtIpcMemClose func = nullptr;
     if (func == nullptr) {
