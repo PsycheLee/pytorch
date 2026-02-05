@@ -99,12 +99,6 @@ FALLBACK_LIST = []
 LOWERING_OVERLOAD_OP = [
     aten.cumsum,
     aten.mean,
-    aten.max,
-    aten.min,
-    aten.amin,
-    aten.amax,
-    aten.argmax,
-    aten.argmin,
 
     aten.var_mean,
     aten.var,

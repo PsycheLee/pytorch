@@ -44,7 +44,6 @@ from torch._inductor.lowering import (
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._inductor.lowering import (unsqueeze, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view, check_and_broadcast_indices, index_output_size_and_inner_fn, expand, clone, new_empty, scatter_fallback, full_like)
 from torch._inductor.virtualized import V, ops
-from torch_npu.npu._backends import get_soc_version
 from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from torch_npu.npu._backends import get_soc_version
 from torch_npu._inductor import ir as npu_ir
@@ -76,40 +75,6 @@ def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=Fal
         raise RuntimeError(f"Unsupported fallback {op} with type {type(op)}")
 
 make_fallback = npu_make_fallback
-
-
-def make_reduction(reduction_type: str, override_return_dtype=None):
-    def inner(x, axis=None, keepdims=False, *, dtype=None):
-        kwargs = _make_reduction_inner(
-            x,
-            axis=axis,
-            keepdims=keepdims,
-            dtype=dtype,
-            override_return_dtype=override_return_dtype,
-        )
-        result = Reduction.create(reduction_type=reduction_type, input_node=x, **kwargs)
-        if isinstance(
-                result.data.data, Reduction
-        ):  # Only realize if reduction isn't unrolled
-            size = x.get_size()
-            axis = set(_validate_reduction_axis(x, axis))
-            kept_idx = []
-            reduced_idx = []
-            for i in range(len(size)):
-                if i in axis:
-                    reduced_idx.append(i)
-                else:
-                    kept_idx.append(i)
-
-            object.__setattr__(result.data.data, "kept_idx", kept_idx)
-            object.__setattr__(result.data.data, "reduced_idx", reduced_idx)
-
-            result.realize()
-        return result
-
-    return inner
-
-lowering.make_reduction = make_reduction
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
@@ -150,36 +115,6 @@ def _register_npu_inductor_fallbacks():
     for op in overload_op_set:
         if op in lowerings:
             del lowerings[op]
-
-    # register the reductions useing custom make_reduction
-    reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
-    reduce_amin = register_lowering(aten.amin)(make_reduction("min"))
-    reduce_argmax = register_lowering(aten.argmax)(
-        make_reduction("argmax", override_return_dtype=torch.int64)
-    )
-    reduce_argmin = register_lowering(aten.argmin)(
-        make_reduction("argmin", override_return_dtype=torch.int64)
-    )
-
-    @register_lowering(aten.max, type_promotion_kind=None)
-    def reduce_max(x, dim=None, keepdim=False):
-        if dim is not None:
-            return (
-                reduce_amax(x, axis=dim, keepdims=keepdim),
-                reduce_argmax(x, axis=dim, keepdims=keepdim),
-            )
-
-        return reduce_amax(x, axis=None, keepdims=keepdim)
-
-    @register_lowering(aten.min, type_promotion_kind=None)
-    def reduce_min(x, dim=None, keepdim=False):
-        if dim is not None:
-            return (
-                reduce_amin(x, axis=dim, keepdims=keepdim),
-                reduce_argmin(x, axis=dim, keepdims=keepdim),
-            )
-
-        return reduce_amin(x, axis=None, keepdims=keepdim)
 
     @register_lowering(aten.mean)
     def mean(x, axis=None, keepdim=False, *, dtype=None):

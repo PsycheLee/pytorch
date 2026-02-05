@@ -37,7 +37,7 @@ else:
     from .config import log as npulog
     from .decomposition import _register_npu_inductor_decompositons
     from .graph import patch_count_bytes
-    from .lowering import make_reduction, npu_make_fallback
+    from .lowering import npu_make_fallback
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
     from .runtime import _load_cached_autotuning
@@ -79,7 +79,6 @@ else:
 
     device = get_interface_for_device("npu")
 
-    inductor_lowering.make_reduction = make_reduction
     inductor_lowering.make_fallback = npu_make_fallback
 
 
