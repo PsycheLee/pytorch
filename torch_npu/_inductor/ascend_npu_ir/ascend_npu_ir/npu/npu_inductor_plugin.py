@@ -52,7 +52,6 @@ try:
 except:
     from torch_npu.npu.utils import device_count
 
-from ..npu.codegen.akg import AkgScheduling
 from ..npu.codegen.mlir import NpuMlirScheduling
 from ..npu.codegen.wrapper import NpuMlirWrapperCodeGen
 from ..npu.npu_lowering import _register_npu_inductor_fallbacks
@@ -62,7 +61,10 @@ from ..npu.utils import (
     logger,
 )
 from .. import config as anir_config
-from . import npu_patch_deprecated, torch_mlir_patch
+from . import npu_patch_deprecated
+if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
+    # Apply torch-mlir importer patches only for mlir backend.
+    from . import torch_mlir_patch  # noqa: F401
 from .npu_meta import npu_patch_meta
 
 _triton.has_triton = lambda: False
@@ -90,7 +92,7 @@ aten = torch.ops.aten
 if os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1':
     try:
         import akg
-        import torch_mlir
+        from ..npu.codegen.akg import AkgScheduling
         register_backend_for_device("npu", AkgScheduling, NpuMlirWrapperCodeGen)
     except:
         logger.warning(f"akg not found, fallback to torch-mlir for compilation.")
