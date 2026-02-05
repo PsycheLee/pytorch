@@ -32,12 +32,6 @@ from torch.fx.graph_module import (
 )
 import torch_npu
 
-try:
-    from torch_mlir import ir
-    import torch_mlir
-    from torch_mlir.dialects import func as func_dialect
-except ImportError:
-    print("Can NOT find torch_mlir, INSTALL it first.")
 
 from ..build_info import ABI_TAG
 
@@ -423,6 +417,7 @@ def get_num_call_functions(graph):
             break
     return num_call_functions
 
+
 class MLIRProcessor:
     def __init__(self, bisheng_install_path: str = None):
         """
@@ -432,9 +427,32 @@ class MLIRProcessor:
         """
         bisheng_install_path = os.getenv('BISHENG_INSTALL_PATH', '')
         self.bisheng_torch_mlir_path = os.path.join(bisheng_install_path, "bishengir-opt")
+        self._torch_mlir = None
+        self._ir = None
+        self._func_dialect = None
+
+    def _ensure_torch_mlir(self):
+        if self._torch_mlir is not None:
+            return
+        try:
+            import torch_mlir
+            from torch_mlir import ir
+            from torch_mlir.dialects import func as func_dialect
+        except ImportError as e:
+            raise ImportError(
+                "torch_mlir is required when using MLIRProcessor. "
+                "Please install torch_mlir or avoid MLIR backend paths."
+            ) from e
+
+        self._torch_mlir = torch_mlir
+        self._ir = ir
+        self._func_dialect = func_dialect
         
-    def extract_function(self, module: ir.Module) -> func_dialect.FuncOp:
+    def extract_function(self, module: Any) -> Any:
         """从MLIR模块中提取主函数并添加标记属性"""
+        self._ensure_torch_mlir()
+        ir = self._ir
+        func_dialect = self._func_dialect
         with module.context:
             for func in module.body.operations:
                 if isinstance(func, func_dialect.FuncOp):
@@ -442,14 +460,17 @@ class MLIRProcessor:
                     return func
         raise ValueError("No valid FuncOp found in module")
     
-    def rebuild_mlir_module(self, module_str: str) -> ir.Module:
+    def rebuild_mlir_module(self, module_str: str) -> Any:
         """从字符串重新构建MLIR模块"""
+        self._ensure_torch_mlir()
+        ir = self._ir
+        torch_mlir = self._torch_mlir
         with ir.Context() as ctx:
             ctx.allow_unregistered_dialects = True
             torch_mlir.dialects.torch.register_dialect(ctx)
             return ir.Module.parse(module_str)
     
-    def get_signature(self, func: func_dialect.FuncOp) -> tuple:
+    def get_signature(self, func: Any) -> tuple:
         """获取函数的签名信息：类型签名、输出数量和张量维度"""
         func_type = func.type
         signature = {}
@@ -473,7 +494,7 @@ class MLIRProcessor:
         return signature, num_outputs, ranks
     
     def process_mlir(self, 
-                    module: Union[str, ir.Module], 
+                    module: Union[str, Any], 
                     get_sig: bool = True, 
                     dynamic: bool = False) -> tuple:
         """
@@ -505,7 +526,7 @@ class MLIRProcessor:
         return func_str, kernel_info
     
     def get_named_op_str(self,
-                        module: Union[str, ir.Module],
+                        module: Union[str, Any],
                         kernel_name: str,
                         dynamic: bool = False) -> Dict[str, Any]:
         """
