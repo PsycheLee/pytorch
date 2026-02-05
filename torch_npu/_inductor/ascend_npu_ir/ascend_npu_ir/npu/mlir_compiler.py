@@ -11,6 +11,7 @@ import shutil
 
 import torch
 import torch_npu
+from torch_npu._C.mlir import load_kernel_binary
 from torch._inductor.compile_fx import clone_preserve_strides
 from torch._inductor.runtime.cache_dir_utils import triton_cache_dir
 
@@ -22,7 +23,6 @@ from .utils import (
 )
 from .. import config as anir_config
 from ..cache import get_cache_manager
-from .._C import load_kernel_binary
 from .codegen.cpp_wrapper import cpp_launcher
 
 
