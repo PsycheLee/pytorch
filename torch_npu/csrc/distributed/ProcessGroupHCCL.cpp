@@ -2161,6 +2161,32 @@ std::exception_ptr ProcessGroupHCCL::checkForHCCLErrorsInternal(
     return nullptr;
 }
 
+char* hccl_root_info_to_hex_string(const HcclRootInfo* info) {
+    if (!info) {
+        return NULL; // 参数校验
+    }
+
+    // 动态分配字符串空间（每个字节需要 2 个字符 + 1 个空格 + 1 个终止符）
+    size_t buffer_size = HCCL_ROOT_INFO_BYTES * 3 + 1; // 每字节 "XX " 形式 + 终止符
+    char* output_buffer = (char*)malloc(buffer_size);
+    if (!output_buffer) {
+        return NULL; // 内存分配失败
+    }
+
+    // 将字节数据格式化为字符串
+    char* ptr = output_buffer;
+    for (int i = 0; i < HCCL_ROOT_INFO_BYTES; ++i) {
+        ptr += sprintf(ptr, "%02X ", (unsigned char)info->internal[i]);
+    }
+
+    // 移除末尾多余的空格
+    if (ptr > output_buffer) {
+        *(ptr - 1) = '\0';
+    }
+
+    return output_buffer; // 返回格式化后的字符串
+}
+
 void ProcessGroupHCCL::broadcastMasterID(
     HcclRootInfo* hcclID,
     bool isSingleP2POp,
@@ -2198,7 +2224,11 @@ void ProcessGroupHCCL::broadcastMasterID(
             auto vec = store_->get(storeKey);
             TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
             TCPStoreKeyList_.emplace(storeKey);
+            
+            ASCEND_LOGI("XFXFXF Before [broadcastMasterID]std::memcpy(hcclID, vec.data(), vec.size()) :%s", hccl_root_info_to_hex_string(&hcclID));
             std::memcpy(hcclID, vec.data(), vec.size());
+            ASCEND_LOGI("XFXFXF After [broadcastMasterID]std::memcpy(hcclID, vec.data(), vec.size()) :%s", hccl_root_info_to_hex_string(&hcclID));
+
         } catch (const std::exception& e) {
             std::string exceptionMsg = c10::str(
                 "[",
@@ -2474,9 +2504,16 @@ void ProcessGroupHCCL::createHCCLCommOrigin(
     HcclRootInfo hcclID;
     bool isSingleP2POp = commType == HcclCommType::P2P ? true : false;
     if (rank_ == 0 || (isSingleP2POp && p2pRank == 0)) {
+        // typedef struct HcclRootInfoDef {
+        //     char internal[HCCL_ROOT_INFO_BYTES];
+        // }  ;
+        ASCEND_LOGI("XFXFXF Before [createHCCLCommOrigin]HcclGetRootInfo(&hcclID) :%s", hccl_root_info_to_hex_string(&hcclID));
         HCCL_CHECK_ERROR(HcclGetRootInfo(&hcclID));
+        ASCEND_LOGI("XFXFXF After [createHCCLCommOrigin]HcclGetRootInfo(&hcclID) :%s", hccl_root_info_to_hex_string(&hcclID));
     }
+    ASCEND_LOGI("XFXFXF Before [createHCCLCommOrigin]broadcastMasterID(&hcclID, isSingleP2POp, devicesKey, p2pRank) :%s", hccl_root_info_to_hex_string(&hcclID));
     broadcastMasterID(&hcclID, isSingleP2POp, devicesKey, p2pRank);
+    ASCEND_LOGI("XFXFXF After [createHCCLCommOrigin]broadcastMasterID(&hcclID, isSingleP2POp, devicesKey, p2pRank) :%s", hccl_root_info_to_hex_string(&hcclID));
 
     c10_npu::OptionalNPUGuard npuGuard;
     auto startTime = std::chrono::steady_clock::now();
@@ -2495,10 +2532,14 @@ void ProcessGroupHCCL::createHCCLCommOrigin(
             case HcclCommType::DEFAULT:
                 if (commConfig != nullptr) {
                     checkHcclCommConfigValid(commConfig);
+                    ASCEND_LOGI("XFXFXF Before [createHCCLCommOrigin](HcclCommType::DEFAULT)(commConfig != nullptr)create_config(numRanks, rank, hcclID, commConfig) :%s", hccl_root_info_to_hex_string(&hcclID));
                     hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, commConfig);
+                    ASCEND_LOGI("XFXFXF After [createHCCLCommOrigin](HcclCommType::DEFAULT)(commConfig != nullptrc)reate_config(numRanks, rank, hcclID, commConfig) :%s", hccl_root_info_to_hex_string(&hcclID));
                 } else {
                     config = createHcclCommConfigWithOptions();
+                    ASCEND_LOGI("XFXFXF Before [createHCCLCommOrigin](HcclCommType::DEFAULT)(commConfig == nullptr)create_config(numRanks, rank, hcclID, commConfig) :%s", hccl_root_info_to_hex_string(&hcclID));
                     hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
+                    ASCEND_LOGI("XFXFXF After [createHCCLCommOrigin](HcclCommType::DEFAULT)(commConfig == nullptr)create_config(numRanks, rank, hcclID, commConfig) :%s", hccl_root_info_to_hex_string(&hcclID));
                 }
                 hcclComms[i]->hcclCommType = static_cast<int>(HcclCommType::DEFAULT);
                 break;
@@ -2506,7 +2547,9 @@ void ProcessGroupHCCL::createHCCLCommOrigin(
                 numRanks = 2;
                 rank = p2pRank;
                 getHcclCommConfig(&config, true);
+                ASCEND_LOGI("XFXFXF Before [createHCCLCommOrigin](HcclCommType::P2P)create_config(numRanks, rank, hcclID, commConfig) :%s", hccl_root_info_to_hex_string(&hcclID));
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
+                ASCEND_LOGI("XFXFXF After [createHCCLCommOrigin](HcclCommType::P2P)create_config(numRanks, rank, hcclID, commConfig) :%s", hccl_root_info_to_hex_string(&hcclID));
                 hcclComms[i]->hcclCommType = static_cast<int>(HcclCommType::P2P);
                 hcclComms[i]->p2pPeer = getP2pPeer();
                 break;
@@ -2668,7 +2711,9 @@ void ProcessGroupHCCL::createHCCLCommForZeroCopy(
     HcclRootInfo hcclID;
 
     if (envMap["local_rank"] == localRootRank) {
+        ASCEND_LOGI("XFXFXF Before [createHCCLCommForZeroCopy]HcclGetRootInfo(&hcclID) :%s", hccl_root_info_to_hex_string(&hcclID));
         HCCL_CHECK_ERROR(HcclGetRootInfo(&hcclID));
+        ASCEND_LOGI("XFXFXF After [createHCCLCommForZeroCopy]HcclGetRootInfo(&hcclID) :%s", hccl_root_info_to_hex_string(&hcclID));
     }
 
     HcclRootInfo* hcclID_ = &hcclID;
@@ -2681,7 +2726,9 @@ void ProcessGroupHCCL::createHCCLCommForZeroCopy(
         try {
             auto vec = store_->get(storeKey);
             TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
+            ASCEND_LOGI("XFXFXF Before [createHCCLCommForZeroCopy]std::memcpy(hcclID_, vec.data(), vec.size()) :%s", hccl_root_info_to_hex_string(&hcclID));
             std::memcpy(hcclID_, vec.data(), vec.size());
+            ASCEND_LOGI("XFXFXF After [createHCCLCommForZeroCopy]std::memcpy(hcclID_, vec.data(), vec.size()) :%s", hccl_root_info_to_hex_string(&hcclID));
         } catch (const std::exception& e) {
             std::string exceptionMsg = c10::str(
                 "[",
@@ -2709,7 +2756,9 @@ void ProcessGroupHCCL::createHCCLCommForZeroCopy(
     }
     // This HCCL comm is only created for zero copy and will not be used for HCCL operators.
     // So there is no need to pass HCCL comm config and specify HCCL comm name.
+    ASCEND_LOGI("XFXFXF Before [createHCCLCommForZeroCopy]HCCLComm::create(..) :%s", hccl_root_info_to_hex_string(&hcclID));
     hcclComms[0] = HCCLComm::create(std::stoi(envMap["local_world_size"]), std::stoi(envMap["local_rank"]), hcclID);
+    ASCEND_LOGI("XFXFXF After [createHCCLCommForZeroCopy]HCCLComm::create(..) :%s", hccl_root_info_to_hex_string(&hcclID));
     return;
 }
 
