@@ -45,7 +45,6 @@ supported:
   - set_.source_Tensor
   - squeeze
   - squeeze.dim
-  - to.dtype
   - _to_copy
   - tril_indices
   - triu_indices
