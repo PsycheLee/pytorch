@@ -808,4 +808,4 @@ def eliminate_dead_code(graph, changed, fn_name, POST=True):
         if POST:
             graph.lint()
             graph.eliminate_dead_code()
-        log.info(f"[inductor_fx_pass] {fn_name} works")
+        log.info(f"[inductor_fx] {fn_name} works")
