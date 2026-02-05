@@ -17,6 +17,8 @@ from torch import _TorchCompileWrapper
 import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
 
+use_jit_script = False
+
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
     def call_function(self, tx, args, kwargs):
@@ -188,6 +190,8 @@ def patch_inductor_wrapper():
         if self.config.get("npu_backend") == "mlir" or torch._inductor.config.npu_backend == "mlir":
             import os	 
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+            device_id = torch_npu.npu.current_device()
+            torch_npu._C._recovery_all_npu_stream(device_id)
             try:
                 import torch_mlir
                 from torch_mlir import ir
@@ -238,6 +242,24 @@ def patch_dynamo_optimize():
     torch._dynamo.optimize = npu_optimize
 
 
+def patch_base_schedulernode():
+    from torch._inductor.scheduler import BaseSchedulerNode
+    from torch._inductor.scheduler import ExternKernelSchedulerNode 
+
+    original_get_read_write_buffer_accesses = BaseSchedulerNode.get_read_write_buffer_accesses
+
+    def new_get_read_write_buffer_accesses(
+        self_instance, include_reads: bool, include_writes: bool
+    ) -> dict[str, int]:
+        if isinstance(self_instance, ExternKernelSchedulerNode):
+            return {}
+        return original_get_read_write_buffer_accesses(
+            self_instance, include_reads, include_writes
+        )
+
+    BaseSchedulerNode.get_read_write_buffer_accesses = new_get_read_write_buffer_accesses
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -247,3 +269,4 @@ def add_dynamo_methods():
     TensorVariable.call_method = TensorVariable_call_method
     patch_dynamo_optimize()
     patch_inductor_wrapper()
+    patch_base_schedulernode()

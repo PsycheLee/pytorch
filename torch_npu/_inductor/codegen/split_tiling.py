@@ -25,30 +25,21 @@ class SplitTiling:
 
         self.find_lowest_dimension()
         self.should_outer_reduce = False
-        self.possible_need_permute = self.find_possible_permutes()
+        self.contiguous_reduction = self.is_contiguous_reduction()
 
-    def find_possible_permutes(self):
-        if len(self.kernel.low_dims) <= 1:
-            return False
-        var_lists = []
-        low_dims = [self.kernel.sorted_axis[x].symbol() for x in self.kernel.low_dims]
-        for index in self.indexing:
-            var_stride = [
-                (key, coeff)
-                for key, coeff in index.as_coefficients_dict().items()
-                if not isinstance(key, sympy.Integer)
-            ]
-            var_stride.sort(key=lambda x: x[1])
-            var_list = tuple([x[0] for x in var_stride if x[0] in low_dims])
-            var_lists.append(var_list)
-        for i, var_list in enumerate(var_lists):
-            if len(var_list) < len(low_dims):
-                continue
-            for j, other in enumerate(var_lists):
-                if i == j or len(other) < len(low_dims):
-                    continue
-                if var_list != other:
-                    return True
+
+    def is_contiguous_reduction(self):
+        def is_continugous_axis(axis_list):
+            axis_set = set(axis_list)
+            return len(axis_set) == (max(axis_set) - min(axis_set) + 1)
+
+        if self.kernel.numof_reduction_axis() > 1:
+            golden_var_list = self.kernel.parse_golden_from_load_store_index()
+            reduction_dim_list = [] 
+            for i, x in enumerate(reversed(golden_var_list)):
+                if x.name[0] == 'r':
+                    reduction_dim_list.append(i)
+            return is_continugous_axis(reduction_dim_list)
         return False
 
     @classmethod
@@ -156,12 +147,16 @@ class SplitTiling:
                 if self.kernel.tiling_axis
                 else 1
             )
-            if self.kernel.numof_reduction_axis() > 1 and all(
-                self.kernel.range_tree_nodes[var].is_tiling_axis
-                for var in self.kernel.reduction_axis_list()
-            ):
-                return True
 
+            # currently, the maximum dim that triton-ascend support is 2
+            def can_stop():
+                return self.kernel.numof_reduction_axis() > 1 and all(
+                    self.kernel.range_tree_nodes[var].is_tiling_axis
+                    for var in self.kernel.reduction_axis_list()
+                ) and not self.contiguous_reduction
+                    
+            if can_stop():
+                return True
             return False
 
         def select_tiling(low_dim=True, reduction=True):
@@ -274,6 +269,8 @@ class SplitTiling:
 
     def find_lowest_dimension(self):
         def construct_low_dim():
+            low_dims = set()
+            high_dims = set()
             for index in self.indexing:
                 coefficients_dict = index.as_coefficients_dict()
                 for key, value in coefficients_dict.items():
@@ -283,9 +280,19 @@ class SplitTiling:
                     if key not in self.kernel.range_tree_nodes:
                         continue
 
+                    axis = self.kernel.range_tree_nodes[key]
                     if value == sympy.Integer(1):
-                        axis = self.kernel.range_tree_nodes[key]
-                        self.kernel.low_dims.add(axis.sorted_order)
+                        low_dims.add(axis.sorted_order)
+                    else:
+                        high_dims.add(axis.sorted_order)
+            # Only add stride = 1 axis to low_dims in all indexing
+            # eg: index0 = y0
+            #     index1 = x0 + 128*y0
+            #     x0 is valid low_dims
+            self.kernel.low_dims = low_dims - high_dims
+            if not self.kernel.low_dims:
+                log.warning(f"{self.indexing} low_dims is null, {low_dims}, {high_dims}")
+                self.kernel.low_dims = low_dims
 
         # all read index should be considered
         buf_names = [

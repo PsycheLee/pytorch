@@ -84,11 +84,6 @@ class catlass:
         os.environ.get("CATLASS_EPILOGUE_FUSION", "0") == "1"
     )
 
-    # Note: Experimental function
-    catlass_evg_fusion_enable = (
-        os.environ.get("CATLASS_EVG_FUSION", "0") == "1"
-    )
-
     catlass_bench_use_profiling: bool = (
         os.environ.get("TORCHINDUCTOR_PROFILE_WITH_DO_BENCH_USING_PROFILING", "0") == "1"
     )
@@ -126,6 +121,10 @@ acc_comp_tol = {
     "default": {'rtol': 1.3e-6, 'atol': 1e-5},
 }
 
+ub_size = 192 * 1024
+if get_soc_version() >= Ascend910_9391:
+    ub_size = 256 * 1024
+
 if Ascend910B1 <= get_soc_version() < Ascend310B1 or get_soc_version() >= Ascend910_9391:
     num_vector_core = num_cube_core * 2
 
@@ -134,7 +133,11 @@ max_cat_size_in_per_kernel = 4 * 1024
 inductor_indirect_memory_mode = None
 if get_soc_version() >= Ascend910_9391:
     # A5 INDUCTOR_INDIRECT_MEMORY_MODE: fallback, simt_template, simt_only, simd_simt_mix
-    inductor_indirect_memory_mode = os.environ.get("INDUCTOR_INDIRECT_MEMORY_MODE", "simd_simt_mix")
+    inductor_indirect_memory_mode = os.environ.get("INDUCTOR_INDIRECT_MEMORY_MODE", None)
+    if os.environ.get("TRITON_EMBEDDING_FUSION", None):
+        inductor_indirect_memory_mode = "simt_template"
+    if os.environ.get("INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE", None) == "0":
+        inductor_indirect_memory_mode = "simt_only"
     if inductor_indirect_memory_mode == "fallback":
         inductor_indirect_memory_mode = None
     if inductor_indirect_memory_mode not in [None, "simt_template", "simt_only", "simd_simt_mix"]:
@@ -178,10 +181,12 @@ profile_path = "./profile_result/"
 fasta_autotune = os.environ.get('FASTAUTOTUNE', "0") == "1"
 fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
 if fasta_autotune:
-    os.environ["ENABLE_PRINT_UB_BITS"] = "1"
+    if os.environ.get("ENABLE_PRINT_UB_BITS", "0") == "0":
+        log.warning("Please set ENABLE_PRINT_UB_BITS to 1. Fasta autotune need to know real ub usage.")
+        os.environ["ENABLE_PRINT_UB_BITS"] = "1"
 
-    if torch._inductor.config.compile_threads != 1:
-        log.warning(f"fasta is not temporarily compatible with multi-process compile, "
+    if fasta_autotune_method == "SampleStack" and torch._inductor.config.compile_threads != 1:
+        log.warning(f"fasta SampleStack method is not temporarily compatible with multi-process compile, "
                     f"fasta_autotune set TORCHINDUCTOR_COMPILE_THREADS "
                     f"from {torch._inductor.config.compile_threads} to 1.")
         os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
