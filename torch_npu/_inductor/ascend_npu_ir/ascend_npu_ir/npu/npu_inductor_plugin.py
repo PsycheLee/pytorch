@@ -12,17 +12,19 @@ from typing import (
     Tuple,
     List
 )
-
+import contextlib
 import torch
 import torch.nn.functional as F
+from torch._inductor.codegen import simd
 from torch.utils._ordered_set import OrderedSet
 from torch import _TorchCompileInductorWrapper
 from torch import Tensor
 from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
 from torch._dynamo import config as dynamo_config
+from torch._dynamo.variables import builder as dynamo_builder
 from torch._dynamo.utils import dynamo_timed
 from torch._dynamo.device_interface import register_interface_for_device
-from torch._dynamo.backends import common 
+from torch._dynamo.backends import common
 from torch._dynamo.backends.common import AotAutograd
 from torch._inductor import config
 from torch._inductor.async_compile import shutdown_compile_workers
@@ -33,8 +35,8 @@ from torch._inductor import scheduler
 from torch._inductor.scheduler import (
     Dep,
     WeakDep,
-    Scheduler, 
-    SchedulerNode, 
+    Scheduler,
+    SchedulerNode,
     SchedulerBuffer,
     FusedSchedulerNode,
     BaseSchedulerNode,
@@ -46,6 +48,7 @@ from torch._inductor.scheduler import (
     )
 from torch._decomp import decomposition_table
 from torch.utils import _triton
+import torch_npu
 from torch_npu.utils._dynamo_device import NpuInterface
 try:
     from torch_npu.npu import device_count
@@ -67,12 +70,33 @@ from .npu_meta import npu_patch_meta
 
 _triton.has_triton = lambda: False
 _triton.has_triton_package = lambda: False
+_triton.has_triton_tma = lambda: False
+_triton.has_triton_tma_device = lambda: False
+
 
 # Fix Error: Exit earlier than child process.
 atexit.register(shutdown_compile_workers)
 
 # new npu meta registration.
 npu_patch_meta()
+
+
+automatic_dynamic_symint_name = set()
+
+if not getattr(dynamo_builder.process_automatic_dynamic, "_npu_patched", False):
+    _original_process_automatic_dynamic = dynamo_builder.process_automatic_dynamic
+
+    def _npu_process_automatic_dynamic(tx, name, value, is_unspecialized_nn_module=False):
+        if name in automatic_dynamic_symint_name:
+            value = dynamo_builder.FrameStateSizeEntry.make_scalar(dynamo_builder.auto_dynamic)
+        return _original_process_automatic_dynamic(
+            tx,
+            name,
+            value,
+            is_unspecialized_nn_module=is_unspecialized_nn_module,
+        )
+    _npu_process_automatic_dynamic._npu_patched = True
+    dynamo_builder.process_automatic_dynamic = _npu_process_automatic_dynamic
 
 dynamo_config.fake_tensor_cache_enabled = False
 
@@ -125,6 +149,37 @@ from ..npu import npu_decomp
 from torch._C import DispatchKey
 from torch._prims_common.wrappers import out_wrapper
 
+if not getattr(simd, "_npu_simd_patched", False):
+    def _npu_codegen_node_schedule_with_kernel(self, node_schedule, kernel):
+        with kernel:
+            stack = contextlib.ExitStack()
+            all_indexing = {}
+            for node in node_schedule:
+                if node is simd.DisableReduction:
+                    stack.enter_context(kernel.disable_reduction())
+                elif node is simd.EnableReduction:
+                    stack.close()
+                else:
+                    node.decide_inplace_update()
+                    index_vars = kernel.split_and_set_ranges(node.get_ranges())
+                    all_indexing.update(
+                        dict.fromkeys(
+                            node._body.indexing_from_args(index_vars).values()
+                        )
+                    )
+            kernel.finalize_indexing(all_indexing.keys())
+            for node in node_schedule:
+                if node is simd.DisableReduction:
+                    stack.enter_context(kernel.disable_reduction())
+                elif node is simd.EnableReduction:
+                    stack.close()
+                else:
+                    simd.indexing_dtype_strength_reduction(node._body)
+                    kernel.split_and_set_ranges(node.get_ranges())
+
+    simd.SIMDScheduling.codegen_node_schedule_with_kernel = _npu_codegen_node_schedule_with_kernel
+    simd._npu_simd_patched = True
+
 def disable_implicit_decomposition():
     '''
     Since torch official will implicitly decompose some aten ops,
@@ -154,7 +209,7 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 
         try:
             if op == "call_function":
-                # patch start 
+                # patch start
                 if 'npu.npu_fusion_attention' in str(node.target):
                     if 'actual_seq_qlen' in kwargs:
                         kwargs['actual_seq_qlen'] = list(kwargs['actual_seq_qlen'])
@@ -221,7 +276,7 @@ def wrap_aot_autograd(fn):
 
 AotAutograd.__call__ = wrap_aot_autograd(AotAutograd.__call__)
 
-# recompute last usage for inductor scheduler 
+# recompute last usage for inductor scheduler
 
 def used_or_aliased_buffer_names(node) -> Set[str]:
     used_names: OrderedSet[str] = OrderedSet()
@@ -414,8 +469,6 @@ F.avg_pool2d = wrap_avg_pool2d(F.avg_pool2d)
 # patches for transfer_to_npu
 def patch_transfer_to_npu():
     try:
-        import torch
-        import torch_npu
         from torch_npu.contrib import transfer_to_npu
         from torch_npu.contrib.transfer_to_npu import (
             _replace_cuda_to_npu_in_list,
@@ -423,7 +476,7 @@ def patch_transfer_to_npu():
             _replace_cuda_to_npu_in_kwargs,
         )
 
-        def new_wrapper_cuda(module, method):    
+        def new_wrapper_cuda(module, method):
             src_method = f"_src_{method}"
             if hasattr(getattr(module, method), '__wrapped__'):
                 src_func = getattr(module, method).__wrapped__
@@ -432,7 +485,7 @@ def patch_transfer_to_npu():
 
             setattr(module, src_method, src_func)
             fn = getattr(module, src_method)
-            
+
             def decorated(*args, **kwargs):
                 replace_int = fn.__name__ in ['to', 'to_empty']
                 if args:
