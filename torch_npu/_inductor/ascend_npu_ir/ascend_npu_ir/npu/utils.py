@@ -32,12 +32,9 @@ from torch.fx.graph_module import (
 )
 import torch_npu
 
-try:
-    from torch_mlir import ir
-    import torch_mlir
-    from torch_mlir.dialects import func as func_dialect
-except ImportError:
-    print("Can NOT find torch_mlir, INSTALL it first.")
+from torch_mlir import ir
+import torch_mlir
+from torch_mlir.dialects import func as func_dialect
 
 from ..build_info import ABI_TAG
 
