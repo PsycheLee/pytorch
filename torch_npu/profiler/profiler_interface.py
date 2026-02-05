@@ -125,7 +125,9 @@ class _ProfInterface:
         self.start_gc_detect()
 
     def stop_trace(self):
+
         _stop_profiler()
+
         self.stop_gc_detect()
         _disable_event_record()
 
