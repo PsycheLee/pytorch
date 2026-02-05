@@ -32,12 +32,6 @@ from torch.fx.graph_module import (
 )
 import torch_npu
 
-try:
-    from torch_mlir import ir
-    import torch_mlir
-    from torch_mlir.dialects import func as func_dialect
-except ImportError:
-    print("Can NOT find torch_mlir, INSTALL it first.")
 
 from ..build_info import ABI_TAG
 
@@ -423,7 +417,12 @@ def get_num_call_functions(graph):
             break
     return num_call_functions
 
+
 class MLIRProcessor:
+    import torch_mlir
+    from torch_mlir import ir
+    from torch_mlir.dialects import func as func_dialect
+
     def __init__(self, bisheng_install_path: str = None):
         """
         初始化MLIR处理器
