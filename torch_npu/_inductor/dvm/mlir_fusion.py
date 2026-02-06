@@ -318,8 +318,6 @@ class DvmMlirFusionPatch:
         _patch_lowering_type_checks()
         _patch_sum_lowering()
         NpuMlirKernel.codegen_kernel = _codegen_dvm_kernel
-        NpuMlirScheduling.can_fuse_horizontal = _dvm_can_fuse_horizontal
-        NpuMlirScheduling.can_fuse_vertical = _dvm_can_fuse_vertical
         NpuMlirScheduling.define_kernel = _define_dvm_kernel
         DvmMlirFusionPatch._enabled = True
 
