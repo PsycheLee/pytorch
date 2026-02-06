@@ -53,8 +53,27 @@ from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel
 
+from . import config as npu_config
+from torch._inductor import scheduler
+from torch._inductor.scheduler import (
+    Scheduler,
+    )
+
+from .lowering_fx import  (
+    fetch_graphs,
+    merge_traced_graphs,
+    node_id,
+    create_fake_input,
+    subtract_graph,
+    create_fx_from_snodes_by_traced_graph,
+    create_compile_kwargs,
+    generate_fx_graph_code,
+    dump_fx_graph_code,
+    )
+
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
+    print(f"====== use new npu_make_fallback")
     if op in decompositions and not override_decomp:
         raise RuntimeError(f"both a fallback and a decomp for same op: {op}")
 
@@ -77,6 +96,9 @@ def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=Fal
 
 make_fallback = npu_make_fallback
 
+if npu_config.dump_fx_graph:
+    from .lowering_fx import _make_reduction_inner as _make_reduction_inner_fx
+    _make_reduction_inner = _make_reduction_inner_fx
 
 def make_reduction(reduction_type: str, override_return_dtype=None):
     def inner(x, axis=None, keepdims=False, *, dtype=None):
@@ -87,7 +109,20 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
             dtype=dtype,
             override_return_dtype=override_return_dtype,
         )
-        result = Reduction.create(reduction_type=reduction_type, input_node=x, **kwargs)
+        if npu_config.dump_fx_graph:
+            node_name = f'reduction_{next(node_id)}'
+            input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))])
+            new_graph = merge_traced_graphs(input_graphs, reduction_type_to_aten_fn[reduction_type],
+                                            node_name, keepdim=keepdims)
+            result = Reduction.create(reduction_type=reduction_type,
+                                    input_node=x,
+                                    node_name=node_name,
+                                    traced_graph=new_graph,
+                                    **kwargs)
+        else:
+            result = Reduction.create(reduction_type=reduction_type,
+                                        input_node=x,
+                                        **kwargs)
         if isinstance(
                 result.data.data, Reduction
         ):  # Only realize if reduction isn't unrolled
@@ -124,7 +159,45 @@ def _init_set(input_list, output_set):
             for overload in fn.overloads():
                 other_fn = getattr(fn, overload)
                 output_set.add(other_fn)
+if npu_config.dump_fx_graph:
+    LOWERING_OVERLOAD_OP = list(set(GENERATE_LIST) | set(LOWERING_OVERLOAD_OP))
 
+    from .lowering_fx import  (
+        fn_to_aten_fn,
+        snodes_to_fx,
+        register_fn_to_aten_fn,
+        register_to_aten,
+        reduction_type_to_aten_fn,
+        operator_to_string,
+        npu_compute_ancestors,
+        _npu_prune_redundant_deps,
+        _npu_get_unmet_dep_nodes,
+        string_to_operator,
+        map_operators_to_strings,
+        map_strings_to_operators,
+        create_sym_inputs,
+        process_ir_constant,
+        merge_fx_graphs,
+        get_last_node,
+        tensor_info,
+        clone,
+        transform_args,
+        _register_lowering,
+        register_lowering,
+        to_dtype,
+        register_pointwise,
+        make_pointwise,
+        broadcast_tensors,
+        expand,
+        mul,
+        div,
+        view,
+        squeeze,
+        rsqrt,
+    )
+    Scheduler.compute_ancestors = npu_compute_ancestors
+    scheduler._prune_redundant_deps = _npu_prune_redundant_deps
+    Scheduler._get_unmet_dep_nodes = _npu_get_unmet_dep_nodes
 
 def _register_npu_inductor_fallbacks():
     gen_set = set()
@@ -150,6 +223,23 @@ def _register_npu_inductor_fallbacks():
     for op in overload_op_set:
         if op in lowerings:
             del lowerings[op]
+
+    if npu_config.dump_fx_graph:
+        register_lowering(prims.xor_sum)(make_reduction("xor_sum"))
+        add = register_pointwise(
+            aten.add, allow_alpha=True, override_fn_when_input_bool="logical_or"
+        )
+        @register_lowering([aten.sum, prims.sum])
+        def sum_(x, axis=None, keepdims=False, *, dtype=None):
+            if (
+                is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
+            ) and dtype is None:
+                dtype = torch.int64
+
+            fn = make_reduction("sum", override_return_dtype=dtype)
+            return fn(x, axis, keepdims, dtype=dtype)
+        
+
 
     # register the reductions useing custom make_reduction
     reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
@@ -217,7 +307,7 @@ def _register_npu_inductor_fallbacks():
     def _convert__npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
 
-    def lowering_index_select(x, select_dim, indices, index_select_type):
+    def lowering_index_select(x, select_dim, indices, index_select_type, traced_graph, node_name):
         assert isinstance(x, TensorBox)
         assert isinstance(indices, TensorBox)
         assert "int" in str(indices.get_dtype())
@@ -248,6 +338,8 @@ def _register_npu_inductor_fallbacks():
             dtype=x.get_dtype(),
             inner_fn=fn,
             ranges=new_size,
+            traced_graph=traced_graph,
+            node_name=node_name
         )
 
     @register_lowering(aten.embedding, type_promotion_kind=None)
@@ -255,6 +347,14 @@ def _register_npu_inductor_fallbacks():
         node = V.current_node
         if node.meta.get("skip_lowering", False):
             return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
+
+        if npu_config.dump_fx_graph:
+            input_graphs = fetch_graphs([weight, indices])
+            node_name = f'embedding_{next(node_id)}'
+            new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.embedding.default, node_name, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
+        else:
+            new_graph=None
+            node_name=None
 
         if inductor_indirect_memory_mode != str(NPUKernelType.SIMT_TEMPLATE):
             return lowering.embedding(weight, indices)
@@ -268,7 +368,7 @@ def _register_npu_inductor_fallbacks():
             return True
 
         if should_use_template():
-            return lowering_index_select(weight, 0, indices, 'embedding')
+            return lowering_index_select(weight, 0, indices, 'embedding', new_graph, node_name)
         return lowering.embedding(weight, indices)
 
     @register_lowering(aten.cat)
@@ -302,7 +402,8 @@ def _register_npu_inductor_fallbacks():
             )
             inputs = [to_dtype(inp, dtype) for inp in inputs]
             return TensorBox(ir.ConcatKernel.create(inputs, dim))
-
+    # if not npu_config.dump_fx_graph:
+    from torch._inductor.lowering import (unsqueeze, full_like)
     @register_lowering(aten.gather, type_promotion_kind=None)
     def gather(x, dim, index, sparse_grad=False):
         # sparse_grad doesn't affect forward computation,
@@ -804,62 +905,63 @@ def _register_npu_inductor_fallbacks():
         inputs = [to_dtype(inp, dtype) for inp in inputs]
         return TensorBox(ir.ConcatKernel.create(inputs, dim))
 
-    @register_lowering(aten.native_layer_norm)
-    def native_layer_norm(
-        x,
-        normalized_shape,
-        weight=None,
-        bias=None,
-        eps=1e-5
-    ):
-        # Performance consideration: fallback for bfloat16 and float16
-        if get_soc_version() >= 250 and \
-            (x.dtype == torch.bfloat16 or x.dtype == torch.float16):
-            return fallback_handler(aten.native_layer_norm.default)(x, normalized_shape, weight, bias, eps)
-        # Validate input
-        if not isinstance(normalized_shape, (list, tuple)):
-            normalized_shape = (normalized_shape,)
-        
-        normalized_ndim = len(normalized_shape)
-        input_shape = x.get_size()
-        
-        # Calculate reduction dimension indices
-        reduce_dims = list(range(len(input_shape) - normalized_ndim, len(input_shape)))
-        
-        # Compute mean and variance
-        var, mean = var_mean_helper_(
-            x=x,
-            axis=reduce_dims,
-            correction=0,  # Layer normalization uses 0 correction (population variance)
-            keepdim=True,  # Keep dimensions for broadcasting
-            return_mean=True
-        )
-        
-        # Calculate normalized result (x - mean) / sqrt(var + eps)
-        x_normalized = sub(x, mean)
-        
-        # Add eps to variance
-        eps_tensor = ir.IndexingConstant(index=eps, dtype=var.get_dtype(), device=var.get_device())
-        eps_tensor = ExpandView.create(eps_tensor, var.get_size())
-        var_eps = add(var, eps_tensor)
-        
-        # Calculate reciprocal of sqrt(var + eps)
-        inv_std = rsqrt(var_eps)  # 1 / sqrt(var + eps)
-        
-        # Normalization
-        normalized = mul(x_normalized, inv_std)
-        
-        # Apply optional affine transformation (gamma * normalized + beta)
-        if weight is not None:
-            # weight will be broadcast automatically, mul function in lowering supports broadcasting
-            normalized = mul(normalized, weight)
-        
-        if bias is not None:
-            # add will be broadcast automatically
-            normalized = add(normalized, bias)
-        
-        # native_layer_norm returns three values: output, mean, reciprocal of standard deviation
-        return normalized, mean, inv_std
+    if not npu_config.dump_fx_graph:
+        @register_lowering(aten.native_layer_norm)
+        def native_layer_norm(
+            x,
+            normalized_shape,
+            weight=None,
+            bias=None,
+            eps=1e-5
+        ):
+            # Performance consideration: fallback for bfloat16 and float16
+            if get_soc_version() >= 250 and \
+                (x.dtype == torch.bfloat16 or x.dtype == torch.float16):
+                return fallback_handler(aten.native_layer_norm.default)(x, normalized_shape, weight, bias, eps)
+            # Validate input
+            if not isinstance(normalized_shape, (list, tuple)):
+                normalized_shape = (normalized_shape,)
+            
+            normalized_ndim = len(normalized_shape)
+            input_shape = x.get_size()
+            
+            # Calculate reduction dimension indices
+            reduce_dims = list(range(len(input_shape) - normalized_ndim, len(input_shape)))
+            
+            # Compute mean and variance
+            var, mean = var_mean_helper_(
+                x=x,
+                axis=reduce_dims,
+                correction=0,  # Layer normalization uses 0 correction (population variance)
+                keepdim=True,  # Keep dimensions for broadcasting
+                return_mean=True
+            )
+            
+            # Calculate normalized result (x - mean) / sqrt(var + eps)
+            x_normalized = sub(x, mean)
+            
+            # Add eps to variance
+            eps_tensor = ir.IndexingConstant(index=eps, dtype=var.get_dtype(), device=var.get_device())
+            eps_tensor = ExpandView.create(eps_tensor, var.get_size())
+            var_eps = add(var, eps_tensor)
+            
+            # Calculate reciprocal of sqrt(var + eps)
+            inv_std = rsqrt(var_eps)  # 1 / sqrt(var + eps)
+            
+            # Normalization
+            normalized = mul(x_normalized, inv_std)
+            
+            # Apply optional affine transformation (gamma * normalized + beta)
+            if weight is not None:
+                # weight will be broadcast automatically, mul function in lowering supports broadcasting
+                normalized = mul(normalized, weight)
+            
+            if bias is not None:
+                # add will be broadcast automatically
+                normalized = add(normalized, bias)
+            
+            # native_layer_norm returns three values: output, mean, reciprocal of standard deviation
+            return normalized, mean, inv_std
     
     @register_lowering(triton_kernel_wrapper_mutation)
     def triton_kernel_wrap_(
@@ -880,3 +982,7 @@ def _register_npu_inductor_fallbacks():
             kernel_args={**kwargs, **constant_args},
         )
         return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}
+
+    if npu_config.dump_fx_graph:
+        from .lowering_fx import _register_npu_inductor_fallbacks as _register_npu_inductor_fallbacks_fx
+        _register_npu_inductor_fallbacks_fx(make_reduction, add)

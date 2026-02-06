@@ -81,17 +81,6 @@ prims = torch.ops.prims
 npu = torch.ops.npu
 
 
-def _init_set(input_list, output_set):
-    for fn in input_list:
-        output_set.add(fn)
-        if isinstance(fn, torch._ops.OpOverloadPacket):
-            for overload in fn.overloads():
-                other_fn = getattr(fn, overload)
-                output_set.add(other_fn)
-
-
-LOWERING_OVERLOAD_OP = list(set(GENERATE_LIST) | set(LOWERING_OVERLOAD_OP))
-
 fn_to_aten_fn = {}
 node_id = itertools.count(0)
 snodes_to_fx = {}
@@ -217,9 +206,9 @@ def _npu_get_unmet_dep_nodes(self, snode: BaseSchedulerNode) -> List[BaseSchedul
     unmet_dep_ops = (self.name_to_buf[dep].defining_op for dep in unmet_deps if dep in self.name_to_buf)
     return list({self.name_to_fused_node[n.get_name()] for n in unmet_dep_ops})
 
-Scheduler.compute_ancestors = npu_compute_ancestors
-scheduler._prune_redundant_deps = _npu_prune_redundant_deps
-Scheduler._get_unmet_dep_nodes = _npu_get_unmet_dep_nodes
+# Scheduler.compute_ancestors = npu_compute_ancestors
+# scheduler._prune_redundant_deps = _npu_prune_redundant_deps
+# Scheduler._get_unmet_dep_nodes = _npu_get_unmet_dep_nodes
 
 string_to_operator = {v: k for k, v in operator_to_string.items()}
 
@@ -695,275 +684,431 @@ def clone(x, *, memory_format=None):
         node_name=node_name
     )
 
-
-def _register_npu_inductor_fallbacks():
-    gen_set = set()
-    _init_set(GENERATE_LIST, gen_set)
-    overload_op_set = set()
-    _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
-
-    # 把不在白名单的op fallback
-    for op in lowering.lowerings:
-        if op not in decompositions and op not in gen_set:
-            if isinstance(op, torch._ops.OpOverloadPacket) or \
-                    isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-                flag = False
-                for gens in GENERATE_LIST2:
-                    if str(op).find(gens) != -1:
-                        flag = True
-                if flag:
-                    continue
-                else:
-                    lowering.make_fallback(op)
-                    FALLBACK_LIST.append(op)
-
-    # 把需要overload的op在lowering里删除
-    for op in overload_op_set:
-        if op in lowering.lowerings:
-            del lowering.lowerings[op]
-
-    def transform_args(
-            args: List[Any],
-            kwargs: Dict[str, Any],
-            broadcast: bool,
-            type_promotion_kind: Optional[ELEMENTWISE_TYPE_PROMOTION_KIND],
-            convert_input_to_bool: bool,
-    ) -> Tuple[List[Any], Dict[str, Any]]:
-        args_indices = [i for i, x in enumerate(args) if isinstance(x, TensorBox)]
-        kwargs_indices = [k for k, v in kwargs.items() if isinstance(v, TensorBox)]
-        # check that there's something to transform
-        if not args_indices and not kwargs_indices:
-            return args, kwargs
-
-        if type_promotion_kind or convert_input_to_bool:
-            if convert_input_to_bool:
-                dtype = torch.bool
-            else:
-                # this is a crude approximation for promoting args
-                promoting_args = [
-                    a
-                    for a in args
-                    if isinstance(a, (Number, sympy.Basic)) or hasattr(a, "dtype")
-                ]
-                # only consider tensor kwargs for promotion, for now
-                promoting_args.extend(a for a in kwargs.values() if hasattr(a, "dtype"))
-                dtype = lowering.get_promoted_dtype(
-                    *promoting_args, type_promotion_kind=type_promotion_kind  # type: ignore[arg-type]
-                )
-
-            device = (
-                args[args_indices[0]] if args_indices else kwargs[kwargs_indices[0]]
-            ).get_device()
-
-            # sometimes args are an immutable list so we can't mutate them
-            def promote(arg):
-                if isinstance(arg, TensorBox):
-                    return to_dtype(arg, dtype)
-                elif isinstance(arg, ir.Constant):
-                    return ir.Constant(value=arg.value, dtype=dtype, device=device)
-                else:
-                    return arg
-
-            args = [promote(a) for a in args]
-            kwargs = {k: promote(v) for k, v in kwargs.items()}
-
-        if broadcast:
-            broadcasted = broadcast_tensors(
-                *list(
-                    itertools.chain(
-                        (args[i] for i in args_indices),
-                        (kwargs[k] for k in kwargs_indices),
-                    )
-                )
-            )
-            size = list(broadcasted[0].get_size())
-
-            for i, x in zip(args_indices, broadcasted[: len(args_indices)]):
-                args[i] = x
-            for k, x in zip(kwargs_indices, broadcasted[len(args_indices):]):
-                kwargs[k] = x
-
-            for i in range(len(args)):
-                if isinstance(args[i], ir.Constant):
-                    args[i] = ExpandView.create(args[i], size)
-            for k in kwargs:
-                if isinstance(kwargs[k], ir.Constant):
-                    kwargs[k] = ExpandView.create(kwargs[k], size)
-
+def transform_args(
+        args: List[Any],
+        kwargs: Dict[str, Any],
+        broadcast: bool,
+        type_promotion_kind: Optional[ELEMENTWISE_TYPE_PROMOTION_KIND],
+        convert_input_to_bool: bool,
+) -> Tuple[List[Any], Dict[str, Any]]:
+    args_indices = [i for i, x in enumerate(args) if isinstance(x, TensorBox)]
+    kwargs_indices = [k for k, v in kwargs.items() if isinstance(v, TensorBox)]
+    # check that there's something to transform
+    if not args_indices and not kwargs_indices:
         return args, kwargs
 
-    def _register_lowering(
-            aten_fn, decomp_fn, broadcast, type_promotion_kind, convert_input_to_bool
-    ):
-
-        """
-        Add a lowering to lowerings dict
-
-        Arguments:
-            aten_fn: torch.ops.aten.* fn we are lowering
-            decomp_fn: alternate implementation on our IR
-            broadcast: True to apply broadcasting to tensor inputs
-            type_promotion_kind: kind of type promotion applied to tensor inputs, `None` means no type promotion
-            convert_input_to_bool: some logical ops require inputs are converted to bool
-        """
-
-        @functools.wraps(decomp_fn)
-        def wrapped(*args, **kwargs):
-            args: List[Any] = list(args)
-            kwargs: Dict[str, Any] = dict(kwargs)
-            unpacked = False
-            #  maybe we need to use pytrees here
-            if len(args) == 1 and isinstance(args[0], (list, tuple)):
-                unpacked = True
-                args = list(args[0])
-
-            if not all(
-                    (fn in lowering.fallbacks or lowering.in_namespace(fn, "_c10d_functional")) for fn in aten_fn
-            ):
-                # explicitly assert for "out=" ops for better error messages
-                if any(x == "out" for x in kwargs.keys()):
-                    raise RuntimeError("assert out= ops aren't yet supported")
-
-            args, kwargs = transform_args(
-                args, kwargs, broadcast, type_promotion_kind, convert_input_to_bool
-            )
-
-            if unpacked:
-                args = [args]
-
-            out = decomp_fn(*args, **kwargs)
-            validate_ir(out)
-
-            return out
-
-        aten_fn = lowering.get_overloads(aten_fn)
-
-        lowering.lowerings.update(dict.fromkeys(aten_fn, wrapped))
-        return wrapped
-
-    def register_lowering(
-            aten_fn,
-            broadcast=False,
-            type_promotion_kind=lowering.ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT,
-            convert_input_to_bool=False,
-    ):
-
-        """
-        Shim to support decorator syntax.
-        """
-        return functools.partial(
-            _register_lowering,
-            aten_fn,
-            broadcast=broadcast,
-            type_promotion_kind=type_promotion_kind,
-            convert_input_to_bool=convert_input_to_bool,
-        )
-
-    def _make_reduction_inner(x, *, axis, keepdims, dtype, override_return_dtype):
-        if dtype is not None:
-            x = to_dtype(x, dtype)
-        size = x.get_size()
-        axis = set(lowering._validate_reduction_axis(x, axis))
-
-        kept_sizes = []
-        kept_idx = []
-        reduced_sizes = []
-        reduced_idx = []
-        for i in range(len(size)):
-            if i in axis:
-                reduced_idx.append(i)
-                reduced_sizes.append(size[i])
-            else:
-                kept_idx.append(i)
-                kept_sizes.append(size[i])
-
-        def loader(index, reduction_index):
-            if len(reduction_index) != len(reduced_idx):
-                raise RuntimeError("assert reduction index length mismatch")
-            if keepdims:
-                if len(index) != len(size):
-                    raise RuntimeError("assert index size length mismatch")
-                index = [index[i] for i in kept_idx]
-            if len(index) != len(kept_idx):
-                raise RuntimeError("assert index kept_idx length mismatch")
-            new_index = [None] * (len(index) + len(reduction_index))
-            for idx, var in itertools.chain(
-                    zip(kept_idx, index), zip(reduced_idx, reduction_index)
-            ):
-                new_index[idx] = var
-            return inner_loader(new_index)
-
-        if keepdims:
-            new_size = list(size)
-            for i in reduced_idx:
-                new_size[i] = sympy.S.One
+    if type_promotion_kind or convert_input_to_bool:
+        if convert_input_to_bool:
+            dtype = torch.bool
         else:
-            new_size = kept_sizes
+            # this is a crude approximation for promoting args
+            promoting_args = [
+                a
+                for a in args
+                if isinstance(a, (Number, sympy.Basic)) or hasattr(a, "dtype")
+            ]
+            # only consider tensor kwargs for promotion, for now
+            promoting_args.extend(a for a in kwargs.values() if hasattr(a, "dtype"))
+            dtype = lowering.get_promoted_dtype(
+                *promoting_args, type_promotion_kind=type_promotion_kind  # type: ignore[arg-type]
+            )
 
-        inner_loader = x.make_loader()
-        return dict(
-            device=x.get_device(),
-            dst_dtype=override_return_dtype or x.get_dtype(),
-            src_dtype=x.get_dtype(),
-            inner_fn=loader,
-            ranges=new_size,
-            reduction_ranges=reduced_sizes,
+        device = (
+            args[args_indices[0]] if args_indices else kwargs[kwargs_indices[0]]
+        ).get_device()
+
+        # sometimes args are an immutable list so we can't mutate them
+        def promote(arg):
+            if isinstance(arg, TensorBox):
+                return to_dtype(arg, dtype)
+            elif isinstance(arg, ir.Constant):
+                return ir.Constant(value=arg.value, dtype=dtype, device=device)
+            else:
+                return arg
+
+        args = [promote(a) for a in args]
+        kwargs = {k: promote(v) for k, v in kwargs.items()}
+
+    if broadcast:
+        broadcasted = broadcast_tensors(
+            *list(
+                itertools.chain(
+                    (args[i] for i in args_indices),
+                    (kwargs[k] for k in kwargs_indices),
+                )
+            )
+        )
+        size = list(broadcasted[0].get_size())
+
+        for i, x in zip(args_indices, broadcasted[: len(args_indices)]):
+            args[i] = x
+        for k, x in zip(kwargs_indices, broadcasted[len(args_indices):]):
+            kwargs[k] = x
+
+        for i in range(len(args)):
+            if isinstance(args[i], ir.Constant):
+                args[i] = ExpandView.create(args[i], size)
+        for k in kwargs:
+            if isinstance(kwargs[k], ir.Constant):
+                kwargs[k] = ExpandView.create(kwargs[k], size)
+
+    return args, kwargs
+
+def _register_lowering(
+        aten_fn, decomp_fn, broadcast, type_promotion_kind, convert_input_to_bool
+):
+
+    """
+    Add a lowering to lowerings dict
+
+    Arguments:
+        aten_fn: torch.ops.aten.* fn we are lowering
+        decomp_fn: alternate implementation on our IR
+        broadcast: True to apply broadcasting to tensor inputs
+        type_promotion_kind: kind of type promotion applied to tensor inputs, `None` means no type promotion
+        convert_input_to_bool: some logical ops require inputs are converted to bool
+    """
+
+    @functools.wraps(decomp_fn)
+    def wrapped(*args, **kwargs):
+        args: List[Any] = list(args)
+        kwargs: Dict[str, Any] = dict(kwargs)
+        unpacked = False
+        #  maybe we need to use pytrees here
+        if len(args) == 1 and isinstance(args[0], (list, tuple)):
+            unpacked = True
+            args = list(args[0])
+
+        if not all(
+                (fn in lowering.fallbacks or lowering.in_namespace(fn, "_c10d_functional")) for fn in aten_fn
+        ):
+            # explicitly assert for "out=" ops for better error messages
+            if any(x == "out" for x in kwargs.keys()):
+                raise RuntimeError("assert out= ops aren't yet supported")
+
+        args, kwargs = transform_args(
+            args, kwargs, broadcast, type_promotion_kind, convert_input_to_bool
         )
 
-    def make_reduction(reduction_type: str, override_return_dtype=None):
-        def inner(x, axis=None, keepdims=False, *, dtype=None):
-            kwargs = _make_reduction_inner(
-                x,
-                axis=axis,
-                keepdims=keepdims,
-                dtype=dtype,
-                override_return_dtype=override_return_dtype,
-            )
-            node_name = f'reduction_{next(node_id)}'
-            input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))])
-            new_graph = merge_traced_graphs(input_graphs, reduction_type_to_aten_fn[reduction_type],
-                                            node_name, keepdim=keepdims)
+        if unpacked:
+            args = [args]
 
-            result = Reduction.create(reduction_type=reduction_type,
-                                      input_node=x,
-                                      node_name=node_name,
-                                      traced_graph=new_graph,
-                                      **kwargs)
-            if isinstance(
-                    result.data.data, Reduction
+        out = decomp_fn(*args, **kwargs)
+        validate_ir(out)
+
+        return out
+
+    aten_fn = lowering.get_overloads(aten_fn)
+
+    lowering.lowerings.update(dict.fromkeys(aten_fn, wrapped))
+    return wrapped
+
+def register_lowering(
+        aten_fn,
+        broadcast=False,
+        type_promotion_kind=lowering.ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT,
+        convert_input_to_bool=False,
+):
+
+    """
+    Shim to support decorator syntax.
+    """
+    return functools.partial(
+        _register_lowering,
+        aten_fn,
+        broadcast=broadcast,
+        type_promotion_kind=type_promotion_kind,
+        convert_input_to_bool=convert_input_to_bool,
+    )
+
+def _make_reduction_inner(x, *, axis, keepdims, dtype, override_return_dtype):
+    if dtype is not None:
+        x = to_dtype(x, dtype)
+    size = x.get_size()
+    axis = set(lowering._validate_reduction_axis(x, axis))
+
+    kept_sizes = []
+    kept_idx = []
+    reduced_sizes = []
+    reduced_idx = []
+    for i in range(len(size)):
+        if i in axis:
+            reduced_idx.append(i)
+            reduced_sizes.append(size[i])
+        else:
+            kept_idx.append(i)
+            kept_sizes.append(size[i])
+
+    def loader(index, reduction_index):
+        if len(reduction_index) != len(reduced_idx):
+            raise RuntimeError("assert reduction index length mismatch")
+        if keepdims:
+            if len(index) != len(size):
+                raise RuntimeError("assert index size length mismatch")
+            index = [index[i] for i in kept_idx]
+        if len(index) != len(kept_idx):
+            raise RuntimeError("assert index kept_idx length mismatch")
+        new_index = [None] * (len(index) + len(reduction_index))
+        for idx, var in itertools.chain(
+                zip(kept_idx, index), zip(reduced_idx, reduction_index)
+        ):
+            new_index[idx] = var
+        return inner_loader(new_index)
+
+    if keepdims:
+        new_size = list(size)
+        for i in reduced_idx:
+            new_size[i] = sympy.S.One
+    else:
+        new_size = kept_sizes
+
+    inner_loader = x.make_loader()
+    return dict(
+        device=x.get_device(),
+        dst_dtype=override_return_dtype or x.get_dtype(),
+        src_dtype=x.get_dtype(),
+        inner_fn=loader,
+        ranges=new_size,
+        reduction_ranges=reduced_sizes,
+    )
+
+
+def to_dtype(x: TensorBox, dtype: torch.dtype, copy=False):
+    src_dtype = x.get_dtype()
+    if src_dtype == dtype:
+        return clone(x) if copy else x
+
+    def _to_dtype(x):
+        return ops.to_dtype(x, dtype, src_dtype=src_dtype)
+
+    register_fn_to_aten_fn(_to_dtype, aten.to.dtype)
+    return make_pointwise(_to_dtype, override_return_dtype=dtype, dtype=dtype)(x)
+
+def register_pointwise(
+        aten_fn,
+        name=None,
+        broadcast=True,
+        type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT,
+        convert_input_to_bool=False,
+        override_return_dtype=None,
+        override_fn_when_input_bool=None,
+        allow_alpha=False,
+        use_libdevice_for_f64=False,
+        triton_fallback=None,
+):
+    """A pointwise function that maps ops.{name} to inputs"""
+    name = name or aten_fn.__name__
+    fn = ops_wrapper(name)
+    if use_libdevice_for_f64:
+        fn_libdevice = ops_wrapper("libdevice_" + name)
+        lowering.register_op_dtype_propagation_rules(
+            "libdevice_" + name, type_promotion_kind, override_return_dtype
+        )
+
+    lowering.register_op_dtype_propagation_rules(
+        name, type_promotion_kind, override_return_dtype
+    )
+
+    if override_fn_when_input_bool is not None:
+        override_fn_when_input_bool = ops_wrapper(override_fn_when_input_bool)
+
+    fn = register_fn_to_aten_fn(fn, aten_fn)
+
+    fn = make_pointwise(
+        fn,
+        override_return_dtype=override_return_dtype,
+        override_fn_when_input_bool=override_fn_when_input_bool,
+        override_fn_when_gpu_float64=fn_libdevice if use_libdevice_for_f64 else None,
+        # type: ignore[possibly-undefined]
+        allow_alpha=allow_alpha,
+        triton_fallback=triton_fallback,
+    )
+    fn = register_lowering(
+        aten_fn,
+        broadcast=broadcast,
+        type_promotion_kind=type_promotion_kind,
+        convert_input_to_bool=convert_input_to_bool,
+    )(fn)
+
+    if hasattr(prims, name):
+        register_lowering(
+            getattr(prims, name),
+            type_promotion_kind=None,
+            convert_input_to_bool=convert_input_to_bool,
+        )(fn)
+    return fn
+
+def make_pointwise(
+        fn,
+        override_return_dtype=None,
+        override_device=None,
+        override_fn_when_input_bool=None,
+        override_fn_when_gpu_float64=None,
+        allow_alpha=False,
+        triton_fallback=None,
+        **kwargs
+):
+    def inner(*inputs: TensorBox, alpha=None):
+        if triton_fallback is not None and any(
+                isinstance(inp, IRNode) and is_triton(inp) for inp in inputs
+        ):
+            # not implemented
+            if allow_alpha:
+                raise RuntimeError("assert allow_alpha is not allowed")
+            return triton_fallback(*inputs)
+
+        inputs = lowering.promote_constants(inputs, override_return_dtype)
+        if allow_alpha:
+            if alpha is not None and alpha != 1:
+                inputs = list(inputs)
+                inputs[-1] = mul(inputs[-1], alpha)
+        else:
+            if alpha is not None:
+                raise RuntimeError("assert alpha is not None")
+        loaders = [x.make_loader() for x in inputs]
+        ranges = inputs[0].get_size()
+        dtype = override_return_dtype or inputs[0].get_dtype()
+        is_gpu_device = lowering.is_gpu(decode_device(inputs[0].get_device()).type)
+
+        for other in inputs[1:]:
+            if not (isinstance(other, ir.BaseConstant) or len(ranges) == len(other.get_size())):
+                raise RuntimeError(f"assert ndim mismatch {fn} {ranges} {other.get_size()}")
+
+        # in tracing, we will annotate pointwise nodes that correspond to the output of
+        # a pointwise node that would have been run in eager. intermediary pointwise nodes
+        # during decompositions are not annotated.
+        emulate_precision_casts = (
+                V.graph is not None
+                and getattr(V.graph, "current_node", None) is not None
+                and V.graph.current_node.meta is not None
+                and V.graph.current_node.meta.get("low_precision_pointwise_barrier", False)
+                and dtype in (torch.bfloat16, torch.float16)
+        )
+
+        def inner_fn(index):
+            if len(index) != len(ranges):
+                raise RuntimeError(f"assert wrong ndim {index} {ranges}")
+            if dtype == torch.bool and override_fn_when_input_bool is not None:
+                return override_fn_when_input_bool(*[load(index) for load in loaders])
+            elif (
+                    override_fn_when_gpu_float64
+                    and is_gpu_device
+                    and dtype == torch.float64
             ):
-                # Only realize if reduction isn't unrolled
-                size = x.get_size()
-                axis = set(lowering._validate_reduction_axis(x, axis))
-                kept_idx = []
-                reduced_idx = []
-                for i in range(len(size)):
-                    if i in axis:
-                        reduced_idx.append(i)
-                    else:
-                        kept_idx.append(i)
+                return override_fn_when_gpu_float64(*[load(index) for load in loaders])
+            else:
+                inputs_loaded = []
+                for load in loaders:
+                    out = load(index)
+                    if emulate_precision_casts:
+                        downcast = ops.to_dtype(out, dtype, use_compute_types=False)
+                        out = ops.to_dtype(downcast, dtype)
+                    inputs_loaded.append(out)
 
-                object.__setattr__(result.data.data, "kept_idx", kept_idx)
-                object.__setattr__(result.data.data, "reduced_idx", reduced_idx)
+                out = fn(*inputs_loaded)
+                if emulate_precision_casts:
+                    # fp16/bf16 kernels are computed in fp32. Casting down to fp16/bf16 here,
+                    # then upcasting again, to emulate casts that eager would do.
+                    downcast = ops.to_dtype(out, dtype, use_compute_types=False)
+                    return ops.to_dtype(downcast, dtype)
+                return out
 
-                result.realize()
-            return result
+        if not override_device:
+            device = None
+            for i in inputs:
+                if lowering.is_gpu(i.get_device().type):
+                    device = i.get_device()
+                    break
+            if not device:
+                device = inputs[0].get_device()
 
-        return inner
+        device = override_device or device
 
-    lowering.make_reduction = make_reduction
+        input_graphs = fetch_graphs(inputs)
+        node_name = f'pointwise_{next(node_id)}'
+        origin_fn = fn_to_aten_fn[fn]
+        new_graph = merge_traced_graphs(input_graphs, origin_fn, node_name, **kwargs)
 
-    def to_dtype(x: TensorBox, dtype: torch.dtype, copy=False):
-        src_dtype = x.get_dtype()
-        if src_dtype == dtype:
-            return clone(x) if copy else x
+        return Pointwise.create(
+            device=device,
+            dtype=dtype,
+            inner_fn=inner_fn,
+            ranges=ranges,
+            node_name=node_name,
+            traced_graph=new_graph,
+        )
 
-        def _to_dtype(x):
-            return ops.to_dtype(x, dtype, src_dtype=src_dtype)
+    return inner
 
-        register_fn_to_aten_fn(_to_dtype, aten.to.dtype)
-        return make_pointwise(_to_dtype, override_return_dtype=dtype, dtype=dtype)(x)
 
+@register_lowering(aten.broadcast_tensors, broadcast=False, type_promotion_kind=None)
+def broadcast_tensors(*inputs):
+    if len(inputs) == 1 and isinstance(inputs[0], (list, tuple)):
+        return broadcast_tensors(*inputs[0])
+    target: List[sympy.Expr] = functools.reduce(
+        lowering.broadcast_symbolic_shapes, [x.get_size() for x in inputs], []
+    )
+    outputs = []
+    for x in inputs:
+        sizes = x.get_size()
+        if len(sizes) != len(target) or any(
+                (
+                        (
+                                V.graph.sizevars.shape_env.evaluate_expr(
+                                    sympy.Eq(a, 1), size_oblivious=True
+                                )
+                                and not V.graph.sizevars.shape_env.evaluate_expr(
+                            sympy.Eq(b, 1), size_oblivious=True
+                        )
+                        )
+                        or (
+                                not V.graph.sizevars.shape_env.evaluate_expr(
+                                    sympy.Eq(a, 1), size_oblivious=True
+                                )
+                                and V.graph.sizevars.shape_env.evaluate_expr(
+                            sympy.Eq(b, 1), size_oblivious=True
+                        )
+                        )
+                )
+                for a, b in zip(sizes, target)
+        ):
+            x = expand(x, target)
+        outputs.append(x)
+    return outputs
+
+
+@register_lowering(aten.expand, type_promotion_kind=None)
+def expand(x, sizes):
+    from torch.fx.experimental.symbolic_shapes import free_unbacked_symbols
+
+    (x,) = lowering.promote_constants([x])
+    if isinstance(x, ir.BaseConstant):
+        return ExpandView.create(x, tuple(sizes))
+    if not isinstance(x, TensorBox):
+        raise RuntimeError("assert x should be  instance of TensorBox")
+    if not isinstance(sizes, (list, tuple)):
+        raise RuntimeError("assert x should be  instance of (list, tuple)")
+    if tuple(x.get_size()) == tuple(sizes):
+        return x
+
+    if not free_unbacked_symbols(x.get_size()):
+        x_size_product = V.graph.sizevars.size_hint(sympy_product(x.get_size()))
+        # It would be better to realize the input if any of its sizes
+        # are unbacked, because typically the size will be non-zero.  However,
+        # this cannot be done directly as below as we'll choke on the size_hint
+        # here
+        if x_size_product > 0 and not free_unbacked_symbols(sizes):
+            # maybe realize input before broadcasting it
+            x.mark_reuse(
+                V.graph.sizevars.size_hint(sympy_product(sizes)) // x_size_product
+            )
+    input_graphs = fetch_graphs([x.data, tuple(sizes)])
+    node_name = f'expand_{next(node_id)}'
+    new_graph = merge_traced_graphs(input_graphs, aten.expand, node_name)
+    return TensorBox(ExpandView.create(x.data, tuple(sizes), traced_graph=new_graph, node_name=node_name))
+
+    
+def _register_npu_inductor_fallbacks(make_reduction, add):
     @register_lowering(prims.convert_element_type, type_promotion_kind=None)
     def _convert_element_type(x: TensorBox, dtype: torch.dtype):
         if dtype.is_complex or x.get_dtype().is_complex:
@@ -979,162 +1124,7 @@ def _register_npu_inductor_fallbacks():
                 )(x, dtype)
         return to_dtype(x, dtype, copy=True)
 
-    def register_pointwise(
-            aten_fn,
-            name=None,
-            broadcast=True,
-            type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT,
-            convert_input_to_bool=False,
-            override_return_dtype=None,
-            override_fn_when_input_bool=None,
-            allow_alpha=False,
-            use_libdevice_for_f64=False,
-            triton_fallback=None,
-    ):
-        """A pointwise function that maps ops.{name} to inputs"""
-        name = name or aten_fn.__name__
-        fn = ops_wrapper(name)
-        if use_libdevice_for_f64:
-            fn_libdevice = ops_wrapper("libdevice_" + name)
-            lowering.register_op_dtype_propagation_rules(
-                "libdevice_" + name, type_promotion_kind, override_return_dtype
-            )
-
-        lowering.register_op_dtype_propagation_rules(
-            name, type_promotion_kind, override_return_dtype
-        )
-
-        if override_fn_when_input_bool is not None:
-            override_fn_when_input_bool = ops_wrapper(override_fn_when_input_bool)
-
-        fn = register_fn_to_aten_fn(fn, aten_fn)
-
-        fn = make_pointwise(
-            fn,
-            override_return_dtype=override_return_dtype,
-            override_fn_when_input_bool=override_fn_when_input_bool,
-            override_fn_when_gpu_float64=fn_libdevice if use_libdevice_for_f64 else None,
-            # type: ignore[possibly-undefined]
-            allow_alpha=allow_alpha,
-            triton_fallback=triton_fallback,
-        )
-        fn = register_lowering(
-            aten_fn,
-            broadcast=broadcast,
-            type_promotion_kind=type_promotion_kind,
-            convert_input_to_bool=convert_input_to_bool,
-        )(fn)
-
-        if hasattr(prims, name):
-            register_lowering(
-                getattr(prims, name),
-                type_promotion_kind=None,
-                convert_input_to_bool=convert_input_to_bool,
-            )(fn)
-        return fn
-
-    def make_pointwise(
-            fn,
-            override_return_dtype=None,
-            override_device=None,
-            override_fn_when_input_bool=None,
-            override_fn_when_gpu_float64=None,
-            allow_alpha=False,
-            triton_fallback=None,
-            **kwargs
-    ):
-        def inner(*inputs: TensorBox, alpha=None):
-            if triton_fallback is not None and any(
-                    isinstance(inp, IRNode) and is_triton(inp) for inp in inputs
-            ):
-                # not implemented
-                if allow_alpha:
-                    raise RuntimeError("assert allow_alpha is not allowed")
-                return triton_fallback(*inputs)
-
-            inputs = lowering.promote_constants(inputs, override_return_dtype)
-            if allow_alpha:
-                if alpha is not None and alpha != 1:
-                    inputs = list(inputs)
-                    inputs[-1] = mul(inputs[-1], alpha)
-            else:
-                if alpha is not None:
-                    raise RuntimeError("assert alpha is not None")
-            loaders = [x.make_loader() for x in inputs]
-            ranges = inputs[0].get_size()
-            dtype = override_return_dtype or inputs[0].get_dtype()
-            is_gpu_device = lowering.is_gpu(decode_device(inputs[0].get_device()).type)
-
-            for other in inputs[1:]:
-                if not (isinstance(other, ir.BaseConstant) or len(ranges) == len(other.get_size())):
-                    raise RuntimeError(f"assert ndim mismatch {fn} {ranges} {other.get_size()}")
-
-            # in tracing, we will annotate pointwise nodes that correspond to the output of
-            # a pointwise node that would have been run in eager. intermediary pointwise nodes
-            # during decompositions are not annotated.
-            emulate_precision_casts = (
-                    V.graph is not None
-                    and getattr(V.graph, "current_node", None) is not None
-                    and V.graph.current_node.meta is not None
-                    and V.graph.current_node.meta.get("low_precision_pointwise_barrier", False)
-                    and dtype in (torch.bfloat16, torch.float16)
-            )
-
-            def inner_fn(index):
-                if len(index) != len(ranges):
-                    raise RuntimeError(f"assert wrong ndim {index} {ranges}")
-                if dtype == torch.bool and override_fn_when_input_bool is not None:
-                    return override_fn_when_input_bool(*[load(index) for load in loaders])
-                elif (
-                        override_fn_when_gpu_float64
-                        and is_gpu_device
-                        and dtype == torch.float64
-                ):
-                    return override_fn_when_gpu_float64(*[load(index) for load in loaders])
-                else:
-                    inputs_loaded = []
-                    for load in loaders:
-                        out = load(index)
-                        if emulate_precision_casts:
-                            downcast = ops.to_dtype(out, dtype, use_compute_types=False)
-                            out = ops.to_dtype(downcast, dtype)
-                        inputs_loaded.append(out)
-
-                    out = fn(*inputs_loaded)
-                    if emulate_precision_casts:
-                        # fp16/bf16 kernels are computed in fp32. Casting down to fp16/bf16 here,
-                        # then upcasting again, to emulate casts that eager would do.
-                        downcast = ops.to_dtype(out, dtype, use_compute_types=False)
-                        return ops.to_dtype(downcast, dtype)
-                    return out
-
-            if not override_device:
-                device = None
-                for i in inputs:
-                    if lowering.is_gpu(i.get_device().type):
-                        device = i.get_device()
-                        break
-                if not device:
-                    device = inputs[0].get_device()
-
-            device = override_device or device
-
-            input_graphs = fetch_graphs(inputs)
-            node_name = f'pointwise_{next(node_id)}'
-            origin_fn = fn_to_aten_fn[fn]
-            new_graph = merge_traced_graphs(input_graphs, origin_fn, node_name, **kwargs)
-
-            return Pointwise.create(
-                device=device,
-                dtype=dtype,
-                inner_fn=inner_fn,
-                ranges=ranges,
-                node_name=node_name,
-                traced_graph=new_graph,
-            )
-
-        return inner
-
+    
     @register_lowering(aten.where, broadcast=False, type_promotion_kind=None)
     def where(cond, a, b):
         def fn(*args):
@@ -1159,41 +1149,6 @@ def _register_npu_inductor_fallbacks():
         return make_pointwise(fn, override_return_dtype=dtype)(
             args[0], to_dtype(args[1], dtype), to_dtype(args[2], dtype)
         )
-
-    @register_lowering(aten.broadcast_tensors, broadcast=False, type_promotion_kind=None)
-    def broadcast_tensors(*inputs):
-        if len(inputs) == 1 and isinstance(inputs[0], (list, tuple)):
-            return broadcast_tensors(*inputs[0])
-        target: List[sympy.Expr] = functools.reduce(
-            lowering.broadcast_symbolic_shapes, [x.get_size() for x in inputs], []
-        )
-        outputs = []
-        for x in inputs:
-            sizes = x.get_size()
-            if len(sizes) != len(target) or any(
-                    (
-                            (
-                                    V.graph.sizevars.shape_env.evaluate_expr(
-                                        sympy.Eq(a, 1), size_oblivious=True
-                                    )
-                                    and not V.graph.sizevars.shape_env.evaluate_expr(
-                                sympy.Eq(b, 1), size_oblivious=True
-                            )
-                            )
-                            or (
-                                    not V.graph.sizevars.shape_env.evaluate_expr(
-                                        sympy.Eq(a, 1), size_oblivious=True
-                                    )
-                                    and V.graph.sizevars.shape_env.evaluate_expr(
-                                sympy.Eq(b, 1), size_oblivious=True
-                            )
-                            )
-                    )
-                    for a, b in zip(sizes, target)
-            ):
-                x = expand(x, target)
-            outputs.append(x)
-        return outputs
 
     @register_lowering(aten.squeeze, type_promotion_kind=None)
     def squeeze(x, dim=None):
@@ -2462,49 +2417,49 @@ def _register_npu_inductor_fallbacks():
             node_name=node_name
         )
 
-    @register_lowering(aten.embedding, type_promotion_kind=None)
-    def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
-        node = V.current_node
-        if node.meta.get("skip_lowering", False):
-            return lowering.fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
-        input_graphs = fetch_graphs([weight, indices])
-        node_name = f'embedding_{next(node_id)}'
-        new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.embedding.default, node_name, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
-        return lowering_index_select(weight, 0, indices, new_graph, node_name)
+    # @register_lowering(aten.embedding, type_promotion_kind=None)
+    # def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
+    #     node = V.current_node
+    #     if node.meta.get("skip_lowering", False):
+    #         return lowering.fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
+    #     input_graphs = fetch_graphs([weight, indices])
+    #     node_name = f'embedding_{next(node_id)}'
+    #     new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.embedding.default, node_name, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
+    #     return lowering_index_select(weight, 0, indices, new_graph, node_name)
 
-    @register_lowering(aten.cat)
-    def cat(inputs, dim=0):
-        if len(inputs) == 1:
-            return clone(inputs[0])
+    # @register_lowering(aten.cat)
+    # def cat(inputs, dim=0):
+    #     if len(inputs) == 1:
+    #         return clone(inputs[0])
 
-        from torch_npu._inductor import ir as npu_ir
-        from torch_npu._inductor.config import lowering_cat_with_concat_kernel
-        if lowering_cat_with_concat_kernel:
-            def is_reindex_view(x) -> bool:
-                if isinstance(x, (TensorBox, ir.StorageBox)):
-                    return is_reindex_view(x.data)
-                if isinstance(x, ir.View) and "ModularIndexing" in x.reindex_str():
-                    return True
-                return False
+    #     from torch_npu._inductor import ir as npu_ir
+    #     from torch_npu._inductor.config import lowering_cat_with_concat_kernel
+    #     if lowering_cat_with_concat_kernel:
+    #         def is_reindex_view(x) -> bool:
+    #             if isinstance(x, (TensorBox, ir.StorageBox)):
+    #                 return is_reindex_view(x.data)
+    #             if isinstance(x, ir.View) and "ModularIndexing" in x.reindex_str():
+    #                 return True
+    #             return False
 
-            for inp in inputs:
-                if is_reindex_view(inp):
-                    return TensorBox(npu_ir.ConcatKernel.create(inputs, dim, True))
+    #         for inp in inputs:
+    #             if is_reindex_view(inp):
+    #                 return TensorBox(npu_ir.ConcatKernel.create(inputs, dim, True))
 
-            input_dims = len(inputs[0].get_size())
-            if input_dims > 1 and (dim == -1 or dim == input_dims - 1):
-                return TensorBox(npu_ir.ConcatKernel.create(inputs, dim, False))
-            else:
-                return lowering.fallback_handler(aten.cat.default)(inputs, dim)
-        else:
-            dim = _validate_dim(inputs[0], dim, 0)
-            dtype = lowering.get_promoted_dtype(
-                *inputs,
-                type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
+    #         input_dims = len(inputs[0].get_size())
+    #         if input_dims > 1 and (dim == -1 or dim == input_dims - 1):
+    #             return TensorBox(npu_ir.ConcatKernel.create(inputs, dim, False))
+    #         else:
+    #             return lowering.fallback_handler(aten.cat.default)(inputs, dim)
+    #     else:
+    #         dim = _validate_dim(inputs[0], dim, 0)
+    #         dtype = lowering.get_promoted_dtype(
+    #             *inputs,
+    #             type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
 
-            )
-            inputs = [to_dtype(inp, dtype) for inp in inputs]
-            return TensorBox(ir.ConcatKernel.create(inputs, dim))
+    #         )
+    #         inputs = [to_dtype(inp, dtype) for inp in inputs]
+    #         return TensorBox(ir.ConcatKernel.create(inputs, dim))
 
     @register_lowering(aten.native_layer_norm)
     def native_layer_norm(
@@ -2549,22 +2504,22 @@ def _register_npu_inductor_fallbacks():
     lowering.make_fallback(aten._log_softmax)
     lowering.make_fallback(aten.nll_loss_forward)
     
-    @register_lowering(triton_kernel_wrapper_mutation)
-    def triton_kernel_wrap_(
-        *,
-        kernel_idx,
-        constant_args_idx,
-        grid,
-        tma_descriptor_metadata,
-        kwargs,
-    ):
-        from torch._higher_order_ops.triton_kernel_wrap import kernel_side_table
+    # @register_lowering(triton_kernel_wrapper_mutation)
+    # def triton_kernel_wrap_(
+    #     *,
+    #     kernel_idx,
+    #     constant_args_idx,
+    #     grid,
+    #     tma_descriptor_metadata,
+    #     kwargs,
+    # ):
+    #     from torch._higher_order_ops.triton_kernel_wrap import kernel_side_table
 
-        constant_args = kernel_side_table.get_constant_args(constant_args_idx)
-        ir.UserDefinedTritonKernel(
-            kernel_idx=kernel_idx,
-            grid=grid,
-            tma_descriptor_metadata=tma_descriptor_metadata,
-            kernel_args={**kwargs, **constant_args},
-        )
-        return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}
+    #     constant_args = kernel_side_table.get_constant_args(constant_args_idx)
+    #     ir.UserDefinedTritonKernel(
+    #         kernel_idx=kernel_idx,
+    #         grid=grid,
+    #         tma_descriptor_metadata=tma_descriptor_metadata,
+    #         kernel_args={**kwargs, **constant_args},
+    #     )
+    #     return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}
