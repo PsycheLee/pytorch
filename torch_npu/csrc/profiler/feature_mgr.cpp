@@ -1,3 +1,4 @@
+#include <chrono>
 #include "torch_npu/csrc/profiler/feature_mgr.h"
 
 #include "torch_npu/csrc/core/npu/npu_log.h"
@@ -26,7 +27,11 @@ void FeatureMgr::Init()
 {
     size_t size = 0;
     void* dataPtr = nullptr;
+    auto start_time = std::chrono::high_resolution_clock::now();
     auto ret = at_npu::native::AclprofGetSupportedFeatures(&size, &dataPtr);
+    auto end_time = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+    ASCEND_LOGW("AclprofGetSupportedFeatures耗时: %lld us", duration);
     if (ret == ACL_ERROR_PROF_MODULES_UNSUPPORTED) {
         ASCEND_LOGW("Not support to get feature list.");
         return;
@@ -34,7 +39,11 @@ void FeatureMgr::Init()
         ASCEND_LOGE("Failed to get feature list.");
         return;
     }
+    start_time = std::chrono::high_resolution_clock::now();
     FormatFeatureList(size, dataPtr);
+    end_time = std::chrono::high_resolution_clock::now();
+    duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+    ASCEND_LOGW("FormatFeatureList耗时: %lld us", duration);
 }
 
 void FeatureMgr::FormatFeatureList(size_t size, void* featuresData)
