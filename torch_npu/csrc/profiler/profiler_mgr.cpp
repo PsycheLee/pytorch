@@ -6,6 +6,7 @@
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/profiler/feature_mgr.h"
+#include <chrono>
 
 namespace torch_npu {
 namespace profiler {
@@ -67,7 +68,11 @@ ProfilerMgr *ProfilerMgr::GetInstance()
 void ProfilerMgr::Init(const std::string &path, bool npu_trace)
 {
     if (npu_trace) {
+        auto start_time = std::chrono::high_resolution_clock::now();
         at_npu::native::AclProfilingInit(path.c_str(), path.size());
+        auto end_time = std::chrono::high_resolution_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+        ASCEND_LOGW("AclProfilingInit耗时: %lld us", duration);
         npu_trace_.store(true);
         FeatureMgr::GetInstance()->Init();
     }
@@ -93,22 +98,33 @@ void ProfilerMgr::EnableMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, a
 {
     // Avoid duplicate config creation in scenarios where warmup is turned on
     if (profConfig_ == nullptr) {
+        auto start_time = std::chrono::high_resolution_clock::now();
         profConfig_ = at_npu::native::AclProfilingCreateConfig(deviceIdList, deviceNum, aicMetrics, nullptr, dataTypeConfig);
+        auto end_time = std::chrono::high_resolution_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+        ASCEND_LOGW("AclProfilingCreateConfig耗时: %lld us", duration);
     }
   
     if (profConfig_ == nullptr) {
         ASCEND_LOGE("Create Prof Config failed.");
         return;
     }
-
+    auto start_time = std::chrono::high_resolution_clock::now();
     auto ret = at_npu::native::AclProfilingStart(profConfig_);
+    auto end_time = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+    ASCEND_LOGW("AclProfilingStart耗时: %lld us", duration);
     if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("Profiling start failed.");
         return;
     }
 
     ASCEND_LOGI("Try to register set device callback function.");
+    start_time = std::chrono::high_resolution_clock::now();
     ret = at_npu::native::AclProfilingRegisterDeviceCallback();
+    end_time = std::chrono::high_resolution_clock::now();
+    duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+    ASCEND_LOGW("AclProfilingRegisterDeviceCallback耗时: %lld us", duration);
     if (ret == ACL_ERROR_PROF_MODULES_UNSUPPORTED) {
         ASCEND_LOGW("Not support set device callback function.");
     } else if (ret != ACL_SUCCESS) {
@@ -271,15 +287,32 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace)
 
 void ProfilerMgr::Stop()
 {
+    auto start_time = std::chrono::high_resolution_clock::now();
     c10_npu::npuSynchronizeDevice();
+    auto end_time = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+    ASCEND_LOGW("npuSynchronizeDevice耗时: %lld us", duration);
+
+    start_time = std::chrono::high_resolution_clock::now();
     if (report_enable_.load()) {
         StopDataReceiver();
         profile_memory_.store(false);
     }
-    
+    end_time = std::chrono::high_resolution_clock::now();
+    duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+    ASCEND_LOGW("StopDataReceiver耗时: %lld us", duration);
+
     if (npu_trace_.load()) {
+        start_time = std::chrono::high_resolution_clock::now();
         at_npu::native::AclProfilingStop(profConfig_);
+        end_time = std::chrono::high_resolution_clock::now();
+        duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+        ASCEND_LOGW("AclProfilingStop耗时: %lld us", duration);
+        start_time = std::chrono::high_resolution_clock::now();
         auto ret = at_npu::native::AclProfilingDestroyConfig(profConfig_);
+        end_time = std::chrono::high_resolution_clock::now();
+        duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+        ASCEND_LOGW("AclProfilingDestroyConfig耗时: %lld us", duration);
         if (ret != ACL_SUCCESS) {
             ASCEND_LOGE("AclProfDestoryConfig fail, error code: %d", ret);
         }
@@ -291,7 +324,11 @@ void ProfilerMgr::Stop()
     report_enable_.store(false);
     enable_warmup_.store(false);
     if (record_op_args_.load()) {
+        start_time = std::chrono::high_resolution_clock::now();
         at_npu::native::AclopStopDumpArgs(ACL_OP_DUMP_OP_AICORE_ARGS);
+        end_time = std::chrono::high_resolution_clock::now();
+        duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+        ASCEND_LOGW("AclopStopDumpArgs耗时: %lld us", duration);
         record_op_args_.store(false);
     }
 }

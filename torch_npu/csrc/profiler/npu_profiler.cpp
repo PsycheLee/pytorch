@@ -11,6 +11,7 @@
 
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
+#include <chrono>
 namespace torch_npu {
 namespace profiler {
 namespace python_tracer {
@@ -340,7 +341,11 @@ void startNpuProfiler(const NpuProfilerConfig &config,
         ASCEND_LOGE("Profiler is already enabled.");
         return;
     }
+    auto start_time = std::chrono::high_resolution_clock::now();
     c10::ThreadLocalDebugInfo::_push(c10::DebugInfoKind::PROFILER_STATE, state);
+    auto end_time = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+    ASCEND_LOGW("ThreadLocalDebugInfo::_push耗时: %lld us", duration);
     bool cpu_trace = activities.count(NpuActivityType::CPU);
     ExperimentalConfig experimental_config = config.experimental_config;
     NpuTraceConfig npu_config = {experimental_config.trace_level, experimental_config.metrics,
@@ -352,7 +357,11 @@ void startNpuProfiler(const NpuProfilerConfig &config,
         python_tracer::call(python_tracer::Command::kStartAll);
     }
     if (cpu_trace) {
+        start_time = std::chrono::high_resolution_clock::now();
         registerCallback(scopes);
+        end_time = std::chrono::high_resolution_clock::now();
+        duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count();
+        ASCEND_LOGW("registerCallback耗时: %lld us", duration);
     }
 }
 
