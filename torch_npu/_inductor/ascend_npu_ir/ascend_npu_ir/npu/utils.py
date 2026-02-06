@@ -102,14 +102,10 @@ def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
     cc_cmd += [f"-I{py_include_dir}"]
 
     torch_npu_root = Path(torch_npu.__file__).resolve().parent
-    cpp_common_dir = (
-        torch_npu_root / "include" / "torch_npu" / "csrc" / "inductor" / "mlir"
-    )
     torch_npu_dir = torch_npu_root / "include"
     torch_npu_lib_dir = torch_npu_root / "lib"
     cc_cmd += [
         f"-I{torch_npu_dir}",
-        f"-I{cpp_common_dir}",
         f"-L{torch_npu_lib_dir}",
         "-ltorch_npu",
         f"-Wl,-rpath",
