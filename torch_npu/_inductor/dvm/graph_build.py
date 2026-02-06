@@ -1,3 +1,5 @@
+from typing import Optional
+
 import torch
 import torch.utils._pytree as pytree
 from torch.fx.node import Argument, Target
@@ -27,12 +29,18 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         gm: torch.fx.GraphModule,
         ktype: str,
         uncont_policy="fuse",
+        is_dynamic: Optional[bool] = None,
     ):
         super().__init__(gm)
         self.gm = gm
         self.ktype = ktype
         self.is_mix_kernel = annotate_mm_transpose_flags(gm)
-        self.is_dynamic = is_fx_dynamic(gm)
+        if is_dynamic is None:
+            self.is_dynamic = is_fx_dynamic(gm)
+        else:
+            if not isinstance(is_dynamic, bool):
+                raise TypeError("is_dynamic must be bool when provided")
+            self.is_dynamic = is_dynamic
         self.current_node = None
         self.cont_flag_input = []
         self.need_trans_input = []
