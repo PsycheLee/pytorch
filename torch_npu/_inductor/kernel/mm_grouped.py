@@ -79,6 +79,8 @@ def grouped_mm_args(
     mat1_size = mat1.get_size()
     mat2_size = mat2.get_size()
 
+    from torch._inductor.ir import FixedLayout
+
     out_dtype = mat1.get_dtype()
     out_size = [mat1_size[0], mat2_size[-1]]
     out_stride = [out_size[-1], 1]
