@@ -65,20 +65,6 @@ torch_c_binding_in_graph_functions_npu = dict.fromkeys(
     TorchInGraphFunctionVariable,
 )
 
-skip_functions_npu = dict.fromkeys(
-    [
-        "torch.npu.set_device",
-        "torch.npu._get_generator",
-        "torch.npu._memory_viz._frames_fmt",
-        "torch.npu._memory_viz._frame_fmt",
-        "torch.npu.amp.autocast_mode.custom_bwd",
-        "torch.npu.amp.autocast_mode.custom_fwd",
-        "torch.npu.is_initialized"
-        
-    ],
-    SkipFunctionVariable
-)
-
 
 def _patch_npu_trace_rules():
     torch._dynamo.trace_rules.clear_lru_cache()
