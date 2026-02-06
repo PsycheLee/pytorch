@@ -28,7 +28,7 @@ def check_cann_package_support_export_db() -> bool:
 
 
 def check_cann_package_support_default_export_db() -> bool:
-    return check_msprof_help_output("text(which will also export the database)")
+    return False
 
 
 class CannPackageManager:
