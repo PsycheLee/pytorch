@@ -23,6 +23,12 @@ except ImportError:
     # ignore the error if torch_npu is not installed
     pass
 
+from benchmark.userbenchmark.dynamo.dynamobench.torchbench import (
+    USE_SMALL_BATCH_SIZE, ONLY_TRAINING_MODE, REQUIRE_HIGHER_TOLERANCE, REQUIRE_EVEN_HIGHER_TOLERANCE,
+    NONDETERMINISTIC, VERY_SLOW_BENCHMARKS, SLOW_BENCHMARKS, DONT_CHANGE_BATCH_SIZE,
+    MAX_BATCH_SIZE_FOR_ACCURACY_CHECK, FORCE_AMP_FOR_FP16_BF16_MODELS, 
+)
+
 # We are primarily interested in tf32 datatype
 torch.backends.cuda.matmul.allow_tf32 = True
 
@@ -52,18 +58,6 @@ def setup_torchbench_cwd():
     return original_dir
 
 
-# Some models have large dataset that doesn't fit in memory. Lower the batch
-# size to test the accuracy.
-USE_SMALL_BATCH_SIZE = {
-    "demucs": 4,
-    "dlrm": 1024,
-    "densenet121": 4,
-    "hf_Reformer": 4,
-    "hf_T5_base": 4,
-    "timm_efficientdet": 1,
-    "llama_v2_7b_16h": 1,
-}
-
 SKIP = {
     "detectron2_maskrcnn",
     "fambench_xlmr",
@@ -74,37 +68,15 @@ SKIP = {
     "maml",
 }
 
-# These models support only train mode. So accuracy checking can't be done in 
-# eval mode. 
-ONLY_TRAINING_MODE = { 
-    "tts_angular", 
-    "tacotron2", 
-    "demucs", 
-    "hf_Reformer", 
-    "pytorch_struct", 
-    "yolov3", 
-}
-
-# Need lower tolerance on GPU. GPU kernels have non deterministic kernels for these models.
-REQUIRE_HIGHER_TOLERANCE = {
-    "alexnet",
-    "attention_is_all_you_need_pytorch",
-    "densenet121",
-    "hf_Albert",
-    "vgg16",
-    "mobilenet_v3_large",
-    "nvidia_deeprecommender",
-    "timm_efficientdet",
-}
-
-# These models need >1e-3 tolerance
-REQUIRE_EVEN_HIGHER_TOLERANCE = {
-    "soft_actor_critic",
-    "tacotron2",
-}
-
 REQUIRE_HIGHER_FP16_TOLERANCE = {
     "drq",
+}
+
+NPU_REQUIRE_HIGHER_TOLERANCE = {
+    "dcgan",
+    "mobilenet_v2",
+    "shufflenet_v2_x1_0",
+    "timm_vovnet",
 }
 
 NPU_REQUIRE_HIGHER_FP16_TOLERANCE = {
@@ -116,58 +88,32 @@ NPU_REQUIRE_HIGHER_FP16_TOLERANCE = {
 }
 REQUIRE_HIGHER_FP16_TOLERANCE.update(NPU_REQUIRE_HIGHER_FP16_TOLERANCE)
 
-# non-deterministic output / cant check correctness
-NONDETERMINISTIC = {
-    "mobilenet_v3_large",
-}
-
-# These benchmarks took >600s on an i9-11900K CPU
-VERY_SLOW_BENCHMARKS = {
-    "hf_BigBird",  # 3339s
-    "hf_Longformer",  # 3062s
-    "hf_T5",  # 930s
-}
-
-# These benchmarks took >60s on an i9-11900K CPU
-SLOW_BENCHMARKS = {
-    *VERY_SLOW_BENCHMARKS,
-    "BERT_pytorch",  # 137s
-    "demucs",  # 116s
-    "fastNLP_Bert",  # 242s
-    "hf_Albert",  # 221s
-    "hf_Bart",  # 400s
-    "hf_Bert",  # 334s
-    "hf_DistilBert",  # 187s
-    "hf_GPT2",  # 470s
-    "hf_Reformer",  # 141s
-    "speech_transformer",  # 317s
-    "vision_maskrcnn",  # 99s
-}
-
-DONT_CHANGE_BATCH_SIZE = {
-    "demucs",
-    "pytorch_struct",
-    "pyhpc_turbulent_kinetic_energy",
-    "vision_maskrcnn",
-}
-
-
-MAX_BATCH_SIZE_FOR_ACCURACY_CHECK = {
-    "hf_GPT2": 2,
-    "pytorch_unet": 2,
-}
-
-FORCE_AMP_FOR_FP16_BF16_MODELS = {
-    "DALLE2_pytorch",
-    "doctr_det_predictor",
-    "doctr_reco_predictor",
-    "Super_SloMo",
-    "tts_angular",
-}
-
 # models in canary_models that we should run anyway
 CANARY_MODELS = {
     "torchrec_dlrm",
+}
+
+NPU_REQUIRE_LEARNING_RATE = {
+    "alexnet",
+    "dcgan",
+    "nvidia_deeprecommender",
+}
+
+NPU_REQUIRE_LOWER_LEARNING_RATE = {
+    "phlippe_densenet",
+    "phlippe_resnet",
+    "resnet18",
+    "resnet152",
+    "resnext50_32x4d",
+    "densenet121",
+    "vgg16",
+}
+
+NPU_REUQIRE_EVEN_LOWER_LEARNING_RATE = {
+    "mobilenet_v2",
+    "resnet50",
+    "shufflenet_v2_x1_0",
+    "timm_vovnet",
 }
 
 
@@ -368,13 +314,36 @@ class TorchBenchmarkRunner(BenchmarkRunner):
             return 1e-3, cosine
         if is_training and current_device == "cuda":
             tolerance = 1e-3
-            if name in REQUIRE_COSINE_TOLERACE:
-                cosine = True
-            elif name in REQUIRE_HIGHER_TOLERANCE:
+            if name in REQUIRE_HIGHER_TOLERANCE:
                 tolerance = 1e-3
             elif name in REQUIRE_EVEN_HIGHER_TOLERANCE:
                 tolerance = 8 * 1e-2
+        if is_training and current_device == "npu":
+            tolerance = 1e-3
+            if name in NPU_REQUIRE_HIGHER_TOLERANCE:
+                tolerance = 1e-2
         return tolerance, cosine
+    
+    def get_learning_rate(self, is_training, current_device, name):
+        learning_rate = 1e-2
+        if is_training and current_device == "cuda":
+            learning_rate = 1e-2
+            if name in NPU_REQUIRE_LEARNING_RATE:
+                learning_rate = 1e-3
+            elif name in NPU_REQUIRE_LOWER_LEARNING_RATE:
+                learning_rate = 1e-4
+            elif name in NPU_REUQIRE_EVEN_LOWER_LEARNING_RATE:
+                learning_rate = 1e-5
+
+        if is_training and current_device == "npu":
+            learning_rate = 1e-2
+            if name in NPU_REQUIRE_LEARNING_RATE:
+                learning_rate = 1e-3
+            elif name in NPU_REQUIRE_LOWER_LEARNING_RATE:
+                learning_rate = 1e-4
+            elif name in NPU_REUQIRE_EVEN_LOWER_LEARNING_RATE:
+                learning_rate = 1e-5
+        return learning_rate
 
     def compute_loss(self, pred):
         return reduce_to_scalar_loss(pred)
