@@ -6,6 +6,7 @@
 #include "torch_npu/csrc/core/npu/NPUAffinityController.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/core/npu/Simulation.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
@@ -36,7 +37,7 @@ c10::DeviceIndex device_count() noexcept
 {
     // initialize number of devices only once
     if (dev_count == 0) {
-        aclError error = aclrtGetDeviceCount(&dev_count);
+        aclError error = c10_npu::acl::AclrtGetDeviceCount(&dev_count);
         if (error != ACL_ERROR_NONE) {
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(error);
             ASCEND_LOGE("get device count of NPU failed");
@@ -51,7 +52,7 @@ c10::DeviceIndex device_count_ensure_non_zero()
 {
     unsigned int count = 0;
 
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetDeviceCount(&count));
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtGetDeviceCount(&count));
     TORCH_CHECK(count, "No NPUs are available", PTA_ERROR(ErrCode::UNAVAIL));
 
     return static_cast<c10::DeviceIndex>(count);
@@ -68,7 +69,7 @@ aclError GetDevice(int32_t *device)
         *device = local_device;
         return ACL_ERROR_NONE;
     }
-    aclError err =  aclrtGetDevice(device);
+    aclError err =  c10_npu::acl::AclrtGetDevice(device);
     if (err != ACL_ERROR_NONE) {
         CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
     }
@@ -96,7 +97,7 @@ aclError GetDeviceWithoutSet(int32_t *device)
         *device = local_device;
         return ACL_ERROR_NONE;
     }
-    aclError err =  aclrtGetDevice(device);
+    aclError err =  c10_npu::acl::AclrtGetDevice(device);
     if (err != ACL_ERROR_NONE) {
         CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
     }
@@ -125,12 +126,12 @@ aclError SetDevice(c10::DeviceIndex device)
         c10_npu::SetThreadAffinity(device);
     }
 
-    aclError err = aclrtSetDevice(device);
+    aclError err = c10_npu::acl::AclrtSetDevice(device);
     if (err == ACL_ERROR_NONE) {
         local_device = device;
         std::lock_guard<std::recursive_mutex> lock(mtx);
         if (used_devices.find(local_device) == used_devices.end()) {
-            NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetCurrentContext(&used_devices[local_device]));
+            NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtGetCurrentContext(&used_devices[local_device]));
         }
     }
     return err;
@@ -161,7 +162,8 @@ aclError ResetUsedDevices()
 {
     std::lock_guard<std::recursive_mutex> lock(mtx);
     for (const auto it : used_devices) {
-        aclError err = aclrtResetDevice(it.first);
+        // Simulation mode should not touch real device reset; treat as no-op.
+        aclError err = c10_npu::simulation::IsEnabled() ? ACL_ERROR_NONE : aclrtResetDevice(it.first);
         if (err != ACL_ERROR_NONE) {
             return err;
         }
@@ -296,7 +298,7 @@ bool IsContextInitialized()
     }
 
     int32_t device = -1;
-    aclError err = aclrtGetDevice(&device);
+    aclError err = c10_npu::acl::AclrtGetDevice(&device);
     if (err == ACL_ERROR_NONE) {
         return true;
     } else {
@@ -317,7 +319,7 @@ int GetLocalDevice()
 void LazySetDevice(c10::DeviceIndex device)
 {
     if (local_device != device) {
-        aclError err = aclrtSetDevice(device);
+        aclError err = c10_npu::acl::AclrtSetDevice(device);
         if (err == ACL_ERROR_NONE) {
             local_device = device;
             std::lock_guard<std::recursive_mutex> lock(mtx);

@@ -2,6 +2,7 @@
 #include <sstream>
 #include <limits>
 #include <vector>
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 
 namespace torch_npu {
@@ -162,7 +163,7 @@ uint32_t ScheduleContextHolder::InitFfnTokenInfoBuf() const
         }
     }
     auto token_info_buf = reinterpret_cast<void *>(static_cast<uintptr_t>(context_.ffn.token_info_buf));
-    auto ret = aclrtMemcpy(token_info_buf, context_.ffn.token_info_buf_size, tmp_buf.get(),
+    auto ret = c10_npu::acl::AclrtMemcpy(token_info_buf, context_.ffn.token_info_buf_size, tmp_buf.get(),
                            context_.ffn.token_info_buf_size, ACL_MEMCPY_HOST_TO_DEVICE);
     if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("ACL memory copy token info buf failed, size_=%lu, token_info_buf ptr=%lu.",

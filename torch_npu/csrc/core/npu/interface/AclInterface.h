@@ -73,6 +73,26 @@ NpdStatus stop_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, a
   */
 const char *AclGetErrMsg();
 
+// Basic ACL/ACLRT wrappers (for SIMULATION_RUN / mocking / call-site unification).
+// These are intentionally named with Acl/Aclrt prefix to avoid clashing with raw C API symbols.
+aclError AclInit(const char *configPath);
+aclError AclFinalize();
+
+aclError AclrtGetDeviceCount(uint32_t *count);
+aclError AclrtGetDevice(int32_t *device);
+aclError AclrtSetDevice(int32_t device);
+aclError AclrtGetCurrentContext(aclrtContext *ctx);
+
+aclError AclrtGetMemInfo(aclrtMemAttr attr, size_t *free_bytes, size_t *total_bytes);
+aclError AclGetDeviceCapability(uint32_t deviceId, aclDeviceInfo deviceInfo, int64_t *value);
+
+aclError AclrtMalloc(void **devPtr, size_t size, aclrtMemMallocPolicy policy);
+aclError AclrtFree(void *devPtr);
+aclError AclrtMemcpy(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind);
+aclError AclrtMemcpyAsync(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind, aclrtStream stream);
+aclError AclrtRecordEvent(aclrtEvent event, aclrtStream stream);
+aclError AclrtStreamWaitEvent(aclrtStream stream, aclrtEvent event);
+
 /**
  * This API is used to create fast streams through the param flag
  */

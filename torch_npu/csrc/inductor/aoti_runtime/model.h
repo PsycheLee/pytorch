@@ -51,8 +51,8 @@ RAIIDataPtr RAII_npuMalloc(size_t num_bytes)
     size_t padding_bytes = 32;
     if (num_bytes == 0)
         num_bytes = padding_bytes;
-    AOTI_RUNTIME_DEVICE_CHECK(aclrtMalloc((void**)&data_ptr, num_bytes, ACL_MEM_MALLOC_HUGE_FIRST));
-    auto deleter = [](void* ptr) { AOTI_RUNTIME_DEVICE_CHECK(aclrtFree(ptr)); };
+    AOTI_RUNTIME_DEVICE_CHECK(torch::aot_inductor::npu_sim::Malloc((void**)&data_ptr, num_bytes, ACL_MEM_MALLOC_HUGE_FIRST));
+    auto deleter = [](void* ptr) { AOTI_RUNTIME_DEVICE_CHECK(torch::aot_inductor::npu_sim::Free(ptr)); };
     return RAIIDataPtr(data_ptr, deleter);
 }
 
@@ -123,10 +123,10 @@ public:
 
 #ifdef USE_NPU
         if (device_idx_ == -1) {
-            AOTI_RUNTIME_DEVICE_CHECK(aclrtSetDevice(0));
-            AOTI_RUNTIME_DEVICE_CHECK(aclrtGetDevice(&device_idx_));
+            AOTI_RUNTIME_DEVICE_CHECK(torch::aot_inductor::npu_sim::SetDevice(0));
+            AOTI_RUNTIME_DEVICE_CHECK(torch::aot_inductor::npu_sim::GetDevice(&device_idx_));
         } else {
-            AOTI_RUNTIME_DEVICE_CHECK(aclrtSetDevice(device_idx_));
+            AOTI_RUNTIME_DEVICE_CHECK(torch::aot_inductor::npu_sim::SetDevice(device_idx_));
         }
 #endif // USE_NPU
     }
@@ -136,7 +136,7 @@ public:
     {
 #ifdef USE_NPU
         if (run_finished_) {
-            auto code = aclrtDestroyEvent(*run_finished_);
+            auto code = torch::aot_inductor::npu_sim::IsEnabled() ? ACL_SUCCESS : aclrtDestroyEvent(*run_finished_);
             if (code != ACL_SUCCESS) {
                 std::cerr << "Failed to destroy NPU event in AOTInductor model erorr code: " << code << std::endl;
             }
@@ -281,8 +281,8 @@ public:
         uint8_t* internal_ptr = constants_ptr + constant_offset;
         if (!skip_copy) {
 #if defined(USE_NPU)
-            AOTI_RUNTIME_DEVICE_CHECK(aclrtMemcpy(internal_ptr, data_size, _get_constants_start() + bytes_read,
-                                                  data_size, ACL_MEMCPY_HOST_TO_DEVICE));
+            AOTI_RUNTIME_DEVICE_CHECK(torch::aot_inductor::npu_sim::Memcpy(internal_ptr, data_size, _get_constants_start() + bytes_read,
+                                                                          data_size, ACL_MEMCPY_HOST_TO_DEVICE));
 #else
             memcpy(internal_ptr, _get_constants_start() + bytes_read, data_size);
 #endif
