@@ -62,15 +62,14 @@ class NpuMlirCompiler:
         self.fx_graph_launcher = None
         self.mlir_text = None
         self.autotuned = False
+        self.cache = None
         self.autotune = autotune
 
     def init(self, module, extra_env):
         os.environ.update(extra_env)
         self.mlir_text = module
         if os.getenv("TRITON_CACHE_DIR") is None:
-            os.environ["TRITON_CACHE_DIR"] = triton_cache_dir(
-                self.kernel_meta.get("device_index", 0)
-            )
+            os.environ["TRITON_CACHE_DIR"] = triton_cache_dir(0)
         self.cache = get_cache_manager(self.kernel_hash)
         self.prepare_launch(need_pickle=self.multiprocess_compile)
         self.get_named_op_path()
@@ -97,6 +96,8 @@ class NpuMlirCompiler:
         model = Model().to(f"npu:{device_index}")
         module_call = fx_graph_call(model, num_outputs)
         self.register_launcher(module_call, kernel_path=self.kernel_name + "_fx_fallback", is_fallback_kernel=True)
+        if self.cache is not None and self.cache.get_file('best_kernel') is None:
+            self.cache.put(self.traced_graph_hash, 'best_kernel', binary=False)
 
     def bisheng_compile(self,
                         input_path: str,
@@ -187,12 +188,12 @@ class NpuMlirCompiler:
             global_cache.add(cache_mlir_path)
         if anir_config.fx_subgraph_dump_path:
             shutil.copy(cache_mlir_path, os.path.join(anir_config.fx_subgraph_dump_path, \
-                                                      str(self.device_index), self.kernel_name))
+                                                      0, self.kernel_name))
         return cache_mlir_path
     
     def get_launch_dynamic(self, function, tiling_func, tiling_size):
         block_dim = anir_config.block_dim
-        arg_tiling_device = torch.empty((tiling_size // 8), device='npu', dtype=torch.int64)
+        arg_tiling_device = torch.empty((tiling_size // 8), device="npu", dtype=torch.int64)
         def kernel_call(*args, stream=None):
             self.launch(block_dim, stream, function, tiling_func, tiling_size, arg_tiling_device, None, None, None, *args)
         return kernel_call
@@ -308,15 +309,15 @@ class NpuMlirCompiler:
 
         best_kernel = self.cache.get_file('best_kernel')
         if best_kernel is None:
-            raise RuntimeError("can not find best kernel")
+            return False
         with open(best_kernel, 'r') as f:
             kernel_path = self.cache.get_file(f.read())
-        if not kernel_path.endswith(('.so', '.o')):
+        if kernel_path is None or not kernel_path.endswith(('.so', '.o')):
             self.register_fx_fallback(self.kernel_meta)
-            return
+            return True
         so_path = self.cache.get_file(f'{self.kernel_name}.so')
         if kernel_path is None:
-            return RuntimeError()
+            return False
         mod = get_launch_mod(so_path)
         self.launch = getattr(mod, "launch")
         if self.dynamic:
@@ -363,15 +364,12 @@ class NpuMlirCompiler:
         try:
             return do_bench(kernel_call, warmup=1, rep=5, fast_flush=True)
         except Exception as e:
-            log_dir = os.getenv("TORCHINDUCTOR_CACHE_DIR")
-            log_file = os.path.join(log_dir, 'tune_error.log')
-            with open(log_file, 'a') as f:
-                f.write(f"RUNTIME ERROR: eval kernel fail, kernel path: {self.kernel_paths[idx]}, "
-                        f"try to add {self.kernel_paths[idx]} to anir_config.force_fallback_kernel_paths")
-                f.write(f"{e}\n\n")
+            print(f"RUNTIME ERROR: eval kernel fail, kernel path: {self.kernel_paths[idx]}, ",
+                f"try to add {self.kernel_paths[idx]} to anir_config.force_fallback_kernel_paths", flush=True)
+            print(e, flush=True)
             if anir_config.runtime_error_dump:
                 self.fx_subgraph_dump('runtime_error')
-            return anir_config.tune_error_time
+            exit(0)
 
     def clone_args(self, *args, **kwargs) -> Tuple[List[Any], Dict[str, Any]]:
         # [Note: clone mutated buffers]
@@ -441,10 +439,7 @@ class NpuMlirCompiler:
         timings.sort()
         logger.info(f"autotune over, timings: {timings}")
         if timings[0][0] > 99999:
-            self.launchers.clear()
-            self.is_fallback_kernels.clear()
-            self.register_fx_fallback(self.kernel_meta)
-            return
+            raise RuntimeError("All config exec failed.")
         idx = timings[0][1]
         logger.info(f"autotune benchmark over, using kernel {self.kernel_paths[idx]}")
         self.kernel_paths = [self.kernel_paths[idx]]
