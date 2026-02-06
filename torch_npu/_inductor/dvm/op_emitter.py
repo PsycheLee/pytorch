@@ -401,9 +401,9 @@ def load(shape, dtype):
     return f"k.load({shape}, {dtype})"
 
 
-def view_load(shape, stride, offset, dtype):
+def view_load(shape, stride, dtype):
     dtype = to_dvm_dtype(dtype)
-    return f"k.view_load({shape}, {stride}, {offset}, {dtype})"
+    return f"k.view_load({shape}, {stride}, {dtype})"
 
 
 def store(x, dtype=None):

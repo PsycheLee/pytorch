@@ -18,6 +18,7 @@
 #include <torch/csrc/THP.h>
 #include <fstream>
 #include <stdexcept>
+#include <unordered_map>
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
@@ -29,29 +30,15 @@ void TORCH_NPU_API THDVM_init(PyObject* module)
     auto torch_C_m = py::handle(module).cast<py::module>();
     auto dvm_m = torch_C_m.def_submodule("dvm", "DVM bindings");
     RegDvmPy(dvm_m);
-    pybind11::enum_<KernelType>(dvm_m, "KernelType")
-        .value("kVector", KernelType::kVector)
-        .value("kCube", KernelType::kCube)
-        .value("kMix", KernelType::kMix)
-        .value("kParallel", KernelType::kParallel)
-        .value("kSplit", KernelType::kSplit)
-        .value("kEager", KernelType::kEager)
-        .export_values();
-
-    pybind11::enum_<KernelFlag>(dvm_m, "KernelFlag")
-        .value("kDynamic", KernelFlag::kDynamic)
-        .value("kUnifyWS", KernelFlag::kUnifyWS)
-        .value("kSpeculate", KernelFlag::kSpeculate)
-        .export_values();
 
     pybind11::class_<TorchKernelPy, KernelPy, std::shared_ptr<TorchKernelPy> >(dvm_m, "TorchKernel")
-        .def(py::init<const KernelType&, uint32_t>())
+        .def(py::init<int, uint32_t>())
         .def("set_kernel_info", &TorchKernelPy::SetKernelInfo, "set_kernel_info")
         .def("setup", &TorchKernelPy::Setup, "setup")
         .def("__call__", &TorchKernelPy::Call, "run kernel");
 
     pybind11::class_<DynKernelPy, TorchKernelPy, std::shared_ptr<DynKernelPy> >(dvm_m, "DynKernel")
-        .def(py::init<const KernelType&, uint32_t>())
+        .def(py::init<int, uint32_t>())
         .def("scalar", &DynKernelPy::MakeScalar, "setup", py::arg("dtype") = DataTypePy(kDataTypeEnd));
 
     pybind11::class_<GraphSplitKernelPy, TorchKernelPy, std::shared_ptr<GraphSplitKernelPy> >(dvm_m, "GraphSplitKernel")
@@ -86,7 +73,10 @@ at::ScalarType DvmDType2TorchDtype(DType dtype)
 
 } // namespace
 
-TorchKernelPy::TorchKernelPy(const KernelType& kernel_type, uint32_t flags) { kernel_.Reset(kernel_type, flags); }
+TorchKernelPy::TorchKernelPy(int kernel_type, uint32_t flags)
+{
+    kernel_.Reset(static_cast<KernelType>(kernel_type), flags);
+}
 
 TorchKernelPy::~TorchKernelPy()
 {
@@ -163,11 +153,11 @@ py::object TorchKernelPy::Load(py::object shape, DataTypePy type)
     return ObjToPy(op);
 }
 
-py::object TorchKernelPy::ViewLoad(py::object shape, py::object stride, int64_t offset, DataTypePy type)
+py::object TorchKernelPy::ViewLoad(py::object shape, py::object stride, DataTypePy type)
 {
     ShapeRef* shape_ref = SymIntArraytoShapeRef(shape);
     ShapeRef* stride_ref = SymIntArraytoShapeRef(stride);
-    auto op = kernel_.Load(nullptr, shape_ref, stride_ref, nullptr, type);
+    auto op = kernel_.Load(nullptr, shape_ref, stride_ref, type);
     loads_.emplace_back(op);
     return ObjToPy(op);
 }
@@ -182,14 +172,14 @@ py::object DynKernelPy::Load(py::object shape, DataTypePy type)
     return ObjToPy(op);
 }
 
-py::object DynKernelPy::ViewLoad(py::object shape, py::object stride, int64_t offset, DataTypePy type)
+py::object DynKernelPy::ViewLoad(py::object shape, py::object stride, DataTypePy type)
 {
     auto shape_seq = shape.cast<py::sequence>();
     auto ref = GetDynLoadShapeRef(shape_seq.size());
     ref->stride = ref->shape;
     ShapeRef* shape_ref = &ref->shape;
     ShapeRef* stride_ref = &ref->stride;
-    auto op = kernel_.Load(nullptr, shape_ref, stride_ref, nullptr, type);
+    auto op = kernel_.Load(nullptr, shape_ref, stride_ref, type);
     loads_.emplace_back(op);
     return ObjToPy(op);
 }
@@ -288,7 +278,143 @@ void GraphSplitKernelPy::Setup()
     kernel_.Infer();
 }
 
-void DynGraphSplitKernelPy::Setup() { SetupRelocs(); }
+namespace {
+struct SplitCloneHelper : public dvm::CloneHelper {
+    IntArrayRef* GetClone(IntArrayRef* shape) override
+    {
+        auto it = ref_map_.find(shape);
+        return it != ref_map_.end() ? static_cast<IntArrayRef*>(it->second) : shape;
+    }
+
+    ScalarRef* GetClone(ScalarRef* scalar) override
+    {
+        auto it = ref_map_.find(scalar);
+        return it != ref_map_.end() ? static_cast<ScalarRef*>(it->second) : scalar;
+    }
+
+    NDObject* GetClone(NDObject* op) override
+    {
+        auto it = op_map_.find(op);
+        return it != op_map_.end() ? it->second : nullptr;
+    }
+
+    void SetClone(NDObject* op, NDObject* clone) override { op_map_[op] = clone; }
+
+    std::unordered_map<NDObject*, NDObject*> op_map_;
+    std::unordered_map<void*, void*> ref_map_;
+};
+} // namespace
+
+std::unique_ptr<DynGraphSplitKernelPy> DynGraphSplitKernelPy::CloneExecutor() const
+{
+    auto executor = std::make_unique<DynGraphSplitKernelPy>();
+    SplitCloneHelper helper;
+    std::unordered_map<ScalarRef*, ScalarRefPyPtr> scalar_to_owner;
+
+    executor->contiguity_flags_ = contiguity_flags_;
+    executor->ws_size_ = ws_size_;
+    executor->op_name_ = op_name_;
+    executor->op_fullname_ = op_fullname_;
+
+    executor->shapes_.reserve(shapes_.size());
+    for (auto ref : shapes_) {
+        auto clone_ref = new ShapeWithRef(ref->size);
+        for (size_t i = 0; i < ref->size; ++i) {
+            clone_ref->shape_data[i] = ref->shape_data[i];
+        }
+        executor->shapes_.push_back(clone_ref);
+        helper.ref_map_[ref] = clone_ref;
+    }
+
+    executor->dyn_load_shapes_.reserve(dyn_load_shapes_.size());
+    for (auto ref : dyn_load_shapes_) {
+        auto clone_ref = new LoadShapeRef();
+        clone_ref->shape = ref->shape;
+        clone_ref->stride = ref->stride;
+        executor->dyn_load_shapes_.push_back(clone_ref);
+        helper.ref_map_[&ref->shape] = &clone_ref->shape;
+        helper.ref_map_[&ref->stride] = &clone_ref->stride;
+    }
+
+    auto clone_scalar = [&helper, &scalar_to_owner](const ScalarRefPyPtr& src,
+                                                     std::vector<ScalarRefPyPtr>& dst) {
+        auto clone = std::make_shared<ScalarRefPy>();
+        clone->data_ = src->data_;
+        helper.ref_map_[&src->data_] = &clone->data_;
+        scalar_to_owner[&clone->data_] = clone;
+        dst.push_back(clone);
+    };
+    for (const auto& scalar : const_input_) {
+        clone_scalar(scalar, executor->const_input_);
+    }
+    for (const auto& scalar : sym_scalar_input_) {
+        clone_scalar(scalar, executor->sym_scalar_input_);
+    }
+
+    executor->kernel_.Clone(kernel_, helper);
+    executor->loads_.reserve(loads_.size());
+    for (auto op : loads_) {
+        executor->loads_.push_back(helper.GetClone(op));
+    }
+    executor->stores_.reserve(stores_.size());
+    for (auto op : stores_) {
+        executor->stores_.push_back(helper.GetClone(op));
+    }
+
+    executor->sym_shape_.reserve(sym_shape_.size());
+    for (const auto& shape_scalars : sym_shape_) {
+        auto& clone_shape_scalars = executor->sym_shape_.emplace_back();
+        clone_shape_scalars.reserve(shape_scalars.size());
+        for (const auto& scalar : shape_scalars) {
+            auto it = helper.ref_map_.find(&scalar->data_);
+            TORCH_CHECK(it != helper.ref_map_.end(), "Failed to clone symbolic shape scalar reference.");
+            auto clone_scalar_ref = static_cast<ScalarRef*>(it->second);
+            auto owner_it = scalar_to_owner.find(clone_scalar_ref);
+            TORCH_CHECK(owner_it != scalar_to_owner.end(), "Failed to remap cloned symbolic shape scalar.");
+            clone_shape_scalars.push_back(owner_it->second);
+        }
+    }
+
+    executor->SetupRelocs();
+    return executor;
+}
+
+DynGraphSplitKernelPy* DynGraphSplitKernelPy::AcquireExecutor()
+{
+    {
+        std::lock_guard<std::mutex> lock(executor_mutex_);
+        if (!executors_.empty()) {
+            auto* executor = executors_.back();
+            executors_.pop_back();
+            return executor;
+        }
+    }
+
+    auto new_executor = CloneExecutor();
+    auto* executor = new_executor.get();
+    {
+        std::lock_guard<std::mutex> lock(executor_mutex_);
+        owned_executors_.push_back(std::move(new_executor));
+    }
+    return executor;
+}
+
+void DynGraphSplitKernelPy::ReleaseExecutor(DynGraphSplitKernelPy* executor)
+{
+    std::lock_guard<std::mutex> lock(executor_mutex_);
+    executors_.push_back(executor);
+}
+
+void DynGraphSplitKernelPy::Setup()
+{
+    SetupRelocs();
+    std::lock_guard<std::mutex> lock(executor_mutex_);
+    executors_.clear();
+    owned_executors_.clear();
+    auto bootstrap = CloneExecutor();
+    executors_.push_back(bootstrap.get());
+    owned_executors_.push_back(std::move(bootstrap));
+}
 
 int GraphSplitBase::Launch(Kernel& kernel, void** addr, aclrtStream stream, std::vector<RelocEntry>& relocs)
 {
@@ -324,49 +450,63 @@ py::object GraphSplitKernelPy::Call(py::args inputs)
 
 py::object DynGraphSplitKernelPy::Call(py::args inputs)
 {
-    while (entry_cnt_ != exit_cnt_) {
-        sleep(0);
-    }
-    entry_cnt_++;
-    auto addr = std::make_shared<std::vector<void*> >();
-    addr->resize(relocs_.size());
-    at::TensorOptions options;
-    size_t input_index = 0;
-    size_t sym_scalar_index = 0;
-    for (size_t i = 0; i < inputs.size(); i++) {
-        if (THPVariable_Check(inputs[i].ptr())) {
-            auto tensor = inputs[i].cast<at::Tensor>();
-            (*addr)[input_index] = tensor.data_ptr();
-            auto ref = dyn_load_shapes_[input_index++];
-            if (ref->stride.data) {
-                ref->stride.data = tensor.strides().data();
-            }
-            ref->shape.data = tensor.sizes().data();
-            options = tensor.options();
-        } else if (py::isinstance<c10::SymFloat>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ =
-                static_cast<float>(inputs[i].cast<c10::SymFloat>().expect_float());
-        } else if (py::isinstance<c10::SymInt>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<c10::SymInt>().expect_int();
-        } else if (py::isinstance<py::float_>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<float>();
-        } else if (py::isinstance<py::int_>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<int64_t>();
-        } else {
-            TORCH_CHECK(false, "Unsupported dynamic input type for DynGraphSplitKernel.");
+    auto* executor = AcquireExecutor();
+    bool executor_released = false;
+    auto release_executor = [&]() {
+        if (!executor_released) {
+            ReleaseExecutor(executor);
+            executor_released = true;
         }
-    }
-    UpdateSymShapeData();
-    kernel_.Infer();
-    auto ret = CreateOutputs(options, addr->data() + loads_.size());
-    auto stream = c10_npu::getCurrentNPUStream().stream(false);
-    auto launch_call = [this, stream, addr]() -> int {
-        auto ret = GraphSplitBase::Launch(kernel_, addr->data(), stream, relocs_);
-        exit_cnt_++;
-        return ret;
     };
-    at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
-    return ret;
+
+    try {
+        auto addr = std::make_shared<std::vector<void*> >();
+        addr->resize(executor->relocs_.size());
+        at::TensorOptions options;
+        size_t input_index = 0;
+        size_t sym_scalar_index = 0;
+        for (size_t i = 0; i < inputs.size(); i++) {
+            if (THPVariable_Check(inputs[i].ptr())) {
+                auto tensor = inputs[i].cast<at::Tensor>();
+                (*addr)[input_index] = tensor.data_ptr();
+                auto ref = executor->dyn_load_shapes_[input_index++];
+                if (ref->stride.data) {
+                    ref->stride.data = tensor.strides().data();
+                }
+                ref->shape.data = tensor.sizes().data();
+                options = tensor.options();
+            } else if (py::isinstance<c10::SymFloat>(inputs[i])) {
+                executor->sym_scalar_input_[sym_scalar_index++]->data_ =
+                    static_cast<float>(inputs[i].cast<c10::SymFloat>().expect_float());
+            } else if (py::isinstance<c10::SymInt>(inputs[i])) {
+                executor->sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<c10::SymInt>().expect_int();
+            } else if (py::isinstance<py::float_>(inputs[i])) {
+                executor->sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<float>();
+            } else if (py::isinstance<py::int_>(inputs[i])) {
+                executor->sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<int64_t>();
+            } else {
+                TORCH_CHECK(false, "Unsupported dynamic input type for DynGraphSplitKernel.");
+            }
+        }
+        TORCH_CHECK(input_index == executor->loads_.size(), "DynGraphSplitKernel expects ", executor->loads_.size(),
+                    " tensor inputs, got ", input_index);
+        TORCH_CHECK(sym_scalar_index == executor->sym_scalar_input_.size(), "DynGraphSplitKernel expects ",
+                    executor->sym_scalar_input_.size(), " scalar inputs, got ", sym_scalar_index);
+
+        executor->UpdateSymShapeData();
+        executor->kernel_.Infer();
+        auto ret = executor->CreateOutputs(options, addr->data() + executor->loads_.size());
+        auto stream = c10_npu::getCurrentNPUStream().stream(false);
+        auto launch_call = [executor, stream, addr]() -> int {
+            return executor->GraphSplitBase::Launch(executor->kernel_, addr->data(), stream, executor->relocs_);
+        };
+        at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
+        release_executor();
+        return ret;
+    } catch (...) {
+        release_executor();
+        throw;
+    }
 }
 
 int TorchKernelPy::Launch(void** addr, aclrtStream stream)

@@ -16,6 +16,7 @@
 #ifndef BUILD_LIBTORCH
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 #include <torch/csrc/THP.h>
 #include <torch/csrc/utils/pybind.h>
@@ -29,11 +30,11 @@
 namespace dvm {
 class TorchKernelPy : public KernelPy {
 public:
-    TorchKernelPy(const KernelType& kernel_type, uint32_t flags);
+    TorchKernelPy(int kernel_type, uint32_t flags);
     ~TorchKernelPy();
 
     py::object Load(py::object shape, DataTypePy type) override;
-    py::object ViewLoad(py::object shape, py::object stride, int64_t offset, DataTypePy type) override;
+    py::object ViewLoad(py::object shape, py::object stride, DataTypePy type) override;
     py::object Store(py::object obj, DataTypePy type) override;
     IntArrayRef* GetShapeRef(py::object shape) override;
 
@@ -98,10 +99,10 @@ protected:
 };
 class DynKernelPy : public TorchKernelPy {
 public:
-    DynKernelPy(const KernelType& kernel_type, uint32_t flags) : TorchKernelPy(kernel_type, flags) {}
+    DynKernelPy(int kernel_type, uint32_t flags) : TorchKernelPy(kernel_type, flags) {}
     ~DynKernelPy();
     py::object Load(py::object shape, DataTypePy type) override;
-    py::object ViewLoad(py::object shape, py::object stride, int64_t offset, DataTypePy type) override;
+    py::object ViewLoad(py::object shape, py::object stride, DataTypePy type) override;
     struct LoadShapeRef {
         ShapeRef shape;
         ShapeRef stride;
@@ -135,7 +136,7 @@ protected:
 
 class GraphSplitKernelPy : public TorchKernelPy, public GraphSplitBase {
 public:
-    GraphSplitKernelPy() : TorchKernelPy(KernelType::kSplit, static_cast<uint32_t>(KernelFlag::kUnifyWS)) {}
+    GraphSplitKernelPy() : TorchKernelPy(KernelPy::K_SPLIT, KernelPy::F_UWS) {}
     void Setup() override;
     py::object Call(py::args inputs) override;
 };
@@ -143,13 +144,20 @@ public:
 class DynGraphSplitKernelPy : public DynKernelPy, public GraphSplitBase {
 public:
     DynGraphSplitKernelPy()
-        : DynKernelPy(KernelType::kSplit, static_cast<uint32_t>(KernelFlag::kUnifyWS | KernelFlag::kDynamic))
+        : DynKernelPy(KernelPy::K_SPLIT, KernelPy::F_UWS | KernelPy::F_DYN)
     {
     }
     void Setup() override;
     py::object Call(py::args inputs) override;
-    volatile int64_t entry_cnt_ = 0;
-    volatile int64_t exit_cnt_ = 0;
+
+private:
+    DynGraphSplitKernelPy* AcquireExecutor();
+    void ReleaseExecutor(DynGraphSplitKernelPy* executor);
+    std::unique_ptr<DynGraphSplitKernelPy> CloneExecutor() const;
+
+    std::mutex executor_mutex_;
+    std::vector<DynGraphSplitKernelPy*> executors_;
+    std::vector<std::unique_ptr<DynGraphSplitKernelPy>> owned_executors_;
 };
 } // namespace dvm
 #endif // BUILD_LIBTORCH
