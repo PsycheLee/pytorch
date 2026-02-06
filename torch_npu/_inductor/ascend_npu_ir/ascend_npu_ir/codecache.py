@@ -11,7 +11,7 @@ from typing import (
 )
 
 import torch
-from time import time
+import time
 from concurrent.futures import Future
 from torch._inductor.utils import developer_warning
 
@@ -76,9 +76,7 @@ def _worker_compile(
     kernel, cc: int, device: torch.device, logger_level=None, extra_env=None
 ) -> None:
     device_info = (device, device.index)
-    try:
-        kernel.get_best_kernel()
-    except:
+    if not kernel.get_best_kernel():
         kernel.precompile(device_info=device_info, logger_level=logger_level)
 
 def _load_kernel(
@@ -94,9 +92,7 @@ def _load_kernel(
     device_info = (device, device.index)
     kernel = NpuMlirCompiler(kernel_name, no_more_compile=no_more_compile, kernel_meta=kernel_meta)
     kernel.init(module=source_code, extra_env=extra_env)
-    try:
-        kernel.get_best_kernel()
-    except:
+    if not kernel.get_best_kernel():
         kernel.precompile(device_info=device_info, suppress_error=suppress_error)
     return kernel
 
@@ -127,7 +123,7 @@ class MulitprocessCompileFuture(CodeCacheFuture):
 
     # @dynamo_utils.dynamo_timed
     def result(self) -> ModuleType:
-        t0 = time()
+        t0 = time.time()
         if hasattr(self, "kernel"):
             return self.kernel
         errors = []
@@ -182,7 +178,7 @@ class NPUTritonFuture(CodeCacheFuture):
 
     # @dynamo_utils.dynamo_timed
     def result(self) -> ModuleType:
-        t0 = time()
+        t0 = time.time()
         if hasattr(self, "kernel"):
             return self.kernel
         # If the worker failed this will throw an exception.
@@ -197,7 +193,7 @@ class NPUTritonFuture(CodeCacheFuture):
         else:
             self.future.result()
             kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, no_more_compile=True, kernel_meta=self.kernel_meta, extra_env=self.extra_env)
-        latency = time() - t0
+        latency = time.time() - t0
         if latency > 50:
             developer_warning(
                 f"Detected long compilation time of {latency} seconds for kernel name {self.kernel_name}"
@@ -242,6 +238,17 @@ class CustomAsyncCompile(AsyncCompile):
         
     def mlir_auto_fallback(
         self, kernel_name: str, source_code: str, kernel_meta: Dict[str, Any]) -> Callable:
+        hash_dir = os.path.join(os.getenv('TORCHINDUCTOR_CACHE_DIR'), 'kernel_hash')
+        if not os.path.exists(hash_dir):
+            os.makedirs(hash_dir, exist_ok=True)
+        hash_file = os.path.join(hash_dir, kernel_meta.get('kernel_hash'))
+        try:
+            fd = os.open(hash_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
+            os.close(fd)
+            try_get_best_kernel = False
+        except FileExistsError:
+            try_get_best_kernel = True
+
         _compile_start()
 
         device_interface = get_interface_for_device(kernel_meta.get('device_str'))
@@ -259,10 +266,12 @@ class CustomAsyncCompile(AsyncCompile):
                 device_info = (device, device.index)
                 kernel = NpuMlirCompiler(kernel_name, multiprocess_compile=True, kernel_meta=kernel_meta)
                 kernel.init(module=source_code, extra_env=extra_env)
-                try:
-                    kernel.get_best_kernel()
-                    return kernel
-                except:
+                if try_get_best_kernel:
+                    while True:
+                        if kernel.get_best_kernel():
+                            return kernel    
+                        time.sleep(0.1)
+                else:
                     compile_args = kernel.get_autotune_config()
                     futures = []
                     for cargs in compile_args:
@@ -274,10 +283,12 @@ class CustomAsyncCompile(AsyncCompile):
             else:
                 kernel = NpuMlirCompiler(kernel_name, multiprocess_compile=True, kernel_meta=kernel_meta)
                 kernel.init(module=source_code, extra_env=extra_env)
-                try:
-                    kernel.get_best_kernel()
-                    return kernel
-                except:
+                if try_get_best_kernel:
+                    while True:
+                        if kernel.get_best_kernel():
+                            return kernel    
+                        time.sleep(0.1)
+                else:
                     future = self.process_pool().submit(
                         _worker_compile, kernel, cc, device, logger_level=logger.level, extra_env=extra_env
                     )
