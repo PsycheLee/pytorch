@@ -14,6 +14,7 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 
 #ifndef BUILD_LIBTORCH
 #include <Python.h>
@@ -476,7 +477,7 @@ int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
         ret = c10_npu::acl::AclrtMemcpyAsyncWithCondition(cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
     } else {
         flag = false;
-        ret = aclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
+        ret = c10_npu::acl::AclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
     }
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
@@ -508,7 +509,7 @@ int RecordEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
     auto cur_paras = static_cast<c10_npu::queue::EventParas *>(in->paramVal);
     logger->debug("RecordEventFunc Run, stream = %p, event = %p.", stream, cur_paras->event);
 
-    aclError ret = aclrtRecordEvent(cur_paras->event, stream);
+    aclError ret = c10_npu::acl::AclrtRecordEvent(cur_paras->event, stream);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         if (ret_temp != ACL_ERROR_NONE) {
@@ -530,7 +531,7 @@ int WaitEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::EventParas *>(in->paramVal);
     logger->debug("WaitEventFunc Run, stream = %p, event = %p.", stream, cur_paras->event);
-    aclError ret = aclrtStreamWaitEvent(stream, cur_paras->event);
+    aclError ret = c10_npu::acl::AclrtStreamWaitEvent(stream, cur_paras->event);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         if (ret_temp != ACL_ERROR_NONE) {

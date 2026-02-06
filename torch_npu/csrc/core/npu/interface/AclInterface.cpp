@@ -1,6 +1,8 @@
 #include "AclInterface.h"
 #include <unistd.h>
 #include <dlfcn.h>
+#include <atomic>
+#include <cstring>
 #include "third_party/op-plugin/op_plugin/utils/op_api_common.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
@@ -8,6 +10,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/core/npu/Simulation.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -122,6 +125,143 @@ LOAD_FUNCTION(aclrtMallocHostWithCfg)
 LOAD_FUNCTION(aclrtValueWait)
 LOAD_FUNCTION(aclrtValueWrite)
 
+namespace {
+thread_local int32_t g_sim_device = 0;
+std::atomic<uintptr_t> g_sim_handle{0x10000000ULL};
+
+template <typename T>
+T NextHandle() {
+    auto v = g_sim_handle.fetch_add(0x100ULL, std::memory_order_relaxed);
+    return reinterpret_cast<T>(v);
+}
+} // namespace
+
+aclError AclInit(const char *configPath) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)configPath;
+        return ACL_SUCCESS;
+    }
+    return ::aclInit(configPath);
+}
+
+aclError AclFinalize() {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        return ACL_SUCCESS;
+    }
+    return ::aclFinalize();
+}
+
+aclError AclrtGetDeviceCount(uint32_t *count) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        if (count == nullptr) {
+            return ACL_ERROR_INVALID_PARAM;
+        }
+        *count = c10_npu::simulation::DeviceCount();
+        return ACL_SUCCESS;
+    }
+    return ::aclrtGetDeviceCount(count);
+}
+
+aclError AclrtGetDevice(int32_t *device) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        if (device == nullptr) {
+            return ACL_ERROR_INVALID_PARAM;
+        }
+        *device = g_sim_device;
+        return ACL_SUCCESS;
+    }
+    return ::aclrtGetDevice(device);
+}
+
+aclError AclrtSetDevice(int32_t device) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        g_sim_device = device;
+        return ACL_SUCCESS;
+    }
+    return ::aclrtSetDevice(device);
+}
+
+aclError AclrtGetCurrentContext(aclrtContext *ctx) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        if (ctx == nullptr) {
+            return ACL_ERROR_INVALID_PARAM;
+        }
+        *ctx = reinterpret_cast<aclrtContext>(0x1);
+        return ACL_SUCCESS;
+    }
+    return ::aclrtGetCurrentContext(ctx);
+}
+
+aclError AclrtGetMemInfo(aclrtMemAttr attr, size_t *free_bytes, size_t *total_bytes) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)attr;
+        return static_cast<aclError>(c10_npu::simulation::GetMemInfo(free_bytes, total_bytes));
+    }
+    return ::aclrtGetMemInfo(attr, free_bytes, total_bytes);
+}
+
+aclError AclGetDeviceCapability(uint32_t deviceId, aclDeviceInfo deviceInfo, int64_t *value) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)deviceId;
+        (void)deviceInfo;
+        if (value) {
+            *value = 0;
+        }
+        return ACL_SUCCESS;
+    }
+    return ::aclGetDeviceCapability(deviceId, deviceInfo, value);
+}
+
+aclError AclrtMalloc(void **devPtr, size_t size, aclrtMemMallocPolicy policy) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)policy;
+        return static_cast<aclError>(c10_npu::simulation::Malloc(devPtr, size));
+    }
+    return ::aclrtMalloc(devPtr, size, policy);
+}
+
+aclError AclrtFree(void *devPtr) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        return static_cast<aclError>(c10_npu::simulation::Free(devPtr));
+    }
+    return ::aclrtFree(devPtr);
+}
+
+aclError AclrtMemcpy(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        return static_cast<aclError>(
+            c10_npu::simulation::Memcpy(dst, destMax, src, count, static_cast<int>(kind)));
+    }
+    return ::aclrtMemcpy(dst, destMax, src, count, kind);
+}
+
+aclError AclrtMemcpyAsync(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind, aclrtStream stream) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)stream;
+        return static_cast<aclError>(
+            c10_npu::simulation::Memcpy(dst, destMax, src, count, static_cast<int>(kind)));
+    }
+    return ::aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
+}
+
+aclError AclrtRecordEvent(aclrtEvent event, aclrtStream stream) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)event;
+        (void)stream;
+        return ACL_SUCCESS;
+    }
+    return ::aclrtRecordEvent(event, stream);
+}
+
+aclError AclrtStreamWaitEvent(aclrtStream stream, aclrtEvent event) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)event;
+        (void)stream;
+        return ACL_SUCCESS;
+    }
+    return ::aclrtStreamWaitEvent(stream, event);
+}
+
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
     static npdInitFunc func = nullptr;
@@ -168,6 +308,9 @@ NpdStatus stop_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, a
 
 const char *AclGetErrMsg()
 {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        return "";
+    }
     typedef const char *(*aclGetErrMsg)();
     static aclGetErrMsg func = nullptr;
     if (func == nullptr) {
@@ -181,6 +324,14 @@ const char *AclGetErrMsg()
 }
 
 aclError AclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uint32_t flag) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)priority;
+        (void)flag;
+        if (stream) {
+            *stream = NextHandle<aclrtStream>();
+        }
+        return ACL_SUCCESS;
+    }
     typedef aclError(*aclrtCreateStreamWithConfigFunc)(aclrtStream*, uint32_t, uint32_t);
     static aclrtCreateStreamWithConfigFunc func = nullptr;
     if (func == nullptr) {
@@ -210,6 +361,11 @@ aclError AclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uin
 }
 
 aclError AclrtSetStreamFailureMode(aclrtStream stream, uint64_t mode) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)stream;
+        (void)mode;
+        return ACL_SUCCESS;
+    }
     if (stream == nullptr) { // default stream
         return ACL_ERROR_INVALID_PARAM;
     }
@@ -223,6 +379,10 @@ aclError AclrtSetStreamFailureMode(aclrtStream stream, uint64_t mode) {
 }
 
 aclError AclrtSetOpWaitTimeout(uint32_t timeout) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)timeout;
+        return ACL_SUCCESS;
+    }
     typedef aclError(*aclrtSetOpWaitTimeoutFunc)(uint32_t);
     static aclrtSetOpWaitTimeoutFunc func = nullptr;
     if (func == nullptr) {
@@ -272,6 +432,18 @@ aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream)
 
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
 {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        if (event == nullptr) {
+            return ACL_ERROR_INVALID_PARAM;
+        }
+        // External events are backed by "device memory" in PTA; simulate the same path.
+        if (flag == ACL_EVENT_EXTERNAL) {
+            const uint32_t eventMemSize = 32;
+            return AclrtMallocAlign32(reinterpret_cast<void**>(event), eventMemSize, ACL_MEM_MALLOC_NORMAL_ONLY);
+        }
+        *event = NextHandle<aclrtEvent>();
+        return ACL_SUCCESS;
+    }
     typedef aclError(*AclrtCreateEventWithFlagFunc)(aclrtEvent*, uint32_t);
     // Recommend aclrtCreateEventExWithFlag.
     // Differences from aclrtCreateEventWithFlag:
@@ -384,7 +556,7 @@ bool IsSupportIpcEvent()
             return false;
         }
         NPU_CHECK_ERROR(ret);
-        NPU_CHECK_ERROR(aclrtDestroyEvent(npu_event));
+        NPU_CHECK_ERROR(c10_npu::simulation::IsEnabled() ? ACL_SUCCESS : aclrtDestroyEvent(npu_event));
 
         ASCEND_LOGD("IsSupportIpcEvent return true.");
         return true;
@@ -460,6 +632,9 @@ aclError AclProfilingDestroyConfig(const aclprofConfig *profilerConfig) {
 }
 
 const char *AclrtGetSocName() {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        return c10_npu::simulation::SocName();
+    }
     typedef const char *(*aclrtGetSocNameFunc)();
     static aclrtGetSocNameFunc func = nullptr;
     if (func == nullptr) {
@@ -470,6 +645,9 @@ const char *AclrtGetSocName() {
 }
 
 const char *AclGetSocName() {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        return c10_npu::simulation::SocName();
+    }
     typedef const char *(*AclGetSoc) ();
     static AclGetSoc func = nullptr;
     if (func == nullptr) {
@@ -482,6 +660,10 @@ const char *AclGetSocName() {
 }
 
 aclError AclrtSetDeviceSatMode(aclrtFloatOverflowMode mode) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        (void)mode;
+        return ACL_SUCCESS;
+    }
     typedef aclError (*AclrtSetDeviceSatMode)(aclrtFloatOverflowMode mode);
     static AclrtSetDeviceSatMode func = nullptr;
     if (func == nullptr) {
@@ -598,6 +780,9 @@ aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *u
 }
 
 aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy policy) {
+    if (C10_UNLIKELY(c10_npu::simulation::IsEnabled())) {
+        return AclrtMalloc(devPtr, size, policy);
+    }
     typedef aclError (*AclrtMallocAlign32)(void**, size_t, aclrtMemMallocPolicy);
     static AclrtMallocAlign32 func = (AclrtMallocAlign32)GET_FUNC(aclrtMallocAlign32);
     aclError ret;
