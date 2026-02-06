@@ -58,6 +58,12 @@ except ImportError:
     is_npu_available = False
     from profiler import CUDAProfiler
 
+from benchmark.userbenchmark.dynamo.dynamobench.common import (
+    load_model_from_path, Stats, randomize_input, speedup_experiment_ds,
+    baselines, null_experiment, DummyGradScaler, cast_to_bf16, cast_to_fp16,
+    cast_to_fp64, cast_to_fp32, maybe_fresh_cache, maybe_init_distributed,
+    BenchmarkRunner as OfficialBenchmarkRunner,
+)
 log = logging.getLogger(__name__)
 
 # We are primarily interested in TF32
@@ -132,37 +138,6 @@ def model_specified_by_path(path_and_class_str):
     return ":" in path_and_class_str
 
 
-def load_model_from_path(path_and_class_str):
-    configs = {}
-    for kvstr in path_and_class_str.split(","):
-        k, v = kvstr.split(":")
-        configs[k] = v
-
-    path = configs.get("path")
-    class_name = configs.get("class")
-    if not path or not class_name:
-        raise RuntimeError(
-            "Invalid --only arguments. Check help message for the correct format"
-        )
-
-    if path[:1] != "/":
-        raise RuntimeError(
-            "Use absolute path since dynamo may change the current working directory which makes using relative path tricky"
-        )
-
-    spec = importlib.util.spec_from_file_location("module_name", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-
-    model_class = getattr(module, class_name)
-    if not issubclass(model_class, torch.nn.Module):
-        raise AssertionError
-    model = model_class()
-    if not hasattr(model, "get_example_inputs"):
-        raise AssertionError
-    inputs = model.get_example_inputs()
-    return model, inputs
-
 
 def output_csv(filename, headers, row):
     abspath = os.path.abspath(filename)
@@ -212,23 +187,6 @@ def synchronize():
     pass
 
 
-def summarize_graph_break(filename):
-    log_file = f"{filename.rstrip('.csv')}_graph_breaks.csv"
-    if os.path.exists(log_file):
-        df = pd.read_csv(log_file)
-        df = df.sort_values("reason").drop_duplicates(subset="reason")
-
-        # Specialize for multi tensor sgd as reason is not identical
-        multi_tensor_sgd_row = df.loc[df["reason"].str.contains("_multi_tensor_sgd")]
-        if len(multi_tensor_sgd_row):
-            df = df[
-                ~df["reason"].str.contains("_multi_tensor_sgd")
-            ]  # Drop all sgd rows
-            df = pd.concat(
-                [df, pd.DataFrame([multi_tensor_sgd_row.iloc[0]])], axis=0
-            )  # Add back a single row
-        df.to_csv(f"{log_file.rstrip('.csv')}_deduped.csv", index=False)
-
 
 def timed(
     model,
@@ -257,62 +215,7 @@ def timed(
     return (time_total, result) if return_result else time_total
 
 
-def _normalize_bench_inputs(example_inputs) -> Tuple[Tuple[Any], Mapping[str, Any]]:
-    # NOTE(bowbao): For huggingface benchmark, example_inputs are formatted as dictionary,
-    # and consumed like `model(**example_inputs)`.
-    # For other benchmarks, example_inputs are formatted as tuple and consumed
-    # like `model(*example_inputs)`.
-    if isinstance(example_inputs, dict):
-        return (), example_inputs
-    else:
-        return tuple(example_inputs), {}
 
-
-class Stats:
-    totals = collections.defaultdict(collections.Counter)
-
-    @classmethod
-    def reset_counters(cls):
-        for k, v in torch._dynamo.utils.counters.items():
-            cls.totals[k].update(v)
-        ok = torch._dynamo.utils.counters["frames"]["ok"]
-        total = torch._dynamo.utils.counters["frames"]["total"]
-        torch._dynamo.utils.counters.clear()
-        return ok, total
-
-    @classmethod
-    def print_summary(cls):
-        for k, v in sorted(cls.totals.items()):
-            lines = "\n  ".join(map(str, v.most_common(50)))
-            print(f"STATS {k}\n  {lines}")
-
-    @classmethod
-    def aot_summary(cls):
-        return [cls.totals["aot_autograd"]["total"], cls.totals["aot_autograd"]["ok"]]
-
-
-def randomize_input(inputs):
-    if isinstance(inputs, (list, tuple)):
-        return type(inputs)([randomize_input(x) for x in inputs])
-    elif isinstance(inputs, torch.Tensor):
-        if inputs.dtype in (torch.float32, torch.float64):
-            torch._dynamo.utils.counters["randomize_input"]["times"] += 1
-            return torch.randn_like(inputs)
-        elif inputs.dtype == torch.int64:
-            # Note: we can not simply tune integer tensors as follows
-            #   `return torch.randint_like(inputs, high=inputs.max().item())`
-            # This may break some invariants between tensors.
-            # E.g. in embedding lookup case, one tensor is the length
-            # and another is an indices tensor.
-            return inputs
-        else:
-            raise RuntimeError(
-                f"randomize_input need support tensor of type {inputs.dtype}"
-            )
-    else:
-        raise RuntimeError(
-            f"randomize_input can not handle input of type {type(inputs)}"
-        )
 
 
 def speedup_experiment(args, model_iter_fn, model, example_inputs, **kwargs):
@@ -439,165 +342,8 @@ def speedup_experiment(args, model_iter_fn, model, example_inputs, **kwargs):
     return msg
 
 
-def speedup_experiment_ds(args, model_iter_fn, model, example_inputs):
-    """
-    Run dynamic shapes benchmarks.
-
-    Requires dynamic shape compatible models, which provide a list of example inputs.
-
-    Warms up using the first input example and then iterates the inputs,
-    measuring (and expecting minimal) variance between the runtime for different examples.
-
-    """
-    timings = np.zeros((args.repeat, len(example_inputs), 2), np.float64)
-
-    if args.repeat > 5:
-        print(
-            f"\ndynamic shapes experiments are slow, consider setting --repeat less than {args.repeat}\n"
-        )
-
-    nwarmup = 4
-    for rep in range(args.repeat):
-        # Start each rep fresh, e.g. only warmup on example 0
-        torch._dynamo.reset()
-        optimized_model_iter_fn = optimize_ctx(model_iter_fn)
-        for _ in range(nwarmup):
-            optimized_model_iter_fn(model, example_inputs[0])
-
-        for input_idx, inputs in enumerate(example_inputs):
-            # interleave the runs to handle frequency scaling and load changes
-            timings[rep, input_idx, 0] = timed(
-                model, model_iter_fn, inputs, return_result=False
-            )
-            # different from regular speedup_experiment, we _DO_ want to allow recompilation
-            timings[rep, input_idx, 1] = timed(
-                model, optimized_model_iter_fn, inputs, return_result=False
-            )
-    medians = np.median(timings, axis=0)
-    speedups = list(medians[:, 0] / medians[:, 1])
-    speedups_mean = np.mean(speedups)
-    speedups_median = np.median(speedups)
-    speedups_var = np.var(speedups)
-
-    shapes = [x[0].shape for x in example_inputs]
-    shape_keys = sorted(set(shapes))
-    shape_speedups = {
-        shape: [
-            speedup for s, speedup in zip(shapes, speedups) if s == shape
-        ]
-        for shape in shape_keys
-    }
-    output_str = (
-        f"mean: {speedups_mean:.3f}, median: {speedups_median:.3f}, var: {speedups_var:.3f}"
-        + "\nSpeedups by shape: "
-        + "\n".join(
-            [
-                f"{shape}: "
-                + ", ".join([f"{speedup: .3g}" for speedup in shape_speedups[shape]])
-                for shape in shape_keys
-            ]
-        )
-    )
-    output_csv(
-        output_filename,
-        ("dev", "name", "batch_size", "speedup mean", "speedup median", "speedup var"),
-        [
-            current_device,
-            current_name,
-            current_batch_size,
-            speedups_mean,
-            speedups_median,
-            speedups_var,
-        ],
-    )
-    return output_str
 
 
-def baselines(models, model_iter_fn, example_inputs, args):
-    """
-    Common measurement code across all baseline experiments.
-    """
-    models = list(models)
-    for idx, (name, model) in enumerate(models):
-        if idx == 0:
-            result0 = model_iter_fn(model, example_inputs)
-        elif model is not None:
-            try:
-                result = model_iter_fn(model, example_inputs)
-                if same(result0, result):
-                    continue
-                print(name, "is INCORRECT")
-            except Exception:
-                log.exception("error checking %s", name)
-            models[idx] = (name, None)
-    timings = np.zeros((args.repeat, len(models)), np.float64)
-    timings.fill(1.0e10)
-    for rep in range(args.repeat):
-        for idx, (name, model) in enumerate(models):
-            if model is not None:
-                try:
-                    timings[rep, idx] = timed(model, model_iter_fn, example_inputs)
-                except Exception as e:
-                    log.warning("Model %s failed during timing: %s", name, e)
-    pvalue = [
-        ttest_ind(timings[:, 0], timings[:, i]).pvalue
-        for i in range(1, timings.shape[1])
-    ]
-    median = np.median(timings, axis=0)
-    speedup = median[0] / median[1:]
-    for idx, (name, model) in enumerate(models[1:]):
-        if model is None:
-            speedup[idx] = 0.0
-    result = " ".join(
-        [
-            format_speedup(s, p, m is not None)
-            for s, p, m in zip(speedup, pvalue, [m for n, m in models[1:]])
-        ]
-    )
-    output_csv(
-        output_filename,
-        ("dev", "name", "batch_size") + tuple(n for n, m in models[1:]),
-        [current_device, current_name, current_batch_size]
-        + [f"{x:.4f}" for x in speedup],
-    )
-    return result
-
-
-def download_retry_decorator(download_fn):
-    """
-    Decorator function for applying retry logic to a download function.
-
-    The wrapped function will be called up to 5 times and raises an exception if the function fails each time.
-    After each unsuccessful attempt, there is a delay before the next attempt, which is increased linearly with the number of tries.
-
-    Usage:
-    @download_retry_decorator
-    def download_function(model_name: str):
-        # download logic goes here
-    """
-
-    @functools.wraps(download_fn)
-    def wrapper(self, *args, **kwargs) -> Any:
-        tries = 0
-        total_allowed_tries = MAX_DOWNLOAD_ATTEMPTS
-        while tries <= total_allowed_tries:
-            try:
-                model = download_fn(self, *args, **kwargs)
-                return model
-            except Exception as e:
-                tries += 1
-                if tries <= total_allowed_tries:
-                    wait = tries * 30
-                    print(
-                        f"Failed to load model: {e}. Trying again ({tries}/{total_allowed_tries}) after {wait}s"
-                    )
-                    time.sleep(wait)
-                else:
-                    raise RuntimeError(
-                        f"Failed to load model '{args}' with following error(s): {str(e)}."
-                    ) from e
-
-    return wrapper
 
 
 def read_batch_size_from_file(args, filename, model_name):
@@ -625,35 +371,6 @@ def read_batch_size_from_file(args, filename, model_name):
     return batch_size
 
 
-class TimeOutException(Exception):
-    pass
-
-
-def alarm_handler(signum, frame):
-    raise TimeOutException()
-
-
-def exit_after(s):
-    """
-    Decorator to raise TimeoutException if the fn is taking more than s seconds
-    to run.
-    """
-
-    def outer(fn):
-        def inner(*args, **kwargs):
-            signal.signal(signal.SIGALRM, alarm_handler)
-            signal.alarm(s)
-            try:
-                result = fn(*args, **kwargs)
-            finally:
-                signal.alarm(0)
-            return result
-
-        return inner
-
-    return outer
-
-
 def get_peak_memory():
     return torch.cuda.max_memory_allocated() / 10**9
 
@@ -662,55 +379,11 @@ def get_peak_memory_npu():
     return torch_npu.npu.max_memory_allocated() / 10**9
 
 
-def null_experiment(args, model_iter_fn, model, example_inputs):
-    """
-    A no-op experiment useful for making sure TorchBenchark alone works properly.
-    """
-
-    return []
-
-
-def cast_to(dtype, model, inputs):
-    # cast model and inputs to fp16
-    if dtype == torch.float16:
-        model = model.half()
-    else:
-        model = model.to(dtype)
-
-    inputs = tree_map(
-        lambda x: x.to(dtype)
-        if isinstance(x, torch.Tensor) and x.is_floating_point()
-        else x,
-        inputs,
-    )
-    return model, inputs
-
-
-def cast_to_bf16(model, inputs):
-    return cast_to(torch.bfloat16, model, inputs)
-
-
-def cast_to_fp16(model, inputs):
-    return cast_to(torch.float16, model, inputs)
-
-
-def cast_to_fp64(model, inputs):
-    return cast_to(torch.float64, model, inputs)
-
-
-def cast_to_fp32(model, inputs):
-    return cast_to(torch.float32, model, inputs)
-
 
 def reset_rng_state():
     torch.manual_seed(1337)
     random.seed(1337)
     np.random.seed(1337)
-
-
-class DummyGradScaler:
-    def scale(self, loss):
-        return loss
 
 
 def get_dynamo_stats():
@@ -724,49 +397,6 @@ def get_dynamo_stats():
             "unique_graph_breaks": len(+torch._dynamo.utils.counters["graph_break"]),
         }
     )
-
-
-def maybe_fresh_cache(fn, is_cold_start):
-    def inner(*args, **kwargs):
-        cache_minder = contextlib.nullcontext()
-        if is_cold_start:
-            cache_entries = {}
-            cache_minder = fresh_inductor_cache(cache_entries)
-
-        try:
-            with cache_minder:
-                return fn(*args, **kwargs)
-        finally:
-            dump_cache = False
-            if dump_cache and is_cold_start:
-                output_csv(
-                    output_filename[:-4] + "_triton_cache.csv",
-                    ["dev", "name", "batch_size", "triton_cache"],
-                    [
-                        current_device,
-                        current_name,
-                        current_batch_size,
-                        cache_entries,
-                    ],
-                )
-
-    return inner
-
-
-@contextmanager
-def maybe_init_distributed(should_init_distributed, rank, world_size, port="6789"):
-    try:
-        if should_init_distributed:
-            torch.cuda.set_device(rank)
-            os.environ["MASTER_ADDR"] = "localhost"
-            os.environ["MASTER_PORT"] = port
-            torch.distributed.init_process_group(
-                "nccl", rank=rank, world_size=world_size
-            )
-        yield
-    finally:
-        if should_init_distributed:
-            torch.distributed.destroy_process_group()
 
 
 class BenchmarkRunner:
