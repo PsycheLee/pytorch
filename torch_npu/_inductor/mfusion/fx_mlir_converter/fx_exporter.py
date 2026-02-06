@@ -31,11 +31,9 @@ from torch_mlir.extras.fx_importer import (
     TORCH_LAYOUT_TO_INT,
     TORCH_MEMORY_FORMAT_TO_INT,
 )
+from torch_npu._inductor.mfusion import subgraph_registry
 
-__all__ = [
-    "FxExporter",
-    "export_mlir_module_to_fx",
-]
+__all__ = ["FxExporter", "export_mlir_module_to_fx"]
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +62,8 @@ def _get_schema_type_from_mlir_type(mlir_type: ir.Type) -> str:
     mlir_type_str = str(mlir_type)
     if mlir_type_str in ("!torch.vtensor", "!torch.tensor"):
         return "Tensor"
+    elif mlir_type_str in ("!torch.str", "!torch.string"):
+        return "str"
     elif mlir_type_str == "!torch.int":
         return "int"
     elif mlir_type_str == "!torch.float":
@@ -78,6 +78,26 @@ def _get_schema_from_func_op(func_op: ir.Operation) -> str:
 
     arg_types = func_type.inputs
     ret_types = func_type.results
+
+    arg_strs = [
+        f"{_get_schema_type_from_mlir_type(t)} arg{i}" for i, t in enumerate(arg_types)
+    ]
+    args_str = ", ".join(arg_strs)
+
+    if len(ret_types) == 1:
+        ret_str = _get_schema_type_from_mlir_type(ret_types[0])
+    else:
+        ret_str = (
+            f"({', '.join([_get_schema_type_from_mlir_type(t) for t in ret_types])})"
+        )
+
+    return f"({args_str}) -> {ret_str}"
+
+
+def _get_schema_from_operator(op: ir.Operation) -> str:
+    """Constructs a schema string from a torch.operator op."""
+    arg_types = [v.type for v in op.operands]
+    ret_types = [v.type for v in op.results]
 
     arg_strs = [
         f"{_get_schema_type_from_mlir_type(t)} arg{i}" for i, t in enumerate(arg_types)
@@ -212,7 +232,7 @@ class FxExporter:
         )  # Maps MLIR Value to FX Node or Python Value
         self.constants_module = torch.nn.Module()
         self.module: Optional[ir.Module] = None
-        self.mfusion_payloads: Dict[str, Dict[str, Any]] = {}
+        self._mfusion_registry_tokens: list[subgraph_registry.Token] = []
 
     def export(self, module: ir.Module) -> torch.fx.GraphModule:
         """
@@ -247,7 +267,7 @@ class FxExporter:
         """Export a specific MLIR FuncOp to a torch.fx.GraphModule."""
         self._process_func(func_op)
         gm = torch.fx.GraphModule(self.constants_module, self.graph)
-        setattr(gm, "_mfusion_payloads", self.mfusion_payloads)
+        subgraph_registry.attach_tokens(gm, self._mfusion_registry_tokens)
         return gm
 
     def _process_func(self, func_op: ir.Operation):
@@ -353,17 +373,17 @@ class FxExporter:
 
     def _process_operator(self, op: ir.Operation):
         target_name = op.attributes["name"].value
-        subgraph_attr = (
-            op.attributes["mfusion.subgraph"]
-            if "mfusion.subgraph" in op.attributes
-            else None
-        )
-        if subgraph_attr is None and "subgraph" in op.attributes:
-            subgraph_attr = op.attributes["subgraph"]
-
-        if subgraph_attr is not None:
-            subgraph_name = subgraph_attr.value
-            target_name = f"{target_name}__{subgraph_name}"
+        has_mlir_attr = "mfusion.subgraph_mlir" in op.attributes
+        has_dynamic_attr = "mfusion.is_dynamic" in op.attributes
+        if has_mlir_attr or has_dynamic_attr:
+            if not (has_mlir_attr and has_dynamic_attr):
+                raise ValueError(
+                    f"Operator {target_name} missing required mfusion attributes"
+                )
+            mapped_operands = [self.value_map[arg] for arg in op.operands]
+            if not mapped_operands:
+                raise ValueError(f"Operator {target_name} missing operands")
+            subgraph_name = mapped_operands[-1]
             self._register_fused_operator(op, target_name, subgraph_name)
 
         target = _get_op_target(target_name)
@@ -372,24 +392,38 @@ class FxExporter:
     def _register_fused_operator(
         self, op: ir.Operation, target_name: str, subgraph_name: str
     ):
-        # Check if op is already registered
-        try:
-            _get_op_target(target_name)
-            return
-        except NotImplementedError:
-            pass
-
-        if subgraph_name is None:
-            raise ValueError(f"Operator {target_name} missing 'subgraph' attribute")
+        if not isinstance(subgraph_name, str) or not subgraph_name.strip():
+            raise ValueError(
+                f"Operator {target_name} missing non-empty subgraph_name operand"
+            )
 
         subgraph_mlir_attr = (
             op.attributes["mfusion.subgraph_mlir"]
             if "mfusion.subgraph_mlir" in op.attributes
             else None
         )
-        if subgraph_mlir_attr is None and "subgraph_mlir" in op.attributes:
-            subgraph_mlir_attr = op.attributes["subgraph_mlir"]
-        subgraph_mlir = subgraph_mlir_attr.value if subgraph_mlir_attr else None
+        assert (
+            subgraph_mlir_attr is not None
+        ), f"Operator {target_name} missing 'subgraph_mlir' attribute"
+        subgraph_mlir = subgraph_mlir_attr.value
+        if not isinstance(subgraph_mlir, str) or not subgraph_mlir.strip():
+            raise ValueError(
+                f"Operator {target_name} has empty 'subgraph_mlir' attribute"
+            )
+
+        is_dynamic_attr = (
+            op.attributes["mfusion.is_dynamic"]
+            if "mfusion.is_dynamic" in op.attributes
+            else None
+        )
+        assert (
+            is_dynamic_attr is not None
+        ), f"Operator {target_name} missing 'is_dynamic' attribute"
+        is_dynamic = is_dynamic_attr.value
+        if not isinstance(is_dynamic, bool):
+            raise TypeError(
+                f"Operator {target_name} has non-bool 'is_dynamic' attribute"
+            )
 
         if self.module is None:
             raise RuntimeError("Module not set in FxExporter")
@@ -421,23 +455,44 @@ class FxExporter:
         sub_gm = sub_exporter.export_func(sub_func)
         # _attach_placeholder_meta_from_func(sub_gm, sub_func)
         # _propagate_fake_meta(sub_gm)
-        schema = _get_schema_from_func_op(sub_func)
+        schema = _get_schema_from_operator(op)
 
-        # Register custom op dynamically
+        payload = subgraph_registry.Payload(
+            fx_gm=sub_gm,
+            mlir=subgraph_mlir,
+            is_dynamic=is_dynamic,
+            torch_name=target_name,
+            full_op_name=full_op_name,
+        )
+        token = subgraph_registry.register(subgraph_name, payload)
+        self._mfusion_registry_tokens.append(token)
+
+        # Register custom op dynamically (if not already registered)
+        try:
+            _get_op_target(target_name)
+            return
+        except NotImplementedError:
+            pass
+
         @torch.library.custom_op(full_op_name, mutates_args=(), schema=schema)
         def _fused_impl(*args):
-            return sub_gm(*args)
+            if not args:
+                raise RuntimeError("mfusion custom_op missing subgraph_name")
+            subgraph_name_arg = args[-1]
+            if not isinstance(subgraph_name_arg, str) or not subgraph_name_arg.strip():
+                raise RuntimeError("mfusion custom_op has invalid subgraph_name")
+            payload = subgraph_registry.get(subgraph_name_arg)
+            return payload.fx_gm(*args[:-1])
 
         @_fused_impl.register_fake
         def _(*args):
-            return sub_gm(*args)
-
-        self.mfusion_payloads[full_op_name] = {
-            "sub_gm": sub_gm,
-            "subgraph_mlir": subgraph_mlir,
-            "subgraph": subgraph_name,
-            "torch_name": target_name,
-        }
+            if not args:
+                raise RuntimeError("mfusion custom_op missing subgraph_name")
+            subgraph_name_arg = args[-1]
+            if not isinstance(subgraph_name_arg, str) or not subgraph_name_arg.strip():
+                raise RuntimeError("mfusion custom_op has invalid subgraph_name")
+            payload = subgraph_registry.get(subgraph_name_arg)
+            return payload.fx_gm(*args[:-1])
 
     def _process_aten_op(self, op: ir.Operation):
         op_name = op.operation.name if hasattr(op, "operation") else op.name

@@ -14,7 +14,7 @@ from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torch_npu._inductor.dvm.graph_build import DvmCodegenInterpreter
 
-from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.utils import is_fx_dynamic
+from torch_npu._inductor.mfusion import subgraph_registry
 
 
 logger = logging.getLogger(__name__)
@@ -77,9 +77,35 @@ def _build_fake_inputs_from_meta(meta_vals: list[Any]) -> Optional[list[Any]]:
     return args
 
 
+def _extract_subgraph_name_from_arg(
+    arg: Any, gm: Optional[GraphModule]
+) -> Optional[str]:
+    if isinstance(arg, str):
+        return arg
+    if isinstance(arg, Node) and arg.op == "get_attr" and gm is not None:
+        return getattr(gm, arg.target, None)
+    return None
+
+
+def _get_subgraph_name_from_node(node: Node) -> str:
+    if not node.args:
+        raise RuntimeError("mfusion custom_op missing subgraph_name arg")
+    subgraph_name = _extract_subgraph_name_from_arg(
+        node.args[-1], node.graph.owning_module
+    )
+    if not isinstance(subgraph_name, str) or not subgraph_name.strip():
+        raise RuntimeError(
+            f"mfusion custom_op has invalid subgraph_name: {subgraph_name!r}"
+        )
+    return subgraph_name
+
+
+def _get_mfusion_payload_from_node(node: Node) -> subgraph_registry.Payload:
+    subgraph_name = _get_subgraph_name_from_node(node)
+    return subgraph_registry.get(subgraph_name)
+
+
 def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
-    if not _fused_subgraph_cache:
-        return
     from torch.fx.passes.fake_tensor_prop import FakeTensorProp
 
     for node in gm.graph.nodes:
@@ -87,14 +113,17 @@ def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
             continue
         target = node.target
         op_name = getattr(target, "_name", None)
-        if not op_name or op_name not in _fused_subgraph_cache:
+        if not (isinstance(op_name, str) and op_name.startswith("mfusion::")):
             continue
-        payload = _fused_subgraph_cache.get(op_name, None)
-        assert isinstance(payload, dict), "invalid payload"
-        sub_gm = payload.get("sub_gm")
-        assert isinstance(sub_gm, GraphModule), "invalid sub_gm"
+        payload = _get_mfusion_payload_from_node(node)
+        sub_gm = payload.fx_gm
 
-        fake_inputs = [arg.meta.get("val") for arg in node.args]
+        fake_inputs: list[Any] = []
+        for arg in node.args[:-1]:
+            if isinstance(arg, Node):
+                fake_inputs.append(arg.meta.get("val"))
+            else:
+                fake_inputs.append(arg)
         # fake_inputs = _build_fake_inputs_from_meta(fake_inputs)
         assert fake_inputs is not None, "invalid fake_inputs"
         FakeTensorProp(sub_gm).propagate(*fake_inputs)
@@ -294,36 +323,26 @@ def _ensure_graph_module(orig_graph) -> Optional[GraphModule]:
 
 
 def _get_mfusion_orig_graph(fallback_kernel) -> Optional[GraphModule]:
-    op_overload = getattr(fallback_kernel, "op_overload", None)
-    op_name = getattr(op_overload, "_name", None)
-
-    assert op_name, f"invalid op_name: {op_name}"
-
-    global _fused_subgraph_cache
-    if op_name and op_name in _fused_subgraph_cache:
-        logger.warning("Found custom_op %s in cache", op_name)
-        return _ensure_graph_module(_fused_subgraph_cache[op_name]["sub_gm"])
-
-    # todo: maybe delete it
-    logger.warning("No custom_op found for %s", op_name)
-    orig_graph = getattr(op_overload, "__orig_graph__", None)
-    if orig_graph is None and hasattr(op_overload, "_op"):
-        orig_graph = getattr(op_overload._op, "__orig_graph__", None)
-    return _ensure_graph_module(orig_graph)
+    origin_node = fallback_kernel.get_origin_node()
+    if origin_node is None:
+        raise RuntimeError("mfusion custom_op has no origin node")
+    payload = _get_mfusion_payload_from_node(origin_node)
+    return _ensure_graph_module(payload.fx_gm)
 
 
 def _get_mfusion_mlir(fallback_kernel) -> Optional[str]:
     origin_node = fallback_kernel.get_origin_node()
-    if origin_node is None or not origin_node.args:
+    if origin_node is None:
         return None
-    mlir_arg = origin_node.args[0]
-    if isinstance(mlir_arg, str):
-        return mlir_arg
-    if isinstance(mlir_arg, Node):
-        if mlir_arg.op == "get_attr":
-            gm = origin_node.graph.owning_module
-            return getattr(gm, mlir_arg.target, None)
-    return None
+    payload = _get_mfusion_payload_from_node(origin_node)
+    return payload.mlir
+
+
+def _get_mfusion_payload_from_fallback(fallback_kernel) -> subgraph_registry.Payload:
+    origin_node = fallback_kernel.get_origin_node()
+    if origin_node is None:
+        raise RuntimeError("mfusion custom_op has no origin node")
+    return _get_mfusion_payload_from_node(origin_node)
 
 
 def _layout_get_size(layout):
@@ -367,9 +386,6 @@ def _normalize_output_layouts(layout) -> list:
 
 def _format_sympy_list(items) -> str:
     return "[" + ", ".join(pexpr(item) for item in items) + "]"
-
-
-_fused_subgraph_cache = {}
 
 
 def mfusion_graph_fusion(graph: Graph) -> None:
@@ -428,10 +444,8 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
     assert out_gm is not None and out_gm is not gm
     gm.graph = out_gm.graph
-    payloads = getattr(out_gm, "_mfusion_payloads", None)
-    assert payloads is not None, "mfusion payloads must not be None"
-    global _fused_subgraph_cache
-    _fused_subgraph_cache = payloads
+    tokens = subgraph_registry.pop_owner_tokens(out_gm)
+    subgraph_registry.attach_tokens(gm, tokens)
     _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
 
     # 4.restore meta info
@@ -457,7 +471,8 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
 
 def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule) -> None:
-    cg = DvmCodegenInterpreter(sub_gm, ktype="split")
+    payload = _get_mfusion_payload_from_fallback(fallback_kernel)
+    cg = DvmCodegenInterpreter(sub_gm, ktype="split", is_dynamic=payload.is_dynamic)
     cg.run()
     kernel_name = f"mfusion_dvm_{self.next_kernel_suffix()}"
     code = cg.code.getvalue().replace(cg.KERNEL_NAME_PLACEHOLDER, kernel_name)
@@ -466,7 +481,7 @@ def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule) 
     logger.warning('dvm codegen: %s', code)
 
     buf_name = fallback_kernel.get_name()
-    args_list = list(args)
+    args_list = list(args[:-1])
     if len(args_list) != len(cg.cont_flag_input):
         raise RuntimeError(
             "mfusion dvm codegen arg mismatch: "
@@ -482,7 +497,7 @@ def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule) 
     self.add_import_once("from torch_npu._inductor import dvm")
 
 
-def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, sub_gm: GraphModule):
+def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, is_dynamic: bool):
     # Ref: ascend_npu_ir/.../npu/codegen/akg.py AkgCompiler
     # Ref: ascend_npu_ir/.../codecache.py akg_auto_fallback (uses AkgCompiler.compile)
     src_key = code_hash(mlir.strip())
@@ -497,7 +512,6 @@ def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, sub_gm: GraphM
     # Ref: ascend_npu_ir/.../npu/codegen/akg.py AkgScheduling.define_kernel
     # kernel_meta uses current device + dynamic flag
     current_device = V.graph.get_current_device_or_throw()
-    is_dynamic = is_fx_dynamic(sub_gm)
     kernel_meta = {
         "device_str": current_device.type,
         "device_index": current_device.index,
@@ -523,7 +537,8 @@ def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, sub_gm: GraphM
 
 
 def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule) -> None:
-    mlir = _get_mfusion_mlir(fallback_kernel)
+    payload = _get_mfusion_payload_from_fallback(fallback_kernel)
+    mlir = payload.mlir
     if not mlir:
         raise RuntimeError("mfusion custom_op has no mlir string input")
 
@@ -534,7 +549,7 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule) 
         raise RuntimeError("mfusion custom_op has no tensor outputs")
 
     kernel_name = _define_mfusion_akg_kernel(
-        self, mlir, num_outputs=len(output_layouts), sub_gm=sub_gm
+        self, mlir, num_outputs=len(output_layouts), is_dynamic=payload.is_dynamic
     )
 
     suffix = self.next_kernel_suffix()
@@ -595,7 +610,7 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule) 
             f"device={device_expr}, dtype={dtype!r})"
         )
 
-    args_list = list(args[1:])
+    args_list = list(args[:-1])
     call_args = ", ".join([*args_list, *out_names])
     self.writeline(f"{kernel_name}.run({call_args}, stream={stream_var})")
 
