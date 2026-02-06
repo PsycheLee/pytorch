@@ -62,7 +62,6 @@ from benchmark.userbenchmark.dynamo.dynamobench.common import (
     load_model_from_path, Stats, randomize_input, speedup_experiment_ds,
     baselines, null_experiment, DummyGradScaler, cast_to_bf16, cast_to_fp16,
     cast_to_fp64, cast_to_fp32, maybe_fresh_cache, maybe_init_distributed,
-    BenchmarkRunner as OfficialBenchmarkRunner,
 )
 log = logging.getLogger(__name__)
 
@@ -438,13 +437,13 @@ class BenchmarkRunner:
         elif self.args.amp and self.args.devices == ["npu"]:
             self.autocast = torch_npu.npu.amp.autocast
 
-    def init_optimizer(self, name, device, params):
+    def init_optimizer(self, name, device, params, learning_rate=0.01):
         if device == "cuda" and self.args.training:
-            self.optimizer = torch.optim.SGD(params, lr=0.01, foreach=True)
+            self.optimizer = torch.optim.SGD(params, lr=learning_rate, foreach=True)
         elif device == "npu" and self.args.training:
             # Currently, npu dynamo doesn't support foreach=True.
             # There may be changes here in the future.
-            self.optimizer = torch.optim.SGD(params, lr=0.01, foreach=False)
+            self.optimizer = torch.optim.SGD(params, lr=learning_rate, foreach=False)
         else:
             self.optimizer = None
 
@@ -489,6 +488,9 @@ class BenchmarkRunner:
         return set()
 
     def get_tolerance_and_cosine_flag(self, is_training, curr_device, name):
+        raise NotImplementedError()
+    
+    def get_learning_rate(self, is_training, curr_device, name):
         raise NotImplementedError()
 
     @property
@@ -580,6 +582,7 @@ class BenchmarkRunner:
         for i in range(n):
             start = time.perf_counter()
             output = self.model_iter_fn(mod, inputs, collect_outputs=(i == n - 1))
+            synchronize()
             end = time.perf_counter()
             elapsed_ms = (end - start) * 1000
             prof.step()
@@ -626,7 +629,8 @@ class BenchmarkRunner:
         2) Checks if eager itself has variations.
         """
         start_stats = get_dynamo_stats()
-
+        lr = self.get_learning_rate(self.args.training, current_device, name)
+        
         def record_status(accuracy_status, dynamo_start_stats):
             """
             Records the status in the csv file
@@ -662,7 +666,7 @@ class BenchmarkRunner:
                 self.deepcopy_and_maybe_ddp(model),
                 clone_inputs(example_inputs),
             )
-            self.init_optimizer(name, current_device, model_fp64.parameters())
+            self.init_optimizer(name, current_device, model_fp64.parameters(), lr)
             fp64_outputs = self.run_n_iterations(model_fp64, inputs_fp64)
             fp64_outputs = tree_map(
                 lambda x: x.to(torch.float64)
@@ -692,7 +696,7 @@ class BenchmarkRunner:
             reset_rng_state()
             try:
                 model_copy = self.deepcopy_and_maybe_ddp(model)
-                self.init_optimizer(name, current_device, model_copy.parameters())
+                self.init_optimizer(name, current_device, model_copy.parameters(), lr)
                 correct_result = self.run_n_iterations(
                     model_copy, clone_inputs(example_inputs), "eager"
                 )
@@ -709,7 +713,7 @@ class BenchmarkRunner:
             reset_rng_state()
             try:
                 model_copy = self.deepcopy_and_maybe_ddp(model)
-                self.init_optimizer(name, current_device, model_copy.parameters())
+                self.init_optimizer(name, current_device, model_copy.parameters(), lr)
                 correct_rerun_result = self.run_n_iterations(
                     model_copy, clone_inputs(example_inputs)
                 )
@@ -750,7 +754,7 @@ class BenchmarkRunner:
             torch._dynamo.reset()
             try:
                 model_copy = self.deepcopy_and_maybe_ddp(model)
-                self.init_optimizer(name, current_device, model_copy.parameters())
+                self.init_optimizer(name, current_device, model_copy.parameters(), lr)
                 optimized_model = optimize_ctx(model_copy)
                 new_result = self.run_n_iterations(optimized_model, example_inputs, "compile")
             except Exception as e:
