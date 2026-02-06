@@ -39,6 +39,12 @@ torch_non_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu.random.seed",
         "torch.npu.set_sync_debug_mode",
         "torch.npu._set_rng_state_offset",
+        "torch.npu.set_device",
+        "torch.npu._get_generator",
+        "torch.npu._memory_viz._frames_fmt",
+        "torch.npu._memory_viz._frame_fmt",
+        "torch.npu.amp.autocast_mode.custom_bwd",
+        "torch.npu.amp.autocast_mode.custom_fwd",
     ],
     TorchInGraphFunctionVariable,
 )
@@ -65,25 +71,11 @@ torch_c_binding_in_graph_functions_npu = dict.fromkeys(
     TorchInGraphFunctionVariable,
 )
 
-skip_functions_npu = dict.fromkeys(
-    [
-        "torch.npu.set_device",
-        "torch.npu._get_generator",
-        "torch.npu._memory_viz._frames_fmt",
-        "torch.npu._memory_viz._frame_fmt",
-        "torch.npu.amp.autocast_mode.custom_bwd",
-        "torch.npu.amp.autocast_mode.custom_fwd",
-        
-    ],
-    SkipFunctionVariable
-)
-
 
 def _patch_npu_trace_rules():
     torch._dynamo.trace_rules.clear_lru_cache()
     torch._dynamo.trace_rules.torch_name_rule_map.append(torch_non_c_binding_in_graph_functions_npu)
     torch._dynamo.trace_rules.torch_name_rule_map.append(torch_c_binding_in_graph_functions_npu)
-    torch._dynamo.trace_rules.torch_name_rule_map.append(skip_functions_npu)
     torch_module.constant_fold_functions[torch.npu.current_device] = True
     torch_module.constant_fold_functions[torch.npu.get_device_properties] = True
     torch_module.constant_fold_functions[torch.npu.is_available] = True
