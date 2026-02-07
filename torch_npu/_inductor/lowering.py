@@ -51,7 +51,7 @@ from torch_npu._inductor import ir as npu_ir
 from torch_npu._inductor.codegen.triton_utils import NPUKernelType
 from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, LOWERING_OVERLOAD_OP
-from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel, log
+from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel, log, Ascend910_9391
 
 from .lowering_fallback_list import FALLBACK_LIST
 
@@ -130,20 +130,18 @@ def _init_set(input_list, output_set):
 
 def _register_npu_inductor_fallbacks():
     enable_fallback_list = os.environ.get('ENABLE_FALLBACK_LIST', '1').lower() in ('1', 'true', 'yes')
-    if get_soc_version() >= 250 and enable_fallback_list:
-        fallback_overload_set = set()
-        _init_set(FALLBACK_LIST, fallback_overload_set)
+    if get_soc_version() >= Ascend910_9391 and enable_fallback_list:
         for op in lowering.lowerings:
-            if op in fallback_overload_set and op not in decompositions \
+            if op in FALLBACK_LIST and op not in decompositions \
                 and isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
                 make_fallback(op)
-        log.info(f"len(lowerings): {len(lowerings)}, do fallback finished, " 
-                 f"len(FALLBACK_LIST): {len(FALLBACK_LIST)}, len(fallback_overload_set): {len(fallback_overload_set)}")
+        log.info(f"[npu|inductor|lowering|fallback] with FALLBACK_LIST, len(lowerings): {len(lowerings)}, "
+                 f"len(FALLBACK_LIST): {len(FALLBACK_LIST)}, make_fallback finished.")
     else:
         gen_set = set()
         _init_set(GENERATE_LIST, gen_set)
         # 把不在白名单的op fallback
-        fallback_list = []
+        fallback_list = set()
         for op in lowerings:
             if op not in decompositions and op not in gen_set:
                 if isinstance(op, torch._ops.OpOverloadPacket) or \
@@ -156,8 +154,9 @@ def _register_npu_inductor_fallbacks():
                         continue
                     else:
                         make_fallback(op)
-                        fallback_list.append(op)
-        log.info(f"len(fallback_list): {len(fallback_list)}, do fallback finished with GENERATE_LIST")
+                        fallback_list.add(str(op))
+        log.info(f"[npu|inductor|lowering|fallback] with GENERATE_LIST, len(lowerings): {len(lowerings)}, "
+                 f"len(fallback_list): {len(fallback_list)}, make_fallback finished.")
             
     # 把需要overload的op在lowering里删除
     overload_op_set = set()

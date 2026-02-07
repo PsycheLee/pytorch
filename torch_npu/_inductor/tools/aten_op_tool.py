@@ -7,15 +7,14 @@ from typing import Set
 
 from torch._inductor import lowering
 from torch._ops import OpOverload, OpOverloadPacket
-from torch._inductor import decomposition
 
 
 def write_to_file(items: Set[str], file_name: str):
     with open(file_name, "w") as f:
         for item in items:
-            f.write(f"{item},\n")
+            f.write(f"{item},\n") 
             
-            
+
 def get_base_packet(op):
     if isinstance(op, OpOverload):
         return op.overloadpacket
@@ -31,43 +30,45 @@ def get_overload_set(inputs, output_set):
         else:
             output_set.add(fn)
             
+                                                                                                                                            
+def get_native_fallbacks_base() -> Set[str]:
+    native_fallbacks = { str(op) for op in lowering.fallbacks }
+    write_to_file(sorted(native_fallbacks), f"native_fallbacks_{len(native_fallbacks)}.txt")
+                                                                                                                                                        
+    native_fallbacks_base = { str(get_base_packet(op)) for op in lowering.fallbacks }
+    write_to_file(sorted(native_fallbacks_base), f"native_fallbacks_base_{len(native_fallbacks_base)}.txt")
+                                                                                                                                                                                         
+    print(f"[native torch] len(lowering.fallbacks): {len(lowering.fallbacks)}, len(native_fallbacks_base): {len(native_fallbacks_base)}")
+    return native_fallbacks, native_fallbacks_base
+                                                                                                                                                                                                 
+    
+def get_npu_fallbacks_base() -> Set[str]:
+    import torch_npu._inductor
+    
+    npu_fallbacks = { str(op) for op in lowering.fallbacks }
+    write_to_file(sorted(npu_fallbacks), f"npu_fallbacks_{len(npu_fallbacks)}.txt")
+    
+    npu_fallbacks_base = { str(get_base_packet(op)) for op in lowering.fallbacks }
+    write_to_file(sorted(npu_fallbacks_base), f"npu_fallbacks_base_{len(npu_fallbacks_base)}.txt")                                                                                                                                                                                                                     
+    
+    print(f"[torch_npu] len(lowering.fallbacks): {len(lowering.fallbacks)}, len(npu_fallbacks_base): {len(npu_fallbacks_base)}")
+    return npu_fallbacks, npu_fallbacks_base
 
-def process_fallback_diff() -> None:
-    print(f"len(lowering.fallbacks): {len(lowering.fallbacks)}")
-    
-    # for torch native
-    native_fallback_unique_packets = {get_base_packet(op) for op in lowering.fallbacks}
-    native_fallback_unique_packets = {str(op) for op in native_fallback_unique_packets}
-    write_to_file(sorted(native_fallback_unique_packets), "native_fallback_unique_packets.txt")
-    print(f"torch native, len(lowering.fallbacks): {len(lowering.fallbacks)}")
-    print(f"len(native_fallback_unique_packets): {len(native_fallback_unique_packets)}")
-    
-    # for torch npu
-    from torch_npu import _inductor
-    npu_fallback_unique_packets = {get_base_packet(op) for op in lowering.fallbacks}
-    npu_fallback_unique_packets = {str(op) for op in npu_fallback_unique_packets}
-    write_to_file(sorted(npu_fallback_unique_packets), "npu_fallback_unique_packets.txt")
-    print(f"torch_npu, len(lowering.fallbacks): {len(lowering.fallbacks)}")
-    print(f"len(npu_fallback_unique_packets): {len(npu_fallback_unique_packets)}")
-
-    # diff
-    npu_fallback_diff = npu_fallback_unique_packets - native_fallback_unique_packets
-    write_to_file(sorted(npu_fallback_diff), "npu_fallback_diff.txt")
-    print(f"len(npu_fallback_diff): {len(npu_fallback_diff)}")
+                                                                                                                                                                                                                                 
+def npu_extra_fallbacks_base_diff(native_fallbacks_base, npu_fallbacks_base) -> None:
+    npu_extra_fallbacks_base = npu_fallbacks_base - native_fallbacks_base
+    write_to_file(sorted(npu_extra_fallbacks_base), f"npu_extra_fallbacks_base_{len(npu_extra_fallbacks_base)}.txt")
+    print(f"[npu extra] len(npu_extra_fallbacks_base): {len(npu_extra_fallbacks_base)}")
 
 
-def process_decomposition() -> None:
-    print(f"len(decomposition.decompositions): {len(decomposition.decompositions)}")
-    
-    # unique decompositions
-    unique_decompositions = {get_base_packet(op) for op in decomposition.decompositions}
-    unique_decompositions = {str(op) for op in unique_decompositions}
-    write_to_file(sorted(unique_decompositions), "unique_decompositions.txt")
-    print(f"len(unique_decompositions): {len(unique_decompositions)}")
-    
-    
+def npu_extra_fallbacks_diff(native_fallbacks, npu_fallbacks) -> None:
+    npu_extra_fallbacks = npu_fallbacks - native_fallbacks
+    write_to_file(sorted(npu_extra_fallbacks), f"npu_extra_fallbacks_{len(npu_extra_fallbacks)}.txt")
+    print(f"[npu extra] len(npu_extra_fallbacks): {len(npu_extra_fallbacks)}")
+
+
 if __name__ == "__main__":
-    process_decomposition()
-    print('-' * 50)
-    process_fallback_diff()
-    
+    native_fallbacks, native_fallbacks_base = get_native_fallbacks_base()
+    npu_fallbacks, npu_fallbacks_base = get_npu_fallbacks_base()
+    npu_extra_fallbacks_base_diff(native_fallbacks_base, npu_fallbacks_base)
+    npu_extra_fallbacks_diff(native_fallbacks, npu_fallbacks)
