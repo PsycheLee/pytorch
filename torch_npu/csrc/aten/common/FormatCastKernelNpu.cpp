@@ -144,6 +144,23 @@ at::Tensor format_cast_impl_out_npu_aclnn(const at::Tensor& src,
 
     at::Tensor dst = create_tensor_with_format_and_shape(
         src_new.sizes(), storageSizes, src.dtype(), acl_format);
+    // calculate the output result of the NPU
+    EXEC_NPU_CMD(aclnnNpuFormatCast, srcNewWrapper, dstWrapper);
+
+    // format cast only change physical layout of base tensor and view tensor's
+    // metadata remain unchanged
+    dst.set_(dst.storage(), src_new.storage_offset(), src_new.sizes(), src_new.strides());
+    return dst;
+}
+
+at::Tensor format_cast_impl_out_npu_aclnn(const at::Tensor& src,
+    int64_t acl_format, c10::IntArrayRef storageSizes, int64_t src_dtype)
+{
+    auto src_new = src.contiguous();
+    auto src_new_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src_new)->npu_desc_;
+
+    at::Tensor dst = create_tensor_with_format_and_shape(
+        src_new.sizes(), storageSizes, src.dtype(), acl_format);
 
     TensorWrapper srcNewWrapper = make_wrapper(src_new, src_dtype);
     TensorWrapper dstWrapper = make_wrapper(dst, src_dtype);
@@ -194,7 +211,7 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(at::Tensor& self, const at::Ten
     }
 
     auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, dst_desc.npu_format_, customize_dtype,
-                                                                          input_dtype);
+                                                                          c10::nullopt);
     if (useAclnn == true) {
         at::Tensor dst = format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape, input_dtype);
         self.set_(dst.storage(), dst.storage_offset(), dst.sizes(), dst.strides());
@@ -255,7 +272,7 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(
     }
 
     auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, customize_dtype,
-                                                                          input_dtype);
+                                                                          c10::nullopt);
     if (useAclnn == true) {
         at::Tensor dst = format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape, input_dtype);
         self.set_(dst.storage(), dst.storage_offset(), dst.sizes(), dst.strides());
@@ -319,7 +336,7 @@ at::Tensor NPUNativeFunctions::_npu_format_cast(const at::Tensor& self, int64_t 
     if (useAclnn == false) {
         return npu_format_cast_impl(self, acl_format);
     }
-    return format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape, c10::nullopt);
+    return format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape, input_dtype);
 }
 
 // 为了防止op-plugin仓依赖老接口导致编译失败，新增重载

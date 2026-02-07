@@ -62,7 +62,7 @@ custom:
   - func: npu_format_cast.Tensor(Tensor self, Tensor dst, int? customize_dtype=None, *, int? input_dtype=None) -> Tensor
     device_check: NoCheck
     exposed: True
-  - func: npu_format_cast_.acl_format(Tensor(a!) self, int acl_format, int? customize_dtype=None, *, int? input_dtype=None) -> Tensor(a!)
+  - func: npu_format_cast_.acl_format(Tensor(a!) self, int acl_format, int? customize_dtype=None, *, int ? input_dtype=None) -> Tensor(a!)
     exposed: True
   - func: npu_format_cast_(Tensor(a!) self, Tensor src, int? customize_dtype=None, *, int? input_dtype=None) -> Tensor(a!)
     device_check: NoCheck
