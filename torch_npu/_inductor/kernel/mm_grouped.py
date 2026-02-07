@@ -201,7 +201,7 @@ def _tuned_grouped_mm_common(
 
 
     m1_size, m2_size, layout, mat_a, mat_b, offs = grouped_mm_args(
-        mat_a, mat_b, group_list, layout=None, output_dtype=output_dtype
+        mat_a, mat_b, group_list
     )
 
     counters["aten_mm_info"][operator_name] += 1
