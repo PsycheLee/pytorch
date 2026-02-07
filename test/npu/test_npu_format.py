@@ -23,6 +23,7 @@ class TestNPUFormat(TestCase):
         fmt2 = torch_npu.get_npu_format(out2)
         self.assertEqual(fmt2, torch_npu.Format.NHWC)
 
+
     def test_npu_format_cast_(self):
         """test npu_format_cast_"""
         x1 = torch.ones(2, 2).npu()
