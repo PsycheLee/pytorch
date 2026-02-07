@@ -32,10 +32,10 @@ def get_overload_set(inputs, output_set):
             
                                                                                                                                             
 def get_native_fallbacks_base() -> Set[str]:
-    native_fallbacks = { str(op) for op in lowering.fallbacks }
+    native_fallbacks = {str(op) for op in lowering.fallbacks}
     write_to_file(sorted(native_fallbacks), f"native_fallbacks_{len(native_fallbacks)}.txt")
                                                                                                                                                         
-    native_fallbacks_base = { str(get_base_packet(op)) for op in lowering.fallbacks }
+    native_fallbacks_base = {str(get_base_packet(op)) for op in lowering.fallbacks}
     write_to_file(sorted(native_fallbacks_base), f"native_fallbacks_base_{len(native_fallbacks_base)}.txt")
                                                                                                                                                                                          
     print(f"[native torch] len(lowering.fallbacks): {len(lowering.fallbacks)}, len(native_fallbacks_base): {len(native_fallbacks_base)}")
@@ -45,10 +45,10 @@ def get_native_fallbacks_base() -> Set[str]:
 def get_npu_fallbacks_base() -> Set[str]:
     import torch_npu._inductor
     
-    npu_fallbacks = { str(op) for op in lowering.fallbacks }
+    npu_fallbacks = {str(op) for op in lowering.fallbacks}
     write_to_file(sorted(npu_fallbacks), f"npu_fallbacks_{len(npu_fallbacks)}.txt")
     
-    npu_fallbacks_base = { str(get_base_packet(op)) for op in lowering.fallbacks }
+    npu_fallbacks_base = {str(get_base_packet(op)) for op in lowering.fallbacks}
     write_to_file(sorted(npu_fallbacks_base), f"npu_fallbacks_base_{len(npu_fallbacks_base)}.txt")                                                                                                                                                                                                                     
     
     print(f"[torch_npu] len(lowering.fallbacks): {len(lowering.fallbacks)}, len(npu_fallbacks_base): {len(npu_fallbacks_base)}")
