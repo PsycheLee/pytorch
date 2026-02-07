@@ -175,7 +175,8 @@ def run_cmake():
     if os.getenv('_ABI_VERSION') is not None:
         cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
 
-    build_args = ['-j', str(multiprocessing.cpu_count())]
+    #build_args = ['-j', str(multiprocessing.cpu_count())]
+    build_args = ['-j', str(min(300, multiprocessing.cpu_count()))]
 
     subprocess.check_call([cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ)
     subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
@@ -225,7 +226,14 @@ def copy_hpp():
             "torch_npu/csrc/framework/*.h",
             "torch_npu/csrc/framework/*/*.h",
             "torch_npu/csrc/framework/*/*/*.h",
+            "torch_npu/csrc/distributed/*.h",
+            "torch_npu/csrc/distributed/*/*.h",
+            "torch_npu/csrc/distributed/*.hpp",
+            "torch_npu/csrc/distributed/*/*.hpp",
             "torch_npu/csrc/libs/*.h",
+            "torch_npu/csrc/utils/*.h",
+            "torch_npu/csrc/npu/*.h",
+            "torch_npu/csrc/logging/*.h",
             "torch_npu/csrc/inductor/**/*.h",
         ]
         glob_header_files = []

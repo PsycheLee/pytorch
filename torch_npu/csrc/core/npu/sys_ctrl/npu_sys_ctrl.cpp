@@ -217,9 +217,9 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     }
 
     // set default allow_internal_format value
-    if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_9391) {
-        SetDefaultAllowInternalFromatDisable();
-    }
+    //if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_9391) {
+    //    SetDefaultAllowInternalFromatDisable();
+    //}
 
     if (!c10_npu::is_lazy_set_device()) {
         SetDeterministicFromLevel();

@@ -232,13 +232,14 @@ set(FRAMEWORK_SRCS)
 set(LOGGING_SRCS)
 set(INDUCTOR_SRCS)
 
+set(DIST_SRCS)  # Always initialize DIST_SRCS for ProcessGroupHCCL
+set(UTILS_SRCS)
+
 if (NOT DEFINED BUILD_LIBTORCH)
-  set(DIST_SRCS)
   set(FLOP_SRCS)
   set(NPU_SRCS)
   set(PROF_SRCS)
   set(IPC_SRCS)
-  set(UTILS_SRCS)
   set(SAN_SRCS)
   set(AFD_SRCS)
 endif()
@@ -255,12 +256,14 @@ add_subdirectory(${TORCHNPU_ROOT}/logging)
 add_subdirectory(${TORCHNPU_ROOT}/custom_dtype)
 add_subdirectory(${TORCHNPU_ROOT}/inductor)
 
+# Always include distributed module for ProcessGroupHCCL support
+add_subdirectory(${TORCHNPU_ROOT}/distributed)
+add_subdirectory(${TORCHNPU_ROOT}/utils)
+
 if (NOT DEFINED BUILD_LIBTORCH)
-  add_subdirectory(${TORCHNPU_ROOT}/distributed)
   add_subdirectory(${TORCHNPU_ROOT}/npu)
   add_subdirectory(${TORCHNPU_ROOT}/profiler)
   add_subdirectory(${TORCHNPU_ROOT}/ipc)
-  add_subdirectory(${TORCHNPU_ROOT}/utils)
   add_subdirectory(${TORCHNPU_ROOT}/sanitizer)
   add_subdirectory(${TORCHNPU_ROOT}/afd)
 endif()
@@ -282,18 +285,18 @@ if (DEFINED BUILD_TENSORPIPE)
 endif()
 
 if (DEFINED BUILD_LIBTORCH)
-  set(CPP_SRCS ${ATEN_SRCS} ${INDUCTOR_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${FLOP_SRCS} ${CUS_DTYPE_SRCS} ${FRAMEWORK_SRCS} ${LOGGING_SRCS} ${NPU_CPP_LIBS_SRCS})
+  set(CPP_SRCS ${ATEN_SRCS} ${INDUCTOR_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${DIST_SRCS} ${UTILS_SRCS} ${FLOP_SRCS} ${CUS_DTYPE_SRCS} ${FRAMEWORK_SRCS} ${LOGGING_SRCS} ${NPU_CPP_LIBS_SRCS})
 else()
 # Compile code with pybind11
   set(CPP_SRCS ${ATEN_SRCS} ${INDUCTOR_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${DIST_SRCS} ${FLOP_SRCS} ${CUS_DTYPE_SRCS} ${LOGGING_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS} ${IPC_SRCS} ${UTILS_SRCS} ${SAN_SRCS} ${AFD_SRCS})
 endif()
 
 add_library(${PLUGIN_NAME} SHARED ${CPP_SRCS})
-include(CheckCXXCompilerFlag)
-check_cxx_compiler_flag("-fvisibility=hidden" COMPILER_SUPPORTS_HIDDEN_VISIBILITY)
-if(${COMPILER_SUPPORTS_HIDDEN_VISIBILITY})
-  target_compile_options(${PLUGIN_NAME} PRIVATE "-fvisibility=hidden")
-endif()
+#include(CheckCXXCompilerFlag)
+#check_cxx_compiler_flag("-fvisibility=hidden" COMPILER_SUPPORTS_HIDDEN_VISIBILITY)
+#if(${COMPILER_SUPPORTS_HIDDEN_VISIBILITY})
+#  target_compile_options(${PLUGIN_NAME} PRIVATE "-fvisibility=hidden")
+#endif()
 
 target_link_options(${PLUGIN_NAME} PRIVATE "-Wl,-Bsymbolic-functions")
 

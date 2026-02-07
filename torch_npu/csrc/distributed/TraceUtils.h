@@ -1,4 +1,5 @@
 #pragma once
+#define BUILD_LIBTORCH
 #include <c10/core/ScalarType.h>
 #include <c10/util/ApproximateClock.h>
 #include <c10/util/irange.h>
@@ -7,7 +8,9 @@
 #include <torch/csrc/distributed/c10d/Types.hpp>
 #include <torch/csrc/distributed/c10d/Utils.hpp>
 #include <torch/csrc/jit/serialization/pickler.h>
+#ifndef BUILD_LIBTORCH
 #include <torch/csrc/profiler/combined_traceback.h>
+#endif
 
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
@@ -232,6 +235,7 @@ DEFINE_CONSTANT(started_state, "started")
         return std::string(result.begin(), result.end());
     }
 
+    #ifndef BUILD_LIBTORCH
     inline std::string get_python_cpp_trace()
     {
         // usage:
@@ -254,6 +258,7 @@ DEFINE_CONSTANT(started_state, "started")
         }
         return oss.str();
     }
+    #endif
 
     inline c10::Dict<c10::IValue, c10::IValue> new_dict()
     {
@@ -312,8 +317,9 @@ DEFINE_CONSTANT(started_state, "started")
             size_t p2p_seq_id_;
             size_t op_id_;
             std::string profiling_name_;
-
+            #ifndef BUILD_LIBTORCH
             std::shared_ptr<torch::CapturedTraceback> traceback_;
+            #endif
             // we borrow pointers to start_ and end_ so we can query the state
             // on reporting. However, once the event is completed, the call
             // to `complete` will clear these.
@@ -385,8 +391,10 @@ DEFINE_CONSTANT(started_state, "started")
                 // Current pg_status is not in FR.
                 all_pg_status_[pg_id] = std::move(pg_status);
             }
+            #ifndef BUILD_LIBTORCH
             auto traceback =
                 torch::CapturedTraceback::gather(true, true, capture_cpp_stack_);
+            #endif
             std::lock_guard<std::mutex> guard(mutex_);
 
             auto te = Entry{
@@ -397,7 +405,9 @@ DEFINE_CONSTANT(started_state, "started")
                 p2p_seq_id,
                 op_id,
                 std::move(profiling_name),
+                #ifndef BUILD_LIBTORCH
                 std::move(traceback),
+                #endif
                 std::move(start),
                 std::move(end),
                 c10::getTime(),
@@ -532,6 +542,7 @@ DEFINE_CONSTANT(started_state, "started")
             }
         }
 
+        #ifndef BUILD_LIBTORCH
         const c10::List<c10::IValue> getCollectiveTrace(
             bool includeStacktraces,
             bool onlyActive)
@@ -637,6 +648,7 @@ DEFINE_CONSTANT(started_state, "started")
             }
             return entries;
         }
+        #endif
 
         // dump pg_entries
         const c10::Dict<c10::IValue, c10::IValue> getPgConfig()
@@ -802,10 +814,12 @@ DEFINE_CONSTANT(started_state, "started")
             result.insert(pg_status_key, getPgStatus());
 
             // collective trace
+            #ifndef BUILD_LIBTORCH
             if (includeCollectives) {
                 result.insert(
                     entries_key, getCollectiveTrace(includeStackTraces, onlyActive));
             }
+            #endif
 
             // convert hcclDumpMap into a dictionary
             auto per_comm_dict = new_dict();
