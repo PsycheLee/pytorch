@@ -1565,6 +1565,16 @@ public:
         }
     }
 
+    /* * get memory fraction to limit maximum allocated memory * */
+    void getMemoryFraction()
+    {
+        size_t device_free;
+        size_t device_total;
+        NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+        allowed_memory_maximum = static_cast<size_t>(fraction * device_total);
+        set_fraction = true;
+    }
+
     /* * set memory fraction to limit maximum allocated memory * */
     void setMemoryFraction(double fraction)
     {
@@ -3125,6 +3135,18 @@ public:
         auto orig_block_ptr = block->ptr;
         auto orig_block_size = block->size;
         device_allocator[block->device]->free(block);
+    }
+
+    void getMemoryFraction(int device) override
+    {
+        TORCH_INTERNAL_ASSERT(0 <= device && device < device_allocator.size(), "Allocator not initialized for device ",
+            device, ": did you call init?", PTA_ERROR(ErrCode::PARAM));
+        TORCH_INTERNAL_ASSERT(0 <= fraction && fraction <= 1, "invalid fraction:", fraction,
+            ". Please set within (0, 1).", PTA_ERROR(ErrCode::PARAM));
+
+        c10_npu::SetDevice(device);
+
+        device_allocator[device]->getMemoryFraction(fraction);
     }
 
     void setMemoryFraction(double fraction, int device) override

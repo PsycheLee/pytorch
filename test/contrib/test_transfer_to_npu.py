@@ -311,6 +311,10 @@ class TestTransferToNpu(TestCase):
         use = torch.cuda.utilization(0)
         use = torch.cuda.utilization(torch.device('cuda:0'))
 
+    def test_torch_cuda_get_per_process_memory_fraction(self):
+        torch.cuda.get_per_process_memory_fraction(device=0)
+        torch.cuda.get_per_process_memory_fraction(device=torch.device('cuda:0'))
+
     def test_torch_cuda_set_per_process_memory_fraction(self):
         torch.cuda.set_per_process_memory_fraction(0.5, device=0)
         torch.cuda.set_per_process_memory_fraction(1.0, device=torch.device('cuda:0'))

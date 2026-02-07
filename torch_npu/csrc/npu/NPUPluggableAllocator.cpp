@@ -175,6 +175,11 @@ bool NPUPluggableAllocator::initialized()
     return initialized_;
 }
 
+double NPUPluggableAllocator::getMemoryFraction(int device)
+{
+
+}
+
 void NPUPluggableAllocator::setMemoryFraction(double fraction, int device)
 {
     if (memory_fraction_fn_) {

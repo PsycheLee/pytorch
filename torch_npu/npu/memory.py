@@ -18,6 +18,7 @@ from ._memory_viz import memory as _memory, segments as _segments
 __all__ = [
     "caching_allocator_alloc",
     "caching_allocator_delete",
+    "get_per_process_memory_fraction",
     "set_per_process_memory_fraction",
     "empty_cache",
     "empty_virt_addr_cache",
@@ -122,6 +123,9 @@ def caching_allocator_delete(mem_ptr):
     """
     torch_npu._C._npu_npuCachingAllocator_raw_delete(mem_ptr)
 
+def get_per_process_memory_fraction(device=None) -> float:
+
+    torch_npu._C._npu_getMemoryFraction(device)
 
 def set_per_process_memory_fraction(fraction, device=None) -> None:
     r"""Set memory fraction for a process.

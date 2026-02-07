@@ -192,6 +192,11 @@ class TestNpu(TestCase):
         torch_npu.npu.empty_cache()
         torch_npu.npu.reset_peak_memory_stats()
 
+    def test_get_per_process_memory_fraction(self):
+
+
+
+        pass
     def test_set_per_process_memory_fraction(self):
         # test invalid fraction value.
         with self.assertRaisesRegex(TypeError, "Invalid type"):
