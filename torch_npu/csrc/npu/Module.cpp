@@ -957,6 +957,24 @@ PyObject* THNPModule_getCurrentStream_raw(
     END_HANDLE_TH_ERRORS
 }
 
+// Note: The torch_npu._C._npu_getCurrentRawStreamNoWait(device) interface does NOT clear the task queue.
+// If tasks are dispatched using both the returned aclrtStream and torch_npu's task queue,
+// it may cause ordering issues due to lack of synchronization between the two dispatch paths.
+// Users must ensure to use only one of these dispatch methods exclusively.
+// If mixed usage is unavoidable, ensure there are no data dependencies between tasks
+// and that performance is not sensitive to potential execution reordering.
+PyObject* THNPModule_getCurrentRawStreamNoWait_wrap(
+    PyObject* /* unused */, PyObject* device_index)
+{
+    HANDLE_TH_ERRORS
+    TORCH_CHECK(
+        THPUtils_checkLong(device_index), "invalid argument to getCurrentStream", PTA_ERROR(ErrCode::PARAM));
+    int64_t device = THPUtils_unpackLong(device_index);
+    return PyLong_FromVoidPtr(
+        c10_npu::getCurrentNPUStreamNoWait(device));
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_getDefaultStream_wrap(PyObject *self /* unused */, PyObject *device_index)
 {
     HANDLE_TH_ERRORS
@@ -2079,6 +2097,23 @@ PyObject* THNPModule_setOpTimeoutMs(PyObject* self, PyObject* arg)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_set_deterministic_level(PyObject* self, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    uint32_t level = THPUtils_unpackUInt32(arg);
+    c10_npu::SetDeterministicLevel(level);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_get_deterministic_level(PyObject* self, PyObject*  noargs)
+{
+    HANDLE_TH_ERRORS
+    uint32_t level = c10_npu::GetDeterministicLevel();
+    return THPUtils_packUInt32(level);
+    END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -2099,6 +2134,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_getDeviceUtilizationRate", (PyCFunction)THNPModule_getDeviceUtilizationRate_wrap, METH_O, nullptr},
     {"_npu_getCurrentStream", (PyCFunction)THNPModule_getCurrentStream_wrap, METH_O, nullptr},
     {"_npu_getCurrentRawStream", (PyCFunction)THNPModule_getCurrentStream_raw, METH_O, nullptr},
+    {"_npu_getCurrentRawStreamNoWait", (PyCFunction)THNPModule_getCurrentRawStreamNoWait_wrap, METH_O, nullptr},
     {"_npu_getDefaultStream", (PyCFunction)THNPModule_getDefaultStream_wrap, METH_O, nullptr},
     {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_eraseStream", (PyCFunction)THNPModule_npu_eraseStream_wrap, METH_VARARGS | METH_KEYWORDS, nullptr},
@@ -2155,6 +2191,8 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_set_stream_res_limit", (PyCFunction)THNPModule_set_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_reset_stream_res_limit", (PyCFunction)THNPModule_reset_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_get_stream_res_limit", (PyCFunction)THNPModule_get_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
+    {"_npu_set_deterministic_level", (PyCFunction)THNPModule_set_deterministic_level, METH_O, nullptr},
+    {"_npu_get_deterministic_level", (PyCFunction)THNPModule_get_deterministic_level, METH_NOARGS, nullptr},
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods()
