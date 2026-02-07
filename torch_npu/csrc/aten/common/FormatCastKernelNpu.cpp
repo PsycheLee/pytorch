@@ -14,11 +14,15 @@
 namespace at_npu {
 namespace native {
 
+static std::map<int, int> FORMAT_REAL_TO_FAKE {
+    { ACL_FORMAT_FRACTAL_NZ_C0_32, ACL_FORMAT_FRACTAL_NZ_C0_16 },
+};
+
 using tensor_list = std::vector<at::Tensor>;
 using GetFormatFunc = int (*)(const aclTensor *, const int, const int, int64_t **, uint64_t *, int *);
 
 std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuFormatCast(const at::Tensor& src,
-    int64_t acl_format, c10::optional<int64_t> customize_dtype)
+    int64_t acl_format, c10::optional<int64_t> customize_dtype, c10::optional<int64_t> self_dtype)
 {
     const static auto GetFormatFuncAddr = GetOpApiFuncAddr("aclnnNpuFormatCastCalculateSizeAndFormat");
     const static auto FormatCastFuncAddr = GetOpApiFuncAddr("aclnnNpuFormatCast");
@@ -31,17 +35,30 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
     uint64_t dstShapeSize = 0;
     int dstFormat;
     at::SmallVector<int64_t, SIZE> outputShape = {};
+    aclDataType srcAcltype = self_dtype.has_value() ? c10_npu::GetAclDataType(self_dtype.value()) :
+                                  at_npu::native::OpPreparation::convert_to_acl_data_type(src.scalar_type());
     aclDataType customizeAcltype = (customize_dtype.has_value()) ?
-        c10_npu::GetAclDataType(customize_dtype.value()) :
-        at_npu::native::OpPreparation::convert_to_acl_data_type(src.scalar_type());
-
+        c10_npu::GetAclDataType(customize_dtype.value()) : srcAcltype;
+    TensorWrapper srcWrapper = make_wrapper(src, self_dtype);
     if (c10_npu::IsAclnnOnly()) {
         if (aclnnNpuFormatCastExist) {
-            auto api_ret = GetFormat(ConvertType(src), acl_format, customizeAcltype, &dstStorageShape,
+            auto api_ret = GetFormat(ConvertType(srcWrapper), acl_format, customizeAcltype, &dstStorageShape,
                 &dstShapeSize, &dstFormat);
             NPU_CHECK_ERROR(api_ret, "aclnnNpuFormatCastCalculateSizeAndFormat");
             for (uint64_t i = 0; i < dstShapeSize; i++) {
                 outputShape.push_back(dstStorageShape[i]);
+            }
+            if (srcAcltype == aclDataType::ACL_FLOAT4_E2M1 || srcAcltype == aclDataType::ACL_FLOAT4_E1M2 || \
+                srcAcltype == aclDataType::ACL_INT4) {
+                outputShape.back() = outputShape.back() >> 1;
+                if (FORMAT_REAL_TO_FAKE.find(dstFormat) == FORMAT_REAL_TO_FAKE.end()) {
+                    delete[] dstStorageShape;
+                    // TODO
+                    TORCH_CHECK(false,
+                        "aclnnNpuFormatCast not support recovery format.",
+                        PTA_ERROR(ErrCode::NOT_SUPPORT));
+                }
+                dstFormat = FORMAT_REAL_TO_FAKE[dstFormat];
             }
             delete[] dstStorageShape;
             return std::make_tuple(true, dstFormat, outputShape);
@@ -52,7 +69,7 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
     }
     if (at_npu::native::env::CheckJitDisable()) {
         if (aclnnNpuFormatCastExist) {
-            auto api_ret = GetFormat(ConvertType(src), acl_format, customizeAcltype, &dstStorageShape,
+            auto api_ret = GetFormat(ConvertType(srcWrapper), acl_format, customizeAcltype, &dstStorageShape,
                 &dstShapeSize, &dstFormat);
             if (api_ret != 0) {
                 if (customize_dtype.has_value()) {
@@ -62,6 +79,18 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
             }
             for (uint64_t i = 0; i < dstShapeSize; i++) {
                 outputShape.push_back(dstStorageShape[i]);
+            }
+            if (srcAcltype == aclDataType::ACL_FLOAT4_E2M1 || srcAcltype == aclDataType::ACL_FLOAT4_E1M2 || \
+                srcAcltype == aclDataType::ACL_INT4) {
+                outputShape.back() = outputShape.back() >> 1;
+                if (FORMAT_REAL_TO_FAKE.find(dstFormat) == FORMAT_REAL_TO_FAKE.end()) {
+                    delete[] dstStorageShape;
+                    // TODO
+                    TORCH_CHECK(false,
+                        "aclnnNpuFormatCast not support recovery format.",
+                        PTA_ERROR(ErrCode::NOT_SUPPORT));
+                }
+                dstFormat = FORMAT_REAL_TO_FAKE[dstFormat];
             }
             delete[] dstStorageShape;
             return std::make_tuple(true, dstFormat, outputShape);
@@ -117,9 +146,28 @@ at::Tensor format_cast_impl_out_npu_aclnn(const at::Tensor& src,
 
     at::Tensor dst = create_tensor_with_format_and_shape(
         src_new.sizes(), storageSizes, src.dtype(), acl_format);
-
     // calculate the output result of the NPU
     EXEC_NPU_CMD(aclnnNpuFormatCast, src_new, dst);
+
+    // format cast only change physical layout of base tensor and view tensor's
+    // metadata remain unchanged
+    dst.set_(dst.storage(), src_new.storage_offset(), src_new.sizes(), src_new.strides());
+    return dst;
+}
+
+at::Tensor format_cast_impl_out_npu_aclnn(const at::Tensor& src,
+    int64_t acl_format, c10::IntArrayRef storageSizes, int64_t src_dtype)
+{
+    auto src_new = src.contiguous();
+    auto src_new_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src_new)->npu_desc_;
+
+    at::Tensor dst = create_tensor_with_format_and_shape(
+        src_new.sizes(), storageSizes, src.dtype(), acl_format);
+
+    TensorWrapper srcNewWrapper = make_wrapper(src_new, src_dtype);
+    TensorWrapper dstWrapper = make_wrapper(dst, src_dtype);
+    // calculate the output result of the NPU
+    EXEC_NPU_CMD(aclnnNpuFormatCast, srcNewWrapper, dstWrapper);
 
     // format cast only change physical layout of base tensor and view tensor's
     // metadata remain unchanged
@@ -163,7 +211,8 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(at::Tensor& self, const at::Ten
         return self;
     }
 
-    auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, dst_desc.npu_format_, customize_dtype);
+    auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, dst_desc.npu_format_, customize_dtype,\
+                                                                          c10::nullopt);
     if (useAclnn == true) {
         at::Tensor dst = format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape);
         self.set_(dst.storage(), dst.storage_offset(), dst.sizes(), dst.strides());
@@ -223,7 +272,8 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(
         return self;
     }
 
-    auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, customize_dtype);
+    auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, customize_dtype,\
+                                                                          c10::nullopt);
     if (useAclnn == true) {
         at::Tensor dst = format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape);
         self.set_(dst.storage(), dst.storage_offset(), dst.sizes(), dst.strides());
@@ -262,7 +312,7 @@ at::Tensor NPUNativeFunctions::_npu_format_cast(const at::Tensor& self, int64_t 
         FormatCastHelper::format_cast_as_base_format(self, static_cast<aclFormat>(acl_format));
         return self;
     }
-    auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, c10::nullopt);
+    auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, c10::nullopt, c10::nullopt);
     if (useAclnn == false) {
         return npu_format_cast_impl(self, acl_format);
     }
@@ -282,25 +332,56 @@ at::Tensor NPUNativeFunctions::_npu_format_cast(const at::Tensor& self, int64_t 
         FormatCastHelper::format_cast_as_base_format(self, static_cast<aclFormat>(acl_format));
         return self;
     }
-    auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, customize_dtype);
+    auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, customize_dtype,\
+                                                                          c10::nullopt);
     if (useAclnn == false) {
         return npu_format_cast_impl(self, acl_format);
     }
     return format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape);
 }
 
+// 为了防止op-plugin仓依赖老接口导致编译失败，新增重载
+at::Tensor NPUNativeFunctions::_npu_format_cast(const at::Tensor& self, int64_t acl_format,
+                                                int64_t customize_dtype, int64_t self_dtype)
+{
+    auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_;
+    if (src_desc.npu_format_ == acl_format) {
+        ASCEND_LOGD("no need to do format cast");
+        return self;
+    }
+    if (FormatHelper::IsBaseFormatType(self) &&
+        FormatHelper::IsBaseFormatType(static_cast<aclFormat>(acl_format))) {
+        FormatCastHelper::format_cast_as_base_format(self, static_cast<aclFormat>(acl_format));
+        return self;
+    }
+    auto [useAclnn, outFormat, StorageShape] = MaybeUseAclnnNpuFormatCast(self, acl_format, customize_dtype,\
+                                                                          self_dtype);
+    if (useAclnn == false) {
+        return npu_format_cast_impl(self, acl_format);
+    }
+    return format_cast_impl_out_npu_aclnn(self, outFormat, StorageShape, self_dtype);
+}
+
 at::Tensor NPUNativeFunctions::npu_format_cast(const at::Tensor& self, int64_t acl_format,
-                                               c10::optional<int64_t> customize_dtype)
+                                               c10::optional<int64_t> customize_dtype,
+                                               c10::optional<int64_t> self_dtype)
 {
     torch_npu::utils::torch_check_npu(self);
     if (NPUNativeFunctions::get_npu_format(self) == acl_format) {
         ASCEND_LOGD("no need to do format cast");
         return self;
     }
-    if (customize_dtype.has_value()) {
-        return custom_ops::_npu_format_cast(self, acl_format, customize_dtype.value());
+    if (self_dtype.has_value()) {
+        if (customize_dtype.has_value()) {
+            return custom_ops::_npu_format_cast(self, acl_format, customize_dtype.value(), self_dtype.value());
+        }
+        return custom_ops::_npu_format_cast(self, acl_format, self_dtype.value(), self_dtype.value());
+    } else {
+        if (customize_dtype.has_value()) {
+            return custom_ops::_npu_format_cast(self, acl_format, customize_dtype.value());
+        }
+        return custom_ops::_npu_format_cast(self, acl_format);
     }
-    return custom_ops::_npu_format_cast(self, acl_format);
 }
 
 } // namespace native
