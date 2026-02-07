@@ -44,14 +44,30 @@ from torch._inductor.lowering import (
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._inductor.lowering import (unsqueeze, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view, check_and_broadcast_indices, index_output_size_and_inner_fn, expand, clone, new_empty, scatter_fallback, full_like)
 from torch._inductor.virtualized import V, ops
-from torch_npu.npu._backends import get_soc_version
-from torch_npu import npu_dtype_cast, _npu_dtype_cast
-from torch_npu.npu._backends import get_soc_version
-from torch_npu._inductor import ir as npu_ir
-from torch_npu._inductor.codegen.triton_utils import NPUKernelType
+from torch._inductor import scheduler
+from torch._inductor.scheduler import (
+    Scheduler,
+    )
+from ..npu._backends import get_soc_version
+from .. import npu_dtype_cast, _npu_dtype_cast
+from . import ir as npu_ir
+from .codegen.triton_utils import NPUKernelType
 from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel
+
+from . import config as npu_config
+from .lowering_fx import (
+    fetch_graphs,
+    merge_traced_graphs,
+    node_id,
+    create_fake_input,
+    subtract_graph,
+    create_fx_from_snodes_by_traced_graph,
+    create_compile_kwargs,
+    generate_fx_graph_code,
+    dump_fx_graph_code,
+    )
 
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
@@ -77,6 +93,9 @@ def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=Fal
 
 make_fallback = npu_make_fallback
 
+if npu_config.dump_fx_graph:
+    from .lowering_fx import _make_reduction_inner
+
 
 def make_reduction(reduction_type: str, override_return_dtype=None):
     def inner(x, axis=None, keepdims=False, *, dtype=None):
@@ -87,7 +106,20 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
             dtype=dtype,
             override_return_dtype=override_return_dtype,
         )
-        result = Reduction.create(reduction_type=reduction_type, input_node=x, **kwargs)
+        if npu_config.dump_fx_graph:
+            node_name = f'reduction_{next(node_id)}'
+            input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))])
+            new_graph = merge_traced_graphs(input_graphs, reduction_type_to_aten_fn[reduction_type],
+                                            node_name, keepdim=keepdims)
+            result = Reduction.create(reduction_type=reduction_type,
+                                    input_node=x,
+                                    node_name=node_name,
+                                    traced_graph=new_graph,
+                                    **kwargs)
+        else:
+            result = Reduction.create(reduction_type=reduction_type,
+                                        input_node=x,
+                                        **kwargs)
         if isinstance(
                 result.data.data, Reduction
         ):  # Only realize if reduction isn't unrolled
@@ -124,6 +156,34 @@ def _init_set(input_list, output_set):
             for overload in fn.overloads():
                 other_fn = getattr(fn, overload)
                 output_set.add(other_fn)
+if npu_config.dump_fx_graph:
+    LOWERING_OVERLOAD_OP = list(set(GENERATE_LIST) | set(LOWERING_OVERLOAD_OP))
+
+    from .lowering_fx import (
+        fn_to_aten_fn,
+        snodes_to_fx,
+        register_fn_to_aten_fn,
+        register_to_aten,
+        reduction_type_to_aten_fn,
+        operator_to_string,
+        npu_compute_ancestors,
+        _npu_prune_redundant_deps,
+        _npu_get_unmet_dep_nodes,
+        string_to_operator,
+        map_operators_to_strings,
+        map_strings_to_operators,
+        create_sym_inputs,
+        process_ir_constant,
+        merge_fx_graphs,
+        get_last_node,
+        tensor_info,
+        clone,
+        to_dtype,
+        make_pointwise
+    )
+    Scheduler.compute_ancestors = npu_compute_ancestors
+    scheduler._prune_redundant_deps = _npu_prune_redundant_deps
+    Scheduler._get_unmet_dep_nodes = _npu_get_unmet_dep_nodes
 
 
 def _register_npu_inductor_fallbacks():
@@ -150,6 +210,10 @@ def _register_npu_inductor_fallbacks():
     for op in overload_op_set:
         if op in lowerings:
             del lowerings[op]
+
+    if npu_config.dump_fx_graph:
+        from .lowering_fx import _register_npu_inductor_fallbacks_fx
+        squeeze, expand, view, unsqueeze, _validate_dim, full_like, mul, div, rsqrt, add, square, sub = _register_npu_inductor_fallbacks_fx(make_reduction)
 
     # register the reductions useing custom make_reduction
     reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
@@ -217,7 +281,7 @@ def _register_npu_inductor_fallbacks():
     def _convert__npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
 
-    def lowering_index_select(x, select_dim, indices, index_select_type):
+    def lowering_index_select(x, select_dim, indices, index_select_type, traced_graph, node_name):
         assert isinstance(x, TensorBox)
         assert isinstance(indices, TensorBox)
         assert "int" in str(indices.get_dtype())
@@ -248,6 +312,8 @@ def _register_npu_inductor_fallbacks():
             dtype=x.get_dtype(),
             inner_fn=fn,
             ranges=new_size,
+            traced_graph=traced_graph,
+            node_name=node_name
         )
 
     @register_lowering(aten.embedding, type_promotion_kind=None)
@@ -255,6 +321,14 @@ def _register_npu_inductor_fallbacks():
         node = V.current_node
         if node.meta.get("skip_lowering", False):
             return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
+
+        if npu_config.dump_fx_graph:
+            input_graphs = fetch_graphs([weight, indices])
+            node_name = f'embedding_{next(node_id)}'
+            new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.embedding.default, node_name, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
+        else:
+            new_graph = None
+            node_name = None
 
         if inductor_indirect_memory_mode != str(NPUKernelType.SIMT_TEMPLATE):
             return lowering.embedding(weight, indices)
@@ -268,7 +342,7 @@ def _register_npu_inductor_fallbacks():
             return True
 
         if should_use_template():
-            return lowering_index_select(weight, 0, indices, 'embedding')
+            return lowering_index_select(weight, 0, indices, 'embedding', new_graph, node_name)
         return lowering.embedding(weight, indices)
 
     @register_lowering(aten.cat)
@@ -302,6 +376,8 @@ def _register_npu_inductor_fallbacks():
             )
             inputs = [to_dtype(inp, dtype) for inp in inputs]
             return TensorBox(ir.ConcatKernel.create(inputs, dim))
+
+    from torch._inductor.lowering import (unsqueeze, full_like)
 
     @register_lowering(aten.gather, type_promotion_kind=None)
     def gather(x, dim, index, sparse_grad=False):
@@ -880,3 +956,7 @@ def _register_npu_inductor_fallbacks():
             kernel_args={**kwargs, **constant_args},
         )
         return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}
+
+    if npu_config.dump_fx_graph:
+        lowering.make_fallback(aten._log_softmax)
+        lowering.make_fallback(aten.nll_loss_forward)
