@@ -1,11 +1,11 @@
 import torch
 import torch_npu
-from testutils import TestUtils
 from torch.testing._internal.common_utils import (
     run_tests,
     parametrize,
     instantiate_parametrized_tests,
 )
+from testutils import TestUtils
 
 
 class TestRunAndSaveRngState(TestUtils):
@@ -46,6 +46,8 @@ class TestRunAndSaveRngState(TestUtils):
 
         self.assertEqual(res1_eager, res2_eager)
         self.assertEqual(res1_ind, res2_ind)
+        self.assertTrue(torch.equal(rng_state1_eager, rng_state2_eager))                    
+        self.assertTrue(torch.equal(rng_state1_ind, rng_state2_ind))
 
 instantiate_parametrized_tests(TestRunAndSaveRngState)
 

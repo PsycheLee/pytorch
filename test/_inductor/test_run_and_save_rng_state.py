@@ -1,11 +1,11 @@
 import torch
 import torch_npu
-from testutils import TestUtils
 from torch.testing._internal.common_utils import (
     run_tests,
     parametrize,
     instantiate_parametrized_tests,
 )
+from testutils import TestUtils
 
 
 class TestRunAndSaveRngState(TestUtils):
