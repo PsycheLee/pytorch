@@ -359,6 +359,7 @@ def npu_optimize_fx_graph(gm: torch.fx.GraphModule):
                 
     gm.recompile()
 
+
 def fold_expand(gm: torch.fx.GraphModule) -> None:
     changed = False
     graph = gm.graph
