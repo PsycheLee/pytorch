@@ -359,6 +359,45 @@ def npu_optimize_fx_graph(gm: torch.fx.GraphModule):
                 
     gm.recompile()
 
+def fold_expand(gm: torch.fx.GraphModule) -> None:
+    changed = False
+    graph = gm.graph
+    add_ops = (torch.ops.aten.add.Tensor, torch.ops.aten.add.Scalar)
+    sub_rsub_ops = (torch.ops.aten.sub.Tensor, torch.ops.aten.sub.Scalar, torch.ops.aten.rsub.Tensor, torch.ops.aten.rsub.Scalar)
+    mul_ops = (torch.ops.aten.mul.Tensor, torch.ops.aten.mul.Scalar)
+    div_ops = (torch.ops.aten.div.Tensor, torch.ops.aten.div.Scalar, torch.ops.aten.true_divide, torch.ops.aten.reciprocal, torch.ops.prims.div)
+    other_ops = (torch.ops.aten.fmod, torch.ops.prims.fmod, torch.ops.aten.pow)
+
+    for node in reversed(graph.nodes):
+        if node.op != 'call_function' or node.target not in (add_ops + sub_rsub_ops + mul_ops + div_ops + other_ops):
+            continue
+
+        inp0 = node.args[0] if len(node.args) > 0 else None
+        inp1 = node.args[1] if len(node.args) > 1 else None
+
+        if (isinstance(inp0, torch.fx.Node) and inp0.op == 'call_function' and 
+            inp0.target == torch.ops.aten.expand.default):
+            if len(inp0.args) > 0:
+                expand_input = inp0.args[0]
+                node.replace_input_with(inp0, expand_input)
+                if len(inp0.users) == 0:
+                    graph.erase_node(inp0)
+                    changed = True
+        
+        elif (isinstance(inp1, torch.fx.Node) and inp1.op == 'call_function' and 
+            inp1.target == torch.ops.aten.expand.default):
+            if len(inp1.args) > 0:
+                expand_input = inp1.args[0]
+                node.replace_input_with(inp1, expand_input)
+                if len(inp1.users) == 0:
+                    graph.erase_node(inp1)
+                    changed = True
+    if changed:
+        graph.lint()
+        graph.eliminate_dead_code()
+    
+    gm.recompile()
+
 def get_last_node(gm: torch.fx.GraphModule):
     last_node = None
     for node in gm.graph.nodes:
