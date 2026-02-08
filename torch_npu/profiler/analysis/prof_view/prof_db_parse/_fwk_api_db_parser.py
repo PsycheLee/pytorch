@@ -91,15 +91,13 @@ class FwkApiDbParser(BaseParser):
         if node_launch_str_ids and node_launch_str_ids[0]:
             node_launch_str_id = node_launch_str_ids[0]
         else:
-            self.logger.error("Failed to find node launch str id")
-            return
+            raise RuntimeWarning("Failed to find node launch str id")
         sql = "select startNs, endNs, globalTid, connectionId from {} " \
               "where name = {} and type = 10000 order by startNs" \
             .format(DbConstant.TABLE_CANN_API, node_launch_str_id)  # 10000 : node level
         node_launch_apis = TorchDb().fetch_all_data(sql)
         if not node_launch_apis:
-            self.logger.error("Failed to get node launch apis")
-            return
+            raise RuntimeWarning("Failed to get node launch apis")
         torch_op_apis.sort(key=lambda x: x[TorchOpDataOri.START_NS])
         torch_op_len = len(torch_op_apis)
         if task_enqueues and task_dequeues:
@@ -132,6 +130,7 @@ class FwkApiDbParser(BaseParser):
                                                                                         node_launch_api[CannNodeLaunchApiOri.CORRELATION_ID])
                     break
                 if dequeue_list[idx][TaskQueueDataOri.START_NS] > node_launch_api[CannNodeLaunchApiOri.END_NS]:
+                    last_dequeue_index = idx
                     break
 
     def get_torch_op_connection_ids_with_enqueue(self, torch_op_apis: list, torch_op_len: int, enqeue: list, last_torch_op_index: int, connection_id: int) -> int:
@@ -143,6 +142,9 @@ class FwkApiDbParser(BaseParser):
                 last_op_api = torch_op_apis[idx]
                 last_torch_op_index = idx
             elif last_op_api:
+                break
+            if enqeue[TaskQueueDataOri.END_NS] < torch_op_apis[idx][TorchOpDataOri.START_NS]:
+                last_torch_op_index = idx
                 break
         if last_op_api:
             torch_op_apis[last_torch_op_index][TorchOpDataOri.CONNECTION_ID].append(connection_id)
@@ -164,6 +166,9 @@ class FwkApiDbParser(BaseParser):
                 elif last_op_api:
                     torch_op_apis[last_op_index][TorchOpDataOri.CONNECTION_ID].append(node_launch_api[CannNodeLaunchApiOri.CORRELATION_ID])
                     last_op_api = None
+                    break
+                if node_launch_api[CannNodeLaunchApiOri.END_NS] < torch_op_apis[idx][TorchOpDataOri.START_NS]:
+                    last_op_index = idx
                     break
 
     def set_start_string_id(self):
