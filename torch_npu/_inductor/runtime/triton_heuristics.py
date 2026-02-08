@@ -562,7 +562,8 @@ class NPUCachingAutotuner(CachingAutotuner):
         compile_results = []
         exc = None
         exc_stack = ""
-        compile_start_time = time.perf_counter()
+        if collect_autotune_stats: compile_start_time = time.perf_counter()
+
         for c in self.configs:
             try:
                 compile_results.append(self._precompile_config(c))
@@ -1063,7 +1064,8 @@ class NPUCachingAutotuner(CachingAutotuner):
                     continue
 
         self.cache_hit = True
-        start_time = time.perf_counter()
+
+        if collect_autotune_stats: start_time = time.perf_counter()
 
         if self.triton_interpret:
             args, grid = self._interpret_args_grid(args, self.configs[0])
@@ -1365,7 +1367,7 @@ def triton_config_npu_index(
     input_ptr_num = len(list(filter(lambda k: 'ptr' in k, input_signature))) if triton_meta is not None else 0
     npu_kernel_type = NPUKernelType(inductor_meta.get("npu_kernel_type", "simd"))
 
-    start_split_tiling = time.perf_counter()
+    if collect_autotune_stats: start_split_tiling = time.perf_counter()
     if npu_config.fasta_autotune:
         from .fasta_autotune import FastATileGenerator
         tile_generator = FastATileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
@@ -1524,6 +1526,8 @@ def _benchmark_all_configs(self, *args, **kwargs):
         call_kernel.config = launcher.config
         return call_kernel
 
+    if collect_autotune_stats: compile_start_time = time.perf_counter()
+    
     for idx, launcher in enumerate(self.launchers):
         if not self.custom_kernel and launcher.n_spills > config.triton.spill_threshold:
             return float("inf")
@@ -1546,6 +1550,11 @@ def _benchmark_all_configs(self, *args, **kwargs):
     if not valid_tiling_length:
         raise RuntimeError(f"All tiling for [{self.fn.__name__}] are not runnable.")
 
+    if collect_autotune_stats:
+        compile_duration = time.perf_counter() - compile_start_time
+        log.info(f"kernel: {self.get_fn_name()} compile cost time: {compile_duration}s")
+        write_to_csv(self.get_fn_name(), "Compile configs", (compile_duration*1000), len(self.launchers))
+
     def do_batch_benchmark(tilling_kernel_list):
 
         def delete_file(base_path):
@@ -1557,27 +1566,13 @@ def _benchmark_all_configs(self, *args, **kwargs):
         random_uuid = uuid.uuid4().hex
         md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
 
-        # Tile compilation
-        if collect_autotune_stats:
-            stream.synchronize()
-            torch.npu.synchronize()
-            comp_start = time.perf_counter()
-            for fn in tilling_kernel_list:
-                comp_start = time.perf_counter()
-                fn()
-                torch.npu.synchronize()
-                stream.synchronize()
-                comp_duration_ms = (time.perf_counter() - comp_start)*1000
-                tile_config = ",".join(f"{k}={v}" for k, v in fn.config.kwargs.items())
-                write_to_csv(self.inductor_meta["kernel_name"], "Tile compilation", comp_duration_ms, tile_config)
-
         tiling_length = len(tilling_kernel_list)
         autotune_path = os.path.join(os.getcwd(), "profile_result", f"triton_{md5_hash}")
         WAIT = 1
         WARMUP = 1
         ACTIVE = 10
         REPEAT = 1
-        SKIP_FIRST = 0 if collect_autotune_stats else 1
+        SKIP_FIRST = 1
         TOTAL_STEP = (WAIT + WARMUP + ACTIVE + SKIP_FIRST) * REPEAT
         with create_profiler(autotune_path, WAIT, WARMUP, ACTIVE, REPEAT, SKIP_FIRST) as prof:
             stream.synchronize()
@@ -1686,4 +1681,7 @@ def precompile_parallel(
 
     self._precompile_worker_parallel()
     self._make_launchers()
-    log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - start_time}s")
+    precompile_time = time.perf_counter() - start_time
+    log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {precompile_time}s")
+    if collect_autotune_stats:
+        write_to_csv(self.get_fn_name(), "Precompile configs", (precompile_time * 1000), len(self.compile_results))

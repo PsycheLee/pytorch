@@ -1550,7 +1550,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             timing_list, timing_sem_list, timing_std_list = this_benchmark_fun(tilling_kernel_list,
                                                                                this_active_num=profiler_active_num)
             if collect_autotune_stats:
-                write_to_csv(self.get_fn_name(), "Benchmark configs", (time.perf_counter() - bench_start_time), len(self.launchers))
+                write_to_csv(self.get_fn_name(), "Benchmark configs", (time.perf_counter() - bench_start_time) * 1000, len(self.launchers))
 
             if not len(timing_list) == len(self.launchers):
                 raise RuntimeError(f"not {len(timing_list)} == {len(self.launchers)}")
