@@ -22,6 +22,12 @@ def get_val_meta_info(target_meta: Dict[str, Any]):
     return None
 
 
+def get_shape_val(shape_num):
+    if not isinstance(shape_num, torch.SymInt):
+        return shape_num
+    return None
+
+
 def get_node_shape(node: torch.fx.Node):
     if (node.meta == {}) or ('example_value' not in node.meta and 'tensor_meta' not in node.meta and 'val' not in node.meta):
         return None
@@ -34,6 +40,8 @@ def get_node_shape(node: torch.fx.Node):
             shape = example_value.size()
     elif 'tensor_meta' in node.meta:
         shape = node.meta['tensor_meta'].shape
+    if any(isinstance(s, torch.SymInt) for s in shape):
+        return None
     return shape
 
 
@@ -71,6 +79,9 @@ def get_binary_fold_result(
     if isinstance(inp, fx.Node):
         val_meta = get_val_meta_info(target_meta)
         node_meta = get_node_meta(inp)
+        node_meta_shape = get_node_shape(inp)
+        if node_meta_shape is None:
+            return None
         if val_meta is None:
             return None
         if node_meta is None:
