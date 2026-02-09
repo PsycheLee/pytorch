@@ -48,6 +48,9 @@ log = logging.getLogger(__name__)
 aten = torch.ops.aten
 Expr = sympy.Expr
 
+def _validate_device(query, key, value):
+    return
+
 
 def construct_strides(
     sizes: Sequence[int],

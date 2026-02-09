@@ -59,7 +59,10 @@ else:
         _register_npu_inductor_bmm,
         _register_npu_inductor_grouped_mm,
         _register_npu_inductor_flex_attention,
+        _validate_device,
     )
+    from torch.nn.attention import flex_attention
+    flex_attention._validate_device = _validate_device
 
     set_compile_threads()
     disable_comprehensive_padding()
