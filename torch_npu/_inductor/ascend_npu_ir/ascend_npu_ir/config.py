@@ -29,6 +29,7 @@ torch_mlir_dump_path = os.environ.get("ANIR_TORCH_MLIR_DUMP", None)
 online_acc_comp = os.environ.get("ANIR_ONLINE_ACC_COMP", "0") == "1"
 runtime_error_dump = os.environ.get("ANIR_RUNTIME_ERROR_DUMP", "0") == "1"
 fallback_dump = os.environ.get("ANIR_FALLBACK_DUMP", "0") == "1"
+fallback_folder_expand = os.environ.get("ANIR_FALLBACK_FOLD_EXPAND", "0") == "1"
 acc_comp_tol = {
     torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},
     torch.float16: {'rtol': 1e-3, 'atol': 1e-5},
