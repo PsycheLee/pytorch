@@ -4,6 +4,7 @@ import re
 import unittest
 import warnings
 import torch
+from functools import lru_cache
 from torch.testing._internal import common_utils, common_device_type
 from torch.testing._internal.opinfo.core import OpInfo
 from torch.testing._internal.common_utils import remove_device_and_dtype_suffixes, TEST_WITH_SLOW, \
@@ -14,6 +15,55 @@ import torch_npu
 from torch_npu.testing._npu_testing_utils import update_skip_list, get_decorators
 
 __all__ = []
+
+_NPU_OPINFO_DTYPES_CONFIG = os.path.join(os.path.dirname(__file__), "npu_opinfo_dtypes.json")
+
+
+@lru_cache(maxsize=1)
+def _load_npu_opinfo_dtypes():
+    if not os.path.isfile(_NPU_OPINFO_DTYPES_CONFIG):
+        return {}
+    try:
+        with open(_NPU_OPINFO_DTYPES_CONFIG) as fp:
+            return json.load(fp)
+    except Exception as e:
+        warnings.warn(f"Failed to load {_NPU_OPINFO_DTYPES_CONFIG}: {e}")
+        return {}
+
+
+def _dtype_from_name(name):
+    try:
+        dtype = getattr(torch, name)
+    except AttributeError:
+        return None
+    return dtype if isinstance(dtype, torch.dtype) else None
+
+
+def _merge_dtypes(dtypes, extra):
+    if not extra:
+        return dtypes
+    if isinstance(dtypes, set):
+        dtypes = set(dtypes)
+        dtypes.update(extra)
+        return dtypes
+    if isinstance(dtypes, tuple):
+        dtypes = list(dtypes)
+        for dtype in extra:
+            if dtype not in dtypes:
+                dtypes.append(dtype)
+        return tuple(dtypes)
+    if isinstance(dtypes, list):
+        dtypes = list(dtypes)
+        for dtype in extra:
+            if dtype not in dtypes:
+                dtypes.append(dtype)
+        return dtypes
+    try:
+        dtypes = set(dtypes)
+        dtypes.update(extra)
+        return dtypes
+    except TypeError:
+        return set(extra)
 
 
 def _get_tests_dict():
@@ -115,7 +165,21 @@ def _check_if_enable_npu(test: unittest.TestCase):
 
 
 def _supported_dtypes(self, device_type):
-    return self.dtypes
+    dtypes = self.dtypes
+    if device_type in ("privateuse1", "npu"):
+        cfg = _load_npu_opinfo_dtypes()
+        op_cfg = cfg.get(self.name, {})
+        forward_cfg = op_cfg.get("forward", {})
+        extra_names = forward_cfg.get("extra", [])
+        extra = []
+        for name in extra_names:
+            dtype = _dtype_from_name(name)
+            if dtype is None:
+                warnings.warn(f"Unknown dtype '{name}' for op {self.name}")
+                continue
+            extra.append(dtype)
+        dtypes = _merge_dtypes(dtypes, extra)
+    return dtypes
 
 
 def _supported_backward_dtypes(self, device_type):
