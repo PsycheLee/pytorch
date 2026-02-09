@@ -749,6 +749,9 @@
   "torch_npu.npu.npu_config.get_stream_limit": {
     "signature": "(stream)"
   },
+  "torch_npu.npu_add_rms_norm": {
+    "signature": "(x1, x2, gamma, epsilon=1e-06)"
+  },
   "torch_npu.npu.npu_config.set_device_limit": {
     "signature": "(*args, **kwargs)"
   },
