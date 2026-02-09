@@ -33,6 +33,7 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
     ):
         super().__init__(gm)
         self.gm = gm
+        self.is_mfusion = bool(getattr(gm, "_mfusion", False))
         self.ktype = ktype
         self.is_mix_kernel = annotate_mm_transpose_flags(gm)
         if is_dynamic is None:
@@ -48,12 +49,13 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         self.code = IndentedBuffer()
 
         self.spec_nodes = set()
-        if self.ktype == "vector" and self.need_spec():
+        if not self.is_mfusion and self.ktype == "vector" and self.need_spec():
             self.ktype = "spec"
         self.code.splice(
             f'\n"""\n{self.gm.print_readable(print_output=False)}\n"""')
         decorator = (
-            f"{chr(64)}dvm.kernel(ktype={self.ktype!r}, dyn_shape={self.is_dynamic})"
+            f"{chr(64)}dvm.kernel(ktype={self.ktype!r}, dyn_shape={self.is_dynamic}, "
+            f"mfusion={self.is_mfusion!r})"
         )
         self.code.splice(decorator)
         self.code.splice(f"def {self.KERNEL_NAME_PLACEHOLDER}(k):")

@@ -84,6 +84,7 @@ def register(name: str, payload: Payload) -> Token:
             entry = _Entry(payload=payload, token_ids=set())
             _registry[name] = entry
         else:
+            # todo: should not have same graph name
             if not _payload_matches(entry.payload, payload):
                 raise RuntimeError(
                     "mfusion subgraph_name collision: "

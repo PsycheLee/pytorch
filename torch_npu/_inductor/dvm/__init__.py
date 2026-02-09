@@ -43,10 +43,18 @@ KERNEL_FACTORY = {
     ("vector", False): partial(Kernel, KernelType.kVector, 0),
 }
 
+MFUSION_KERNEL_FACTORY = {
+    ("mix", True): partial(DynGraphSplitKernel, Kernel.K_MIX, Kernel.F_DYN),
+    ("mix", False): partial(GraphSplitKernel, Kernel.K_MIX, 0),
+    ("vector", True): partial(DynGraphSplitKernel, Kernel.K_VEC, Kernel.F_DYN),
+    ("vector", False): partial(GraphSplitKernel, Kernel.K_VEC, 0),
+}
+
 
 def kernel(
     ktype: str = "split",
     dyn_shape: bool = False,
+    mfusion: bool = False,
 ):
     r"""kernel(ktype="split", dyn_shape=False)
 
@@ -68,9 +76,11 @@ def kernel(
     """
 
     def decorate(builder):
-        kobj = KERNEL_FACTORY[(ktype, dyn_shape)]()
+        factory_map = MFUSION_KERNEL_FACTORY if mfusion else KERNEL_FACTORY
+        kobj = factory_map[(ktype, dyn_shape)]()
+        # kobj = KERNEL_FACTORY[(ktype, dyn_shape)]()
         kernel_name = getattr(builder, "__name__", "<unknown>")
-        logger.warning('create dvm kernel: %s, dyn_shape: %s', ktype, dyn_shape)
+        logger.warning('create dvm kernel: %s, dyn_shape: %s, mfusion: %s, kernel_name: %s', ktype, dyn_shape, mfusion, kernel_name)
 
         builder(kobj)
         kobj.setup()

@@ -21,6 +21,16 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 
+def _mfusion_has_matmul(gm: GraphModule) -> bool:
+    aten = torch.ops.aten
+    for node in gm.graph.nodes:
+        if node.op != "call_function":
+            continue
+        if node.target in (aten.mm.default, aten.bmm.default, aten.addmm.default):
+            return True
+    return False
+
+
 def _mfusion_meta_summary(obj: Any, max_list_items: int = 8) -> Any:
     try:
         if isinstance(obj, torch.Tensor):
@@ -472,7 +482,9 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
 def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule) -> None:
     payload = _get_mfusion_payload_from_fallback(fallback_kernel)
-    cg = DvmCodegenInterpreter(sub_gm, ktype="split", is_dynamic=payload.is_dynamic)
+    sub_gm._mfusion = True
+    ktype = "mix" if _mfusion_has_matmul(sub_gm) else "vector"
+    cg = DvmCodegenInterpreter(sub_gm, ktype=ktype, is_dynamic=payload.is_dynamic)
     cg.run()
     kernel_name = f"mfusion_dvm_{self.next_kernel_suffix()}"
     code = cg.code.getvalue().replace(cg.KERNEL_NAME_PLACEHOLDER, kernel_name)
