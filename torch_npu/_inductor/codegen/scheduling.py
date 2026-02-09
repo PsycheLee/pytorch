@@ -299,7 +299,7 @@ class NPUTritonScheduling(TritonScheduling):
                 if traced_graph_hash:
                     src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
                     src_code = src_code.replace('TRACED_GRAPH_DIR', npu_config.traced_fx_graph_cache)
-        else:
+        elif not is_cv_mode:
             fused_name = (
                 get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
                 if config.triton.descriptive_names
@@ -325,11 +325,7 @@ class NPUTritonScheduling(TritonScheduling):
                 src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
                 src_code = src_code.replace('TRACED_GRAPH_DIR', npu_config.traced_fx_graph_cache)
             
-            # Return different values based on mode
-            if is_cv_mode:
-                return kernel_name
-            else:
-                return kernel_name, src_code
+            return kernel_name, src_code
         
         # Cache miss, create new kernel
         # Generate fused_name
