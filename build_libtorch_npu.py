@@ -175,8 +175,16 @@ def run_cmake():
     if os.getenv('_ABI_VERSION') is not None:
         cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
 
-    #build_args = ['-j', str(multiprocessing.cpu_count())]
-    build_args = ['-j', str(min(300, multiprocessing.cpu_count()))]
+    cpu_count = multiprocessing.cpu_count()
+    machine = platform.machine().lower()
+    if machine in ('x86_64', 'amd64'):
+        max_jobs = cpu_count
+    elif machine in ('arm64', 'aarch64'):
+        max_jobs = min(300, cpu_count)
+    else:
+        max_jobs = min(300, cpu_count)
+        
+    build_args = ['-j', str(max_jobs)]
 
     subprocess.check_call([cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ)
     subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
