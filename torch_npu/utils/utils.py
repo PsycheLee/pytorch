@@ -53,6 +53,7 @@ def _apply_npu_show_warning():
 
 
 def _is_interactive_command_line():
+    print("ok")
     # check whether it is standard python interactive environment
     if hasattr(sys, 'ps1'):
         return True
