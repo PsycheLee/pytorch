@@ -99,7 +99,7 @@ def get_binary_fold_result(
             )
             propagate_fake_tensor(new_node, inp, lambda fake: fake.full(val_meta.shape))
         else:
-            if node_meta.shape == val_meta.shape:
+            if node_meta_shape == val_meta.shape:
                 expand = inp
             else:
                 if any(isinstance(s, torch.SymInt) for s in val_meta.shape):
