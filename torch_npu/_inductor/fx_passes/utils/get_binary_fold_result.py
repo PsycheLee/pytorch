@@ -22,12 +22,6 @@ def get_val_meta_info(target_meta: Dict[str, Any]):
     return None
 
 
-def get_shape_val(shape_num):
-    if not isinstance(shape_num, torch.SymInt):
-        return shape_num
-    return None
-
-
 def get_node_shape(node: torch.fx.Node):
     if (node.meta == {}) or ('example_value' not in node.meta and 'tensor_meta' not in node.meta and 'val' not in node.meta):
         return None
