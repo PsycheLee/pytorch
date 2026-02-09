@@ -116,8 +116,6 @@ class _InductorNpuRegistry:
     def register_inductor_npu(cls):
         if cls.has_initialized() or cls._disabled_register:
             return
-        from torch._inductor.async_compile import AsyncCompile
-        AsyncCompile.warm_pool()
         from torch_npu import _inductor
 
         cls._has_inited = True
@@ -185,6 +183,24 @@ def patch_inductor_wrapper():
             self._config["npu_backend"] = _ConfigEntry(
                     Config(default="default", value_type=NpuBackendType)
             )
+            
+        if "enable_shape_handling" not in ori_dict:
+            ori_dict["enable_shape_handling"] = False
+            self._config["enable_shape_handling"] = _ConfigEntry(
+                Config(default=False, value_type=bool)
+            )
+
+        if "shape_handling_configs" not in ori_dict:    
+            ori_dict["shape_handling_configs"] = None
+            self._config["shape_handling_configs"] = _ConfigEntry(
+                Config(default=None, value_type=list)
+            )
+
+        if "shape_handling_dict" not in ori_dict:
+            ori_dict["shape_handling_dict"] = None
+            self._config["shape_handling_dict"] = _ConfigEntry(
+                Config(default=None, value_type=dict)
+            )
         return ori_dict
     
     def new_init(self, mode, options, dynamic):
@@ -192,21 +208,13 @@ def patch_inductor_wrapper():
         if self.config.get("npu_backend") == "mlir" or torch._inductor.config.npu_backend == "mlir":
             import os	 
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+            device_id = torch_npu.npu.current_device()
+            torch_npu._C._recovery_all_npu_stream(device_id)
             try:
                 import torch_mlir
                 from torch_mlir import ir
             except ImportError as e:
                 raise ImportError("torch_mlir is not installed, install it first.") from e
-            from torch_npu._inductor.ascend_npu_ir.build_ext import (
-                build_ascend_npu_ir_ext,
-                set_torch_npu_library_path,
-            )
-
-            _has_inited = False
-            if not _has_inited:
-                _has_inited = True
-                build_ascend_npu_ir_ext()
-            set_torch_npu_library_path()
             from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
                 npu_inductor_plugin,
             )
@@ -242,6 +250,38 @@ def patch_dynamo_optimize():
     torch._dynamo.optimize = npu_optimize
 
 
+def patch_base_schedulernode():
+    from torch._inductor.scheduler import BaseSchedulerNode
+    from torch._inductor.scheduler import ExternKernelSchedulerNode 
+
+    original_get_read_write_buffer_accesses = BaseSchedulerNode.get_read_write_buffer_accesses
+
+    def new_get_read_write_buffer_accesses(
+        self_instance, include_reads: bool, include_writes: bool
+    ) -> dict[str, int]:
+        if isinstance(self_instance, ExternKernelSchedulerNode):
+            return {}
+        return original_get_read_write_buffer_accesses(
+            self_instance, include_reads, include_writes
+        )
+
+    BaseSchedulerNode.get_read_write_buffer_accesses = new_get_read_write_buffer_accesses
+
+
+def patch_user_defined_class_variable():
+    import functools
+    original_method = UserDefinedClassVariable._in_graph_classes
+    
+    @staticmethod
+    @functools.lru_cache(None)
+    def patched_in_graph_classes():
+        result = original_method()
+        if hasattr(torch, "npu") and hasattr(torch.npu, "Event"):
+            result.add(torch.npu.Event)  
+        return result
+    UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -251,3 +291,5 @@ def add_dynamo_methods():
     TensorVariable.call_method = TensorVariable_call_method
     patch_dynamo_optimize()
     patch_inductor_wrapper()
+    patch_base_schedulernode()
+    patch_user_defined_class_variable()
