@@ -357,10 +357,10 @@ def fold_expand(graph: torch.fx.Graph) -> None:
         target_shape = expand.args[1]
         if not isinstance(target_shape, list):
             continue
-        input_tensor = get_node_meta(inp)
-        if input_tensor is None:
+        inp_shape = get_node_shape(inp)
+        if inp_shape is None:
             continue
-        org_shape = list(input_tensor.shape)
+        org_shape = list(inp_shape)
         if _same_shape(org_shape, target_shape):
             expand.replace_all_uses_with(inp)
             propagate_fake_tensor(inp, expand, lambda x: x)
@@ -669,10 +669,14 @@ def fold_redundant_ops(graph: torch.fx.Graph):
                 if squeeze_node.args[0] is not view_node:
                     continue
                 in_meta = _get_tensor_meta(first_arg)
-                squeeze_out_meta = _get_tensor_meta(squeeze_node)  
+                squeeze_out_meta = _get_tensor_meta(squeeze_node)
+                in_shape = get_node_shape(first_arg)
+                squeeze_out_shape = get_node_shape(squeeze_node)  
                 if in_meta is None or squeeze_out_meta is None:
                     continue
-                if tuple(in_meta.shape) != tuple(squeeze_out_meta.shape):
+                if in_shape is None or squeeze_out_shape is None:
+                    continue
+                if in_shape != squeeze_out_shape:
                     continue
                 if in_meta.dtype != squeeze_out_meta.dtype:
                     continue
