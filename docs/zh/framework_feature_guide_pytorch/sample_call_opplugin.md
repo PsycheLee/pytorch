@@ -20,8 +20,8 @@
     > [!NOTE]  
     > 本示例对应CANN算子为aclnnAdd，可参考[CANN 算子库接口]中[NN算子接口](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/83RC1alpha003/API/aolapi/context/aclnnAdd&aclnnInplaceAdd.md)。
 
-## 算子适配开发
-1. 进行Ascend Extension for PyTorch自定义算子配置。
+## 适配开发
+1. 对自定义算子进行yaml配置。
    1.  执行如下命令打开op\_plugin\_functions.yaml文件进行算子yaml配置。
 
         ```yaml
@@ -47,25 +47,7 @@
             op_api: v2.7
         ```
 
-   2.  进行结构化适配。<a id="li1813012186257"></a>
-
-        > [!NOTE]  
-        >正向接口npu\_add\_custom由于对应的适配代码结构简单，可用结构化适配自动生成适配代码，通过结构化适配的接口则无需在[2.b](#li151781548557)进行适配。
-
-        ```yaml
-        custom: 
-          - func: npu_add_custom(Tensor x, Tensor y, *, Scalar alpha=1) -> Tensor 
-            op_api: v2.7
-            gen_opapi:
-              out:
-                size: x
-                dtype: x
-              exec: aclnnAdd, x, y, alpha, out
-          - func: npu_add_custom_backward(Tensor grad) -> (Tensor, Tensor)
-            op_api: v2.7
-        ```
-
-   3.  打开derivatives.yaml文件，进行自定义算子的前反向注册绑定。
+   2.  打开derivatives.yaml文件，进行自定义算子的前反向注册绑定。
 
         ```yaml
         vi op_plugin/config/derivatives.yaml
@@ -88,48 +70,63 @@
           version: v2.7
         ```
 
-2.  在op_plugin/ops/opapi目录下，创建AddCustomKernelNpuOpApi.cpp文件并实现算子适配主体函数npu\_add\_custom和npu\_add\_custom\_backward。其核心逻辑为调用EXEC\_NPU\_CMD接口，完成输出结果的计算，EXEC\_NPU\_CMD第一个入参格式为aclnn+Optype（算子类型），之后的参数分别为输入输出。其中由于add操作的反向计算相对简单，因此不需要调用算子进行计算。
-    1.  创建AddCustomKernelNpuOpApi.cpp文件。
+2. 提供以下两种方法对自定义算子进行代码适配，用户可根据实际情况进行选择。
+   - 在op\_plugin\_functions.yaml中进行结构化算子适配。
 
+      > [!NOTE]  
+      > npu\_add\_custom为正向接口，由于对应的适配代码结构简单，可用结构化适配自动生成适配代码。
+
+        ```yaml
+        custom: 
+          - func: npu_add_custom(Tensor x, Tensor y, *, Scalar alpha=1) -> Tensor 
+            op_api: v2.7
+            gen_opapi:
+              out:
+                size: x
+                dtype: x
+              exec: aclnnAdd, x, y, alpha, out
+          - func: npu_add_custom_backward(Tensor grad) -> (Tensor, Tensor)
+            op_api: v2.7
         ```
-        vi op_plugin/ops/opapi/AddCustomKernelNpuOpApi.cpp
-        ```
+   -  通用化算子适配。
+      1.  在op_plugin/ops/opapi目录下，创建AddCustomKernelNpuOpApi.cpp文件并实现算子适配主体函数npu\_add\_custom和npu\_add\_custom\_backward。其核心逻辑为调用EXEC\_NPU\_CMD接口，完成输出结果的计算，EXEC\_NPU\_CMD第一个入参格式为aclnn+Optype（算子类型），之后的参数分别为输入输出。其中由于add操作的反向计算相对简单，因此不需要调用算子进行计算。
 
-    2.  完成算子适配，完整的AddCustomKernelNpuOpApi.cpp文件如下。<a id="li151781548557"></a>
+          ```
+          vi op_plugin/ops/opapi/AddCustomKernelNpuOpApi.cpp
+          ```
 
-        > [!NOTE]  
-        >若正向接口npu\_add\_custom已在[1.c](#li1813012186257)中通过结构化适配，则无需在该文件中适配正向接口。
+      2.  完成算子适配，完整的AddCustomKernelNpuOpApi.cpp文件如下。
 
-        ```cpp
-        #include "op_plugin/OpApiInterface.h" 
-        #include "op_plugin/utils/op_api_common.h" 
-        
-        namespace op_api { 
-        using npu_preparation = at_npu::native::OpPreparation;
-        
-        // 正向接口，可选操作，已结构化适配，可无需添加
-        at::Tensor npu_add_custom(const at::Tensor& x, const at::Tensor& y, const at::Scalar &alpha)
-        { 
-            // 构造输出tensor 
-            at::Tensor result = npu_preparation::apply_tensor_without_format(x);
-            // 计算输出结果
-            // 调用EXEC_NPU_CMD接口，完成输出结果的计算
-            // 第一个入参格式为aclnn+Optype，之后的参数分别为输入输出
-            EXEC_NPU_CMD(aclnnAdd, x, y, alpha, result); 
-            return result; 
-        }
-        
-        // 反向接口
-        std::tuple<at::Tensor, at::Tensor> npu_add_custom_backward(const at::Tensor& grad)
-        {
-            // 构造输出tensor
-            at::Tensor result = npu_preparation::apply_tensor_without_format(grad);
-            result.copy_(grad);
-            // 计算输出结果
-            return {result, result};
-        }
-        }  // namespace op_api
-        ```
+          ```cpp
+          #include "op_plugin/OpApiInterface.h" 
+          #include "op_plugin/utils/op_api_common.h" 
+          
+          namespace op_api { 
+          using npu_preparation = at_npu::native::OpPreparation;
+          
+          // 正向接口
+          at::Tensor npu_add_custom(const at::Tensor& x, const at::Tensor& y, const at::Scalar &alpha)
+          { 
+              // 构造输出tensor 
+              at::Tensor result = npu_preparation::apply_tensor_without_format(x);
+              // 计算输出结果
+              // 调用EXEC_NPU_CMD接口，完成输出结果的计算
+              // 第一个入参格式为aclnn+Optype，之后的参数分别为输入输出
+              EXEC_NPU_CMD(aclnnAdd, x, y, alpha, result); 
+              return result; 
+          }
+          
+          // 反向接口
+          std::tuple<at::Tensor, at::Tensor> npu_add_custom_backward(const at::Tensor& grad)
+          {
+              // 构造输出tensor
+              at::Tensor result = npu_preparation::apply_tensor_without_format(grad);
+              result.copy_(grad);
+              // 计算输出结果
+              return {result, result};
+          }
+          }  // namespace op_api
+          ```
 
 3. 算子辅助适配实现。
 
@@ -200,7 +197,7 @@
         ```
 
 
-## 算子编译验证
+## 编译验证
 1. 编译Ascend Extension for PyTorch插件并安装，推荐使用容器场景进行编译，具体操作可参考《AscendExtension for PyTorch 软件安装指南》中的“[方式二：源码编译安装](../installation_guide/compilation_installation_using_source_code.md)”章节的“方式一（推荐）：容器场景”。
 
 
