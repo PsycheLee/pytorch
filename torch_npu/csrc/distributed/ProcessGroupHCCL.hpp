@@ -545,10 +545,6 @@ public:
         return std::string(HCCL_BACKEND_NAME);
     }
 
-    bool supportsCoalescing() const override
-    {
-        return true;
-    }
 
     void startCoalescing() override;
 
