@@ -9,7 +9,7 @@ import torch_npu
 
 
 class TestRunWithRngState(TestUtils):
-    def op_calc(self, current_state,like, device, dtype):
+    def op_calc(self, current_state, like, device, dtype):
         res1 = torch._prims.rng_prims.run_with_rng_state(
             current_state,
             torch.ops.aten.rand_like.default,
@@ -38,12 +38,12 @@ class TestRunWithRngState(TestUtils):
 
         # eager
         res1_eager, res2_eager = \
-            self.op_calc(current_state,like, device, dtype)
+            self.op_calc(current_state, like, device, dtype)
 
         # compiled
         compiled_op_calc = torch.compile(self.op_calc, backend="inductor")
         res1_ind, res2_ind = \
-            compiled_op_calc(current_state,like, device, dtype)
+            compiled_op_calc(current_state, like, device, dtype)
 
         self.assertEqual(res1_eager, res2_eager)
         self.assertEqual(res1_ind, res2_ind)

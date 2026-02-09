@@ -7,6 +7,7 @@ from torch.testing._internal.common_utils import (
 from testutils import TestUtils
 import torch_npu
 
+
 class TestRunAndSaveRngState(TestUtils):
     def op_calc(self, like, device, dtype):
         rng_state1, res1 = torch._prims.rng_prims.run_and_save_rng_state(
