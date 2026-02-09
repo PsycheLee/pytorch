@@ -169,11 +169,12 @@ def _fold_slice(node: torch.fx.Node, graph: torch.fx.Graph) -> bool:
     if len(node.args) < 4:
         return False
     src_node, dim, start, end = node.args[0], node.args[1], node.args[2], node.args[3]
-    if not isinstance(dim, int) or not isinstance(start, int) or not isinstance(end, int):
+    if not isinstance(dim, int) or not isinstance(start, int):
         return False
     if start != 0:
         return False
-
+    if end is not None and not isinstance(end, int):
+        return False
     src_shape = get_node_shape(src_node)
     if src_shape is None:
         return False
