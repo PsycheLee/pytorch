@@ -384,6 +384,7 @@ class FxExporter:
             if not mapped_operands:
                 raise ValueError(f"Operator {target_name} missing operands")
             subgraph_name = mapped_operands[-1]
+            logger.warning('op name: %s, subgraph name: %s', target_name, subgraph_name)
             self._register_fused_operator(op, target_name, subgraph_name)
 
         target = _get_op_target(target_name)
@@ -478,20 +479,20 @@ class FxExporter:
         def _fused_impl(*args):
             if not args:
                 raise RuntimeError("mfusion custom_op missing subgraph_name")
-            subgraph_name_arg = args[-1]
-            if not isinstance(subgraph_name_arg, str) or not subgraph_name_arg.strip():
+            subgraph_name = args[-1]
+            if not isinstance(subgraph_name, str) or not subgraph_name.strip():
                 raise RuntimeError("mfusion custom_op has invalid subgraph_name")
-            payload = subgraph_registry.get(subgraph_name_arg)
+            payload = subgraph_registry.get(subgraph_name)
             return payload.fx_gm(*args[:-1])
 
         @_fused_impl.register_fake
         def _(*args):
             if not args:
                 raise RuntimeError("mfusion custom_op missing subgraph_name")
-            subgraph_name_arg = args[-1]
-            if not isinstance(subgraph_name_arg, str) or not subgraph_name_arg.strip():
+            subgraph_name = args[-1]
+            if not isinstance(subgraph_name, str) or not subgraph_name.strip():
                 raise RuntimeError("mfusion custom_op has invalid subgraph_name")
-            payload = subgraph_registry.get(subgraph_name_arg)
+            payload = subgraph_registry.get(subgraph_name)
             return payload.fx_gm(*args[:-1])
 
     def _process_aten_op(self, op: ir.Operation):
