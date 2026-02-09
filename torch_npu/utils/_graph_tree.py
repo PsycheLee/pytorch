@@ -65,6 +65,9 @@ def check_multiple_devices_or_any_cpu_nodes(
     if cpu_node:
         msg = f"cpu device ({cpu_node.name})"
         stack_trace = _get_use_stack_trace(cpu_node)
+        if "npu_fusion_attention_v3" in stack_trace:
+            print(f"fa v3 skip check cpu")
+            return None
         if stack_trace:
             return format_default_skip_message(f"{msg}. Found from : \n {stack_trace}")
         return format_default_skip_message(msg)
@@ -252,9 +255,16 @@ def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
 
 def get_device_index(gm) -> int:
     device = next(iter(get_device_node_mapping(gm)))
-    if not (device.type == "npu"):
-        raise RuntimeError("check device.type == npu fail", )
-    return device.index
+    device_mapping = get_device_node_mapping(gm)
+    for device, node in device_mapping.items():
+        if device and hasattr(device, 'type'):
+            if device.type == "cpu":
+                continue
+
+            if device.type == "npu":
+                return device.index
+
+    raise RuntimeError("check device.type == npu fail", )
 
 
 def npugraphs(dynamo_model, dynamo_inputs):

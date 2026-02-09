@@ -1270,7 +1270,7 @@ class NPUGraphNode:
         self.static_output_tensors = [None for _ in range(len(outputs))]
 
         for index_, out_ in enumerate(outputs):
-            if out_ is None or not isinstance(out_, torch.Tensor):
+            if out_ is None or (hasattr(out_, 'is_cpu') and out_.is_cpu) or not isinstance(out_, torch.Tensor):
                 self.output_storage_alias.append(UnaliasedStorage)
                 continue
 
