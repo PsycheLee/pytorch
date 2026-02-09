@@ -2693,6 +2693,7 @@
   "test_bincount_ext (__main__.TestNpu)": ["", [""]],
   "test_grad_scaling_clipping (__main__.TestNpu)": ["", [""]],
   "test_serialization_array_with_storage (__main__.TestNpu)": ["", [""]],
+  "test_get_per_process_memory_fraction (__main__.TestNpu)": ["", [""]],
   "test_set_per_process_memory_fraction (__main__.TestNpu)": ["", [""]],
   "test_to_cpu_blocking_by_default (__main__.TestNpu)": ["", [""]],
   "test_allocator_fuzz (__main__.TestNpuMallocAsync)": ["", [""]],
