@@ -443,10 +443,10 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                 ):
                     with graph.inserting_before(user):
                         new_args = list(user.args)
-                        for arg_idx in range(len(new_args)):
-                            if new_args[arg_idx] is node:
-                                new_args[arg_idx] = node.args[0]
-                                view_index = arg_idx
+                        for x in range(len(new_args)):
+                            if new_args[x] is node:
+                                new_args[x] = node.args[0]
+                                view_index = x
                         new_add = graph.create_node(
                             op="call_function",
                             target=user.target,
