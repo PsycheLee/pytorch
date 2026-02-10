@@ -53,6 +53,7 @@ class DynamicProfilerUtils:
 
     # 状态上报信息
     PROFILER_STATUS = "profiler_status"
+    PROFILER_STAGE = "profiler_stage"
     CURRENT_STEP = "current_step"
     START_STEP = "start_step"
     STOP_STEP = "stop_step"

@@ -176,6 +176,17 @@ class _DynamicProfile:
         DynamicProfilerUtils.out_log("Start Dynamic Profiler at {} step.".format(
             self.cur_step), DynamicProfilerUtils.LoggerLevelEnum.INFO)
 
+    def set_stage(self, stage: str):
+        if not stage or not isinstance(stage, str):
+            DynamicProfilerUtils.stdout_log("Parameter stage is invalid. Please input valid stage string.Parameter stage is of string type, reset it to False",
+                                            DynamicProfilerUtils.LoggerLevelEnum.ERROR)
+            return
+        self._dynamic_monitor.update_profiler_stage(stage)
+        py_dyno_monitor = PyDynamicMonitorProxySingleton().get_proxy()
+        if not py_dyno_monitor or not hasattr(py_dyno_monitor, "update_profiler_status"):
+            return
+        py_dyno_monitor.update_profiler_status(self._dynamic_monitor._profiler_status)
+
 
 @no_exception_func()
 def init(path: str):
@@ -201,3 +212,8 @@ def step():
 @no_exception_func()
 def start(config_path: str = None):
     _DynamicProfile().start(config_path)
+
+
+@no_exception_func()
+def set_stage(stage: str):
+    _DynamicProfile().set_stage(stage)
