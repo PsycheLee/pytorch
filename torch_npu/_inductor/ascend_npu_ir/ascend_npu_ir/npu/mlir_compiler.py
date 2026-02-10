@@ -62,6 +62,7 @@ class NpuMlirCompiler:
         self.fx_graph_launcher = None
         self.mlir_text = None
         self.autotuned = False
+        self.cache = None
         self.autotune = autotune
 
     def init(self, module, extra_env):
@@ -95,7 +96,7 @@ class NpuMlirCompiler:
         model = Model().to(f"npu:{device_index}")
         module_call = fx_graph_call(model, num_outputs)
         self.register_launcher(module_call, kernel_path=self.kernel_name + "_fx_fallback", is_fallback_kernel=True)
-        if self.cache is not None and self.cache.get_file('best_kernel') is not None:
+        if self.cache is not None and self.cache.get_file('best_kernel') is None:
             self.cache.put(self.traced_graph_hash, 'best_kernel', binary=False)
 
     def bisheng_compile(self,
