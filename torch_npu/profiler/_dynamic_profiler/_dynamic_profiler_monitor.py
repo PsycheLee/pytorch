@@ -86,6 +86,9 @@ class DynamicProfilerMonitor:
     def update_profiler_status(self, status: DynamicProfilerUtils.ProfilerStatus):
         self._profiler_status[DynamicProfilerUtils.PROFILER_STATUS] = str(status.value)  # 业务保证不会触发 KeyError
 
+    def update_profiler_stage(self, stage: str):
+        self._profiler_status[DynamicProfilerUtils.PROFILER_STAGE] = stage
+
     def update_step_info(self, step: int, flag: str):
         if flag in self._profiler_status:
             self._profiler_status[flag] = str(step)
