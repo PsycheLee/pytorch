@@ -1,11 +1,8 @@
 # 删掉无意义的mypy注释，符合G.PRJ.05规则
 import contextlib
-
 import torch
 import torch.utils._pytree as pytree
 
-
-@contextlib.contextmanager
 def set_autograd_fallback_mode(mode):
     prev = torch._C._get_autograd_fallback_mode()
     try:
@@ -14,6 +11,8 @@ def set_autograd_fallback_mode(mode):
     finally:
         torch._C._set_autograd_fallback_mode(prev)
 
+# 第二步：显式应用装饰器（等价于@contextlib.contextmanager，无@符号）
+set_autograd_fallback_mode = contextlib.contextmanager(set_autograd_fallback_mode)
 
 def autograd_registration_check(op, args, kwargs):
     """Check if autograd was registered correctly (for the operator).
