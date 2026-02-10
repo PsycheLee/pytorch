@@ -3,9 +3,9 @@ import logging
 import copy
 import os
 import sys
-import sympy
 from typing import Any, List, Optional
 
+import sympy
 import torch
 from torch._inductor.runtime.runtime_utils import cache_dir
 from torch._inductor.virtualized import V
