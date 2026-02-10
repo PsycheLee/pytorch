@@ -1329,6 +1329,8 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         self.get_result_config_num += len(profile_values)
         fast_a_log_message(content="now our best profile is", tag='expert')
         self.print_profile_value(best_profile)
+        log.info(f"{self.get_fn_name()} - config:{best_profile.config.kwargs}, cost time:{best_profile.profiler_time}, "
+        f"sem:{best_profile.profiler_time_sem}, expert: {best_profile.config.from_expert}")
         return best_profile
 
     def auto_tune_by_fasta_parallel(self, *args, **kwargs):
