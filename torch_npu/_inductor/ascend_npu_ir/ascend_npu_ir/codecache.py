@@ -149,7 +149,7 @@ class MulitprocessCompileFuture(CodeCacheFuture):
         else:
             raise errors[0]
 
-        latency = time() - t0
+        latency = time.time() - t0
         if latency > 50:
             developer_warning(
                 f"Detected long compilation time of {latency} seconds for kernel name {self.kernel_name}"
