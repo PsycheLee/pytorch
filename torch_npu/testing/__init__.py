@@ -16,18 +16,14 @@ from torch_npu.testing._npu_testing_utils import update_skip_list, get_decorator
 
 __all__ = []
 
-_NPU_OPINFO_DTYPES_CONFIG = os.path.join(os.path.dirname(__file__), "npu_opinfo_dtypes.json")
-
 
 @lru_cache(maxsize=1)
 def _load_npu_opinfo_dtypes():
-    if not os.path.isfile(_NPU_OPINFO_DTYPES_CONFIG):
-        return {}
     try:
-        with open(_NPU_OPINFO_DTYPES_CONFIG) as fp:
-            return json.load(fp)
+        from .npu_opinfo_dtypes import NPU_OPINFO_DTYPES  # noqa: WPS433 (runtime import)
+        return dict(NPU_OPINFO_DTYPES)
     except Exception as e:
-        warnings.warn(f"Failed to load {_NPU_OPINFO_DTYPES_CONFIG}: {e}")
+        warnings.warn(f"Failed to load npu_opinfo_dtypes config module: {e}")
         return {}
 
 
