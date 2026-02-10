@@ -452,9 +452,13 @@ def patch_dynamo_context():
             return src_fn
         
         def new_fn(*args, **kwargs):
+            shape_handling = getattr(self, "shape_handling", None)
+
             if not hasattr(self.shape_handling, '_processing'):
                 self.shape_handling._processing = False
-            if not self.shape_handling._processing and is_enable_shape_handling(self.callback, compiler_config=self.compiler_config):
+            if (shape_handling is not None and
+                not getattr(shape_handling, '_processing', False) and
+                is_enable_shape_handling(self.callback, compiler_config=self.compiler_config)):
                 try:
                     self.shape_handling._processing = True
                     new_args, new_kwargs = self.shape_handling.transform_hook(*args, **kwargs)
