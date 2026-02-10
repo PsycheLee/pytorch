@@ -3,10 +3,12 @@ import logging
 import copy
 import os
 import sys
+import sympy
 from typing import Any, List, Optional
 
 import torch
 from torch._inductor.runtime.runtime_utils import cache_dir
+from torch._inductor.virtualized import V
 from torch_npu.npu import matmul
 
 from ... import config as npu_config
@@ -119,14 +121,27 @@ def _normalize_npu_arch_to_atlas(arch: str) -> str:
         raise NotImplementedError(f"Unsupported npu arch: {arch}")
 
 
+def _trans_sympy_to_int(input_tuple):
+    output = []
+    for x in input_tuple:
+        if isinstance(x, (int, sympy.Integer)):
+            output.append(int(x))
+        elif isinstance(x, (sympy.Symbol, sympy.Expr)):
+            x = x.subs(V.graph.sizevars.var_to_val)
+            output.append(int(x))
+        else:
+            raise ValueError(f"Unknown shape dim type: {type(x)}, value: {x}")
+    return tuple(output)
+
+
 def _catlass_tensor_from_node(node):
     from catlass_cppgen.common.op_tensor import OpTensor
     from catlass_cppgen.common.data_type import DataType
 
     if not node:
         return None
-    shape = tuple(node.get_layout().size)
-    stride = tuple(node.get_layout().stride)
+    shape = _trans_sympy_to_int(tuple(node.get_layout().size))
+    stride = _trans_sympy_to_int(tuple(node.get_layout().stride))
     element = DataType.from_dtype(node.get_dtype())
     return OpTensor.from_shape_stride(
         shape=shape,
@@ -152,6 +167,8 @@ def _catlass_tensor_from_node_for_bias(node):
     else:
         shape = tuple(node.get_layout().size)
         stride = tuple(node.get_layout().stride)
+    shape = _trans_sympy_to_int(shape)
+    stride = _trans_sympy_to_int(stride)
     element = DataType.from_dtype(node.get_dtype())
     return OpTensor.from_shape_stride(
         shape=shape,
