@@ -604,19 +604,12 @@ class NpuMlirCompiler:
         (launcher,) = self.launchers
         (is_fallback_kernel, ) = self.is_fallback_kernels
 
-<<<<<<< HEAD
         need_acc_comp_dump = anir_config.fx_subgraph_dump_path \
                    and anir_config.online_acc_comp \
                    and self.num_call_functions > 1 \
                    and not is_fallback_kernel
 
         if need_acc_comp_dump:
-=======
-        if (anir_config.fx_subgraph_dump_path and \
-            anir_config.online_acc_comp) and \
-            (self.num_call_functions > 1 and \
-            not is_fallback_kernel):
->>>>>>> 6aa34e6cd ([inductor] [torch-mlir] fix acc issue cause by non contiguous inputs and outputs.)
             output = self.acc_compare_and_dump(*args, **kwargs)
             if non_contiguous_outputs:
                 for i, idx in enumerate(non_contiguous_outputs):
