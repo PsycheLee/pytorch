@@ -190,7 +190,7 @@ def patch_inductor_wrapper():
                 Config(default=False, value_type=bool)
             )
 
-        if "shape_handling_configs" not in ori_dict:    
+        if "shape_handling_configs" not in ori_dict: 
             ori_dict["shape_handling_configs"] = None
             self._config["shape_handling_configs"] = _ConfigEntry(
                 Config(default=None, value_type=list)
