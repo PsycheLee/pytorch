@@ -483,17 +483,23 @@ def patch_dynamo_context():
             return src_fn
         
         def new_fn(*args, **kwargs):
-            if (is_enable_shape_handling(self.callback, compiler_config=self.compiler_config)):
-                new_args, new_kwargs = self.shape_handling.transform_hook(*args, **kwargs)
-                args_is_split = len(args) != 0 and len(new_args) > 1
-                kwargs_is_split = len(kwargs) != 0 and len(new_kwargs) > 1
-                zipped_params = zip(new_args, new_kwargs)
-                res = [
-                    unified_copy(src_fn(*arg, **kwargs)) if args_is_split or kwargs_is_split
-                    else src_fn(*arg, **kwargs)
-                    for arg, kwargs in zipped_params
-                ]
-                return self.shape_handling.recover_hook(res)
+            if not hasattr(self.shape_handling, '_processing'):
+                self.shape_handling._processing = False
+            if not self.shape_handling._processing and is_enable_shape_handling(self.callback, compiler_config=self.compiler_config):
+                try:
+                    self.shape_handling._processing = True
+                    new_args, new_kwargs = self.shape_handling.transform_hook(*args, **kwargs)
+                    args_is_split = len(args) != 0 and len(new_args) > 1
+                    kwargs_is_split = len(kwargs) != 0 and len(new_kwargs) > 1
+                    zipped_params = zip(new_args, new_kwargs)
+                    res = [
+                        unified_copy(src_fn(*arg, **kwargs)) if args_is_split or kwargs_is_split
+                        else src_fn(*arg, **kwargs)
+                        for arg, kwargs in zipped_params
+                    ]
+                    return self.shape_handling.recover_hook(res)
+                finally:
+                    self.shape_handling._processing = False
             return src_fn(*args, **kwargs)
         return new_fn
     _TorchDynamoContext.__call__ = new_call
