@@ -13,7 +13,7 @@ def set_autograd_fallback_mode(mode):
         torch._C._set_autograd_fallback_mode(prev)
 
 
-# 第二步：显式应用装饰器（等价于@contextlib.contextmanager，无@符号）
+# 第二步：显式应用装饰器（无特殊符号）
 set_autograd_fallback_mode = contextlib.contextmanager(set_autograd_fallback_mode)
 
 
