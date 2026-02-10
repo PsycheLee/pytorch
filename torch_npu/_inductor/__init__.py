@@ -1,7 +1,7 @@
 
 import os
 
-if os.getenv('TORCHINDUCTOR_MLIR_BACKEND', '0') == '1':
+if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
         import torch_mlir
         from torch_mlir import ir
@@ -97,15 +97,12 @@ else:
         patch_is_same_tensor()
         patch_constant_fold_uniform_value()
         patch_fallback_kernel_codegen()
-
         patch_aot_code_compiler_compile()
 
-        if os.environ.get("PRE_GRAPH_OPTIMIZER") == "1": 
-            from .fx_passes.graph_match_pass import pre_grad_custom_pass_fuc 
-            pre_grad_custom_pass_fuc() 
-        if os.environ.get("POST_GRAD_GRAPH_OPTIMIZER") == "1": 
-            from .fx_passes.graph_match_pass import post_grad_custom_pass_fuc 
-            post_grad_custom_pass_fuc()
+        from .fx_passes.graph_match_pass import pre_grad_custom_pass_fuc 
+        pre_grad_custom_pass_fuc() 
+        from .fx_passes.graph_match_pass import post_grad_custom_pass_fuc 
+        post_grad_custom_pass_fuc()
 
     if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
         patch_torch_for_aoti()
@@ -144,16 +141,12 @@ else:
 
 
     def _replace_precompile():
-        from .npu_triton_heuristics import precompile_parallel, NPUCachingAutotuner, _precompile_worker_parallel
+        from .npu_triton_heuristics import precompile_parallel, NPUCachingAutotuner
         NPUCachingAutotuner.precompile = precompile_parallel
-        NPUCachingAutotuner._precompile_worker_parallel = _precompile_worker_parallel
 
 
     if (aggresive_autotune):
         _replace_benchmark_all_configs()
-        import os
-
-        os.environ["TRITON_BENCH_METHOD"] = "npu"
 
     if (max_precompiled_thread_num > 1):
         _replace_precompile()
