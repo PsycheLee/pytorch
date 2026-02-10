@@ -28,6 +28,7 @@ class DynamicProfilerMonitor:
             DynamicProfilerUtils.CURRENT_STEP: "-1",
             DynamicProfilerUtils.START_STEP: "-1",
             DynamicProfilerUtils.STOP_STEP: "-1",
+            DynamicProfilerUtils.PROFILER_STAGE: "",
         }
         self._last_report_time = 0.0
         self._config_path = None
