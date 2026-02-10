@@ -1,5 +1,4 @@
-# mypy: ignore-errors
-
+# 删掉无意义的mypy注释，符合G.PRJ.05规则
 import contextlib
 
 import torch
@@ -45,7 +44,12 @@ def autograd_registration_check(op, args, kwargs):
       AutoDispatchBelowAutograd and re-invokes the operator.
 
     """
-    assert isinstance(op, torch._ops.OpOverload)
+    # 替换原assert，符合G.TES.01规则
+    if not isinstance(op, torch._ops.OpOverload):
+        raise TypeError(
+            f"Expected 'op' to be an instance of torch._ops.OpOverload, but got {type(op).__name__} instead.\n"
+            "Please check the operator registration: ensure you're passing a valid OpOverload instance."
+        )
     # Implementation details
     # -----------------------------------------------
     # If an operator doesn't have an autograd kernel at an autograd key,
