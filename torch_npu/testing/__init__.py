@@ -12,7 +12,7 @@ from torch.testing._internal.common_utils import remove_device_and_dtype_suffixe
 from torch.testing._internal.common_dtype import floating_and_complex_types_and
 import torch_npu
 from torch_npu.testing._npu_testing_utils import update_skip_list, get_decorators
-import ._internal.optests.autograd_registration
+from torch.testing._internal.optests import autograd_registration
 
 __all__ = []
 
