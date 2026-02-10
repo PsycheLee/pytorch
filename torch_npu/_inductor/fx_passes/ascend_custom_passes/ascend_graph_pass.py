@@ -427,7 +427,7 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                 other_node = user.args[1]
             else:
                 other_node = user.args[0]
-            if isinstance(other_node, float) or isinstance(other_node, int):
+            if isinstance(other_node, (float, int, bool)):
                 other_shape = []
                 other_val = other_node
             else:
@@ -442,19 +442,28 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                     len(other_shape) == 0 or orig_shape[-no_broadcast_dims:] == view_shape[-no_broadcast_dims:]
                 ):
                     with graph.inserting_before(user):
+                        new_args = list(user.args)
+                        for i in range(len(new_args)):
+                            if new_args[i] is node:
+                                new_args[i] = node.args[0]
+                                view_index = i
                         new_add = graph.create_node(
                             op="call_function",
                             target=user.target,
-                            args=(node.args[0], other_node),
+                            args=tuple(new_args),
                             name=user.name + "_replacement",
                         )
-                        propagate_fake_tensor(new_add, node.args[0], lambda fake: user.target(fake, other_val))
+                        if view_index == 0:
+                            propagate_fake_tensor(new_add, node.args[0], lambda fake: user.target(fake, other_val))
+                        else:
+                            propagate_fake_tensor(new_add, node.args[0], lambda fake: user.target(other_val, fake))
                         new_add_view = graph.create_node(
                             op="call_function",
                             target=node.target,
                             args=(new_add, node.args[1]),
                             name=node.name + "_replacement",
                         )
+
                         propagate_fake_tensor(new_add_view, new_add, lambda fake: node.target(fake, node.args[1]))
                     user.replace_all_uses_with(new_add_view)
                     graph.erase_node(user)
