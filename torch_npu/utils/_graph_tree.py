@@ -50,6 +50,7 @@ from torch._inductor.utils import (
     InputType,
 )
 from torch.multiprocessing.reductions import StorageWeakRef
+from torch_npu._inductor import config as npu_config
 import torch_npu.npu.aclnn
 
 
@@ -61,13 +62,13 @@ def npugraph_mark_step_begin():
 def check_multiple_devices_or_any_cpu_nodes(
     device_node_mapping: Dict[torch.device, torch.fx.Node]
 ) -> Optional[str]:
+    if npu_config.npugraph_trees.disable_cpu_input_check:
+        device_node_mapping.pop(torch.device("cpu"), None)
+
     cpu_node = device_node_mapping.get(torch.device("cpu"))
     if cpu_node:
         msg = f"cpu device ({cpu_node.name})"
         stack_trace = _get_use_stack_trace(cpu_node)
-        if "npu_fusion_attention_v3" in stack_trace:
-            print(f"fa v3 skip check cpu")
-            return None
         if stack_trace:
             return format_default_skip_message(f"{msg}. Found from : \n {stack_trace}")
         return format_default_skip_message(msg)
@@ -255,16 +256,9 @@ def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
 
 def get_device_index(gm) -> int:
     device = next(iter(get_device_node_mapping(gm)))
-    device_mapping = get_device_node_mapping(gm)
-    for device, node in device_mapping.items():
-        if device and hasattr(device, 'type'):
-            if device.type == "cpu":
-                continue
-
-            if device.type == "npu":
-                return device.index
-
-    raise RuntimeError("check device.type == npu fail", )
+    if not (device.type == "npu"):
+        raise RuntimeError("check device.type == npu fail", )
+    return device.index
 
 
 def npugraphs(dynamo_model, dynamo_inputs):

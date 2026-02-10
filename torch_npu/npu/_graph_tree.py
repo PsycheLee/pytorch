@@ -103,6 +103,7 @@ import torch_npu
 from torch_npu._C import (
     _npu_NPUAllocator_AllocatorState as AllocatorState,
     _set_cached_tensors_enabled as _set_cached_tensors_enabled)
+from torch_npu._inductor import config as npu_config
 import torch_npu.npu.aclnn
 
 if TYPE_CHECKING:
@@ -1270,7 +1271,7 @@ class NPUGraphNode:
         self.static_output_tensors = [None for _ in range(len(outputs))]
 
         for index_, out_ in enumerate(outputs):
-            if out_ is None or (hasattr(out_, 'is_cpu') and out_.is_cpu) or not isinstance(out_, torch.Tensor):
+            if out_ is None or not isinstance(out_, torch.Tensor) or (npu_config.npugraph_trees.disable_cpu_input_check and out_.is_cpu):
                 self.output_storage_alias.append(UnaliasedStorage)
                 continue
 
