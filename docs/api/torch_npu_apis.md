@@ -9849,6 +9849,14 @@ torch.cuda.set_device("cuda:0")
 </td>
 <td class="cellrowborder" valign="top" width="25.507449255074494%" headers="mcps1.1.5.1.4 ">&nbsp;&nbsp;</td>
 </tr>
+<tr id="row1320084315451"><td class="cellrowborder" valign="top" width="32.04679532046795%" headers="mcps1.1.5.1.1 "><p id="p1520074334517"><a name="p1520074334517"></a><a name="p1520074334517"></a>torch.cuda.get_per_process_memory_fraction</p>
+</td>
+<td class="cellrowborder" valign="top" width="26.387361263873615%" headers="mcps1.1.5.1.2 "><p id="p1256223265715"><a name="p1256223265715"></a><a name="p1256223265715"></a>torch.npu.get_per_process_memory_fraction</p>
+</td>
+<td class="cellrowborder" valign="top" width="16.05839416058394%" headers="mcps1.1.5.1.3 "><p id="p112006436454"><a name="p112006436454"></a><a name="p112006436454"></a>Y</p>
+</td>
+<td class="cellrowborder" valign="top" width="25.507449255074494%" headers="mcps1.1.5.1.4 ">&nbsp;&nbsp;</td>
+</tr>
 <tr id="row1320084315451"><td class="cellrowborder" valign="top" width="32.04679532046795%" headers="mcps1.1.5.1.1 "><p id="p1520074334517"><a name="p1520074334517"></a><a name="p1520074334517"></a>torch.cuda.set_per_process_memory_fraction</p>
 </td>
 <td class="cellrowborder" valign="top" width="26.387361263873615%" headers="mcps1.1.5.1.2 "><p id="p1256223265715"><a name="p1256223265715"></a><a name="p1256223265715"></a>torch.npu.set_per_process_memory_fraction</p>
