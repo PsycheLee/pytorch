@@ -10,7 +10,6 @@ from torch.testing._internal.common_utils import remove_device_and_dtype_suffixe
     IS_SANDCASTLE, TEST_SKIP_FAST, RERUN_DISABLED_TESTS, DISABLED_TESTS_FILE, SLOW_TESTS_FILE, maybe_load_json, \
     TEST_MPS, IS_FBCODE
 from torch.testing._internal.common_dtype import floating_and_complex_types_and
-from torch.testing._internal.optests import autograd_registration
 import torch_npu
 from torch_npu.testing._npu_testing_utils import update_skip_list, get_decorators
 

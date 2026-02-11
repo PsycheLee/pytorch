@@ -1,9 +1,13 @@
-# 删掉无意义的mypy注释，符合G.PRJ.05规则
+# mypy: ignore-errors
+
+import sys
 import contextlib
+
 import torch
 import torch.utils._pytree as pytree
 
 
+@contextlib.contextmanager
 def set_autograd_fallback_mode(mode):
     prev = torch._C._get_autograd_fallback_mode()
     try:
@@ -11,10 +15,6 @@ def set_autograd_fallback_mode(mode):
         yield
     finally:
         torch._C._set_autograd_fallback_mode(prev)
-
-
-# 第二步：显式应用装饰器（无特殊符号）
-set_autograd_fallback_mode = contextlib.contextmanager(set_autograd_fallback_mode)
 
 
 def autograd_registration_check(op, args, kwargs):
@@ -46,12 +46,7 @@ def autograd_registration_check(op, args, kwargs):
       AutoDispatchBelowAutograd and re-invokes the operator.
 
     """
-    # 替换原assert，符合G.TES.01规则
-    if not isinstance(op, torch._ops.OpOverload):
-        raise TypeError(
-            f"Expected 'op' to be an instance of torch._ops.OpOverload, but got {type(op).__name__} instead.\n"
-            "Please check the operator registration: ensure you're passing a valid OpOverload instance."
-        )
+    assert isinstance(op, torch._ops.OpOverload)
     # Implementation details
     # -----------------------------------------------
     # If an operator doesn't have an autograd kernel at an autograd key,
@@ -140,3 +135,7 @@ def autograd_registration_check(op, args, kwargs):
         f"an autograd.Function registered to a backend (CPU/CUDA/XPU) key, the correct "
         f"location for it is the Autograd key."
     )
+
+
+def _apply_optest_patch():
+    sys.modules['torch.testing._internal.optests.autograd_registration'] = sys.modules[__name__]
