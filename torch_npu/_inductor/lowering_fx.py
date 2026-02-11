@@ -2300,3 +2300,4 @@ def _register_npu_inductor_fallbacks():
     lowering.make_fallback(aten._log_softmax)
     lowering.make_fallback(aten.gather)
     lowering.make_fallback(aten.nll_loss_forward)
+    # ci test
