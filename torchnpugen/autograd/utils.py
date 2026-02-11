@@ -31,8 +31,9 @@ def parse_derivatives(
 ):
     
     ## aclnn extension for customers:
+    env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
     env_derivatives_path = os.getenv('PYTORCH_CUSTOM_DERIVATIVES_PATH')
-    if env_derivatives_path and os.path.exists(env_derivatives_path):
+    if env_aclnn_extension_switch and os.path.exists(env_derivatives_path):
         # 环境变量存在且路径有效，使用环境变量的值
         derivatives_path = env_derivatives_path
     elif env_derivatives_path:
