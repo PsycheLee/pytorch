@@ -12,7 +12,6 @@ from torch._inductor.pattern_matcher import Match
 from torch._subclasses.fake_tensor import FakeTensorMode
 
 import torch_npu
-from test.dynamo.test_optimizers import model
 
 DEVICE_NAME = torch_npu.npu.get_device_name(0)[:10]
 
