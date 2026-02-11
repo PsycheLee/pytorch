@@ -271,12 +271,15 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace)
 
 void ProfilerMgr::Stop()
 {
-    c10_npu::npuSynchronizeDevice();
+    if (npu_trace_.load()) {
+        c10_npu::npuSynchronizeDevice();
+    }
+
     if (report_enable_.load()) {
         StopDataReceiver();
         profile_memory_.store(false);
     }
-    
+
     if (npu_trace_.load()) {
         at_npu::native::AclProfilingStop(profConfig_);
         auto ret = at_npu::native::AclProfilingDestroyConfig(profConfig_);

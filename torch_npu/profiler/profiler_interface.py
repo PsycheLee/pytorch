@@ -98,7 +98,8 @@ class _ProfInterface:
         self.metadata = metadata
         self.gc_detector = None
         self._check_params()
-        _lazy_init()
+        if ProfilerActivity.NPU in self.activities:
+            _lazy_init()
 
     def init_trace(self):
         ProfPathCreator().create_prof_dir()
