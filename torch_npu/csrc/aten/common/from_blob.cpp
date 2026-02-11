@@ -70,6 +70,10 @@ at::Tensor TensorMaker::make_tensor()
 
 std::size_t TensorMaker::computeStorageSize() const noexcept
 {
+    if (storage_nbytes_) {
+        return *storage_nbytes_;
+    }
+
     std::size_t itemsize = opts_.dtype().itemsize();
 
     if (strides_) {
@@ -150,6 +154,24 @@ at::Tensor from_blob(
     return for_blob(data, sizes)
         .strides(strides)
         .storage_offset(storage_offset)
+        .options(options)
+        .target_device(target_device)
+        .make_tensor();
+}
+
+at::Tensor from_blob(
+    void* data,
+    at::IntArrayRef sizes,
+    at::IntArrayRef strides,
+    int64_t storage_offset,
+    size_t storage_nbytes,
+    const at::TensorOptions& options,
+    const c10::optional<c10::Device> target_device)
+{
+    return for_blob(data, sizes)
+        .strides(strides)
+        .storage_offset(storage_offset)
+        .storage_nbytes(storage_nbytes)
         .options(options)
         .target_device(target_device)
         .make_tensor();

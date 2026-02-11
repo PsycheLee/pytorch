@@ -47,6 +47,12 @@ public:
 
         return *this;
     }
+
+    TensorMaker& storage_nbytes(c10::optional<size_t> value) noexcept
+    {
+        storage_nbytes_ = value;
+        return *this;
+    }
     at::Tensor make_tensor();
 
 private:
@@ -65,6 +71,7 @@ private:
     at::TensorOptions opts_{};
     c10::Allocator* allocator_{};
     std::function<void(void*)> deleter_{};
+    c10::optional<size_t> storage_nbytes_{};
 };
 
 inline TensorMaker for_blob(void* data, at::IntArrayRef sizes) noexcept
@@ -101,6 +108,15 @@ TORCH_NPU_API at::Tensor from_blob(
     at::IntArrayRef sizes,
     at::IntArrayRef strides,
     int64_t storage_offset,
+    const at::TensorOptions& options = {},
+    const c10::optional<c10::Device> target_device = c10::nullopt);
+
+TORCH_NPU_API at::Tensor from_blob(
+    void* data,
+    at::IntArrayRef sizes,
+    at::IntArrayRef strides,
+    int64_t storage_offset,
+    size_t storage_nbytes,
     const at::TensorOptions& options = {},
     const c10::optional<c10::Device> target_device = c10::nullopt);
 
