@@ -1,5 +1,4 @@
 import os
-os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 import sys
 import functools
 from typing import Callable, Dict, Any, Union, List, Tuple, Iterator
@@ -11,8 +10,10 @@ import shutil
 
 import torch
 import torch_npu
+from torch_npu._C.mlir import load_kernel_binary
 from torch._inductor.compile_fx import clone_preserve_strides
 from torch._inductor.runtime.cache_dir_utils import triton_cache_dir
+
 
 from .utils import (
     _build_npu_ext,
@@ -22,8 +23,9 @@ from .utils import (
 )
 from .. import config as anir_config
 from ..cache import get_cache_manager
-from .._C import load_kernel_binary
 from .codegen.cpp_wrapper import cpp_launcher
+
+os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 
 
 reinterpret_tensor = torch.ops.inductor._reinterpret_tensor
@@ -369,12 +371,15 @@ class NpuMlirCompiler:
         try:
             return do_bench(kernel_call, warmup=1, rep=5, fast_flush=True)
         except Exception as e:
-            print(f"RUNTIME ERROR: eval kernel fail, kernel path: {self.kernel_paths[idx]}, ",
-                f"try to add {self.kernel_paths[idx]} to anir_config.force_fallback_kernel_paths", flush=True)
-            print(e, flush=True)
+            log_dir = os.getenv("TORCHINDUCTOR_CACHE_DIR")
+            log_file = os.path.join(log_dir, 'tune_error.log')
+            with open(log_file, 'a') as f:
+                f.write(f"RUNTIME ERROR: eval kernel fail, kernel path: {self.kernel_paths[idx]}, "
+                        f"try to add {self.kernel_paths[idx]} to anir_config.force_fallback_kernel_paths")
+                f.write(f"{e}\n\n")
             if anir_config.runtime_error_dump:
                 self.fx_subgraph_dump('runtime_error')
-            exit(0)
+            return anir_config.tune_error_time
 
     def clone_args(self, *args, **kwargs) -> Tuple[List[Any], Dict[str, Any]]:
         # [Note: clone mutated buffers]
@@ -473,7 +478,10 @@ class NpuMlirCompiler:
         timings.sort()
         logger.info(f"autotune over, timings: {timings}")
         if timings[0][0] > 99999:
-            raise RuntimeError("All config exec failed.")
+            self.launchers.clear()
+            self.is_fallback_kernels.clear()
+            self.register_fx_fallback(self.kernel_meta)
+            return
         idx = timings[0][1]
         logger.info(f"autotune benchmark over, using kernel {self.kernel_paths[idx]}")
         self.kernel_paths = [self.kernel_paths[idx]]

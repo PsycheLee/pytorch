@@ -226,6 +226,9 @@ def generate_body_indexing(body, indices):
     setattr(body, 'indirect_replacements', {})
     body.generate_indirect_replacements()
 
+    setattr(body, 'masked_indexing', {})
+    body.generate_masked_indexing()
+
 
 def remove_zero_terms_impl(expr, var_ranges):
     shape_env = V.graph.sizevars.shape_env
@@ -946,6 +949,16 @@ def define_npu_kernel_type(loop_body):
     '''
         For indirect load + sum pattern: simt_only is faster
     '''
+    pointwise_op_list = [
+        'mul',
+        'add'
+    ]
+
+    def check_pointwise_op(reduction_index):
+        for pointwise_op in pointwise_op_list:
+            if pointwise_op in reduction_index:
+                return True
+        return False
     if inductor_indirect_memory_mode != str(NPUKernelType.SIMD_SIMT_MIX):
         return NPUKernelType(inductor_indirect_memory_mode)
 
@@ -955,26 +968,93 @@ def define_npu_kernel_type(loop_body):
         if 'reduction' == node.name:
             reduction_type_pos = 3 # 3 is reduction_type_pos
             reduction_index_pos = 4 # 4 is reduction_index_pos
+            load_index_pos = 2 # 2 is load index position
             reduction_type = node.args[reduction_type_pos]
             if reduction_type != 'sum':
                 continue
             reduction_index = str(node.args[reduction_index_pos])
-            if 'load' not in reduction_index:
-                continue
-            if reduction_index not in node_map:
-                continue
-            load_node = node_map[reduction_index]
-            load_index_pos = 2 # 2 is load index position
-            if load_node.args[load_index_pos].name not in node_map:
-                continue
-            get_load_index = node_map[load_node.args[load_index_pos].name]
-            load_index = get_load_index.args[0]
-            if load_index not in loop_body.indexing:
-                continue
-            if 'indirect' in str(loop_body.indexing[load_index]):
-                return NPUKernelType.SIMT_ONLY
+            if 'load' in reduction_index:
+                if reduction_index not in node_map:
+                    continue
+                load_node = node_map[reduction_index]
+                if load_node.args[load_index_pos].name not in node_map:
+                    continue
+                get_load_index = node_map[load_node.args[load_index_pos].name]
+                load_index = get_load_index.args[0]
+                if load_index not in loop_body.indexing:
+                    continue
+                if 'indirect' in str(loop_body.indexing[load_index]):
+                    return NPUKernelType.SIMT_ONLY
+                    
+            elif check_pointwise_op(reduction_index):
+                pointwise_node = node_map.get(reduction_index, None)
+                if pointwise_node is None:
+                    continue           
+                pointwise_inputs = pointwise_node.args
+                for pointwise_input in pointwise_inputs:
+                    if 'load' not in pointwise_input.name:
+                        continue
+                    load_node = node_map.get(pointwise_input.name, None)
+                    if load_node is None:
+                        continue
+                    get_load_index = node_map.get(load_node.args[load_index_pos].name, None)
+                    if get_load_index is None:
+                        continue                 
+                    load_index = get_load_index.args[0]
+                    if load_index not in loop_body.indexing:
+                        continue
+                    if 'indirect' in str(loop_body.indexing[load_index]):
+                        return NPUKernelType.SIMT_ONLY
 
     return NPUKernelType(inductor_indirect_memory_mode)
+
+
+def get_masked_index(loop_body, find_node, node_map):
+    all_load_indexs = set()
+    for node in find_node.args:
+        if not isinstance(node, torch.fx.node.Node):
+            continue
+        if node.name not in node_map:
+            continue
+        node = node_map[node.name]
+        if 'get_index' in node.name:
+            return {node.args[0]}
+        if 'masked_subblock' in node.name:
+            continue
+        else:
+            load_index = get_masked_index(loop_body, node, node_map)
+        if load_index:
+            all_load_indexs = all_load_indexs.union(load_index)
+
+    return all_load_indexs
+
+
+def generate_masked_indexing(self):
+    masked_index_ids = {}
+
+    def add_masked_indexing_from_graph(graph):
+        node_map = {}
+        for node in graph.nodes:
+            node_map[node.name] = node
+            if 'masked_subblock' in node.name:
+                masked_indexs = get_masked_index(self, node.args[0], node_map)
+                masked_index_ids[node.name] = masked_indexs
+
+    add_masked_indexing_from_graph(self.root_block.graph)
+    for subblock in self.subblocks.values():
+        add_masked_indexing_from_graph(subblock.graph)
+
+    for subblock_name in self.subblocks:
+        if subblock_name in masked_index_ids:
+            # change indexid to real index
+            index_vars = set()
+            for index_id in masked_index_ids[subblock_name]:
+                coefficients_dict = self.indexing[index_id].as_coefficients_dict()
+                for key, _ in coefficients_dict.items():
+                    if not key.free_symbols:
+                        continue
+                    index_vars = index_vars.union(key.free_symbols)
+            self.masked_indexing[subblock_name] = set(str(var) for var in index_vars)
 
 
 def generate_indirect_replacements(self):
