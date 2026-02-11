@@ -60,6 +60,7 @@ class ProfilerConfig:
         self._export_type = [Constant.Text]
         self._rank_id = -1
         self._activities = []
+        self._info_json = {}
 
     @property
     def data_simplification(self):
@@ -146,12 +147,41 @@ class ProfilerConfig:
 
     def load_info(self, profiler_path: str):
         self.load_is_cluster(profiler_path)
-        info_json = self._get_json_data(ProfilerPathManager.get_info_file_path(profiler_path))
-        self._activities = info_json.get(Constant.CONFIG, {}).get(Constant.COMMON_CONFIG, {}).get(Constant.ACTIVITIES, [])
-        self.load_rank_info(info_json)
-        self.load_experimental_cfg_info(info_json)
-        self.load_timediff_info(profiler_path, info_json)
-        self.load_syscnt_info(profiler_path, info_json)
+        if not self._info_json:
+            self._info_json = self._get_json_data(ProfilerPathManager.get_info_file_path(profiler_path))
+        self._activities = self.handel_activities(profiler_path)
+        self.load_rank_info(self._info_json)
+        self.load_experimental_cfg_info(self._info_json)
+        self.load_timediff_info(profiler_path, self._info_json)
+        self.load_syscnt_info(profiler_path, self._info_json)
+
+    def handel_activities(self, profiler_path):
+        activities = (self._info_json.get(Constant.CONFIG, {}).get(Constant.COMMON_CONFIG, {})
+                      .get(Constant.ACTIVITIES, []))
+        if Constant.NPU_ACTIVITIES not in activities:
+            return activities
+
+        cann_path = ProfilerPathManager.get_cann_path(profiler_path)
+        if not cann_path:
+            print_error_msg(f"CANN path '{cann_path}' does not exist.")
+            activities.remove(Constant.NPU_ACTIVITIES)
+            return activities
+
+        if not FileManager.check_file_readable(cann_path):
+            print_error_msg(f"Path '{cann_path}' owner is not readable. "
+                            f"Please execute 'chmod -R 755 {cann_path}'")
+            activities.remove(Constant.NPU_ACTIVITIES)
+            return activities
+
+        if not FileManager.check_file_writable(cann_path):
+            print_error_msg(f"Path '{cann_path}' owner is not writable. "
+                            f"Please execute 'chmod -R 755 {cann_path}'")
+            activities.remove(Constant.NPU_ACTIVITIES)
+            return activities
+
+        self._info_json.get(Constant.CONFIG, {}).get(Constant.COMMON_CONFIG, {})[Constant.ACTIVITIES] = activities
+        return activities
+
 
     def load_is_cluster(self, profiler_path: str):
         info_file_path = ProfilerPathManager.get_info_file_path(profiler_path)
