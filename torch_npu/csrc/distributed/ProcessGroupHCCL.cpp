@@ -3512,6 +3512,21 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
     if (options_->hccl_config.find("hccl_op_expansion_mode") != options_->hccl_config.end()) {
         if (std::holds_alternative<uint32_t>(options_->hccl_config["hccl_op_expansion_mode"])) {
             config.hcclOpExpansionMode = std::get<uint32_t>(options_->hccl_config["hccl_op_expansion_mode"]);
+            // Log the expansion mode configuration
+            static const char *expansionModeNames[] = {
+                "DEFAULT",
+                "HOST(host_ts)",
+                "AICPU(aicpu_ts)",
+                "AIV",
+                "AIV_ONLY",
+                "CCU_MS",
+                "CCU_SCHED",
+                "AICPU(aicpu_ub/roce)"};
+            const char *modeName = (config.hcclOpExpansionMode <= 7) ? expansionModeNames[config.hcclOpExpansionMode] : "UNKNOWN";
+            ASCEND_LOGI("HCCL communication domain expansion mode configured: %u (%s), group_id: %s",
+                        config.hcclOpExpansionMode, modeName, options_->group_id.c_str());
+            logger->info("HCCL communication domain expansion mode configured: %u (%s), group_id: %s",
+                        config.hcclOpExpansionMode, modeName, options_->group_id.c_str());
         } else {
             TORCH_CHECK(false, "Value type of hccl_op_expansion_mode should be int.", DIST_ERROR(ErrCode::TYPE));
         }
