@@ -1,6 +1,5 @@
 # mypy: ignore-errors
 
-import sys
 import contextlib
 
 import torch
@@ -17,7 +16,7 @@ def set_autograd_fallback_mode(mode):
         torch._C._set_autograd_fallback_mode(prev)
 
 
-def autograd_registration_check(op, args, kwargs):
+def npu_autograd_registration_check(op, args, kwargs):
     """Check if autograd was registered correctly (for the operator).
 
     Operators should have "autograd support" registered directly to an
@@ -138,4 +137,5 @@ def autograd_registration_check(op, args, kwargs):
 
 
 def _apply_optest_patch():
-    sys.modules['torch.testing._internal.optests.autograd_registration'] = sys.modules[__name__]
+    from torch.testing._internal.optests import autograd_registration
+    autograd_registration.autograd_registration_check = npu_autograd_registration_check
