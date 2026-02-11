@@ -183,7 +183,7 @@ size_t AddPadSize()
 {
     static size_t add_size = -1;
     if (add_size == -1) {
-        if (GetSocVersion() >= SocVersion::Ascend910_95) {
+        if (GetSocVersion() >= SocVersion::Ascend950) {
             add_size = 0;
         } else {
             add_size = 32;
