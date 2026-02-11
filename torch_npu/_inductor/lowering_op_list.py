@@ -88,6 +88,7 @@ GENERATE_LIST = [
     aten.bmm,
     aten.addmm,
     npu.npu_grouped_matmul,
+    torch.ops.higher_order.invoke_subgraph,
 ]
 
 GENERATE_LIST2 = [
