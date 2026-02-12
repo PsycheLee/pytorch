@@ -300,8 +300,8 @@ def npu_fusion_attention_v3_strategy(query, key, value, head_num, input_layout, 
             None if padding_mask is None else Replicate(), # padding_mask
             None if atten_mask is None else Replicate(),   # atten_mask
             None, None, None, None, None, None, # others
-            None, if actual_seq_qlen is None else Replicate(),    # actual_seq_qlen
-            None, if actual_seq_kvlen is None else Replicate(),   # actual_seq_kvlen
+            None if actual_seq_qlen is None else Replicate(),    # actual_seq_qlen
+            None if actual_seq_kvlen is None else Replicate(),   # actual_seq_kvlen
             None, None, None, None, # others
             None if sink is None else Replicate() # sink
         ]
@@ -344,8 +344,8 @@ def npu_fusion_attention_v3_strategy(query, key, value, head_num, input_layout, 
                 None,                # padding_mask
                 atten_mask_sharding, # atten_mask
                 None, None, None, None, None, None, # others
-                None, if actual_seq_qlen is None else Replicate(),    # actual_seq_qlen
-                None, if actual_seq_kvlen is None else Replicate(),   # actual_seq_kvlen
+                None if actual_seq_qlen is None else Replicate(),    # actual_seq_qlen
+                None if actual_seq_kvlen is None else Replicate(),   # actual_seq_kvlen
                 None, None, None, None, # others
                 None # sink
             ]
@@ -380,8 +380,8 @@ def npu_fusion_attention_v3_strategy(query, key, value, head_num, input_layout, 
                 None,                # padding_mask
                 atten_mask_sharding, # atten_mask
                 None, None, None, None, None, None, # others
-                None, if actual_seq_qlen is None else Replicate(),    # actual_seq_qlen
-                None, if actual_seq_kvlen is None else Replicate(),   # actual_seq_kvlen
+                None if actual_seq_qlen is None else Replicate(),    # actual_seq_qlen
+                None if actual_seq_kvlen is None else Replicate(),   # actual_seq_kvlen
                 None, None, None, None, # others
                 None # sink
             ]
@@ -424,11 +424,11 @@ def npu_fusion_attention_grad_v3_strategy(query, key, value, dy, head_num, input
             None if softmax_in is None else Replicate(),   # softmax_in(reserve, unused now)
             None if attention_in is None else Replicate(), # attention_in
             None, None, None, None, None, # others
-            None, if seed is None else Replicate(),        # seed
-            None, if offset is None else Replicate(),      # offset
+            None if seed is None else Replicate(),        # seed
+            None if offset is None else Replicate(),      # offset
             None, 
-            None, if actual_seq_qlen is None else Replicate(),  # actual_seq_qlen
-            None, if actual_seq_kvlen is None else Replicate(), # actual_seq_kvlen
+            None if actual_seq_qlen is None else Replicate(),  # actual_seq_qlen
+            None if actual_seq_kvlen is None else Replicate(), # actual_seq_kvlen
             None, None, None, None, # others
             None if sink is None else Replicate() # sink
         ]
@@ -475,11 +475,11 @@ def npu_fusion_attention_grad_v3_strategy(query, key, value, dy, head_num, input
                 None if softmax_in is None else Replicate(),            # softmax_in(reserve, unused now)
                 Shard(batch_dim) if attention_in is not None else None, # attention_in
                 None, None, None, None, None, # others
-                None, if seed is None else Replicate(),        # seed
-                None, if offset is None else Replicate(),      # offset
+                None if seed is None else Replicate(),        # seed
+                None if offset is None else Replicate(),      # offset
                 None, 
-                None, if actual_seq_qlen is None else Replicate(),  # actual_seq_qlen
-                None, if actual_seq_kvlen is None else Replicate(), # actual_seq_kvlen
+                None if actual_seq_qlen is None else Replicate(),  # actual_seq_qlen
+                None if actual_seq_kvlen is None else Replicate(), # actual_seq_kvlen
                 None, None, None, None, # others
                 None # sink
             ]
@@ -518,11 +518,11 @@ def npu_fusion_attention_grad_v3_strategy(query, key, value, dy, head_num, input
                 None if softmax_in is None else Replicate(),           # softmax_in(reserve, unused now)
                 Shard(head_dim) if attention_in is not None else None, # attention_in
                 None, None, None, None, None, # others
-                None, if seed is None else Replicate(),        # seed
-                None, if offset is None else Replicate(),      # offset
+                None if seed is None else Replicate(),        # seed
+                None if offset is None else Replicate(),      # offset
                 None, 
-                None, if actual_seq_qlen is None else Replicate(),  # actual_seq_qlen
-                None, if actual_seq_kvlen is None else Replicate(), # actual_seq_kvlen
+                None if actual_seq_qlen is None else Replicate(),  # actual_seq_qlen
+                None if actual_seq_kvlen is None else Replicate(), # actual_seq_kvlen
                 None, None, None, None, # others
                 None # sink
             ]
