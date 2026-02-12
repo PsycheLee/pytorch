@@ -501,7 +501,7 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             }
             auto delta = c10_npu::NPUCachingAllocator::setCheckpointPoolState(device, std::move(pps));
             auto& freed_pointers = delta.ptrs_freed;
-    
+
             std::unordered_set<void*> allocd_set;
             for (auto& data_ptr : delta.dataptrs_allocd) {
                 allocd_set.insert(data_ptr.get());
@@ -522,7 +522,7 @@ void RegisterNpuPluggableAllocator(PyObject* module)
                 ptr_set.size() >= definite_freed_count,
                 "Any stale tensors which are being manually freed"
                 " must be passed to set checkpoint", PTA_ERROR(ErrCode::PARAM));
-    
+
             removeStorageDeleterFns(ptrs, freed_pointer_set);
             std::vector<c10::StorageImpl*> storages_to_add_deleters_to;
             storages_to_add_deleters_to.reserve(storages_to_add_deleters_to_ptr.size());
@@ -530,7 +530,7 @@ void RegisterNpuPluggableAllocator(PyObject* module)
                 // NOLINTNEXTLINE(performance-no-int-to-ptr)
                 storages_to_add_deleters_to.push_back((c10::StorageImpl*)ptr_int);
             }
-    
+
             addStorageDeleterFns(storages_to_add_deleters_to, delta);
             });
     m.def(
@@ -623,15 +623,20 @@ void RegisterNpuPluggableAllocator(PyObject* module)
     m.def(
         "_weak_ref_tensor",
         [](const at::Tensor& t) {
-            void* data_ptr = t.data_ptr();
-            std::vector<int64_t> sizes = t.sizes().vec();
-            std::vector<int64_t> strides = t.strides().vec();
+            // Use base storage pointer (without offset) to avoid inconsistency
+            // when the tensor has a non-zero storage_offset.
+            void* storage_data_ptr = t.storage().mutable_data();
+            int64_t storage_numel = static_cast<int64_t>(t.storage().nbytes()) / t.element_size();
             auto options = t.options();
-            auto new_tensor = at_npu::native::from_blob(data_ptr, sizes, strides, options);
+
+            // Create a 1D flat tensor covering the entire storage
+            auto flat_tensor = at_npu::native::from_blob(storage_data_ptr, {storage_numel}, options);
 
             auto dst_desc = torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_;
-            torch_npu::NPUBridge::GetNpuStorageImpl(new_tensor)->npu_desc_ = dst_desc;
-            return new_tensor;
+            torch_npu::NPUBridge::GetNpuStorageImpl(flat_tensor)->npu_desc_ = dst_desc;
+
+            // Restore original shape, strides and storage_offset via as_strided
+            return flat_tensor.as_strided(t.sizes(), t.strides(), t.storage_offset());
         });
     m.def(
         "_set_storage_access_error_msg",
