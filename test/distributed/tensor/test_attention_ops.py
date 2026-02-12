@@ -469,7 +469,7 @@ class TestAttentionOps(NPUDTensorTestBase):
 
         result = torch_npu.npu_fusion_attention_v3(
             query, key, value, head_num=Nq, input_layout="TND", scale=scale,
-            actual_seq_qlen=actual_seq_qlen.tolist(), actual_seq_kvlen=actual_seq_kvlen.tolist(), softmax_layout="TND"
+            actual_seq_qlen=torch.from_numpy(actual_seq_qlen).cpu(), actual_seq_kvlen=torch.from_numpy(actual_seq_kvlen).cpu(), softmax_layout="TND"
         )
         grad_y = torch.ones_like(result[0])
         result[0].backward(grad_y)
@@ -480,7 +480,7 @@ class TestAttentionOps(NPUDTensorTestBase):
             dist_value = distribute_tensor(value, device_mesh, value_placements)
             dist_result = torch_npu.npu_fusion_attention_v3(
                 dist_query, dist_key, dist_value, head_num=Nq, input_layout="TND", scale=scale,
-                actual_seq_qlen=actual_seq_qlen.tolist(), actual_seq_kvlen=actual_seq_kvlen.tolist(),
+                actual_seq_qlen=torch.from_numpy(actual_seq_qlen).cpu(), actual_seq_kvlen=torch.from_numpy(actual_seq_kvlen).cpu(),
                 softmax_layout="TND"
             )
             dist_grad_y = distribute_tensor(grad_y, device_mesh, dist_result[0].placements)
