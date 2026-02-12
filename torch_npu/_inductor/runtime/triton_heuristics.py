@@ -14,6 +14,8 @@ import hashlib
 import csv
 import uuid
 import threading
+import portalocker
+import psutil
 from itertools import count
 from typing import Any, Callable, Literal, Optional, TYPE_CHECKING, Union, List
 from contextlib import contextmanager
@@ -110,32 +112,64 @@ class CompileThreadPool:
 
 compile_thread_pool = CompileThreadPool()
 
+
+def get_run_ts():
+    """
+    Return a stable timestamp string identifying the current logical run
+
+    Notes
+    -----
+    This implementation assumes the current torch.async_compile behavior.
+
+    If in the future the first kernel is executed concurrently with other
+    kernels, the run identifier should be derived from the grandparent
+    process ID (i.e., write grandparent.pid as RUN_PID) to preserve a
+    consistent run scope.
+    """
+    def write_run_info():
+        ts_str = datetime.now().strftime('%Y-%m-%d-%H-%M-%S')
+        with portalocker.Lock("/tmp/run_info", "w", timeout=2) as f:
+            f.write(f"{c_process.pid},{ts_str}\n")
+        return ts_str
+
+    c_process = psutil.Process(os.getpid())
+    grandparent = c_process.parent().parent()
+    try:
+        with portalocker.Lock("/tmp/run_info", "r", timeout=2) as f:
+            run_pid, ts_str = f.read().strip().split(",", 1)
+    except FileNotFoundError:
+        return write_run_info()
+
+    if not grandparent or grandparent.pid != int(run_pid):
+        ts_str = write_run_info()
+    return ts_str
+
+
 def create_logs_dir():
-    ts_str = datetime.now().strftime('%Y-%m-%d-%H-%M-%S')
     logs_dir = os.path.join(os.getcwd(), "autotune_logs")
     path_exists = os.path.exists(logs_dir)
     if not path_exists:
         os.mkdir(logs_dir)
-    return logs_dir, ts_str
+    return logs_dir
 
 
 def create_log_file_handler(logs_dir, ts_str):
-     log_file = os.path.join(logs_dir, f"npu_triton_heuristics-{ts_str}.log")
-     handler = logging.FileHandler(log_file)
-     handler.setFormatter(logging.Formatter(
-         '%(asctime)s - %(levelname)s - %(message)s'
-     ))
-     log.addHandler(handler)
-     log.setLevel(logging.INFO)
-     print("log file:", log_file)
+    log_file = os.path.join(logs_dir, f"npu_triton_heuristics-{ts_str}.log")
+    handler = logging.FileHandler(log_file)
+    handler.setFormatter(logging.Formatter(
+        '%(asctime)s - %(levelname)s - %(message)s'
+    ))
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    print("log file:", log_file)
 
 
-def create_csv_file(logs_dir, ts_str):
+def init_duration_stats_csv(logs_dir, ts_str):
     csv_path = os.path.join(logs_dir, f"duration-stats-{ts_str}.csv")
     file_exists = os.path.exists(csv_path)
-    with open(csv_path, "a", newline="") as f:
-        writer = csv.writer(f)
-        if not file_exists:
+    if not file_exists:
+        with open(csv_path, "a", newline="") as f:
+            writer = csv.writer(f)
             writer.writerow(["Kernel", "Stage", "Duration(ms)", "Configs"])
     return csv_path
 
@@ -153,9 +187,10 @@ def autotune_stats():
     return: the csv file path
     """
     if os.getenv('AUTOTUNE_STATS', 'false').lower() in ('true', '1'):
-        logs_dir, ts_str = create_logs_dir()
-        create_log_file_handler(logs_dir, ts_str)
-        csv_path = create_csv_file(logs_dir, ts_str)
+        run_ts = get_run_ts()
+        logs_dir = create_logs_dir()
+        csv_path = init_duration_stats_csv(logs_dir, run_ts)
+        create_log_file_handler(logs_dir, run_ts)
         return True, csv_path
     return False, None
 
