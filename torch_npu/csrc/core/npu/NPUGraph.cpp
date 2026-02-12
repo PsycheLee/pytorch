@@ -5,6 +5,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "third_party/acl/inc/acl/error_codes/rt_error_codes.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
+#include "third_party/sk/superkernel_opt_options.h"
 
 #include <chrono>
 #include <cstddef>
@@ -64,6 +65,17 @@ void graph_task_update_begin(c10_npu::NPUStream stream, NPUTaskGroupHandle handl
 void graph_task_update_end(c10_npu::NPUStream stream)
 {
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateEnd(stream));
+}
+
+void super_kernel_scope_begin(const std::string& scope_name)
+{
+    auto stream = c10_npu::getCurrentNPUStream();
+    NPU_CHECK_ERROR(c10_npu::skapi::AclskScopeBegin(scope_name.c_str(), stream));
+}
+
+void super_kernel_scope_end(const std::string& scope_name)
+{
+    NPU_CHECK_ERROR(c10_npu::skapi::AclskScopeEnd(strscope_name.c_str(), stream));
 }
 
 void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnData)
@@ -280,6 +292,13 @@ void NPUGraph::debug_dump(const std::string& debug_path)
     } else {
         TORCH_WARN("Called NPUGraph::debug_dump without a preceding successful capture.");
     }
+}
+
+void NPUGraph::super_kernel_optimize(const aclskOptions *options)
+{
+    TORCH_CHECK(has_graph_exec_,
+                "Called NPUGraph::super_kernel_optimize without a preceding successful capture."); 
+    NPU_CHECK_ERROR(c10_npu::skapi::AclskOptimizeMdlRI(model_ri_, options));
 }
 
 void NPUGraph::reset()
