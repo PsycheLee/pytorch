@@ -75,6 +75,14 @@ def graph_task_update_end(stream):
     _graph_task_update_end(stream)
 
 
+def super_kernel_scope_begin(scope_name):
+    _super_kernel_scope_begin(scope_name)
+
+
+def super_kernel_scope_end(scope_name):
+    _super_kernel_scope_end(scope_name)
+
+
 @dataclass
 class _GraphDispatchRecord:
     """存储单次操作的完整记录"""
@@ -326,6 +334,14 @@ class NPUGraph(torch_npu._C._NPUGraph):
             debug_path (required): Path to dump the graph to.
         """        
         return super().debug_dump(debug_path)     
+
+    def super_kernel_optimize(self, optimize_options = None, debug_options = None):
+        r"""Calls a function to dump the graph in JSON format.
+
+        Arguments:
+            debug_path (required): Path to dump the graph to.
+        """        
+        return super().super_kernel_optimize(optimize_options, debug_options)     
 
 
 class graph:
