@@ -181,6 +181,22 @@ bool getThreadAffinityInfo()
         return false;
     }
 
+    // Check force affinity is enabled
+    const char* force_affinity = std::getenv("CPU_AFFINITY_FORCE");
+    if (force_affinity != nullptr) {
+        if (strcasecmp(force_affinity, "1") == 0 || strcasecmp(force_affinity, "true") == 0) {
+            cpu_affinity_force = true;
+            ASCEND_LOGD("CPU affinity force mode enabled (CPU_AFFINITY_FORCE=%s)", force_affinity);
+            return true;
+        } else if (strcasecmp(force_affinity, "0") == 0 || strcasecmp(force_affinity, "false") == 0) {
+            cpu_affinity_force = false;
+            ASCEND_LOGD("CPU affinity force mode disabled (CPU_AFFINITY_FORCE=%s)", force_affinity);
+        } else {
+            ASCEND_LOGW("Invalid CPU_AFFINITY_FORCE value '%s' (expected 0/1/true/false), ignoring", force_affinity);
+            cpu_affinity_force = false;
+        }
+    }
+
     cpu_set_t mask;
     pthread_getaffinity_np(pthread_self(), sizeof(mask), &mask);
     for (auto &range : device_ranges) {
