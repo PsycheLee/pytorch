@@ -181,6 +181,17 @@ bool getThreadAffinityInfo()
         return false;
     }
 
+    // Check force affinity is enabled
+    const char *force_affinity = std::getenv("CPU_AFFINITY_FORCE");
+    if (force_affinity != nullptr){
+        cpu_affinity_force = (std::stoi(force_affinity) != 0);
+    }
+
+    if (cpu_affinity_force){
+        ASCEND_LOGW("CPU affinity force mode is enabled, skipping existing affinity check.");
+        return true;
+    }
+
     cpu_set_t mask;
     pthread_getaffinity_np(pthread_self(), sizeof(mask), &mask);
     for (auto &range : device_ranges) {
