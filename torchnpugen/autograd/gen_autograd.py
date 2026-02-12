@@ -44,7 +44,15 @@ def gen_autograd(
     differentiability_infos, native_funcs, funcs_with_diff_infos =\
         parse_derivatives(native_functions_path, tags_path, autograd_dir, npu_native_functions_path)
     npu_funcs_with_diff_infos, _, _ = filt_npu_autograd_functions(native_functions_path, funcs_with_diff_infos)
-    template_path = os.path.join(autograd_dir, 'templates')
+
+    env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
+    if env_aclnn_extension_switch:
+        # if apply aclnn extension
+        template_path = '/root/miniconda3/envs/py39gys/lib/python3.9/site-packages/torchnpugen/autograd/templates'
+    else:
+        # original code logic
+        template_path = os.path.join(autograd_dir, 'templates')
+
     torch_template_path = os.path.join(get_torchgen_dir(), 'packaged/autograd/templates')
 
     # Generate VariableType.cpp
