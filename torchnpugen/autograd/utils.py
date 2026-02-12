@@ -34,15 +34,15 @@ def parse_derivatives(
     env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
     env_derivatives_path = os.getenv('PYTORCH_CUSTOM_DERIVATIVES_PATH')
     if env_aclnn_extension_switch and os.path.exists(env_derivatives_path):
-        # 环境变量存在且路径有效，使用环境变量的值
+        # if apply aclnn extension
         derivatives_path = env_derivatives_path
     elif env_derivatives_path:
-        # 环境变量存在但路径无效，抛出错误并终止程序
+        # if apply aclnn extension but path not exists
         error_msg = f"ERROR: 环境变量PYTORCH_CUSTOM_DERIVATIVES_PATH指定的路径不存在\n指定路径：{env_derivatives_path}"
-        print(error_msg, file=sys.stderr)  # 错误信息输出到标准错误流
-        raise FileNotFoundError(error_msg)  # 抛出Python标准的文件不存在异常
+        print(error_msg, file=sys.stderr)
+        raise FileNotFoundError(error_msg)
     else:
-        # 环境变量不存在/无效，使用原动态路径逻辑
+        # original code logic
         derivatives_path = str(Path(autograd_dir).parents[1].joinpath(
             f'third_party/op-plugin/op_plugin/config/v{VERSION_PART[0]}r{VERSION_PART[1]}/derivatives.yaml'
             ))    

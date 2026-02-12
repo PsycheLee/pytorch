@@ -30,10 +30,10 @@ def parse_native_and_custom_yaml_(*args, **kwargs):
     env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
     env_aclnn_extension_path = os.getenv('ACLNN_EXTENSION_PATH')
     if env_aclnn_extension_switch and os.path.exists(env_aclnn_extension_path):
-        # 环境变量存在且路径有效，使用环境变量的值
+        # if apply aclnn extension
         custom_path = env_aclnn_extension_path
     else:
-        # 环境变量不存在，使用原动态路径逻辑
+        # original code logic
         custom_path = './torch_npu/csrc/aten/'
 
     return parse_native_and_custom_yaml(*args, **kwargs, custom_path=f'{custom_path}/{CUSTOM_YAML_NAME}')

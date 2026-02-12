@@ -47,9 +47,10 @@ def gen_autograd(
 
     env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
     if env_aclnn_extension_switch:
+        # if apply aclnn extension
         template_path = '/root/miniconda3/envs/py39gys/lib/python3.9/site-packages/torchnpugen/autograd/templates'
     else:
-        # 原逻辑保留
+        # original code logic
         template_path = os.path.join(autograd_dir, 'templates')
 
     torch_template_path = os.path.join(get_torchgen_dir(), 'packaged/autograd/templates')

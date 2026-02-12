@@ -625,10 +625,10 @@ def enable_opplugin() -> bool:
     
     env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
     env_aclnn_extension_path = os.getenv('ACLNN_EXTENSION_PATH')
-    #如果走aclnn extention
+    # if apply aclnn extension
     if env_aclnn_extension_switch and os.path.exists(env_aclnn_extension_path):
         op_plugin_path = os.path.join(env_aclnn_extension_path, 'op_plugin')
-    #原逻辑
+    # original code logic
     else:
         base_dir = os.path.dirname(os.path.realpath(__file__))
         op_plugin_path = os.path.join(base_dir, '../third_party/op-plugin/op_plugin')
