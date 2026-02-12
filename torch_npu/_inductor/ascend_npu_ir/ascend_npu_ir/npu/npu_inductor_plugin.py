@@ -4,7 +4,16 @@ from collections import Counter
 import functools
 import itertools
 import shutil
-import os
+from torch.utils._ordered_set import OrderedSet
+
+import torch
+import torch.nn.functional as F
+from torch import Tensor
+
+from torch.utils import  _triton
+_triton.has_triton = lambda: False
+_triton.has_triton_package = lambda: False
+
 from typing import (
     Set,
     Dict,
@@ -12,61 +21,27 @@ from typing import (
     Tuple,
     List
 )
-
-import torch
-import torch.nn.functional as F
-from torch.utils._ordered_set import OrderedSet
-from torch import _TorchCompileInductorWrapper
-from torch import Tensor
-from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
-from torch._dynamo import config as dynamo_config
 from torch._dynamo.utils import dynamo_timed
-from torch._dynamo.device_interface import register_interface_for_device
-from torch._dynamo.backends import common 
-from torch._dynamo.backends.common import AotAutograd
-from torch._inductor import config
 from torch._inductor.async_compile import shutdown_compile_workers
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
 from torch._inductor.virtualized import V
 from torch._inductor import decomposition as inductor_decomp
-from torch._inductor import scheduler
-from torch._inductor.scheduler import (
-    Dep,
-    WeakDep,
-    Scheduler, 
-    SchedulerNode, 
-    SchedulerBuffer,
-    FusedSchedulerNode,
-    BaseSchedulerNode,
-    ForeachKernelSchedulerNode,
-    ExternKernelSchedulerNode,
-    NopKernelSchedulerNode,
-    WhyNoFuse,
-    MemoryDep
-    )
-from torch._decomp import decomposition_table
-from torch.utils import _triton
-from torch_npu.utils._dynamo_device import NpuInterface
-try:
-    from torch_npu.npu import device_count
-except:
-    from torch_npu.npu.utils import device_count
-
-from ..npu.codegen.akg import AkgScheduling
 from ..npu.codegen.mlir import NpuMlirScheduling
 from ..npu.codegen.wrapper import NpuMlirWrapperCodeGen
 from ..npu.npu_lowering import _register_npu_inductor_fallbacks
 from ..npu.utils import (
     npu_optimize_fx_graph,
-    run_once,
-    logger,
+    run_once
 )
+
 from .. import config as anir_config
+
+from torch._decomp import (
+    decomposition_table,
+)
+
 from . import npu_patch_deprecated
 from .npu_meta import npu_patch_meta
-
-_triton.has_triton = lambda: False
-_triton.has_triton_package = lambda: False
 
 # Fix Error: Exit earlier than child process.
 atexit.register(shutdown_compile_workers)
@@ -74,8 +49,10 @@ atexit.register(shutdown_compile_workers)
 # new npu meta registration.
 npu_patch_meta()
 
+from torch._dynamo import config as dynamo_config
 dynamo_config.fake_tensor_cache_enabled = False
 
+from torch._inductor import config
 config.layout_optimization = False
 config.size_asserts = False
 config.fallback_random = True
@@ -87,17 +64,12 @@ if anir_config.online_acc_comp:
 aten = torch.ops.aten
 
 ## Override original dynamo device interface in torch_npu
-if os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1':
-    try:
-        import akg
-        import torch_mlir
-        register_backend_for_device("npu", AkgScheduling, NpuMlirWrapperCodeGen)
-    except:
-        logger.warning(f"akg not found, fallback to torch-mlir for compilation.")
-        register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
-else:
-    register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
-
+from torch_npu.utils._dynamo_device import NpuInterface
+try:
+    from torch_npu.npu import device_count
+except:
+    from torch_npu.npu.utils import device_count
+from torch._dynamo.device_interface import register_interface_for_device
 
 class NewNpuInterface(NpuInterface):
 
@@ -112,11 +84,15 @@ class NewNpuInterface(NpuInterface):
 
 register_interface_for_device("npu", NewNpuInterface)
 
+register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
+
 # recover from torch_npu._inductor patches to source code
 def src_call(self, model_, inputs_):
     from torch._inductor.compile_fx import compile_fx
 
     return compile_fx(model_, inputs_, config_patches=self.config)
+
+from torch import _TorchCompileInductorWrapper
 
 _TorchCompileInductorWrapper.__call__ = src_call
 
@@ -142,62 +118,22 @@ def disable_implicit_decomposition():
                 op_override.py_kernels.pop(DispatchKey.Autograd)
             if DispatchKey.CompositeImplicitAutograd in op_override.py_kernels:
                 op_override.py_kernels.pop(DispatchKey.CompositeImplicitAutograd)
+                
+
+def wrap__dynamo_optimize(fn):
+    @functools.wraps(fn)
+    def npu__dynamo_optimize(*args, **kwargs):
+        from ..npu import inductor_patch
+        disable_implicit_decomposition()
+        return fn(*args, **kwargs)
+    return npu__dynamo_optimize
+
+from torch import _dynamo
+_dynamo.optimize = wrap__dynamo_optimize(_dynamo.optimize)
 
 
-def _patch_run_node(tracer, node, args, kwargs, nnmodule):
-    op = node.op
-
-    with set_current_node(node):
-
-        def make_error_message(e):
-            return f"Failed running {op} {node.target}(*{args}, **{kwargs}):\n" + str(e)
-
-        try:
-            if op == "call_function":
-                # patch start 
-                if 'npu.npu_fusion_attention' in str(node.target):
-                    if 'actual_seq_qlen' in kwargs:
-                        kwargs['actual_seq_qlen'] = list(kwargs['actual_seq_qlen'])
-                    if 'actual_seq_kvlen' in kwargs:
-                        kwargs['actual_seq_kvlen'] = list(kwargs['actual_seq_kvlen'])
-                # patch end
-                return node.target(*args, **kwargs)
-            elif op == "call_method":
-                return getattr(args[0], node.target)(*args[1:], **kwargs)
-            elif op == "call_module":
-                if nnmodule is None:
-                    raise RuntimeError(
-                        f"Module {node.target} not found in the current module"
-                    )
-                return nnmodule(*args, **kwargs)
-            elif op == "get_attr":
-                return tracer.output_graph.get_submodule(node.target)
-            elif op == "placeholder":
-                if "example_value" not in node.meta:
-                    raise RuntimeError(
-                        f"placeholder {node.target} has no example value"
-                    )
-                return node.meta["example_value"]
-
-        except (NotImplementedError, UnsupportedFakeTensorException) as e:
-            # NB: mimic how wrap_fake_exception does it
-            from torch._dynamo.exc import unimplemented
-
-            unimplemented(make_error_message(e), from_exc=e)
-        except Exception as e:
-            raise RuntimeError(make_error_message(e)).with_traceback(
-                e.__traceback__
-            ) from e
-
-    raise AssertionError(op)
-
-
-def _register_npu_inductor_fallbacks_operation():
-    from ..npu import inductor_patch
-
-_register_npu_inductor_fallbacks_operation()
-disable_implicit_decomposition()
-torch._dynamo.utils.run_node = _patch_run_node
+from torch._dynamo.backends import common 
+from torch._dynamo.backends.common import AotAutograd
 
 def wrap_compiler(fn):
     @functools.wraps(fn)
@@ -222,6 +158,21 @@ def wrap_aot_autograd(fn):
 AotAutograd.__call__ = wrap_aot_autograd(AotAutograd.__call__)
 
 # recompute last usage for inductor scheduler 
+from torch._inductor import scheduler
+from torch._inductor.scheduler import (
+    Dep,
+    WeakDep,
+    Scheduler, 
+    SchedulerNode, 
+    SchedulerBuffer,
+    FusedSchedulerNode,
+    BaseSchedulerNode,
+    ForeachKernelSchedulerNode,
+    ExternKernelSchedulerNode,
+    NopKernelSchedulerNode,
+    WhyNoFuse,
+    MemoryDep
+    )
 
 def used_or_aliased_buffer_names(node) -> Set[str]:
     used_names: OrderedSet[str] = OrderedSet()
