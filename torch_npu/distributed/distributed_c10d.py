@@ -58,13 +58,12 @@ def _batch_isend_irecv(p2p_op_list):
             for p2p_op in p2p_op_list:
                 p2p_op.op(p2p_op.tensor, p2p_op.peer, p2p_op.group, p2p_op.tag)
         return cm.works
-    elif device.type == "npu" and isinstance(group, ProcessGroup) and group._get_backend(device).supports_coalescing:
+    elif device.type == "npu":
         if group is None:
             group = _get_default_group()
             is_multi_pg = False
         _group = group._get_backend(device)
-
-        if cann_version >= "9.0.0":
+        if isinstance(group, ProcessGroup) and group._get_backend(device).supports_coalescing and cann_version >= "9.0.0":
             # coalescing manager
             _check_p2p_op_list(p2p_op_list)
             with _coalescing_manager(group=group, device=device, async_ops=True) as cm:
