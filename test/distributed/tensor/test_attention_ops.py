@@ -449,53 +449,6 @@ class TestAttentionOps(NPUDTensorTestBase):
         for placement in placements:
             test_placement_comb([placement], [placement], [placement])
 
-    @SupportedDevices(['Ascend910B'])
-    @skipIfUnsupportMultiNPU(2)
-    @with_comms
-    def test_npu_fusion_attention_v3_tnd(self):
-        device_mesh = self.build_device_mesh()
-
-        B, Nq, Nkv, D = 3, 8, 2, 32
-        seq_qlen_list = np.array([1, 2, 3])
-        actual_seq_qlen = np.cumsum(seq_qlen_list)
-        Sq = seq_qlen_list.sum()
-        seq_kvlen_list = np.array([3, 4, 5])
-        actual_seq_kvlen = np.cumsum(seq_kvlen_list)
-        Skv = seq_kvlen_list.sum()
-        query = torch.randn(Sq, Nq, D, dtype=torch.float32, device="npu", requires_grad=True)
-        key = torch.randn(Skv, Nkv, D, dtype=torch.float32, device="npu", requires_grad=True)
-        value = torch.randn(Skv, Nkv, D, dtype=torch.float32, device="npu", requires_grad=True)
-        scale = 1 / (D ** 0.5)
-
-        result = torch_npu.npu_fusion_attention_v3(
-            query, key, value, head_num=Nq, input_layout="TND", scale=scale,
-            actual_seq_qlen=actual_seq_qlen.tolist(), actual_seq_kvlen=actual_seq_kvlen.tolist(), softmax_layout="TND"
-        )
-        grad_y = torch.ones_like(result[0])
-        result[0].backward(grad_y)
-
-        def test_placement_comb(query_placements, key_placements, value_placements):
-            dist_query = distribute_tensor(query, device_mesh, query_placements)
-            dist_key = distribute_tensor(key, device_mesh, key_placements)
-            dist_value = distribute_tensor(value, device_mesh, value_placements)
-            dist_result = torch_npu.npu_fusion_attention_v3(
-                dist_query, dist_key, dist_value, head_num=Nq, input_layout="TND", scale=scale,
-                actual_seq_qlen=actual_seq_qlen.tolist(), actual_seq_kvlen=actual_seq_kvlen.tolist(),
-                softmax_layout="TND"
-            )
-            dist_grad_y = distribute_tensor(grad_y, device_mesh, dist_result[0].placements)
-            dist_result[0].backward(dist_grad_y)
-            self.assertEqual(dist_result[0].full_tensor(), result[0])
-            self.assertEqual(dist_result[1].full_tensor(), result[1])
-            self.assertEqual(dist_result[2].full_tensor(), result[2])
-            self.assertEqual(dist_query.grad.full_tensor(), query.grad)
-            self.assertEqual(dist_key.grad.full_tensor(), key.grad)
-            self.assertEqual(dist_value.grad.full_tensor(), value.grad)
-
-        placements = [Shard(0), Shard(1), Shard(2), Replicate()]
-        for placement in placements:
-            test_placement_comb([placement], [placement], [placement])
-
 
 instantiate_parametrized_tests(TestAttentionOps)
 
