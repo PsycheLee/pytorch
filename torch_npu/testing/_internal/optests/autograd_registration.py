@@ -6,6 +6,7 @@ import torch
 import torch.utils._pytree as pytree
 import torch.testing._internal.optests.autograd_registration
 
+
 @contextlib.contextmanager
 def set_autograd_fallback_mode(mode):
     prev = torch._C._get_autograd_fallback_mode()
