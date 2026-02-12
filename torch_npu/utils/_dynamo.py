@@ -1,6 +1,7 @@
 import os
 import inspect
 import sys
+import os	 
 from typing import Dict, List
 
 import torch
@@ -194,9 +195,12 @@ def patch_inductor_wrapper():
     
     def new_init(self, mode, options, dynamic):
         src_init(self, mode, options, dynamic)
-        if self.config.get("npu_backend") == "mlir" or torch._inductor.config.npu_backend == "mlir": 
+        if self.config.get("npu_backend") == "mlir" or torch._inductor.config.npu_backend == "mlir":
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
-    
+            device_id = torch_npu.npu.current_device()
+            torch_npu._C._recovery_all_npu_stream(device_id)
+        elif self.config.get("npu_backend") == "dvm" or torch._inductor.config.npu_backend == "dvm":
+            os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.apply_options = new_apply_options
     _TorchCompileInductorWrapper.__init__ = new_init
