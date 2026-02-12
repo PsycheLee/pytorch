@@ -17,6 +17,7 @@ os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 import torch
 from torch.distributed.fsdp import sharded_grad_scaler
 from torch.utils.checkpoint import DefaultDeviceType
+from .testing._internal.optests.autograd_registration import _apply_optest_patch
 import torch_npu
 
 acc = torch._C._get_accelerator()
@@ -188,6 +189,7 @@ def _apply_class_patches():
     _apply_npu_format_patch()
     _apply_fsdp_patch()
     _apply_npugraph_tree_methods()
+    _apply_optest_patch()
 
 
 def _apply_distributed_methods_patch():
