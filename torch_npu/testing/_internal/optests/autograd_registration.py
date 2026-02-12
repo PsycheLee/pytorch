@@ -4,7 +4,7 @@ import contextlib
 
 import torch
 import torch.utils._pytree as pytree
-
+import torch.testing._internal.optests.autograd_registration
 
 @contextlib.contextmanager
 def set_autograd_fallback_mode(mode):
@@ -137,5 +137,4 @@ def npu_autograd_registration_check(op, args, kwargs):
 
 
 def _apply_optest_patch():
-    import torch.testing._internal.optests.autograd_registration
     autograd_registration.autograd_registration_check = npu_autograd_registration_check
