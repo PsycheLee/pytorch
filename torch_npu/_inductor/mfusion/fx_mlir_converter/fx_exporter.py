@@ -201,24 +201,36 @@ def _get_op_target(op_name: str) -> Any:
         curr = torch.ops
         for p in parts:
             curr = getattr(curr, p)
-        if isinstance(curr, torch._ops.OpOverloadPacket):
+
+        # If we got a packet (e.g. torch.ops.aten.expand), try to get .default
+        if isinstance(curr, torch._ops.OpOverloadPacket) and hasattr(curr, "default"):
             return curr.default
+
         return curr
     except AttributeError:
         raise NotImplementedError(f"unknown op: {op_name}")
 
 
-def _convert_arg_by_schema(arg_value: Any, schema_arg_type: Any) -> Any:
+def _convert_arg_by_schema(arg_value: Any, schema_arg_type: Any, arg_name: str) -> Any:
     """Converts argument values based on the expected schema type (e.g. enum conversion)."""
-    if str(schema_arg_type) == "ScalarType":  # internal repr for dtype
+    schema_type_str = str(schema_arg_type)
+    if (
+        arg_name == "dtype" or "ScalarType" in schema_type_str
+    ):  # internal repr for dtype
         if isinstance(arg_value, int) and arg_value in INT_TO_TORCH_DTYPE:
             return INT_TO_TORCH_DTYPE[arg_value]
-    elif str(schema_arg_type) == "Layout":
+    elif arg_name == "layout" or "Layout" in schema_type_str:
         if isinstance(arg_value, int) and arg_value in INT_TO_TORCH_LAYOUT:
             return INT_TO_TORCH_LAYOUT[arg_value]
-    elif str(schema_arg_type) == "MemoryFormat":
+    elif arg_name == "memory_format" or "MemoryFormat" in schema_type_str:
         if isinstance(arg_value, int) and arg_value in INT_TO_TORCH_MEMORY_FORMAT:
             return INT_TO_TORCH_MEMORY_FORMAT[arg_value]
+    elif arg_name == "device" or "Device" in schema_type_str:
+        if isinstance(arg_value, str):
+            return torch.device(arg_value)
+    elif schema_type_str in ["int[]", "SymInt[]", "List[int]"]:
+        if isinstance(arg_value, list):
+            return tuple(arg_value)
     return arg_value
 
 
@@ -538,10 +550,18 @@ class FxExporter:
                 if i < len(schema_args):
                     arg_schema = schema_args[i]
                     arg_type = arg_schema.type
-                    val = _convert_arg_by_schema(arg_val, arg_type)
+                    val = _convert_arg_by_schema(arg_val, arg_type, arg_schema.name)
 
                     if arg_schema.kwarg_only:
-                        kwargs[arg_schema.name] = val
+                        # Only add kwarg if it's not the default value.
+                        # This avoids issues with inductor lowerings that don't expect
+                        # certain optional arguments even if they are in the schema.
+                        has_default = False
+                        if hasattr(arg_schema, "has_default_value"):
+                            has_default = arg_schema.has_default_value()
+
+                        if not (has_default and val == arg_schema.default_value):
+                            kwargs[arg_schema.name] = val
                     else:
                         # Check for default value support
                         has_default = False

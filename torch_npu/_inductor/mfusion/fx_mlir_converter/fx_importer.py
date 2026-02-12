@@ -104,12 +104,11 @@ def import_mlir_module_from_fx(gm: torch.fx.GraphModule) -> ir.Module:
     for origin, producer in final_producers.items():
         user_inputs_to_mutate[producer.name] = origin.name
 
-    # Transform in-place ops to functional ops for MLIR import
+    # Transform in-place to functional
     for node in gm.graph.nodes:
         if node.op == "call_function":
             if node.target == torch.ops.aten.copy_.default:
                 node.target = torch.ops.aten.copy.default
-            # Handle standard string-based targets if necessary
             elif (
                 getattr(node.target, "__name__", "") == "copy_"
                 and getattr(node.target, "__module__", "") == "torch.ops.aten"

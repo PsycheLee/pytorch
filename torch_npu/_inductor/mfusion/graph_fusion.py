@@ -426,12 +426,12 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     example_inputs = [
         node.meta.get("val") for node in graph.nodes if node.op == "placeholder"
     ]
-    _mfusion_print_fx_graph(gm, "# Before torch-mlir -> fx, FX Graph:")
+    _mfusion_print_fx_graph(gm, "# Before fx -> torch-mlir, FX Graph:")
 
     # 1.fx -> torch-mlir
     mlir_module = import_mlir_module_from_fx(gm)
     mlir_str = str(mlir_module)
-    _mfusion_print_mlir(mlir_str, "# After torch-mlir -> fx, MLIR Module:")
+    _mfusion_print_mlir(mlir_str, "# After fx -> torch-mlir, MLIR Module:")
 
     # 2.graph fusion
     skip_mfusion = os.getenv("MFUSION_SKIP_FUSION", "0") == "1"
@@ -467,17 +467,29 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     if example_inputs and all(x is not None for x in example_inputs):
         from torch.fx.passes.fake_tensor_prop import FakeTensorProp
 
-        mode = nullcontext()
+        mode = None
         for x in example_inputs:
             if hasattr(x, "fake_mode"):
                 mode = x.fake_mode
                 break
-        with mode:
-            FakeTensorProp(gm).propagate(*example_inputs)
-    _propagate_subgraph_meta_from_main(gm)
-    _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
 
+        # Use the provided mode or try to get the active one
+        if mode is None:
+            try:
+                from torch._subclasses.fake_tensor import get_fake_mode
+
+                mode = get_fake_mode()
+            except ImportError:
+                pass
+
+        if mode:
+            with mode:
+                FakeTensorProp(gm, mode=mode).propagate(*example_inputs)
+        else:
+            FakeTensorProp(gm).propagate(*example_inputs)
+    # _propagate_subgraph_meta_from_main(gm)
     gm.recompile()
+    _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
 
 
 def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule) -> None:
