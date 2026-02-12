@@ -475,6 +475,7 @@ def mfusion_graph_fusion(graph: Graph) -> None:
         with mode:
             FakeTensorProp(gm).propagate(*example_inputs)
     _propagate_subgraph_meta_from_main(gm)
+    gm.recompile()
     _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
 
     gm.recompile()
