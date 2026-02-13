@@ -444,7 +444,7 @@ class TileGenerator:
             self.descend_all_low_dims()
             break
         self.add_extra_options()
-        if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
+        if self.npu_kernel_type == NPUKernelType.SIMT_ONLY and len(self.configs) > 0:
             self.configs.sort(key=lambda x: x.kwargs['remain_programs'], reverse=False)
             if self.configs[0].kwargs['remain_programs'] == 0:
                 split_index = len(self.configs)
