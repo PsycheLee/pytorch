@@ -620,47 +620,71 @@ def add_header_to_template_file():
             file.write(template_content)
 
 
-def process_template_files():
+def process_template_files(extra_dirs=None):
     import re
     import os
     import stat
+    import fnmatch
 
-    # 检查环境变量
-    env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
-    if not env_aclnn_extension_switch:
+    # 检查环境变量，确保值为"true"才处理
+    env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH', 'false')
+    if env_aclnn_extension_switch.lower() != "true":
         return
 
-    # 定义需要处理的目录和文件
+    current_dir = os.path.dirname(os.path.realpath(__file__))
     directories = [
-        os.path.join(os.path.dirname(os.path.realpath(__file__)), "autograd/templates"),
-        os.path.join(os.path.dirname(os.path.realpath(__file__)), "templates"),
-        os.path.join(os.path.dirname(os.path.realpath(__file__)), "csrc/aten"),
-        os.path.join(os.path.dirname(os.path.realpath(__file__)), "op_plugin")
+        os.path.join(current_dir, "autograd/templates"),
+        os.path.join(current_dir, "templates")
     ]
 
-    # 定义需要处理的文件列表
-    template_files = [
-        "Functions.cpp", "python_functions.cpp", "VariableType.cpp", "ADInplaceOrViewType.cpp",
-        "CustomRegisterSchema.cpp", "RegisterFunctionalization.cpp", "CustomRedispatch.cpp", "CustomFunctions.cpp",
-        "ADInplaceOrViewType_0.cpp", "ADInplaceOrViewTypeEverything.cpp",
-        "python_functions_1.cpp", "python_functionsEverything.cpp", "python_functions_0.cpp",
-        "VariableTypeEverything.cpp", "VariableType_0.cpp"
-    ]
+    # 添加额外的目录
+    if extra_dirs:
+        if isinstance(extra_dirs, list):
+            directories.extend(extra_dirs)
+        else:
+            directories.append(extra_dirs)
 
-    # 处理每个目录下的文件
+    # 定义需要处理的文件模式
+    file_patterns = ["*.cpp", "*.h"]
+    
+    # 递归搜索并处理所有匹配的文件
     for directory in directories:
-        for template in template_files:
-            template_path = os.path.join(directory, template)
-            if os.path.exists(template_path):
-                PathManager.check_directory_path_readable(template_path)
-                with open(template_path, "r") as file:
-                    template_content = file.read()
+        if not os.path.exists(directory):
+            continue
+            
+        for root, dirs, files in os.walk(directory):
+            # 跳过一些不需要处理的目录
+            if "__pycache__" in root or ".git" in root:
+                continue
                 
-                # 更通用的正则表达式，匹配更多情况
-                template_content = re.sub(r'#include\s*["<]torch_npu/', '#include "', template_content)
-                
-                with os.fdopen(os.open(template_path, os.O_WRONLY, stat.S_IWUSR | stat.S_IRUSR), "w") as file:
-                    file.write(template_content)
+            for file in files:
+                # 检查文件是否匹配模式
+                if any(fnmatch.fnmatch(file, pattern) for pattern in file_patterns):
+                    file_path = os.path.join(root, file)
+                    
+                    try:
+                        # 确保文件有读权限
+                        if not os.access(file_path, os.R_OK):
+                            os.chmod(file_path, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+                        
+                        with open(file_path, "r", encoding="utf-8") as f:
+                            content = f.read()
+                        
+                        # 检查文件是否包含torch_npu路径
+                        if "torch_npu/" in content:
+                            # 替换所有包含torch_npu/的include语句
+                            new_content = re.sub(r'#include\s*["<]torch_npu/', '#include "', content, flags=re.IGNORECASE)
+                            
+                            # 如果内容有变化，才写入文件
+                            if new_content != content:
+                                # 确保文件有写权限
+                                if not os.access(file_path, os.W_OK):
+                                    os.chmod(file_path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
+                                
+                                with open(file_path, "w", encoding="utf-8") as f:
+                                    f.write(new_content)
+                    except Exception:
+                        continue
 
 
 def enable_opplugin() -> bool:

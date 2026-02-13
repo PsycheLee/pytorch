@@ -790,6 +790,10 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
             selector,
             native_functions
         )
+    
+    # 在所有文件生成完成后处理torch_npu路径
+    from torchnpugen.utils import process_template_files
+    process_template_files(output_dir)
 
 
 def apply_torchgen_patch():
@@ -798,8 +802,6 @@ def apply_torchgen_patch():
     # generate default arguments
     JIT_TO_CPP_DEFAULT["contiguous_format"] = "c10::MemoryFormat::Contiguous"
     add_header_to_template_file()
-    from torchnpugen.utils import process_template_files
-    process_template_files()
     dispatcher.arguments = native.arguments
 
 
