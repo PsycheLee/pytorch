@@ -104,6 +104,12 @@ def get(name: str) -> Payload:
         return entry.payload
 
 
+def print_registry() -> None:
+    with _lock:
+        for name, entry in _registry.items():
+            logger.warning('subgraph_name: %s, payload: %s', name, entry.payload)
+
+
 def _unregister(name: str, token_id: int) -> None:
     with _lock:
         entry = _registry.get(name)
@@ -111,6 +117,7 @@ def _unregister(name: str, token_id: int) -> None:
             return
         entry.token_ids.discard(token_id)
         if not entry.token_ids:
+            logger.warning("unregister subgraph_name: %s", name)
             _registry.pop(name, None)
 
 
