@@ -620,7 +620,7 @@ def add_header_to_template_file():
             file.write(template_content)
 
 
-def process_template_files():
+def process_template_files(extra_dirs=None):
     import re
     import os
     import stat
@@ -633,17 +633,28 @@ def process_template_files():
 
     # 获取当前文件所在目录
     current_dir = os.path.dirname(os.path.realpath(__file__))
+    parent_dir = os.path.dirname(current_dir)
     
-    # 定义需要处理的目录
-    # 注意：这里需要根据实际生成文件的位置进行调整
-    # 通常生成的文件会输出到指定的output_dir，而不是源代码目录
     directories = [
         # 模板文件目录
         os.path.join(current_dir, "autograd/templates"),
         os.path.join(current_dir, "templates"),
         # 父目录，用于递归搜索生成的文件
-        os.path.dirname(current_dir)
+        parent_dir,
+        # 常见的输出目录
+        os.path.join(parent_dir, "csrc/aten"),
+        # 其他可能的输出目录
+        os.path.join(parent_dir, "csrc"),
+        os.path.join(parent_dir, "torch_npu/csrc/aten"),
+        os.path.join(parent_dir, "torch_npu/csrc")
     ]
+
+    # 添加额外的目录
+    if extra_dirs:
+        if isinstance(extra_dirs, list):
+            directories.extend(extra_dirs)
+        else:
+            directories.append(extra_dirs)
 
     # 定义需要处理的文件模式
     file_patterns = ["*.cpp", "*.h"]
@@ -655,28 +666,37 @@ def process_template_files():
             
         for root, dirs, files in os.walk(directory):
             # 跳过一些不需要处理的目录
-            if "__pycache__" in root:
+            if "__pycache__" in root or ".git" in root:
                 continue
                 
             for file in files:
                 # 检查文件是否匹配模式
                 if any(fnmatch.fnmatch(file, pattern) for pattern in file_patterns):
                     file_path = os.path.join(root, file)
+                    
                     try:
-                        with open(file_path, "r") as f:
+                        # 确保文件有读权限
+                        if not os.access(file_path, os.R_OK):
+                            os.chmod(file_path, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+                        
+                        with open(file_path, "r", encoding="utf-8") as f:
                             content = f.read()
                         
                         # 检查文件是否包含torch_npu路径
                         if "torch_npu/" in content:
                             # 替换所有包含torch_npu/的include语句
-                            new_content = re.sub(r'#include\s*["<]torch_npu/', '#include "', content)
+                            # 使用更灵活的正则表达式匹配不同的格式
+                            new_content = re.sub(r'#include\s*["<]torch_npu/', '#include "', content, flags=re.IGNORECASE)
                             
                             # 如果内容有变化，才写入文件
                             if new_content != content:
-                                with open(file_path, "w") as f:
+                                # 确保文件有写权限
+                                if not os.access(file_path, os.W_OK):
+                                    os.chmod(file_path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
+                                
+                                with open(file_path, "w", encoding="utf-8") as f:
                                     f.write(new_content)
-                    except Exception as e:
-                        print(f"Error processing file {file_path}: {e}")
+                    except Exception:
                         continue
 
 
