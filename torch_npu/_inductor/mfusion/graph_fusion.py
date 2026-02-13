@@ -541,8 +541,8 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     gm.recompile()
 
 
-def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule) -> None:
-    payload = _get_mfusion_payload_from_fallback(fallback_kernel)
+def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule, payload) -> None:
+    # payload is already passed in from caller
     sub_gm._mfusion = True
     ktype = "mix" if _mfusion_has_matmul(sub_gm) else "vector"
     cg = DvmCodegenInterpreter(sub_gm, ktype=ktype, is_dynamic=payload.is_dynamic)
@@ -751,7 +751,7 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
     if use_akg:
         _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm, payload)
     else:
-        _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm)
+        _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm, payload)
 
 
 class MFusionPatch:
