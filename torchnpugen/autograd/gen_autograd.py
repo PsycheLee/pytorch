@@ -24,7 +24,7 @@ import os
 from torchgen.packaged.autograd.gen_inplace_or_view_type import gen_inplace_or_view_type
 from torchgen.packaged.autograd.gen_autograd_functions import gen_autograd_functions_lib
 
-from torchnpugen.utils import get_torchgen_dir, gen_custom_yaml_path
+from torchnpugen.utils import get_torchgen_dir, gen_custom_yaml_path, process_template_files
 from .gen_variable_type import (
     gen_variable_type, gen_variable_type_head
 )
@@ -64,6 +64,9 @@ def gen_autograd(
 
     # Generate python_functions.h/cpp
     gen_autograd_functions_python(out, differentiability_infos, template_path)
+    
+    # 处理生成文件中的torch_npu路径
+    process_template_files()
 
 
 def main() -> None:
