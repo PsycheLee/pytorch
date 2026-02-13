@@ -21,3 +21,24 @@ csrc/aten/VariableType_0.cpp:12:#include "torch_npu/csrc/aten/CustomRedispatch.h
 
 static ::std::tuple<at::Tensor,at::Tensor> _thnn_fused_gru_cell(const at::Tensor & input_gates, const at::Tensor & hidden_gates, const at::Tensor & hx, const ::std::optional<at::Tensor> & input_bias={}, const ::std::optional<at::Tensor> & hidden_bias={});
 static ::std::tuple<at::Tensor,at::Tensor> _unique(const at::Tensor & self, bool sorted=true, bool return_inverse=false);
+
+Starting to process template files. ACLNN_EXTENSION_SWITCH=TRUE
+Processing directories: ['/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/autograd/templates', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/templates', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/csrc/aten', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/csrc', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/csrc/aten', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/csrc']
+Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/autograd/templates
+Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/templates
+Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages
+Directory does not exist: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/csrc/aten
+Directory does not exist: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/csrc
+Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/csrc/aten
+Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/csrc
+Processing complete. Total files processed: 9423, Modified files: 0
+Starting to process template files. ACLNN_EXTENSION_SWITCH=TRUE
+Processing directories: ['/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/autograd/templates', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/templates', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/csrc/aten', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/csrc', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/csrc/aten', '/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/csrc']
+Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/autograd/templates
+Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/templates
+Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages
+Directory does not exist: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/csrc/aten
+Directory does not exist: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/csrc
+Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/csrc/aten
+Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/csrc
+Processing complete. Total files processed: 9423, Modified files: 0
