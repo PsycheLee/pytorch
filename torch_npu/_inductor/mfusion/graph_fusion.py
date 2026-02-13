@@ -620,8 +620,8 @@ def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, is_dynamic: bo
     return kernel_name
 
 
-def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule) -> None:
-    payload = _get_mfusion_payload_from_fallback(fallback_kernel)
+def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, payload) -> None:
+    # payload is already passed in from caller
     mlir = payload.mlir
     if not mlir:
         raise RuntimeError("mfusion custom_op has no mlir string input")
@@ -706,17 +706,61 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule) 
 
 
 def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
-    logger.warning('generate fallback kernel: %s', fallback_kernel)
+    logger.debug('generate fallback kernel: %s', fallback_kernel)
     if not _is_mfusion_op(fallback_kernel):
         return MFusionPatch._orig_generate_fallback_kernel(self, fallback_kernel, args)
 
-    logger.warning('generate dvm/akg kernel...')
-    sub_gm = _get_mfusion_orig_graph(fallback_kernel)
+    logger.warning('generate dvm/akg kernel: %s', fallback_kernel)
+
+    # Get subgraph_name directly from args[-1], bypassing fallback_kernel.get_origin_node()
+    if not args or len(args) == 0:
+        raise RuntimeError(
+            "mfusion fallback_kernel args is empty. "
+            f"fallback_kernel={fallback_kernel.python_kernel_name}. "
+            f"This indicates a bug in mfusion custom_op creation."
+        )
+
+    subgraph_name = args[-1]
+
+    if not isinstance(subgraph_name, str):
+        raise RuntimeError(
+            f"mfusion subgraph_name must be a string, but got {type(subgraph_name).__name__}: "
+            f"{repr(subgraph_name)}. "
+            f"args length={len(args)}, args={args}. "
+            f"fallback_kernel={fallback_kernel.python_kernel_name}. "
+            f"The last argument should be subgraph_name (str). "
+            f"Please check mfusion custom_op definition."
+        )
+
+    if not subgraph_name.strip():
+        raise RuntimeError(
+            f"mfusion subgraph_name is empty or whitespace-only. "
+            f"subgraph_name={repr(subgraph_name)}. "
+            f"args={args}. "
+            f"fallback_kernel={fallback_kernel.python_kernel_name}."
+        )
+
+    try:
+        payload = subgraph_registry.get(subgraph_name)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to get mfusion payload for subgraph_name='{subgraph_name}'. "
+            f"Error: {exc}. "
+            f"fallback_kernel={fallback_kernel.python_kernel_name}. "
+            f"Please verify that '{subgraph_name}' is registered in subgraph_registry."
+        ) from exc
+
+    sub_gm = _ensure_graph_module(payload.fx_gm)
     if sub_gm is None:
-        raise RuntimeError("mfusion custom_op has no __orig_graph__")
+        raise RuntimeError(
+            f"mfusion custom_op has no fx_gm. "
+            f"subgraph_name='{subgraph_name}', "
+            f"fallback_kernel={fallback_kernel.python_kernel_name}."
+        )
+
     use_akg = os.getenv("TORCHINDUCTOR_USE_AKG", "0") == "1"
     if use_akg:
-        _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm)
+        _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm, payload)
     else:
         _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm)
 
