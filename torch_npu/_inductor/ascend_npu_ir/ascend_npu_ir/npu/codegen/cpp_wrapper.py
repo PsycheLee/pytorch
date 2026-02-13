@@ -56,11 +56,38 @@ def cpp_launcher(signature, kernel_name, ranks, dynamic=False) -> str:
         )
         py_args_format = "iKkkLOOOOO" + ''.join([_format_of(_extracted_ty(ty)) + ('' if "torch." in ty else _format_of(_extracted_ty(ty)) + 'L' + 'L' * ranks[i] * 2) for i, ty in signature.items()])
         return f"""
-#include <cpp_common.h>
-#include <stdbool.h>
-#include <string>
+#define PY_SSIZE_T_CLEAN
+#include <Python.h>
+
 #include <dlfcn.h>
+#include <functional>
 #include <iostream>
+#include <string>
+
+#include <torch_npu/csrc/core/npu/NPUMacros.h>
+#include <torch_npu/csrc/inductor/mlir/hacl_rt.h>
+
+TORCH_NPU_API rtError_t common_launch(
+    char* kernelName,
+    const void* func,
+    uint32_t gridX,
+    void* args,
+    uint32_t argsSize,
+    rtStream_t stream);
+TORCH_NPU_API rtError_t common_launch_dyn(
+    char* kernelName,
+    void* func,
+    void* tiling_func,
+    int64_t tilingSize,
+    void* arg_tiling_host,
+    void* arg_tiling_device,
+    uint32_t gridX,
+    void* args,
+    uint32_t argsSize,
+    rtStream_t stream);
+TORCH_NPU_API void opcommand_call(
+    const char* name,
+    std::function<int()> launch_call);
 
 typedef struct _DevicePtrInfo {{
   void *dev_ptr;
@@ -275,9 +302,36 @@ PyMODINIT_FUNC PyInit___launcher(void) {{
     arg_decls = ', '.join(f"{_ty_to_cpp(ty)} arg{i}" for i, ty in signature.items())
     py_args_format = "iKKOOO" + ''.join([_format_of(_extracted_ty(ty)) for ty in signature.values()])
     return f"""
-#include <cpp_common.h>
-#include <stdbool.h>
+#define PY_SSIZE_T_CLEAN
+#include <Python.h>
+
+#include <functional>
 #include <string>
+
+#include <torch_npu/csrc/core/npu/NPUMacros.h>
+#include <torch_npu/csrc/inductor/mlir/hacl_rt.h>
+
+TORCH_NPU_API rtError_t common_launch(
+    char* kernelName,
+    const void* func,
+    uint32_t gridX,
+    void* args,
+    uint32_t argsSize,
+    rtStream_t stream);
+TORCH_NPU_API rtError_t common_launch_dyn(
+    char* kernelName,
+    void* func,
+    void* tiling_func,
+    int64_t tilingSize,
+    void* arg_tiling_host,
+    void* arg_tiling_device,
+    uint32_t gridX,
+    void* args,
+    uint32_t argsSize,
+    rtStream_t stream);
+TORCH_NPU_API void opcommand_call(
+    const char* name,
+    std::function<int()> launch_call);
 
 typedef struct _DevicePtrInfo {{
   void *dev_ptr;

@@ -1,13 +1,16 @@
 #ifndef BUILD_LIBTORCH
-#include "torch_npu/csrc/inductor/mlir/cpp_common.h"
-
+#include <functional>
 #include <dlfcn.h>
 #include <memory>
 #include <string.h>
 #include <sys/syscall.h>
 #include <torch_npu/csrc/framework/OpCommand.h>
 #include <torch_npu/csrc/profiler/profiler_mgr.h>
+#include <torch_npu/csrc/core/npu/NPUMacros.h>
+#include <torch_npu/csrc/inductor/mlir/hacl_rt.h>
 
+#include "third_party/acl/inc/acl/acl_base.h"
+#include "third_party/acl/inc/acl/acl_rt.h"
 #include "third_party/acl/inc/experiment/msprof/toolchain/prof_api.h"
 #include "third_party/acl/inc/experiment/msprof/toolchain/prof_common.h"
 
