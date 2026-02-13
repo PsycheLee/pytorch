@@ -275,24 +275,10 @@ class NPUTritonScheduling(TritonScheduling):
         self.scheduler.free_buffers()
         return None
 
-    def define_kernel(self, src_code, node_schedule, kernel, traced_graph_hash=None):
+    def define_kernel(self, src_code, node_schedule, kernel, traced_graph_hash: str):
         wrapper = V.graph.wrapper_code
-        
-        # Determine cache key based on whether traced_graph_hash is None
-        if traced_graph_hash is not None:
-            # Use (src_code, traced_graph_hash) as cache key
-            cache_key = (src_code, traced_graph_hash)
-            is_cv_mode = False
-        else:
-            # Use only src_code as cache key
-            cache_key = src_code
-            is_cv_mode = True
-        
-        # Check cache
-        if cache_key in wrapper.src_to_kernel:
-            kernel_name = wrapper.src_to_kernel[cache_key]
-            
-            # Handle replacement when dump_fx_graph is enabled
+        if (src_code, traced_graph_hash) in wrapper.src_to_kernel:
+            kernel_name = wrapper.src_to_kernel[(src_code, traced_graph_hash)]
             if npu_config.dump_fx_graph:
                 src_code = src_code.replace(str(Placeholder.DESCRIPTIVE_NAME), kernel_name)
                 subs_name = kernel_name if config.triton.unique_kernel_names else "triton_"
@@ -300,7 +286,7 @@ class NPUTritonScheduling(TritonScheduling):
                 if traced_graph_hash:
                     src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
                     src_code = src_code.replace('TRACED_GRAPH_DIR', npu_config.traced_fx_graph_cache)
-        elif not is_cv_mode:
+        else:
             fused_name = (
                 get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
                 if config.triton.descriptive_names
@@ -322,7 +308,6 @@ class NPUTritonScheduling(TritonScheduling):
             src_code = src_code.replace(str(Placeholder.DESCRIPTIVE_NAME), kernel_name)
             src_code = src_code.replace(str(Placeholder.KERNEL_NAME), subs_name)
             if traced_graph_hash:
-                # traced_graph_hash is definitely not None in non-cv mode
                 src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
                 src_code = src_code.replace('TRACED_GRAPH_DIR', npu_config.traced_fx_graph_cache)
 
