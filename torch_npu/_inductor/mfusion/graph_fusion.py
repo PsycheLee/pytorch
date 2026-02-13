@@ -87,25 +87,85 @@ def _build_fake_inputs_from_meta(meta_vals: list[Any]) -> Optional[list[Any]]:
     return args
 
 
+def _mfusion_safe_repr(obj: Any, max_len: int = 240) -> str:
+    try:
+        text = repr(obj)
+    except Exception as exc:
+        text = f"<repr_failed: {type(obj).__name__}: {exc!r}>"
+    if len(text) > max_len:
+        return text[:max_len] + "...(truncated)"
+    return text
+
+
 def _extract_subgraph_name_from_arg(
     arg: Any, gm: Optional[GraphModule]
 ) -> Optional[str]:
     if isinstance(arg, str):
         return arg
-    if isinstance(arg, Node) and arg.op == "get_attr" and gm is not None:
+    if (
+        isinstance(arg, Node)
+        and arg.op == "get_attr"
+        and gm is not None
+        and isinstance(arg.target, str)
+    ):
         return getattr(gm, arg.target, None)
     return None
 
 
 def _get_subgraph_name_from_node(node: Node) -> str:
     if not node.args:
-        raise RuntimeError("mfusion custom_op missing subgraph_name arg")
-    subgraph_name = _extract_subgraph_name_from_arg(
-        node.args[-1], node.graph.owning_module
-    )
-    if not isinstance(subgraph_name, str) or not subgraph_name.strip():
         raise RuntimeError(
-            f"mfusion custom_op has invalid subgraph_name: {subgraph_name!r}"
+            "mfusion custom_op missing subgraph_name arg. "
+            f"node_name={node.name}, node_op={node.op}, "
+            f"node_target={_mfusion_safe_repr(getattr(node, 'target', None))}, args_len=0"
+        )
+
+    raw_subgraph_name_arg = node.args[-1]
+    gm = node.graph.owning_module
+    subgraph_name = _extract_subgraph_name_from_arg(raw_subgraph_name_arg, gm)
+    if not isinstance(subgraph_name, str) or not subgraph_name.strip():
+        details = [
+            f"node_name={node.name}",
+            f"node_op={node.op}",
+            f"node_target={_mfusion_safe_repr(getattr(node, 'target', None))}",
+            f"args_len={len(node.args)}",
+            f"arg_type={type(raw_subgraph_name_arg).__name__}",
+            f"arg_value={_mfusion_safe_repr(raw_subgraph_name_arg)}",
+            f"resolved_type={type(subgraph_name).__name__}",
+            f"resolved_value={_mfusion_safe_repr(subgraph_name)}",
+        ]
+
+        if isinstance(raw_subgraph_name_arg, str):
+            if not raw_subgraph_name_arg.strip():
+                details.append("arg_string_is_blank=True")
+        elif isinstance(raw_subgraph_name_arg, Node):
+            details.extend(
+                [
+                    f"arg_node_name={raw_subgraph_name_arg.name}",
+                    f"arg_node_op={raw_subgraph_name_arg.op}",
+                    f"arg_node_target={_mfusion_safe_repr(getattr(raw_subgraph_name_arg, 'target', None))}",
+                ]
+            )
+            if raw_subgraph_name_arg.op == "get_attr":
+                details.append(f"owning_module_present={gm is not None}")
+                if gm is not None:
+                    if isinstance(raw_subgraph_name_arg.target, str):
+                        has_attr = hasattr(gm, raw_subgraph_name_arg.target)
+                        details.append(f"gm_has_attr={has_attr}")
+                        if has_attr:
+                            attr_val = getattr(gm, raw_subgraph_name_arg.target)
+                            details.append(
+                                f"gm_attr_value={_mfusion_safe_repr(attr_val)}"
+                            )
+                    else:
+                        details.append("arg_get_attr_target_is_not_str=True")
+            else:
+                details.append("arg_node_is_not_get_attr=True")
+
+        raise RuntimeError(
+            "mfusion custom_op subgraph_name resolution failed. "
+            "Expected last arg to be a non-empty str, or a get_attr node that resolves to one. "
+            + ", ".join(details)
         )
     return subgraph_name
 
