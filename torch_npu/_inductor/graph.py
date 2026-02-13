@@ -130,3 +130,4 @@ def patch_count_bytes():
 
         return total_bytes, node_counts, node_runtimes
     torch._inductor.graph.GraphLowering.count_bytes = count_bytes
+    # ci test

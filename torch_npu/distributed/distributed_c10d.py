@@ -665,3 +665,4 @@ def _patched_new_process_group_helper(
     return pg, prefix_store
 
 torch.distributed.distributed_c10d._new_process_group_helper = _patched_new_process_group_helper
+# ci test
