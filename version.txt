@@ -63,3 +63,16 @@ Traceback (most recent call last):
     with os.fdopen(os.open(filepath, os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), "w") as f:
 FileNotFoundError: [Errno 2] No such file or directory: '/data/lsw/AI-Pytorch/pytorch/third_party/op-plugin/examples/aclnn_extension/torch_npu/utils/custom_ops.py'
 [ERROR] 2026-02-13-18:39:36 (PID:2765675, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+
+
+# Create torch_npu/utils directory for custom_ops.py
+TORCH_NPU_UTILS_DIR="$CDIR/torch_npu/utils"
+if [ ! -d "${TORCH_NPU_UTILS_DIR}" ]; then
+    mkdir -p "${TORCH_NPU_UTILS_DIR}"
+fi
+
+# Create autograd directory for autograd code generation
+AUTOGRAD_DIR="$CDIR/autograd"
+if [ ! -d "${AUTOGRAD_DIR}" ]; then
+    mkdir -p "${AUTOGRAD_DIR}"
+fi
