@@ -63,7 +63,6 @@ from torch._inductor.kernel.flex_attention import (
     create_num_blocks_fake_generator
 )
 
-log = logging.getLogger(__name__)
 aten = torch.ops.aten
 Expr = sympy.Expr
 
