@@ -304,7 +304,21 @@ python test/distributed/test_hccl_op_expansion_mode.py || { echo "错误：单�
 
 # 验证日志输出
 echo "3. 验证日志输出..."
-python verify_expansion_mode.py 2>&1 | grep "expansion mode configured" || { echo "警告：未找到日志输出"; }
+python verify_expansion_mode.py 2>&1
+
+# 在Ascend plog日志文件中搜索展开模式配置信息
+PLOG_PATH="${ASCEND_PROCESS_LOG_PATH:-$HOME/ascend/log/plog}"
+echo "   搜索plog日志路径: $PLOG_PATH"
+if grep -r "expansion mode configured" "$PLOG_PATH"/ 2>/dev/null; then
+    echo "✓ 在plog日志中找到展开模式配置信息"
+else
+    # 回退搜索整个ascend日志目录
+    if grep -r "expansion mode configured" "$HOME/ascend/log/" 2>/dev/null; then
+        echo "✓ 在ascend日志中找到展开模式配置信息"
+    else
+        echo "警告：未在plog日志中找到展开模式配置信息，请检查ASCEND_GLOBAL_LOG_LEVEL是否>=1"
+    fi
+fi
 
 echo "======================================"
 echo "验证完成！"
