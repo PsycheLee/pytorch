@@ -620,6 +620,47 @@ def add_header_to_template_file():
             file.write(template_content)
 
 
+def process_template_files():
+    # Check if SET_GEN environment variable is set to "TRUE"
+    set_gen = os.environ.get('SET_GEN', 'FALSE')
+    if set_gen != 'TRUE':
+        return
+    
+    # Process templates in autograd/templates directory
+    autograd_template_dir = os.path.join(os.path.dirname(os.path.realpath(__file__)), "autograd/templates")
+    templates = ["Functions.cpp", "python_functions.cpp", "VariableType.cpp", "ADInplaceOrViewType.cpp"]
+    
+    for template in templates:
+        template_path = os.path.join(autograd_template_dir, template)
+        if os.path.exists(template_path):
+            PathManager.check_directory_path_readable(template_path)
+            with open(template_path, "r") as file:
+                template_content = file.read()
+            
+            # Replace "torch_npu/" with empty string in include statements
+            template_content = re.sub(r'#include "torch_npu/', '#include "', template_content)
+            
+            with os.fdopen(os.open(template_path, os.O_WRONLY, stat.S_IWUSR | stat.S_IRUSR), "w") as file:
+                file.write(template_content)
+    
+    # Process templates in templates directory
+    template_dir = os.path.join(os.path.dirname(os.path.realpath(__file__)), "templates")
+    templates = ["CustomRegisterSchema.cpp", "RegisterFunctionalization.cpp", "CustomRedispatch.cpp", "CustomFunctions.cpp"]
+    
+    for template in templates:
+        template_path = os.path.join(template_dir, template)
+        if os.path.exists(template_path):
+            PathManager.check_directory_path_readable(template_path)
+            with open(template_path, "r") as file:
+                template_content = file.read()
+            
+            # Replace "torch_npu/" with empty string in include statements
+            template_content = re.sub(r'#include "torch_npu/', '#include "', template_content)
+            
+            with os.fdopen(os.open(template_path, os.O_WRONLY, stat.S_IWUSR | stat.S_IRUSR), "w") as file:
+                file.write(template_content)
+
+
 def enable_opplugin() -> bool:
     # enable op_plugin, if path of third_party/op-plugin is valid.
     base_dir = os.path.dirname(os.path.realpath(__file__))
