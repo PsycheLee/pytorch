@@ -138,4 +138,4 @@ def npu_autograd_registration_check(op, args, kwargs):
 
 
 def _apply_optest_patch():
-    autograd_registration.autograd_registration_check = npu_autograd_registration_check
+    torch.testing._internal.optests.autograd_registration.autograd_registration_check = npu_autograd_registration_check
