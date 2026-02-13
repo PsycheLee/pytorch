@@ -726,6 +726,19 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
             None,
         )
 
+        # 为autograd_dispatch_key也生成函数头文件，确保autograd相关函数被包含
+        if autograd_dispatch_key is not None:
+            autograd_class_name = backend_indices[autograd_dispatch_key].native_function_class_name()
+            gen_dispatchkey_nativefunc_headers(
+                fm,
+                autograd_class_name,
+                cpp_namespace,
+                backend_indices,
+                grouped_native_functions,
+                autograd_dispatch_key,
+                None,
+            )
+
         for dispatch_key in [backend_dispatch_key, autograd_dispatch_key]:
             if not dispatch_key:
                 continue
