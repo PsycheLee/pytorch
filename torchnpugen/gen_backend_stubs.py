@@ -716,6 +716,40 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
             None,
         )
 
+        # 获取autograd_dispatch_key的backend_index，如果存在的话
+        autograd_backend_index = None
+        if autograd_dispatch_key is not None:
+            autograd_backend_index = backend_indices[autograd_dispatch_key]
+        
+        # 合并backend_key和autograd_dispatch_key的函数到一个列表中
+        def get_merged_grouped_native_functions():
+            merged = []
+            # 先添加backend_key支持的函数
+            merged.extend(get_supported_grouped_native_functions(grouped_native_functions, backend_indices[backend_key]))
+            # 如果有autograd_dispatch_key，添加它支持的函数
+            if autograd_backend_index is not None:
+                autograd_funcs = get_supported_grouped_native_functions(grouped_native_functions, autograd_backend_index)
+                # 去重，避免重复添加相同的函数
+                existing_func_names = {f.func.name if isinstance(f, NativeFunction) else f.out.func.name for f in merged}
+                for f in autograd_funcs:
+                    func_name = f.func.name if isinstance(f, NativeFunction) else f.out.func.name
+                    if func_name not in existing_func_names:
+                        merged.append(f)
+            return merged
+        
+        # 使用合并后的函数列表生成NPUNativeFunctions.h
+        merged_grouped_native_functions = get_merged_grouped_native_functions()
+        gen_dispatchkey_nativefunc_headers(
+            fm,
+            class_name,
+            cpp_namespace,
+            backend_indices,
+            merged_grouped_native_functions,
+            backend_key,
+            None,
+        )
+        
+        # 继续生成OpApi的头文件
         gen_dispatchkey_nativefunc_headers(
             fm,
             "NPUNativeOpApiFunctions",
