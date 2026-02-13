@@ -27,7 +27,6 @@ class TestModule(torch.nn.Module):
 
 class TestDvmByMlir(TestCase):
     
-    @unittest.skip("skip for ci pass")
     @parametrize("dtype", [torch.float16, torch.float32, torch.bfloat16])
     @parametrize("is_dynamic", [True, False])
     def test_basic_partitioning(self, dtype, is_dynamic):
