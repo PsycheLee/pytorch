@@ -709,7 +709,19 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
             f"This indicates a bug in mfusion custom_op creation."
         )
 
+    for i, arg in enumerate(args):
+        logger.warning('arg %d: %s, type: %s, repr: %s', i, arg, type(arg), _mfusion_safe_repr(arg))
     subgraph_name = args[-1]
+
+    # Handle case where subgraph_name may have been repr'd by inductor codegen
+    # e.g., "'main_fused_0_'" or '"main_fused_0_"' instead of "main_fused_0_"
+    if isinstance(subgraph_name, str):
+        # Strip matching outer quotes (single or double)
+        if (subgraph_name.startswith("'") and subgraph_name.endswith("'")) or \
+           (subgraph_name.startswith('"') and subgraph_name.endswith('"')):
+            original = subgraph_name
+            subgraph_name = subgraph_name[1:-1]
+            logger.warning('Stripped outer quotes from subgraph_name: %r -> %r', original, subgraph_name)
 
     if not isinstance(subgraph_name, str):
         raise RuntimeError(
@@ -732,6 +744,7 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
     try:
         payload = subgraph_registry.get(subgraph_name)
     except Exception as exc:
+        subgraph_registry.print_registry()
         raise RuntimeError(
             f"Failed to get mfusion payload for subgraph_name='{subgraph_name}'. "
             f"Error: {exc}. "

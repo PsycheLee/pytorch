@@ -559,6 +559,11 @@ class FxExporter:
         else:
             args = tuple(mapped_operands)
 
+        # Debug: log args before creating FX node
+        if "mfusion" in str(target):
+            for i, arg in enumerate(args):
+                logger.warning('Creating FX node for mfusion op - arg %d: %r, type: %s', i, arg, type(arg))
+
         node = self.graph.call_function(target, args, kwargs)
 
         if len(op.results) == 1:
