@@ -161,7 +161,8 @@ void checkSupportedDataType(HcclDataType type, std::string functionName)
         HCCL_DATA_TYPE_FP16,
         HCCL_DATA_TYPE_FP32,
         HCCL_DATA_TYPE_BFP16,
-        HCCL_DATA_TYPE_INT64};
+        HCCL_DATA_TYPE_INT64,
+        HCCL_DATA_TYPE_UINT64};
     TORCH_CHECK(
         supportedDataTypes.count(type) != 0,
         "HCCL "+functionName+": Unsupported data type ",
@@ -4565,6 +4566,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
         tensors_cp,
         [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
             auto hcclType = getHcclDataType(input.scalar_type());
+            std::cout << "hcclType: " << hcclType << std::endl;
             checkSupportedDataType(hcclType, functionName);
             RECORD_FUNCTION("HcclReduce", std::vector<c10::IValue>({input}));
 
