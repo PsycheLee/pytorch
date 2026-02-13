@@ -265,7 +265,7 @@ class NPUTritonScheduling(TritonScheduling):
             if only_gen_src_code:
                 return src_code
             traced_graph_hash = None
-            kernel_name, src_code = self.define_kernel(src_code, node_schedule, kernel)
+            kernel_name, src_code = self.define_kernel(src_code, node_schedule, kernel, traced_graph_hash)
 
         self.codegen_comment(node_schedule)
         kernel.call_kernel(kernel_name, template_node.node)
