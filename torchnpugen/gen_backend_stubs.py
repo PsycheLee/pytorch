@@ -123,6 +123,13 @@ _GLOBAL_PARSE_NATIVE_YAML_CACHE = {}
 ParsedYaml = namedtuple('ParsedYaml', ['native_functions', 'backend_indices'])
 
 
+def get_include_path():
+    env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
+    if env_aclnn_extension_switch:
+        return ""
+    else:
+        return "torch_npu/"
+
 def modify_func_in_native_yaml(func: str) -> str:
     # func_to_modify: {old_value: new_value}
     func_to_modify = {"matmul_backward(Tensor grad, Tensor self, Tensor other, bool[2] mask) -> (Tensor, Tensor)":
@@ -402,20 +409,20 @@ def gen_dispatcher_registrations(
 ):
     backend_index = backend_indices[backend_dispatch_key]
     ns_helper = NamespaceHelper(namespace_str="at")
-    native_func_header = """\
-#include "torch_npu/csrc/core/npu/NPURecovery.h"
-#include "torch_npu/csrc/core/npu/NpuVariables.h"
-#include "torch_npu/csrc/core/npu/NPUException.h"
+    include_path = get_include_path()
+    native_func_header = f"""\n#include "{include_path}csrc/core/npu/NPURecovery.h"
+#include "{include_path}csrc/core/npu/NpuVariables.h"
+#include "{include_path}csrc/core/npu/NPUException.h"
 #ifndef BUILD_LIBTORCH
-#include "torch_npu/csrc/profiler/utils.h"
+#include "{include_path}csrc/profiler/utils.h"
 #endif
 
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/framework/interface/EnvVariables.h"
-#include "torch_npu/csrc/aten/NPUOpApiNativeFunctions.h"
-#include "torch_npu/csrc/framework/FormatHelper.h"
-#include "torch_npu/csrc/framework/utils/ForceAclnnList.h"
-#include "torch_npu/csrc/framework/OpHook.h"
+#include "{include_path}csrc/aten/NPUNativeFunctions.h"
+#include "{include_path}csrc/framework/interface/EnvVariables.h"
+#include "{include_path}csrc/aten/NPUOpApiNativeFunctions.h"
+#include "{include_path}csrc/framework/FormatHelper.h"
+#include "{include_path}csrc/framework/utils/ForceAclnnList.h"
+#include "{include_path}csrc/framework/OpHook.h"
 #include "op_plugin/OpInterface.h"
 """
     static_template = CodeTemplate(
@@ -791,6 +798,8 @@ def apply_torchgen_patch():
     # generate default arguments
     JIT_TO_CPP_DEFAULT["contiguous_format"] = "c10::MemoryFormat::Contiguous"
     add_header_to_template_file()
+    from torchnpugen.utils import process_template_files
+    process_template_files()
     dispatcher.arguments = native.arguments
 
 

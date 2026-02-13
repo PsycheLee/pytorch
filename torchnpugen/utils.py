@@ -620,6 +620,49 @@ def add_header_to_template_file():
             file.write(template_content)
 
 
+def process_template_files():
+    import re
+    import os
+    import stat
+
+    # 检查环境变量
+    env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
+    if not env_aclnn_extension_switch:
+        return
+
+    # 定义需要处理的目录和文件
+    directories = [
+        os.path.join(os.path.dirname(os.path.realpath(__file__)), "autograd/templates"),
+        os.path.join(os.path.dirname(os.path.realpath(__file__)), "templates"),
+        os.path.join(os.path.dirname(os.path.realpath(__file__)), "csrc/aten"),
+        os.path.join(os.path.dirname(os.path.realpath(__file__)), "op_plugin")
+    ]
+
+    # 定义需要处理的文件列表
+    template_files = [
+        "Functions.cpp", "python_functions.cpp", "VariableType.cpp", "ADInplaceOrViewType.cpp",
+        "CustomRegisterSchema.cpp", "RegisterFunctionalization.cpp", "CustomRedispatch.cpp", "CustomFunctions.cpp",
+        "ADInplaceOrViewType_0.cpp", "ADInplaceOrViewTypeEverything.cpp",
+        "python_functions_1.cpp", "python_functionsEverything.cpp", "python_functions_0.cpp",
+        "VariableTypeEverything.cpp", "VariableType_0.cpp"
+    ]
+
+    # 处理每个目录下的文件
+    for directory in directories:
+        for template in template_files:
+            template_path = os.path.join(directory, template)
+            if os.path.exists(template_path):
+                PathManager.check_directory_path_readable(template_path)
+                with open(template_path, "r") as file:
+                    template_content = file.read()
+                
+                # 更通用的正则表达式，匹配更多情况
+                template_content = re.sub(r'#include\s*["<]torch_npu/', '#include "', template_content)
+                
+                with os.fdopen(os.open(template_path, os.O_WRONLY, stat.S_IWUSR | stat.S_IRUSR), "w") as file:
+                    file.write(template_content)
+
+
 def enable_opplugin() -> bool:
     # enable op_plugin, if path of third_party/op-plugin is valid.
     base_dir = os.path.dirname(os.path.realpath(__file__))
