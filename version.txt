@@ -42,3 +42,24 @@ Directory does not exist: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packag
 Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/csrc/aten
 Processing directory: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/csrc
 Processing complete. Total files processed: 9423, Modified files: 0
+
+
+Traceback (most recent call last):
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen_backend_stubs.py", line 808, in <module>
+    main()
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen_backend_stubs.py", line 387, in main
+    run(options.source_yaml, options.output_dir, options.dry_run,
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen_backend_stubs.py", line 756, in run
+    gen_custom_ops_patch(fm, custom_functions)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/custom_functions.py", line 281, in gen_custom_ops_patch
+    fm.write_with_template(f'custom_ops.py', 'custom_ops.py', lambda: {
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchgen/utils.py", line 193, in write_with_template
+    self._write_if_changed(filename=filename, contents=substitute_out)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/__init__.py", line 18, in _write_if_changed_security
+    with os.fdopen(os.open(filepath, os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), "w") as f:
+FileNotFoundError: [Errno 2] No such file or directory: '/data/lsw/AI-Pytorch/pytorch/third_party/op-plugin/examples/aclnn_extension/torch_npu/utils/custom_ops.py'
+[ERROR] 2026-02-13-18:39:36 (PID:2765675, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
