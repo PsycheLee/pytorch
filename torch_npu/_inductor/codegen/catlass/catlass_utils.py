@@ -60,6 +60,7 @@ def try_import_catlass() -> bool:
 
     # Copy CATLASS python scripts to a temp dir and add the temp dir to Python search path.
     # This is a temporary hack to avoid CATLASS module naming conflicts.
+    # check UT
 
     catlass_py_full_path = os.path.abspath(
         os.path.join(npu_config.catlass.catlass_dir, "python/catlass_cppgen")
