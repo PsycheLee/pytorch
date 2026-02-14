@@ -76,3 +76,57 @@ AUTOGRAD_DIR="$CDIR/autograd"
 if [ ! -d "${AUTOGRAD_DIR}" ]; then
     mkdir -p "${AUTOGRAD_DIR}"
 fi
+
+Traceback (most recent call last):
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen_op_backend.py", line 92, in <module>
+    main()
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen_op_backend.py", line 55, in main
+    fm.write_with_template(
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen.py", line 106, in write_with_template
+    template = _read_template(os.path.join(self.template_dir, template_fn))
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen.py", line 47, in _read_template
+    return CodeTemplate.from_file(template_fn)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/code_template.py", line 65, in from_file
+    CodeTemplate.check_dir_path(filename)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/code_template.py", line 55, in check_dir_path
+    raise FileNotFoundError(f"The path does not exist: {file_path}")
+FileNotFoundError: The path does not exist: /data/lsw/torchnpugen/templates/Interface.h
+[ERROR] 2026-02-14-09:03:38 (PID:2122780, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+Traceback (most recent call last):
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/struct/gen_struct_opapi.py", line 61, in <module>
+    main()
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/struct/gen_struct_opapi.py", line 58, in main
+    gen_op_api(fm, struct_info)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/struct/struct_codegen.py", line 271, in gen_op_api
+    fm.write_with_template(
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen.py", line 106, in write_with_template
+    template = _read_template(os.path.join(self.template_dir, template_fn))
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen.py", line 47, in _read_template
+    return CodeTemplate.from_file(template_fn)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/code_template.py", line 65, in from_file
+    CodeTemplate.check_dir_path(filename)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/code_template.py", line 55, in check_dir_path
+    raise FileNotFoundError(f"The path does not exist: {file_path}")
+FileNotFoundError: The path does not exist: /data/lsw/torchnpugen/struct/templates/StructKernelNpuOpApi.cpp
+[ERROR] 2026-02-14-09:03:47 (PID:2123400, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+Traceback (most recent call last):
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen_backend_stubs.py", line 808, in <module>
+    main()
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen_backend_stubs.py", line 387, in main
+    run(options.source_yaml, options.output_dir, options.dry_run,
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen_backend_stubs.py", line 770, in run
+    with os.fdopen(os.open(exposed_path, os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), 'w') as f:
+FileNotFoundError: [Errno 2] No such file or directory: '/data/lsw/AI-Pytorch/aclnn_extension/utils/exposed_api.py'
+[ERROR] 2026-02-14-09:04:12 (PID:2124011, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
