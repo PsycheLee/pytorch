@@ -42,3 +42,5 @@ def _add_logging_module():
     torch._logging._internal.register_log("shmem", "torch_npu.symmetric_memory")
     torch._logging._internal.register_log("env", "torch_npu.env")
     torch._logging._internal.register_log("acl", "torch_npu.acl")
+    torch._logging._internal.register_log("npu_mem", "torch_npu.npu_memory")
+    torch._logging._internal.register_log("hccl", "torch_npu.hccl")
