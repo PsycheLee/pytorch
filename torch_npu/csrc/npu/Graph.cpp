@@ -1,5 +1,7 @@
 #include <thread>
 #include <vector>
+#include <list>
+#include <sstream>
 
 #include "torch_npu/csrc/npu/Graph.h"
 
@@ -52,6 +54,72 @@ void LaunchCallFunc(void *userData)
     PyGILState_Release(state);
 }
 
+class AclSkOptionHelper {
+public:
+    std::vector<aclskOption> optionsVec;
+    std::list<std::string> stringPool;
+    std::list<std::vector<char*>> ptrArrayPool;
+    void processInitOption(const std::string& key, int value) 
+    {
+        aclskOption opt = {};
+        bool valid = true;
+        if (key == "preload") {
+            opt.optionType = aclskOptionType::PRELOAD_CODE;
+            opt.preload.preloadMode = (uint32_t)value;
+            } else if (key == "splitMode") {
+                opt.optionType = aclskOptionType::SPLIT_MODE;
+                opt.splitMode.splitCnt = (uint32_t)value;
+            } else if (key == "streamFusion") {
+                opt.optionType = aclskOptionType::STREAM_FUSION;
+                opt.streamFusion.streamFusion = (uint32_t)value;
+            } else if (key == "debugSYnc") {
+                opt.optionType = aclskOptionType::DEBUG_SYNC_ALL;
+                opt.debugSync.debugSyncAll = (uint32_t)value;
+            } else {
+                valid = false;
+            }
+            if (valid) optionsVec.push_back(opt);
+            }
+            
+    void processStringOption(const std::string& key, const std::string& value) 
+    {
+        if (key == "disableKernelDcci") {
+            aclskOption opt = {};
+            opt.optionType = aclskOptionType::DEBUG_DCCI_DISABLE_ON_KERNEL;
+            std::vector<std::string> tokens;
+            std::stringstream ss(value);
+            std::string item;
+            
+            while (std::getline(ss, item, ',')) {
+                tokens.push_back(item);
+                }
+            
+            std::vector<char*> charPtrs;
+            charPtrs.reserve(tokens.size());
+            
+            for (const auto& s: tokens) {
+                stringPool.push_back(s);
+                charPtrs.push_back(const_cast<char*>(stringPool.back().c_str()));
+                }
+
+            ptrArrayPool.push_back(charPtrs);
+
+            opt.disableKernelDcci.kernelCnt = tokens.size();
+            opt.disableKernelDcci.kernelNames = ptrArrayPool.back().data();
+
+            optionsVec.push_back(opt);
+            }
+            }  
+            
+    aclskOptions getStruct() 
+    {
+        aclskOptions finalOpt;
+        finalOpt.options = optionsVec.data();
+        finalOpt.numOptions = optionsVec.size();
+        return finalOpt;
+        }  
+}
+
 void TORCH_NPU_API THNPGraph_init(PyObject* module) {
     // Pybind11 patch notes say "py::module_" is more up-to-date syntax,
     // but CI linter and some builds prefer "module".
@@ -76,6 +144,12 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
         .def("_graph_task_update_end", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
             c10_npu::graph_task_update_end(THNPUtils_PyObject_to_NPUStream(stream));
+        })
+        .def("_super_kernel_scope_begin", [](const std::string& scope_name) {
+            c10_npu::super_kernel_scope_begin(scope_name);
+        })
+        .def("_super_kernel_scope_end", [](const std::string& scope_name) {
+            c10_npu::super_kernel_scope_end(scope_name);
         })
         .def("_launch_host_func", [](py::object py_stream, py::object py_func, py::object py_data) {
             auto func = (*py_func).ptr();
@@ -306,5 +380,38 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
              py::arg("debug_path"))
         .def(
             "enable_debug_mode",
-            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::enable_debug_mode));
+            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::enable_debug_mode))
+        .def(
+            "super_kernel_optimize",
+            [](c10_npu::NPUGraph& self,
+               py::object optimize_options,
+               py::object debug_options) {
+                AclSkOptionHelper helper;
+                if (!optimize_options.is_none()) {
+                    auto opts = optimize_options.cast<py::dict>();
+                    for (auto item : opts) {
+                        std::string key = py::str(item.first);
+                        if (py::isinstance<py::int_>(item.second)) {
+                            helper.processInitOption(key, item.second.cast<int>());
+                        }
+                    }
+                }
+
+                if (!debug_options.is_none()) {
+                    auto opts = debug_options.cast<py::dict>();
+                    for (auto item : opts) {
+                        std::string key = py::str(item.first);
+                        if (py::isinstance<py::int_>(item.second)) {
+                            helper.processInitOption(key, item.second.cast<int>());
+                        } else if (py::isinstance<py::str>(item.second)) {
+                            helper.processStringOption(key, item.second.cast<std::string>());
+                        }
+                    }
+                }
+                aclskOptions options = helper.getStruct();
+                return self.super_kernel_optimize(&options);
+            },
+            py::arg("optimize_options"),
+            py::arg("debug_options"),
+            py::call_guard<py::gil_scoped_release>());
 }
