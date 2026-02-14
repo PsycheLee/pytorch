@@ -1,3 +1,5 @@
+from typing import Optional
+
 import torch
 import torch.utils._pytree as pytree
 from torch.fx.node import Argument, Target
@@ -27,12 +29,19 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         gm: torch.fx.GraphModule,
         ktype: str,
         uncont_policy="fuse",
+        is_dynamic: Optional[bool] = None,
     ):
         super().__init__(gm)
         self.gm = gm
+        self.is_mfusion = bool(getattr(gm, "_mfusion", False))
         self.ktype = ktype
         self.is_mix_kernel = annotate_mm_transpose_flags(gm)
-        self.is_dynamic = is_fx_dynamic(gm)
+        if is_dynamic is None:
+            self.is_dynamic = is_fx_dynamic(gm)
+        else:
+            if not isinstance(is_dynamic, bool):
+                raise TypeError("is_dynamic must be bool when provided")
+            self.is_dynamic = is_dynamic
         self.current_node = None
         self.cont_flag_input = []
         self.need_trans_input = []
@@ -40,12 +49,13 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         self.code = IndentedBuffer()
 
         self.spec_nodes = set()
-        if self.ktype == "vector" and self.need_spec():
+        if not self.is_mfusion and self.ktype == "vector" and self.need_spec():
             self.ktype = "spec"
         self.code.splice(
             f'\n"""\n{self.gm.print_readable(print_output=False)}\n"""')
         decorator = (
-            f"{chr(64)}dvm.kernel(ktype={self.ktype!r}, dyn_shape={self.is_dynamic})"
+            f"{chr(64)}dvm.kernel(ktype={self.ktype!r}, dyn_shape={self.is_dynamic}, "
+            f"mfusion={self.is_mfusion!r})"
         )
         self.code.splice(decorator)
         self.code.splice(f"def {self.KERNEL_NAME_PLACEHOLDER}(k):")
