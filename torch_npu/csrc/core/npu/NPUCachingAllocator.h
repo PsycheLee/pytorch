@@ -3,6 +3,7 @@
 #include <c10/core/Allocator.h>
 #include <c10/util/Registry.h>
 #include <c10/util/SmallVector.h>
+#include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
@@ -16,6 +17,8 @@ std::string format_size(uint64_t size);
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
+
+std::shared_ptr<npu_logging::Logger> logMem = npu_logging::logging().getLogger("torch_npu.npu_memory");
 
 C10_NPU_API std::mutex* getFreeMutex();
 

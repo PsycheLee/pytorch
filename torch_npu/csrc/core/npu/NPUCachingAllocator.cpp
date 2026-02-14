@@ -1165,6 +1165,7 @@ public:
 
     Block *malloc(int device, size_t orig_size, aclrtStream stream, uint8_t allocator_type = 0)
     {
+        logMem->info("Allocating memory: size={}, device={}", format_size(orig_size), device);
         // done outside the lock because we don't know what locks the recorder needs
         // to have...
         auto context = maybeGatherContext(RecordContext::STATE);
@@ -1173,6 +1174,7 @@ public:
 
         if (device == -1) {
             NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+            logMem->debug("Using current device: {}", device);
         }
 
         if (C10_LIKELY(captures_underway.empty())) {
@@ -1198,6 +1200,9 @@ public:
         AllocParams params(device, size, stream, &pool, alloc_size, stats);
         params.stat_types = get_stat_types_for_pool(pool);
 
+        logMem->debug("Rounded size: {}, alloc size: {}, using {} pool on device {}",
+            format_size(size), format_size(alloc_size), pool.is_small ? "small" : "large", device);
+
         // First, try to get a block from the existing pool.
         bool block_found =
             // Search pool
@@ -1206,8 +1211,10 @@ public:
             (trigger_free_memory_callbacks(params) && get_free_block(params));
         // Can't reuse an existing block; try to get a new one.
         if (!block_found) {
+            logMem->debug("No existing block found on device {}, attempting to allocate new block", device);
             // Do garbage collection if the flag is set.
             if (C10_UNLIKELY(set_fraction && CachingAllocatorConfig::garbage_collection_threshold() > 0.0)) {
+                logMem->debug("Triggering garbage collection on device {}", device);
                 garbage_collect_cached_blocks(context, lock);
             }
             // Attempt allocate
@@ -1218,6 +1225,7 @@ public:
         }
 
         if (!block_found && C10_LIKELY(captures_underway.empty())) {
+            logMem->debug("Failed to find block on device {}, freeing all non-split cached blocks and retrying", device);
             ASCEND_LOGE(
                 "Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
             // Free all non-split cached blocks and retry alloc.
@@ -1287,9 +1295,12 @@ public:
                 ASCEND_LOGE("%s", retmsg.c_str());
                 TORCH_CHECK_WITH(OutOfMemoryError, false, retmsg.c_str());
             } else {
+                logMem->error("Allocation failed with error: {} on device {}", params.err, params.device());
                 NPU_CHECK_ERROR(params.err);
             }
         }
+
+        logMem->debug("Block found: ptr={}, size={}, device={}", params.block->ptr, format_size(params.block->size), params.device());
 
         int64_t ori_block_ptr = int64_t(params.block->ptr);
         size_t align_round = CachingAllocatorConfig::base_addr_aligned_size();
@@ -1298,6 +1309,7 @@ public:
             char *align_ptr = reinterpret_cast<char *>((ori_block_ptr + align_round) - (ori_block_ptr % align_round));
             size_t offset_size = align_ptr - (char *)params.block->ptr;
             if (offset_size + params.size() <= params.block->size) {
+                logMem->debug("Aligning block: offset={}, new ptr={}, device={}", offset_size, align_ptr, params.device());
                 auto size = params.block->size;
                 Block *remaining = params.block;
 
@@ -1324,6 +1336,8 @@ public:
     Block *alloc_found_block(AllocParams params, size_t orig_size, std::shared_ptr<c10::GatheredContext> context,
         bool split_remainder, uint8_t allocator_type)
     {
+        logMem->debug("Allocating found block: size={}, orig_size={}, device={}",
+            format_size(params.size()), format_size(orig_size), params.device());
         auto size = params.size();
         auto device = params.device();
         auto pool = params.pool;
@@ -1336,6 +1350,8 @@ public:
 
         const bool already_split = block->is_split();
         if (split_remainder) {
+            logMem->debug("Splitting block: size={}, remainder size={}, device={}",
+                format_size(size), format_size(block->size - size), params.device());
             remaining = block;
 
             block = new Block(device, stream, size, pool, block->ptr);
@@ -1426,6 +1442,8 @@ public:
 
     void free(Block *block, uint8_t allocator_type = 0)
     {
+        logMem->info("Freeing memory block: size={}, ptr={}, device={}",
+            format_size(block->size), block->ptr, block->device);
         std::shared_ptr<c10::GatheredContext> context = maybeGatherContext(RecordContext::ALL);
         std::lock_guard<std::recursive_mutex> lock(mutex);
 
@@ -2208,6 +2226,8 @@ private:
 
     bool map_block(Block *to_map, size_t size, const std::shared_ptr<c10::GatheredContext> &ctx, BlockPool *map_pool)
     {
+        logMem->info("Mapping block: size={}, ptr={}, device={}",
+            format_size(size), to_map->ptr, to_map->device);
         TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size, PTA_ERROR(ErrCode::VALUE));
         TORCH_INTERNAL_ASSERT(!to_map->context_when_allocated); // unmapped blocks should not keep
                                                                 // history
@@ -2256,6 +2276,8 @@ private:
     Block *try_allocate_expandable_block(int device, aclrtStream stream, BlockPool *pool, size_t size,
         const std::shared_ptr<c10::GatheredContext> &ctx)
     {
+        logMem->info("Trying to allocate expandable block: size={}, device={}", 
+            format_size(size), device);
         Block *candidate = find_expandable_block(device, stream, pool, size);
         // Candidate is now a list free/unmapped blocks with at least size room:
         // unmapped -> null
@@ -2288,6 +2310,8 @@ private:
     /* * moves a block into a pool of cached free blocks * */
     void free_block(Block *block, const std::shared_ptr<c10::GatheredContext> &context, uint8_t allocator_type = 0)
     {
+        logMem->info("Freeing block to cache: size={}, ptr={}, device={}",
+            format_size(block->size), block->ptr, block->device);
         AT_ASSERT(!block->allocated && block->event_count == 0, PTA_ERROR(ErrCode::VALUE));
 
         record_trace(TraceEntry::FREE_COMPLETED, int64_t(block->ptr), block->requested_size, block->stream,
@@ -2436,6 +2460,8 @@ private:
 
     bool get_free_block(AllocParams &p)
     {
+        logMem->info("Searching for free block: size={}, stream={}, device={}",
+            format_size(p.size()), p.stream(), p.device());
         BlockPool &pool = *p.pool;
 
         if (C10_UNLIKELY(set_fraction && CachingAllocatorConfig::garbage_collection_threshold() > 0.0)) {
@@ -2446,6 +2472,7 @@ private:
         }
         auto it = pool.blocks.lower_bound(&p.search_key);
         if (it == pool.blocks.end() || (*it)->stream != p.stream()) {
+            logMem->debug("No free block found for stream={}, device={}", p.stream(), p.device());
             return false;
         }
 
@@ -2490,6 +2517,8 @@ private:
             return false;
         }
         p.block = *it;
+        logMem->info("Found free block: size={}, ptr={}, stream={}, device={}",
+            format_size(p.block->size), p.block->ptr, p.block->stream, p.block->device);
         (*it)->gc_count = 0; // Denote this block has been used
         pool.blocks.erase(it);
         return true;
@@ -2517,8 +2546,12 @@ private:
 
         size_t gc_threshold =
             static_cast<size_t>(CachingAllocatorConfig::garbage_collection_threshold() * allowed_memory_maximum);
+        logMem->info("Starting garbage collection: total_allocated={}, threshold={}",
+            format_size(total_allocated_memory), format_size(gc_threshold));
         // No need to trigger GC yet
         if (total_allocated_memory <= gc_threshold) {
+            logMem->debug("No need for garbage collection: total_allocated={} <= threshold={}", 
+                format_size(total_allocated_memory), format_size(gc_threshold));
             return;
         }
         const auto target_size = total_allocated_memory - gc_threshold;
@@ -2571,11 +2604,15 @@ private:
                 }
             }
         }
+        logMem->info("Garbage collection completed: reclaimed={}, target={}",
+            format_size(gc_reclaimed), format_size(target_size));
     }
 
     bool alloc_block(AllocParams &p, bool isRetry, const std::shared_ptr<c10::GatheredContext> &ctx,
         std::unique_lock<std::recursive_mutex> &lock)
     {
+        logMem->info("Allocating block: size={}, device={}, isRetry={}",
+            format_size(p.alloc_size), p.device(), isRetry);
         size_t size = p.alloc_size;
         void *ptr = nullptr;
 
@@ -2645,7 +2682,10 @@ private:
     bool release_available_cached_blocks(const AllocParams& p, const std::shared_ptr<c10::GatheredContext>& ctx,
                                          std::unique_lock<std::recursive_mutex>& lock)
     {
+        logMem->info("Releasing available cached blocks: size={}, device={}",
+            format_size(p.size()), p.device());
         if (CachingAllocatorConfig::max_split_size() == std::numeric_limits<size_t>::max()) {
+            logMem->debug("No need to release blocks: max_split_size is unlimited");
             return false;
         }
         BlockPool &pool = *p.pool;
@@ -2680,9 +2720,13 @@ private:
                 }
             }
             if (totalReleased < key.size) {
+                logMem->debug("Could not release enough blocks: released={}, needed={}",
+                    format_size(totalReleased), format_size(key.size));
                 return false;
             }
+            logMem->debug("Released multiple blocks: total_released={}", format_size(totalReleased));
         } else {
+            logMem->debug("Released single block: size={}", format_size((*it)->size));
             release_block(*it, ctx);
         }
         return true;
@@ -2718,6 +2762,8 @@ private:
 
     void release_expandable_segment(Block *block)
     {
+        logMem->info("Releasing expandable segment: size={}, ptr={}, device={}",
+            format_size(block->size), block->ptr, block->device);
         TORCH_INTERNAL_ASSERT(block->size == block->expandable_segment_->size(), "block disagrees with segment",
             PTA_ERROR(ErrCode::INTERNAL));
         TORCH_INTERNAL_ASSERT(!block->mapped, PTA_ERROR(ErrCode::INTERNAL));
@@ -2733,6 +2779,8 @@ private:
 
     void release_block(Block *block, const std::shared_ptr<c10::GatheredContext> &context)
     {
+        logMem->info("Releasing block to system: size={}, ptr={}, device={}",
+            format_size(block->size), block->ptr, block->device);
         TORCH_INTERNAL_ASSERT(!block->expandable_segment_, PTA_ERROR(ErrCode::VALUE));
         ASCEND_LOGD("NPUCachingAllocator free by aclrtFree: size=%zu", block->size);
 
@@ -2773,6 +2821,8 @@ private:
 
     void unmap_block(Block *block, const std::shared_ptr<c10::GatheredContext> &context, bool free_physical)
     {
+        logMem->info("Unmapping block: size={}, ptr={}, device={}, free_physical={}",
+            format_size(block->size), block->ptr, block->device, free_physical);
         auto pool = free_physical ? nullptr : block->pool;
         auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr, block->size }, pool);
         if (unmapped.size == 0) {
