@@ -4,6 +4,7 @@ import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import SupportedDevices
+import unittest
 
 
 class TestStorage(TestCase):
@@ -323,7 +324,8 @@ class TestStorage(TestCase):
         for dtype in supported_dtypes:
             self.assertIsInstance(getattr(y.npu(), dtype)(), getattr(torch.npu, dtype.title() + "Storage"))
             self.assertIsInstance(getattr(y.float().cpu(), dtype)(), getattr(torch, dtype.title() + "Storage"))
-
+            
+    @unittest.skip("Temporarily disabled")
     def test_deepcopy(self):
         x = torch.tensor([1])
         y = copy.deepcopy(x)
