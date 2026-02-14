@@ -538,7 +538,8 @@ class NPUIndexTritonKernel(TritonKernel):
             from torch_npu._inductor import npu_triton_heuristics
             from torch_npu._inductor import npu_triton_helpers
             from torch_npu._inductor.runtime import NPUDeviceProperties
-            from torch_npu._inductor.npu_triton_helpers import libdevice, extension, math as tl_math
+            # from torch_npu._inductor.npu_triton_helpers import libdevice, extension, math as tl_math
+            from torch_npu._inductor.npu_triton_helpers import libdevice, math as tl_math
             import torch
             import torch_npu
             """
