@@ -37,12 +37,20 @@ KERNEL_FACTORY = {
     ("vector", False): partial(Kernel, Kernel.K_VEC, 0),
 }
 
+MFUSION_KERNEL_FACTORY = {
+    ("mix", True): partial(DynGraphSplitKernel, KernelType.kMix, _FLAG_DYNAMIC),
+    ("mix", False): partial(GraphSplitKernel, KernelType.kMix, 0),
+    ("vector", True): partial(DynGraphSplitKernel, KernelType.kVector, _FLAG_DYNAMIC),
+    ("vector", False): partial(GraphSplitKernel, KernelType.kVector, 0),
+}
+
 
 def kernel(
     ktype: str = "split",
     dyn_shape: bool = False,
+    mfusion: bool = False,
 ):
-    r"""kernel(ktype="split", dyn_shape=False)
+    r"""kernel(ktype="split", dyn_shape=False, mfusion=False)
 
     Return a decorator that builds and executes a DVM kernel.
 
@@ -62,7 +70,9 @@ def kernel(
     """
 
     def decorate(builder):
-        kobj = KERNEL_FACTORY[(ktype, dyn_shape)]()
+        factory_map = MFUSION_KERNEL_FACTORY if mfusion else KERNEL_FACTORY
+        kobj = factory_map[(ktype, dyn_shape)]()
+        # kobj = KERNEL_FACTORY[(ktype, dyn_shape)]()
         kernel_name = getattr(builder, "__name__", "<unknown>")
 
         builder(kobj)
