@@ -136,6 +136,10 @@ protected:
 class GraphSplitKernelPy : public TorchKernelPy, public GraphSplitBase {
 public:
     GraphSplitKernelPy() : TorchKernelPy(KernelType::kSplit, static_cast<uint32_t>(KernelFlag::kUnifyWS)) {}
+    GraphSplitKernelPy(const KernelType& kernel_type, uint32_t flags)
+        : TorchKernelPy(kernel_type, flags)
+    {
+    }
     void Setup() override;
     py::object Call(py::args inputs) override;
 };
@@ -144,6 +148,10 @@ class DynGraphSplitKernelPy : public DynKernelPy, public GraphSplitBase {
 public:
     DynGraphSplitKernelPy()
         : DynKernelPy(KernelType::kSplit, static_cast<uint32_t>(KernelFlag::kUnifyWS | KernelFlag::kDynamic))
+    {
+    }
+    DynGraphSplitKernelPy(const KernelType& kernel_type, uint32_t flags)
+        : DynKernelPy(kernel_type, flags)
     {
     }
     void Setup() override;
