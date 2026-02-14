@@ -161,3 +161,18 @@ Traceback (most recent call last):
     raise FileNotFoundError(f"The path does not exist: {file_path}")
 FileNotFoundError: The path does not exist: /root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/struct/templates/Interface.h
 [ERROR] 2026-02-14-11:25:28 (PID:2809638, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+
+
+Traceback (most recent call last):
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen_op_backend.py", line 95, in <module>
+    main()
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen_op_backend.py", line 35, in main
+    backend_declarations, dispatch_registrations_body = parse_native_yaml(source_yaml_path, deprecate_yaml_path)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/gen.py", line 402, in parse_native_yaml
+    for item in deprecated:
+TypeError: 'NoneType' object is not iterable
+[ERROR] 2026-02-14-14:11:55 (PID:3726121, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
