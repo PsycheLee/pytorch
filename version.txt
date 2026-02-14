@@ -130,3 +130,12 @@ Traceback (most recent call last):
     with os.fdopen(os.open(exposed_path, os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), 'w') as f:
 FileNotFoundError: [Errno 2] No such file or directory: '/data/lsw/AI-Pytorch/aclnn_extension/utils/exposed_api.py'
 [ERROR] 2026-02-14-09:04:12 (PID:2124011, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+
+
+
+    import torchnpugen
+    import os
+    
+    # Get the absolute path to torchnpugen module
+    torchnpugen_dir = os.path.dirname(torchnpugen.__file__)
+    template_dir_fm = os.path.join(torchnpugen_dir, "struct", "templates")
