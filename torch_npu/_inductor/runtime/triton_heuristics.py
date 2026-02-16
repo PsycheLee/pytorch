@@ -597,7 +597,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         compile_results = []
         exc = None
         exc_stack = ""
-        if collect_autotune_stats: compile_start_time = time.perf_counter()
+        compile_start_time = time.perf_counter()
 
         for c in self.configs:
             try:
