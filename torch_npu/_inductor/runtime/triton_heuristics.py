@@ -170,14 +170,14 @@ def init_duration_stats_csv(logs_dir, ts_str):
     if not file_exists:
         with open(csv_path, "a", newline="") as f:
             writer = csv.writer(f)
-            writer.writerow(["Kernel", "Stage", "Duration(ms)", "Configs"])
+            writer.writerow(["Kernel", "Stage", "Duration(ms)", "Configs", "Start TS", "End TS"])
     return csv_path
 
 
-def write_to_csv(kernel, stage, duration, configs):
+def write_to_csv(kernel, stage, duration, configs, start_ts='', end_ts=''):
     with open(csv_path, "a", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow([kernel, stage, format(duration, ".6f"), configs])
+        writer.writerow([kernel, stage, format(duration, ".6f"), configs, start_ts, end_ts])
 
 
 def autotune_stats():
@@ -1455,8 +1455,9 @@ def triton_config_npu_index(
     configs = brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta)
 
     if collect_autotune_stats:
-        duration_split_tiling_ms = (time.perf_counter() - start_split_tiling) * 1000
-        write_to_csv(inductor_meta['kernel_name'], "Tile generation", duration_split_tiling_ms, len(configs))
+        end_split_tiling = time.perf_counter()
+        duration_split_tiling_ms = (end_split_tiling - start_split_tiling) * 1000
+        write_to_csv(inductor_meta['kernel_name'], "Tile generation", duration_split_tiling_ms, len(configs), start_split_tiling, end_split_tiling)
         log.info(f"{inductor_meta['kernel_name']} - Tile generation - Duration time (ms): {duration_split_tiling_ms:.6f}")
 
     return configs
@@ -1694,7 +1695,7 @@ def precompile_parallel(
         warm_cache_only=False,
         reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
 ):
-    start_time = time.perf_counter()
+    precompile_start_time = time.perf_counter()
     if hasattr(self, "skip_precompile"):
         if self.skip_precompile:
             return
@@ -1702,7 +1703,7 @@ def precompile_parallel(
     if warm_cache_only:
         self.kernel_name = self.get_fn_name()
         self._precompile_worker_parallel()
-        log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - start_time}s")
+        log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - precompile_start_time}s")
         return
 
     if self.compile_results:
@@ -1716,7 +1717,8 @@ def precompile_parallel(
 
     self._precompile_worker_parallel()
     self._make_launchers()
-    precompile_time = time.perf_counter() - start_time
-    log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {precompile_time}s")
+    precompile_end_time = time.perf_counter()
+    precompile_duration = precompile_end_time - precompile_start_time
+    log.info(f"kernel: {self.get_fn_name()} - precompile elapsed time: {precompile_duration}s.")
     if collect_autotune_stats:
-        write_to_csv(self.get_fn_name(), "Precompile configs", (precompile_time * 1000), len(self.compile_results))
+        write_to_csv(self.get_fn_name(), "Precompile configs", (precompile_duration * 1000), len(self.compile_results), precompile_start_time, precompile_end_time)
