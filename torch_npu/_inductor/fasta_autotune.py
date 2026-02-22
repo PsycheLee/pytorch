@@ -130,6 +130,7 @@ class FastASetting:
 
 
 FASTA_SETTING = FastASetting()
+FASTA_EVENT_BENCHMARK = os.environ.get("FASTA_EVENT_BENCHMARK", "0") == "1"
 
 
 def get_ub_size():
@@ -1447,6 +1448,10 @@ class NPUFastAutotuner(NPUCachingAutotuner):
     def benchmark_all_configs_with_std(self, *args, **kwargs):
         fast_a_log_message(content=f"candidate launcher count = {len(self.launchers)}", tag='benchmark profiling')
 
+        # Event-based benchmark: bypasses NPU profiler, time proportional to config count
+        if FASTA_EVENT_BENCHMARK:
+            return self._benchmark_all_configs_event(*args, **kwargs)
+
         tilling_kernel_list = []
 
         def kernel_call(this_launcher):
@@ -1605,6 +1610,53 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
         for k, v in timing_infos.items():
             self.coordesc_tuner.cache_benchmark_result(k.config, v[0])
+
+        return timing_infos
+
+
+    def _benchmark_all_configs_event(self, *args, **kwargs):
+        """Event-based benchmark: no NPU profiler overhead, time proportional to config count.
+
+        Activated by FASTA_EVENT_BENCHMARK=1. Uses NPU events (start/end record)
+        instead of torch_npu.profiler, eliminating ~34s fixed overhead per kernel.
+        """
+        fast_a_log_message(
+            content=f"event-based benchmark for {len(self.launchers)} configs",
+            tag='benchmark event')
+
+        if collect_autotune_stats:
+            bench_start_time = time.perf_counter()
+
+        timing_infos = {}
+        for launcher in self.launchers:
+            try:
+                timing_infos[launcher] = self.bench_event(launcher, *args, **kwargs)
+            except Exception as e:
+                fast_a_log_message(
+                    content=f"event bench config ({launcher.config}) error: {e}",
+                    tag='benchmark event', level='warning')
+
+        if collect_autotune_stats:
+            write_to_csv(self.get_fn_name(), "Benchmark configs",
+                         (time.perf_counter() - bench_start_time) * 1000,
+                         len(self.launchers))
+
+        # Common post-processing: cache results for coordinate descent tuner
+        for k, v in timing_infos.items():
+            self.coordesc_tuner.cache_benchmark_result(k.config, v[0])
+
+        # CONFIG STATS: log successfully benchmarked configs
+        if collect_autotune_stats:
+            for launcher, timing_info in timing_infos.items():
+                cfg = launcher.config
+                config_info = str({
+                    **cfg.kwargs,
+                    'from_expert': getattr(cfg, 'from_expert', None),
+                    'real_ub_size': getattr(cfg, 'real_ub_size', None),
+                })
+                compile_time = getattr(cfg, 'compile_time_ms', None)
+                timing_us = timing_info[0]  # mean timing in microseconds
+                write_config_to_csv(self.get_fn_name(), config_info, compile_time, timing_us, "benchmarked")
 
         return timing_infos
 
