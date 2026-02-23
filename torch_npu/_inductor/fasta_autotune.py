@@ -1682,7 +1682,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         return self._do_bench_with_event(kernel_call)
 
     @staticmethod
-    def _do_bench_with_event(fn, warmup_times=1, rep_times=2):
+    def _do_bench_with_event(fn, warmup_times=1, rep_times=10):
         """
         Benchmark the runtime of the provided function. By default, return the median runtime of :code:`fn` along with
         the 20-th and 80-th performance percentile.
