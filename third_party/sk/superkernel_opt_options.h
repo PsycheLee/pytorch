@@ -50,7 +50,7 @@ struct aclskKernelMapOption {
 };
 
 struct aclskOption {
-    aclskOtionType optionType;
+    aclskOptionType optionType;
     union {
         aclskPreloadOption preload;
         aclskSplitModeOption splitMode;

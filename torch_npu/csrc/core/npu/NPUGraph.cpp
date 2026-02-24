@@ -75,7 +75,7 @@ void super_kernel_scope_begin(const std::string& scope_name)
 void super_kernel_scope_end(const std::string& scope_name)
 {
     auto stream = c10_npu::getCurrentNPUStream();
-    NPU_CHECK_ERROR(c10_npu::skapi::AclskScopeEnd(strscope_name.c_str(), stream));
+    NPU_CHECK_ERROR(c10_npu::skapi::AclskScopeEnd(scope_name.c_str(), stream));
 }
 
 void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnData)
