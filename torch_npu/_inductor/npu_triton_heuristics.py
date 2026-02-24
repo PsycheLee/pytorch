@@ -30,8 +30,14 @@ from torch._inductor.runtime.runtime_utils import (
     create_bandwidth_info_str,
     get_num_bytes,
     next_power_of_2,
-
 )
+
+# used for wrapper
+from torch._inductor.runtime.triton_heuristics import (
+    user_autotune,
+    foreach
+)
+
 from torch._inductor.utils import triton_version_uses_attrs_dict
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.runtime.triton_heuristics import (
@@ -1322,7 +1328,7 @@ def triton_config_npu_index(
     return configs
 
 
-def pointwise_npu_index(
+def pointwise(
         size_hints,
         triton_meta,
         tile_hint=None,
@@ -1345,7 +1351,7 @@ def pointwise_npu_index(
     )
 
 
-def reduction_npu_index(
+def reduction(
         size_hints,
         reduction_hint=False,
         triton_meta=None,
@@ -1372,7 +1378,7 @@ def reduction_npu_index(
     )
 
 
-def persistent_reduction_npu_index(
+def persistent_reduction(
         size_hints,
         reduction_hint=False,
         triton_meta=None,
@@ -1392,21 +1398,6 @@ def persistent_reduction_npu_index(
         filename=filename,
         heuristic_type=HeuristicType.PERSISTENT_REDUCTION,
     )
-
-
-def foreach(triton_meta, num_warps, filename=None, inductor_meta=None):
-    """
-    Compile a triton foreach kernel
-    """
-    return cached_autotune(
-        None,
-        [triton.Config({}, num_stages=1, num_warps=num_warps)],
-        triton_meta=triton_meta,
-        inductor_meta=inductor_meta,
-        heuristic_type=HeuristicType.TEMPLATE,
-        filename=filename,
-    )
-
 
 def benchmark_all_configs(self, *args, **kwargs):
     with dynamo_timed("benchmark_all_configs"):
