@@ -98,6 +98,7 @@ inline c10_npu::NPUStream getNPUStreamByCurrentType(c10::DeviceIndex device = -1
     if (!current_Stream.isSyncLaunchStream()) {
         bool force_high = c10d::getCvarBool(TORCH_HCCL_HIGH_PRIORITY, false);
         auto s = c10_npu::getStreamFromPool(force_high, device);
+        logDistrib->debug("Get stream, stream id: %zu", static_cast<size_t>(s.id()));
         ASCEND_LOGD("Get stream, stream id: %zu", static_cast<size_t>(s.id()))
         return s;
     }
@@ -247,6 +248,7 @@ void syncStreams(
         c10_npu::NPUEvent& hcclEvent = hcclEvents[i];
         hcclEvent.record(c10_npu::getCurrentNPUStream(devices[i].index()));
         hcclEvent.block(hcclStream);
+        logDistrib->info("Event: record and block hccl group is successfully executed, event=%p", hcclEvent.event());
         ASCEND_LOGI("Event: record and block hccl group is successfully executed, event=%p", hcclEvent.event());
     }
 }
@@ -427,7 +429,7 @@ std::unordered_map<std::string, ProcessGroupHCCL::StatusStruct> ProcessGroupHCCL
 int ProcessGroupHCCL::deviceId_ = -1;
 int ProcessGroupHCCL::numRanks_ = -1;
 std::string ProcessGroupHCCL::exceptionMessage_ = "";
-std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch.distributed");
+std::shared_ptr<npu_logging::Logger> logDistrib = npu_logging::logging().getLogger("torch.distributed");
 std::atomic<bool> ProcessGroupHCCL::shouldDump_(false);
 std::atomic<bool> ProcessGroupHCCL::monitorThreadEnabled_(false);
 
@@ -681,20 +683,19 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal(ErrorHandlingMode e
         std::string exceptionMsg = std::string(e.what());
         std::string device_error = get_device_error(exceptionMsg);
         if (!device_error.empty()) {
-            logger->info("Find %s when startedNPUExecutionInternal.", device_error.c_str());
+            logDistrib->info("Find %s when startedNPUExecutionInternal.", device_error.c_str());
             device_error_msg = device_error;
             return false;
         }
 
         if (exceptionMsg.find("FORCE STOP") != std::string::npos) {
-            logger->info("Find FORCE STOP when startedNPUExecutionInternal.");
+            logDistrib->info("Find FORCE STOP when startedNPUExecutionInternal.");
             force_stop_error_flag = true;
             return false;
         }
 
         if (exceptionMsg.find("driver shutting down") == std::string::npos) {
             std::call_once(print_flag, [&exceptionMsg]() {
-                logger->error("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
                 ASCEND_LOGE("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
                 LOG(ERROR) << "Find exception when startedNPUExecutionInternal, " << exceptionMsg.c_str();
             });
@@ -726,19 +727,19 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const
         std::string exceptionMsg = std::string(e.what());
         std::string device_error = get_device_error(exceptionMsg);
         if (!device_error.empty()) {
-            logger->info("Find %s when finishedNPUExecutionInternal.", device_error.c_str());
+            ASCEND_LOGE("Find %s when finishedNPUExecutionInternal.", device_error.c_str());
             device_error_msg = device_error;
             return false;
         }
 
         if (exceptionMsg.find("FORCE STOP") != std::string::npos) {
-            logger->info("Find FORCE STOP when finishedNPUExecutionInternal.");
+            ASCEND_LOGE("Find FORCE STOP when finishedNPUExecutionInternal.");
             force_stop_error_flag = true;
             return false;
         }
 
         if (exceptionMsg.find("driver shutting down") == std::string::npos) {
-            logger->error("Find exception when finishedNPUExecutionInternal, %s.", exceptionMsg.c_str());
+            ASCEND_LOGE("Find exception when finishedNPUExecutionInternal, %s.", exceptionMsg.c_str());
             throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
         }
         LOG(INFO) << "[Rank " << rank_ << "] Event query failed with exception: " << e.what();
@@ -791,6 +792,7 @@ std::chrono::milliseconds GetDispatchTimeout() noexcept
             dispatchTimeout_ = static_cast<uint32_t>(hccl_exec_timeout) - dispatchoffset;
         };
     };
+    logDistrib->info("set dispatchTimeout_ %u s.", dispatchTimeout_);
     ASCEND_LOGI("set dispatchTimeout_ %u s.", dispatchTimeout_);
     return std::chrono::milliseconds(dispatchTimeout_ * 1000U);
 }
@@ -878,6 +880,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
         auto currentStream = c10_npu::getCurrentNPUStream(devices_[i].index());
         // Block the current stream on the HCCL stream
         (*hcclEndEvents_)[i].block(currentStream);
+        logDistrib->info("Event: block hccl work is successfully executed, event=%p", (*hcclEndEvents_)[i].event());
         ASCEND_LOGI("Event: block hccl work is successfully executed, event=%p", (*hcclEndEvents_)[i].event());
         // If we use the work to do barrier, we should block here
         if (!barrierTensors_.empty()) {
@@ -916,8 +919,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
     if (blockingWait_) {
         // Wait for the operation to complete.
         while (!isCompleted()) {
-            bool timedOut = checkTimeout(
-                timeout == kNoTimeout ? c10::nullopt : c10::make_optional(timeout));
+            bool timedOut = checkTimeout(timeout == kNoTimeout ? c10::nullopt : c10::make_optional(timeout));
             // Explicitly abort hcclComms here before throwing this timed out
             // exception to users.
             // If throwing timed out excepiton without aborting hccl communicators
@@ -953,7 +955,8 @@ void ProcessGroupHCCL::WorkHCCL::lazyDestroy(std::vector<at::Tensor> tensors)
         (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() != c10_npu::option::ERASE_RECORD_STREAM)) {
         return;
     }
-
+    logDistrib->debug("Lazy destroy tensors, tensors size: %zu", tensors.size());
+    ASCEND_LOGD("Lazy destroy tensors, tensors size: %zu", tensors.size());
     for (const auto i : c10::irange(tensors.size())) {
         lazy_destroy_tensors_.push_back(tensors[i]);
     }
@@ -1030,6 +1033,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
             }
         }
     }
+    logDistrib->info("Set op wait timeout to %u.", kOpWaitTimeout);
     ASCEND_LOGI("Set op wait timeout to %u.", kOpWaitTimeout);
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
     const char* blockingWait = getenv(HCCL_BLOCKING_WAIT);
@@ -1142,6 +1146,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     if (options_->global_ranks_in_group.empty()) {
         global_ = this;
         if (c10_npu::option::OptionsManager::IsHcclZeroCopyEnable() && c10_npu::NPUCachingAllocator::checkConfigExpandableSegments()) {
+            logDistrib->info("Set the HCCL_ZERO_COPY environment variable in ExpandableSegments. Try to enable the HCCL_ZERO_COPY feature.");
             ASCEND_LOGI("Set the HCCL_ZERO_COPY environment variable in ExpandableSegments. Try to enable the HCCL_ZERO_COPY feature.");
             std::unordered_map<std::string, std::string> envMap = checkEnvVarOrLogWarning();
             if (envMap["enable"] == "true") {
@@ -1161,15 +1166,18 @@ ProcessGroupHCCL::ProcessGroupHCCL(
                 createHCCLCommForZeroCopy(hcclComms, envMap);
                 c10_npu::NPUCachingAllocator::buildServerMemMapForHccl(device_id, hcclComms[0]);
             } else {
+                logDistrib->info("Because the environment variables are not fully configured, the HCCL_ZERO_COPY feature cannot be enabled.");
                 ASCEND_LOGI("Because the environment variables are not fully configured, the HCCL_ZERO_COPY feature cannot be enabled.");
             }
         } else {
+            logDistrib->info("The IsHcclZeroCopyEnable function return %d, the checkConfigExpandableSegments function return %d.",
+                c10_npu::option::OptionsManager::IsHcclZeroCopyEnable(), c10_npu::NPUCachingAllocator::checkConfigExpandableSegments())
             ASCEND_LOGI("The IsHcclZeroCopyEnable function return %d, the checkConfigExpandableSegments function return %d.",
                 c10_npu::option::OptionsManager::IsHcclZeroCopyEnable(), c10_npu::NPUCachingAllocator::checkConfigExpandableSegments());
         }
     }
     ASCEND_LOGI("process group created, group id is %s.", options_->group_id.c_str());
-    logger->info("process group created, group id is %s.", options_->group_id.c_str());
+    logDistrib->info("process group created, group id is %s.", options_->group_id.c_str());
 }
 
 void ProcessGroupHCCL::setSequenceNumberForGroup() {}
@@ -1290,13 +1298,19 @@ void ProcessGroupHCCL::deleteTCPStoreKey()
         // all processes in a group may be killed, so delete key 0 as a last resort
         store_->deleteKey("0");
         for (const auto &key : TCPStoreKeyList_) {
+            logDistrib->debug("Delete TCP store key: %s", key.c_str());
+            ASCEND_LOGD("Delete TCP store key: %s", key.c_str());
             store_->deleteKey(key);
         }
     } catch(...) {
         // different ranks may delete at the same time, which could cause exception
+        ASCEND_LOGE("Delete TCP store key failed.");
         TCPStoreKeyList_.clear();
         return;
     }
+
+    logDistrib->info("Delete TCP store key success.");
+    ASCEND_LOGI("Delete TCP store key success.");
     
     TCPStoreKeyList_.clear();
 }
@@ -1314,6 +1328,7 @@ void ProcessGroupHCCL::abortAndClearHcclComm(c10::optional<std::string> abortRea
 
 ProcessGroupHCCL::~ProcessGroupHCCL()
 {
+    logDistrib->info("ProcessGroupHCCL destructor entered.");
     LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor entered.";
 
     if (windowMem_.has_value()) {
@@ -1345,8 +1360,7 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
     watchdog_->join();
     if (hcclHeartbeatMonitorThread_.joinable()) {
         hcclHeartbeatMonitorThread_.join();
-        LOG(INFO) << logPrefix()
-                  << "ProcessGroupHCCL heart beat monitor thread joined.";
+        LOG(INFO) << logPrefix() << "ProcessGroupHCCL heart beat monitor thread joined.";
     }
 #endif
     {
@@ -1363,7 +1377,7 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
         p2pSendRecvKeys_.clear();
     }
     ASCEND_LOGI("process group destroyed, group id is %s.", options_->group_id.c_str());
-    logger->info("process group destroyed, group id is %s.", options_->group_id.c_str());
+    logDistrib->info("process group destroyed, group id is %s.", options_->group_id.c_str());
 }
 
 std::future<bool> ProcessGroupHCCL::launchAsyncPythonTracebackDump()
@@ -1742,6 +1756,8 @@ void ProcessGroupHCCL::Watchdog::start()
     TORCH_CHECK(
         !hcclCommWatchdogThread_.joinable(), "Watchdog thread already started");
     hcclCommWatchdogThread_ = std::thread(&ProcessGroupHCCL::Watchdog::run, this);
+    logDistrib->info("Watchdog thread started.");
+    ASCEND_LOGI("Watchdog thread started.");
 }
 
 void ProcessGroupHCCL::Watchdog::join()
@@ -1756,13 +1772,14 @@ void ProcessGroupHCCL::Watchdog::run()
 {
     c10_npu::SetThreadType(c10_npu::ThreadType::WATCHDOG_THREAD);
     try {
+        ASCEND_LOGI("[Rank %d] HCCL Watchdog thread started.", rank_);
         LOG(INFO) << "[Rank " << rank_ << "] HCCL watchdog thread started!";
         if (ProcessGroupHCCL::monitorThreadEnabled_.load()) {
             pg_->hcclHeartbeatMonitorThread_ = std::thread(&ProcessGroupHCCL::heartbeatMonitor, pg_);
         }
         runLoop();
-        LOG(INFO) << "[Rank " << rank_
-                << "] HCCL watchdog thread terminated normally";
+        ASCEND_LOGI("[Rank %d] HCCL Watchdog thread terminated normally.", rank_);
+        LOG(INFO) << "[Rank " << rank_ << "] HCCL watchdog thread terminated normally";
     } catch (std::exception& e) {
         // Append error message reported from workCleanupLoop
         const auto exitMsg = c10::str(
@@ -1988,13 +2005,13 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                 std::string exceptionMsg = std::string(e.what());
                 std::string device_error = get_device_error(exceptionMsg);
                 if (!device_error.empty()) {
-                    logger->info("Find %s when runloop setDevice.", device_error.c_str());
+                    logDistrib->info("Find %s when runloop setDevice.", device_error.c_str());
                     device_error_msg = device_error;
                 }
 
                 if (exceptionMsg.find("FORCE STOP") == std::string::npos) {
                     force_stop_error_flag = true;
-                    logger->info("Find FORCE STOP when runloop setDevice.");
+                    logDistrib->info("Find FORCE STOP when runloop setDevice.");
                 }
             }
             
@@ -2245,6 +2262,8 @@ void ProcessGroupHCCL::broadcastMasterID(
 void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataVol, const int currRank,
     std::vector<std::shared_ptr<HCCLComm>>& hcclComms)
 {
+    logDistrib->debug("Record data volume for HCCL op %s, data volume %s, current rank %d.", opName.c_str(), dataVol.c_str(), currRank);
+    ASCEND_LOGD("Record data volume for HCCL op %s, data volume %s, current rank %d.", opName.c_str(), dataVol.c_str(), currRank);
     std::ofstream outfile;
     std::stringstream fileName;
     std::string commName = getHcclCommNameWithoutInit(hcclComms);
@@ -2308,6 +2327,8 @@ void ProcessGroupHCCL::updateStatusOutput()
 
 bool ProcessGroupHCCL::recordHcclStatus(const std::string path, bool end, bool error)
 {
+    logDistrib->info("Record HCCL status, path %s, end %d, error %d.", path.c_str(), end, error);
+    ASCEND_LOGI("Record HCCL status, path %s, end %d, error %d.", path.c_str(), end, error);
     std::unique_lock<std::mutex> lock(StatusMapmutex_);
     if (!options_->global_ranks_in_group.empty() && !error) {
         return true;
@@ -2369,6 +2390,8 @@ bool ProcessGroupHCCL::recordHcclStatus(const std::string path, bool end, bool e
 
 void ProcessGroupHCCL::recordComm(std::string filename, std::string opName, const int currRank, std::vector<std::shared_ptr<HCCLComm>>& hcclComms)
 {
+    logDistrib->debug("Record HCCL comm, filename %s, opName %s, currRank %d.", filename.c_str(), opName.c_str(), currRank);
+    ASCEND_LOGD("Record HCCL comm, filename %s, opName %s, currRank %d.", filename.c_str(), opName.c_str(), currRank);
     std::ofstream outfile;
     std::string commName = getHcclCommNameWithoutInit(hcclComms);
     if (isFileExists(filename)) {
@@ -2433,6 +2456,7 @@ void ProcessGroupHCCL::setNSLBCommConfig(HcclCommConfig** commConfig)
 {
     const char* envPtr = std::getenv("RANK");
     if (envPtr == nullptr) {
+        logDistrib->info("Failed to get env info for NSLB-DP.");
         ASCEND_LOGI("Failed to get env info for NSLB-DP.");
         return;
     }
@@ -2463,12 +2487,14 @@ c10_npu::NPUStream ProcessGroupHCCL::getHcclNPUStream(const at::Device &device)
 
     auto stream = getHcclStreamByBufferName(bufferName, device.index());
     if (stream) {
+        logDistrib->debug("HCCL use the same steam with bufferName = %s, device_index = %d, stream id = %lu", bufferName.c_str(), device.index(), stream->id());
         ASCEND_LOGD("HCCL use the same steam with bufferName = %s, device_index = %d, stream id = %lu", bufferName.c_str(), device.index(), stream->id());
         return stream.value();
     }
 
     auto newStream = getNPUStreamByCurrentType(device.index());
     auto result = setHcclStreamByBufferName(bufferName, device.index(), newStream);
+    logDistrib->debug("HCCL use alloc new stream with bufferName = %s, device_index = %d, stream id = %lu. result = %d", bufferName.c_str(), device.index(), newStream.id(), result);
     ASCEND_LOGD("HCCL use alloc new stream with bufferName = %s, device_index = %d, stream id = %lu. result = %d", bufferName.c_str(), device.index(), newStream.id(), result);
     return newStream;
 }
@@ -2532,7 +2558,7 @@ void ProcessGroupHCCL::createHCCLCommOrigin(
     }
     auto endTime = std::chrono::steady_clock::now();
     auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
-    logger->info("Create hccl comm by hcclCommInitRootInfoConfig success, group id is %s, commType is %d, use %d ms.",
+    logDistrib->info("Create hccl comm by hcclCommInitRootInfoConfig success, group id is %s, commType is %d, use %d ms.",
         options_->group_id.c_str(), static_cast<int>(commType), timeElapsed.count());
 }
 
@@ -2546,8 +2572,12 @@ bool ProcessGroupHCCL::createHCCLCommEx(
     int p2pRank)
 {
     std::string rankTableFile = c10_npu::option::OptionsManager::GetRankTableFilePath();
-    if (rankTableFile.empty() || !checkFilePathReadable(rankTableFile)) {
-        ASCEND_LOGI("The rank_table_file is not available, switch to original interface.");
+    if (rankTableFile.empty()) {
+        ASCEND_LOGW("The env var RANK_TABLE_FILE is empty, switch to original interface.");
+        return false;
+    }
+    if (!checkFilePathReadable(rankTableFile)) {
+        ASCEND_LOGW("The rank_table_file %s is not readable, switch to original interface.", rankTableFile.c_str());
         return false;
     }
     if (c10_npu::option::OptionsManager::GetHCCLConnectTimeout() < 300) {
@@ -2555,7 +2585,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             "It is recommended to set the timeout duration of HCCL_CONNECT_TIMEOUT to 300 seconds or more.");
     }
     if (!hcclCommInitClusterInfoConfigExist()) {
-        ASCEND_LOGI("The hcclCommInitClusterInfoConfig is not exist, switch to original interface.");
+        ASCEND_LOGW("The hcclCommInitClusterInfoConfig is not exist, switch to original interface.");
         return false;
     }
     c10_npu::OptionalNPUGuard npuGuard;
@@ -2573,6 +2603,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             }
             auto comm = HCCLComm::createGlobalHcclComm(rankTableFile.c_str(), rank, commConfig);
             if (comm == nullptr) {
+                logDistrib->info("Create global hccl comm with ranktable failed, switch to original interface.");
                 ASCEND_LOGI("Create global hccl comm with ranktable failed, switch to original interface.");
                 return false;
             }
@@ -2583,16 +2614,18 @@ bool ProcessGroupHCCL::createHCCLCommEx(
         auto endTime = std::chrono::steady_clock::now();
         auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
         ASCEND_LOGI("Create global hccl comm with ranktable success, take %d milliseconds", timeElapsed.count());
-        logger->info("Create global hccl comm with ranktable success, take %d milliseconds", timeElapsed.count());
+        logDistrib->info("Create global hccl comm with ranktable success, take %d milliseconds", timeElapsed.count());
         return true;
     }
 
     // sub process group
     if (!hcclCreateSubCommConfigExist()) {
+        logDistrib->info("The hcclCreateSubCommConfig is not exist, switch to original interface.");
         ASCEND_LOGI("The hcclCreateSubCommConfig is not exist, switch to original interface.");
         return false;
     }
     if (global_ == nullptr) {
+        logDistrib->info("The global process group is not exist, switch to original interface.");
         ASCEND_LOGI("The global process group is not exist, switch to original interface.");
         return false;
     }
@@ -2600,10 +2633,12 @@ bool ProcessGroupHCCL::createHCCLCommEx(
     try {
         globalHcclComm = global_->getHcclCommByDevices(devices);
     } catch (const std::exception& e) {
+        logDistrib->info("create the global HCCL Communicator failed, the exception info is %s, switch to original interface.", e.what());
         ASCEND_LOGI("create the global HCCL Communicator failed, the exception info is %s, switch to original interface.", e.what());
         return false;
     }
     if (!globalHcclComm) {
+        logDistrib->info("Create sub hccl comm by hcclCreateSubCommConfig failed, globalHcclComm is nullptr, switch to original interface.");
         ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed, globalHcclComm is nullptr, switch to original interface.");
         return false;
     }
@@ -2650,6 +2685,8 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             subComm = HCCLComm::createSubHcclComm(globalHcclComm, numRanks, options_->global_ranks_in_group.data(), hcclid, rank, commConfig);
         }
         if (subComm == nullptr) {
+            logDistrib->info("Create sub hccl comm by hcclCreateSubCommConfig failed, group id is %s, subCommId is %llu, devicesKey is %s, switch to original interface.",
+                options_->group_id.c_str(), hcclid, devicesKey.c_str());
             ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed, group id is %s, subCommId is %llu, devicesKey is %s, switch to original interface.",
                 options_->group_id.c_str(), hcclid, devicesKey.c_str());
             return false;
@@ -2665,7 +2702,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
     auto subTimeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(subEndTime - subStartTime);
     ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig success, group id is %s, subCommId is %llu, devicesKey is %s, use %d ms.",
         options_->group_id.c_str(), hcclid, devicesKey.c_str(), subTimeElapsed.count());
-    logger->info("Create sub hccl comm by hcclCreateSubCommConfig success, group id is %s, subCommId is %llu, devicesKey is %s, use %d ms.",
+    logDistrib->info("Create sub hccl comm by hcclCreateSubCommConfig success, group id is %s, subCommId is %llu, devicesKey is %s, use %d ms.",
         options_->group_id.c_str(), hcclid, devicesKey.c_str(), subTimeElapsed.count());
     return true;
 }
@@ -2674,6 +2711,7 @@ void ProcessGroupHCCL::createHCCLCommForZeroCopy(
     std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
     std::unordered_map<std::string, std::string> &envMap)
 {
+    logDistrib->info("Rank %s create process group  HCCL communicator for hccl zero copy", envMap["global_rank"].c_str());
     ASCEND_LOGI("Rank %s create process group  HCCL communicator for hccl zero copy", envMap["global_rank"].c_str());
     std::string localRootRank = "0";
     HcclRootInfo hcclID;
@@ -2736,6 +2774,9 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::createHCCLComm(
     hcclComms.resize(devices.size());
     std::vector<c10_npu::NPUStream> streamVal;
     streamVal.reserve(devices.size());
+
+    logDistrib->info("Create HCCL comm, devicesKey %s, commType %d, p2pRank %d.", devicesKey.c_str(), commType, p2pRank);
+    ASCEND_LOGI("Create HCCL comm, devicesKey %s, commType %d, p2pRank %d.", devicesKey.c_str(), commType, p2pRank);
 
     // comms have not been initiated yet, but run HcclGroupEnd before, so end it first
     for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
@@ -3091,7 +3132,7 @@ c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> ProcessGroupHCCL::initWork(
 void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> work)
 {
     if (!device_error_msg.empty()) {
-        logger->error("Find %s when workEnqueue, throw %s.", device_error_msg.c_str(), device_error_msg.c_str());
+        ASCEND_LOGE("Find %s when workEnqueue, throw %s.", device_error_msg.c_str(), device_error_msg.c_str());
         std::string errorMsg = device_error_msg + " happened with workEnqueue.";
         device_error_msg = "";
         throw std::runtime_error(errorMsg + PTA_ERROR(ErrCode::ACL));
@@ -3099,7 +3140,7 @@ void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL
     }
     if (force_stop_error_flag) {
         force_stop_error_flag = false;
-        logger->error("force_stop_error_flag is true when workEnqueue, throw FORCE STOP.");
+        ASCEND_LOGE("force_stop_error_flag is true when workEnqueue, throw FORCE STOP.");
         throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
         return;
     }
@@ -3163,6 +3204,8 @@ int64_t ProcessGroupHCCL::getHcclComm(int rankid)
 
 void ProcessGroupHCCL::resumeHcclComm(int device_id)
 {
+    logDistrib->info("resumeHcclComm, device_id %d.", device_id);
+    ASCEND_LOGI("resumeHcclComm, device_id %d.", device_id);
     at::Device device = at::Device(c10::DeviceType::PrivateUse1, device_id);
     std::vector<at::Device> devices = {device};
     auto key = getKeyFromDevices(devices);
@@ -3191,6 +3234,7 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
             }
         }
     }
+    logDistrib->info("resumeHcclComm success, group id is %s.", options_->group_id.c_str());
     ASCEND_LOGI("resumeHcclComm success, group id is %s.", options_->group_id.c_str());
 }
 
@@ -3248,6 +3292,7 @@ bool ProcessGroupHCCL::setCommWorkingDevNic(
     }
     auto ret = hcclCommWorkingDevNicSet(sendComm, sendRanksArr, useBackupArr, sendnRank);
     if (ret != HCCL_SUCCESS) {
+        logDistrib->info("Fail to hcclCommWorkingDevNicSet, ret is %d.", ret);
         ASCEND_LOGI("Fail to hcclCommWorkingDevNicSet");
         return false;
     }
@@ -3257,6 +3302,7 @@ bool ProcessGroupHCCL::setCommWorkingDevNic(
 bool ProcessGroupHCCL::setSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup)
 {
     if (!hcclCommWorkingDevNicSetExist()) {
+        logDistrib->info("The hcclCommWorkingDevNicSet does not exist. Skip it.");
         ASCEND_LOGI("The hcclCommWorkingDevNicSet does not exist. Skip it.");
         return true;
     }
@@ -3278,6 +3324,7 @@ bool ProcessGroupHCCL::setSwitchNicComm(int rankid, int nranks, std::vector<uint
             return true;
         }
     }
+    logDistrib->info("Succeed to hcclCommWorkingDevNicSet");
     ASCEND_LOGI("Succeed to hcclCommWorkingDevNicSet");
     return true;
 }
@@ -3303,6 +3350,8 @@ void ProcessGroupHCCL::setHcclCommName(const std::string& hccl_comm_name)
     TORCH_CHECK(nameSize > 0 && nameSize < COMM_NAME_MAX_LENGTH,
                 "The length of the name must be between 1 and ", COMM_NAME_MAX_LENGTH - 1, ", Invalid hcclCommName:",
                 hccl_comm_name, DIST_ERROR(ErrCode::VALUE));
+    logDistrib->info("Set HCCL comm name, hccl_comm_name %s, size %d.", hccl_comm_name.c_str(), nameSize);
+    ASCEND_LOGI("Set HCCL comm name, hccl_comm_name %s, size %d.", hccl_comm_name.c_str(), nameSize);
     c10::DeviceIndex indexFromCurDevice = c10_npu::current_device();
     at::Device device = at::Device(c10::DeviceType::PrivateUse1, indexFromCurDevice);
     std::vector <at::Device> devices = {device};
@@ -3317,6 +3366,8 @@ void ProcessGroupHCCL::setHcclCommName(const std::string& hccl_comm_name)
 
 std::string ProcessGroupHCCL::getHcclCommName(int rankid, bool init_comm)
 {
+    logDistrib->info("Get HCCL comm name, rankid %d, init_comm %d.", rankid, init_comm);
+    ASCEND_LOGI("Get HCCL comm name, rankid %d, init_comm %d.", rankid, init_comm);
     TORCH_CHECK(rankid >= 0, "Invalid rank ", rankid, DIST_ERROR(ErrCode::VALUE));
     auto numNPUs = c10_npu::device_count();
     TORCH_CHECK(numNPUs > 0, "Invalid device number", numNPUs, DIST_ERROR(ErrCode::VALUE));
@@ -3826,6 +3877,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     for (size_t i = 0; i < inputs.size(); ++i) {
         c10_npu::NPUStream& hcclStream = hcclStreams[i];
         (*(work->hcclEndEvents_))[i].record(hcclStream);
+        logDistrib->info("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[i].event());
         ASCEND_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[i].event());
         work->hcclComms_[i] = hcclComms[i];
     }
@@ -4048,6 +4100,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
 
     c10_npu::NPUStream& hcclStream = hcclStreams[0];
     (*(work->hcclEndEvents_))[0].record(hcclStream);
+    logDistrib->info("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[0].event());
     ASCEND_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[0].event());
     work->hcclComms_[0] = hcclComms[0];
 
