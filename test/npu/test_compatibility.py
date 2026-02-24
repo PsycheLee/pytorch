@@ -79,6 +79,8 @@ def is_not_compatibility_for_cpp_api(base_signature: str, file: str):
 
 
 def is_not_compatibility(base_str, new_str, api_str=None):
+    if '*' in base_str or '*' in new_str:
+        return False
     base_io_params = base_str.split("->")
     new_io_params = new_str.split("->")
     base_input_params = base_io_params[0].strip()
