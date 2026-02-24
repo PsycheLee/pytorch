@@ -105,6 +105,9 @@ TORCH_LIBRARY_IMPL(aten, AutocastPrivateUse1, m) {
     KERNEL_PRIVATEUSEONE(cdist, fp32)
     KERNEL_PRIVATEUSEONE(renorm, fp32)
     KERNEL_PRIVATEUSEONE(logsumexp, fp32)
+    KERNEL_PRIVATEUSEONE(linalg_lu_factor_ex, fp32)
+    KERNEL_PRIVATEUSEONE(linalg_lu_solve, fp32)
+    KERNEL_PRIVATEUSEONE(linalg_solve_triangular, fp32)
     // fp32_set_opt_dtype
     KERNEL_PRIVATEUSEONE(prod, fp32_set_opt_dtype)
     KERNEL_PRIVATEUSEONE(prod, dim_int, fp32_set_opt_dtype)
