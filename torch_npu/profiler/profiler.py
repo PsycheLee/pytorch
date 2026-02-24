@@ -77,15 +77,48 @@ class _KinetoProfile:
 
     @no_exception_func()
     def export_chrome_trace(self, output_path: str):
-        output_path = ProfilerPathManager.get_realpath(output_path)
-        PathManager.check_input_file_path(output_path)
-        file_name = os.path.basename(output_path)
-        if not file_name.endswith(".json"):
+        """
+        导出 Chrome trace 文件，兼容 PyTorch 原始接口
+        支持 .json 和 .json.gz 扩展名
+        """
+        import tempfile
+        import gzip
+        
+        # 检查输出路径是否以 .json 或 .json.gz 结尾
+        if not (output_path.endswith(".json") or output_path.endswith(".json.gz")):
             raise RuntimeError("Invalid parameter output_path, which must be a json file." + prof_error(ErrCode.VALUE))
+        
+        # 检查 profiling 路径是否有效
         if not self.prof_if.prof_path:
             print_warn_msg("Invalid profiling path.")
             return
-        self.prof_if.analyse(Constant.EXPORT_CHROME_TRACE, output_path)
+        
+        # 创建临时文件用于分析
+        with tempfile.NamedTemporaryFile(mode='w+', suffix='.json', delete=False) as tmp:
+            tmp_path = tmp.name
+        
+        try:
+            # 执行分析，生成 trace 文件到临时路径
+            self.prof_if.analyse(Constant.EXPORT_CHROME_TRACE, tmp_path)
+            
+            # 如果输出路径以 .json.gz 结尾，压缩文件
+            if output_path.endswith(".json.gz"):
+                with open(tmp_path, 'rb') as f_in:
+                    with gzip.open(output_path, 'wb') as f_out:
+                        f_out.writelines(f_in)
+            else:
+                # 否则直接复制文件
+                import shutil
+                shutil.copy2(tmp_path, output_path)
+            
+            # 返回成功（兼容 PyTorch 接口）
+            return True
+            
+        finally:
+            # 清理临时文件
+            import os
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
 
     @no_exception_func()
     def add_metadata(self, key: str, value: str):
