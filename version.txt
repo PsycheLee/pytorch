@@ -187,3 +187,22 @@ OpInterface.cpp:(.text+0x1f0): undefined reference to `op_api::_thnn_fused_gru_c
 /root/miniconda3/envs/lsw2.7/compiler_compat/ld: final link failed: bad value
 collect2: 错误：ld 返回 1
 error: command '/usr/local/bin/g++' failed with exit code 1
+
+
+(lsw2.7) [root@90 aclnn_extension]#   bash gen.sh npu_fast_gelu.yaml npu_fast_gelu_derivatives.yaml
+Traceback (most recent call last):
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/struct/gen_struct_opapi.py", line 63, in <module>
+    main()
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/struct/gen_struct_opapi.py", line 59, in main
+    struct_info = parse_struct_yaml(options.struct_yaml, native_functions)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/struct/struct_codegen.py", line 138, in parse_struct_yaml
+    filt_ops = filt_op_branch(struct_ops)
+  File "/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torchnpugen/struct/struct_codegen.py", line 112, in filt_op_branch
+    support_ops += struct_ops[key]
+TypeError: 'NoneType' object is not iterable
+[ERROR] 2026-02-24-16:11:18 (PID:1930689, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+(lsw2.7) [root@90 aclnn_extension]# 
