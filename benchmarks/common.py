@@ -26,8 +26,6 @@ from typing import Any, Callable, Mapping, NamedTuple, Optional, Tuple, Type
 from unittest.mock import MagicMock
 
 import numpy as np
-import pandas as pd
-import psutil
 import torch
 import torch._dynamo
 import torch._dynamo.utils
@@ -46,7 +44,7 @@ from torch._subclasses.fake_tensor import FakeTensorMode
 from torch.utils import _pytree as pytree
 from torch.utils._pytree import tree_map, tree_map_only
 
-from tqdm.auto import tqdm, trange
+from tqdm.auto import tqdm
 
 try:
     import torch_npu
@@ -59,8 +57,7 @@ except ImportError:
     from profiler import CUDAProfiler
 
 from benchmark.userbenchmark.dynamo.dynamobench.common import (
-    load_model_from_path, Stats, randomize_input, speedup_experiment_ds,
-    baselines, null_experiment, DummyGradScaler, cast_to_bf16, cast_to_fp16,
+    load_model_from_path, Stats, DummyGradScaler, cast_to_bf16, cast_to_fp16,
     cast_to_fp64, cast_to_fp32, maybe_fresh_cache, maybe_init_distributed,
 )
 log = logging.getLogger(__name__)
@@ -160,10 +157,6 @@ def output_csv(filename, headers, row):
             writer.writerow(list(line) + ["0"] * (len(headers) - len(line)))
 
 
-def nothing(f):
-    return f
-
-
 @functools.lru_cache(None)
 def patch_torch_manual_seed():
     """Make torch manual seed deterministic. Helps with accuracy testing."""
@@ -184,199 +177,6 @@ def patch_torch_manual_seed():
 
 def synchronize():
     pass
-
-
-
-def timed(
-    model,
-    model_iter_fn,
-    example_inputs,
-    times=1,
-    return_result=False,
-    collect_outputs=False,
-):
-    synchronize()
-    time_total = 0
-    # Dont collect outputs to correctly measure timing
-    for _ in range(times):
-        # Put this call inside the loop to reset the seed for each iteration.
-        # Don't include reset_rng_state() to correctly measure timing
-        reset_rng_state()
-        t_iter_begin = time.perf_counter()
-        result = model_iter_fn(model, example_inputs, collect_outputs=collect_outputs)
-        t_iter_end = time.perf_counter()
-        time_total += t_iter_end - t_iter_begin
-
-    t_0 = time.perf_counter()
-    synchronize()
-    t_1 = time.perf_counter()
-    time_total += t_1 - t_0
-    return (time_total, result) if return_result else time_total
-
-
-
-
-
-def speedup_experiment(args, model_iter_fn, model, example_inputs, **kwargs):
-    """
-    Measure speedups over eager.
-
-    Writes to ./speedups.csv
-    """
-
-    timings = np.zeros((args.repeat, 2), np.float64)
-    # if we randomize the input, we should also check the result is correct
-    should_randomize_input = args.randomize_input
-
-    from torch._inductor.utils import maybe_profile
-
-    @contextlib.contextmanager
-    def maybe_mark_profile(*args, **kwargs):
-        prof: torch.profiler.profile = kwargs.pop("p", None)
-        mark = kwargs.pop("mark", None)
-        if prof:
-            with torch.profiler.record_function(mark):
-                yield
-        else:
-            yield
-
-    times = args.iterations_per_run
-
-    tolerance = 1e-4
-    torch._dynamo.config.repro_tolerance = tolerance
-
-    with maybe_profile(args.export_profiler_trace) as p:
-        frozen_model_iter_fn = torch._dynamo.run(model_iter_fn)
-
-        for rep in trange(args.repeat, desc="running benchmark"):
-            inputs = (
-                randomize_input(copy.deepcopy(example_inputs))
-                if should_randomize_input
-                else example_inputs
-            )
-
-            # interleave the runs to handle frequency scaling and load changes
-            with maybe_mark_profile(p=p, mark="expected"):
-                timings[rep, 0], _ = timed(
-                    model,
-                    model_iter_fn,
-                    inputs,
-                    return_result=True,
-                    times=times,
-                    collect_outputs=args.collect_outputs,
-                )
-
-            with maybe_mark_profile(p=p, mark="actual"):
-                timings[rep, 1], _ = timed(
-                    model,
-                    frozen_model_iter_fn,
-                    inputs,
-                    return_result=True,
-                    times=times,
-                    collect_outputs=args.collect_outputs,
-                )
-
-    if args.export_profiler_trace:
-        name = args.profiler_trace_name + "_" + model.name + ".json"
-        name = os.path.join(torch._dynamo.config.base_dir, name)
-        p.export_chrome_trace(name)
-    median = np.median(timings, axis=0)
-    speedup = median[0] / median[1]
-
-    first_headers = ["dev", "name", "batch_size"]
-    first_fields = [current_device, current_name, current_batch_size]
-    if "tag" in kwargs:
-        first_headers.append("tag")
-        first_fields.append(kwargs["tag"])
-    headers = first_headers + ["speedup", "abs_latency"]
-    row = first_fields + [float(speedup), median[1] * 1000]
-    msg = f"{speedup:.3f}x"
-    if args.baseline:
-        headers.extend(
-            [
-                "baseline",
-                "speedup_vs_baseline",
-            ]
-        )
-        df = pd.read_csv(args.baseline)
-        try:
-            baseline_speedup = df[df["name"] == current_name]["speedup"].item()
-            row.extend([baseline_speedup, speedup / baseline_speedup])
-            msg = f"{baseline_speedup:.3f}x -> {speedup:.3f}x [{speedup / baseline_speedup:.3f}x]"
-        except (KeyError, ZeroDivisionError):
-            row.extend(
-                [
-                    0.0,
-                    0.0,
-                ]
-            )
-    if "compilation_latency" in kwargs:
-        headers += [
-            "compilation_latency",
-            "compression_ratio",
-            "eager_peak_mem",
-            "dynamo_peak_mem",
-        ]
-        row.append(kwargs["compilation_latency"])
-        row.append(kwargs["compression_ratio"])
-        row.append(kwargs["eager_peak_mem"])
-        row.append(kwargs["dynamo_peak_mem"])
-    if "dynamo_stats" in kwargs:
-        for k, v in kwargs["dynamo_stats"].items():
-            headers.append(k)
-            row.append(v)
-    output_csv(
-        output_filename,
-        headers,
-        row,
-    )
-    headers, data = torch._dynamo.utils.compile_times(repr="csv", aggregate=True)
-    if output_filename.find(".csv") <= 0:
-        raise AssertionError(f"expected output_filename to be a .csv, but got {output_filename}")
-    output_csv(
-        output_filename[:-4] + "_compilation_metrics.csv",
-        first_headers + headers,
-        first_fields + data,
-    )
-    return msg
-
-
-
-
-
-
-def read_batch_size_from_file(args, filename, model_name):
-    batch_size = None
-    if os.path.exists("benchmarks"):
-        filename = os.path.join("benchmarks", filename)
-    if not os.path.exists(filename):
-        raise AssertionError(filename)
-    abspath = os.path.abspath(filename)
-    PathManager.check_directory_path_readable(abspath)
-    with open(filename) as f:
-        lines = f.readlines()
-        lines = [i.split(",") for i in lines if len(i.strip()) > 0]
-        for val in lines:
-            cur_name, b = val
-            if model_name == cur_name:
-                batch_size = int(b)
-    if batch_size is None:
-        log.warning("Could not find batch size for %s", model_name)
-    elif batch_size == -1:
-        raise RuntimeError(
-            f"Batch size is unset for {model_name} in {args.batch_size_file}"
-        )
-    print(f"batch size: {batch_size}")
-    return batch_size
-
-
-def get_peak_memory():
-    return torch.cuda.max_memory_allocated() / 10**9
-
-
-def get_peak_memory_npu():
-    return torch_npu.npu.max_memory_allocated() / 10**9
-
 
 
 def reset_rng_state():
@@ -562,43 +362,139 @@ class BenchmarkRunner:
         return model, example_inputs
 
     def run_n_iterations(self, mod, inputs, run_mode=None):
+        """
+        运行N次迭代，支持三种运行模式
+
+        Args:
+            mod: 模型
+            inputs: 输入数据
+            run_mode: 运行模式
+                - None: 基本模式，不打印loss，不打印timing
+                    用于：确定性检查的双eager运行、精度测试的FP64参考生成
+                - "eager_acc" / "compile_acc": 精度测试模式
+                    打印loss（仅在accuracy且training时），不打印timing
+                - "eager_perf" / "compile_perf": 性能测试模式
+                    打印timing，启用profiling，不打印loss
+
+        Returns:
+            模型输出
+        """
         n = self.args.iterations
+
+        # ========== 模式1：基本模式 (run_mode=None) ==========
         if run_mode is None:
+            # 不打印loss，不打印timing，不使用profiling
             for _ in range(n - 1):
                 self.model_iter_fn(mod, inputs, collect_outputs=False)
             return self.model_iter_fn(mod, inputs, collect_outputs=True)
 
-        start_step = int(n * 0.3)
-        end_step = min(int(n * 0.8) - 1, n - 1)
+        # ========== 模式2：精度测试模式 (eager_acc / compile_acc) ==========
+        if run_mode in ("eager_acc", "compile_acc"):
+            # 打印loss（仅在accuracy且training时），不打印timing，不使用profiling
+            print_loss = self.args.accuracy and self.args.training
 
-        step_times = []
-        prof_output_dir = os.path.join(self.args.prof_output_path, run_mode)
-        if is_npu_available:
-            prof = NPUProfiler(enable=self.args.enable_profiler, warmup=10, active=n, save_path=prof_output_dir)
-        else:
-            prof = CUDAProfiler(enable=self.args.enable_profiler, warmup=10, active=n, save_path=prof_output_dir)
+            for i in range(n):
+                output = self.model_iter_fn(mod, inputs, collect_outputs=True)
 
-        prof.start()
-        for i in range(n):
-            start = time.perf_counter()
-            output = self.model_iter_fn(mod, inputs, collect_outputs=(i == n - 1))
-            synchronize()
-            end = time.perf_counter()
-            elapsed_ms = (end - start) * 1000
-            prof.step()
-            step_times.append(elapsed_ms)
-            print(f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms")
-        prof.stop()
+                if print_loss:
+                    # 训练模式：打印每一步的loss
+                    loss_val = self._extract_loss_from_output(output)
+                    if loss_val is not None:
+                        print(f"[{run_mode}] step: {i+1}/{n} loss: {loss_val:.6f}")
+                    else:
+                        print(f"[{run_mode}] step: {i+1}/{n} (loss not available)")
+                elif i == n - 1:
+                    # 推理模式或非accuracy模式：最后一步打印完成信息
+                    print(f"[{run_mode}] completed {n} iterations")
 
-        steps = step_times[start_step:end_step + 1]
-        if steps:
-            total_ms = sum(steps)
-            avg_ms = total_ms / len(steps)
-            print(f"[{run_mode}] summary [{start_step+1}-{end_step+1}] "
-                f"total steps time: {total_ms:.2f} ms, "
-                f"avg step time: {avg_ms:.2f} ms")
+            return output
 
-        return output
+        # ========== 模式3：性能测试模式 (eager_perf / compile_perf) ==========
+        if run_mode in ("eager_perf", "compile_perf"):
+            # 不打印loss，打印timing，使用profiling
+            start_step = int(n * 0.3)
+            end_step = min(int(n * 0.8) - 1, n - 1)
+
+            step_times = []
+            prof_output_dir = os.path.join(self.args.prof_output_path, run_mode)
+            if is_npu_available:
+                prof = NPUProfiler(
+                    enable=self.args.enable_profiler,
+                    warmup=10,
+                    active=n,
+                    save_path=prof_output_dir
+                )
+            else:
+                prof = CUDAProfiler(
+                    enable=self.args.enable_profiler,
+                    warmup=10,
+                    active=n,
+                    save_path=prof_output_dir
+                )
+
+            prof.start()
+            for i in range(n):
+                start = time.perf_counter()
+                output = self.model_iter_fn(mod, inputs, collect_outputs=(i == n - 1))
+                synchronize()
+                end = time.perf_counter()
+                elapsed_ms = (end - start) * 1000
+                prof.step()
+                step_times.append(elapsed_ms)
+                print(f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms")
+            prof.stop()
+
+            # 计算并打印统计信息
+            steps = step_times[start_step:end_step + 1]
+            if steps:
+                total_ms = sum(steps)
+                avg_ms = total_ms / len(steps)
+                print(f"[{run_mode}] summary [{start_step+1}-{end_step+1}] "
+                      f"total steps time: {total_ms:.2f} ms, "
+                      f"avg step time: {avg_ms:.2f} ms")
+
+                # 保存timing信息供run_performance_test使用
+                self._last_run_total_ms = total_ms
+                self._last_run_avg_ms = avg_ms
+
+            return output
+
+        # ========== 未知模式 ==========
+        raise ValueError(f"Unknown run_mode: {run_mode}")
+
+    def _extract_loss_from_output(self, output):
+        """
+        Extract loss value from model output in training mode.
+
+        In training mode, forward_and_backward_pass returns:
+            collect_results(mod, pred, loss, cloned_inputs)
+
+        Args:
+            output: Model output from model_iter_fn
+
+        Returns:
+            Loss value as float, or None if not available
+        """
+        if output is None:
+            return None
+
+        # In training mode, collect_results returns a tuple with loss as first element
+        if isinstance(output, (tuple, list)) and len(output) > 0:
+            first_item = output[0]
+            if isinstance(first_item, torch.Tensor):
+                # Check if it's a scalar tensor (the loss)
+                if first_item.numel() == 1:
+                    return first_item.item()
+
+        return None
+
+    def _get_total_time(self):
+        """Get total time from the last run_n_iterations call"""
+        return getattr(self, '_last_run_total_ms', 0.0)
+
+    def _get_avg_time(self):
+        """Get average time from the last run_n_iterations call"""
+        return getattr(self, '_last_run_avg_ms', 0.0)
 
     def optimizer_zero_grad(self, mod):
         if self.optimizer is not None:
@@ -621,7 +517,7 @@ class BenchmarkRunner:
         return model
 
     def check_accuracy(
-        self, name, model, example_inputs, optimize_ctx, experiment, tag
+        self, name, model, example_inputs, optimize_ctx, tag
     ):
         """
         Checks accuracy.
@@ -698,7 +594,7 @@ class BenchmarkRunner:
                 model_copy = self.deepcopy_and_maybe_ddp(model)
                 self.init_optimizer(name, current_device, model_copy.parameters(), lr)
                 correct_result = self.run_n_iterations(
-                    model_copy, clone_inputs(example_inputs), "eager"
+                    model_copy, clone_inputs(example_inputs), "eager_acc"
                 )
             except Exception as e:
                 accuracy_status = (
@@ -709,46 +605,6 @@ class BenchmarkRunner:
                 log.exception(e)
                 return record_status(accuracy_status, dynamo_start_stats=start_stats)
 
-            # Rerun native pytorch
-            reset_rng_state()
-            try:
-                model_copy = self.deepcopy_and_maybe_ddp(model)
-                self.init_optimizer(name, current_device, model_copy.parameters(), lr)
-                correct_rerun_result = self.run_n_iterations(
-                    model_copy, clone_inputs(example_inputs)
-                )
-            except Exception as e:
-                accuracy_status = (
-                    "eager_2nd_run_OOM"
-                    if isinstance(e, torch.cuda.OutOfMemoryError)
-                    else "eager_2nd_run_fail"
-                )
-                return record_status(accuracy_status, dynamo_start_stats=start_stats)
-
-            # Two eager runs should have exactly same result
-            is_same = True
-            try:
-                if (
-                    not same(
-                        correct_result,
-                        correct_rerun_result,
-                        fp64_ref=None,
-                        cos_similarity=False,
-                        tol=0,
-                        equal_nan=self.equal_nan,
-                    )
-                ):
-                    is_same = False
-            except Exception as e:
-                # Sometimes torch.allclose may throw RuntimeError
-                is_same = False
-
-            if not is_same:
-                accuracy_status = "eager_two_runs_differ"
-                return record_status(accuracy_status, dynamo_start_stats=start_stats)
-
-            correct_rerun_result = None
-
             # Run with Dynamo
             reset_rng_state()
             torch._dynamo.reset()
@@ -756,7 +612,7 @@ class BenchmarkRunner:
                 model_copy = self.deepcopy_and_maybe_ddp(model)
                 self.init_optimizer(name, current_device, model_copy.parameters(), lr)
                 optimized_model = optimize_ctx(model_copy)
-                new_result = self.run_n_iterations(optimized_model, example_inputs, "compile")
+                new_result = self.run_n_iterations(optimized_model, example_inputs, "compile_acc")
             except Exception as e:
                 log.exception(e)
                 print(
@@ -789,76 +645,175 @@ class BenchmarkRunner:
 
         return record_status(accuracy_status, dynamo_start_stats=start_stats)
 
-    def run_performance_test(
-        self, name, model, example_inputs, optimize_ctx, experiment, tag=None
-    ):
-        def warmup(fn, model, example_inputs, mode, niters=5):
-            peak_mem = 0
-            start_stats = get_dynamo_stats()
-            try:
-                if current_device == "cuda":
-                    torch.cuda.reset_peak_memory_stats()
-                    torch.cuda.empty_cache()
-                elif current_device == "npu":
-                    torch_npu.npu.reset_peak_memory_stats()
-                    torch_npu.npu.empty_cache()
-                t0 = time.perf_counter()
-                for _ in range(niters):
-                    fn(model, example_inputs)
-                t1 = time.perf_counter()
-                latency = t1 - t0
-                if current_device == "cuda":
-                    peak_mem = get_peak_memory()
-                elif current_device == "npu":
-                    peak_mem = get_peak_memory_npu()
-                elif current_device == "cpu":
-                    total = psutil.virtual_memory().total
-                    percentage = psutil.Process(os.getpid()).memory_percent()
-                    peak_mem = percentage * total / 10**9
-            except Exception as e:
-                log.exception("Backend %s failed in warmup()", mode)
-                raise RuntimeError(f"Backend {mode} failed in warmup()") from e
-            dynamo_stats = get_dynamo_stats()
-            dynamo_stats.subtract(start_stats)
-            return latency, peak_mem, dynamo_stats
+    def check_determinism(self, name, model, example_inputs, optimize_ctx, tag=None):
+        """
+        Checks if the model produces deterministic results across multiple eager runs.
 
-        # Cast the model to float16/float32 as necessary
+        This is separate from accuracy checking - it only verifies that running
+        the same model twice with identical inputs produces the same outputs.
+        """
+        start_stats = get_dynamo_stats()
+        lr = self.get_learning_rate(self.args.training, current_device, name)
+
+        def record_status(determinism_status, dynamo_start_stats):
+            """Records the status in the csv file"""
+            headers = ["dev", "name", "batch_size", "determinism"]
+            fields = [current_device, current_name, current_batch_size, determinism_status]
+
+            if tag is not None:
+                headers.insert(3, "tag")
+                fields.insert(3, tag)
+
+            dynamo_stats = get_dynamo_stats()
+            dynamo_stats.subtract(dynamo_start_stats)
+            for k, v in dynamo_stats.items():
+                headers.append(k)
+                fields.append(v)
+
+            output_csv(output_filename, headers, fields)
+            return determinism_status
+
+        # Cast model to target precision
         model, example_inputs = self.maybe_cast(model, example_inputs)
 
-        model = self.deepcopy_and_maybe_ddp(model)
-
-        self.init_optimizer(name, current_device, model.parameters())
         with self.pick_grad(name, self.args.training):
-            ok, total = Stats.reset_counters()
-            experiment_kwargs = {}
+            # First eager run (run_mode=None: 基本模式，不打印loss)
+            reset_rng_state()
+            try:
+                model_copy = self.deepcopy_and_maybe_ddp(model)
+                self.init_optimizer(name, current_device, model_copy.parameters(), lr)
+                result1 = self.run_n_iterations(
+                    model_copy, clone_inputs(example_inputs), None  # run_mode=None
+                )
+            except Exception as e:
+                determinism_status = (
+                    "eager_1st_run_OOM"
+                    if isinstance(e, torch.cuda.OutOfMemoryError)
+                    else "eager_1st_run_fail"
+                )
+                log.exception(e)
+                return record_status(determinism_status, dynamo_start_stats=start_stats)
+
+            # Second eager run (run_mode=None: 基本模式，不打印loss)
+            reset_rng_state()
+            try:
+                model_copy = self.deepcopy_and_maybe_ddp(model)
+                self.init_optimizer(name, current_device, model_copy.parameters(), lr)
+                result2 = self.run_n_iterations(
+                    model_copy, clone_inputs(example_inputs), None  # run_mode=None
+                )
+            except Exception as e:
+                determinism_status = (
+                    "eager_2nd_run_OOM"
+                    if isinstance(e, torch.cuda.OutOfMemoryError)
+                    else "eager_2nd_run_fail"
+                )
+                return record_status(determinism_status, dynamo_start_stats=start_stats)
+
+            try:
+                if not same(
+                    result1,
+                    result2,
+                    fp64_ref=None,
+                    cos_similarity=False,
+                    tol=0,
+                    equal_nan=self.equal_nan,
+                ):
+                    determinism_status = "fail_determinism"
+                else:
+                    determinism_status = "pass_determinism"
+            except Exception as e:
+                determinism_status = "fail_determinism"
+                log.exception(e)
+
+        return record_status(determinism_status, dynamo_start_stats=start_stats)
+
+    def run_performance_test(self, name, model, example_inputs, optimize_ctx, tag=None):
+        """
+        Measures performance with profiling support.
+
+        This focuses on timing and profiling, not accuracy.
+        Uses run_mode="eager_perf" and "compile_perf" for timing measurement.
+
+        Args:
+            name: Model name
+            model: Model instance
+            example_inputs: Example inputs for the model
+            optimize_ctx: Compilation context (e.g., torch.compile)
+            tag: Optional tag for CSV output
+
+        Returns:
+            Status string
+        """
+        start_stats = get_dynamo_stats()
+        lr = self.get_learning_rate(self.args.training, current_device, name)
+
+        def record_csv(results_dict, dynamo_start_stats):
+            """Records performance metrics to CSV"""
+            headers = ["dev", "name", "batch_size", "mode", "total_time_ms", "avg_time_ms"]
+
+            fields = [current_device, current_name, current_batch_size]
+
+            dynamo_stats = get_dynamo_stats()
+            dynamo_stats.subtract(dynamo_start_stats)
+            for k, v in dynamo_stats.items():
+                headers.append(k)
+                fields.append(v)
+
+            # Add results for each mode
+            rows = []
+            for mode, metrics in results_dict.items():
+                row = fields + [mode, f"{metrics['total_ms']:.2f}", f"{metrics['avg_ms']:.2f}"]
+                rows.append(row)
+
+            # Add tag if present
             if tag is not None:
-                experiment_kwargs["tag"] = tag
-            results = []
-            eager_latency, eager_peak_mem, _ = warmup(
-                self.model_iter_fn, model, example_inputs, "eager"
-            )
-            optimized_model_iter_fn = optimize_ctx(self.model_iter_fn)
-            dynamo_latency, dynamo_peak_mem, dynamo_stats = warmup(
-                optimized_model_iter_fn, model, example_inputs, "dynamo"
-            )
+                headers.insert(3, "tag")
+                for i in range(len(rows)):
+                    rows[i].insert(3, tag)
 
-            compilation_time = dynamo_latency - eager_latency
-            compression_ratio = (
-                eager_peak_mem / dynamo_peak_mem if dynamo_peak_mem else 0.0
-            )
+            for row in rows:
+                output_csv(output_filename, headers, row)
 
-            if experiment.func is speedup_experiment:
-                experiment_kwargs["compilation_latency"] = compilation_time
-                experiment_kwargs["compression_ratio"] = compression_ratio
-                experiment_kwargs["eager_peak_mem"] = eager_peak_mem
-                experiment_kwargs["dynamo_peak_mem"] = dynamo_peak_mem
-                experiment_kwargs["dynamo_stats"] = dynamo_stats
+            return "performance_complete"
 
-            if not hasattr(model, name):
-                model.name = name
-            results.append(experiment(model, example_inputs, **experiment_kwargs))
-            return " ".join(map(str, results))
-        
+        # Cast model to target precision
+        model, example_inputs = self.maybe_cast(model, example_inputs)
+
+        results = {}
+
+        with self.pick_grad(name, self.args.training):
+            # Eager mode performance
+            reset_rng_state()
+            try:
+                model_copy = self.deepcopy_and_maybe_ddp(model)
+                self.init_optimizer(name, current_device, model_copy.parameters(), lr)
+                self.run_n_iterations(model_copy, clone_inputs(example_inputs), "eager_perf")
+                results["eager"] = {
+                    "total_ms": self._get_total_time(),
+                    "avg_ms": self._get_avg_time(),
+                }
+            except Exception as e:
+                log.exception(e)
+                return record_csv({"eager": {"total_ms": -1, "avg_ms": -1}}, start_stats)
+
+            # Compiled mode performance
+            reset_rng_state()
+            torch._dynamo.reset()
+            try:
+                model_copy = self.deepcopy_and_maybe_ddp(model)
+                self.init_optimizer(name, current_device, model_copy.parameters(), lr)
+                optimized_model = optimize_ctx(model_copy)
+                self.run_n_iterations(optimized_model, example_inputs, "compile_perf")
+                results["compile"] = {
+                    "total_ms": self._get_total_time(),
+                    "avg_ms": self._get_avg_time(),
+                }
+            except Exception as e:
+                log.exception(e)
+                results["compile"] = {"total_ms": -1, "avg_ms": -1}
+
+        return record_csv(results, start_stats)
 
     def run_one_model(
         self,
@@ -866,7 +821,6 @@ class BenchmarkRunner:
         model,
         example_inputs,
         optimize_ctx,
-        experiment,
         tag=None,
     ):
         mode = "train" if self.args.training else "eval"
@@ -879,13 +833,16 @@ class BenchmarkRunner:
 
         if self.args.accuracy:
             status = self.check_accuracy(
-                name, model, example_inputs, optimize_ctx, experiment, tag
+                name, model, example_inputs, optimize_ctx, tag
+            )
+            print(status)
+        elif self.args.determinism:
+            status = self.check_determinism(
+                name, model, example_inputs, optimize_ctx, tag
             )
             print(status)
         elif self.args.performance:
-            status = self.run_performance_test(
-                name, model, example_inputs, optimize_ctx, experiment, tag
-            )
+            status = self.run_performance_test(name, model, example_inputs, optimize_ctx, tag)
             print(status)
         stats = get_dynamo_stats()
         stats.subtract(start_stats)
@@ -949,9 +906,6 @@ def parse_args(args=None):
     parser.add_argument(
         "--iterations", type=int, default=2, help="how many iterations to run"
     )
-    parser.add_argument(
-        "--batch-size-file", type=str, help="String to load batch size from"
-    )
     parser.add_argument("--cosine", action="store_true", help="use cosine similarity")
     parser.add_argument(
         "--cpp-wrapper", action="store_true", help="turn on cpp/cuda wrapper codegen"
@@ -1003,11 +957,6 @@ def parse_args(args=None):
         "--dynamic-shapes",
         action="store_true",
         help="Runs a dynamic shapes version of the benchmark, if available.",
-    )
-    parser.add_argument(
-        "--dynamic-batch-only",
-        action="store_true",
-        help="Only assume batch dimension is dynamic.  Implies --dynamic-shapes",
     )
     parser.add_argument(
         "--output",
@@ -1128,7 +1077,6 @@ def parse_args(args=None):
         choices=torch._dynamo.list_backends(exclude_tags=None),
         help="measure speedup with a given backend",
     )
-    group.add_argument("--nothing", action="store_true", help="A no-op experiment useful for making sure TorchBenchark alone works properly")
 
     mode_group = parser.add_mutually_exclusive_group(required=True)
     mode_group.add_argument(
@@ -1137,7 +1085,14 @@ def parse_args(args=None):
         help="Checks accuracy with small batch size and eval mode",
     )
     mode_group.add_argument(
-        "--performance", action="store_true", help="Measures performance speedup"
+        "--determinism",
+        action="store_true",
+        help="Checks if model produces deterministic results across multiple eager runs",
+    )
+    mode_group.add_argument(
+        "--performance",
+        action="store_true",
+        help="Measures performance speedup with profiling support",
     )
     run_mode_group = parser.add_mutually_exclusive_group(required=True)
     run_mode_group.add_argument(
@@ -1200,12 +1155,6 @@ def run(runner, args, original_dir=None):
         if args.backend is not None:
             raise AssertionError
         args.backend = "inductor"
-    if args.dynamic_batch_only:
-        args.dynamic_shapes = True
-        torch._dynamo.config.assume_static_by_default = True
-    if args.dynamic_shapes:
-        if not args.dynamic_batch_only:
-            torch._dynamo.config.assume_static_by_default = False
     if args.ddp:
         # but just to measure impact on singlenode of performing graph-breaks.
         # Left it as a follow up to keep this PR isolated.
@@ -1315,30 +1264,25 @@ def run(runner, args, original_dir=None):
     if args.no_skip:
         runner.skip_models.clear()
 
-    experiment = null_experiment
     global current_name, current_device, current_batch_size, output_filename
     optimize_ctx = contextlib.nullcontext()
 
+    # 使用统一的配置函数
+    optimize_ctx = configure_compile_options(args)
+    # 设置output_filename
     if args.inductor:
-        optimize_ctx = functools.partial(
-            torch.compile,
-            backend="inductor",
-            fullgraph=args.nopython,
-            mode=args.inductor_compile_mode,
-        )
-        experiment = speedup_experiment
         output_filename = "inductor.csv"
-    elif args.nothing:
-        optimize_ctx = nothing
-        experiment = speedup_experiment
-        output_filename = "nothing.csv"
     elif args.backend:
-        optimize_ctx = compile_with_backend(args)
-        experiment = speedup_experiment
         if args.accuracy:
             output_filename = f"accuracy_{args.backend}.csv"
+        elif args.determinism:
+            output_filename = f"determinism_{args.backend}.csv"
+        elif args.performance:
+            output_filename = f"performance_{args.backend}.csv"
         else:
-            output_filename = f"speedup_{args.backend}.csv"
+            output_filename = None
+    else:
+        output_filename = None
 
     runner.setup_amp()
 
@@ -1367,8 +1311,6 @@ def run(runner, args, original_dir=None):
         else:
             args.profiler_trace_name = args.profiler_trace_name
 
-    experiment = functools.partial(experiment, args, runner.model_iter_fn)
-
     if args.only:
         # use aclnn by default, otherwise compared with aclop
         if os.environ.get("USE_ACLOP", "0").upper() in ["1", "ON"]:
@@ -1377,10 +1319,6 @@ def run(runner, args, original_dir=None):
         model_name = args.only
         for device in args.devices:
             batch_size = args.batch_size
-            if args.batch_size_file:
-                batch_size = read_batch_size_from_file(
-                    args, args.batch_size_file, model_name
-                )
             if model_specified_by_path(args.only):
                 model, example_inputs = load_model_from_path(args.only)
                 name = model.__class__.__name__
@@ -1432,32 +1370,12 @@ def run(runner, args, original_dir=None):
             # but cannot conveniently do this
             # NB: This must be done late enough so that we don't do more
             # conversions on the inputs
-            # NB: Assumes only the first batch-y like dimension is the batch
-            marked = False
-
-            def detect_and_mark_batch(t, target_size=batch_size):
-                nonlocal marked
-                for i, s in enumerate(t.size()):
-                    if s == target_size:
-                        torch._dynamo.mark_dynamic(t, i)
-                        marked = True
-                        break
-
-            if (
-                args.dynamic_batch_only
-                and batch_size > 1
-            ):
-                tree_map_only(torch.Tensor, detect_and_mark_batch, example_inputs)
-                if not marked:
-                    raise AssertionError(f"nothing in example_inputs had a dim with {batch_size}")
-
             model, example_inputs = runner.cast_based_on_args(model, example_inputs)
             runner.run_one_model(
                 name,
                 model,
                 example_inputs,
                 optimize_ctx,
-                experiment,
                 tag=args.tag,
             )
         # exec callback functions registered in npu_support.py
@@ -1482,18 +1400,22 @@ def run(runner, args, original_dir=None):
                         [device, name, placeholder_batch_size, status]
                         for device in args.devices
                     ]
-                elif args.performance:
-                    headers = ["dev", "name", "batch_size", "speedup", "abs_latency"]
+                elif args.determinism:
+                    headers = ["dev", "name", "batch_size", "determinism"]
                     rows = [
-                        [device, name, placeholder_batch_size, 0.0, 0.0]
+                        [device, name, placeholder_batch_size, status]
+                        for device in args.devices
+                    ]
+                elif args.performance:
+                    headers = ["dev", "name", "batch_size", "performance_status"]
+                    rows = [
+                        [device, name, placeholder_batch_size, status]
                         for device in args.devices
                     ]
                 else:
+                    # 不应该到达这里
                     headers = []
-                    rows = [
-                        [device, name, placeholder_batch_size, 0.0]
-                        for device in args.devices
-                    ]
+                    rows = []
 
                 for row in rows:
                     output_csv(output_filename, headers, row)
@@ -1510,8 +1432,46 @@ def run(runner, args, original_dir=None):
                 write_csv("infra_error")
 
 
-def compile_with_backend(args):
-    return torch._dynamo.optimize(args.backend, nopython=args.nopython)
+def configure_compile_options(args):
+    """
+    统一配置Backend和Dynamic Shape编译选项
+
+    Args:
+        args: 命令行参数对象
+
+    Returns:
+        optimize_ctx: 编译上下文函数
+    """
+    # Backend配置
+    backend = None
+    mode = None
+    if args.inductor:
+        backend = "inductor"
+        mode = args.inductor_compile_mode
+    elif args.backend:
+        backend = args.backend
+    else:
+        backend = None
+
+    # Dynamic shape配置
+    dynamic = None
+    if args.dynamic_shapes:
+        dynamic = True
+
+    # 创建统一的编译上下文
+    if backend:
+        compile_kwargs = {
+            "backend": backend,
+            "fullgraph": args.nopython,
+            "dynamic": dynamic,  # PyTorch官方API
+        }
+        if mode is not None:
+            compile_kwargs["mode"] = mode
+        optimize_ctx = functools.partial(torch.compile, **compile_kwargs)
+    else:
+        optimize_ctx = contextlib.nullcontext()
+
+    return optimize_ctx
 
 
 if __name__ == "__main__":
