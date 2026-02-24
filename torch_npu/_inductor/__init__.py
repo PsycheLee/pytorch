@@ -26,10 +26,6 @@ else:
     from torch._inductor import lowering as inductor_lowering
     from torch._inductor.choices import InductorChoices
     from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
-    from torch._inductor.runtime import autotune_cache
-    from torch_npu.npu import device_count
-    from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
-    from torch_npu.utils._inductor import NPUDeviceOpOverrides
 
     from . import config as npu_config
     from . import codegen
@@ -39,13 +35,18 @@ else:
         disable_comprehensive_padding, max_precompiled_thread_num
     )
     from .config import log as npulog
+    from .codegen.triton import patch_gen_common_triton_ext_imports
     from .decomposition import _register_npu_inductor_decompositons
     from .graph import patch_count_bytes
-    from .lowering import make_reduction, npu_make_fallback
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
-    from .runtime import _load_cached_autotuning
-    from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach
+    from .utils import (
+        get_current_raw_stream,
+        patch_is_gpu,
+        patch_has_triton,
+        disable_foreach,
+        patch_expr_fits_within_32bit
+    )
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
     from .scheduler import patch_scheduler
     from .shape_handling import NPUShapeHandling, patch_shape_handling
@@ -59,6 +60,8 @@ else:
         _register_npu_inductor_bmm,
         _register_npu_inductor_grouped_mm,
     )
+    from .runtime.autotune_cache import patch_load_cached_autotuning
+    from .runtime.hints import patch_create_device_properties
 
     set_compile_threads()
     disable_comprehensive_padding()
@@ -80,12 +83,7 @@ else:
 
 
     _inductor_register_device_op_overrides()
-
     device = get_interface_for_device("npu")
-
-    inductor_lowering.make_reduction = make_reduction
-    inductor_lowering.make_fallback = npu_make_fallback
-
 
     def patch_torch_for_aoti():
         from .graph import patch_codegen_with_cpp_wrapper
@@ -131,6 +129,11 @@ else:
     patch_tuning_process_pool()
     patch_async_compile()
     patch_scheduler()
+    patch_gen_common_triton_ext_imports()
+    patch_create_device_properties()
+    disable_foreach()
+    patch_load_cached_autotuning()
+    patch_expr_fits_within_32bit()
 
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
@@ -153,7 +156,6 @@ else:
         _replace_precompile()
 
     InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
-    autotune_cache._load_cached_autotuning = _load_cached_autotuning
 
 
     def patch_device_override_func():

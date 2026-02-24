@@ -1322,7 +1322,7 @@ def triton_config_npu_index(
     return configs
 
 
-def pointwise_npu_index(
+def pointwise(
         size_hints,
         triton_meta,
         tile_hint=None,
@@ -1345,7 +1345,7 @@ def pointwise_npu_index(
     )
 
 
-def reduction_npu_index(
+def reduction(
         size_hints,
         reduction_hint=False,
         triton_meta=None,
@@ -1372,7 +1372,7 @@ def reduction_npu_index(
     )
 
 
-def persistent_reduction_npu_index(
+def persistent_reduction(
         size_hints,
         reduction_hint=False,
         triton_meta=None,
@@ -1391,6 +1391,27 @@ def persistent_reduction_npu_index(
         inductor_meta=inductor_meta,
         filename=filename,
         heuristic_type=HeuristicType.PERSISTENT_REDUCTION,
+    )
+
+def user_autotune(
+        configs,
+        triton_meta,
+        filename=None,
+        inductor_meta=None,
+        custom_kernel=False
+):
+    if len(configs) == 0:
+        configs = [triton.Config({})]
+    else:
+        configs = [*map(config_to_dict, configs)]
+    return cached_autotune(
+        None,
+        configs,
+        triton_meta=triton_meta,
+        heuristic_type=HeuristicType.USER_AUTOTUNE,
+        filename=filename,
+        inductor_meta=inductor_meta,
+        custom_kernel=custom_kernel
     )
 
 
