@@ -176,3 +176,14 @@ Traceback (most recent call last):
     for item in deprecated:
 TypeError: 'NoneType' object is not iterable
 [ERROR] 2026-02-14-14:11:55 (PID:3726121, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+
+
+python setup.py build bdist_wheel
+
+g++ -pthread -B /root/miniconda3/envs/lsw2.7/compiler_compat -shared -Wl,--allow-shlib-undefined -Wl,-rpath,/root/miniconda3/envs/lsw2.7/lib -Wl,-rpath-link,/root/miniconda3/envs/lsw2.7/lib -L/root/miniconda3/envs/lsw2.7/lib -Wl,--allow-shlib-undefined -Wl,-rpath,/root/miniconda3/envs/lsw2.7/lib -Wl,-rpath-link,/root/miniconda3/envs/lsw2.7/lib -L/root/miniconda3/envs/lsw2.7/lib /data/lsw/AI-Pytorch/op-plugin/examples/aclnn_extension/build/temp.linux-aarch64-cpython-39/data/lsw/AI-Pytorch/op-plugin/examples/aclnn_extension/op_plugin/OpInterface.o /data/lsw/AI-Pytorch/op-plugin/examples/aclnn_extension/build/temp.linux-aarch64-cpython-39/data/lsw/AI-Pytorch/op-plugin/examples/aclnn_extension/op_plugin/ops/opapi/StructKernelNpuOpApi.o -L/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch/lib -lc10 -ltorch -ltorch_cpu -ltorch_python -o build/lib.linux-aarch64-cpython-39/aclnn_extension.cpython-39-aarch64-linux-gnu.so -ltorch_npu -ltorch -lc10 -L/root/miniconda3/envs/lsw2.7/lib -L/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch/lib -L/root/miniconda3/envs/lsw2.7/lib/python3.9/site-packages/torch_npu/lib
+/root/miniconda3/envs/lsw2.7/compiler_compat/ld: /data/lsw/AI-Pytorch/op-plugin/examples/aclnn_extension/build/temp.linux-aarch64-cpython-39/data/lsw/AI-Pytorch/op-plugin/examples/aclnn_extension/op_plugin/OpInterface.o: in function `op_plugin::_thnn_fused_gru_cell(at::Tensor const&, at::Tensor const&, at::Tensor const&, std::optional<at::Tensor> const&, std::optional<at::Tensor> const&)':
+OpInterface.cpp:(.text+0x1f0): undefined reference to `op_api::_thnn_fused_gru_cell(at::Tensor const&, at::Tensor const&, at::Tensor const&, std::optional<at::Tensor> const&, std::optional<at::Tensor> const&)'
+/root/miniconda3/envs/lsw2.7/compiler_compat/ld: build/lib.linux-aarch64-cpython-39/aclnn_extension.cpython-39-aarch64-linux-gnu.so: hidden symbol `_ZN6op_api20_thnn_fused_gru_cellERKN2at6TensorES3_S3_RKSt8optionalIS1_ES7_' isn't defined
+/root/miniconda3/envs/lsw2.7/compiler_compat/ld: final link failed: bad value
+collect2: 错误：ld 返回 1
+error: command '/usr/local/bin/g++' failed with exit code 1
