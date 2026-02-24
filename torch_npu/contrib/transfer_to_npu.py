@@ -251,13 +251,35 @@ def _wrapper_profiler(fn):
     @wraps(fn)
     def decorated(*args, **kwargs):
         if kwargs:
-            if 'experimental_config' in kwargs.keys() and \
-                    type(kwargs.get('experimental_config')) != torch_npu.profiler._ExperimentalConfig:
-                logger.warning(
-                    'The parameter experimental_config of torch.profiler.profile has been deleted by the tool '
-                    'because it can only be used in cuda, please manually modify the code '
-                    'and use the experimental_config parameter adapted to npu.')
-                del kwargs['experimental_config']
+            if 'experimental_config' in kwargs.keys():
+                # 如果 experimental_config 不是 torch_npu.profiler._ExperimentalConfig 类型
+                # 尝试将其转换为 NPU 兼容的配置
+                exp_config = kwargs.get('experimental_config')
+                if type(exp_config) != torch_npu.profiler._ExperimentalConfig:
+                    # 检查是否有 adjust_profiler_step 参数
+                    # 如果有，创建一个兼容的 NPU 配置
+                    try:
+                        # 尝试获取 adjust_profiler_step 属性
+                        if hasattr(exp_config, 'adjust_profiler_step'):
+                            # 创建一个基本的 NPU ExperimentalConfig
+                            # 注意：NPU 版本没有 adjust_profiler_step 参数
+                            # 我们创建一个默认配置，忽略 adjust_profiler_step
+                            npu_exp_config = torch_npu.profiler._ExperimentalConfig()
+                            kwargs['experimental_config'] = npu_exp_config
+                            logger.warning(
+                                'The parameter experimental_config has been converted to NPU compatible version. '
+                                'Note: adjust_profiler_step parameter is not supported in NPU environment.')
+                        else:
+                            # 如果没有 adjust_profiler_step，直接删除参数
+                            del kwargs['experimental_config']
+                            logger.warning(
+                                'The parameter experimental_config has been deleted because it is not compatible '
+                                'with NPU environment.')
+                    except Exception:
+                        # 如果转换失败，删除参数
+                        del kwargs['experimental_config']
+                        logger.warning(
+                            'Failed to convert experimental_config parameter. It has been deleted.')
         return fn(*args, **kwargs)
 
     return decorated
