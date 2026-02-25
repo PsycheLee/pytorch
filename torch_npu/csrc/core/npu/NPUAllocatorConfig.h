@@ -46,6 +46,10 @@ public:
     {
         return instance().m_page_size_1g;
     }
+    static bool multi_stream_lazy_reclaim()
+    {
+        return instance().m_multi_stream_lazy_reclaim;
+    }
 
     static size_t segment_size_mb()
     {
@@ -75,6 +79,7 @@ private:
     bool set_expandable_segments_flag = false;
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
+    bool m_multi_stream_lazy_reclaim = false;
     size_t m_segment_size_mb;
     std::vector<size_t> m_roundup_power2_divisions;
 
@@ -98,6 +103,7 @@ private:
     size_t parsePageSize(const std::vector<std::string> &config, size_t i);
     size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
     size_t parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i);
+    size_t parseMultiStreamLazyReclaim(const std::vector<std::string> &config, size_t i);
 };
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
