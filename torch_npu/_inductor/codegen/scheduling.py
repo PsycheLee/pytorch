@@ -6,15 +6,16 @@ import os
 from typing import Dict, Sequence, List, Iterable, Any, Union
 import sympy
 import torch
-from torch._dynamo.utils import counters
+from torch._dynamo.utils import counters, preserve_rng_state
 from torch._inductor import scheduler, metrics
-from torch._inductor.codecache import code_hash
+from torch._inductor.codecache import code_hash, PyCodeCache
 from torch._inductor.codegen.multi_kernel import MultiKernel
 from torch._inductor.codegen.simd import DisableReduction, EnableReduction, SIMDKernelFeatures, SIMDKernel
 from torch._inductor.codegen.simd import schedule_log, scheduler, WhyNoFuse, TritonTemplateBuffer
 from torch._inductor.codegen.triton import (TritonScheduling, log, config)
 from torch._inductor.codegen.triton import (
     TritonScheduling,
+    BaseSchedulerNode,
     config,
     schedule_log,
     get_fused_kernel_name,
@@ -24,6 +25,7 @@ from torch._inductor.codegen.triton import (
     get_path,
     IndentedBuffer
 )
+from torch._inductor.runtime.benchmarking import benchmarker
 from torch._inductor.utils import sympy_index_symbol, ModularIndexing, FloorDiv, sympy_product
 from torch._inductor.virtualized import V
 from torch.fx.immutable_collections import immutable_dict
@@ -37,7 +39,7 @@ from .npu_kernel_features import NumelList, NPUKernelFeatures
 from .split_tiling import SplitTiling
 from .triton import NPUIndexTritonKernel
 from .. import config as npu_config
-from ..lowering_fx import (
+from ..lowering import (
     create_fx_from_snodes_by_traced_graph,
     create_compile_kwargs,
     generate_fx_graph_code,
@@ -56,6 +58,36 @@ def flatten_groups(nums):
         else:
             res.append(i)
     return res
+
+
+@classmethod
+def are_long_distant_nodes(
+    self, node1: BaseSchedulerNode, node2: BaseSchedulerNode
+) -> bool:
+    """
+    This function prevents fusion for nodes that can increase memory
+    footprint. This problem is more common in horizontal fusion, where nodes
+    that are far apart in the original order get fused, lengthening the live
+    intervals of tensors. This is very evident in models with activation
+    checkpointing, where the recomputed nodes from different checkpointed
+    regions get fused and significantly increase the memory footprint.
+
+    The current attempt is a quick, possibly hacky, heuristic to prevent the
+    fusion of nodes that are far away in the original order.
+
+    A better but difficult to implement heurisitic would be to use live
+    intervals of the buffers, find region of peak pressure in the original
+    program and prevent fusion that crosses that peak region. We might need
+    special care or good approximation in this implementation, as fusion of
+    node changes live intervals, and re-computing live intervals and peak
+    memory after each fusion can introduce large compilation overhead.
+    """
+    proximity_score = max(
+        abs(node1.min_order - node2.max_order),
+        abs(node2.min_order - node1.max_order),
+    )
+    # GPU default score is 64, A5 use 20 to avoiding runtime errors in large kernels.
+    return proximity_score > 20
 
 
 @classmethod
@@ -192,6 +224,57 @@ class NPUTritonScheduling(TritonScheduling):
 
         self.scheduler.free_buffers()
 
+    def codegen_template(self, template_node, epilogue_nodes, only_gen_src_code=False):
+        _, (numel, rnumel) = template_node.group
+        assert rnumel == 1
+        kernel, render = template_node.node.make_kernel_render(template_node.node)
+        with kernel:
+            if not only_gen_src_code:
+                for node in [template_node, *epilogue_nodes]:
+                    node.mark_run()
+            partial_code = render()
+            with kernel.set_subgraph_body("<STORE_OUTPUT>"):
+                for node in epilogue_nodes:
+                    node.codegen(kernel.split_and_set_ranges(node.get_ranges()))
+
+        if not isinstance(partial_code, str):
+            partial_code.finalize_hook("<DEF_KERNEL>")
+            partial_code.finalize_hook("<ARGDEFS>", strict=False)
+        # finalize must be called after adding epilogue above
+        with V.set_kernel_handler(kernel):
+            with kernel.set_subgraph_body("<STORE_OUTPUT>"):
+                if isinstance(partial_code, str):
+                    src_code = partial_code
+                else:
+                    partial_code.finalize_hook("<STORE_OUTPUT>")
+                    src_code = partial_code.code
+            node_schedule = [template_node, *epilogue_nodes]
+
+            if config.benchmark_kernel:
+                num_gb = kernel.estimate_kernel_num_bytes() / 1e9
+                grid_args = V.graph.sizevars.size_hints(kernel.call_sizes)
+                assert kernel.meta is not None, "meta is None"
+                grid = kernel.grid_fn(*grid_args, kernel.meta)
+
+                src_code = (
+                    f"{kernel.imports_for_benchmark_kernel()}\n"
+                    f"{src_code}\n"
+                    f"{kernel.codegen_kernel_benchmark(num_gb, grid).getvalue()}"
+                )
+
+            if only_gen_src_code:
+                return src_code
+            traced_graph_hash = None
+            kernel_name, src_code = self.define_kernel(src_code, node_schedule, kernel, traced_graph_hash)
+
+        self.codegen_comment(node_schedule)
+        kernel.call_kernel(kernel_name, template_node.node)
+
+        V.graph.removed_buffers |= kernel.removed_buffers
+        V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
+        self.scheduler.free_buffers()
+        return None
+
     def define_kernel(self, src_code, node_schedule, kernel, traced_graph_hash: str):
         wrapper = V.graph.wrapper_code
         if (src_code, traced_graph_hash) in wrapper.src_to_kernel:
@@ -209,6 +292,8 @@ class NPUTritonScheduling(TritonScheduling):
                 if config.triton.descriptive_names
                 else ""
             )
+            if len(fused_name) > 35:
+                fused_name = fused_name[0:35]
             kernel_category = get_kernel_category_by_source_code(src_code)[:3]
             kernel_name = "_".join(
                 ["triton", kernel_category, fused_name, wrapper.next_kernel_suffix()]
@@ -245,7 +330,7 @@ class NPUTritonScheduling(TritonScheduling):
             snode_str = f"\n# SchedulerNodes: {snodes}"
             metadata_comment += snode_str + "\n"
             if npu_config.dump_fx_graph:
-                from ..lowering_fx import snodes_to_fx
+                from ..lowering import snodes_to_fx
                 gm = snodes_to_fx.get(str(snodes), "")
                 gm_str = "\n# Graph Module str:\n"
                 gm_str += "\n".join([f"# {line}" for line in gm.split("\n")])
@@ -262,6 +347,113 @@ class NPUTritonScheduling(TritonScheduling):
                 metrics.log_kernel_metadata(kernel_name, kernel_path, src_code)
 
         return kernel_name, src_code
+
+    def benchmark_fused_nodes(self, nodes):
+        with preserve_rng_state(), torch.npu.device(
+            V.graph.get_current_device_or_throw()
+        ):
+            src_code = self.generate_kernel_code_from_nodes(
+                nodes, benchmark_kernel=True
+            )
+            mod = PyCodeCache.load(src_code)
+
+            def cache_file_path():
+                assert mod.__file__ is not None
+                return os.path.splitext(mod.__file__)[0] + ".kernel_perf"
+
+            def load_cache():
+                path = cache_file_path()
+                if os.path.exists(path):
+                    with open(path) as fd:
+                        return float(fd.read())
+                return None
+
+            def store_cache():
+                path = cache_file_path()
+                with open(path, "w") as fd:
+                    fd.write(str(ms))
+
+            log.debug(
+                "kernel src code for %s written to: %s",
+                {n.get_name() for n in nodes},
+                mod.__file__,
+            )
+            ms = load_cache()
+            if ms is not None:
+                return ms, mod.__file__
+
+            args = mod.get_args()
+            call = mod.call
+            wrapped_jit_function = mod.triton_
+
+            # call once to trigger the compilation
+            try:
+                call(wrapped_jit_function.clone_args(*args)[0])
+            except Exception as e:
+                log.debug(
+                    "Exception (%s) in compiling fused nodes %s",
+                    e,
+                    {n.get_name() for n in nodes},
+                )
+                ms = float("inf")
+                store_cache()
+                return ms, mod.__file__
+
+            launchers = wrapped_jit_function.launchers
+            assert len(launchers) == 1
+            if launchers[0].n_spills > 0:
+                # skip benchmarking the kernel if there are register spills
+                ms = float("inf")
+            else:
+                # We have to clone the inplace updated arguments to avoid earlier calls
+                # generating out of range indices for later calls.
+                ms = benchmarker.benchmark_gpu(
+                    lambda: call(wrapped_jit_function.clone_args(*args)[0])
+                )
+
+                # overhead of cloning args gives bias for fusing the kernel
+                # in the case of mutating/in-placeable second fusion
+                # the input values between benchmarking
+                if len(wrapped_jit_function.mutated_arg_names) > 0:
+                    ms = ms - benchmarker.benchmark_gpu(
+                        lambda: wrapped_jit_function.clone_args(*args)
+                    )
+
+            log.debug(
+                "The fused kernel for %s took %.3f ms to run",
+                {n.get_name() for n in nodes},
+                ms,
+            )
+            store_cache()
+            return ms, mod.__file__
+
+    def generate_kernel_code_from_nodes(self, nodes, benchmark_kernel=False):
+        if not nodes[0].is_template():
+            _, (numel, rnumel) = max(nodes, key=lambda x: int(x.is_reduction())).group
+            node_schedule = self.generate_node_schedule(nodes, numel, rnumel)
+            tiling = self.select_tiling(node_schedule, numel, rnumel)
+            kernel = self.kernel_type(
+                tiling,
+                features=NPUKernelFeatures(node_schedule, numel, rnumel),
+            )
+            setattr(kernel, "node_schedule", node_schedule)
+            self.decide_codegen_dims_in_kernel(node_schedule, kernel)
+            self.codegen_node_schedule_with_kernel(node_schedule, kernel)
+            with config.patch(
+                "benchmark_kernel", benchmark_kernel
+            ), V.set_kernel_handler(kernel):
+                src_code = kernel.codegen_kernel()
+        else:
+            template_node = nodes[0]
+            epilogue_nodes = nodes[1:]
+
+            with config.patch("benchmark_kernel", benchmark_kernel):
+                src_code = self.codegen_template(
+                    template_node, epilogue_nodes, only_gen_src_code=True
+                )
+
+        src_code = src_code.replace(str(Placeholder.KERNEL_NAME), "triton_")
+        return src_code
 
     def codegen_node(
             self, node: Union[scheduler.FusedSchedulerNode, scheduler.SchedulerNode]
@@ -290,6 +482,14 @@ class NPUTritonScheduling(TritonScheduling):
             node2, scheduler.ForeachKernelSchedulerNode
         ):
             return scheduler.ForeachKernelSchedulerNode.can_fuse(node1, node2)
+
+        has_cat_store = (isinstance(node1, scheduler.SchedulerNode)
+                            and hasattr(node1, "_body")
+                            and node1._body is not None
+                            and node1._body.has_op("cat_store"))
+
+        if has_cat_store:
+            return False
 
         _, (numel1, rnumel1) = node1.group
         _, (numel2, rnumel2) = node2.group
@@ -398,13 +598,15 @@ class NPUTritonScheduling(TritonScheduling):
                     config.triton.tiling_prevents_reduction_fusion
                     and not node1.is_template()
                 ):
+                    valid_tiling_group = set()
+                    valid_tiling_group.add((*numel1, 1) if isinstance(numel1, NumelList) else (numel1, 1))
+                    valid_tiling_group.add((*numel2, *rnumel2, 1)
+                        if isinstance(numel2, NumelList) and isinstance(rnumel2, NumelList) else (numel2, rnumel2, 1))
+                    valid_tiling_group.add(numel1)
+
                     is_reduction_tiling_valid = tuple(
                         self.select_tiling(node1.get_nodes(), numel1).values()
-                    ) in (
-                        (numel1, 1),
-                        (numel2, rnumel2, 1),
-                        numel1,
-                    )
+                    ) in valid_tiling_group
                     if not is_reduction_tiling_valid:
                         why("invalid tiling for reduction")
                     return is_reduction_tiling_valid
@@ -459,7 +661,7 @@ class NPUTritonScheduling(TritonScheduling):
             if kernel.inside_reduction:
                 kernel.reduce_analysis = ReductionAnalysis(kernel)
                 # pure_simt_kernel, high dim reduction don't use persitent reduction
-                if kernel.is_pure_simt_kernel() and kernel.reduction_dim() != len(kernel.golden_var_list) - 1:
+                if kernel.is_unified_simt_kernel() and kernel.reduction_dim() != len(kernel.golden_var_list) - 1:
                     kernel.persistent_reduction = False
             # no_loop_axis depends on persistent reduction
             split_tiling.select_no_loop_axis()

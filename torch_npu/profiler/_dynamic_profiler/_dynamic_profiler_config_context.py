@@ -44,7 +44,7 @@ class ConfigContext:
         self._parse_prof_dir(json_data)
         self._meta_data = json_data.get('metadata', {})
         self._parse_analysis(json_data)
-        self._async_mode = json_data.get('async_mode', False)
+        self._parse_async_mode(json_data)
         self._parse_report_shape(json_data)
         self._parse_profiler_memory(json_data)
         self._parse_with_flops(json_data)
@@ -189,6 +189,16 @@ class ConfigContext:
             self._analyse = json_data.get("PROFILE_ANALYSE", 'false')
             self._analyse = self.BOOL_MAP.get(self._analyse.lower(), False)
 
+    def _parse_async_mode(self, json_data: dict):
+        if not self._is_dyno:
+            self._async_mode = json_data.get('async_mode', False)
+        else:
+            self._async_mode = json_data.get("PROFILE_ASYNC_MODE", 'false')
+            self._async_mode = self.BOOL_MAP.get(self._async_mode.lower(), False)
+        if not self._analyse and self._async_mode:
+            DynamicProfilerUtils.out_log("When analyse is False, async_mode will not take effect!",
+                                         DynamicProfilerUtils.LoggerLevelEnum.WARNING)
+
     def _parse_dyno_exp_cfg(self, json_data: dict):
         profiler_level = json_data.get('PROFILE_PROFILER_LEVEL', 'Level0')
         profiler_level = getattr(ProfilerLevel, profiler_level, profiler_level)
@@ -288,9 +298,12 @@ class ConfigContext:
         if not self.is_rank:
             return True
         if self._rank_id in self._rank_set:
-            self._analyse = False
-            DynamicProfilerUtils.out_log("Rank {} is in rank_list {}, profiler data analyse will be closed !".format(
-                self._rank_id, self._rank_set), DynamicProfilerUtils.LoggerLevelEnum.INFO)
+            if not self._async_mode:
+                self._analyse = False
+                DynamicProfilerUtils.out_log("Rank {} is in rank_list {} and async_mode is false, "
+                                             "profiler data analyse will be closed !".format(self._rank_id,
+                                                                                             self._rank_set),
+                                             DynamicProfilerUtils.LoggerLevelEnum.INFO)
             return True
         DynamicProfilerUtils.out_log("Rank {} not in valid rank_list {}!".format(self._rank_id, self._rank_set),
                                      DynamicProfilerUtils.LoggerLevelEnum.WARNING)

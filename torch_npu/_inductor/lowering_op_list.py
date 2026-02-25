@@ -1,17 +1,19 @@
 import torch
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
-from torch_npu import npu_dtype_cast, _npu_dtype_cast
-from torch_npu._inductor.config import arch_support_simt
-from .config import inductor_indirect_memory_simt_template, inductor_support_simt
+from .config import inductor_indirect_memory_mode
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
+npu = torch.ops.npu
 
 GENERATE_LIST = [
+    prims.device_put,
     prims.iota,
     aten.full,
     aten.mul,
+    aten.cos,
+    aten.sin,
     aten.add,
     aten.sub,
     aten.div,
@@ -58,8 +60,8 @@ GENERATE_LIST = [
     aten.clamp,
     aten.clamp_max,
     aten.mean,
-    npu_dtype_cast,
-    _npu_dtype_cast,
+    npu.npu_dtype_cast,
+    npu._npu_dtype_cast,
     aten.select_scatter,
     aten.slice_scatter,
     prims.broadcast_in_dim,
@@ -77,16 +79,23 @@ GENERATE_LIST = [
     aten.bitwise_and,
     aten.squeeze,
     aten.copy,
+    aten.copy_,
     aten.reciprocal,
     aten._assert_scalar,
     triton_kernel_wrapper_mutation,
+    aten.native_layer_norm,
+    aten.mm,
+    aten.bmm,
+    aten.addmm,
+    npu.npu_grouped_matmul,
+    torch.ops.higher_order.flex_attention,
+    torch.ops.higher_order.flex_attention_backward,
 ]
 
 GENERATE_LIST2 = [
     "foreach"
 ]
 
-FALLBACK_LIST = []
 
 # Delete these op in lowering list and then update lowering list with new lowering,
 # otherwise, it will not use npu overload lowering.
@@ -103,10 +112,13 @@ LOWERING_OVERLOAD_OP = [
     aten.var_mean,
     aten.var,
 
-    aten.split,
-    aten.split_with_sizes,
-    aten.nll_loss_forward,
     aten.cat,
+    aten.mm,
+    aten.bmm,
+    aten.addmm,
+    aten.slice_scatter,
+    torch.ops.higher_order.flex_attention,
+    torch.ops.higher_order.flex_attention_backward,
 ]
 
 INDIRECT_MEM_GENERATE_LIST = [
@@ -126,6 +138,8 @@ INDIRECT_MEM_GENERATE_LIST = [
 INDIRECT_MEM_OVERLOAD_LIST = [
     aten.embedding,
     aten.gather,
+    aten.index,
+    aten._unsafe_index,
     aten.index_put_,
     aten.index_put,
     aten._unsafe_index_put,
@@ -135,9 +149,7 @@ INDIRECT_MEM_OVERLOAD_LIST = [
     aten.scatter_reduce_,
 ]
 
-if inductor_support_simt:
+if inductor_indirect_memory_mode:
     GENERATE_LIST += INDIRECT_MEM_GENERATE_LIST
-    if not inductor_indirect_memory_simt_template:
-        LOWERING_OVERLOAD_OP.append(aten.embedding)
-    else:
+    if inductor_indirect_memory_mode == "simt_template":
         LOWERING_OVERLOAD_OP += INDIRECT_MEM_OVERLOAD_LIST

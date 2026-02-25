@@ -1,3 +1,4 @@
+import os
 import sympy
 import torch._ops
 from torch._inductor import ir
@@ -21,33 +22,53 @@ from torch._inductor.lowering import (
     to_dtype,
     fallback_cumsum,
     _validate_reduction_axis,
-    div,
-    squeeze,
-    square,
-    sub,
+    div as div_pt,
+    squeeze as squeeze_pt,
+    square as square_pt,
+    sub as sub_pt,
     fallback_handler,
     is_boolean_type,
-    logical_and,
     make_pointwise,
     _make_reduction_inner,
     _validate_reduction_axis,
     add_needs_realized_inputs,
     add_layout_constraint,
     require_channels_last,
-    _validate_dim,
+    _validate_dim as _validate_dim_pt,
     get_promoted_dtype,
-    add,
-    rsqrt,
-    mul
+    add as add_pt,
+    rsqrt as rsqrt_pt,
+    mul as mul_pt
 )
-from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
-from torch._inductor.lowering import (unsqueeze, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view, check_and_broadcast_indices, index_output_size_and_inner_fn, expand, clone, new_empty, scatter_fallback, full_like)
-from torch._inductor.virtualized import V, ops
 
-from torch_npu import npu_dtype_cast, _npu_dtype_cast
+from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
+from torch._inductor.lowering import (unsqueeze as unsqueeze_pt, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view as view_pt, check_and_broadcast_indices, index_output_size_and_inner_fn, expand as expand_pt, clone, new_empty, scatter_fallback, full_like as full_like_pt)
+from torch._inductor.virtualized import V, ops
+from torch._inductor import scheduler
+from torch._inductor.scheduler import Scheduler
+from ..npu._backends import get_soc_version
+from .. import npu_dtype_cast, _npu_dtype_cast
+from . import ir as npu_ir
+from .codegen.triton_utils import NPUKernelType
 from .ir import IndexputTemplate, ScatterTemplate
-from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
-from .config import inductor_indirect_memory_simt_template
+from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, LOWERING_OVERLOAD_OP
+from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel, log, Ascend910_9391
+
+from .lowering_fallback_list import FALLBACK_LIST
+
+from . import config as npu_config
+from .lowering_fx import (
+    fetch_graphs,
+    merge_traced_graphs,
+    node_id,
+    create_fake_input,
+    subtract_graph,
+    create_fx_from_snodes_by_traced_graph,
+    create_compile_kwargs,
+    generate_fx_graph_code,
+    dump_fx_graph_code,
+    snodes_to_fx,
+    )
 
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
@@ -73,6 +94,23 @@ def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=Fal
 
 make_fallback = npu_make_fallback
 
+if npu_config.dump_fx_graph:
+    from .lowering_fx import (
+        _make_reduction_inner,
+        reduction_type_to_aten_fn,
+        npu_compute_ancestors,
+        _npu_prune_redundant_deps,
+        _npu_get_unmet_dep_nodes,
+        clone,
+        to_dtype
+    )
+
+    LOWERING_OVERLOAD_OP = list(set(GENERATE_LIST) | set(LOWERING_OVERLOAD_OP))
+
+    Scheduler.compute_ancestors = npu_compute_ancestors
+    scheduler._prune_redundant_deps = _npu_prune_redundant_deps
+    Scheduler._get_unmet_dep_nodes = _npu_get_unmet_dep_nodes
+
 
 def make_reduction(reduction_type: str, override_return_dtype=None):
     def inner(x, axis=None, keepdims=False, *, dtype=None):
@@ -83,7 +121,20 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
             dtype=dtype,
             override_return_dtype=override_return_dtype,
         )
-        result = Reduction.create(reduction_type=reduction_type, input_node=x, **kwargs)
+        if npu_config.dump_fx_graph:
+            node_name = f'reduction_{next(node_id)}'
+            input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))])
+            new_graph = merge_traced_graphs(input_graphs, reduction_type_to_aten_fn[reduction_type],
+                                            node_name, keepdim=keepdims)
+            result = Reduction.create(reduction_type=reduction_type,
+                                    input_node=x,
+                                    node_name=node_name,
+                                    traced_graph=new_graph,
+                                    **kwargs)
+        else:
+            result = Reduction.create(reduction_type=reduction_type,
+                                        input_node=x,
+                                        **kwargs)
         if isinstance(
                 result.data.data, Reduction
         ):  # Only realize if reduction isn't unrolled
@@ -110,6 +161,7 @@ lowering.make_reduction = make_reduction
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
+npu = torch.ops.npu
 
 
 def _init_set(input_list, output_set):
@@ -122,29 +174,48 @@ def _init_set(input_list, output_set):
 
 
 def _register_npu_inductor_fallbacks():
-    gen_set = set()
-    _init_set(GENERATE_LIST, gen_set)
+    enable_fallback_list = os.environ.get('ENABLE_FALLBACK_LIST', '1').lower() in ('1', 'true', 'yes')
+    if get_soc_version() >= Ascend910_9391 and enable_fallback_list:
+        for op in lowering.lowerings:
+            if op in FALLBACK_LIST and op not in decompositions \
+                and isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+                make_fallback(op)
+        log.info(f"[npu|inductor|lowering|fallback] with FALLBACK_LIST, len(lowerings): {len(lowerings)}, "
+                 f"len(FALLBACK_LIST): {len(FALLBACK_LIST)}, make_fallback finished.")
+    else:
+        gen_set = set()
+        _init_set(GENERATE_LIST, gen_set)
+        # 把不在白名单的op fallback
+        fallback_list = set()
+        for op in lowerings:
+            if op not in decompositions and op not in gen_set:
+                if isinstance(op, torch._ops.OpOverloadPacket) or \
+                        isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+                    flag = False
+                    for gens in GENERATE_LIST2:
+                        if str(op).find(gens) != -1:
+                            flag = True
+                    if flag:
+                        continue
+                    else:
+                        make_fallback(op)
+                        fallback_list.add(str(op))
+        log.info(f"[npu|inductor|lowering|fallback] with GENERATE_LIST, len(lowerings): {len(lowerings)}, "
+                 f"len(fallback_list): {len(fallback_list)}, make_fallback finished.")
+            
+    # 把需要overload的op在lowering里删除
     overload_op_set = set()
     _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
 
-    # 把不在白名单的op fallback
-    for op in lowerings:
-        if op not in decompositions and op not in gen_set:
-            if isinstance(op, torch._ops.OpOverloadPacket) or \
-                    isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-                flag = False
-                for gens in GENERATE_LIST2:
-                    if str(op).find(gens) != -1:
-                        flag = True
-                if flag:
-                    continue
-                else:
-                    make_fallback(op)
-                    FALLBACK_LIST.append(op)
-    # 把需要overload的op在lowering里删除
     for op in overload_op_set:
         if op in lowerings:
             del lowerings[op]
+
+    if npu_config.dump_fx_graph:
+        from .lowering_fx import _register_npu_inductor_fallbacks_fx
+        (squeeze, expand, view, unsqueeze, _validate_dim, full_like, mul, div, rsqrt, add, square, sub) = _register_npu_inductor_fallbacks_fx(make_reduction)
+    else:
+        (squeeze, expand, view, unsqueeze, _validate_dim, full_like, mul, div, rsqrt, add, square, sub) = (squeeze_pt, expand_pt, view_pt, unsqueeze_pt, _validate_dim_pt, full_like_pt, mul_pt, div_pt, rsqrt_pt, add_pt, square_pt, sub_pt)
 
     # register the reductions useing custom make_reduction
     reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
@@ -194,11 +265,9 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cumsum)
     def cumsum(x, axis=None, dtype=None):
-        if (
-                is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
-        ) and dtype is None:
+        if (is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())) and dtype is None:
             # torch.int64->torch.int32
-            dtype = torch.int32
+            dtype = torch.int64 if get_soc_version() >= 250 else torch.int32
         if len(x.get_size()) == 0:
             if axis not in [0, -1]:
                 raise ValueError("axis must be 0 or -1")
@@ -206,38 +275,55 @@ def _register_npu_inductor_fallbacks():
             return to_dtype(x, dtype, copy=True)
         return fallback_cumsum(x, dim=axis, dtype=dtype)
 
-    @register_lowering(npu_dtype_cast, type_promotion_kind=None)
+    @register_lowering(npu.npu_dtype_cast, type_promotion_kind=None)
     def _convert_npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
 
-    @register_lowering(_npu_dtype_cast, type_promotion_kind=None)
+    @register_lowering(npu._npu_dtype_cast, type_promotion_kind=None)
     def _convert__npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
 
-    def lowering_index_select(weight, dim, indices):
-        assert isinstance(weight, TensorBox)
+    def lowering_index_select(x, select_dim, indices, index_select_type, traced_graph, node_name):
+        assert isinstance(x, TensorBox)
         assert isinstance(indices, TensorBox)
         assert "int" in str(indices.get_dtype())
+        weight_loader = x.make_loader()
         indices_loader = indices.make_loader()
         indices_ndim = len(indices.get_size())
-        weight_size = weight.get_size()
-        new_size = [*indices.get_size(), *weight_size[1:]]
+        x_size = x.get_size()
+        new_size = [*x_size[:select_dim], *indices.get_size(), *x_size[select_dim + 1:]]
 
         def fn(idx):
             assert len(idx) == len(new_size), f"{idx} != {new_size}"
-            var_index = indices_loader(idx[:indices_ndim])
-            set_indirect = ops.indirect_indexing(var_index, weight_size[0])
-            weight_idx = [set_indirect] + [*idx[indices_ndim:]]
-            index_loader = weight.data.make_indexer()
-            loader_name = weight.data.get_name()
-            return ops.index_select(loader_name, index_loader(weight_idx), var_index, set_indirect, int(weight_size[0]))
+            is_indirect_idx = any(['tmp' in str(var) or 'indirect' in str(var) for var in idx])
 
-        return Pointwise.create(
-            device=weight.get_device(),
-            dtype=weight.get_dtype(),
-            inner_fn=fn,
-            ranges=new_size,
-        )
+            var_index = indices_loader(idx[select_dim:select_dim + indices_ndim])
+            set_indirect = ops.indirect_indexing(var_index, x_size[select_dim])
+            x_idx = [*idx[:select_dim]] + [set_indirect] + [*idx[select_dim + indices_ndim:]]
+            if is_indirect_idx:
+                return weight_loader(x_idx)
+            try:
+                index_loader = x.data.make_indexer()
+                loader_name = x.data.get_name()
+                return ops.index_select(loader_name, index_loader(x_idx), var_index, set_indirect, int(x_size[select_dim]), index_select_type)
+            except Exception as e:
+                return weight_loader(x_idx)
+        if npu_config.dump_fx_graph:
+            return Pointwise.create(
+                device=x.get_device(),
+                dtype=x.get_dtype(),
+                inner_fn=fn,
+                ranges=new_size,
+                traced_graph=traced_graph,
+                node_name=node_name
+            )
+        else:
+            return Pointwise.create(
+                device=x.get_device(),
+                dtype=x.get_dtype(),
+                inner_fn=fn,
+                ranges=new_size,
+            )
 
     @register_lowering(aten.embedding, type_promotion_kind=None)
     def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
@@ -245,26 +331,34 @@ def _register_npu_inductor_fallbacks():
         if node.meta.get("skip_lowering", False):
             return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
 
-        if not inductor_indirect_memory_simt_template:
+        if npu_config.dump_fx_graph:
+            input_graphs = fetch_graphs([weight, indices])
+            node_name = f'embedding_{next(node_id)}'
+            new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.embedding.default, node_name, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
+        else:
+            new_graph = None
+            node_name = None
+
+        if inductor_indirect_memory_mode != str(NPUKernelType.SIMT_TEMPLATE):
             return lowering.embedding(weight, indices)
 
-        def invalid_embedding_input(x):
-            x_size = x.get_size()
-            if 1 in x_size:
-                return True
-            return False
+        def should_use_template():
+            weight_size = weight.get_size()
+            if 1 in weight_size:
+                return False
+            if isinstance(weight, TensorBox) and isinstance(weight.data, ir.BaseView):
+                return False
+            return True
 
-        if invalid_embedding_input(weight) or invalid_embedding_input(indices):
-            return lowering.embedding(weight, indices)
-        return lowering_index_select(weight, 0, indices)
+        if should_use_template():
+            return lowering_index_select(weight, 0, indices, 'embedding', new_graph, node_name)
+        return lowering.embedding(weight, indices)
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
         if len(inputs) == 1:
             return clone(inputs[0])
 
-        from torch_npu._inductor import ir as npu_ir
-        from torch_npu._inductor.config import lowering_cat_with_concat_kernel
         if lowering_cat_with_concat_kernel:
             def is_reindex_view(x) -> bool:
                 if isinstance(x, (TensorBox, ir.StorageBox)):
@@ -310,8 +404,19 @@ def _register_npu_inductor_fallbacks():
             x = expand(x, [1])
             size = [1]
 
-        template_x_dtypes = [torch.float32, torch.float16, torch.bfloat16]
-        if x.get_dtype() not in template_x_dtypes:
+        def should_use_template():
+            template_x_dtypes = [torch.float32, torch.float16, torch.bfloat16]
+            if x.get_dtype() not in template_x_dtypes:
+                return False
+            if 1 in x.get_size() or 1 in index.get_size():
+                return False
+            if isinstance(x, TensorBox) and isinstance(x.data, ir.BaseView):
+                return False
+            if isinstance(index, TensorBox) and isinstance(index.data, ir.BaseView):
+                return False
+
+            return True
+        if not should_use_template():
             return lowering.gather(x, dim, index, sparse_grad)
 
         index_loader = index.make_loader()
@@ -454,7 +559,11 @@ def _register_npu_inductor_fallbacks():
             valid_indices = [indice for indice in indices if indice]
             if len(valid_indices) != 1:
                 return False
-            if not isinstance(valid_indices[0].data.data, ir.InputBuffer):
+            if isinstance(self, TensorBox) and isinstance(self.data, ir.BaseView):
+                return False
+            if isinstance(valid_indices[0], TensorBox) and isinstance(valid_indices[0].data, ir.BaseView):
+                return False
+            if isinstance(values, TensorBox) and isinstance(values.data, ir.BaseView):
                 return False
 
             return True
@@ -615,7 +724,21 @@ def _register_npu_inductor_fallbacks():
             buffer.name = V.graph.register_buffer(buffer)
             V.graph.register_operation(buffer)
 
-        if not reduce:
+        def should_use_template():
+            if reduce:
+                return False
+            if 1 in index.get_size() or 1 in self.get_size() or 1 in src.get_size():
+                return False
+            if isinstance(index, TensorBox) and isinstance(index.data, ir.BaseView):
+                return False
+            if isinstance(self, TensorBox) and isinstance(self.data, ir.BaseView):
+                return False
+            if isinstance(src, TensorBox) and isinstance(src.data, ir.BaseView):
+                return False
+
+            return True
+
+        if should_use_template():
             scatter = ScatterTemplate(
                 device=self.get_device(),
                 dtype=self.get_dtype(),
@@ -723,10 +846,36 @@ def _register_npu_inductor_fallbacks():
             x, axis=axis, correction=correction, keepdim=keepdim, return_mean=False
         )
 
+    @register_lowering(aten.index, type_promotion_kind=None)
+    def index(x, indices):
+        # check whether is high dim index_select
+        def should_use_template():
+            x_size = x.get_size()
+            valid_indices = [indice for indice in indices if indice]
+            # x only one dim | 1 in data size
+            if len(x_size) == 1 or 1 in x_size:
+                return False
+
+            if len(valid_indices) != 1:
+                return False
+            select_dim = indices.index(valid_indices[0])
+            if select_dim == len(x_size) - 1:
+                return False
+            if isinstance(x, TensorBox) and isinstance(x.data, ir.BaseView):
+                return False
+            if isinstance(valid_indices[0], TensorBox) and isinstance(valid_indices[0].data, ir.BaseView):
+                return False
+            return True
+
+        if should_use_template():
+            valid_indices = [indice for indice in indices if indice]
+            select_dim = indices.index(valid_indices[0])
+            return lowering_index_select(x, select_dim, valid_indices[0], 'index_select')
+
+        return lowering.index(x, indices)
+
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        if not inductor_indirect_memory_simt_template:
-            return lowering.cat(inputs, dim)
         if len(inputs) == 1:
             return clone(inputs[0])
         dim = _validate_dim(inputs[0], dim, 0)
@@ -738,8 +887,62 @@ def _register_npu_inductor_fallbacks():
         inputs = [to_dtype(inp, dtype) for inp in inputs]
         return TensorBox(ir.ConcatKernel.create(inputs, dim))
 
-    make_fallback(aten._log_softmax)
-    make_fallback(aten.nll_loss_forward)
+    @register_lowering(aten.native_layer_norm)
+    def native_layer_norm(
+        x,
+        normalized_shape,
+        weight=None,
+        bias=None,
+        eps=1e-5
+    ):
+        # Performance consideration: fallback for bfloat16 and float16
+        if get_soc_version() >= 250 and \
+            (x.dtype == torch.bfloat16 or x.dtype == torch.float16):
+            return fallback_handler(aten.native_layer_norm.default)(x, normalized_shape, weight, bias, eps)
+        # Validate input
+        if not isinstance(normalized_shape, (list, tuple)):
+            normalized_shape = (normalized_shape,)
+        
+        normalized_ndim = len(normalized_shape)
+        input_shape = x.get_size()
+        
+        # Calculate reduction dimension indices
+        reduce_dims = list(range(len(input_shape) - normalized_ndim, len(input_shape)))
+        
+        # Compute mean and variance
+        var, mean = var_mean_helper_(
+            x=x,
+            axis=reduce_dims,
+            correction=0,  # Layer normalization uses 0 correction (population variance)
+            keepdim=True,  # Keep dimensions for broadcasting
+            return_mean=True
+        )
+        
+        # Calculate normalized result (x - mean) / sqrt(var + eps)
+        x_normalized = sub(x, mean)
+        
+        # Add eps to variance
+        eps_tensor = ir.IndexingConstant(index=eps, dtype=var.get_dtype(), device=var.get_device())
+        eps_tensor = ExpandView.create(eps_tensor, var.get_size())
+        var_eps = add(var, eps_tensor)
+        
+        # Calculate reciprocal of sqrt(var + eps)
+        inv_std = rsqrt(var_eps)  # 1 / sqrt(var + eps)
+        
+        # Normalization
+        normalized = mul(x_normalized, inv_std)
+        
+        # Apply optional affine transformation (gamma * normalized + beta)
+        if weight is not None:
+            # weight will be broadcast automatically, mul function in lowering supports broadcasting
+            normalized = mul(normalized, weight)
+        
+        if bias is not None:
+            # add will be broadcast automatically
+            normalized = add(normalized, bias)
+        
+        # native_layer_norm returns three values: output, mean, reciprocal of standard deviation
+        return normalized, mean, inv_std
     
     @register_lowering(triton_kernel_wrapper_mutation)
     def triton_kernel_wrap_(

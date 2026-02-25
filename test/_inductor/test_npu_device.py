@@ -36,7 +36,7 @@ class TestNpuDevice(TestCase):
         self.assertIn("#include <sys/syscall.h>", result)
         self.assertIn("#include <torch_npu/csrc/framework/OpCommand.h>", result)
         self.assertIn("#include <torch_npu/csrc/core/npu/NPUStream.h>", result)
-        self.assertIn("#include \"experiment/runtime/runtime/rt.h\"", result)
+        self.assertIn("#include \"runtime/runtime/rt.h\"", result)
 
     def test_cpp_aoti_stream_guard(self):
         overrides = NewNPUDeviceOpOverrides()
@@ -73,7 +73,7 @@ class TestNpuDevice(TestCase):
     def test_import_get_raw_stream_as(self):
         overrides = NewNPUDeviceOpOverrides()
         result = overrides.import_get_raw_stream_as("test_name")
-        excepted = "from torch_npu._inductor import get_current_raw_stream as test_name"
+        excepted = "from torch_npu._C import _npu_getCurrentRawStream as test_name"
         self.assertEqual(result, excepted)
 
 

@@ -1,9 +1,41 @@
 import operator
+import math
 import torch
 import torch.fx
 from .register_custom_pass import register_custom_pass
-from ..utils.check_op_util import is_zero_like, check_op_by_targets, is_one_like, try_match, is_cast_node, normalize_dtype, get_node_dtype, get_cast_dtype, check_cat_op, get_input_node, get_input_kw_node, check_support_op, _get_tensor_meta, check_view, check_act_op, check_squeeze_op, check_unsqueeze_op, check_where_op
-from ..utils.get_binary_fold_result import get_binary_fold_result, get_node_meta, get_node_shape, get_node_unique_id, has_storage_or_layout, _get_fold_result, _fold_slice, _fold_slice_scatter, get_slice_dim, get_pad_dim_and_size
+from ..utils.check_op_util import (
+    is_zero_like, 
+    check_op_by_targets, 
+    is_one_like, 
+    try_match, 
+    is_cast_node, 
+    normalize_dtype, 
+    get_node_dtype, 
+    get_cast_dtype, 
+    check_cat_op, 
+    get_input_node, 
+    get_input_kw_node, 
+    check_support_op, 
+    _get_tensor_meta, 
+    check_view, 
+    check_act_op, 
+    check_squeeze_op, 
+    check_unsqueeze_op, 
+    check_where_op,
+)
+from ..utils.get_binary_fold_result import (
+    get_binary_fold_result, 
+    get_node_meta, 
+    get_node_shape, 
+    get_node_unique_id, 
+    has_storage_or_layout, 
+    _get_fold_result, 
+    _fold_slice, 
+    _fold_slice_scatter, 
+    get_slice_dim, 
+    get_pad_dim_and_size,
+    propagate_fake_tensor,
+)
 from ..utils.fx_pass_level import PassType
 from ...config import log
 
@@ -81,7 +113,7 @@ def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
         for slice_node in cat2_inputs:
             graph.erase_node(slice_node)
         changed = True
-    eliminate_dead_code(graph, changed, cat_slice_cat_fold_pass.__name__)
+    eliminate_dead_code(graph, changed, cat_slice_cat_fold_pass.__name__, False)
 
 
 @register_custom_pass(PassType.PRE)
@@ -134,7 +166,7 @@ def pad_slice_fold(graph: torch.fx.Graph) -> None:
                 user.args = args
             graph.erase_node(node)  # 删除 pad 节点
             changed = True
-    eliminate_dead_code(graph, changed, pad_slice_fold.__name__)
+    eliminate_dead_code(graph, changed, pad_slice_fold.__name__, False)
 
 
 @register_custom_pass(PassType.POST)
@@ -187,6 +219,7 @@ def fold_cast(graph: torch.fx.Graph) -> None:
         if src_input_dtype == cur_cast_dtype:
             with graph.inserting_before(src_cast):
                 src_cast.replace_all_uses_with(src_input)
+                propagate_fake_tensor(src_input, src_cast, lambda x: x)
             graph.erase_node(src_cast)
             changed = True
     eliminate_dead_code(graph, changed, fold_cast.__name__)
@@ -235,6 +268,7 @@ def fold_cat(graph: torch.fx.Graph) -> None:
                         args=(cat_input, cat_axis),
                         name=node.name + "_1",
                     )
+                    propagate_fake_tensor(concat_node, cat_input, lambda fake: concat_node.target(fake, cat_axis))
                 node.replace_all_uses_with(concat_node)
                 graph.erase_node(node)
                 changed = True
@@ -276,6 +310,7 @@ def fold_clone(graph: torch.fx.Graph) -> None:
         )
         if org_memoryformat == target_memoryformat:
             clone.replace_all_uses_with(inp)
+            propagate_fake_tensor(inp, clone, lambda x: x)
             graph.erase_node(clone)
             changed = True
     eliminate_dead_code(graph, changed, fold_clone.__name__)
@@ -293,6 +328,7 @@ def fold_detach(graph: torch.fx.Graph) -> None:
     for detach in candidates:
         inp = detach.args[0]
         detach.replace_all_uses_with(inp)
+        propagate_fake_tensor(inp, detach, lambda x: x)
         graph.erase_node(detach)
         changed = True
     eliminate_dead_code(graph, changed, fold_detach.__name__)
@@ -319,12 +355,15 @@ def fold_expand(graph: torch.fx.Graph) -> None:
     for expand in candidates:
         inp = expand.args[0]
         target_shape = expand.args[1]
-        input_tensor = get_node_meta(inp)
-        if input_tensor is None:
+        if not isinstance(target_shape, list):
             continue
-        org_shape = list(input_tensor.shape)
+        inp_shape = get_node_shape(inp)
+        if inp_shape is None:
+            continue
+        org_shape = list(inp_shape)
         if _same_shape(org_shape, target_shape):
             expand.replace_all_uses_with(inp)
+            propagate_fake_tensor(inp, expand, lambda x: x)
             graph.erase_node(expand)
             changed = True
     eliminate_dead_code(graph, changed, fold_expand.__name__)
@@ -372,12 +411,14 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                     args=(node.args[0],),
                     name=user.name + "_replacement",
                 )
+                propagate_fake_tensor(new_act, node.args[0], lambda fake: user.target(fake))
                 new_act_view = graph.create_node(
                     op="call_function",
                     target=node.target,
                     args=(new_act, node.args[1]),
                     name=node.name + "_replacement",
                 )
+                propagate_fake_tensor(new_act_view, new_act, lambda fake: node.target(fake, node.args[1]))
             user.replace_all_uses_with(new_act_view)
             graph.erase_node(user)
             changed = True
@@ -386,10 +427,12 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                 other_node = user.args[1]
             else:
                 other_node = user.args[0]
-            if isinstance(other_node, float) or isinstance(other_node, int):
+            if isinstance(other_node, (float, int, bool)):
                 other_shape = []
+                other_val = other_node
             else:
                 other_shape = get_node_shape(other_node)
+                other_val = get_node_meta(other_node)
             result_shape = get_node_shape(user)
             view_shape = get_node_shape(node)
             orig_shape = get_node_shape(node.args[0])
@@ -399,18 +442,29 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                     len(other_shape) == 0 or orig_shape[-no_broadcast_dims:] == view_shape[-no_broadcast_dims:]
                 ):
                     with graph.inserting_before(user):
+                        new_args = list(user.args)
+                        for x, arg in enumerate(new_args):
+                            if arg is node:
+                                new_args[x] = node.args[0]
+                                view_index = x
                         new_add = graph.create_node(
                             op="call_function",
                             target=user.target,
-                            args=(node.args[0], other_node),
+                            args=tuple(new_args),
                             name=user.name + "_replacement",
                         )
+                        if view_index == 0:
+                            propagate_fake_tensor(new_add, node.args[0], lambda fake: user.target(fake, other_val))
+                        else:
+                            propagate_fake_tensor(new_add, node.args[0], lambda fake: user.target(other_val, fake))
                         new_add_view = graph.create_node(
                             op="call_function",
                             target=node.target,
                             args=(new_add, node.args[1]),
                             name=node.name + "_replacement",
                         )
+
+                        propagate_fake_tensor(new_add_view, new_add, lambda fake: node.target(fake, node.args[1]))
                     user.replace_all_uses_with(new_add_view)
                     graph.erase_node(user)
                     changed = True
@@ -451,6 +505,7 @@ def fold_squeeze(graph: torch.fx.Graph) -> None:
                 changed = True
             elif len(prev.args) == 1:
                 node.replace_all_uses_with(prev)
+                propagate_fake_tensor(prev, node, lambda x: x)
                 graph.erase_node(node)
                 changed = True
         # case2: squeeze → unsqueeze
@@ -460,6 +515,7 @@ def fold_squeeze(graph: torch.fx.Graph) -> None:
                 changed = True
             elif match(prev.args[1], node.args[1]):
                 node.replace_all_uses_with(prev.args[0])
+                propagate_fake_tensor(prev.args[0], node, lambda x: x)
                 changed = True
     eliminate_dead_code(graph, changed, fold_squeeze.__name__)
 
@@ -519,6 +575,7 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
     for _to_copy in candidates:
         if _useless_to_copy(_to_copy):
             _to_copy.replace_all_uses_with(_to_copy.args[0])
+            propagate_fake_tensor(_to_copy.args[0], _to_copy, lambda x: x)
             graph.erase_node(_to_copy)
             changed = True
     eliminate_dead_code(graph, changed, fold_to_copy.__name__)
@@ -557,10 +614,13 @@ def view_fold_pass(graph) -> None:
             changed = True
         else:
             target_shape = view.args[1]
+            if not isinstance(target_shape, list):
+                continue
             inp_shape = get_node_shape(inp)
             if inp_shape is not None:
                 if target_shape == list(inp_shape):
                     view.replace_all_uses_with(inp)
+                    propagate_fake_tensor(inp, view, lambda x: x)
                     graph.erase_node(view)
                     changed = True
     eliminate_dead_code(graph, changed, view_fold_pass.__name__)
@@ -618,14 +678,19 @@ def fold_redundant_ops(graph: torch.fx.Graph):
                 if squeeze_node.args[0] is not view_node:
                     continue
                 in_meta = _get_tensor_meta(first_arg)
-                squeeze_out_meta = _get_tensor_meta(squeeze_node)  
+                squeeze_out_meta = _get_tensor_meta(squeeze_node)
+                in_shape = get_node_shape(first_arg)
+                squeeze_out_shape = get_node_shape(squeeze_node)  
                 if in_meta is None or squeeze_out_meta is None:
                     continue
-                if tuple(in_meta.shape) != tuple(squeeze_out_meta.shape):
+                if in_shape is None or squeeze_out_shape is None:
+                    continue
+                if in_shape != squeeze_out_shape:
                     continue
                 if in_meta.dtype != squeeze_out_meta.dtype:
                     continue
                 squeeze_node.replace_all_uses_with(first_arg)
+                propagate_fake_tensor(first_arg, squeeze_node, lambda x: x)
                 graph.erase_node(squeeze_node)
                 if not list(view_node.users):
                     graph.erase_node(view_node)
@@ -642,8 +707,139 @@ def fold_redundant_ops(graph: torch.fx.Graph):
     eliminate_dead_code(graph, changed, fold_redundant_ops.__name__)
 
 
-def eliminate_dead_code(graph, changed, fn_name):
+@register_custom_pass(PassType.PRE)
+def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
+    int32_min, int32_max = -2**31, 2**31 - 1
+    cast_dtype_limit = [torch.float32, torch.int32, torch.bool, torch.int16, torch.int8]
+    changed = False
+    for node in list(graph.nodes):  # 使用list避免修改时迭代问题
+        if node.op == 'call_function' and node.target == torch.arange \
+            and node.kwargs.get('dtype', None) == torch.int64:
+            # 步骤1: 动态提取 start/end/step (处理不同 args 长度)
+            args_len = len(node.args)
+            start = 0
+            end = None
+            step = 1
+            if args_len == 1:
+                end = node.args[0]  # arange(end)
+            elif args_len == 2:
+                start = node.args[0]
+                end = node.args[1]  # arange(start, end)
+            elif args_len >= 3:
+                start = node.args[0]
+                end = node.args[1]
+                step = node.args[2]  # arange(start, end, step)
+            # 合并 kwargs 覆盖 (e.g., 用户指定 kwargs['start'])
+            start = node.kwargs.get('start', start)
+            end = node.kwargs.get('end', end)
+            step = node.kwargs.get('step', step)
+            # 如果 end 为 None，假设无限或跳过 (罕见，但安全)
+            if end is None:
+                continue
+            # 静态范围检查 (所有参数是常量)
+            if all(isinstance(p, (int, float)) for p in [start, step, end]):
+                if step == 0:
+                    continue
+                # 如果 step 非整数且 dtype 是 int，警告 (arange 会自动转为 float)
+                if not isinstance(step, int):
+                    continue
+                # 计算序列长度和 min/max 值
+                num_elements = math.ceil((end - start) / step) if step > 0 else math.ceil((start - end) / -step)
+                seq_min = min(start, start + (num_elements - 1) * step)
+                seq_max = max(start, start + (num_elements - 1) * step)
+                if seq_min > int32_min and seq_max < int32_max:
+                    node.kwargs = {**node.kwargs, 'dtype': torch.int32}
+                    changed = True
+        if node.op == 'call_method':
+            input_node = node.args[0]
+            input_fake = input_node.meta.get('example_value', None) if hasattr(input_node, 'meta') else None
+            input_dtype = input_fake.dtype if input_fake is not None else None
+            target_dtype = node.args[1] if len(node.args) > 1 else node.kwargs.get('dtype', None)
+            if input_dtype in cast_dtype_limit and node.target == 'to' and target_dtype == torch.int64:
+                if len(node.args) > 1:
+                    node.args = (node.args[0], torch.int32)  # 更新 positional dtype
+                else:
+                    node.kwargs = {**node.kwargs, 'dtype': torch.int32}  # 更新 kwargs dtype
+                changed = True
+    eliminate_dead_code(graph, changed, dtype_optimal_pass.__name__, False)
+
+
+# for struction reason, inductor-ascend can not fully support all dual reduction case
+# we add this graph pass to prevent dual reduction like x.sum()
+# eg.
+# x shape is [1, 1024, 2048]
+# x.sum() -> x.sum(dim=2).sum(dim=1).sum(dim=0)
+# todo: remove num_split patch and then remove this custom pass
+@register_custom_pass(PassType.POST)
+def unfold_dual_reduction_pass(graph: torch.fx.Graph) -> None:
+    aten = torch.ops.aten
+    changed = False
+    # todo: add all reduction operator into reduction_operator_mapping
+    reduction_operator_mapping = {
+        "sum": aten.sum.dim_IntList,
+    }
+
+    def is_reduction(node):
+        return (
+            node.op == "call_function"
+            and hasattr(node.target, "_opname")
+            and node.target._opname in reduction_operator_mapping
+        )
+
+    candidates = [node for node in graph.nodes if is_reduction(node)]
+    for reduce in candidates:
+        input_tensor = get_input_node(reduce, 0)
+        shape = get_node_shape(input_tensor)
+        if shape is None:
+            continue
+        dims = get_input_kw_node(reduce, "dim") or list(range(len(shape)))
+        # only for dual reduction
+        if not isinstance(dims, list) or len(dims) == 1:
+            continue
+        keep_dim = get_input_kw_node(reduce, "keepdim") or False
+        dtype = get_input_kw_node(reduce, "dtype") or None
+        # unfold reduction operator from low axis to high axis
+        unfold_dims = [[dim] for dim in sorted(dims, reverse=True)]
+        with graph.inserting_before(reduce):
+            iter_input = input_tensor
+            for unfold_dim in unfold_dims:
+                reduce_op = reduction_operator_mapping[reduce.target._opname]
+                unfolded_reduce = graph.call_function(
+                    reduce_op, args=(
+                        iter_input, unfold_dim, keep_dim
+                    ), kwargs={"dtype": dtype}
+                )
+                unfolded_reduce.meta["val"] = reduce_op(input_tensor.meta["val"], unfold_dim, keep_dim, dtype=dtype)
+                iter_input = unfolded_reduce
+            reduce.replace_all_uses_with(unfolded_reduce)
+            graph.erase_node(reduce)
+            changed = True
+
+        eliminate_dead_code(graph, changed, unfold_dual_reduction_pass.__name__)
+
+
+@register_custom_pass(PassType.PRE)
+def fusion_attention_v3_pass(graph: torch.fx.Graph) -> None:
+    changed = False
+    for node in list(graph.nodes):  # 使用list避免迭代时修改图结构
+        if node.op == 'call_function' and node.target == torch.ops.npu.npu_fusion_attention.default:
+            # 创建新节点调用v3版本
+            with graph.inserting_before(node):
+                new_node = graph.call_function(
+                    torch.ops.npu.npu_fusion_attention_v3.default,
+                    args=node.args,
+                    kwargs=node.kwargs
+                )
+                new_node.meta.update(node.meta)
+            node.replace_all_uses_with(new_node)
+            graph.erase_node(node)
+            changed = True
+    eliminate_dead_code(graph, changed, fusion_attention_v3_pass.__name__, False)
+
+
+def eliminate_dead_code(graph, changed, fn_name, POST=True):
     if changed:
-        graph.lint()
-        graph.eliminate_dead_code()
-        log.info(f"{fn_name} pass works")
+        if POST:
+            graph.lint()
+            graph.eliminate_dead_code()
+        log.info(f"[inductor_fx] {fn_name} works")

@@ -70,7 +70,12 @@ PyObject* THPModule_npu_shutdown(PyObject* self, PyObject* arg)
     ASCEND_LOGI("NPU shutdown ReleaseHcclCommList success.");
 
     c10_npu::NpuSysCtrl::GetInstance().HostFinalize();
-    at_npu::native::CachingHostAllocator_emptyCache();
+    try {
+        ASCEND_LOGI("NPU shutdown CachingHostAllocator emptyCache.");
+        at_npu::native::CachingHostAllocator_emptyCache();
+    } catch (...) {
+        ASCEND_LOGE("CachingHostAllocator_emptyCache failed");
+    }
     try {
         ASCEND_LOGI("NPU shutdown NPUCachingAllocator emptyCache.");
         c10_npu::NPUCachingAllocator::emptyCache(false);
@@ -153,6 +158,8 @@ void THNPEvent_init(PyObject *module);
 void THNPGraph_init(PyObject *module);
 void THNPMemPool_init(PyObject* module);
 void THNPShapeHandling_init(PyObject* module);
+void THDVM_init(PyObject* module);
+void THNPMLIR_init(PyObject* module);
 PyMethodDef* THNPModule_get_methods();
 
 static std::vector<PyMethodDef> methods;
@@ -195,6 +202,8 @@ PyObject* initModule()
     THNPGraph_init(module);
     THNPMemPool_init(module);
     THNPShapeHandling_init(module);
+    THDVM_init(module);
+    THNPMLIR_init(module);
 
     RegisterNPUDeviceProperties(module);
     BindGetDeviceProperties(module);
