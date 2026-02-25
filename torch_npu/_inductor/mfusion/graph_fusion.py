@@ -4,13 +4,12 @@ from contextlib import nullcontext
 
 import torch
 from torch.fx import Graph, GraphModule, Node
-from typing import Optional, Any, NamedTuple
+from typing import Optional, Any
 from torch._inductor import config as inductor_config
 from torch._inductor.codegen.common import IndentedBuffer
 from torch._inductor.codegen.simd import code_hash
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen, pexpr
 from torch._inductor.virtualized import V
-from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torch_npu._inductor.dvm.graph_build import DvmCodegenInterpreter
 
@@ -67,24 +66,6 @@ def _mfusion_meta_summary(obj: Any, max_list_items: int = 8) -> Any:
         return {"type": type(obj).__name__, "repr": repr(obj)[:300]}
     except Exception as exc:
         return {"type": type(obj).__name__, "error": repr(exc)}
-
-
-def _build_fake_inputs_from_meta(meta_vals: list[Any]) -> Optional[list[Any]]:
-    assert all(v is not None for v in meta_vals), "invalid meta_vals"
-    fake_mode: Optional[FakeTensorMode] = None
-    for v in meta_vals:
-        if hasattr(v, "fake_mode"):
-            fake_mode = v.fake_mode
-            break
-    if fake_mode is None:
-        fake_mode = FakeTensorMode()
-    args: list[Any] = []
-    for v in meta_vals:
-        if isinstance(v, torch.Tensor):
-            args.append(fake_mode.from_tensor(v))
-        else:
-            args.append(v)
-    return args
 
 
 def _mfusion_safe_repr(obj: Any, max_len: int = 240) -> str:
@@ -194,14 +175,8 @@ def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
                 fake_inputs.append(arg.meta.get("val"))
             else:
                 fake_inputs.append(arg)
-        # fake_inputs = _build_fake_inputs_from_meta(fake_inputs)
         assert fake_inputs is not None, "invalid fake_inputs"
         FakeTensorProp(sub_gm).propagate(*fake_inputs)
-
-
-class _MFusionMetaSnapshot(NamedTuple):
-    placeholders: list[dict[str, Any]]
-    meta_by_name: dict[str, dict[str, Any]]
 
 
 def _mfusion_print_banner(title: str) -> None:
@@ -223,155 +198,6 @@ def _mfusion_print_mlir(mlir_text: str, title: str) -> None:
     print("=" * 100)
 
 
-def _mfusion_log_saved_metas(
-    gm: GraphModule,
-    old_placeholders: list[dict[str, Any]],
-    old_meta_by_name: dict[str, dict[str, Any]],
-) -> None:
-    logger.warning(
-        "[mfusion_graph_fusion][debug] saved placeholder metas (count=%s):",
-        len(old_placeholders),
-    )
-    for i, ph in enumerate(old_placeholders):
-        logger.warning(
-            "[mfusion_graph_fusion][debug]   saved placeholder idx=%s name=%s val=%s unbacked_bindings=%s",
-            i,
-            ph.get("name"),
-            _mfusion_meta_summary(ph.get("val")),
-            _mfusion_meta_summary(ph.get("unbacked_bindings")),
-        )
-
-    # Only log nodes we actually saved in old_meta_by_name (i.e., had "val").
-    nodes_with_meta = [n for n in gm.graph.nodes if n.name in old_meta_by_name]
-    logger.warning(
-        "[mfusion_graph_fusion][debug] saved node metas (count=%s):",
-        len(nodes_with_meta),
-    )
-    for n in nodes_with_meta:
-        logger.warning(
-            "[mfusion_graph_fusion][debug]   saved node name=%s op=%s target=%s meta_keys=%s val=%s unbacked_bindings=%s",
-            n.name,
-            n.op,
-            str(getattr(n, "target", None)),
-            sorted(list(n.meta.keys())),
-            _mfusion_meta_summary(n.meta.get("val", None)),
-            _mfusion_meta_summary(n.meta.get("unbacked_bindings", None)),
-        )
-
-
-def _mfusion_snapshot_metas(
-    gm: GraphModule, *, debug_meta: bool
-) -> _MFusionMetaSnapshot:
-    """
-    Snapshot `node.meta["val"]` (and optional `unbacked_bindings`) before FX<->MLIR
-    roundtrip. Placeholder names may change after roundtrip, so we store placeholder
-    metas by position (list order) and store other node metas by name as best-effort.
-    """
-    old_placeholders: list[dict[str, Any]] = []
-    old_meta_by_name: dict[str, dict[str, Any]] = {}
-
-    for n in gm.graph.nodes:
-        if "val" in n.meta:
-            meta = {
-                "val": n.meta["val"],
-                "unbacked_bindings": n.meta.get("unbacked_bindings", None),
-            }
-            old_meta_by_name[n.name] = meta
-            if n.op == "placeholder":
-                old_placeholders.append({"name": n.name, **meta})
-        else:
-            logger.warning(
-                "[mfusion_graph_fusion][debug] node name=%s op=%s has no val meta",
-                n.name,
-                n.op,
-            )
-
-    if debug_meta:
-        _mfusion_log_saved_metas(gm, old_placeholders, old_meta_by_name)
-
-    return _MFusionMetaSnapshot(
-        placeholders=old_placeholders, meta_by_name=old_meta_by_name
-    )
-
-
-def _mfusion_restore_metas_after_roundtrip(
-    gm: GraphModule, *, snapshot: _MFusionMetaSnapshot, debug_meta: bool
-) -> None:
-    # Restore placeholder metas by position (names change: a/b/c -> arg0/arg1/arg2).
-    new_placeholders = [n for n in gm.graph.nodes if n.op == "placeholder"]
-    for i, n in enumerate(new_placeholders):
-        if i >= len(snapshot.placeholders):
-            break
-        if n.meta.get("val") is not None:
-            logger.warning(
-                "[mfusion_graph_fusion][debug] placeholder idx=%s new_name=%s already has val=%s",
-                i,
-                n.name,
-                _mfusion_meta_summary(n.meta.get("val")),
-            )
-            continue
-        meta = snapshot.placeholders[i]
-        n.meta["val"] = meta["val"]
-        if meta.get("unbacked_bindings") is not None:
-            n.meta["unbacked_bindings"] = meta["unbacked_bindings"]
-        if debug_meta:
-            logger.warning(
-                "[mfusion_graph_fusion][debug] restored placeholder idx=%s old_name=%s -> new_name=%s val=%s unbacked_bindings=%s",
-                i,
-                meta.get("name"),
-                n.name,
-                _mfusion_meta_summary(meta.get("val")),
-                _mfusion_meta_summary(meta.get("unbacked_bindings")),
-            )
-
-    # Restore any remaining metas by name (get_attr etc.), best-effort.
-    for n in gm.graph.nodes:
-        if "val" in n.meta:
-            logger.warning(
-                "[mfusion_graph_fusion][debug] node name=%s op=%s already has val=%s",
-                n.name,
-                n.op,
-                _mfusion_meta_summary(n.meta.get("val")),
-            )
-            continue
-        meta = snapshot.meta_by_name.get(n.name)
-        if not meta:
-            logger.warning(
-                "[mfusion_graph_fusion][debug] node name=%s op=%s has no meta to restore",
-                n.name,
-                n.op,
-            )
-            continue
-        n.meta["val"] = meta["val"]
-        if meta.get("unbacked_bindings") is not None:
-            n.meta["unbacked_bindings"] = meta["unbacked_bindings"]
-        if debug_meta:
-            logger.warning(
-                "[mfusion_graph_fusion][debug] restored non-placeholder name=%s op=%s target=%s val=%s unbacked_bindings=%s",
-                n.name,
-                n.op,
-                str(getattr(n, "target", None)),
-                _mfusion_meta_summary(meta.get("val")),
-                _mfusion_meta_summary(meta.get("unbacked_bindings")),
-            )
-
-
-def _mfusion_refresh_faketensor_metas(gm: GraphModule) -> None:
-    # Recompute faketensor meta for call_function nodes in the new graph.
-    # This must run under Inductor fake mode (V.fake_mode is set by Inductor).
-    try:
-        from torch._inductor.fx_utils import FakeTensorUpdater
-
-        updater = FakeTensorUpdater(gm.graph)
-        # Force processing all nodes in the reconstructed graph.
-        updater.processed_hashes.clear()
-        updater.incremental_update()
-    except Exception as exc:
-        logger.warning(
-            "mfusion graph_fusion failed to refresh node.meta['val']: %s", exc
-        )
-
-
 def _is_mfusion_op(fallback_kernel) -> bool:
     logger.warning('is_mfusion_op: %s', fallback_kernel.op_overload._name)
     return fallback_kernel.op_overload._name.startswith("mfusion::")
@@ -390,29 +216,6 @@ def _ensure_graph_module(orig_graph) -> Optional[GraphModule]:
     if isinstance(orig_graph, Graph):
         return GraphModule(torch.nn.Module(), orig_graph)
     return None
-
-
-def _get_mfusion_orig_graph(fallback_kernel) -> Optional[GraphModule]:
-    origin_node = fallback_kernel.get_origin_node()
-    if origin_node is None:
-        raise RuntimeError("mfusion custom_op has no origin node")
-    payload = _get_mfusion_payload_from_node(origin_node)
-    return _ensure_graph_module(payload.fx_gm)
-
-
-def _get_mfusion_mlir(fallback_kernel) -> Optional[str]:
-    origin_node = fallback_kernel.get_origin_node()
-    if origin_node is None:
-        return None
-    payload = _get_mfusion_payload_from_node(origin_node)
-    return payload.mlir
-
-
-def _get_mfusion_payload_from_fallback(fallback_kernel) -> subgraph_registry.Payload:
-    origin_node = fallback_kernel.get_origin_node()
-    if origin_node is None:
-        raise RuntimeError("mfusion custom_op has no origin node")
-    return _get_mfusion_payload_from_node(origin_node)
 
 
 def _layout_get_size(layout):
@@ -469,18 +272,6 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     from torch_mlir.dialects import torch as torch_d
 
     gm: GraphModule = graph.owning_module
-    # NOTE [Inductor meta['val'] invariants]
-    # Inductor expects FX nodes to carry FakeTensor metadata in `node.meta["val"]`
-    # (placeholders/get_attr/call_function, etc.). Post-grad passes run with a
-    # FakeTensorUpdater that can incrementally refresh this metadata *as long as*
-    # we mutate the existing graph. The FX<->MLIR roundtrip below reconstructs a
-    # new graph and would drop all `meta["val"]`, causing Inductor to later fail
-    # with KeyError: 'val'. We snapshot input/const metas and then re-propagate.
-    # Snapshot metas from the *current* graph (pre-roundtrip).
-    # NOTE: placeholder names/targets may change after roundtrip, so we must
-    # restore placeholder metas by position, not by name.
-    debug_meta = os.getenv("MFUSION_GRAPH_FUSION_DEBUG_META", "0") == "1"
-    # snapshot = _mfusion_snapshot_metas(gm, debug_meta=debug_meta)
 
     # 0.Extract inputs for metadata restoration
     example_inputs = [
@@ -519,11 +310,6 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
 
     # 4.restore meta info
-    # v1:
-    # _mfusion_restore_metas_after_roundtrip(gm, snapshot=snapshot, debug_meta=debug_meta)
-    # _mfusion_refresh_faketensor_metas(gm)
-    # v2:
-    # Restore metadata using FakeTensorProp
     if example_inputs and all(x is not None for x in example_inputs):
         from torch.fx.passes.fake_tensor_prop import FakeTensorProp
 
