@@ -26,6 +26,7 @@ from torch_npu._C._distributed_c10d import (
     ParallelStore,
     _verify_params_across_processes,
     _is_support_hccl_comm_name,
+    _make_hccl_premul_sum,
 )
 
 

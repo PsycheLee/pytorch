@@ -370,6 +370,18 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
                 reducer.set_logger(logger_weakref);
             });
 
+    module
+        .def("_make_hccl_premul_sum",
+            &::c10d::makeNCCLPreMulSum<double>,
+             py::arg("factor").noconvert(),
+             py::return_value_policy::copy, // seems safest
+             py::call_guard<py::gil_scoped_release>())
+        .def("_make_hccl_premul_sum",
+            &::c10d::makeNCCLPreMulSum<at::Tensor>,
+             py::arg("factor").noconvert(),
+             py::return_value_policy::copy, // seems safest
+             py::call_guard<py::gil_scoped_release>());
+
     py::module_ dist = py::module_::import("torch._C._distributed_c10d");
     auto processGroupHCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
         module, "ProcessGroupHCCL", dist.attr("Backend"))
