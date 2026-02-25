@@ -24,6 +24,7 @@ import os
 from torchgen.packaged.autograd.gen_inplace_or_view_type import gen_inplace_or_view_type
 from torchgen.packaged.autograd.gen_autograd_functions import gen_autograd_functions_lib
 
+import torchnpugen
 from torchnpugen.utils import get_torchgen_dir, gen_custom_yaml_path
 from .gen_variable_type import (
     gen_variable_type, gen_variable_type_head
