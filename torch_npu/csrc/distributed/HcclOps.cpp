@@ -36,9 +36,22 @@ c10::intrusive_ptr<c10d::Work> allgather_base_uneven_(
   return work;
 }
 
+c10::intrusive_ptr<c10d::Work> batch_isend_irecv_(
+    std::vector<std::string> op_type,
+    std::vector<at::Tensor> tensors,
+    std::vector<int64_t> remote_rank_list,
+    c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL> process_group_hccl) {
+  auto work = process_group_hccl -> batch_isend_irecv_inner(
+                      op_type,
+                      tensors,
+                      remote_rank_list);
+  return work;
+}
+
 TORCH_LIBRARY_IMPL(npu, PrivateUse1, m) {
     m.impl("reduce_scatter_base_uneven_", TORCH_FN(reduce_scatter_base_uneven_));
     m.impl("allgather_base_uneven_", TORCH_FN(allgather_base_uneven_));
+    m.impl("batch_isend_irecv_", TORCH_FN(batch_isend_irecv_));
 }
 
 }

@@ -3889,10 +3889,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
         c10d::OpType::ALLREDUCE);
 }
 
-c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv_inner(
     std::vector<std::string>& op_type,
     std::vector<at::Tensor>& tensors,
-    std::vector<uint32_t> remote_rank_list)
+    std::vector<int64_t> remote_rank_list)
 {
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
         at_npu::native::OpHook::GetInstance().PreHook("batch_isend_irecv", tensors);
@@ -3913,7 +3913,18 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
 			    numel_list.push_back(getNumelForHCCL(tensors[i]));
 			    type_list.push_back(getHcclDataType(tensors[i].scalar_type()));
 			}
-			auto hccl_call = [tensor_ptr_list, numel_list, type_list, remote_rank_list, op_type, itemNum, comm, stream, is_dispatched]() -> int {
+
+            std::vector<uint32_t> remote_rank_list_cast;
+            remote_rank_list_cast.reserve(remote_rank_list.size());
+            for (size_t i = 0; i < remote_rank_list.size(); ++i) {
+                if (remote_rank_list[i] < 0 || remote_rank_list[i] > std::numeric_limits<uint32_t>::max()) {
+                    throw std::runtime_error("Value at index " + std::to_string(i) +
+                                            " (" + std::to_string(remote_rank_list[i]) +
+                                            ") is out of uint32_t range" + DIST_ERROR(ErrCode::VALUE));
+                }
+                remote_rank_list_cast.push_back(static_cast<uint32_t>(remote_rank_list[i]));
+            }
+			auto hccl_call = [tensor_ptr_list, numel_list, type_list, remote_rank_list_cast, op_type, itemNum, comm, stream, is_dispatched]() -> int {
 			    HcclSendRecvItem sendRecvInfo[itemNum];
 			    HcclSendRecvType currType;
 			    for (size_t i = 0; i < op_type.size(); ++i) {
@@ -3928,7 +3939,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
 			                                           tensor_ptr_list[i],
 			                                           numel_list[i],
 			                                           type_list[i],
-			                                           remote_rank_list[i]
+			                                           remote_rank_list_conved[i]
 			                                           };
 			    }
                 torch_npu::profiler::MstxRange range(
@@ -3955,6 +3966,28 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         c10d::OpType::UNKNOWN);
+}
+
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
+    std::vector<std::string>& op_type,
+    std::vector<at::Tensor>& tensors,
+    std::vector<int64_t> remote_rank_list) {
+    static auto op = c10::Dispatcher::singleton()
+                         .findSchemaOrThrow("npu::batch_isend_irecv_", "")
+                         .typed<c10::intrusive_ptr<::c10d::Work>(
+                             std::vector<std::string>,
+                             std::vector<at::Tensor>,
+                             std::vector<int64_t>,
+                             c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL>)>();
+    auto work = op.call(
+        op_type,
+        tensors,
+        remote_rank_list,
+        c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL>::unsafe_reclaim_from_nonowning(this));
+    for (auto tensor : tensors) {
+        c10d::register_work(tensor, work);
+    }
+    return work;
 }
 
 int g_broadcastID = 100000;
