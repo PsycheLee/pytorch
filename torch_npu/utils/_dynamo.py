@@ -211,7 +211,7 @@ def patch_inductor_wrapper():
     
     def new_init(self, mode, options, dynamic):
         src_init(self, mode, options, dynamic)
-        if self.config.get("npu_backend") == "mlir" or torch._inductor.config.npu_backend == "mlir":
+        if (isinstance(options, dict) and options.get("npu_backend") == "mlir") or torch._inductor.config.npu_backend == "mlir":
             import os	 
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
             try:
@@ -338,6 +338,24 @@ def patch_builtin_variable():
     torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
 
 
+def patch_base_schedulernode():
+    from torch._inductor.scheduler import BaseSchedulerNode
+    from torch._inductor.scheduler import ExternKernelSchedulerNode 
+
+    original_get_read_write_buffer_accesses = BaseSchedulerNode.get_read_write_buffer_accesses
+
+    def new_get_read_write_buffer_accesses(
+        self_instance, include_reads: bool, include_writes: bool
+    ) -> dict[str, int]:
+        if isinstance(self_instance, ExternKernelSchedulerNode):
+            return {}
+        return original_get_read_write_buffer_accesses(
+            self_instance, include_reads, include_writes
+        )
+
+    BaseSchedulerNode.get_read_write_buffer_accesses = new_get_read_write_buffer_accesses
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -352,5 +370,6 @@ def add_dynamo_methods():
     patch_user_defined_class_variable()
     patch_record_stream()
     patch_variable_builder()
-    patch_builtin_variable()    
+    patch_builtin_variable()   
+    patch_base_schedulernode() 
 
