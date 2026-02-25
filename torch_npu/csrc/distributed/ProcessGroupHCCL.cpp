@@ -5793,7 +5793,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(
                 c10_npu::NPUStreamGuard guard(hcclStreams[i]);
                 // See [Sync Streams].
                 if (multi_stream_memory_reuse_mode == c10_npu::option::AVOID_RECORD_STREAM) {
-                    work->stashed_for_allocator_safety_->stash(inputTensors[i]);
+                    work->stashed_for_allocator_safety_.stash(inputTensors[i]);
                 } else {
                     c10_npu::NPUCachingAllocator::recordStream(inputTensors[i].storage().data_ptr(), hcclStreams[i]);
                     if (multi_stream_memory_reuse_mode == c10_npu::option::ERASE_RECORD_STREAM ||
@@ -5810,8 +5810,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(
                 inputFlattened[i][0].copy_(inputTensors[i], true);
             }
         },
-        c10d::OpType::GATHER,
-        opts.asyncOp);
+        c10d::OpType::GATHER);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
