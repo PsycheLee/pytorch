@@ -1,10 +1,12 @@
 from unittest import skip
 import torch
 import torch_npu
+from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu._C import _weak_ref_tensor
 
 
+@SupportedDevices(['Ascend910B'])
 class TestNPUFormat(TestCase):
     
     def test_enum_values(self):
@@ -46,7 +48,6 @@ class TestNPUFormat(TestCase):
         self.assertEqual(fmt1, torch_npu.Format.NCHW)
         self.assertEqual(fmt1, 0)
 
-    @skip("skip ci error")
     def test_get_npu_format_weak_ref(self):
         """test get_npu_format"""
         x1 = torch.ones(2, 2).npu()
