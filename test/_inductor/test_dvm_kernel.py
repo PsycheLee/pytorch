@@ -27,8 +27,12 @@ class TestDvmKernelOp(TestCase):
         kernel1 = dvm.kernel(ktype="vector", dyn_shape=True)(fused_add_sum)
         kernel1.kobj.set_kernel_info("dvm_add_sum", "dvm_add_sum", [True] * 4)
         kernel1.run(a, b, scalar, result)
+        kernel1.run(a, b, scalar, result)
+        kernel1.run(a, b, scalar, result)
         self.assertEqual(expect, result, atol=1e-3, rtol=1e-3)
         kernel2 = dvm.kernel(ktype="split", dyn_shape=True)(fused_add_sum)
+        result = kernel2(a, b, scalar)
+        result = kernel2(a, b, scalar)
         result = kernel2(a, b, scalar)
         self.assertEqual(expect, result, atol=1e-3, rtol=1e-3)
 
