@@ -108,6 +108,7 @@ const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version wh
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
 const std::string kCannModule = "CANN";               // cann module name
 constexpr int kPrecision = 4;                         // precision of the memory usage information
+constexpr size_t kLazyQuerySize = 512;                // lazy query event size
 
 static char SHAREABLE_HANDLE_VERSION = 1;
 enum ShareableHandleType : char {
@@ -899,6 +900,10 @@ public:
     {
         return instance().m_page_size_1g;
     }
+    static bool multi_stream_lazy_reclaim()
+    {
+        return instance().m_multi_stream_lazy_reclaim;
+    }
 
     static size_t segment_size_mb()
     {
@@ -927,6 +932,7 @@ private:
     bool set_expandable_segments_flag = false;
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
+    bool m_multi_stream_lazy_reclaim = false;
     size_t m_segment_size_mb;
     std::vector<size_t> m_roundup_power2_divisions;
 
@@ -948,6 +954,7 @@ private:
     size_t parsePageSize(const std::vector<std::string> &config, size_t i);
     size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
     size_t parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i);
+    size_t parseMultiStreamLazyReclaim(const std::vector<std::string> &config, size_t i);
 };
 
 void CachingAllocatorConfig::lexArgs(const char *env, std::vector<std::string> &config)
@@ -1151,6 +1158,19 @@ size_t CachingAllocatorConfig::parseRoundUpPower2Divisions(const std::vector<std
     return i;
 }
 
+size_t CachingAllocatorConfig::parseMultiStreamLazyReclaim(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+            "Expected a single True/False argument for multi_stream_lazy_reclaim", PTA_ERROR(ErrCode::PARAM));
+        m_multi_stream_lazy_reclaim = (config[i] == "True");
+    } else {
+        TORCH_CHECK(false, "Error, expecting multi_stream_lazy_reclaim value", PTA_ERROR(ErrCode::PARAM));
+    }
+    return i;
+}
+
 size_t CachingAllocatorConfig::roundup_power2_divisions(size_t size)
 {
     if (size == 0 || instance().m_roundup_power2_divisions.empty()) {
@@ -1208,6 +1228,8 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             i = parseSegmentSizeMb(config, i);
         } else if (config[i] == "roundup_power2_divisions") {
             i = parseRoundUpPower2Divisions(config, i);
+        } else if (config[i] == "multi_stream_lazy_reclaim") {
+            i = parseMultiStreamLazyReclaim(config, i);
         } else {
             TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));
         }
@@ -1532,7 +1554,7 @@ public:
             NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
         }
 
-        if (C10_LIKELY(captures_underway.empty())) {
+        if (!CachingAllocatorConfig::multi_stream_lazy_reclaim() && C10_LIKELY(captures_underway.empty())) {
             // Processes end-of-life events for outstanding allocations used on
             // multiple streams (checks if their NPU-side uses are complete and
             // recycles their memory if so)
@@ -1561,6 +1583,20 @@ public:
             get_free_block(params) ||
             // Trigger callbacks and retry search
             (trigger_free_memory_callbacks(params) && get_free_block(params));
+        
+        if (CachingAllocatorConfig::multi_stream_lazy_reclaim() && C10_LIKELY(captures_underway.empty())) {
+             // Lazy process events and free memory
+             size_t sum = 0;
+             for (auto it = npu_events.begin(); it != npu_events.end(); ++it) {
+                 sum += it->second.size();
+             }
+             if (!block_found || sum > kLazyQuerySize) {
+                 process_events(context);
+             }
+             if (!block_found) {
+                 block_found = get_free_block(params);
+             }
+         }
         // Can't reuse an existing block; try to get a new one.
         if (!block_found) {
             // Do garbage collection if the flag is set.
