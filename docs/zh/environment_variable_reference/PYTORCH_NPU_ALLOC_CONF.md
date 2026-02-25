@@ -46,6 +46,10 @@
     -   **单一值**：为每个内存设置相同的分段数量，例如配置为“4“。
     -   **键值对数组**：为每个2的幂区间单独设置分段数量。例如配置为“\[256:1,512:2,1024:4,\>:8\]“时，表示为256MB以下的所有分配设置1个分段，256MB到512MB之间的分配设置2个分段，512MB到1GB之间的分配设置4个分段，以及更大的分配设置8个分段。
 
+-   multi\_stream\_lazy\_reclaim:<value\>，多流场景下，内存申请时延迟查询events。
+
+    默认值为False，即每次内存申请时都执行events查询。当设置为True时，每次内存申请优先使用空闲内存块，当events数量达到阈值512或者找不到可用内存块时，才触发events查询，减少events查询次数，降低CPU资源占用，提升host侧性能。
+
 -   pinned\_use\_background\_threads:<value\>，是否启用后台线程来处理events。
 
     默认值为False，不启用后台线程。当设置为True时，启用后台线程，在后台线程执行查询和处理events操作，减少主线程的阻塞时间。
@@ -120,6 +124,13 @@ export PYTORCH_NPU_ALLOC_CONF=pin_memory_expandable_segments:True
 
 ```bash
 export PYTORCH_NPU_ALLOC_CONF=pinned_mem_register:True
+```
+
+
+示例九：
+
+```bash
+export PYTORCH_NPU_ALLOC_CONF=multi_stream_lazy_reclaim:True
 ```
 
 ## 使用约束
