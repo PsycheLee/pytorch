@@ -1276,7 +1276,7 @@ void ProcessGroupHCCL::shutdown(c10::optional<std::string> reason)
     // communicators and signal the threads to exit. Joining on the threads could
     // potentially block and hence avoid it in this method.
     terminateProcessGroup_.store(true);
-
+    LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor entered.";
     // We need to wait for abort to finish before we can safely shut down
     // heartbeat monitoring thread.
     terminateHeartbeatMonitorThread_.store(true);
