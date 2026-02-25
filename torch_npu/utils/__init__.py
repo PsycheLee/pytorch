@@ -24,7 +24,6 @@ from ._graph_tree import _apply_npugraph_tree_methods
 from .dlpack import _apply_dlpack_patch
 
 
-
 # init flopcount
 if not _C._flops_count_init():
     raise RuntimeError("flopcount initialization failed" + prof_error(ErrCode.UNAVAIL))
