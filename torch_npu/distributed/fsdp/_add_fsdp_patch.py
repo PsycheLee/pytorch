@@ -212,10 +212,6 @@ def _patched_foreach_reduce(
             from_process_group=allocate_memory_from_process_group,
         )
         _div_if_needed(reduce_scatter_input, predivide_factor)
-        if reduce_scatter_op == ReduceOp.PREMUL_SUM:
-            factor = 1.0 / reduce_scatter_op.__getstate__()[1]
-            _div_if_needed(reduce_scatter_input, factor)
-            reduce_scatter_op = ReduceOp.SUM
         dist.reduce_scatter_tensor(
             output=reduce_output,
             input=reduce_scatter_input,
