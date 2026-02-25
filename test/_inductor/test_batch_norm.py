@@ -39,6 +39,40 @@ class TestNativeBatchNorm(TestUtils):
         inductor_ret, _, _ = compiled_op_calc(input_element)
         self.assertEqual(std_ret, inductor_ret, atol=1e-1, rtol=1e-1, equal_nan=True)
 
+    def op_calc(self, input_element):
+        # 创建权重和偏置张量
+        weight = torch.ones(2).npu()
+        bias = torch.zeros(2).npu()
+
+        # 创建运行均值和方差张量
+        running_mean = torch.zeros(2).npu()
+        running_var = torch.ones(2).npu()
+        momentum = -1.2
+        eps = 1e-05
+        # 执行批量归一化
+        output, running_mean_out, running_var_out = torch.native_batch_norm(
+            input=input_element,
+            weight=weight,
+            bias=bias,
+            running_mean=running_mean,
+            running_var=running_var,
+            training=False,
+            momentum=momentum,
+            eps=eps
+        )
+        return output, running_mean_out, running_var_out
+
+    @parametrize('shape', [(3, 2, 4)])
+    @parametrize('dtype', ['float32'])
+    def test_reduction_means_shapes(self, shape, dtype):
+        input_element = self._generate_tensor(shape, dtype)
+
+        _, means, _ = self.op_calc(input_element)
+
+        compiled_op_calc = torch.compile(self.op_calc, backend="inductor")
+        _, inductor_means, _ = compiled_op_calc(input_element)
+        self.assertEqual(means.shape, inductor_means.shape, atol=1e-5, rtol=1e-5, equal_nan=True)
+        
 
 instantiate_parametrized_tests(TestNativeBatchNorm)
 
