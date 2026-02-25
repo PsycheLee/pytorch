@@ -40,6 +40,7 @@ except ImportError:
     print("Can NOT find torch_mlir, INSTALL it first.")
 
 from ..build_info import ABI_TAG
+from .. import config as anir_config
 
 MLIR_DTYPE_MAPPING = {
     "f32": torch.float32,
@@ -363,19 +364,14 @@ def npu_optimize_fx_graph(gm: torch.fx.GraphModule):
 def fold_expand(gm: torch.fx.GraphModule) -> None:
     changed = False
     graph = gm.graph
-    add_ops = (torch.ops.aten.add.Tensor, torch.ops.aten.add.Scalar)
-    sub_rsub_ops = (torch.ops.aten.sub.Tensor, torch.ops.aten.sub.Scalar, torch.ops.aten.rsub.Tensor, torch.ops.aten.rsub.Scalar)
-    mul_ops = (torch.ops.aten.mul.Tensor, torch.ops.aten.mul.Scalar)
-    div_ops = (torch.ops.aten.div.Tensor, torch.ops.aten.div.Scalar, torch.ops.aten.true_divide, torch.ops.aten.reciprocal, torch.ops.prims.div)
-    other_ops = (torch.ops.aten.fmod, torch.ops.prims.fmod, torch.ops.aten.pow)
-
+    pointwise_names = {str(op).split('.')[-1] for op in anir_config.POINTWISE_OPS}
     for node in reversed(graph.nodes):
-        if node.op != 'call_function' or node.target not in (add_ops + sub_rsub_ops + mul_ops + div_ops + other_ops):
+        op_name = str(node.target).split('.')[-2] if '.' in str(node.target) else str(node.target)
+        if node.op != 'call_function' or op_name not in pointwise_names:
             continue
 
         inp0 = node.args[0] if len(node.args) > 0 else None
         inp1 = node.args[1] if len(node.args) > 1 else None
-
         if (isinstance(inp0, torch.fx.Node) and inp0.op == 'call_function' and 
             inp0.target == torch.ops.aten.expand.default):
             if len(inp0.args) > 0:
@@ -384,7 +380,6 @@ def fold_expand(gm: torch.fx.GraphModule) -> None:
                 if len(inp0.users) == 0:
                     graph.erase_node(inp0)
                     changed = True
-        
         elif (isinstance(inp1, torch.fx.Node) and inp1.op == 'call_function' and 
             inp1.target == torch.ops.aten.expand.default):
             if len(inp1.args) > 0:
@@ -398,6 +393,7 @@ def fold_expand(gm: torch.fx.GraphModule) -> None:
         graph.eliminate_dead_code()
     
     gm.recompile()
+
 
 def get_last_node(gm: torch.fx.GraphModule):
     last_node = None

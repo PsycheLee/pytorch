@@ -131,7 +131,7 @@ REDUCTION_OPS = [
 ]
 
 # fall back to aten exclude GENERATE_LIST, all aten IR except 
-GENERATE_LIST = [
+POINTWISE_OPS = [
     aten.mul,
     aten.add,
     aten.sub,
@@ -151,45 +151,44 @@ GENERATE_LIST = [
     torch.ops.npu.npu_dtype_cast_backward,
     torch.ops.npu._npu_dtype_cast,
     torch.ops.npu._npu_dtype_cast_backward,
+    aten.sin,
+    aten.cos,
+    aten.reciprocal,
+    aten.relu,
+    aten.where,
+    aten.log,
+    aten.sqrt,
+    aten.clamp_min,
+    aten.clamp_max,
+    aten.bitwise_not,
+    aten.tanh,
+    aten.copy,
+    aten.copy_,
+    aten.alias
+]
 
+NON_POINTWISE_OPS = [
     aten.squeeze,
     aten.unsqueeze,
     aten.expand,
     aten.repeat,
     aten.clone,
     aten.reshape,
-    aten.sin,
-	aten.cos,
     aten.var_mean,
-    aten.sum, 
+    aten.sum,
     aten.mean,
     aten.full,
     aten.slice,
-    aten.split,
-    aten.split_with_sizes,
-    aten.reciprocal,
     aten.select,
-    # prims.iota,
-    aten.relu,
-    aten.copy_,
-    aten.where,
-    aten.log,
-    aten.scalar_tensor,
     aten.permute,
-    aten.cat,
-    aten.constant_pad_nd,
     aten.amax,
-    aten.slice_scatter,
-    aten.sqrt,
-    aten.copy,
-    aten.clamp_min,
-    aten.clamp_max,
-    aten.bitwise_not,
-    aten.tanh,
+    aten.scalar_tensor,
     aten.unbind,
     aten.lift_fresh_copy,
+    aten._local_scalar_dense
 ]
 
+GENERATE_LIST = POINTWISE_OPS + NON_POINTWISE_OPS
 
 FALLBACK_LIST = [
     aten.mm,
