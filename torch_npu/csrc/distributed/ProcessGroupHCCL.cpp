@@ -4331,7 +4331,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
     return work;
 }
 
-c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven_inner(
     at::Tensor& outputTensor,
     at::Tensor& inputTensor,
     std::vector<int64_t>& outputSplitSizes,
@@ -4405,6 +4405,30 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         c10d::OpType::ALLGATHER);
+}
+
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
+    at::Tensor& outputTensor,
+    at::Tensor& inputTensor,
+    std::vector<int64_t>& outputSplitSizes,
+    const c10d::AllgatherOptions& opts)
+{
+    static auto op = c10::Dispatcher::singleton()
+                         .findSchemaOrThrow("npu::allgather_base_uneven_", "")
+                         .typed<c10::intrusive_ptr<::c10d::Work>(
+                             at::Tensor&,
+                             at::Tensor&,
+                             std::vector<int64_t>,
+                             c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL>,
+                             int64_t)>();
+    auto work = op.call(
+        outputTensor,
+        inputTensor,
+        outputSplitSizes,
+        c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL>::unsafe_reclaim_from_nonowning(this),
+        opts.timeout.count());
+    c10d::register_work(outputTensor, work);
+    return work;
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
