@@ -313,6 +313,79 @@ def patch_builtin_variable():
     torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
 
 
+def patch_should_partition():
+    from torch._inductor.scheduler import BaseSchedulerNode
+    from torch._inductor.scheduler import _custom_should_partition_fns
+    from torch._inductor.scheduler import FusedSchedulerNode
+    from typing import Any, Callable, Generic, Optional, TYPE_CHECKING, TypeVar, Union
+    from torch._inductor import ir
+    from torch._inductor.utils import is_cudagraph_unsafe_op,maybe_log_cudagraph_partition
+    def should_partition_new(
+        self, node: BaseSchedulerNode, should_log: bool = False
+    ) -> bool:
+        """Return True if we should partition the inductor graph on this node"""
+
+        # Allow users to manually specify if a node should be partitioned
+        # Can only do this for FallbackKernels
+        ir_node = node.node
+        if isinstance(ir_node, torch._inductor.ir.FallbackKernel):
+            operator = ir_node.op_overload
+            if operator is not None and operator in _custom_should_partition_fns:
+                assert isinstance(operator, torch._ops.OpOverload)
+                should_partition_fn = _custom_should_partition_fns[operator]
+                fx_node = ir_node.get_origin_node()
+                assert fx_node is not None
+                success, fake_args, fake_kwargs = (
+                    torch._inductor.fx_utils.get_fake_args_kwargs(fx_node)
+                )
+                assert success, (
+                    "If this op came from a custom inductor pass, make sure to run FakeTensorUpdator"
+                )
+                should_partition = should_partition_fn(*fake_args, **fake_kwargs)
+                return should_partition
+
+        # When not using cudagraphs, keep all kernels in the `call` function
+        # instead of graph partition functions, since graph partition only brings
+        # benefit to cudagraph
+        if (
+            not torch._inductor.config.triton.cudagraphs
+            and _unstable_customized_partition_wrapper.wrapper is None
+        ):
+            return True
+
+        # avoid duplicating logs when should_partition is called multiple times
+        # on the same node
+        def noop_log(msg: str, node: Optional[BaseSchedulerNode]) -> None:
+            return
+
+        log_partition_reason = maybe_log_cudagraph_partition if should_log else noop_log
+
+        if isinstance(node, FusedSchedulerNode):
+            return any(self.should_partition(snode) for snode in node.snodes)
+
+        assert node.node is not None
+        print("on this patch")
+        if isinstance(node.node, ir.DeviceCopy):
+            log_partition_reason("DeviceCopy ops", node=node)
+            return True
+
+        if isinstance(node.node, ir.Conditional):
+            log_partition_reason("Conditional ops", node=node)
+            return True
+
+        if getattr(node.node, "unbacked_bindings", None):
+            log_partition_reason("unbacked binding ops", node=node)
+            return True
+
+        if is_cudagraph_unsafe_op(node.node):
+            log_partition_reason("CUDAGraph-unsafe custom ops", node=node)
+            return True
+
+        return False
+ 
+    torch._inductor.scheduler.Scheduler.should_partition = should_partition_new
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -327,3 +400,4 @@ def add_dynamo_methods():
     patch_record_stream()
     patch_variable_builder()
     patch_builtin_variable()
+    patch_should_partition()

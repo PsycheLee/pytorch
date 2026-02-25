@@ -33,12 +33,12 @@ class TestNativeBatchNorm(TestUtils):
     def test_reduction_cases_shapes(self, shape, dtype):
         input_element = self._generate_tensor(shape, dtype)
 
-        std_ret, _, _ = self.op_calc(input_element)
+        std_ret, mean, _ = self.op_calc(input_element)
 
         compiled_op_calc = torch.compile(self.op_calc, backend="inductor")
-        inductor_ret, _, _ = compiled_op_calc(input_element)
+        inductor_ret, inductor_mean, _ = compiled_op_calc(input_element)
         self.assertEqual(std_ret, inductor_ret, atol=1e-1, rtol=1e-1, equal_nan=True)
-
+        self.assertEqual(mean.shape, inductor_mean.shape, atol=1e-5, rtol=1e-5, equal_nan=True)
 
 instantiate_parametrized_tests(TestNativeBatchNorm)
 
