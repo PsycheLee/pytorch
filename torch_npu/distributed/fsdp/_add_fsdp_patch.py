@@ -197,10 +197,6 @@ def _patched_foreach_reduce(
             device=device,
         )
         _div_if_needed(reduce_scatter_input, predivide_factor)
-        if reduce_scatter_op == ReduceOp.PREMUL_SUM:
-            factor = 1.0 / reduce_scatter_op.__getstate__()[1]
-            _div_if_needed(reduce_scatter_input, factor)
-            reduce_scatter_op = ReduceOp.SUM
         reduce_scatter_comm(
             output_tensor=reduce_output,
             input_tensor=reduce_scatter_input,
