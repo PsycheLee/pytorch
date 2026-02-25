@@ -76,54 +76,63 @@ def _get_ascend_path() -> str:
     return Path(path)
 
 def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
-    suffix = sysconfig.get_config_var('EXT_SUFFIX')
+    suffix = sysconfig.get_config_var("EXT_SUFFIX")
     so_path = os.path.join(src_dir, f"{obj_name}{suffix}")
 
-    cxx = os.environ.get("CC")
+    cxx = os.environ.get("CC") or shutil.which("g++") or shutil.which("clang++")
     if cxx is None:
-        clangxx = shutil.which("clang++")
-        gxx = shutil.which("g++")
-        cxx = gxx if gxx is not None else clangxx
-        if cxx is None:
-            raise RuntimeError("Failed to find C++ compiler")
-    cc_cmd = [cxx, src_path]
+        raise RuntimeError("Failed to find C++ compiler")
 
-    # find the python library
-    if hasattr(sysconfig, 'get_default_scheme'):
+    torch_npu_root = Path(torch_npu.__file__).resolve().parent
+    torch_include_dir = Path(torch.__file__).resolve().parent / "include"
+    torch_npu_include_dir = torch_npu_root / "include"
+    cpp_common_dir = torch_npu_include_dir / "torch_npu" / "csrc" / "inductor" / "mlir"
+    torch_npu_lib_dir = torch_npu_root / "lib"
+
+    # find the python include path
+    if hasattr(sysconfig, "get_default_scheme"):
         scheme = sysconfig.get_default_scheme()
     else:
         scheme = sysconfig._get_default_scheme()
     # 'posix_local' is a custom scheme on Debian. However, starting Python 3.10, the default install
     # path changes to include 'local'. This change is required to use triton with system-wide python.
-    if scheme == 'posix_local':
-        scheme = 'posix_prefix'
-    py_include_dir = sysconfig.get_paths(scheme=scheme)["include"]
+    if scheme == "posix_local":
+        scheme = "posix_prefix"
+    py_include_dir = Path(sysconfig.get_paths(scheme=scheme)["include"])
 
-    cc_cmd += [f"-I{py_include_dir}"]
-
-    torch_npu_root = Path(torch_npu.__file__).resolve().parent
-    cpp_common_dir = (
-        torch_npu_root / "include" / "torch_npu" / "csrc" / "inductor" / "mlir"
+    include_dirs = (
+        py_include_dir,
+        torch_include_dir,
+        torch_npu_include_dir,
+        cpp_common_dir,
     )
-    torch_npu_dir = torch_npu_root / "include"
-    torch_npu_lib_dir = torch_npu_root / "lib"
-    cc_cmd += [
-        f"-I{torch_npu_dir}",
-        f"-I{cpp_common_dir}",
+
+    abi_tag = os.environ.get("_GLIBCXX_USE_CXX11_ABI")
+    if abi_tag is None:
+        abi_tag = os.environ.get("GLIBCXX_USE_CXX11_ABI")
+    if abi_tag is None:
+        abi_tag = getattr(torch._C, "_GLIBCXX_USE_CXX11_ABI", ABI_TAG)
+    try:
+        abi_tag = int(abi_tag)
+    except (TypeError, ValueError):
+        abi_tag = int(ABI_TAG)
+
+    cc_cmd = [
+        cxx,
+        src_path,
+        *[f"-I{include_dir}" for include_dir in include_dirs if include_dir.exists()],
         f"-L{torch_npu_lib_dir}",
         "-ltorch_npu",
-        f"-Wl,-rpath",
+        f"-Wl,-rpath,{torch_npu_lib_dir}",
         "-std=c++17",
-        f"-D_GLIBCXX_USE_CXX11_ABI={ABI_TAG}",
+        f"-D_GLIBCXX_USE_CXX11_ABI={abi_tag}",
         "-shared",
+        "-fPIC",
+        "-o",
+        so_path,
     ]
-    cc_cmd += ["-fPIC", "-o", so_path]
-    ret = subprocess.check_call(cc_cmd)
-
-    if ret == 0:
-        return so_path
-    else:
-        raise RuntimeError("Failed to compile " + src_path)
+    subprocess.check_call(cc_cmd)
+    return so_path
 
 
 def parse_fx_example_inputs(gm: torch.fx.GraphModule):
