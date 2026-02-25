@@ -399,6 +399,9 @@ public:
         std::string group_id;
     };
 
+    // Only used for typedef in CustomRegisterSchema.cpp
+    ProcessGroupHCCL(int rank, int size) : c10d::Backend(rank, size) {}
+
     // If you wish to create multiple process groups, each with a potentially
     // different rank and size, you can do so by passing a new store instance
     // to each one. If you have only a single store object, you can
@@ -468,6 +471,12 @@ public:
 	    std::vector<uint32_t> remote_rank_list);
 
     at::Tensor byte_alignment(at::Tensor& tensors) const;
+
+    c10::intrusive_ptr<c10d::Work> _reduce_scatter_base_uneven_inner(
+        at::Tensor& outputTensor,
+        at::Tensor& inputTensor,
+        std::vector<int64_t>& inputSplitSizes,
+        const c10d::ReduceScatterOptions& opts);
 
     c10::intrusive_ptr<c10d::Work> _reduce_scatter_base_uneven(
         at::Tensor& outputTensor,

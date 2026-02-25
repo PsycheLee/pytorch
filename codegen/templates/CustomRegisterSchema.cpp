@@ -31,6 +31,7 @@
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/framework/OpHook.h"
+#include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 #include "op_plugin/OpInterface.h"
 
 namespace at_npu {
@@ -43,7 +44,10 @@ namespace {
 
 TORCH_LIBRARY(npu, m) {
 
+    m.class_<c10d_npu::ProcessGroupHCCL>("ProcessGroupHCCL").def(torch::init<int64_t, int64_t>());
     ${custom_schema_registrations}
+    m.def(
+      "reduce_scatter_base_uneven_(Tensor output, Tensor input, int[] input_split_sizes, __torch__.torch.classes.npu.ProcessGroupHCCL process_group_hccl, __torch__.torch.classes.c10d.ReduceOp reduce_op, int timeout) -> __torch__.torch.classes.c10d.Work", tags_0);
 }
 
 } // anonymous namespace
