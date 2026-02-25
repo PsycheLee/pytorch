@@ -212,3 +212,18 @@ g++ -pthread -B /root/miniconda3/envs/lsw2.7/compiler_compat -shared -Wl,--allow
 /root/miniconda3/envs/lsw2.7/compiler_compat/ld: /data/lsw/AI-Pytorch/op-plugin/examples/aclnn_extension/build/temp.linux-aarch64-cpython-39/data/lsw/AI-Pytorch/op-plugin/examples/aclnn_extension/op_plugin/OpInterface.o: in function `op_plugin::q_scale(at::Tensor const&)':
 OpInterface.cpp:(.text+0x1f2c): undefined reference to `acl_op::q_scale(at::Tensor const&)'
 /root/miniconda3/envs/lsw2.7/compiler_compat/ld: build/lib.linux-aarch64-cpython-39/aclnn_extension.cpython-39-aarch64-linux-gnu.so: hidden symbol `_ZN6acl_op7q_scaleERKN2at6TensorE' isn't defined
+
+
+torch_npu/csrc/aten/RegisterAutogradNPU.cpp:60:#include "torch_npu/csrc/framework/FormatHelper.h"
+torch_npu/csrc/aten/RegisterNPU.cpp:60:#include "torch_npu/csrc/framework/FormatHelper.h"
+torch_npu/csrc/aten/RegisterSparseCsrNPU.cpp:60:#include "torch_npu/csrc/framework/FormatHelper.h"
+torch_npu/csrc/aten/RegisterSparseNPU.cpp:60:#include "torch_npu/csrc/framework/FormatHelper.h"
+op_plugin/OpInterface.cpp:18:#include "torch_npu/csrc/framework/FormatHelper.h"
+op_plugin/OpInterface.cpp:31:    bool input_gates_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(input_gates);
+op_plugin/OpInterface.cpp:32:    bool hidden_gates_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(hidden_gates);
+op_plugin/OpInterface.cpp:33:    bool hx_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(hx);
+op_plugin/OpInterface.cpp:34:    bool input_bias_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(input_bias);
+op_plugin/OpInterface.cpp:35:    bool hidden_bias_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(hidden_bias);
+op_plugin/OpInterface.cpp:47:    bool self_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(self);
+op_plugin/OpInterface.cpp:59:    bool grad_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(grad);
+op_plugin/OpInterface.cpp:60:    bool self_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(self);
