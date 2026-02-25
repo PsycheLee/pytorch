@@ -86,33 +86,28 @@ def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
         cxx = gxx if gxx is not None else clangxx
         if cxx is None:
             raise RuntimeError("Failed to find C++ compiler")
+    torch_npu_root = Path(torch_npu.__file__).resolve().parent
+
+    package_include_dir = torch_npu_root / "include"
+    package_cpp_common_dir = package_include_dir / "torch_npu" / "csrc" / "inductor" / "mlir"
+    torch_npu_dir = package_include_dir
+    cpp_common_dir = package_cpp_common_dir
+
     cc_cmd = [cxx, src_path]
 
-    # find the python library
-    if hasattr(sysconfig, 'get_default_scheme'):
-        scheme = sysconfig.get_default_scheme()
-    else:
-        scheme = sysconfig._get_default_scheme()
-    # 'posix_local' is a custom scheme on Debian. However, starting Python 3.10, the default install
-    # path changes to include 'local'. This change is required to use triton with system-wide python.
-    if scheme == 'posix_local':
-        scheme = 'posix_prefix'
-    py_include_dir = sysconfig.get_paths(scheme=scheme)["include"]
-
-    cc_cmd += [f"-I{py_include_dir}"]
-
-    torch_npu_root = Path(torch_npu.__file__).resolve().parent
-    cpp_common_dir = (
-        torch_npu_root / "include" / "torch_npu" / "csrc" / "inductor" / "mlir"
-    )
-    torch_npu_dir = torch_npu_root / "include"
+    torch_include_dir = Path(torch.__file__).resolve().parent / "include"
     torch_npu_lib_dir = torch_npu_root / "lib"
+    include_dirs = [
+        torch_include_dir,
+        torch_npu_dir,
+        cpp_common_dir,
+    ]
+    cc_cmd += [f"-I{include_dir}" for include_dir in include_dirs if include_dir.exists()]
+
     cc_cmd += [
-        f"-I{torch_npu_dir}",
-        f"-I{cpp_common_dir}",
         f"-L{torch_npu_lib_dir}",
         "-ltorch_npu",
-        f"-Wl,-rpath",
+        f"-Wl,-rpath,{torch_npu_lib_dir}",
         "-std=c++17",
         f"-D_GLIBCXX_USE_CXX11_ABI={ABI_TAG}",
         "-shared",
