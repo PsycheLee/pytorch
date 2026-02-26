@@ -91,3 +91,10 @@ custom:
 symint:
   - as_strided_
   - new_empty_strided
+
+# Customized distributed APIs
+# Schema registration is auto-generated; implementation requires manual definition and binding
+hccl:
+  - func: _reduce_scatter_base_uneven(Tensor output_tensor, Tensor input_tensor, int[] input_split_sizes, __torch__.torch.classes.npu.ProcessGroupHCCL process_group_hccl, __torch__.torch.classes.c10d.ReduceOp reduce_op, int timeout) -> __torch__.torch.classes.c10d.Work
+  - func: _allgather_base_uneven(Tensor output_tensor, Tensor input_tensor, int[] output_split_sizes, __torch__.torch.classes.npu.ProcessGroupHCCL process_group_hccl, int timeout) -> __torch__.torch.classes.c10d.Work
+  - func: batch_isend_irecv(str[] op_type, Tensor[] tensors, int[] remote_rank_list, __torch__.torch.classes.npu.ProcessGroupHCCL process_group_hccl) -> __torch__.torch.classes.c10d.Work

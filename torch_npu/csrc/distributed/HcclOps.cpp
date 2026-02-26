@@ -5,7 +5,7 @@
 namespace npu {
 namespace ops {
 namespace {
-c10::intrusive_ptr<c10d::Work> reduce_scatter_base_uneven_(
+c10::intrusive_ptr<c10d::Work> reduce_scatter_base_uneven(
     at::Tensor& output_tensor,
     at::Tensor& input_tensor,
     std::vector<int64_t> input_split_sizes,
@@ -24,7 +24,7 @@ c10::intrusive_ptr<c10d::Work> reduce_scatter_base_uneven_(
     return work;
 }
 
-c10::intrusive_ptr<c10d::Work> allgather_base_uneven_(
+c10::intrusive_ptr<c10d::Work> allgather_base_uneven(
     at::Tensor& output_tensor,
     at::Tensor& input_tensor,
     std::vector<int64_t> output_split_sizes,
@@ -39,7 +39,7 @@ c10::intrusive_ptr<c10d::Work> allgather_base_uneven_(
     return work;
 }
 
-c10::intrusive_ptr<c10d::Work> batch_isend_irecv_(
+c10::intrusive_ptr<c10d::Work> batch_isend_irecv(
     std::vector<std::string> op_type,
     std::vector<at::Tensor> tensors,
     std::vector<int64_t> remote_rank_list,
@@ -53,9 +53,9 @@ c10::intrusive_ptr<c10d::Work> batch_isend_irecv_(
 }
 
 TORCH_LIBRARY_IMPL(npu, PrivateUse1, m) {
-    m.impl("reduce_scatter_base_uneven_", TORCH_FN(reduce_scatter_base_uneven_));
-    m.impl("allgather_base_uneven_", TORCH_FN(allgather_base_uneven_));
-    m.impl("batch_isend_irecv_", TORCH_FN(batch_isend_irecv_));
+    m.impl("reduce_scatter_base_uneven", TORCH_FN(reduce_scatter_base_uneven));
+    m.impl("allgather_base_uneven", TORCH_FN(allgather_base_uneven));
+    m.impl("batch_isend_irecv", TORCH_FN(batch_isend_irecv));
 }
 
 }
