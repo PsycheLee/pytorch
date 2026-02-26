@@ -6,25 +6,25 @@ namespace c10_npu {
 namespace skapi {
 #undef LOAD_FUNCTION
 #define LOAD_FUNCTION(funcName) \
-    REGISTER_FUNCTION(libascend_sk, funcName)
+    REGISTER_FUNCTION(libascendsk, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName)           \
-    GET_FUNCTION(libascend_sk, funcName)
+    GET_FUNCTION(libascendsk, funcName)
 
 REGISTER_LIBRARY(libascend_sk)
 LOAD_FUNCTION(AclskOptimizeMdlRI)
 LOAD_FUNCTION(AclskScopeBegin)
 LOAD_FUNCTION(AclskScopeEnd)
 
-aclError AclskOptimizeMdlRI(aclmdlRI modelRI, const aclskOptions *options)
+aclError AclskOptimize(aclmdlRI modelRI, const aclskOptions *options)
 {
-    typedef aclError (*AclskOptimizeMdlRI)(aclmdlRI, const aclskOptions *);
-    static AclskOptimizeMdlRI func = nullptr;
+    typedef aclError (*AclskOptimize)(aclmdlRI, const aclskOptions *);
+    static AclskOptimize func = nullptr;
     if (func == nullptr) {
-        func = (AclskOptimizeMdlRI) GET_FUNC(aclskOptimizeMdlRI);
+        func = (AclskOptimize) GET_FUNC(AclskOptimize);
     }
 
-    TORCH_CHECK(func, "Failed to find function aclskOptimizeMdlRI", PTA_ERROR(ErrCode::NOT_FOUND));
+    TORCH_CHECK(func, "Failed to find function AclskOptimize", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(modelRI, options);
 }
 
