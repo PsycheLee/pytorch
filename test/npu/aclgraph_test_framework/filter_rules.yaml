@@ -1,0 +1,142 @@
+# ACLGraph 算子测试过滤规则
+# 匹配到的算子会被标记为 status: "skip: <reason>"
+#
+# type 说明:
+#   name_regex          - 对算子名(不含命名空间)做正则匹配
+#   name_contains       - 算子名包含指定子串
+#   name_exact_list     - 算子名精确匹配 names 列表中任一项
+#   signature_pattern   - 对完整签名字符串做子串匹配
+#   no_tensor_input     - 签名中没有 Tensor 类型的输入参数
+#   no_tensor_output    - 签名返回值中没有 Tensor 类型
+#
+# 每条规则必须包含 reason 字段，说明过滤原因。
+# H2D/D2H 拷贝类算子(如 _local_scalar_dense)不过滤，让它们参与测试暴露问题。
+
+rules:
+  # ===== Inplace 算子 =====
+  - type: name_regex
+    pattern: "_$"
+    reason: "inplace 算子，graph capture 中 inplace 操作需要特殊处理，暂不测试"
+
+  # ===== Out 变体 =====
+  - type: name_contains
+    pattern: ".out"
+    reason: "out 变体，使用非 out 版本测试即可，避免重复"
+
+  - type: name_contains
+    pattern: "_out"
+    reason: "out 变体（_out 后缀重载，如 int_out/Tensor_out），使用非 out 版本测试即可"
+
+  # ===== 无返回值 =====
+  - type: signature_pattern
+    pattern: "-> ()"
+    reason: "无返回值算子，无法验证输出正确性"
+
+  # ===== 返回标量类型 =====
+  - type: signature_pattern
+    pattern: "-> int"
+    reason: "返回 int 标量，非 Tensor 输出，graph capture 无意义"
+
+  - type: signature_pattern
+    pattern: "-> bool"
+    reason: "返回 bool 标量，非 Tensor 输出，graph capture 无意义"
+
+  - type: signature_pattern
+    pattern: "-> float"
+    reason: "返回 float 标量，非 Tensor 输出，graph capture 无意义"
+
+  # ===== 工厂算子 =====
+  - type: name_exact_list
+    names:
+      - empty
+      - empty_like
+      - empty_strided
+      - zeros
+      - zeros_like
+      - ones
+      - ones_like
+      - full
+      - full_like
+      - arange
+      - linspace
+      - logspace
+      - rand
+      - randn
+      - randint
+      - randperm
+      - eye
+      - bartlett_window
+      - blackman_window
+      - hamming_window
+      - hann_window
+      - kaiser_window
+      - scalar_tensor
+      - new_empty
+      - new_empty_strided
+      - new_full
+      - new_ones
+      - new_zeros
+    reason: "工厂算子，无输入 Tensor，不适合 graph capture 测试"
+
+  # ===== 内部/私有算子 =====
+  - type: name_regex
+    pattern: "^_foreach_"
+    reason: "foreach 批量算子，测试单算子版本即可"
+
+  - type: name_regex
+    pattern: "^_fused_"
+    reason: "fused 内部算子，通常由高层 API 调用，单独测试意义不大"
+
+  - type: name_regex
+    pattern: "^_functional_"
+    reason: "PyTorch 内部 functional/symbolic constraint 算子，非用户级 API"
+
+  - type: name_exact_list
+    names:
+      - _fw_primal
+      - _make_dual
+      - _new_zeros_with_same_feature_meta
+    reason: "PyTorch autograd 内部算子（dual number / meta），非用户级 API"
+
+  # ===== 视图/元数据算子 =====
+  - type: name_exact_list
+    names:
+      - as_strided
+      - as_strided_
+      - _reshape_alias
+      - _unsafe_view
+      - expand
+      - expand_as
+      - view
+      - view_as
+      - detach
+      - detach_
+      - contiguous
+      - _conj
+      - _conj_physical
+      - _neg_view
+      - positive
+      - resolve_conj
+      - resolve_neg
+      - ravel
+      - reshape_as
+    reason: "视图/元数据算子，不产生实际计算，graph capture 测试价值低"
+
+  # ===== 随机数算子（不可复现）=====
+  - type: name_exact_list
+    names:
+      - bernoulli
+      - bernoulli_
+      - multinomial
+      - normal_
+      - uniform_
+      - random_
+      - cauchy_
+      - exponential_
+      - geometric_
+      - log_normal_
+    reason: "随机数算子，输出不可复现，无法与 eager 模式做精度对比"
+
+  # NOTE: 以下算子不过滤，让它们参与测试
+  # _local_scalar_dense - 会触发 D2H 同步，但测试可以暴露兼容性问题
+# to / copy_ - 可能触发 H2D 拷贝，但应该被测试
