@@ -11,6 +11,7 @@ from torch._decomp import (
     global_decomposition_table,
     meta_table,
 )
+from torch.utils import _pytree as pytree
 from torch._ops import OpOverload
 
 _T = TypeVar("_T")
