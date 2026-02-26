@@ -1,12 +1,13 @@
+from typing import Union
 import sympy
 import torch._ops
-from torch._inductor import ir
+from torch._inductor import ir, config
 from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper
 from torch._inductor.ir import Reduction
 from torch._inductor.lowering import sum_, _validate_dim, get_promoted_dtype
-from torch._inductor.utils import sympy_product
+from torch._inductor.utils import sympy_product, pad_listlike
 from torch._prims_common import (
     is_boolean_dtype,
     is_integer_dtype,
@@ -32,6 +33,8 @@ from torch._inductor.lowering import (
     add_needs_realized_inputs,
     add_layout_constraint
 )
+from torch.utils._sympy.functions import FloorDiv
+from torch._inductor.virtualized import V, ops
 import torch_npu
 from torch_npu import npu_dtype_cast, _npu_dtype_cast
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
@@ -283,3 +286,199 @@ def _register_npu_inductor_fallbacks():
         )
         inputs = [to_dtype(inp, dtype) for inp in inputs]
         return TensorBox(ir.ConcatKernel.create(inputs, dim))
+    
+    def range_mask_low(i: sympy.Expr, low: Union[sympy.Expr, int]):
+        return ops.ge(
+            ops.index_expr(i, torch.int64),
+            ops.index_expr(sympy.Integer(low), torch.int64),
+        )
+ 	 
+    def range_mask_high(i: sympy.Expr, high: sympy.Expr):
+        return ops.lt(
+            ops.index_expr(i, torch.int64),
+            ops.index_expr(high, torch.int64),
+        )
+ 	     
+    def range_mask(i: sympy.Expr, high: sympy.Expr, low: sympy.Expr):
+        return ops.and_(
+            range_mask_low(i, low),
+            range_mask_high(i, high),
+        )
+ 	     
+    def constant_boundary_condition(
+        x, fill_value, padding=None, pad_fill_value=1.0, dim=None
+    ):
+        h = x.get_size()[-dim:]
+        x_loader = x.make_loader()
+        padding_h = padding or [0] * dim
+
+        def load(index):
+            prefix = index[:-dim]
+            ih = index[-dim:]
+
+            if padding:
+                # Outer boundary: check if index is within padded range
+                # [-padding_h[i], h[i] + padding_h[i])
+                outer_mask = functools.reduce(
+                    ops.and_,
+                    [range_mask(ih[i], h[i] + padding_h[i], -padding_h[i]) for i in range(dim)],
+                )
+                # Inner boundary: check if index is within original range [0, h[i])
+                inner_mask = functools.reduce(
+                    ops.and_,
+                    [range_mask(ih[i], h[i], 0) for i in range(dim)],
+                )
+                return ops.masked(
+                    outer_mask,
+                    lambda: ops.masked(
+                        inner_mask,
+                        lambda: x_loader([*prefix, *ih]),
+                        pad_fill_value,
+                    ),
+                    fill_value,
+                )
+            else:
+                mask = functools.reduce(
+                    ops.and_,
+                    [range_mask(ih[i], h[i], 0) for i in range(dim)],
+                )
+                return ops.masked(mask, lambda: x_loader([*prefix, *ih]), fill_value)
+
+        return load
+ 	     
+    def pooling_size(x, i, kernel_size, stride, padding, ceil_mode):
+        x_out = FloorDiv(
+            x + 2 * padding[i] - (kernel_size[i] - 1) + (stride[i] - 1), stride[i]
+        )
+
+        if ceil_mode:
+            x_alt = FloorDiv(
+                x + 2 * padding[i] - (kernel_size[i] - 1) + 2 * (stride[i] - 1), stride[i]
+            )
+            if V.graph.sizevars.size_hint((x_alt - 1) * stride[i] - x - padding[i]) >= 0:
+                # Sliding windows must start within the input or left padding
+                x_alt -= 1  # type: ignore[assignment]
+                V.graph.sizevars.guard_leq(0, x_alt * stride[i] - x - padding[i])  # type: ignore[arg-type]
+            if V.graph.sizevars.size_hint(x_out - x_alt) == 0:
+                # ceil mode is actually a no-op, lets guard on that
+                V.graph.sizevars.guard_equals(x_out, x_alt)
+                ceil_mode = False
+            else:
+                x_out = x_alt
+        return x_out, ceil_mode
+ 	     
+    def _max_pool2d_with_offsets(
+        x,
+        kernel_size,
+        stride,
+        padding,
+        dilation,
+        ceil_mode=False,
+    ):
+        x.realize_hint()
+        *batch, h, w = x.get_size()
+
+        h_out, ceil_mode1 = pooling_size(h, 0, kernel_size, stride, padding, ceil_mode)
+        w_out, ceil_mode2 = pooling_size(w, 1, kernel_size, stride, padding, ceil_mode)
+
+        dtype = x.dtype
+        min_value = (
+            False
+            if dtype is torch.bool
+            else (float("-inf") if dtype.is_floating_point else torch.iinfo(dtype).min)
+        )
+
+        new_size = list(batch) + [h_out, w_out]
+        if padding[0] or padding[1] or ceil_mode1 or ceil_mode2:
+            x_loader = constant_boundary_condition(x, min_value, dim=2)
+        else:
+            x_loader = x.make_loader()
+
+        dim = 2
+
+        def fn_inner(idx, reduction_idx):
+            prefix = idx[:-dim]
+            bh = idx[-dim:]
+            ih = [bh[i] * stride[i] + reduction_idx[i] - padding[i] for i in range(dim)]
+            return x_loader([*prefix, *ih])
+
+        result = Reduction.create(
+            reduction_type="max",
+            input_node=x,
+            device=x.get_device(),
+            dst_dtype=dtype,
+            src_dtype=dtype,
+            inner_fn=fn_inner,
+            ranges=new_size,
+            reduction_ranges=kernel_size,
+        )
+        offsets = Reduction.create(
+            reduction_type="argmax",
+            input_node=x,
+            device=x.get_device(),
+            dst_dtype=torch.int64,
+            src_dtype=dtype,
+            inner_fn=fn_inner,
+            ranges=new_size,
+            reduction_ranges=kernel_size,
+        )
+        if isinstance(result.data.data, Reduction):  # type: ignore[attr-defined]
+            # Only realize if reduction isn't unrolled
+            result.realize()
+        if isinstance(offsets.data.data, Reduction):  # type: ignore[attr-defined]
+            # Only realize if reduction isn't unrolled
+            offsets.realize()
+
+        return result, offsets
+ 	     
+    def should_fallback_max_pool2d_with_indices(kernel_size, dilation):
+        kernel_size = pad_listlike(kernel_size, 2)
+        window_size = kernel_size[0] * kernel_size[1]
+        return (window_size > 25) or any(d > 1 for d in dilation)
+ 	 
+    def max_pool2d_checks(
+        x, kernel_size, stride, padding, dilation, *, assert_fallback=None
+    ):
+        if padding == 0:
+            padding = [0, 0]
+        if dilation == 1:
+            dilation = [1, 1]
+        if not stride:
+            stride = kernel_size
+
+        kernel_size = pad_listlike(kernel_size, 2)
+        stride = pad_listlike(stride, 2)
+        padding = pad_listlike(padding, 2)
+        dilation = pad_listlike(dilation, 2)
+
+        assert isinstance(x, TensorBox)
+        assert len(kernel_size) == 2
+        assert len(stride) == 2
+        assert len(padding) == 2
+        assert len(dilation) == 2
+        assert len(x.get_size()) in (3, 4)
+
+        use_fallback = should_fallback_max_pool2d_with_indices(kernel_size, dilation)
+        if assert_fallback is not None:
+            assert use_fallback == assert_fallback
+
+        return kernel_size, stride, padding, dilation, use_fallback
+ 	 
+    @register_lowering(prims._low_memory_max_pool2d_with_offsets.default, type_promotion_kind=None)
+    def _low_memory_max_pool2d_with_offsets(
+        x,
+        kernel_size,
+        stride,
+        padding,
+        dilation,
+        ceil_mode=False,
+    ):
+        kernel_size, stride, padding, dilation, _ = max_pool2d_checks(
+            x, kernel_size, stride, padding, dilation, assert_fallback=False
+        )
+
+        with config.patch(unroll_reductions_threshold=25):
+            result, offsets = _max_pool2d_with_offsets(
+                x, kernel_size, stride, padding, dilation, ceil_mode,
+            )
+            return result, to_dtype(offsets, torch.int8)
