@@ -335,6 +335,16 @@ bool IsExistDeviceGetUuid();
 
 aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
 
+/**
+ * @ingroup AscendCL
+ * @brief get physical device id by logical device id
+ * @param deviceId [IN]  logical device id
+ * @param phyId [OUT]    physical device id
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+aclError AclrtGetDevicePhyIdFromLogicId(int32_t deviceId, uint32_t *phyId);
+
 aclError AclrtValueWait(void* event, aclrtStream stream);
 
 aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream);

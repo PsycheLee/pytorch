@@ -117,6 +117,7 @@ LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
 LOAD_FUNCTION(aclrtPointerGetAttributes)
 LOAD_FUNCTION(aclrtSetStreamAttribute)
 LOAD_FUNCTION(aclrtDeviceGetUuid)
+LOAD_FUNCTION(aclrtGetDevicePhyIdFromLogicId)
 LOAD_FUNCTION(aclrtMallocHostWithCfg)
 LOAD_FUNCTION(aclrtValueWait)
 LOAD_FUNCTION(aclrtValueWrite)
@@ -1560,6 +1561,22 @@ aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid* uuid)
 
     TORCH_CHECK(func, "Failed to find function aclrtDeviceGetUuid", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(deviceId, uuid);
+}
+
+aclError AclrtGetDevicePhyIdFromLogicId(int32_t deviceId, uint32_t *phyId)
+{
+    typedef aclError (*AclrtGetDevicePhyIdFromLogicId)(int32_t, uint32_t*);
+    static AclrtGetDevicePhyIdFromLogicId func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetDevicePhyIdFromLogicId)GET_FUNC(aclrtGetDevicePhyIdFromLogicId);
+    }
+
+    if (func != nullptr) {
+        return func(deviceId, phyId);
+    }
+    TORCH_NPU_WARN_ONCE(func, "Failed to find function aclrtGetDevicePhyIdFromLogicId, using logical id as physical id.");
+    *phyId = (uint32_t)deviceId;
+    return ACL_SUCCESS;
 }
 
 } // namespace acl
