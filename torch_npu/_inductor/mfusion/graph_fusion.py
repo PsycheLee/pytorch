@@ -1,5 +1,6 @@
 import os
 import logging
+import operator
 from contextlib import nullcontext
 
 import torch
@@ -18,6 +19,7 @@ from torch_npu._inductor.mfusion import subgraph_registry
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
+_MISSING_META = object()
 
 
 def _mfusion_has_matmul(gm: GraphModule) -> bool:
@@ -179,6 +181,134 @@ def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
         FakeTensorProp(sub_gm).propagate(*fake_inputs)
 
 
+def _resolve_main_input_meta(arg: Any, gm: GraphModule) -> Any:
+    if not isinstance(arg, Node):
+        return arg
+
+    meta_val = arg.meta.get("val", _MISSING_META)
+    if meta_val is not _MISSING_META:
+        return meta_val
+
+    if arg.op == "get_attr" and isinstance(arg.target, str) and hasattr(gm, arg.target):
+        return getattr(gm, arg.target)
+
+    raise RuntimeError(
+        "mfusion v2 meta propagate: missing input meta val. "
+        f"arg_name={arg.name}, arg_op={arg.op}, arg_target={_mfusion_safe_repr(getattr(arg, 'target', None))}"
+    )
+
+
+def _resolve_main_output_meta(mfusion_node: Node) -> Any:
+    meta_val = mfusion_node.meta.get("val", _MISSING_META)
+    if meta_val is not _MISSING_META:
+        return meta_val
+
+    getitem_meta: dict[int, Any] = {}
+    for user in mfusion_node.users:
+        if not (
+            user.op == "call_function"
+            and user.target == operator.getitem
+            and len(user.args) >= 2
+            and user.args[0] is mfusion_node
+            and isinstance(user.args[1], int)
+        ):
+            continue
+        idx = user.args[1]
+        out_val = user.meta.get("val", _MISSING_META)
+        if out_val is _MISSING_META:
+            raise RuntimeError(
+                "mfusion v2 meta propagate: missing getitem output meta val. "
+                f"mfusion_node={mfusion_node.name}, getitem_node={user.name}, index={idx}"
+            )
+        getitem_meta[idx] = out_val
+
+    if getitem_meta:
+        max_idx = max(getitem_meta.keys())
+        expected_indices = set(range(max_idx + 1))
+        if set(getitem_meta.keys()) != expected_indices:
+            raise RuntimeError(
+                "mfusion v2 meta propagate: getitem output indices are not contiguous. "
+                f"mfusion_node={mfusion_node.name}, indices={sorted(getitem_meta.keys())}"
+            )
+        return tuple(getitem_meta[i] for i in range(max_idx + 1))
+
+    raise RuntimeError(
+        "mfusion v2 meta propagate: missing mfusion output meta val. "
+        f"mfusion_node={mfusion_node.name}"
+    )
+
+
+def _assign_subgraph_output_meta(sub_out_spec: Any, out_val: Any, node_name: str) -> None:
+    if isinstance(sub_out_spec, Node):
+        sub_out_spec.meta["val"] = out_val
+        return
+
+    if isinstance(sub_out_spec, (tuple, list)):
+        if not isinstance(out_val, (tuple, list)):
+            raise RuntimeError(
+                "mfusion v2 meta propagate: output type mismatch. "
+                f"mfusion_node={node_name}, sub_output_type={type(sub_out_spec).__name__}, "
+                f"main_output_type={type(out_val).__name__}"
+            )
+        if len(sub_out_spec) != len(out_val):
+            raise RuntimeError(
+                "mfusion v2 meta propagate: output length mismatch. "
+                f"mfusion_node={node_name}, sub_output_len={len(sub_out_spec)}, main_output_len={len(out_val)}"
+            )
+        for s_item, m_item in zip(sub_out_spec, out_val):
+            _assign_subgraph_output_meta(s_item, m_item, node_name)
+        return
+
+    if sub_out_spec is None:
+        if out_val is not None:
+            raise RuntimeError(
+                "mfusion v2 meta propagate: output none mismatch. "
+                f"mfusion_node={node_name}"
+            )
+        return
+
+    raise RuntimeError(
+        "mfusion v2 meta propagate: unsupported subgraph output leaf. "
+        f"mfusion_node={node_name}, leaf_type={type(sub_out_spec).__name__}"
+    )
+
+
+def _propagate_subgraph_meta_from_main_v2(gm: GraphModule) -> None:
+    for node in gm.graph.nodes:
+        if node.op != "call_function":
+            continue
+        target = node.target
+        op_name = getattr(target, "_name", None)
+        if not (isinstance(op_name, str) and op_name.startswith("mfusion::")):
+            continue
+
+        payload = _get_mfusion_payload_from_node(node)
+        sub_gm = payload.fx_gm
+        subgraph_name = _get_subgraph_name_from_node(node)
+
+        sub_placeholders = [n for n in sub_gm.graph.nodes if n.op == "placeholder"]
+        main_inputs = list(node.args[:-1])
+        if len(sub_placeholders) != len(main_inputs):
+            raise RuntimeError(
+                "mfusion v2 meta propagate: placeholder count mismatch. "
+                f"subgraph_name={subgraph_name}, node={node.name}, "
+                f"sub_placeholders={len(sub_placeholders)}, main_inputs={len(main_inputs)}"
+            )
+
+        for sub_ph, in_arg in zip(sub_placeholders, main_inputs):
+            sub_ph.meta["val"] = _resolve_main_input_meta(in_arg, gm)
+
+        sub_output_node = next((n for n in sub_gm.graph.nodes if n.op == "output"), None)
+        if sub_output_node is None or not sub_output_node.args:
+            raise RuntimeError(
+                "mfusion v2 meta propagate: subgraph output node not found or invalid. "
+                f"subgraph_name={subgraph_name}, node={node.name}"
+            )
+
+        main_output_val = _resolve_main_output_meta(node)
+        _assign_subgraph_output_meta(sub_output_node.args[0], main_output_val, node.name)
+
+
 def _mfusion_print_banner(title: str) -> None:
     print("=" * 100)
     print(title)
@@ -320,7 +450,21 @@ def mfusion_graph_fusion(graph: Graph) -> None:
                 break
         with mode:
             FakeTensorProp(gm).propagate(*example_inputs)
-    _propagate_subgraph_meta_from_main(gm)
+    use_subgraph_meta_v2 = os.getenv("MFUSION_USE_SUBGRAPH_META_V2", "0") == "1"
+    if use_subgraph_meta_v2:
+        try:
+            _propagate_subgraph_meta_from_main_v2(gm)
+        except Exception as exc:
+            logger.warning(
+                "MFUSION_USE_SUBGRAPH_META_V2=1 but v2 meta propagation failed. "
+                "fallback to _propagate_subgraph_meta_from_main. "
+                "error_type=%s, error=%s",
+                type(exc).__name__,
+                exc,
+            )
+            _propagate_subgraph_meta_from_main(gm)
+    else:
+        _propagate_subgraph_meta_from_main(gm)
     gm.recompile()
     _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
 
