@@ -514,8 +514,6 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
     assert out_gm is not None and out_gm is not gm
     gm.graph = out_gm.graph
-    tokens = subgraph_registry.pop_owner_tokens(out_gm)
-    subgraph_registry.attach_tokens(gm, tokens)
     _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
 
     # 4.restore meta info
@@ -763,19 +761,28 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
             f"Please verify that '{subgraph_name}' is registered in subgraph_registry."
         ) from exc
 
-    sub_gm = _ensure_graph_module(payload.fx_gm)
-    if sub_gm is None:
-        raise RuntimeError(
-            f"mfusion custom_op has no fx_gm. "
-            f"subgraph_name='{subgraph_name}', "
-            f"fallback_kernel={fallback_kernel.python_kernel_name}."
-        )
+    try:
+        sub_gm = _ensure_graph_module(payload.fx_gm)
+        if sub_gm is None:
+            raise RuntimeError(
+                f"mfusion custom_op has no fx_gm. "
+                f"subgraph_name='{subgraph_name}', "
+                f"fallback_kernel={fallback_kernel.python_kernel_name}."
+            )
 
-    use_akg = os.getenv("TORCHINDUCTOR_USE_AKG", "0") == "1"
-    if use_akg:
-        _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm, payload)
-    else:
-        _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm, payload)
+        use_akg = os.getenv("TORCHINDUCTOR_USE_AKG", "0") == "1"
+        if use_akg:
+            _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm, payload)
+        else:
+            _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm, payload)
+    finally:
+        try:
+            subgraph_registry.pop(subgraph_name)
+        except KeyError:
+            logger.warning(
+                "mfusion registry cleanup skipped: subgraph_name '%s' already cleared",
+                subgraph_name,
+            )
 
 
 class MFusionPatch:
