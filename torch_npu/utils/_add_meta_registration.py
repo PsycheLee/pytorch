@@ -1,6 +1,7 @@
-from typing import Callable, Optional, TypeVar, Union
+from typing import Callable, TypeVar
+from collections import deque
+
 from typing_extensions import ParamSpec
-from collections import defaultdict, deque, namedtuple, OrderedDict
 
 import torch
 from torch._meta_registrations import register_meta
@@ -19,10 +20,12 @@ aten = torch.ops.aten
 
 MODIFICATION_LIST = [aten.index_put.default, aten._unsafe_index_put.default]
 
+
 def modifier_meta(op) -> Callable[[Callable[_P, _T]], Callable[_P, _T]]:
     def wrapper(fn):
         fn = _convert_out_params(fn)
-        deque(map(meta_table.pop, set(op)&set(MODIFICATION_LIST)), maxlen=0)
+        deque(map(meta_table.pop, set(op) & set(MODIFICATION_LIST)), maxlen=0)
+
         def register(op):
             _add_op_to_registry(meta_table, op, fn)
 
@@ -31,17 +34,19 @@ def modifier_meta(op) -> Callable[[Callable[_P, _T]], Callable[_P, _T]]:
 
     return wrapper
 
+
 @modifier_meta([aten.index_put.default, aten._unsafe_index_put.default])
 def meta_index_put_patch(self, indices, values, accumulate=False):
     return self.new_empty(self.shape)
+
 
 def activate_meta_patch():
     activate_meta_table = {}
 
     # For a given op, we pick the most specific decomp function from
     # global_decomp_table in the precedence order of meta > post_autograd > pre_autograd
-    for type in ["meta", "post_autograd", "pre_autograd"]:
-        registry = global_decomposition_table[type]
+    for patch_type in ["meta", "post_autograd", "pre_autograd"]:
+        registry = global_decomposition_table[patch_type]
 
         for opo in registry:
             if opo not in activate_meta_table:
@@ -54,10 +59,9 @@ def activate_meta_patch():
         # OpOverload.
         if isinstance(op_overload, torch._ops.HigherOrderOperator):
             continue
-        assert isinstance(op_overload, OpOverload)
 
         # Clear py_kernels within OpOverload and re-register OpOverload to apply the patch.
-        if op_overload in MODIFICATION_LIST:
+        if isinstance(op_overload, OpOverload) and op_overload in MODIFICATION_LIST:
             op_overload.py_kernels.clear()
             op_overload.py_impl(torch._C.DispatchKey.Meta)(fn)
 
