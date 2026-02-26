@@ -125,9 +125,10 @@ int NPUGraph::num_pending_event_queries()
     return pending_event_queries;
 }
 
-NPUGraph::NPUGraph()
+NPUGraph::NPUGraph(bool keep_graph)
     // NPUStreams may not be default-constructed.
-    : capture_stream_(c10_npu::getCurrentNPUStream()) {
+    : capture_stream_(c10_npu::getCurrentNPUStream()),
+      keep_graph_(keep_graph) {
 }
 
 void NPUGraph::register_generator_state(c10::intrusive_ptr<at_npu::NPUGeneratorState> state)
@@ -234,22 +235,48 @@ void NPUGraph::capture_end()
 
     TORCH_CHECK(model_ri == model_ri_, "Invalid end capture model id: ", model_ri);
 
-    // In typical graph usage some tensors (e.g. the tensors used for graph IO) are not freed
-    // between replays.
-    // If Pytorch compiles and runs with a CUDA 11.4+ toolkit, there's a chance the allocator backend
-    // is cudaMallocAsync.
-    // cudaMallocAsync is generally graph-safe, but if some tensors are not freed between replays,
-    // the graph's internal bookkeeping requires that we instantiate with
-    // cudaGraphInstantiateFlagAutoFreeOnLaunch. See
-    // cudaGraphLaunch
-    // cudaGraphInstantiateWithFlags
-    has_graph_exec_ = true;
-
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
         wholegraph_increments = generator_state->capture_epilogue();
     }
 
-    uint32_t num_graph_nodes = 0;
+    capture_ended_ = true;
+    has_graph_ = true;
+    if (!keep_graph_) {
+        instantiate();
+        if (!_npu_graphs_debug) {
+            model_ri_ = nullptr;
+            has_graph_ = false;
+        }
+    }
+}
+
+void NPUGraph::instantiate()
+{
+    TORCH_CHECK(capture_ended_, "capture_end() must have been called before calling instantiate");
+
+    if (has_graph_exec_) {
+        TORCH_CHECK(keep_graph_, "instantiate() is intended to be called by the user only when keep_graph=true");
+        // For NPU, the model_ri is already instantiated during capture_end
+        // We just need to reset the flag to allow re-instantiation if needed
+    }
+    // For NPU, aclmdlRI is already ready after capture, no additional instantiation step needed
+    // The model_ri_ is the executable representation in NPU
+    has_graph_exec_ = true;
+}
+
+aclmdlRI NPUGraph::raw_acl_graph()
+{
+    TORCH_CHECK(keep_graph_, "You cannot access the raw aclmdlRI instance unless NPUGraph was initialized with keep_graph=true");
+
+    TORCH_CHECK(has_graph_, "You cannot access the raw aclmdlRI instance until capture_end() has been called");
+    return model_ri_;
+}
+
+aclmdlRI NPUGraph::raw_acl_graph_exec()
+{
+    TORCH_CHECK(
+        has_graph_exec_, "You cannot access the raw aclmdlRI exec instance until instantiate() has been called");
+    return model_ri_;
 }
 
 void NPUGraph::replay()

@@ -39,7 +39,7 @@ TORCH_NPU_API void subscribe_report(uint64_t threadId, c10_npu::NPUStream stream
 TORCH_NPU_API void unsubscribe_report(uint64_t threadId, c10_npu::NPUStream stream);
 
 struct TORCH_NPU_API NPUGraph {
-    NPUGraph();
+    NPUGraph(bool keep_graph=false);
     ~NPUGraph();
 
     static void inc_pending_event_queries();
@@ -53,18 +53,29 @@ struct TORCH_NPU_API NPUGraph {
         aclmdlRICaptureMode capture_mode = aclmdlRICaptureMode::ACL_MODEL_RI_CAPTURE_MODE_GLOBAL,
 		bool report_shape = true);
     void capture_end();
+    void instantiate();
     void replay();
     void reset();
     MempoolId_t pool();
     void enable_debug_mode();
     void debug_dump(const std::string& debug_path);
+    aclmdlRI raw_acl_graph();
+    aclmdlRI raw_acl_graph_exec();
 
 protected:
     aclmdlRI model_ri_ = nullptr;
 
     static std::atomic<int> pending_event_queries;
 
-    // Set to true in capture_end if NPU graph is captured succeeded
+    // internal states so reset() can do its best cleaning up
+
+    // Set to true in capture_end if AclmdlRICaptureEnd succeeded
+    // Set back to false after instantiate() unless keep_graph=True or
+    // enable_debug_mode() was called on any NPUGraph instance.
+    bool has_graph_ = false;
+    // Set to true in capture_end if AclmdlRICaptureEnd succeeded
+    bool capture_ended_ = false;
+    // Set to true in capture_end if aclmdlRI instantiation succeeded
     bool has_graph_exec_ = false;
 
     // the ID assigned by cuda during graph capture,
@@ -95,6 +106,7 @@ protected:
     int capture_dev_;
 
     ska::flat_hash_map<c10::intrusive_ptr<at_npu::NPUGeneratorState>, uint64_t> captured_generator_states_;
+    bool keep_graph_;
 };
 
 } // namespace c10_npu

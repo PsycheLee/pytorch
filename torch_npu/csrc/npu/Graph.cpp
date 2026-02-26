@@ -250,7 +250,7 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
         });
 
     shared_ptr_class_<c10_npu::NPUGraph>(torch_N_m, "_NPUGraph")
-        .def(py::init<>())
+        .def(py::init<bool>(), py::arg("keep_graph")=false)
         .def(
             "capture_begin",
             [](c10_npu::NPUGraph& self,
@@ -303,8 +303,17 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
         .def(
             "debug_dump",
             torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::debug_dump),
-             py::arg("debug_path"))
+            py::arg("debug_path"))
         .def(
             "enable_debug_mode",
-            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::enable_debug_mode));
+            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::enable_debug_mode))
+        .def(
+            "instantiate",
+            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::instantiate))
+        .def(
+            "raw_acl_graph",
+            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::raw_acl_graph))
+        .def(
+            "raw_acl_graph_exec",
+            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::raw_acl_graph_exec));
 }

@@ -255,18 +255,32 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
 class NPUGraph(torch_npu._C._NPUGraph):
     r"""Wrapper around a NPU graph.
 
+    Arguments:
+        keep_graph (bool, optional): If ``keep_graph=False``, the
+            aclmdlRI will be instantiated on GPU at the end of
+            ``capture_end`` and the underlying model_ri_ will be
+            destroyed. Users who want to query or otherwise modify the
+            underlying model_ri_ before instantiation can set
+            ``keep_graph=True`` and access it via ``raw_acl_graph`` after
+            ``capture_end``. Note that the aclmdlRI will not be
+            instantiated at the end of ``capture_end`` in this
+            case. Instead, it will be instantiated via an explicit called
+            to ``instantiate`` or automatically on the first call to
+            ``replay`` if ``instantiate`` was not already called. Calling
+            ``instantiate`` manually before ``replay`` is recommended to
+            prevent increased latency on the first call to ``replay``.
+
     .. warning::
         This API is in beta and may change in future releases.
     """
 
     def __new__(cls):
         return super().__new__(cls)
-    
-    def __init__(self):
+
+    def __init__(self, keep_graph=False):
         self.graph_dispatch_mode = _GraphDispatchMode()
         self.auto_dispatch_capture = False
-        return super().__init__()
-
+        return super().__init__(keep_graph)
     def capture_begin(self, pool=None, capture_error_mode="global"):
         r"""Begin capturing NPU work on the current stream.
 
@@ -297,6 +311,23 @@ class NPUGraph(torch_npu._C._NPUGraph):
         """
         super().capture_end()
 
+    def instantiate(self):
+        r"""Instantiate the NPU graph. Will be called by
+        ``capture_end`` if ``keep_graph=False``, or by ``replay`` if
+        ``keep_graph=True`` and ``instantiate`` has not already been
+        explicitly called. Does not destroy the model_ri_ returned
+        by ``raw_acl_graph``.
+        """
+        super().instantiate()
+
+    def raw_acl_graph(self):
+        r"""Returns the underlying aclmdlRI. ``keep_graph`` must be True."""
+        return super().raw_acl_graph()
+
+    def raw_acl_graph_exec(self):
+        r"""Returns the underlying aclmdlRI exec instance. ``instantiate`` must have been called if ``keep_graph`` is True."""
+        return super().raw_acl_graph_exec()
+
     def replay(self):
         r"""Replay the NPU work captured by this graph."""
         super().replay()
@@ -325,7 +356,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
         Arguments:
             debug_path (required): Path to dump the graph to.
         """        
-        return super().debug_dump(debug_path)     
+        return super().debug_dump(debug_path)  
 
 
 class graph:
