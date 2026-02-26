@@ -40,18 +40,17 @@ namespace native {
 
 ${custom_op_definitions}
 
+// HCCL operator definitions (bypass torchgen CustomClassType handling)
+${custom_op_definitions_hccl}
+
 namespace {
 
 TORCH_LIBRARY(npu, m) {
 
     m.class_<c10d_npu::ProcessGroupHCCL>("ProcessGroupHCCL").def(torch::init<int64_t, int64_t>());
     ${custom_schema_registrations}
-    m.def(
-      "reduce_scatter_base_uneven_(Tensor output, Tensor input, int[] input_split_sizes, __torch__.torch.classes.npu.ProcessGroupHCCL process_group_hccl, __torch__.torch.classes.c10d.ReduceOp reduce_op, int timeout) -> __torch__.torch.classes.c10d.Work", tags_0);
-    m.def(
-      "allgather_base_uneven_(Tensor output, Tensor input, int[] output_split_sizes, __torch__.torch.classes.npu.ProcessGroupHCCL process_group_hccl, int timeout) -> __torch__.torch.classes.c10d.Work", tags_0);
-    m.def(
-      "batch_isend_irecv_(str[] output, Tensor[] tensors, int[] remote_rank_list, __torch__.torch.classes.npu.ProcessGroupHCCL process_group_hccl) -> __torch__.torch.classes.c10d.Work", tags_0);
+    // HCCL schema registrations
+    ${custom_schema_registrations_hccl}
 }
 
 } // anonymous namespace
@@ -61,6 +60,8 @@ namespace {
 TORCH_LIBRARY_IMPL(npu, PrivateUse1, m) {
 
     ${custom_impl_registrations}
+    // HCCL implementation registrations
+    ${custom_impl_registrations_hccl}
 }
 
 } // anonymous namespace
