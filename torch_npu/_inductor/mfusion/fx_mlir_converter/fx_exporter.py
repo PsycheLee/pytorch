@@ -244,7 +244,6 @@ class FxExporter:
         )  # Maps MLIR Value to FX Node or Python Value
         self.constants_module = torch.nn.Module()
         self.module: Optional[ir.Module] = None
-        self._mfusion_registry_tokens: list[subgraph_registry.Token] = []
 
     def export(self, module: ir.Module) -> torch.fx.GraphModule:
         """
@@ -278,9 +277,7 @@ class FxExporter:
     def export_func(self, func_op: ir.Operation) -> torch.fx.GraphModule:
         """Export a specific MLIR FuncOp to a torch.fx.GraphModule."""
         self._process_func(func_op)
-        gm = torch.fx.GraphModule(self.constants_module, self.graph)
-        subgraph_registry.attach_tokens(gm, self._mfusion_registry_tokens)
-        return gm
+        return torch.fx.GraphModule(self.constants_module, self.graph)
 
     def _process_func(self, func_op: ir.Operation):
         # We assume single block function for now (functionalized)
@@ -477,8 +474,7 @@ class FxExporter:
             torch_name=target_name,
             full_op_name=full_op_name,
         )
-        token = subgraph_registry.register(subgraph_name, payload)
-        self._mfusion_registry_tokens.append(token)
+        subgraph_registry.register(subgraph_name, payload)
 
         # Register custom op dynamically (if not already registered)
         try:
@@ -489,13 +485,10 @@ class FxExporter:
 
         @torch.library.custom_op(full_op_name, mutates_args=(), schema=schema)
         def _fused_impl(*args):
-            if not args:
-                raise RuntimeError("mfusion custom_op missing subgraph_name")
-            subgraph_name = args[-1]
-            if not isinstance(subgraph_name, str) or not subgraph_name.strip():
-                raise RuntimeError("mfusion custom_op has invalid subgraph_name")
-            payload = subgraph_registry.get(subgraph_name)
-            return payload.fx_gm(*args[:-1])
+            raise RuntimeError(
+                "mfusion custom_op should not run in eager mode. "
+                "It must be lowered by inductor to dvm/akg kernel execution."
+            )
 
         @_fused_impl.register_fake
         def _(*args):
