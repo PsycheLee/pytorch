@@ -28,8 +28,6 @@ if not hasattr(torch_npu._C, "_NPUStreamBase"):
     torch_npu._C.__dict__["_graph_task_group_end"] = _dummy_type("_graph_task_group_end")
     torch_npu._C.__dict__["_graph_task_update_begin"] = _dummy_type("_graph_task_update_begin")
     torch_npu._C.__dict__["_graph_task_update_end"] = _dummy_type("_graph_task_update_end")
-    torch_npu._C.__dict__["_super_kernel_scope_begin"] = _dummy_type("_super_kernel_scope_begin")
-    torch_npu._C.__dict__["_super_kernel_scope_end"] = _dummy_type("_super_kernel_scope_end")
 
 from torch_npu._C import (  # noqa: F401
     _npu_isCurrentStreamCapturing,
@@ -39,8 +37,6 @@ from torch_npu._C import (  # noqa: F401
     _graph_task_group_end,
     _graph_task_update_begin,
     _graph_task_update_end,
-    _super_kernel_scope_begin,
-    _super_kernel_scope_end,
 )
 
 
@@ -78,14 +74,6 @@ def graph_task_update_begin(stream, handle):
 
 def graph_task_update_end(stream):
     _graph_task_update_end(stream)
-
-
-def super_kernel_scope_begin(scope_name):
-    _super_kernel_scope_begin(scope_name)
-
-
-def super_kernel_scope_end(scope_name):
-    _super_kernel_scope_end(scope_name)
 
 
 @dataclass
