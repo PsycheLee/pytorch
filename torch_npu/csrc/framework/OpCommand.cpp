@@ -462,8 +462,12 @@ bool OpCommand::ScalarIsInLimits(const c10::Scalar &scalar, at::ScalarType type)
         auto value = scalar.to<double>();
         scalar_flag = value <= floating_limits_map[type][0] && value >= floating_limits_map[type][1];
     } else if (at::isIntegralType(type)) {
+        auto it = integral_limits_map.find(type);
+        if (it == integral_limits_map.end() || it->second.size() < 2) {
+            return false;
+        }
         auto value = scalar.to<long>();
-        scalar_flag = value <= integral_limits_map[type][0] && value >= integral_limits_map[type][1];
+        scalar_flag = value <= it->second[0] && value >= it->second[1];
     }
     return scalar_flag;
 }
