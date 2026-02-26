@@ -39,7 +39,7 @@ TORCH_NPU_API void subscribe_report(uint64_t threadId, c10_npu::NPUStream stream
 TORCH_NPU_API void unsubscribe_report(uint64_t threadId, c10_npu::NPUStream stream);
 
 struct TORCH_NPU_API NPUGraph {
-    NPUGraph();
+    NPUGraph(bool keep_graph=false);
     ~NPUGraph();
 
     static void inc_pending_event_queries();
@@ -58,6 +58,7 @@ struct TORCH_NPU_API NPUGraph {
     MempoolId_t pool();
     void enable_debug_mode();
     void debug_dump(const std::string& debug_path);
+    aclmdlRI raw_npu_graph_exec();
 
 protected:
     aclmdlRI model_ri_ = nullptr;
@@ -95,6 +96,7 @@ protected:
     int capture_dev_;
 
     ska::flat_hash_map<c10::intrusive_ptr<at_npu::NPUGeneratorState>, uint64_t> captured_generator_states_;
+    bool keep_graph_;
 };
 
 } // namespace c10_npu

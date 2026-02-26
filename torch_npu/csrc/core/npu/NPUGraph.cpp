@@ -125,9 +125,10 @@ int NPUGraph::num_pending_event_queries()
     return pending_event_queries;
 }
 
-NPUGraph::NPUGraph()
+NPUGraph::NPUGraph(bool keep_graph)
     // NPUStreams may not be default-constructed.
-    : capture_stream_(c10_npu::getCurrentNPUStream()) {
+    : capture_stream_(c10_npu::getCurrentNPUStream()),
+      keep_graph_(keep_graph) {
 }
 
 void NPUGraph::register_generator_state(c10::intrusive_ptr<at_npu::NPUGeneratorState> state)
@@ -234,14 +235,14 @@ void NPUGraph::capture_end()
 
     TORCH_CHECK(model_ri == model_ri_, "Invalid end capture model id: ", model_ri);
 
-    // In typical graph usage some tensors (e.g. the tensors used for graph IO) are not freed
-    // between replays.
-    // If Pytorch compiles and runs with a CUDA 11.4+ toolkit, there's a chance the allocator backend
-    // is cudaMallocAsync.
-    // cudaMallocAsync is generally graph-safe, but if some tensors are not freed between replays,
-    // the graph's internal bookkeeping requires that we instantiate with
-    // cudaGraphInstantiateFlagAutoFreeOnLaunch. See
-    // cudaGraphLaunch
+    // In typical graph usage some tensors (e.g. the tensors used for graph IO) are not freed 
+    // between replays. 
+    // If Pytorch compiles and runs with a CUDA 11.4+ toolkit, there's a chance the allocator backend 
+    // is cudaMallocAsync. 
+    // cudaMallocAsync is generally graph-safe, but if some tensors are not freed between replays, 
+    // the graph's internal bookkeeping requires that we instantiate with 
+    // cudaGraphInstantiateFlagAutoFreeOnLaunch. See 
+    // cudaGraphLaunch 
     // cudaGraphInstantiateWithFlags
     has_graph_exec_ = true;
 
@@ -250,6 +251,13 @@ void NPUGraph::capture_end()
     }
 
     uint32_t num_graph_nodes = 0;
+}
+
+aclmdlRI NPUGraph::raw_npu_graph_exec()
+{
+    TORCH_CHECK(
+        has_graph_exec_, "You cannot access the raw aclmdlRI exec instance until instantiate has been called");
+    return model_ri_;
 }
 
 void NPUGraph::replay()

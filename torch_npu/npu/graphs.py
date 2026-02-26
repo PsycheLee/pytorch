@@ -261,12 +261,11 @@ class NPUGraph(torch_npu._C._NPUGraph):
 
     def __new__(cls):
         return super().__new__(cls)
-    
-    def __init__(self):
+
+    def __init__(self, keep_graph=False):
         self.graph_dispatch_mode = _GraphDispatchMode()
         self.auto_dispatch_capture = False
-        return super().__init__()
-
+        return super().__init__(keep_graph)
     def capture_begin(self, pool=None, capture_error_mode="global"):
         r"""Begin capturing NPU work on the current stream.
 
@@ -297,6 +296,10 @@ class NPUGraph(torch_npu._C._NPUGraph):
         """
         super().capture_end()
 
+    def raw_npu_graph_exec(self):
+        r"""Returns the underlying aclmdlRI exec instance. ``instantiate`` must have been called if ``keep_graph`` is True."""
+        return super().raw_npu_graph_exec()
+
     def replay(self):
         r"""Replay the NPU work captured by this graph."""
         super().replay()
@@ -325,7 +328,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
         Arguments:
             debug_path (required): Path to dump the graph to.
         """        
-        return super().debug_dump(debug_path)     
+        return super().debug_dump(debug_path)  
 
 
 class graph:
