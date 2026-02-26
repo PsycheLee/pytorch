@@ -209,7 +209,7 @@ def parse_backend_yaml(
     if not isinstance(yaml_values, dict):
         raise TypeError("yaml_values is not dict")
 
-    valid_keys = ['backend', 'cpp_namespace', 'supported', 'autograd', 'custom', 'custom_autograd', 'symint', 'quant']
+    valid_keys = ['backend', 'cpp_namespace', 'supported', 'autograd', 'custom', 'custom_autograd', 'symint', 'quant', 'hccl']
 
     yaml_backend = yaml_values.pop('backend', None)
     true_backend = 'PrivateUse1' if yaml_backend == 'NPU' else yaml_backend
@@ -272,6 +272,9 @@ def parse_backend_yaml(
     if not isinstance(quant, list):
         raise TypeError(f'expected "quant" to be a list, but got: {quant}')
     quant = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in quant]
+
+    # Handle hccl functions - they are processed separately by custom_functions.py
+    yaml_values.pop('hccl', [])
 
     # custom_supported is only supported for filt expose api, and is not useful here.
     yaml_values.pop('custom_supported', [])
