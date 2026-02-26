@@ -17,6 +17,7 @@ from torch._dynamo import optimize
 from torch import _TorchCompileWrapper
 import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
+from torch_npu.utils._npu_meta import _npu_patch_meta
 
 use_jit_script = False
 
@@ -350,3 +351,4 @@ def add_dynamo_methods():
     patch_record_stream()
     patch_variable_builder()
     patch_builtin_variable()
+    _npu_patch_meta()
