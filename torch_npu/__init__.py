@@ -71,7 +71,7 @@ from torch_npu import profiler
 from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
-from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
+from torch_npu.utils import _apply_module_patch, _add_tensor_methods, \
     _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
     add_optim_method, _inductor_register_device_op_overrides, \
     _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch
@@ -86,6 +86,7 @@ from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.utils import _cann_package_check, _add_intercept_methods
 from torch_npu.utils import _register_ops_under_dtensor_rules
+from torch_npu._runtime_versions import _inject_runtime_versions
 from torch_npu.utils.exposed_api import public_npu_functions
 from torch_npu.multiprocessing.reductions import _add_reductions_methods
 from torch_npu.npu.utils import _erase_stream as erase_stream
@@ -176,7 +177,7 @@ def _apply_class_patches():
     _add_tensor_methods()
     _add_serialization_methods()
     _add_intercept_methods()
-    _add_collect_env_methods()
+    _inject_runtime_versions()
     add_dynamo_methods()
     add_optim_method()
     _apply_sharded_grad_scaler_patch()

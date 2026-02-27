@@ -69,6 +69,16 @@ def check_directory_path_readable(path):
 
 
 def get_cann_version():
+    # Primary source: torch_npu.version.cann (injected via _runtime_versions)
+    try:
+        import torch_npu.version as npu_version
+        cann = getattr(npu_version, "cann", None)
+        if cann is not None:
+            return cann
+    except Exception:
+        pass
+
+    # Fallback: file system scan (for special cases like diagnostics before full import)
     ascend_home_path = os.environ.get("ASCEND_HOME_PATH", "")
     cann_version = "not known"
     check_directory_path_readable(os.path.realpath(ascend_home_path))
@@ -211,10 +221,6 @@ def pretty_str(envinfo):
 
 def get_pretty_env_info():
     return pretty_str(get_env_info())
-
-
-def _add_collect_env_methods():
-    torch.version.cann = get_cann_version()
 
 
 def main():
