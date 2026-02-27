@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import time
 import unittest
 import warnings
 from functools import lru_cache
@@ -16,6 +17,20 @@ import torch_npu
 from torch_npu.testing._npu_testing_utils import update_skip_list, get_decorators
 
 __all__ = []
+
+
+def _debug_log(run_id, hypothesis_id, location, message, data):
+    payload = {
+        "sessionId": "2d80ec",
+        "runId": run_id,
+        "hypothesisId": hypothesis_id,
+        "location": location,
+        "message": message,
+        "data": data,
+        "timestamp": int(time.time() * 1000),
+    }
+    with open("debug-2d80ec.log", "a", encoding="utf-8") as fp:
+        fp.write(json.dumps(payload, ensure_ascii=False) + "\n")
 
 
 @lru_cache(maxsize=1)
@@ -195,6 +210,8 @@ def _patch_opinfo_privateuse1_dtypes():
     # Keep upstream OpInfo.supported_dtypes behavior for cpu/cuda and
     # emulate torch_npu historical npu behavior through dtypesIf:
     # for npu/privateuse1, default to item.dtypes and add configured extras.
+    patched = 0
+    empty_after_merge = 0
     for item in (*op_db, *python_ref_db):
         extra = _get_npu_extra_forward_dtypes(item.name)
         dtypes_if = dict(getattr(item, "dtypesIf", {}))
@@ -204,6 +221,24 @@ def _patch_opinfo_privateuse1_dtypes():
         dtypes_if["privateuse1"] = merged
         dtypes_if["npu"] = merged
         item.dtypesIf = dtypes_if
+        patched += 1
+        if not merged:
+            empty_after_merge += 1
+
+    # region agent log
+    _debug_log(
+        run_id="initial",
+        hypothesis_id="H1",
+        location="torch_npu/testing/__init__.py:_patch_opinfo_privateuse1_dtypes",
+        message="patched opinfo privateuse1 dtypes",
+        data={
+            "op_db_len": len(op_db),
+            "python_ref_db_len": len(python_ref_db),
+            "patched_count": patched,
+            "empty_after_merge": empty_after_merge,
+        },
+    )
+    # endregion
 
 
 def _supported_backward_dtypes(self, device_type):
@@ -218,6 +253,68 @@ def _supported_backward_dtypes(self, device_type):
     return set(allowed_backward_dtypes).intersection(backward_dtypes)
 
 
+def _infer_handled_params_from_parametrize_fn(parametrize_fn):
+    owner = getattr(parametrize_fn, "__self__", None)
+    if owner is None:
+        return None
+
+    cls_name = owner.__class__.__name__
+    if cls_name == "ops":
+        handled = {"op"}
+        opinfo_dtypes = getattr(owner, "opinfo_dtypes", None)
+        if opinfo_dtypes != common_device_type.OpDTypes.none:
+            handled.add("dtype")
+        return handled
+    if cls_name == "modules":
+        return {"module_info", "training", "dtype"}
+    if cls_name == "parametrize":
+        return set(getattr(owner, "arg_names", []))
+    if cls_name.startswith("dtypes"):
+        return {"dtype"}
+    return None
+
+
+def _instrument_compose_parametrize_fns():
+    if getattr(common_utils.compose_parametrize_fns, "_npu_debug_instrumented", False):
+        return
+
+    original_compose = common_utils.compose_parametrize_fns
+
+    def compose_with_debug(old_parametrize_fn, new_parametrize_fn):
+        composed = original_compose(old_parametrize_fn, new_parametrize_fn)
+        old_handled = _infer_handled_params_from_parametrize_fn(old_parametrize_fn)
+        new_handled = _infer_handled_params_from_parametrize_fn(new_parametrize_fn)
+
+        def composed_with_debug(test, generic_cls, device_cls):
+            emitted = 0
+            for item in composed(test, generic_cls, device_cls):
+                emitted += 1
+                yield item
+
+            # region agent log
+            _debug_log(
+                run_id="initial",
+                hypothesis_id="H2",
+                location="torch_npu/testing/__init__.py:compose_with_debug",
+                message="composed parametrization summary",
+                data={
+                    "test_name": getattr(test, "__name__", "<unknown>"),
+                    "old_owner": getattr(getattr(old_parametrize_fn, "__self__", None).__class__, "__name__", None),
+                    "new_owner": getattr(getattr(new_parametrize_fn, "__self__", None).__class__, "__name__", None),
+                    "emitted": emitted,
+                    "old_handled": sorted(old_handled) if old_handled else None,
+                    "new_handled": sorted(new_handled) if new_handled else None,
+                    "overlap": sorted(old_handled.intersection(new_handled)) if old_handled and new_handled else None,
+                },
+            )
+            # endregion
+
+        return composed_with_debug
+
+    compose_with_debug._npu_debug_instrumented = True
+    common_utils.compose_parametrize_fns = compose_with_debug
+
+
 def _test_for_npu():
     os.environ['PYTORCH_TESTING_DEVICE_FOR_CUSTOM'] = 'privateuse1'
     os.environ['PYTORCH_TESTING_DEVICE_EXCEPT_FOR'] = 'cuda,cpu'
@@ -226,8 +323,22 @@ def _test_for_npu():
 
 
 def _apply_test_patchs():
+    # region agent log
+    _debug_log(
+        run_id="initial",
+        hypothesis_id="H3",
+        location="torch_npu/testing/__init__.py:_apply_test_patchs",
+        message="apply test patches entry",
+        data={
+            "env_device_for_custom_before": os.getenv("PYTORCH_TESTING_DEVICE_FOR_CUSTOM", ""),
+            "env_device_except_before": os.getenv("PYTORCH_TESTING_DEVICE_EXCEPT_FOR", ""),
+            "compose_already_instrumented": getattr(common_utils.compose_parametrize_fns, "_npu_debug_instrumented", False),
+        },
+    )
+    # endregion
     update_skip_list()
     _patch_opinfo_privateuse1_dtypes()
+    _instrument_compose_parametrize_fns()
     OpInfo.get_decorators = get_decorators
     OpInfo.supported_backward_dtypes = _supported_backward_dtypes
     common_utils.check_if_enable = _check_if_enable_npu
