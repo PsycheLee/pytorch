@@ -36,7 +36,8 @@ class NpuMlirCompiler:
             multiprocess_compile=False, 
             no_more_compile=False,
             kernel_meta=None,
-            autotune=True):
+            autotune=True,
+            acc_comp=True):
         self.function = None
         self.mode = None
         self.launch = None
@@ -64,6 +65,7 @@ class NpuMlirCompiler:
         self.autotuned = False
         self.cache = None
         self.autotune = autotune
+        self.acc_comp = acc_comp
 
     def init(self, module, extra_env):
         os.environ.update(extra_env)
@@ -188,7 +190,7 @@ class NpuMlirCompiler:
             global_cache.add(cache_mlir_path)
         if anir_config.fx_subgraph_dump_path:
             shutil.copy(cache_mlir_path, os.path.join(anir_config.fx_subgraph_dump_path, \
-                                                      0, self.kernel_name))
+                                                      '0', self.kernel_name))
         return cache_mlir_path
     
     def get_launch_dynamic(self, function, tiling_func, tiling_size):
@@ -207,10 +209,13 @@ class NpuMlirCompiler:
     
     def get_launch_func(self, cache_kernel_path):
         if self.dynamic:
-            function, tiling_func, tiling_size = self.get_host_func_and_tiling_size(self.kernel_name, 
-                                                                                    self.kernel_name + '_tiling_function', 
-                                                                                    self.kernel_name + '_get_tiling_struct_size_function', 
-                                                                                    cache_kernel_path)
+            try:
+                function, tiling_func, tiling_size = self.get_host_func_and_tiling_size(self.kernel_name, 
+                                                                                        self.kernel_name + '_tiling_function', 
+                                                                                        self.kernel_name + '_get_tiling_struct_size_function', 
+                                                                                        cache_kernel_path)
+            except Exception as e:
+                print(f'error crm: {self.kernel_name} {cache_kernel_path}')
             return self.get_launch_dynamic(function, tiling_func, tiling_size)
         else:
             function = load_kernel_binary(self.kernel_name, cache_kernel_path)
@@ -235,10 +240,12 @@ class NpuMlirCompiler:
                     self.fx_subgraph_dump('fallback')
         logger.info(f"register launcher {launcher} {kernel_path} success")
 
+
     def compile_mlir(self, 
                      device_info: Tuple[Any],
                      compile_args: List[Any],
-                     logger_level = None) -> Callable[..., None]:
+                     logger_level = None,
+                     try_get_all_kernel=False) -> Callable[..., None]:
         if logger_level is not None:
             # re-init logger level in subprocess
             logger.setLevel(logger_level)
@@ -260,37 +267,60 @@ class NpuMlirCompiler:
         if cache_kernel_path is None and self.no_more_compile:
             raise RuntimeError("Skip compile.")
 
-        if cache_kernel_path is None or (anir_config.always_compile and cache_kernel_path not in global_cache):
-            logger.info("No cached kernel. Start to exec compile.")
-            with tempfile.TemporaryDirectory() as tmpdir:
-                kernel_path = os.path.join(tmpdir, tiling_kernel_name)
-                self.bisheng_compile(named_op_mlir_path, kernel_path, tiling_size=tiling_size,
-                                    ops_reorder=ops_reorder, auto_db=auto_db,
-                                    extra_command=anir_config.extra_command)
-                
-                
+        if not try_get_all_kernel:
+            if (cache_kernel_path is None or (anir_config.always_compile and cache_kernel_path not in global_cache)):
+                logger.info("No cached kernel. Start to exec compile.")
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    kernel_path = os.path.join(tmpdir, tiling_kernel_name)
+                    try:
+                        self.bisheng_compile(named_op_mlir_path, kernel_path, tiling_size=tiling_size,
+                                            ops_reorder=ops_reorder, auto_db=auto_db,
+                                            extra_command=anir_config.extra_command)
+                    except Exception as bisheng_compile_error:
+                        cache_kernel_path = self.cache.put('', tiling_kernel_name, binary=False)
+                        raise RuntimeError(f"Bisheng Compile Failed: {bisheng_compile_error}")
+                    
+                    if self.dynamic:
+                        kernel_path = os.path.join(tmpdir, f"lib{tiling_kernel_name}.so")
+                        with open(kernel_path, "rb") as f:
+                            cache_kernel_path =  self.cache.put(f.read(), f"lib{tiling_kernel_name}.so", binary=True)
+                        global_cache.add(cache_kernel_path)
+                    else:
+                        kernel_path =  os.path.join(tmpdir, tiling_kernel_name + '.o')
+                        with open(kernel_path, "rb") as f:
+                            cache_kernel_path =  self.cache.put(f.read(), f"{tiling_kernel_name}.o", binary=True)
+                        global_cache.add(cache_kernel_path)
+        
+        else:
+            while True:
                 if self.dynamic:
-                    kernel_path = os.path.join(tmpdir, f"lib{tiling_kernel_name}.so")
-                    with open(kernel_path, "rb") as f:
-                        cache_kernel_path =  self.cache.put(f.read(), f"lib{tiling_kernel_name}.so", binary=True)
-                    global_cache.add(cache_kernel_path)
+                    cache_kernel_path = self.cache.get_file(f"lib{tiling_kernel_name}.so")
                 else:
-                    kernel_path =  os.path.join(tmpdir, tiling_kernel_name + '.o')
-                    with open(kernel_path, "rb") as f:
-                        cache_kernel_path =  self.cache.put(f.read(), f"{tiling_kernel_name}.o", binary=True)
-                    global_cache.add(cache_kernel_path)
+                    cache_kernel_path = self.cache.get_file(f"{tiling_kernel_name}.o")
 
-        logger.info("Get kernel success.")
-        if not self.multiprocess_compile:
-            logger.info(f"Start to register kernel, path '{cache_kernel_path}' func '{self.kernel_name}'")
-            launch_func = self.get_launch_func(cache_kernel_path)
-            self.register_launcher(launch_func, cache_kernel_path)
+                if cache_kernel_path is not None:
+                    if not self.multiprocess_compile:
+                        logger.info(f"Start to register kernel, path '{cache_kernel_path}' func '{self.kernel_name}'")
+                        print(cache_kernel_path, flush=True)
+                        launch_func = self.get_launch_func(cache_kernel_path)
+                        self.register_launcher(launch_func, cache_kernel_path)
+                    break
+                else:
+                    if self.cache.get_file(tiling_kernel_name):
+                        raise RuntimeError(f"Bisheng Compile Failed, kernel: {self.kernel_name}")
 
-        if anir_config.fx_subgraph_dump_path:
-            kernel_dump_path = os.path.join(anir_config.fx_subgraph_dump_path, \
-                                            str(self.device_index), self.kernel_name, 'kernel_dump')
-            os.makedirs(kernel_dump_path, exist_ok=True)
-            shutil.copy(cache_kernel_path, kernel_dump_path)
+        if not try_get_all_kernel:
+            logger.info("Get kernel success.")
+            if not self.multiprocess_compile:
+                logger.info(f"Start to register kernel, path '{cache_kernel_path}' func '{self.kernel_name}'")
+                launch_func = self.get_launch_func(cache_kernel_path)
+                self.register_launcher(launch_func, cache_kernel_path)
+
+            if anir_config.fx_subgraph_dump_path:
+                kernel_dump_path = os.path.join(anir_config.fx_subgraph_dump_path, \
+                                                '0', self.kernel_name, 'kernel_dump')
+                os.makedirs(kernel_dump_path, exist_ok=True)
+                shutil.copy(cache_kernel_path, kernel_dump_path)
 
     def replace_kernel_by_path(self, kernel_path: str):
         self.launchers.clear()
@@ -299,6 +329,7 @@ class NpuMlirCompiler:
         logger.info(f"Start to replace kernel by specific path, path '{kernel_path}' func '{self.kernel_name}'")
         launch_func = self.get_launch_func(kernel_path)
         self.register_launcher(launch_func, kernel_path)
+
 
     def get_best_kernel(self):
         def get_launch_mod(so_path):
@@ -433,7 +464,10 @@ class NpuMlirCompiler:
     def autotune_to_one_config(self, *args, **kwargs):
         if anir_config.autotune_fx_fallback:
             self.register_fx_fallback(self.kernel_meta)
+        if self.kernel_name == 'mlir_fused_bmm_14':
+            breakpoint()
         if any([isinstance(arg, torch.Tensor) and not arg.is_contiguous() for arg in args]):
+            breakpoint()
             print(f'Non contiguous args exists! Kernel name is {self.kernel_name}')
         timings = self.benchmark_all_configs(*args, **kwargs)
         timings.sort()
@@ -563,31 +597,28 @@ class NpuMlirCompiler:
         
     def run(self, *args, **kwargs):
         args = list(args)
-        
+
         non_contiguous_inputs = []
-        if self.num_call_functions > 0:
-            for idx, arg in enumerate(args[:-self.num_outputs]):
-                if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
-                    args[idx] = args[idx].contiguous()
-                    non_contiguous_inputs.append(idx)
+        for idx, arg in enumerate(args[:-self.num_outputs]):
+            if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
+                args[idx] = args[idx].contiguous()
+                non_contiguous_inputs.append(idx)
 
         contiguous_outputs = []
         
         non_contiguous_outputs = []
         original_outputs = []
-        num_inputs = len(args) - self.num_outputs
-        if self.num_call_functions > 0:
-            for idx, arg in enumerate(args[num_inputs:]):
-                if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
-                    contiguous_output = torch.empty(
-                        arg.shape, 
-                        dtype=arg.dtype, 
-                        device=arg.device)
-                    arg_idx = idx - self.num_outputs
-                    original_outputs.append(arg)
-                    args[arg_idx] = contiguous_output
-                    non_contiguous_outputs.append(arg_idx)
-                    contiguous_outputs.append(contiguous_output)
+        for idx, arg in enumerate(args[-self.num_outputs:]):
+            if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
+                contiguous_output = torch.empty(
+                    arg.shape, 
+                    dtype=arg.dtype, 
+                    device=arg.device)
+                arg_idx = idx - self.num_outputs
+                original_outputs.append(arg)
+                args[arg_idx] = contiguous_output
+                non_contiguous_outputs.append(arg_idx)
+                contiguous_outputs.append(contiguous_output)
     
         if not self.autotuned:
             if len(self.launchers) > 1:
@@ -607,7 +638,8 @@ class NpuMlirCompiler:
         need_acc_comp_dump = anir_config.fx_subgraph_dump_path \
                    and anir_config.online_acc_comp \
                    and self.num_call_functions > 1 \
-                   and not is_fallback_kernel
+                   and not is_fallback_kernel \
+                   and self.acc_comp
 
         if need_acc_comp_dump:
             output = self.acc_compare_and_dump(*args, **kwargs)
@@ -624,6 +656,10 @@ class NpuMlirCompiler:
                     continue
                 args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
             args = args_new
+
+        if any([isinstance(arg, torch.Tensor) and not arg.is_contiguous() for arg in args]):
+            print(f'Non contiguous args exists! Kernel name is {self.kernel_name}')
+            breakpoint()
 
         output = launcher(*args, **kwargs)
 

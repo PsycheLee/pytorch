@@ -96,8 +96,8 @@ def _load_kernel(
         kernel.precompile(device_info=device_info, suppress_error=suppress_error)
     return kernel
 
-def _load_fx_graph(kernel_name: str, source_code=None, extra_env=None, kernel_meta=None, autotune=True) -> ModuleType:
-    kernel = NpuMlirCompiler(kernel_name, kernel_meta=kernel_meta, autotune=autotune)
+def _load_fx_graph(kernel_name: str, source_code=None, extra_env=None, kernel_meta=None, autotune=True, acc_comp=True) -> ModuleType:
+    kernel = NpuMlirCompiler(kernel_name, kernel_meta=kernel_meta, autotune=autotune, acc_comp=acc_comp)
     if source_code is not None:
         kernel.init(module=source_code, extra_env=extra_env)
     kernel.register_fx_fallback(kernel_meta)
@@ -245,9 +245,9 @@ class CustomAsyncCompile(AsyncCompile):
         try:
             fd = os.open(hash_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
             os.close(fd)
-            try_get_best_kernel = False
+            try_get_all_kernel = False
         except FileExistsError:
-            try_get_best_kernel = True
+            try_get_all_kernel = True
 
         _compile_start()
 
@@ -265,30 +265,27 @@ class CustomAsyncCompile(AsyncCompile):
             if anir_config.multiprocess_compile:
                 device_info = (device, device.index)
                 kernel = NpuMlirCompiler(kernel_name, multiprocess_compile=True, kernel_meta=kernel_meta)
+                compile_args = kernel.get_autotune_config()
                 kernel.init(module=source_code, extra_env=extra_env)
-                if try_get_best_kernel:
-                    while True:
-                        if kernel.get_best_kernel():
-                            return kernel    
-                        time.sleep(0.1)
-                else:
-                    compile_args = kernel.get_autotune_config()
+                try:
+                    kernel.get_best_kernel()
+                    return kernel
+                except:
                     futures = []
                     for cargs in compile_args:
                         future = self.process_pool().submit(
-                            kernel.compile_mlir, device_info, cargs, logger.level
+                            kernel.compile_mlir, device_info, cargs, logger.level, try_get_all_kernel=try_get_all_kernel
                         )
                         futures.append(future)
                     return MulitprocessCompileFuture(kernel_name, source_code, futures, kernel_meta, extra_env)
             else:
                 kernel = NpuMlirCompiler(kernel_name, multiprocess_compile=True, kernel_meta=kernel_meta)
+                compile_args = kernel.get_autotune_config()
                 kernel.init(module=source_code, extra_env=extra_env)
-                if try_get_best_kernel:
-                    while True:
-                        if kernel.get_best_kernel():
-                            return kernel    
-                        time.sleep(0.1)
-                else:
+                try:
+                    kernel.get_best_kernel()
+                    return kernel
+                except:
                     future = self.process_pool().submit(
                         _worker_compile, kernel, cc, device, logger_level=logger.level, extra_env=extra_env
                     )
@@ -310,4 +307,4 @@ class CustomAsyncCompile(AsyncCompile):
         extra_env = {v: os.environ[v] for v in env_vars if v in os.environ}
 
         _compile_start()
-        return _load_fx_graph(module_name, kernel_meta=kernel_meta, autotune=False)
+        return _load_fx_graph(module_name, kernel_meta=kernel_meta, autotune=False, acc_comp=False)
