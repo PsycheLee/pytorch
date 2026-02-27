@@ -260,6 +260,7 @@ def gen_custom_trace(fm: FileManager, custom_trace_functions: Sequence[NativeFun
             lambda f: compute_op_definition(f),
             custom_trace_functions
         )),
+        'custom_schema_registrations_hccl': gen_hccl_schema_registrations(),
         'custom_schema_registrations': list(mapMaybe(
             RegisterCustomSchema(),
             custom_trace_functions
@@ -346,3 +347,25 @@ def gen_custom_functions_dispatch(
             custom_functions
             ))}
         )
+
+
+def get_hccl_functions_from_yaml():
+    """Extract HCCL functions from the npu_native_functions.yaml file"""
+    yaml_path = "./torch_npu/csrc/aten/npu_native_functions.yaml"
+    source_es = parse_npu_yaml(yaml_path)
+    hccl_es = source_es.get('custom_dist', [])
+    return hccl_es
+
+
+def generate_hccl_schema_registration(func_info):
+    """Generate schema registration from function metadata"""
+    func_str = func_info["func"]
+    func_name = func_str.split('(')[0]
+    return f"""m.def("{func_str}", tags_0);"""
+
+
+def gen_hccl_schema_registrations():
+    """Generate HCCL schema registrations using pure Python"""
+    hccl_functions = get_hccl_functions_from_yaml()
+    return [generate_hccl_schema_registration(func_info) for func_info in hccl_functions]
+
