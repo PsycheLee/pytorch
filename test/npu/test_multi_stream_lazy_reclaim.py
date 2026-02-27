@@ -135,7 +135,6 @@ class TestMultiStreamLazyReclaim(TestCase):
 
         return count
 
-    @SupportedDevices(['Ascend910A', 'Ascend910B'])
     def test_lazy_reclaim_reduces_event_queries_counts(self):
         """
         对比 eager reclaim 和 lazy reclaim 模式下 aclrtQueryEventStatus 的调用次数。
