@@ -7,6 +7,51 @@ import multiprocessing
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
+def extract_aclrtQueryEventStatus_count(prof_dir):
+    """
+    从 profiler 生成的结果中提取 aclrtQueryEventStatus 的调用次数。
+    使用 Linux 系统命令（find/grep/awk）解析 api_statistic.csv 文件。
+ 
+    Args:
+        prof_dir: str，profiling 结果目录路径
+        
+    Returns:
+        count: int，aclrtQueryEventStatus 的调用次数，未找到则返回 0
+    """
+    import subprocess
+
+    count = 0
+
+    try:
+        # 使用 find 命令查找 api_statistic.csv 文件
+        find_result = subprocess.run(
+            ["find", prof_dir, "-name", "api_statistic.csv", "-type", "f"],
+            capture_output=True, text=True, timeout=30
+        )
+
+        if find_result.returncode == 0 and find_result.stdout.strip():
+            # 获取找到的第一个 csv 文件
+            csv_file = find_result.stdout.strip().split('\n')[0]
+            # 查找 aclrtQueryEventStatus 行，然后提取第 5 列（调用次数）
+            grep_result = subprocess.run(
+                ["grep", "aclrtQueryEventStatus", csv_file],
+                capture_output=True, text=True, timeout=10
+            )
+
+            if grep_result.returncode == 0 and grep_result.stdout.strip():
+                # 使用 awk 提取第 5 列（调用次数）
+                awk_result = subprocess.run(
+                    ["awk", "-F,", '{print $5}'],
+                    input=grep_result.stdout,
+                    capture_output=True, text=True, timeout=10
+                )
+                if awk_result.returncode == 0 and awk_result.stdout.strip():
+                    count = int(awk_result.stdout.strip())
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ValueError):
+        pass
+    return count
+
+
 def run_matmul_with_profiling(result_queue, enable_lazy_reclaim):
     """
     在独立进程中运行 matmul 测试并返回 aclrtQueryEventStatus 调用次数。
@@ -98,51 +143,6 @@ def run_matmul_with_profiling(result_queue, enable_lazy_reclaim):
         # 清理临时目录
         if os.path.exists(prof_dir):
             shutil.rmtree(prof_dir)
-
-
-def extract_aclrtQueryEventStatus_count(prof_dir):
-    """
-    从 profiler 生成的结果中提取 aclrtQueryEventStatus 的调用次数。
-    使用 Linux 系统命令（find/grep/awk）解析 api_statistic.csv 文件。
- 
-    Args:
-        prof_dir: str，profiling 结果目录路径
-        
-    Returns:
-        count: int，aclrtQueryEventStatus 的调用次数，未找到则返回 0
-    """
-    import subprocess
-
-    count = 0
-
-    try:
-        # 使用 find 命令查找 api_statistic.csv 文件
-        find_result = subprocess.run(
-            ["find", prof_dir, "-name", "api_statistic.csv", "-type", "f"],
-            capture_output=True, text=True, timeout=30
-        )
-
-        if find_result.returncode == 0 and find_result.stdout.strip():
-            # 获取找到的第一个 csv 文件
-            csv_file = find_result.stdout.strip().split('\n')[0]
-            # 查找 aclrtQueryEventStatus 行，然后提取第 5 列（调用次数）
-            grep_result = subprocess.run(
-                ["grep", "aclrtQueryEventStatus", csv_file],
-                capture_output=True, text=True, timeout=10
-            )
-
-            if grep_result.returncode == 0 and grep_result.stdout.strip():
-                # 使用 awk 提取第 5 列（调用次数）
-                awk_result = subprocess.run(
-                    ["awk", "-F,", '{print $5}'],
-                    input=grep_result.stdout,
-                    capture_output=True, text=True, timeout=10
-                )
-                if awk_result.returncode == 0 and awk_result.stdout.strip():
-                    count = int(awk_result.stdout.strip())
-    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ValueError):
-        pass
-    return count
 
 
 class TestMultiStreamLazyReclaim(TestCase):
