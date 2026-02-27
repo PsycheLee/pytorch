@@ -61,9 +61,11 @@ def patch_cache_base_get_system():
             device_properties = torch_npu.npu.get_device_properties(
                 torch_npu.npu.current_device()
             )
-            if torch.version.cann is not None:
+            # Use torch_npu.version.cann instead of torch.version.cann
+            cann = getattr(torch_npu.version, "cann", None)
+            if cann is not None:
                 system["device"]["name"] = device_properties.name
-                system["version"]["cann"] = torch.version.cann
+                system["version"]["cann"] = cann
             elif torch.version.cuda is not None:
                 system["device"]["name"] = device_properties.name
                 system["version"]["cuda"] = torch.version.cuda

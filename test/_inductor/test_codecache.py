@@ -15,12 +15,12 @@ class TestCodeCache(TestUtils):
 
         system1 = CacheBase.get_system()
         self.assertEqual(system1["device"]["name"], device_properties.name)
-        self.assertEqual(system1["version"]["cann"], torch.version.cann)
+        self.assertEqual(system1["version"]["cann"], torch_npu.version.cann)
 
         from torch_npu.contrib import transfer_to_npu
         system2 = CacheBase.get_system()
         self.assertEqual(system2["device"]["name"], device_properties.name)
-        self.assertEqual(system2["version"]["cann"], torch.version.cann)
+        self.assertEqual(system2["version"]["cann"], torch_npu.version.cann)
 
 
 if __name__ == "__main__":
