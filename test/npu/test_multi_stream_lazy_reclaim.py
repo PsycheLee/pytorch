@@ -2,32 +2,34 @@ import os
 import shutil
 import torch
 import torch_npu
+import multiprocessing
 
 from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.common_utils import SupportedDevices
 
 
-class TestMultiStreamLazyReclaim(TestCase):
+def run_matmul_with_profiling(result_queue, enable_lazy_reclaim):
     """
-    测试 multi_stream_lazy_reclaim 功能对 event 查询次数的减少效果。
+    在独立进程中运行 matmul 测试并返回 aclrtQueryEventStatus 调用次数。
 
-    原理：
-    - eager reclaim 模式：每次内存分配前都调用 process_events 查询 event 状态
-    - lazy reclaim 模式：仅在以下情况查询：
-      1. 没找到可用内存块（!block_found）
-      2. event 队列超过阈值 kLazyQuerySize（512）
-    
-    测试方法：
-    使用 torch_npu.profiler 采集两种模式下的 API 调用统计，直接对比 aclrtQueryEventStatus
-    的调用次数，验证 lazy reclaim 是否真正减少了 event 查询。
+    Args:
+        result_queue: multiprocessing.Queue，用于返回结果
+        enable_lazy_reclaim: bool，是否开启 lazy reclaim 功能
     """
+    # 设置环境变量（必须在导入 torch_npu 之前设置）
+    if enable_lazy_reclaim:
+        os.environ["PYTORCH_NPU_ALLOC_CONF"] = "multi_stream_lazy_reclaim:True"
+    else:
+        # 确保环境变量不存在或为 False
+        if "PYTORCH_NPU_ALLOC_CONF" in os.environ:
+            del os.environ["PYTORCH_NPU_ALLOC_CONF"]
 
-    def _matmul_case_with_profiling(self):
-        """
-        构造多流场景下的 matmul 计算，使用 profiler 统计 event 查询次数。
-        Returns:
-            count: int，aclrtQueryEventStatus 的调用次数
-        """
+    # 重新初始化 NPU（确保环境变量生效）
+    torch.npu.init()
+
+    # 创建临时目录用于存放 profiling 结果
+    prof_dir = "./prof_" + str(enable_lazy_reclaim)
+
+    try:
         stream0 = torch.npu.Stream()
         stream1 = torch.npu.Stream()
         stream2 = torch.npu.Stream()
@@ -45,7 +47,7 @@ class TestMultiStreamLazyReclaim(TestCase):
                 schedule=torch_npu.profiler.schedule(
                     wait=0, warmup=0, active=1, repeat=1, skip_first=0),
                 experimental_config=experimental_config,
-                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./prof")) as prof:
+                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(prof_dir)) as prof:
 
             # 预分配张量，每个 2048x2048 float32 = 16MB
             a = torch.empty((2048, 2048), dtype=torch.float32, device="npu")
@@ -55,12 +57,12 @@ class TestMultiStreamLazyReclaim(TestCase):
             e = torch.empty((2048, 2048), dtype=torch.float32, device="npu")
             f = torch.empty((2048, 2048), dtype=torch.float32, device="npu")
 
-            #
+            # 在多个流上记录张量
             a.record_stream(stream0)
             a.record_stream(stream1)
             a.record_stream(stream2)
 
-            # 
+            # 在多流上执行 matmul 操作
             for _ in range(50):
                 with torch.npu.stream(stream0):
                     torch.matmul(a, b, out=c)
@@ -69,100 +71,141 @@ class TestMultiStreamLazyReclaim(TestCase):
                 with torch.npu.stream(stream2):
                     torch.matmul(a, b, out=e)
 
-            # 
+            # 释放部分张量
             a = None
             f = None
 
-            # 
+            # 触发内存分配，可能触发 process_events
             for _ in range(10):
                 tmp = torch.empty((1024, 1024), dtype=torch.float32, device="npu")  # 4M
 
-            #
+            # 同步所有流
             torch.npu.synchronize()
 
-            #
+            # 再次分配内存
             a1 = torch.empty((2048, 2048), dtype=torch.float32, device="npu")
             f1 = torch.empty((2048, 2048), dtype=torch.float32, device="npu")
 
             prof.step()
 
         # 从 profiling 结果中提取 aclrtQueryEventStatus 调用次数
-        count = self._extract_aclrtQueryEventStatus_count()
-        return count
+        count = extract_aclrtQueryEventStatus_count(prof_dir)
+        result_queue.put(("success", count))
 
-    def _extract_aclrtQueryEventStatus_count(self):
-        """
-        从 profiler 生成的结果中提取 aclrtQueryEventStatus 的调用次数。
+    except Exception as e:
+        result_queue.put(("error", str(e)))
+    finally:
+        # 清理临时目录
+        if os.path.exists(prof_dir):
+            shutil.rmtree(prof_dir)
+
+
+def extract_aclrtQueryEventStatus_count(prof_dir):
+    """
+    从 profiler 生成的结果中提取 aclrtQueryEventStatus 的调用次数。
+    使用 Linux 系统命令（find/grep/awk）解析 api_statistic.csv 文件。
  
-        Returns:
-            count: int，aclrtQueryEventStatus 的调用次数，未找到则返回 0
-        """
-        import subprocess
+    Args:
+        prof_dir: str，profiling 结果目录路径
+        
+    Returns:
+        count: int，aclrtQueryEventStatus 的调用次数，未找到则返回 0
+    """
+    import subprocess
 
-        count = 0
+    count = 0
 
-        try:
-            # 使用 find 命令查找 api_statistic.csv 文件
-            find_result = subprocess.run(
-                ["find", "./prof", "-name", "api_statistic.csv", "-type", "f"],
-                capture_output=True, text=True, timeout=30
+    try:
+        # 使用 find 命令查找 api_statistic.csv 文件
+        find_result = subprocess.run(
+            ["find", prof_dir, "-name", "api_statistic.csv", "-type", "f"],
+            capture_output=True, text=True, timeout=30
+        )
+
+        if find_result.returncode == 0 and find_result.stdout.strip():
+            # 获取找到的第一个 csv 文件
+            csv_file = find_result.stdout.strip().split('\n')[0]
+            # 查找 aclrtQueryEventStatus 行，然后提取第 5 列（调用次数）
+            grep_result = subprocess.run(
+                ["grep", "aclrtQueryEventStatus", csv_file],
+                capture_output=True, text=True, timeout=10
             )
 
-            if find_result.returncode == 0 and find_result.stdout.strip():
-                #
-                csv_file = find_result.stdout.strip().split('\n')[0]
-                # 查找 aclrtQueryEventStatus 行，然后提取第 5 列（调用次数）
-                grep_result = subprocess.run(
-                    ["grep", "aclrtQueryEventStatus", csv_file],
+            if grep_result.returncode == 0 and grep_result.stdout.strip():
+                # 使用 awk 提取第 5 列（调用次数）
+                awk_result = subprocess.run(
+                    ["awk", "-F,", '{print $5}'],
+                    input=grep_result.stdout,
                     capture_output=True, text=True, timeout=10
                 )
+                if awk_result.returncode == 0 and awk_result.stdout.strip():
+                    count = int(awk_result.stdout.strip())
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ValueError):
+        pass
+    return count
 
-                if grep_result.returncode == 0 and grep_result.stdout.strip():
-                    # 提取第 5 列
-                    awk_result = subprocess.run(
-                        ["awk", "-F,", '{print $5}'],
-                        input=grep_result.stdout,
-                        capture_output=True, text=True, timeout=10
-                    )
-                    if awk_result.returncode == 0 and awk_result.stdout.strip():
-                        count = int(awk_result.stdout.strip())
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ValueError):
-            pass
 
-        # 清理 prof 目录，避免累积
-        if os.path.exists("./prof"):
-            shutil.rmtree("./prof")
+class TestMultiStreamLazyReclaim(TestCase):
+    """
+    测试 multi_stream_lazy_reclaim 功能对 event 查询次数的减少效果。
 
-        return count
+    原理：
+    - eager reclaim 模式：每次内存分配前都调用 process_events 查询 event 状态
+    - lazy reclaim 模式：仅在以下情况查询：
+      1. 没找到可用内存块（!block_found）
+      2. event 队列超过阈值 kLazyQuerySize（512）
+    
+    测试方法：
+    使用 multiprocessing 分别在两个独立进程中测试：
+    - 进程1：开启 multi_stream_lazy_reclaim
+    - 进程2：关闭 multi_stream_lazy_reclaim
+    
+    每个进程独立设置环境变量，确保配置生效。
+    """
 
     def test_lazy_reclaim_reduces_event_queries_counts(self):
         """
         对比 eager reclaim 和 lazy reclaim 模式下 aclrtQueryEventStatus 的调用次数。
 
         验证目标：
-        lazy reclaim 模式应该显著减少 aclrtQueryEventStatus 的调用次数，
+        lazy reclaim 模式应该显著减少 aclrtQueryEventStatus 的调用次数。
         """
-        # 清除环境变量，使用 _set_allocator_settings 控制配置
-        if "PYTORCH_NPU_ALLOC_CONF" in os.environ:
-            del os.environ["PYTORCH_NPU_ALLOC_CONF"]
-        
-        # ========== Eager reclaim 模式测试 ==========
-        torch_npu.npu.memory._set_allocator_settings("multi_stream_lazy_reclaim:False")
-        torch_npu.npu.empty_cache()
-        torch_npu.npu.synchronize()
-        
-        eager_counts = self._matmul_case_with_profiling()
-        
-        # ========== Lazy reclaim 模式测试 ==========
-        torch_npu.npu.memory._set_allocator_settings("multi_stream_lazy_reclaim:True")
-        torch_npu.npu.empty_cache()
-        torch_npu.npu.synchronize()
-        
-        lazy_counts = self._matmul_case_with_profiling()
-        
-        # 清理设置，恢复默认
-        torch_npu.npu.memory._set_allocator_settings("multi_stream_lazy_reclaim:False")
-        
+        # 使用多进程分别测试两种模式
+        # 进程1：测试 eager reclaim 模式（不设置环境变量）
+        eager_queue = multiprocessing.Queue()
+        eager_process = multiprocessing.Process(
+            target=run_matmul_with_profiling,
+            args=(eager_queue, False)
+        )
+
+        # 进程2：测试 lazy reclaim 模式（设置环境变量）
+        lazy_queue = multiprocessing.Queue()
+        lazy_process = multiprocessing.Process(
+            target=run_matmul_with_profiling,
+            args=(lazy_queue, True)
+        )
+
+        # 启动进程
+        eager_process.start()
+        lazy_process.start()
+
+        # 等待进程完成
+        eager_process.join(timeout=300)
+        lazy_process.join(timeout=300)
+
+        # 获取结果
+        eager_status, eager_result = eager_queue.get()
+        lazy_status, lazy_result = lazy_queue.get()
+
+        # 检查结果
+        self.assertEqual(eager_status, "success", 
+                         f"Eager reclaim process failed: {eager_result}")
+        self.assertEqual(lazy_status, "success",
+                         f"Lazy reclaim process failed: {lazy_result}")
+
+        eager_counts = eager_result
+        lazy_counts = lazy_result
+ 
         # 输出对比结果
         print(f"\n========== Event Query Count Comparison ==========")
         print(f"Eager reclaim (multi_stream_lazy_reclaim:False): {eager_counts}")
