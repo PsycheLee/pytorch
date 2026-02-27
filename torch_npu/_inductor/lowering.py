@@ -6,7 +6,8 @@ from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper, StorageBox, View
 from torch._inductor.ir import Reduction, Pointwise
-from torch._inductor.lowering import sum_
+from torch._inductor.lowering import sum_, var_mean_sum_
+from torch._inductor.ops_handler import ReductionType
 from torch._inductor.utils import sympy_product
 from torch._prims_common import (
     is_boolean_dtype,
@@ -21,19 +22,13 @@ from torch._inductor.lowering import (
     register_lowering,
     to_dtype,
     fallback_cumsum,
-    _validate_reduction_axis,
     div as div_pt,
     squeeze as squeeze_pt,
     square as square_pt,
     sub as sub_pt,
     fallback_handler,
-    is_boolean_type,
-    make_pointwise,
     _make_reduction_inner,
     _validate_reduction_axis,
-    add_needs_realized_inputs,
-    add_layout_constraint,
-    require_channels_last,
     _validate_dim as _validate_dim_pt,
     get_promoted_dtype,
     add as add_pt,
@@ -41,7 +36,6 @@ from torch._inductor.lowering import (
     mul as mul_pt
 )
 
-from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._inductor.lowering import (unsqueeze as unsqueeze_pt, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view as view_pt, check_and_broadcast_indices, index_output_size_and_inner_fn, expand as expand_pt, clone, new_empty, scatter_fallback, full_like as full_like_pt)
 from torch._inductor.virtualized import V, ops
 from torch._inductor import scheduler
@@ -71,29 +65,6 @@ from .lowering_fx import (
     )
 
 
-def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
-    if op in decompositions and not override_decomp:
-        raise RuntimeError(f"both a fallback and a decomp for same op: {op}")
-
-    def register_fallback(op_overload):
-        add_needs_realized_inputs(op_overload)
-        if layout_constraint is not None:
-            add_layout_constraint(op_overload, layout_constraint)
-        return register_lowering(op_overload, type_promotion_kind=None)(
-            fallback_handler(op_overload)
-        )
-
-    if isinstance(op, torch._ops.OpOverloadPacket):
-        for ol in op.overloads():
-            op_overload = getattr(op, ol)
-            register_fallback(op_overload)
-    elif isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-        register_fallback(op)
-    else:
-        raise RuntimeError(f"Unsupported fallback {op} with type {type(op)}")
-
-make_fallback = npu_make_fallback
-
 if npu_config.dump_fx_graph:
     from .lowering_fx import (
         _make_reduction_inner,
@@ -112,7 +83,7 @@ if npu_config.dump_fx_graph:
     Scheduler._get_unmet_dep_nodes = _npu_get_unmet_dep_nodes
 
 
-def make_reduction(reduction_type: str, override_return_dtype=None):
+def make_reduction(reduction_type: ReductionType, override_return_dtype=None):
     def inner(x, axis=None, keepdims=False, *, dtype=None):
         kwargs = _make_reduction_inner(
             x,
@@ -135,22 +106,11 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
             result = Reduction.create(reduction_type=reduction_type,
                                         input_node=x,
                                         **kwargs)
+
         if isinstance(
-                result.data.data, Reduction
+            result.data.data,  # type: ignore[attr-defined]
+            Reduction,
         ):  # Only realize if reduction isn't unrolled
-            size = x.get_size()
-            axis = set(_validate_reduction_axis(x, axis))
-            kept_idx = []
-            reduced_idx = []
-            for i in range(len(size)):
-                if i in axis:
-                    reduced_idx.append(i)
-                else:
-                    kept_idx.append(i)
-
-            object.__setattr__(result.data.data, "kept_idx", kept_idx)
-            object.__setattr__(result.data.data, "reduced_idx", reduced_idx)
-
             result.realize()
         return result
 
@@ -793,30 +753,6 @@ def _register_npu_inductor_fallbacks():
     def scatter(x, dim: int, index, src, **kwargs):
         return scatter_(clone(x), dim, index, src, **kwargs)
 
-    def var_mean_sum_(x, axis, correction, keepdim, return_mean):
-        if correction is None:
-            correction = 1
-
-        size = x.get_size()
-        axis = _validate_reduction_axis(x, axis)
-        x_mean = mean(x, axis, keepdim=True)
-        if return_mean:
-            x_mean.realize()
-
-        diffs = square(sub(x, x_mean))
-        sum_result = sum_(diffs, axis, keepdim)
-        denom = sympy_product(size[i] for i in axis)
-        if correction:
-            denom = sympy.Max(denom - correction, 0)
-        denom = ir.IndexingConstant(index=denom, dtype=x.get_dtype(), device=x.get_device())
-        denom = ExpandView.create(denom, list(sum_result.get_size()))
-        x_var = div(sum_result, denom)
-        if not return_mean:
-            return (x_var,)
-
-        x_mean = x_mean if keepdim else squeeze(x_mean, axis)
-        return x_var, x_mean
-
     def var_mean_helper_(x, *, axis, correction, keepdim, return_mean):
         out_dtype = x.get_dtype()
         compute_dtype = get_computation_dtype(out_dtype)
@@ -828,6 +764,7 @@ def _register_npu_inductor_fallbacks():
             keepdim=keepdim,
             return_mean=return_mean,
         )
+        # todo: support welford var mean
         output = (
             var_mean_sum_(**kwargs)
         )
@@ -943,23 +880,4 @@ def _register_npu_inductor_fallbacks():
         
         # native_layer_norm returns three values: output, mean, reciprocal of standard deviation
         return normalized, mean, inv_std
-    
-    @register_lowering(triton_kernel_wrapper_mutation)
-    def triton_kernel_wrap_(
-        *,
-        kernel_idx,
-        constant_args_idx,
-        grid,
-        tma_descriptor_metadata,
-        kwargs,
-    ):
-        from torch._higher_order_ops.triton_kernel_wrap import kernel_side_table
 
-        constant_args = kernel_side_table.get_constant_args(constant_args_idx)
-        ir.UserDefinedTritonKernel(
-            kernel_idx=kernel_idx,
-            grid=grid,
-            tma_descriptor_metadata=tma_descriptor_metadata,
-            kernel_args={**kwargs, **constant_args},
-        )
-        return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}
