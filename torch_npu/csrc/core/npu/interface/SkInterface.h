@@ -9,7 +9,7 @@ namespace skapi {
 /**
  * This API is used to call aclskOptimizeMdlRI.
 */
-aclError AclskOptimizeMdlRI(aclmdlRI model, const aclskOptions *options);
+aclError AclskOptimize(aclmdlRI model, const aclskOptions *options);
 
 /**
  * This API is used to call aclskScopeBegin.
