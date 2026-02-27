@@ -1,8 +1,9 @@
-#ifndef SUPERKERNEL_OPT_OPTIONS_H
-#define SUPERKERNEL_OPT_OPTIONS_H
+#ifndef ACL_SUPERKERNEL_H
+#define ACL_SUPERKERNEL_H
 
 #include <cstdint>
 #include <cstddef>
+#include "acl.h"
 
 enum class aclskOptionType : uint32_t {
     PRELOAD_CODE = 0,
