@@ -30,8 +30,15 @@ from torch._inductor.runtime.runtime_utils import (
     create_bandwidth_info_str,
     get_num_bytes,
     next_power_of_2,
-
 )
+
+# used for wrapper, do not remove this
+from torch._inductor.runtime.triton_heuristics import (
+    user_autotune,
+    foreach,
+    template
+)
+
 from torch._inductor.utils import triton_version_uses_attrs_dict
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.runtime.triton_heuristics import (
@@ -280,7 +287,7 @@ class GridExprNpu(GridExpr):
                 f"grid_type in inductor_meta must be subclass of GridNpu or FixedGridNpu"
                 f"but got {inductor_meta['grid_type']}"
             )
-        
+
         if isinstance(cfg, Config):
             cfg = config_to_dict(cfg)
         grid.generate(cfg)
@@ -1307,8 +1314,8 @@ def triton_config_npu_index(
         size_hints,
         inductor_meta,
         triton_meta=None,
-        reduction=False,
-        persistent_reduction=False,
+        is_reduction=False,
+        is_persistent_reduction=False,
 
 ) -> List[Config]:
     num_warps = 1
@@ -1328,14 +1335,14 @@ def triton_config_npu_index(
     if npu_config.fasta_autotune:
         from .fasta_autotune import FastATileGenerator
         tile_generator = FastATileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
-                                            persistent_reduction=persistent_reduction,
+                                            persistent_reduction=is_persistent_reduction,
                                             dtype=split_axis_dtype,
                                             npu_kernel_type=npu_kernel_type,
                                             input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
         configs = tile_generator.descend_split_tiling()
     else:
         tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
-                                       persistent_reduction=persistent_reduction, 
+                                       persistent_reduction=is_persistent_reduction,
                                        dtype=split_axis_dtype,
                                        npu_kernel_type=npu_kernel_type,
                                        input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
@@ -1375,7 +1382,7 @@ def triton_config_npu_index(
     return configs
 
 
-def pointwise_npu_index(
+def pointwise(
         size_hints,
         triton_meta,
         tile_hint=None,
@@ -1398,7 +1405,7 @@ def pointwise_npu_index(
     )
 
 
-def reduction_npu_index(
+def reduction(
         size_hints,
         reduction_hint=False,
         triton_meta=None,
@@ -1412,7 +1419,7 @@ def reduction_npu_index(
         raise RuntimeError("assert triton_meta is not None")
 
     contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, 
-                                                triton_meta=triton_meta, reduction=True)
+                                                triton_meta=triton_meta, is_reduction=True)
     return cached_autotune(
         size_hints,
         [
@@ -1425,7 +1432,7 @@ def reduction_npu_index(
     )
 
 
-def persistent_reduction_npu_index(
+def persistent_reduction(
         size_hints,
         reduction_hint=False,
         triton_meta=None,
@@ -1434,8 +1441,8 @@ def persistent_reduction_npu_index(
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
-    configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, reduction=True,
-                                      triton_meta=triton_meta, persistent_reduction=True)
+    configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, is_reduction=True,
+                                      triton_meta=triton_meta, is_persistent_reduction=True)
 
     return cached_autotune(
         size_hints,
@@ -1444,44 +1451,6 @@ def persistent_reduction_npu_index(
         inductor_meta=inductor_meta,
         filename=filename,
         heuristic_type=HeuristicType.PERSISTENT_REDUCTION,
-    )
-
-
-def foreach(triton_meta, num_warps, filename=None, inductor_meta=None):
-    """
-    Compile a triton foreach kernel
-    """
-    return cached_autotune(
-        None,
-        [triton.Config({}, num_stages=1, num_warps=num_warps)],
-        triton_meta=triton_meta,
-        inductor_meta=inductor_meta,
-        heuristic_type=HeuristicType.TEMPLATE,
-        filename=filename,
-    )
-
-
-def template(num_stages, num_warps, triton_meta, filename=None, inductor_meta=None):
-    """
-    Compile a triton template
-    
-    Args:
-        num_stages: Number of pipeline stages
-        num_warps: Number of warps
-        triton_meta: Triton metadata
-        filename: Optional filename for caching
-        inductor_meta: Optional inductor metadata
-        
-    Returns:
-        NPUCachingAutotuner instance
-    """
-    return cached_autotune(
-        None,
-        [triton.Config({}, num_stages=num_stages, num_warps=num_warps)],
-        triton_meta=triton_meta,
-        inductor_meta=inductor_meta,
-        heuristic_type=HeuristicType.TEMPLATE,
-        filename=filename,
     )
 
 
