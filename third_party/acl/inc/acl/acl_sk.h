@@ -70,4 +70,6 @@ typedef struct aclskOptions {
     size_t numOptions;
 };
 
+aclError aclskOptimize(aclmdlRI model, aclskOptions *options);
+
 #endif
