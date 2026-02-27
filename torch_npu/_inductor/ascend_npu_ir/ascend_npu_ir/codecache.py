@@ -267,10 +267,9 @@ class CustomAsyncCompile(AsyncCompile):
                 kernel = NpuMlirCompiler(kernel_name, multiprocess_compile=True, kernel_meta=kernel_meta)
                 compile_args = kernel.get_autotune_config()
                 kernel.init(module=source_code, extra_env=extra_env)
-                try:
-                    kernel.get_best_kernel()
+                if kernel.get_best_kernel():
                     return kernel
-                except:
+                else:
                     futures = []
                     for cargs in compile_args:
                         future = self.process_pool().submit(
@@ -282,10 +281,9 @@ class CustomAsyncCompile(AsyncCompile):
                 kernel = NpuMlirCompiler(kernel_name, multiprocess_compile=True, kernel_meta=kernel_meta)
                 compile_args = kernel.get_autotune_config()
                 kernel.init(module=source_code, extra_env=extra_env)
-                try:
-                    kernel.get_best_kernel()
+                if kernel.get_best_kernel():
                     return kernel
-                except:
+                else:
                     future = self.process_pool().submit(
                         _worker_compile, kernel, cc, device, logger_level=logger.level, extra_env=extra_env
                     )
