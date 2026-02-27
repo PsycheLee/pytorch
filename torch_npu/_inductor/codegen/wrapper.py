@@ -51,25 +51,16 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
     @cache_on_self
     def write_triton_header_once(self) -> None:
-        import_str = f"""
-            import triton
-            import triton.language as tl
-            from {triton_heuristics.__name__} import start_graph, end_graph
-            import torch_npu
-            has_initialized = False
-            """
+        super().write_triton_header_once()
         if config.triton.autotune_at_compile_time:
-            self.kernel_autotune_calls.splice(import_str)
-            self.kernel_autotune_calls.writeline(
-                V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
+            self.kernel_autotune_calls.splice(
+                "import torch_npu._inductor.npu_triton_heuristics as triton_heuristics"
             )
         if not V.graph.cpp_wrapper:
-            self.imports.splice(import_str, strip=True)
-            self.imports.writeline(
-                V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
+            self.imports.splice(
+                "import torch_npu._inductor.npu_triton_heuristics as triton_heuristics"
             )
 
-    # generate numel expr for range_tree_node
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
         expr = f"{kernel_name}_{node.name}_numel"
         self.writeline(f"{expr} = {pexpr(numel_expr)}")
