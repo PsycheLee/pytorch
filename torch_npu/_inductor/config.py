@@ -36,7 +36,7 @@ npu_block = 32
 # For debug
 class aot_inductor:
     # If debug_kernel is set, codegen in python wrapper (output_code.py) and cpp wrapper (model.pt2)
-    # will be modified to dump fx graph and weights. Meanwhile, generate repro func in output_code.py. 
+    # will be modified to dump fx graph and weights. Meanwhile, generate repro func in output_code.py.
     # Then, run aoti and output_code.py will dump tensor args before and after each triton kernel,
     # which can be used to detect which kernel is incorrect.
     debug_kernel = os.environ.get("AOTI_ASCEND_DEBUG_KERNEL", False)
@@ -147,7 +147,7 @@ if get_soc_version() >= Ascend910_9391:
 if Ascend910B1 <= get_soc_version() < Ascend310B1 or get_soc_version() >= Ascend910_9391:
     num_vector_core = num_cube_core * 2
 
-use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
+use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", True)
 max_cat_size_in_per_kernel = 4 * 1024
 inductor_indirect_memory_mode = None
 if get_soc_version() >= Ascend910_9391:
