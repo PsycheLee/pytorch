@@ -5994,7 +5994,7 @@ class TestCpuEagerVerify(TestCase):
         t_self = torch.randn([100], dtype=torch.float32, device="cpu", requires_grad=True)
 
         # 前向
-        out = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None, align_to_window=None)
+        out = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
 
         # 输出合法性检查（跳过非 float tensor）
         if isinstance(out, (tuple, list)):

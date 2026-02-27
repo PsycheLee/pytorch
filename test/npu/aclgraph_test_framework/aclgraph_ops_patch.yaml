@@ -303,6 +303,7 @@ ops:
       - 5
 
 - name: aten::linalg_lstsq
+  # Phase 5 追加："doesn't handle types other than float and double"，dtype 改为 float32
   func: linalg_lstsq(Tensor self, Tensor b, float? rcond=None, *, str? driver=None)
     -> (Tensor solution, Tensor residuals, Tensor rank, Tensor singular_values)
   source: aten_composite
@@ -311,7 +312,7 @@ ops:
   has_kwargs: true
   test_mode: graph_capture_bwd
   dtype:
-  - float16
+  - float32
   status: enabled
   input_gen:
     self:
@@ -414,6 +415,7 @@ ops:
 - name: aten::linalg_vander
   # 原问题：x=[1] 单元素，N 默认=1，部分版本 PyTorch 要求 N>1
   # 修复：x=[3]，N 默认为 x.size(-1)=3，满足 N>=2 约束
+  # Phase 5 追加：linalg.vander 不支持 Half（"got Half"），改为 float32
   func: linalg_vander(Tensor x, *, SymInt? N=None) -> Tensor
   source: aten_composite
   has_opinfo: true
@@ -421,7 +423,7 @@ ops:
   has_kwargs: true
   test_mode: graph_capture_bwd
   dtype:
-  - float16
+  - float32
   status: enabled
   input_gen:
     x:
@@ -529,6 +531,7 @@ ops:
     start:
       shape: []
       dtype: int64
+      create_func: zeros
   non_tensor_args:
   - 0
   - 2
@@ -986,3 +989,1171 @@ ops:
       shape:
       - 5
   op_func: torch.xlogy
+
+# ──────────────────────────────────────────────
+# Phase 5：NPU 测试修复
+#   Type 1 — dtype 错误（NPU 不支持 float16 的算子）：fft_* 系列、_pdist_forward、cholesky_solve
+#   Type 5 — 输入形状错误：_upsample_bicubic2d_aa（需要 4D 输入）
+# ──────────────────────────────────────────────
+
+# --- Type 1：fft 算子不支持 float16，改为 float32 ---
+# fft 系列算子在 NPU 上不支持 float16 数据类型，需将 dtype 改为 float32。
+
+- name: aten::fft_fft
+  func: fft_fft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    n: 10
+    dim: 1
+    norm: ortho
+  op_func: torch._C._fft.fft_fft
+
+- name: aten::fft_ifft
+  func: fft_ifft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    n: 10
+    dim: 1
+    norm: ortho
+  op_func: torch._C._fft.fft_ifft
+
+- name: aten::fft_irfft
+  func: fft_irfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    n: 10
+    dim: 1
+    norm: ortho
+  op_func: torch._C._fft.fft_irfft
+
+- name: aten::fft_hfft
+  func: fft_hfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    n: 10
+    dim: 1
+    norm: ortho
+  op_func: torch._C._fft.fft_hfft
+
+- name: aten::fft_ihfft
+  func: fft_ihfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    n: 10
+    dim: 1
+    norm: ortho
+  op_func: torch._C._fft.fft_ihfft
+
+- name: aten::fft_fft2
+  func: fft_fft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_fft2
+
+- name: aten::fft_ifft2
+  func: fft_ifft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_ifft2
+
+- name: aten::fft_irfft2
+  func: fft_irfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_irfft2
+
+- name: aten::fft_hfft2
+  func: fft_hfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_hfft2
+
+- name: aten::fft_ihfft2
+  func: fft_ihfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_ihfft2
+
+- name: aten::fft_fftn
+  func: fft_fftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_fftn
+
+- name: aten::fft_ifftn
+  func: fft_ifftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_ifftn
+
+- name: aten::fft_hfftn
+  func: fft_hfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_hfftn
+
+- name: aten::fft_ihfftn
+  func: fft_ihfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_ihfftn
+
+# --- Type 1：_pdist_forward 不支持 float16，改为 float32 ---
+
+- name: aten::_pdist_forward
+  func: _pdist_forward(Tensor self, float p=2) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+# --- Type 1：cholesky_solve 不支持 float16，改为 float32 ---
+
+- name: aten::cholesky_solve
+  func: cholesky_solve(Tensor self, Tensor input2, bool upper=False) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 5
+      dtype: float32
+    input2:
+      shape:
+      - 5
+      - 5
+      dtype: float32
+  op_func: torch.cholesky_solve
+
+# --- Type 5：_upsample_bicubic2d_aa 需要 4D 输入 [N,C,H,W]，当前 [4,16] 为 2D ---
+# 修复：将输入形状改为 [1,3,8,8]。
+# output_size 由 gen_tests.py 自动生成为 [4,4]（SymInt[2] → [4]*2），
+# align_corners 自动生成为 False，均合法。
+
+- name: aten::_upsample_bicubic2d_aa
+  func: _upsample_bicubic2d_aa(Tensor self, SymInt[2] output_size, bool align_corners,
+    float? scales_h=None, float? scales_w=None) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 3
+      - 8
+      - 8
+      dtype: float32
+
+# ──────────────────────────────────────────────
+# Phase 6：第二轮 NPU 测试修复
+#   A1 — dtype 错误：rfft 系列、stft、special_zeta、special_polynomial 系列
+#   A2 — 输入 shape 错误：max_pool2d/3d_with_indices、reflection/replication_pad2d/3d
+#         upsample_bicubic2d
+# ──────────────────────────────────────────────
+
+# --- A1：fft rfft / rfftn / irfftn 系列遗漏 ---
+
+- name: aten::fft_rfft
+  func: fft_rfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    n: 10
+    dim: 1
+    norm: ortho
+  op_func: torch._C._fft.fft_rfft
+
+- name: aten::fft_rfft2
+  func: fft_rfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_rfft2
+
+- name: aten::fft_rfftn
+  func: fft_rfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_rfftn
+
+- name: aten::fft_irfftn
+  func: fft_irfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 6
+      - 7
+      dtype: float32
+  kwargs:
+    s:
+    - 3
+    - 10
+    dim:
+    - 1
+    - 2
+    norm: ortho
+  op_func: torch._C._fft.fft_irfftn
+
+# --- A1：stft 不支持 float16（output type should be float, double, complex） ---
+
+- name: aten::stft
+  func: stft(Tensor self, int n_fft, int? hop_length=None, int? win_length=None, Tensor?
+    window=None, bool normalized=False, bool? onesided=None, bool? return_complex=None)
+    -> Tensor
+  source: official
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 100
+      dtype: float32
+  kwargs:
+    n_fft: 10
+    return_complex: true
+  op_func: torch.functional.stft
+
+# --- A1：special_zeta.self_scalar 不支持 Half ---
+
+- name: aten::special_zeta.self_scalar
+  func: special_zeta.self_scalar(Scalar self, Tensor other) -> Tensor
+  source: aten_composite
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    other:
+      shape:
+      - 5
+      - 1
+      dtype: float32
+  op_func: torch._C._special.special_zeta
+
+# --- A1：special polynomial 系列不支持 Half（CPU composite 算子）---
+# 每类算子有两个变体：x_scalar（Scalar x, Tensor n）和 n_scalar（Tensor x, Scalar n）
+
+- name: aten::special_chebyshev_polynomial_t.x_scalar
+  func: special_chebyshev_polynomial_t.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_chebyshev_polynomial_t.n_scalar
+  func: special_chebyshev_polynomial_t.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_chebyshev_polynomial_u.x_scalar
+  func: special_chebyshev_polynomial_u.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_chebyshev_polynomial_u.n_scalar
+  func: special_chebyshev_polynomial_u.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_chebyshev_polynomial_v.x_scalar
+  func: special_chebyshev_polynomial_v.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_chebyshev_polynomial_v.n_scalar
+  func: special_chebyshev_polynomial_v.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_chebyshev_polynomial_w.x_scalar
+  func: special_chebyshev_polynomial_w.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_chebyshev_polynomial_w.n_scalar
+  func: special_chebyshev_polynomial_w.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_hermite_polynomial_h.x_scalar
+  func: special_hermite_polynomial_h.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_hermite_polynomial_h.n_scalar
+  func: special_hermite_polynomial_h.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_hermite_polynomial_he.x_scalar
+  func: special_hermite_polynomial_he.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_hermite_polynomial_he.n_scalar
+  func: special_hermite_polynomial_he.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_laguerre_polynomial_l.x_scalar
+  func: special_laguerre_polynomial_l.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_laguerre_polynomial_l.n_scalar
+  func: special_laguerre_polynomial_l.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_legendre_polynomial_p.x_scalar
+  func: special_legendre_polynomial_p.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_legendre_polynomial_p.n_scalar
+  func: special_legendre_polynomial_p.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_shifted_chebyshev_polynomial_t.x_scalar
+  func: special_shifted_chebyshev_polynomial_t.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_shifted_chebyshev_polynomial_t.n_scalar
+  func: special_shifted_chebyshev_polynomial_t.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_shifted_chebyshev_polynomial_u.x_scalar
+  func: special_shifted_chebyshev_polynomial_u.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_shifted_chebyshev_polynomial_u.n_scalar
+  func: special_shifted_chebyshev_polynomial_u.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_shifted_chebyshev_polynomial_v.x_scalar
+  func: special_shifted_chebyshev_polynomial_v.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_shifted_chebyshev_polynomial_v.n_scalar
+  func: special_shifted_chebyshev_polynomial_v.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_shifted_chebyshev_polynomial_w.x_scalar
+  func: special_shifted_chebyshev_polynomial_w.x_scalar(Scalar x, Tensor n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    n:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::special_shifted_chebyshev_polynomial_w.n_scalar
+  func: special_shifted_chebyshev_polynomial_w.n_scalar(Tensor x, Scalar n) -> Tensor
+  source: aten_composite
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    x:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+# ──────────────────────────────────────────────
+# Phase 6 A2：输入 shape 错误修复
+# ──────────────────────────────────────────────
+
+# --- A2：max_pool2d_with_indices 需要 3D/4D 输入，当前 [4,16] 是 2D ---
+# 修复：[1,1,8,8]（N,C,H,W）。kernel_size auto [4,4]，stride=kernel，输出[1,1,2,2]。
+
+- name: aten::max_pool2d_with_indices
+  func: max_pool2d_with_indices(Tensor self, int[2] kernel_size, int[2] stride=[], int[2]
+    padding=0, int[2] dilation=1, bool ceil_mode=False) -> (Tensor, Tensor)
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 1
+      - 8
+      - 8
+      dtype: float32
+
+# --- A2：max_pool3d_with_indices 需要 4D/5D 输入，当前 [4,16] 是 2D ---
+# 修复：[1,1,4,8,8]（N,C,D,H,W）。kernel_size auto [4,4,4]，D输出=1，H/W输出=2。
+
+- name: aten::max_pool3d_with_indices
+  func: max_pool3d_with_indices(Tensor self, int[3] kernel_size, int[3] stride=[], int[3]
+    padding=0, int[3] dilation=1, bool ceil_mode=False) -> (Tensor, Tensor)
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 1
+      - 4
+      - 8
+      - 8
+      dtype: float32
+
+# --- A2：reflection_pad2d 需要 3D/4D 输入 ---
+# 修复：[1,1,6,6]。SymInt[4] padding auto=[4,4,4,4]，reflection 约束：4 < 6。✓
+
+- name: aten::reflection_pad2d
+  func: reflection_pad2d(Tensor self, SymInt[4] padding) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 1
+      - 6
+      - 6
+      dtype: float32
+
+# --- A2：reflection_pad3d 需要 4D/5D 输入 ---
+# 修复：[1,1,6,6,6]。SymInt[6] padding auto=[4]*6，约束 4 < 6 均满足。✓
+
+- name: aten::reflection_pad3d
+  func: reflection_pad3d(Tensor self, SymInt[6] padding) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 1
+      - 6
+      - 6
+      - 6
+      dtype: float32
+
+# --- A2：replication_pad2d 需要 3D/4D 输入，padding 无严格约束 ---
+# 修复：[1,1,8,8]。
+
+- name: aten::replication_pad2d
+  func: replication_pad2d(Tensor self, SymInt[4] padding) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 1
+      - 8
+      - 8
+      dtype: float32
+
+# --- A2：replication_pad3d 需要 4D/5D 输入 ---
+# 修复：[1,1,4,8,8]。
+
+- name: aten::replication_pad3d
+  func: replication_pad3d(Tensor self, SymInt[6] padding) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 1
+      - 4
+      - 8
+      - 8
+      dtype: float32
+
+# --- A2：upsample_bicubic2d 需要 4D 输入，当前 [4,16] 是 2D ---
+# 修复：[1,3,8,8]。output_size auto=[4,4]，align_corners=False，合法。
+
+- name: aten::upsample_bicubic2d
+  func: upsample_bicubic2d(Tensor self, SymInt[2] output_size, bool align_corners, float?
+    scales_h=None, float? scales_w=None) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 3
+      - 8
+      - 8
+      dtype: float32

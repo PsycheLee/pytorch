@@ -1200,7 +1200,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("_pdist_forward")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([4, 16], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, 2)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -9967,7 +9967,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("max_pool2d_with_indices")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 1, 8, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 2, [], 0, 1, False)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -10106,7 +10106,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("max_pool3d_with_indices")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 1, 4, 8, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 3, [], 0, 1, False)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -13059,7 +13059,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("reflection_pad2d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 1, 6, 6], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 4)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -13190,7 +13190,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("reflection_pad3d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 1, 6, 6, 6], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 6)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -13858,7 +13858,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("replication_pad2d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 1, 8, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 4)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -13989,7 +13989,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("replication_pad3d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 1, 4, 8, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 6)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -16198,7 +16198,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("stft")
 
             for trial in range(3):
-                t_self = torch.randn([100], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([100], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -16239,17 +16239,17 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("stft")
 
             for trial in range(3):
-                t_self = torch.randn([100], dtype=torch.float16, device="cuda", requires_grad=True)
-                out_e = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None, align_to_window=None)
+                t_self = torch.randn([100], dtype=torch.float32, device="cuda", requires_grad=True)
+                out_e = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None, align_to_window=None)
+                        _ = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 torch.cuda.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
-                    out_st = op_fn(t_self_st, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None, align_to_window=None)
+                    out_st = op_fn(t_self_st, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
@@ -17159,7 +17159,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("upsample_bicubic2d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 3, 8, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 2, False, None, None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -17282,7 +17282,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("_upsample_bicubic2d_aa")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 3, 8, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 2, False, None, None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -24098,7 +24098,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("linalg_vander")
 
             for trial in range(3):
-                x = torch.randn([3], dtype=torch.float16, device="cuda", requires_grad=True)
+                x = torch.randn([3], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(x, N=None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -24139,8 +24139,8 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("cholesky_solve")
 
             for trial in range(3):
-                t_self = torch.randn([5, 5], dtype=torch.float16, device="cuda", requires_grad=True)
-                input2 = torch.randn([5, 5], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 5], dtype=torch.float32, device="cuda", requires_grad=True)
+                input2 = torch.randn([5, 5], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, input2, False)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -24771,7 +24771,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_zeta")
 
             for trial in range(3):
-                other = torch.randn([5, 1], dtype=torch.float16, device="cuda", requires_grad=True)
+                other = torch.randn([5, 1], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(1, other)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -24853,7 +24853,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_fft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -24894,7 +24894,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ifft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -24935,7 +24935,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_rfft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -24976,7 +24976,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_irfft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25017,7 +25017,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_hfft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25058,7 +25058,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ihfft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25099,7 +25099,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_fft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25140,7 +25140,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ifft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25181,7 +25181,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_rfft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25222,7 +25222,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_irfft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25263,7 +25263,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_hfft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25304,7 +25304,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ihfft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25345,7 +25345,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_fftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25386,7 +25386,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ifftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25427,7 +25427,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_rfftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25468,7 +25468,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_irfftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25509,7 +25509,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_hfftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25550,7 +25550,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ihfftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -25591,8 +25591,8 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("linalg_lstsq")
 
             for trial in range(3):
-                t_self = torch.randn([2, 3], dtype=torch.float16, device="cuda", requires_grad=True)
-                b = torch.randn([2, 3], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([2, 3], dtype=torch.float32, device="cuda", requires_grad=True)
+                b = torch.randn([2, 3], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, b, None, driver=None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26002,7 +26002,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_chebyshev_polynomial_t")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26036,7 +26036,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_chebyshev_polynomial_t")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26070,7 +26070,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_chebyshev_polynomial_u")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26104,7 +26104,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_chebyshev_polynomial_u")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26138,7 +26138,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_chebyshev_polynomial_v")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26172,7 +26172,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_chebyshev_polynomial_v")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26206,7 +26206,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_chebyshev_polynomial_w")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26240,7 +26240,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_chebyshev_polynomial_w")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26274,7 +26274,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_hermite_polynomial_h")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26308,7 +26308,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_hermite_polynomial_h")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26342,7 +26342,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_hermite_polynomial_he")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26376,7 +26376,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_hermite_polynomial_he")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26410,7 +26410,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_laguerre_polynomial_l")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26444,7 +26444,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_laguerre_polynomial_l")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26478,7 +26478,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_legendre_polynomial_p")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26512,7 +26512,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_legendre_polynomial_p")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26546,7 +26546,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_shifted_chebyshev_polynomial_t")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26580,7 +26580,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_shifted_chebyshev_polynomial_t")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26614,7 +26614,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_shifted_chebyshev_polynomial_u")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26648,7 +26648,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_shifted_chebyshev_polynomial_u")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26682,7 +26682,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_shifted_chebyshev_polynomial_v")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26716,7 +26716,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_shifted_chebyshev_polynomial_v")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26750,7 +26750,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_shifted_chebyshev_polynomial_w")
 
             for trial in range(3):
-                n = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                n = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(1, n)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -26784,7 +26784,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("special_shifted_chebyshev_polynomial_w")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float16, device="cuda")
+                x = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(x, 1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
