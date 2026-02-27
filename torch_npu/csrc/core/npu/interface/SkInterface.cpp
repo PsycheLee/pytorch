@@ -12,7 +12,7 @@ namespace skapi {
     GET_FUNCTION(libascendsk, funcName)
 
 REGISTER_LIBRARY(libascend_sk)
-LOAD_FUNCTION(AclskOptimizeMdlRI)
+LOAD_FUNCTION(AclskOptimize)
 LOAD_FUNCTION(AclskScopeBegin)
 LOAD_FUNCTION(AclskScopeEnd)
 

@@ -298,7 +298,7 @@ void NPUGraph::super_kernel_optimize(const aclskOptions *options)
 {
     TORCH_CHECK(has_graph_exec_,
                 "Called NPUGraph::super_kernel_optimize without a preceding successful capture.");
-    NPU_CHECK_ERROR(c10_npu::skapi::AclskOptimizeMdlRI(model_ri_, options));
+    NPU_CHECK_ERROR(c10_npu::skapi::AclskOptimize(model_ri_, options));
 }
 
 void NPUGraph::reset()
