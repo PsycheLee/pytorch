@@ -14,8 +14,6 @@ if not hasattr(torch.ops.npu, "super_kernel_scope_begin"):
     )
     has_side_effect(torch.ops.npu.super_kernel_scope_begin.default)
 
-
-    # @torch.library.impl(lib, "super_kernel_scope_begin", "Meta")
     def kernel_meta(scope_name: str):
         _super_kernel_scope_begin(scope_name)
 
@@ -37,8 +35,6 @@ if not hasattr(torch.ops.npu, "super_kernel_scope_end"):
     )
     has_side_effect(torch.ops.npu.super_kernel_scope_end.default)
 
-
-    # @torch.library.impl(lib, "super_kernel_scope_end", "Meta")
     def kernel_meta(scope_name: str):
         _super_kernel_scope_end(scope_name)        
 
