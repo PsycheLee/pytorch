@@ -6,6 +6,7 @@ import warnings
 from functools import lru_cache
 import torch
 from torch.testing._internal import common_utils, common_device_type
+from torch.testing._internal.common_methods_invocations import op_db, python_ref_db
 from torch.testing._internal.opinfo.core import OpInfo
 from torch.testing._internal.common_utils import remove_device_and_dtype_suffixes, TEST_WITH_SLOW, \
     IS_SANDCASTLE, TEST_SKIP_FAST, RERUN_DISABLED_TESTS, DISABLED_TESTS_FILE, SLOW_TESTS_FILE, maybe_load_json, \
@@ -86,6 +87,12 @@ def _get_tests_dict():
         warnings.warn(f"Attempted to load json file {filename} but it does not exist.")
         return {}
 
+    def _default_disabled_tests_file():
+        # torch_npu/testing/__init__.py -> repo root
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        candidate = os.path.join(repo_root, "test", "unsupported_test_cases", ".pytorch-disabled-tests.json")
+        return candidate if os.path.exists(candidate) else ""
+
     # import test files
     disabled_tests_dict = {}
     slow_tests_dict = {}
@@ -109,6 +116,11 @@ def _get_tests_dict():
             os.environ['DISABLED_TESTS_FILE'] = DISABLED_TESTS_FILE
         else:
             warnings.warn(f'disabled test file provided but not found: {DISABLED_TESTS_FILE}')
+    elif not os.getenv("DISABLED_TESTS_FILE", ""):
+        fallback_disabled_file = _default_disabled_tests_file()
+        if fallback_disabled_file:
+            disabled_tests_dict = _load_disabled_json(fallback_disabled_file)
+            os.environ['DISABLED_TESTS_FILE'] = fallback_disabled_file
 
     return disabled_tests_dict, slow_tests_dict
 
@@ -163,22 +175,35 @@ def _check_if_enable_npu(test: unittest.TestCase):
             raise unittest.SkipTest("test is fast; we disabled it with PYTORCH_TEST_SKIP_FAST")
 
 
-def _supported_dtypes(self, device_type):
-    dtypes = self.dtypes
-    if device_type in ("privateuse1", "npu"):
-        cfg = _load_npu_opinfo_dtypes()
-        op_cfg = cfg.get(self.name, {})
-        forward_cfg = op_cfg.get("forward", {})
-        extra_names = forward_cfg.get("extra", [])
-        extra = []
-        for name in extra_names:
-            dtype = _dtype_from_name(name)
-            if dtype is None:
-                warnings.warn(f"Unknown dtype '{name}' for op {self.name}")
-                continue
-            extra.append(dtype)
-        dtypes = _merge_dtypes(dtypes, extra)
-    return dtypes
+def _get_npu_extra_forward_dtypes(op_name):
+    cfg = _load_npu_opinfo_dtypes()
+    op_cfg = cfg.get(op_name, {})
+    forward_cfg = op_cfg.get("forward", {})
+    extra_names = forward_cfg.get("extra", [])
+
+    extra = []
+    for name in extra_names:
+        dtype = _dtype_from_name(name)
+        if dtype is None:
+            warnings.warn(f"Unknown dtype '{name}' for op {op_name}")
+            continue
+        extra.append(dtype)
+    return extra
+
+
+def _patch_opinfo_privateuse1_dtypes():
+    # Keep upstream OpInfo.supported_dtypes behavior for cpu/cuda and
+    # emulate torch_npu historical npu behavior through dtypesIf:
+    # for npu/privateuse1, default to item.dtypes and add configured extras.
+    for item in (*op_db, *python_ref_db):
+        extra = _get_npu_extra_forward_dtypes(item.name)
+        dtypes_if = dict(getattr(item, "dtypesIf", {}))
+        base = item.dtypes
+        merged = _merge_dtypes(base, extra)
+
+        dtypes_if["privateuse1"] = merged
+        dtypes_if["npu"] = merged
+        item.dtypesIf = dtypes_if
 
 
 def _supported_backward_dtypes(self, device_type):
@@ -202,8 +227,8 @@ def _test_for_npu():
 
 def _apply_test_patchs():
     update_skip_list()
+    _patch_opinfo_privateuse1_dtypes()
     OpInfo.get_decorators = get_decorators
-    OpInfo.supported_dtypes = _supported_dtypes
     OpInfo.supported_backward_dtypes = _supported_backward_dtypes
     common_utils.check_if_enable = _check_if_enable_npu
 
