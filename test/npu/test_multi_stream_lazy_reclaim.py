@@ -1,8 +1,8 @@
 import os
+import multiprocessing
 import shutil
 import torch
 import torch_npu
-import multiprocessing
 
 from torch_npu.testing.testcase import TestCase, run_tests
 
@@ -71,8 +71,8 @@ def run_matmul_with_profiling(result_queue, enable_lazy_reclaim):
     # 重新初始化 NPU（确保环境变量生效）
     torch.npu.init()
 
-    # 创建临时目录用于存放 profiling 结果
-    prof_dir = "./prof_" + str(enable_lazy_reclaim)
+    # 创建临时目录用于存放 profiling 结果（使用绝对路径）
+    prof_dir = os.path.abspath("./prof_" + str(enable_lazy_reclaim))
 
     try:
         stream0 = torch.npu.Stream()
