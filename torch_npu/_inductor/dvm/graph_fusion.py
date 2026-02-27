@@ -334,14 +334,55 @@ def dvm_graph_fusion(graph: Graph):
     fusion_part.partition_and_fuse()
 
 
-def _dvm_generate_fallback_kernel(self, fallback_kernel, args):
+def _extract_fallback_args(fallback_kernel, args):
+    if args is not None:
+        return list(args)
+
+    if not hasattr(fallback_kernel, "codegen_args"):
+        return []
+
+    resolved_args = list(fallback_kernel.codegen_args())
+
+    # Some versions pass kwargs through codegen_kwargs; append them in schema order.
+    if hasattr(fallback_kernel, "codegen_kwargs"):
+        kwargs = fallback_kernel.codegen_kwargs()
+        if kwargs:
+            ordered = getattr(
+                fallback_kernel, "ordered_kwargs_for_cpp_kernel", kwargs.keys()
+            )
+            resolved_args.extend(kwargs[k] for k in ordered if k in kwargs)
+
+    return resolved_args
+
+
+def _call_orig_generate_fallback_kernel(self, fallback_kernel, args):
+    orig = DvmGraphFusionPatch._orig_generate_fallback_kernel
+    if orig is None:
+        raise RuntimeError("Original generate_fallback_kernel is not set.")
+
+    if args is None:
+        try:
+            return orig(self, fallback_kernel)
+        except TypeError:
+            return orig(self, fallback_kernel, _extract_fallback_args(fallback_kernel, None))
+
+    try:
+        return orig(self, fallback_kernel, args)
+    except TypeError:
+        return orig(self, fallback_kernel)
+
+
+def _dvm_generate_fallback_kernel(self, fallback_kernel, args=None, *unused, **unused_kwargs):
     """
     Patch point: PythonWrapperCodegen.generate_fallback_kernel
     If it's our custom op, pop meta and emit dvm kernel code.
     """
     if not fallback_kernel.op_overload._name.startswith("dvm::fused_graph_"):
-        self.generate_extern_kernel_alloc(fallback_kernel, args)
-        return
+        return _call_orig_generate_fallback_kernel(self, fallback_kernel, args)
+
+    args = _extract_fallback_args(fallback_kernel, args)
+    if not args:
+        return _call_orig_generate_fallback_kernel(self, fallback_kernel, None)
 
     fused_id = int(args[-1])
     meta = _fused_metas.pop(fused_id)
