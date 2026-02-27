@@ -22,6 +22,8 @@ acc_comp_mode = True
 disable_any_pbr = True
 autotune_fx_fallback = False
 cache_named_op = False
+config.inplace_buffers = False
+config.allow_buffer_reuse = False
 
 traced_graph_cache = os.environ.get("ANIR_TRACED_GRAPH_CACHE", None)
 torch_mlir_dump_path = os.environ.get("ANIR_TORCH_MLIR_DUMP", None)
@@ -35,6 +37,7 @@ acc_comp_tol = {
     torch.bfloat16: {'rtol': 1.6e-2, 'atol': 1e-5},
     "default": {'rtol': 1.3e-6, 'atol': 1e-5},
 }
+tune_error_time = 99999.9
 
 autotune = os.environ.get("AUTOTUNE", "1") == "1"
 multiprocess_compile = autotune and os.environ.get("DISABLE_MP_COMPILE", "0") == "0"

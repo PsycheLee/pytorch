@@ -259,6 +259,11 @@ def view_to_reshape(gm: torch.fx.GraphModule):
         op="call_function", target=torch.ops.aten.view.default
     ):
         nd.target = torch.ops.aten.reshape.default
+
+    for nd in gm.graph.find_nodes(
+        op="call_function", target=torch.ops.aten._unsafe_view.default
+    ):
+        nd.target = torch.ops.aten.reshape.default
     
     for nd in gm.graph.find_nodes(
         op="call_function", target=torch.ops.aten.div.Tensor
@@ -409,7 +414,7 @@ def generate_fake_inputs(name_to_example_inputs):
 def get_num_call_functions(graph):
     num_call_functions = 0
     for node in graph.graph.nodes:
-        if node.op == "call_function" and node.target != torch.ops.aten.reshape.default:
+        if node.op == "call_function" and node.target not in [torch.ops.aten.reshape.default, torch.ops.aten._unsafe_view.default]:
             num_call_functions += 1
         if num_call_functions > 1:
             break
