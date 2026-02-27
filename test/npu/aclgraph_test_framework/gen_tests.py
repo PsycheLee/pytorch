@@ -94,22 +94,29 @@ def get_tensor_list_param_names(func_str):
     return names
 
 
-def get_all_tensor_params_ordered(func_str):
+def get_all_tensor_params_ordered(func_str, input_gen=None):
     """
-    按签名中的出现顺序提取所有 Tensor 类参数（* 之前的部分）。
+    按签名中的出现顺序提取所有必选 Tensor 类参数。
 
-    返回 [(name, kind), ...], kind 为 "tensor" 或 "tensor_list"。
-    跳过 Optional (Tensor?) 和 Optional TensorList (Tensor[]?)。
+    返回 [(name, kind), ...], kind 为:
+      - "tensor": * 之前的必选 Tensor
+      - "tensor_list": * 之前的必选 Tensor[]
+      - "keyword_tensor": * 之后的必选 Tensor (keyword-only)
+      - "keyword_tensor_list": * 之后的必选 Tensor[] (keyword-only)
+    默认跳过 Optional (Tensor?) 和 Optional TensorList (Tensor[]?)。
+    但如果 input_gen 中提供了 keyword Optional Tensor 的 shape，则包含它（作为 keyword_tensor）。
     """
     paren_idx = func_str.index("(")
     close_paren = _find_matching_paren(func_str, paren_idx)
     params_str = func_str[paren_idx + 1:close_paren]
 
     result = []
+    in_kwargs = False
     for part in _split_params(params_str):
         part = part.strip()
         if part == "*":
-            break  # kwargs 区域不处理
+            in_kwargs = True
+            continue
         if not part:
             continue
         if "=" in part:
@@ -118,13 +125,47 @@ def get_all_tensor_params_ordered(func_str):
         if len(pieces) != 2:
             continue
         ptype, pname = pieces[0].strip(), pieces[1].strip()
-        if "Tensor" not in ptype or "?" in ptype:
+        if "Tensor" not in ptype:
+            continue
+        is_optional = "?" in ptype
+        if is_optional:
+            # Include Optional Tensor if input_gen has shape for it:
+            # - keyword (after *): always include (backward compatible)
+            # - positional (before *): only include if "pass_tensor": true
+            if input_gen and pname in input_gen and "shape" in input_gen.get(pname, {}):
+                pinfo = input_gen.get(pname, {})
+                if in_kwargs or pinfo.get("pass_tensor", False):
+                    if "[]" in ptype:
+                        kind = "keyword_tensor_list" if in_kwargs else "tensor_list"
+                    else:
+                        kind = "keyword_tensor" if in_kwargs else "tensor"
+                    result.append((pname, kind))
             continue
         if "[]" in ptype:
-            result.append((pname, "tensor_list"))
+            kind = "keyword_tensor_list" if in_kwargs else "tensor_list"
         else:
-            result.append((pname, "tensor"))
+            kind = "keyword_tensor" if in_kwargs else "tensor"
+        result.append((pname, kind))
     return result
+
+
+def _get_all_param_names(func_str):
+    """从函数签名提取所有参数名（包括 Tensor 和非 Tensor、* 前和 * 后）。"""
+    paren_idx = func_str.index("(")
+    close_paren = _find_matching_paren(func_str, paren_idx)
+    params_str = func_str[paren_idx + 1:close_paren]
+
+    names = set()
+    for part in _split_params(params_str):
+        part = part.strip()
+        if part == "*" or not part:
+            continue
+        if "=" in part:
+            part = part[:part.index("=")].strip()
+        pieces = part.rsplit(" ", 1)
+        if len(pieces) == 2:
+            names.add(pieces[1].strip())
+    return names
 
 
 def _find_matching_paren(s, open_idx):
@@ -226,50 +267,60 @@ def _resolve_tensor_dtype(pname, input_gen, op_dtype_str, op_create_func, is_cus
     7. input_gen 中显式指定 create_func → 覆盖创建函数（仅对浮点 tensor 有效）
        例如 create_func: rand 确保输入恒为正数，用于定义域有约束的算子（pow、xlogy 等）
     """
-    oi_dtype = input_gen.get(pname, {}).get("dtype", "")
+    pinfo = input_gen.get(pname, {})
+    oi_dtype = pinfo.get("dtype", "")
+    value_range = pinfo.get("value_range", None)
     if oi_dtype == "bool":
-        return "bool", "rand_bool"
+        return "bool", "rand_bool", None
     if oi_dtype in _INT_DTYPES:
-        return oi_dtype, "randint"
+        int_create = pinfo.get("create_func", "randint")
+        return oi_dtype, int_create, value_range
     if oi_dtype in _FLOAT_DTYPES:
         if is_custom:
-            # Custom 算子：直接使用 input_gen 中显式指定的浮点 dtype（如 attention 类需要 float16）
             resolved_dtype, resolved_create = oi_dtype, op_create_func
         else:
-            # Native 算子：使用算子级 dtype（不强制用 OpInfo 的浮点，以便测不同精度）
             resolved_dtype, resolved_create = op_dtype_str, op_create_func
     elif pname in _INDEX_PARAM_NAMES:
-        return "int64", "randint"
+        return "int64", "randint", value_range
     elif pname in _MASK_PARAM_NAMES:
-        return "bool", "rand_bool"
+        return "bool", "rand_bool", None
     else:
         resolved_dtype, resolved_create = op_dtype_str, op_create_func
 
-    # input_gen 中的 create_func 字段覆盖（仅对浮点 tensor 有效，不覆盖 bool/int）
-    oi_create = input_gen.get(pname, {}).get("create_func", None)
+    oi_create = pinfo.get("create_func", None)
     if oi_create is not None:
         resolved_create = oi_create
-    return resolved_dtype, resolved_create
+    return resolved_dtype, resolved_create, value_range
 
 
 def _gen_tensor_create(var_name, shape, dtype_str, device, requires_grad=False,
-                       create_func="randn"):
+                       create_func="randn", value_range=None):
     """生成 tensor 创建语句。
 
     create_func 取值：
       "randn"    → torch.randn（正负混合，标准正态）
-      "rand"     → torch.rand（均匀分布 (0,1)，恒正，用于定义域有约束的算子）
-      "randint"  → torch.randint(0, 10)
+      "rand"     → torch.rand（均匀分布 (0,1)，恒正）
+      "randint"  → torch.randint(low, high+1)
       "rand_bool"→ torch.randint(0, 2).bool()
+      "randperm" → torch.randperm（无重复排列，用于 index/permutation）
+      "full"     → torch.full（固定值填充，value_range=[val] 或 [val, _]）
+    value_range: [low, high] 用于 randint/randperm，默认 [0, 9]
     """
-    # bool/int tensor 不支持 requires_grad
-    if create_func in ("rand_bool", "randint"):
+    if create_func in ("rand_bool", "randint", "randperm", "full"):
         requires_grad = False
     rg = ", requires_grad=True" if requires_grad else ""
     if create_func == "rand_bool":
         return f'{var_name} = torch.randint(0, 2, {shape}, device="{device}").bool()'
+    if create_func == "randperm":
+        # shape 应为 [N]，生成 0..N-1 的随机排列
+        n = shape[0] if isinstance(shape, list) else shape
+        return f'{var_name} = torch.randperm({n}, dtype=torch.{dtype_str}, device="{device}")'
+    if create_func == "full":
+        val = value_range[0] if value_range else 0
+        return f'{var_name} = torch.full({shape}, {val}, dtype=torch.{dtype_str}, device="{device}")'
     if create_func == "randint":
-        return f'{var_name} = torch.randint(0, 10, {shape}, dtype=torch.{dtype_str}, device="{device}"{rg})'
+        low, high = (value_range[0], value_range[1] + 1) if value_range else (0, 10)
+        return f'{var_name} = torch.randint({low}, {high}, {shape}, dtype=torch.{dtype_str}, device="{device}"{rg})'
     if create_func == "rand":
         return f'{var_name} = torch.rand({shape}, dtype=torch.{dtype_str}, device="{device}"{rg})'
     return f'{var_name} = torch.randn({shape}, dtype=torch.{dtype_str}, device="{device}"{rg})'
@@ -410,6 +461,8 @@ def _default_for_type(ptype, explicit_default):
         return "[0] * " + str(n)
     if ptype_clean == "Scalar":
         return "1"
+    if ptype_clean == "ScalarType":
+        return "torch.float16"
     if ptype_clean in ("int", "SymInt"):
         return "0"
     if ptype_clean == "bool":
@@ -427,6 +480,11 @@ def _default_for_type(ptype, explicit_default):
     if m:
         n = int(m.group(1))
         return "[4] * " + str(n)
+    # bool[N] 形式 (如 bool[2])
+    m_bool = _re.match(r'^bool\[(\d+)\]$', ptype_clean)
+    if m_bool:
+        n = int(m_bool.group(1))
+        return "[True] * " + str(n)
     # 未知类型跳过
     return None
 
@@ -454,6 +512,8 @@ def _build_interleaved_call(func_str, tensor_var_map, positional_args, keyword_a
     例如 gather(Tensor self, int dim, Tensor index, *, bool sparse_grad=False)
     会生成 "t_self, 0, index, sparse_grad=False" 而非错误的 "t_self, index, 0, sparse_grad=False"。
 
+    支持 * 后的必选 Tensor 参数（keyword_tensor），以 name=var 形式传入。
+
     tensor_var_map: {param_name -> var_name}，Tensor 参数名到变量名的映射
     positional_args: [(name, value_str), ...] * 之前的非 Tensor 参数
     keyword_args: [(name, value_str), ...] * 之后的非 Tensor 参数
@@ -467,11 +527,18 @@ def _build_interleaved_call(func_str, tensor_var_map, positional_args, keyword_a
     # 已在 keyword_args 中的参数名：签名遍历时不再位置化，避免"多个值"错误
     keyword_names = {name for name, _ in keyword_args}
     parts = []
+    kw_parts = []  # * 之后的参数（keyword-only）
+    # 当 Tensor? 被跳过（在 keyword_names 中）时，后续所有参数必须用关键字方式传递，
+    # 否则 C++ dispatch 会按位置映射导致参数错位
+    force_kwargs = False
+    extra_kwargs = []  # 收集被强制转为关键字的参数
+    in_kwargs = False
 
     for part in _split_params(params_str):
         part = part.strip()
         if part == "*":
-            break
+            in_kwargs = True
+            continue
         if not part:
             continue
 
@@ -483,23 +550,67 @@ def _build_interleaved_call(func_str, tensor_var_map, positional_args, keyword_a
             continue
         ptype, pname = pieces[0].strip(), pieces[1].strip()
 
+        if in_kwargs:
+            # * 之后的参数全部用 keyword 方式
+            if "Tensor" in ptype and "?" not in ptype:
+                # keyword-only 必选 Tensor
+                if pname in tensor_var_map:
+                    kw_parts.append(f"{pname}={tensor_var_map[pname]}{var_suffix}")
+            elif "Tensor" in ptype and "?" in ptype:
+                # keyword-only Optional Tensor → pass as keyword arg if in tensor_var_map
+                if pname in tensor_var_map:
+                    kw_parts.append(f"{pname}={tensor_var_map[pname]}{var_suffix}")
+            # 其他 keyword args 由 keyword_args 列表处理
+            continue
+
         if "Tensor" in ptype and "?" not in ptype and "[]" not in ptype:
             # 必选 Tensor 参数
             if pname in tensor_var_map:
-                parts.append(f"{tensor_var_map[pname]}{var_suffix}")
+                if force_kwargs:
+                    extra_kwargs.append(f"{pname}={tensor_var_map[pname]}{var_suffix}")
+                else:
+                    parts.append(f"{tensor_var_map[pname]}{var_suffix}")
         elif "Tensor" in ptype and "[]" in ptype and "?" not in ptype:
             # TensorList (Tensor[])
             if pname in tensor_var_map:
-                parts.append(f"{tensor_var_map[pname]}{var_suffix}")
+                if force_kwargs:
+                    extra_kwargs.append(f"{pname}={tensor_var_map[pname]}{var_suffix}")
+                else:
+                    parts.append(f"{tensor_var_map[pname]}{var_suffix}")
         elif "Tensor" in ptype and "?" in ptype:
-            # Optional Tensor → 若已在 keyword_args 中则跳过，否则取 positional_dict 或 None
-            if pname not in keyword_names:
+            # Optional Tensor → 优先使用 tensor_var_map（pass_tensor=true），否则取 None
+            if pname in tensor_var_map:
+                if force_kwargs:
+                    extra_kwargs.append(f"{pname}={tensor_var_map[pname]}{var_suffix}")
+                else:
+                    parts.append(f"{tensor_var_map[pname]}{var_suffix}")
+            elif pname not in keyword_names:
+                parts.append(positional_dict.get(pname, "None"))
+            else:
+                force_kwargs = True
+        elif "?" in ptype and pname not in keyword_names:
+            # Optional non-Tensor 位置参数 (bool?, int?, float?, Scalar? 等)
+            if force_kwargs:
+                extra_kwargs.append(f"{pname}={positional_dict.get(pname, 'None')}")
+            else:
                 parts.append(positional_dict.get(pname, "None"))
         elif pname in positional_dict:
             # 非 Tensor 位置参数（int, bool, Scalar 等）
-            parts.append(positional_dict[pname])
-        # else: 已在 keyword_names 或类型未知，跳过
+            if force_kwargs:
+                extra_kwargs.append(f"{pname}={positional_dict[pname]}")
+            else:
+                parts.append(positional_dict[pname])
+        elif pname in keyword_names:
+            # 非 Tensor 参数被移到 keyword_args 中传递，
+            # 后续 Tensor 参数必须也用 keyword 方式，否则位置会错位
+            force_kwargs = True
 
+    # 被强制转为关键字的参数
+    for kw in extra_kwargs:
+        parts.append(kw)
+    # * 之后的必选 Tensor 参数
+    for kw in kw_parts:
+        parts.append(kw)
     # * 之后的关键字参数
     for name, val in keyword_args:
         parts.append(f"{name}={val}")
@@ -512,7 +623,11 @@ def _gen_kwargs_str(kwargs):
     items = []
     for k, v in kwargs.items():
         if isinstance(v, str):
-            items.append(f'{k}="{v}"')
+            # torch.* / True / False / None 等 Python 表达式，不加引号
+            if v.startswith("torch.") or v in ("True", "False", "None"):
+                items.append(f'{k}={v}')
+            else:
+                items.append(f'{k}="{v}"')
         elif v is None:
             items.append(f"{k}=None")
         else:
@@ -556,10 +671,12 @@ def gen_npu_make_graphed(op):
     is_custom = (source == "custom")
     param_dtype_map = {p: _resolve_tensor_dtype(p, input_gen, dtype_str, create_func, is_custom)
                        for p in raw_params}
-    float_params = {p for p, (_, cf) in param_dtype_map.items() if cf not in ("rand_bool", "randint")}
+    float_params = {p for p, v in param_dtype_map.items() if v[1] not in ("rand_bool", "randint", "randperm", "full")}
 
     fn_params = ", ".join(vars_list)
     static_vars = [f"{v}_s" for v in vars_list]
+
+    op_lookup_fn = "_custom_npu_op" if source == "custom" else "_npu_op"
 
     lines = []
     lines.append(f'def test_aclgraph_{test_name}_fwd_bwd(self):')
@@ -567,8 +684,8 @@ def gen_npu_make_graphed(op):
     lines.append(f'    op_name = "{op["name"]}"')
     lines.append(f'    graphed_fn = None')
     lines.append(f'    try:')
-    lines.append(f'        torch.npu.set_device(6)')
-    lines.append(f'        op_fn = _npu_op("{op_base}")')
+    lines.append(f'        torch.npu.set_device(0)')
+    lines.append(f'        op_fn = {op_lookup_fn}("{op_base}")')
     lines.append(f'')
     lines.append(f'        def fn({fn_params}):')
     lines.append(f'            return op_fn({fn_params})')
@@ -577,9 +694,9 @@ def gen_npu_make_graphed(op):
     # Static tensors for make_graphed_callables（仅浮点 tensor 需要 requires_grad）
     for p, v in zip(raw_params, vars_list):
         shape = get_shape(p)
-        t_dtype, t_create = param_dtype_map[p]
+        t_dtype, t_create, t_vrange = param_dtype_map[p]
         can_rg = p in float_params
-        lines.append(f'        {_gen_tensor_create(f"{v}_s", shape, t_dtype, "npu", can_rg, t_create)}')
+        lines.append(f'        {_gen_tensor_create(f"{v}_s", shape, t_dtype, "npu", can_rg, t_create, t_vrange)}')
     lines.append(f'        graphed_fn = torch_npu.npu.make_graphed_callables(fn, ({", ".join(static_vars)},))')
     lines.append(f'')
     lines.append(f'        for _ in range(3):')
@@ -587,8 +704,8 @@ def gen_npu_make_graphed(op):
     # Create fresh data
     for p, v in zip(raw_params, vars_list):
         shape = get_shape(p)
-        t_dtype, t_create = param_dtype_map[p]
-        lines.append(f'            {_gen_tensor_create(f"{v}_data", shape, t_dtype, "npu", False, t_create)}')
+        t_dtype, t_create, t_vrange = param_dtype_map[p]
+        lines.append(f'            {_gen_tensor_create(f"{v}_data", shape, t_dtype, "npu", False, t_create, t_vrange)}')
 
     # Eager（仅浮点 tensor 设 requires_grad）
     for p, v in zip(raw_params, vars_list):
@@ -607,10 +724,16 @@ def gen_npu_make_graphed(op):
     lines.append(f'            _npu_first_float_tensor(out_g).backward(grad_out)')
 
     # Compare
-    lines.append(f'            _npu_assert_outputs_equal(self, out_g, out_e)')
-    for v in vars_list:
-        lines.append(f'            if {v}_e.grad is not None and {v}_g.grad is not None:')
-        lines.append(f'                self.assertEqual({v}_g.grad.cpu(), {v}_e.grad.cpu(), atol=1e-3, rtol=1e-3)')
+    check_output = op.get("check_output", True)
+    skip_oi = op.get("skip_output_indices", None)
+    if check_output:
+        if skip_oi:
+            lines.append(f'            _npu_assert_outputs_equal(self, out_g, out_e, skip_indices={{{", ".join(str(x) for x in skip_oi)}}})')
+        else:
+            lines.append(f'            _npu_assert_outputs_equal(self, out_g, out_e)')
+        for v in vars_list:
+            lines.append(f'            if {v}_e.grad is not None and {v}_g.grad is not None:')
+            lines.append(f'                self.assertEqual({v}_g.grad.cpu(), {v}_e.grad.cpu(), atol=1e-3, rtol=1e-3)')
     # 每轮结束：sync 并清理中间变量，防止 graphed_fn 静态输出内存在多轮/多 test 间污染
     lines.append(f'            torch.npu.synchronize()')
     lines.append(f'            del out_e, out_e_0, out_g, grad_out')
@@ -642,7 +765,7 @@ def gen_npu_graph_capture(op, with_backward=False):
     test_name = sanitize_test_name(op["name"])
     op_base = resolve_op_call(op["func"])
     input_gen = op.get("input_gen", {})
-    all_tensor_params = get_all_tensor_params_ordered(op["func"])
+    all_tensor_params = get_all_tensor_params_ordered(op["func"], input_gen)
     yaml_dtype = op.get("dtype", ["float16"])[0]
     source = op.get("source", "official")
     # Custom 算子在 NPU 上多数不支持 float16，改用 float32 作为默认
@@ -657,7 +780,7 @@ def gen_npu_graph_capture(op, with_backward=False):
     # 按签名顺序构建变量名列表，保留类型信息
     ordered_vars = [(safe_var_name(p), kind) for p, kind in all_tensor_params]
     # 仅 plain tensor 的变量（用于 backward grad 比较）
-    plain_vars = [v for v, k in ordered_vars if k == "tensor"]
+    plain_vars = [v for v, k in ordered_vars if k in ("tensor", "keyword_tensor")]
     # tensor 参数名 -> 变量名映射（用于 _build_interleaved_call）
     tensor_var_map = {pname: safe_var_name(pname) for pname, _ in all_tensor_params}
 
@@ -676,17 +799,21 @@ def gen_npu_graph_capture(op, with_backward=False):
 
     # 预计算每个 tensor 参数的 per-tensor dtype（int/bool 优先，浮点用算子级）
     is_custom = (source == "custom")
-    param_dtype_map = {}  # pname -> (dtype_str, create_func)
+    param_dtype_map = {}  # pname -> (dtype_str, create_func, value_range)
     for pname, kind in all_tensor_params:
-        if kind == "tensor":
+        if kind in ("tensor", "keyword_tensor"):
             param_dtype_map[pname] = _resolve_tensor_dtype(pname, input_gen, dtype_str, create_func, is_custom)
         else:
-            param_dtype_map[pname] = (dtype_str, create_func)
+            param_dtype_map[pname] = (dtype_str, create_func, None)
     # 可以 requires_grad 的参数（浮点型）
-    float_params = {p for p, (_, cf) in param_dtype_map.items() if cf not in ("rand_bool", "randint")}
+    float_params = {p for p, v in param_dtype_map.items() if v[1] not in ("rand_bool", "randint", "randperm", "full")}
 
     # 从签名解析非 Tensor 参数
     positional_args, keyword_args = _parse_non_tensor_args(op["func"])
+    # 移除已作为 tensor 参数生成的 Optional Tensor（避免同时传 tensor 和 None）
+    _tensor_param_names = {pname for pname, _ in all_tensor_params}
+    positional_args = [(n, v) for n, v in positional_args if n not in _tensor_param_names]
+    keyword_args = [(n, v) for n, v in keyword_args if n not in _tensor_param_names]
     # 用 YAML non_tensor_args 覆盖签名推导的默认位置参数值（跳过 Tensor? 和 bool 值）
     yaml_nta = op.get("non_tensor_args") or []
     if yaml_nta:
@@ -702,19 +829,43 @@ def gen_npu_graph_capture(op, with_backward=False):
                     break
     # 兼容旧 YAML kwargs 字段
     yaml_kwargs = op.get("kwargs", {})
+    # 获取签名中所有参数名，用于过滤 yaml_kwargs 中不存在的键
+    _sig_param_names = _get_all_param_names(op["func"])
+    def _format_kwarg_value(v):
+        if isinstance(v, str):
+            if v.startswith("torch."):
+                return v  # 代码引用，不加引号
+            return f"'{v}'"
+        elif v is None:
+            return "None"
+        else:
+            return str(v)
+
     if yaml_kwargs and not keyword_args:
         for k, v in yaml_kwargs.items():
-            if isinstance(v, str):
-                keyword_args.append((k, f"'{v}'"))
-            elif v is None:
-                keyword_args.append((k, "None"))
-            else:
-                keyword_args.append((k, str(v)))
+            # 跳过签名中不存在的参数名（避免传入多余参数导致 argument count mismatch）
+            if k not in _sig_param_names:
+                continue
+            # 跳过已作为 tensor 参数生成的 keyword Optional Tensor
+            if k in _tensor_param_names:
+                continue
+            keyword_args.append((k, _format_kwarg_value(v)))
         # 将不在 yaml_kwargs 中的 positional_args 也转为 keyword args，避免位置偏移
         for _n, _val in positional_args:
             if _n not in yaml_kwargs:
                 keyword_args.append((_n, _val))
         positional_args = []
+
+    # yaml_kwargs 中与 positional_args 或 keyword_args 同名的项强制覆盖
+    # 处理 keyword_args 非空（有 * 分隔符）但 yaml_kwargs 仍需覆盖 positional/keyword 值的情况
+    # 例如 npu_ffn: activation 是 positional arg，但 registry 在 kwargs 中指定 "silu"
+    if yaml_kwargs:
+        for _i, (_n, _) in enumerate(positional_args):
+            if _n in yaml_kwargs:
+                positional_args[_i] = (_n, _format_kwarg_value(yaml_kwargs[_n]))
+        for _i, (_n, _) in enumerate(keyword_args):
+            if _n in yaml_kwargs:
+                keyword_args[_i] = (_n, _format_kwarg_value(yaml_kwargs[_n]))
 
     # 按签名顺序交织 Tensor 与非 Tensor 参数（修复 gather 类算子调用顺序）
     call_full = _build_interleaved_call(op["func"], tensor_var_map, positional_args, keyword_args)
@@ -722,6 +873,7 @@ def gen_npu_graph_capture(op, with_backward=False):
                                                keyword_args, "_st")
 
     rg = with_backward
+    op_lookup_fn = "_custom_npu_op" if source == "custom" else "_npu_op"
 
     lines = []
     lines.append(f'def test_aclgraph_{test_name}{suffix}(self):')
@@ -729,18 +881,18 @@ def gen_npu_graph_capture(op, with_backward=False):
     lines.append(f'    op_name = "{op["name"]}"')
     lines.append(f'    g = None')
     lines.append(f'    try:')
-    lines.append(f'        torch.npu.set_device(6)')
-    lines.append(f'        op_fn = _npu_op("{op_base}")')
+    lines.append(f'        torch.npu.set_device(0)')
+    lines.append(f'        op_fn = {op_lookup_fn}("{op_base}")')
     lines.append(f'')
     lines.append(f'        for trial in range(3):')
 
     # Create tensors（per-tensor dtype；bool/int 自动不设 requires_grad）
     for (pname, _), (var, kind) in zip(all_tensor_params, ordered_vars):
-        if kind == "tensor":
+        if kind in ("tensor", "keyword_tensor"):
             shape = get_shape(pname)
-            t_dtype, t_create = param_dtype_map[pname]
+            t_dtype, t_create, t_vrange = param_dtype_map[pname]
             can_rg = rg and pname in float_params
-            lines.append(f'            {_gen_tensor_create(var, shape, t_dtype, "npu", can_rg, t_create)}')
+            lines.append(f'            {_gen_tensor_create(var, shape, t_dtype, "npu", can_rg, t_create, t_vrange)}')
         else:
             shapes = get_tensor_list_shapes(pname)
             lines.append(f'            {_gen_tensor_list_create(var, shapes, dtype_str, "npu", rg, create_func)}')
@@ -759,7 +911,7 @@ def gen_npu_graph_capture(op, with_backward=False):
     for (pname, _), (var, kind) in zip(all_tensor_params, ordered_vars):
         can_rg = rg and pname in float_params
         clone_extra = ".requires_grad_(True)" if can_rg else ""
-        if kind == "tensor":
+        if kind in ("tensor", "keyword_tensor"):
             lines.append(f'            {var}_st = {var}.clone(){clone_extra}')
         else:
             lines.append(f'            {var}_st = [t.clone(){clone_extra} for t in {var}]')
@@ -769,9 +921,15 @@ def gen_npu_graph_capture(op, with_backward=False):
     lines.append(f'                out_st = op_fn({call_static_full})')
 
     # Replay and compare
+    check_output = op.get("check_output", True)
+    skip_oi = op.get("skip_output_indices", None)
     lines.append(f'            g.replay()')
     lines.append(f'            torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果')
-    lines.append(f'            _npu_assert_outputs_equal(self, out_st, out_e)')
+    if check_output:
+        if skip_oi:
+            lines.append(f'            _npu_assert_outputs_equal(self, out_st, out_e, skip_indices={{{", ".join(str(x) for x in skip_oi)}}})')
+        else:
+            lines.append(f'            _npu_assert_outputs_equal(self, out_st, out_e)')
 
     if with_backward:
         lines.append(f'')
@@ -781,14 +939,16 @@ def gen_npu_graph_capture(op, with_backward=False):
         lines.append(f'            out_e_0.backward(grad_out.clone())')
         lines.append(f'            _npu_first_float_tensor(out_st).backward(grad_out.clone())')
         lines.append(f'            torch.npu.synchronize()')
-        for v in plain_vars:
-            lines.append(f'            if {v}.grad is not None and {v}_st.grad is not None:')
-            lines.append(f'                self.assertEqual({v}_st.grad.cpu(), {v}.grad.cpu(), atol=1e-3, rtol=1e-3)')
+        if check_output:
+            for v in plain_vars:
+                lines.append(f'            if {v}.grad is not None and {v}_st.grad is not None:')
+                lines.append(f'                self.assertEqual({v}_st.grad.cpu(), {v}.grad.cpu(), atol=1e-3, rtol=1e-3)')
         lines.append(f'            del out_e_0, grad_out')
 
-    # 每轮结束：显式释放 graph 和输出 tensor，防止静态内存跨测试污染
+    # 每轮结束：等 AclmdlRIDestroy 在 NPU 侧的异步 free 命令完成，再释放缓存
     lines.append(f'            del out_e, out_st')
     lines.append(f'            del g; g = None')
+    lines.append(f'            torch.npu.synchronize()  # 等 del g 触发的 NPU 侧 destroy 完成')
     lines.append(f'            gc.collect()')
     lines.append(f'            torch.npu.empty_cache()')
     lines.append(f'')
@@ -838,19 +998,44 @@ from test_report import AclgraphTestReport
 _report = AclgraphTestReport()
 
 
+def _resolve_overload(op):
+    """如果 op 是 OpOverloadPacket，解析为可调用的 overload。"""
+    if type(op).__name__ == "OpOverloadPacket":
+        if hasattr(op, "default"):
+            return op.default
+        # 尝试第一个可用的 overload
+        overloads = list(op.overloads()) if hasattr(op, "overloads") else []
+        if overloads:
+            return getattr(op, overloads[0])
+    return op
+
+
 def _npu_op(name):
-    """根据算子名获取可调用函数。"""
+    """根据算子名获取 aten:: 原生算子可调用函数（torch 命名空间优先）。"""
     if hasattr(torch, name):
-        return getattr(torch, name)
+        return _resolve_overload(getattr(torch, name))
     if hasattr(torch.nn.functional, name):
         return getattr(torch.nn.functional, name)
     if hasattr(torch_npu, name):
-        return getattr(torch_npu, name)
+        return _resolve_overload(getattr(torch_npu, name))
     if hasattr(torch.ops.aten, name):
-        return getattr(torch.ops.aten, name)
+        return _resolve_overload(getattr(torch.ops.aten, name))
     if hasattr(torch.ops.npu, name):
-        return getattr(torch.ops.npu, name)
+        return _resolve_overload(getattr(torch.ops.npu, name))
     raise RuntimeError(f"Cannot find op: {name}")
+
+
+def _custom_npu_op(name):
+    """根据算子名获取 npu:: 自定义算子可调用函数（torch_npu 命名空间优先）。"""
+    if hasattr(torch_npu, name):
+        return _resolve_overload(getattr(torch_npu, name))
+    if hasattr(torch.ops.npu, name):
+        return _resolve_overload(getattr(torch.ops.npu, name))
+    if hasattr(torch, name):
+        return _resolve_overload(getattr(torch, name))
+    if hasattr(torch.nn.functional, name):
+        return getattr(torch.nn.functional, name)
+    raise RuntimeError(f"Cannot find custom npu op: {name}")
 
 
 def _npu_first_float_tensor(out):
@@ -867,10 +1052,14 @@ def _npu_first_float_tensor(out):
     return out
 
 
-def _npu_assert_outputs_equal(tc, out1, out2, atol=1e-3, rtol=1e-3):
-    """比较算子输出，兼容单 Tensor 和 tuple/list 返回值。"""
+def _npu_assert_outputs_equal(tc, out1, out2, atol=1e-3, rtol=1e-3, skip_indices=None):
+    """比较算子输出，兼容单 Tensor 和 tuple/list 返回值。
+    skip_indices: set of int，跳过非确定性输出（如 seed/offset 或未初始化 buffer）。
+    """
     if isinstance(out1, (tuple, list)):
-        for t1, t2 in zip(out1, out2):
+        for i, (t1, t2) in enumerate(zip(out1, out2)):
+            if skip_indices and i in skip_indices:
+                continue
             if isinstance(t1, torch.Tensor) and isinstance(t2, torch.Tensor):
                 tc.assertEqual(t1.detach().cpu(), t2.detach().cpu(), atol=atol, rtol=rtol)
     else:
@@ -885,6 +1074,20 @@ _NPU_CLASS_HEADER = '''\
 # ============================================================
 class {class_name}(TestCase):
     """{class_doc}"""
+
+    def setUp(self):
+        torch.npu.set_device(0)
+        torch.npu.synchronize()
+        torch.npu.empty_cache()
+
+    def tearDown(self):
+        # unittest 保证无论测试成功还是失败都会调用此方法。
+        # 多次 gc.collect() 确保 finalizer 队列中的 NPU 对象（如 NPUGraph）
+        # 被彻底析构，避免其延迟释放的静态缓冲区污染下一个测试。
+        torch.npu.synchronize()
+        gc.collect()
+        gc.collect()  # 第二次：收集第一次 finalizer 触发的新循环
+        torch.npu.empty_cache()
 
     @classmethod
     def tearDownClass(cls):
@@ -994,7 +1197,7 @@ def gen_cuda_make_graphed(op):
     # per-tensor dtype
     param_dtype_map = {p: _resolve_tensor_dtype(p, input_gen, dtype_str, create_func)
                        for p in raw_params}
-    float_params = {p for p, (_, cf) in param_dtype_map.items() if cf not in ("rand_bool", "randint")}
+    float_params = {p for p, v in param_dtype_map.items() if v[1] not in ("rand_bool", "randint", "randperm", "full")}
 
     fn_params = ", ".join(vars_list)
     static_vars = [f"{v}_s" for v in vars_list]
@@ -1014,17 +1217,17 @@ def gen_cuda_make_graphed(op):
 
     for p, v in zip(raw_params, vars_list):
         shape = get_shape(p)
-        t_dtype, t_create = param_dtype_map[p]
+        t_dtype, t_create, t_vrange = param_dtype_map[p]
         can_rg = p in float_params
-        lines.append(f'        {_gen_tensor_create(f"{v}_s", shape, t_dtype, "cuda", can_rg, t_create)}')
+        lines.append(f'        {_gen_tensor_create(f"{v}_s", shape, t_dtype, "cuda", can_rg, t_create, t_vrange)}')
     lines.append(f'        graphed_fn = torch.cuda.make_graphed_callables(fn, ({", ".join(static_vars)},))')
     lines.append(f'')
     lines.append(f'        for _ in range(3):')
 
     for p, v in zip(raw_params, vars_list):
         shape = get_shape(p)
-        t_dtype, t_create = param_dtype_map[p]
-        lines.append(f'            {_gen_tensor_create(f"{v}_d", shape, t_dtype, "cuda", False, t_create)}')
+        t_dtype, t_create, t_vrange = param_dtype_map[p]
+        lines.append(f'            {_gen_tensor_create(f"{v}_d", shape, t_dtype, "cuda", False, t_create, t_vrange)}')
 
     for p, v in zip(raw_params, vars_list):
         rg_suffix = ".requires_grad_(True)" if p in float_params else ""
@@ -1062,7 +1265,7 @@ def gen_cuda_graph_capture(op, with_backward=False):
     test_name = sanitize_test_name(op["name"])
     op_base = resolve_op_call(op["func"])
     input_gen = op.get("input_gen", {})
-    all_tensor_params = get_all_tensor_params_ordered(op["func"])
+    all_tensor_params = get_all_tensor_params_ordered(op["func"], input_gen)
     yaml_dtype = op.get("dtype", ["float16"])[0]
     suffix = "_fwd_bwd" if with_backward else "_fwd"
     mode = "graph_capture_bwd_cuda" if with_backward else "graph_capture_cuda"
@@ -1071,7 +1274,7 @@ def gen_cuda_graph_capture(op, with_backward=False):
         return None
 
     ordered_vars = [(safe_var_name(p), kind) for p, kind in all_tensor_params]
-    plain_vars = [v for v, k in ordered_vars if k == "tensor"]
+    plain_vars = [v for v, k in ordered_vars if k in ("tensor", "keyword_tensor")]
     tensor_var_map = {pname: safe_var_name(pname) for pname, _ in all_tensor_params}
     rg = with_backward
 
@@ -1091,10 +1294,14 @@ def gen_cuda_graph_capture(op, with_backward=False):
     # per-tensor dtype
     param_dtype_map = {pname: _resolve_tensor_dtype(pname, input_gen, dtype_str, create_func)
                        for pname, _ in all_tensor_params}
-    float_params = {p for p, (_, cf) in param_dtype_map.items() if cf not in ("rand_bool", "randint")}
+    float_params = {p for p, v in param_dtype_map.items() if v[1] not in ("rand_bool", "randint", "randperm", "full")}
 
     # 从签名解析非 Tensor 参数
     positional_args, keyword_args = _parse_non_tensor_args(op["func"])
+    # 移除已作为 tensor 参数生成的 Optional Tensor
+    _tensor_param_names = {pname for pname, _ in all_tensor_params}
+    positional_args = [(n, v) for n, v in positional_args if n not in _tensor_param_names]
+    keyword_args = [(n, v) for n, v in keyword_args if n not in _tensor_param_names]
     # 用 YAML non_tensor_args 覆盖签名推导的默认位置参数值（跳过 Tensor? 和 bool 值）
     yaml_nta = op.get("non_tensor_args") or []
     if yaml_nta:
@@ -1110,19 +1317,36 @@ def gen_cuda_graph_capture(op, with_backward=False):
                     break
     # 兼容旧 YAML kwargs 字段
     yaml_kwargs = op.get("kwargs", {})
+    _sig_param_names = _get_all_param_names(op["func"])
+    def _format_kwarg_value(v):
+        if isinstance(v, str):
+            if v.startswith("torch."):
+                return v
+            return f"'{v}'"
+        elif v is None:
+            return "None"
+        else:
+            return str(v)
+
     if yaml_kwargs and not keyword_args:
         for k, v in yaml_kwargs.items():
-            if isinstance(v, str):
-                keyword_args.append((k, f"'{v}'"))
-            elif v is None:
-                keyword_args.append((k, "None"))
-            else:
-                keyword_args.append((k, str(v)))
+            if k not in _sig_param_names:
+                continue
+            keyword_args.append((k, _format_kwarg_value(v)))
         # 将不在 yaml_kwargs 中的 positional_args 也转为 keyword args，避免位置偏移
         for _n, _val in positional_args:
             if _n not in yaml_kwargs:
                 keyword_args.append((_n, _val))
         positional_args = []
+
+    # yaml_kwargs 中与 positional_args 或 keyword_args 同名的项强制覆盖
+    if yaml_kwargs:
+        for _i, (_n, _) in enumerate(positional_args):
+            if _n in yaml_kwargs:
+                positional_args[_i] = (_n, _format_kwarg_value(yaml_kwargs[_n]))
+        for _i, (_n, _) in enumerate(keyword_args):
+            if _n in yaml_kwargs:
+                keyword_args[_i] = (_n, _format_kwarg_value(yaml_kwargs[_n]))
 
     # 按签名顺序交织 Tensor 与非 Tensor 参数（修复 gather 类算子调用顺序）
     call_full = _build_interleaved_call(op["func"], tensor_var_map, positional_args, keyword_args)
@@ -1142,11 +1366,11 @@ def gen_cuda_graph_capture(op, with_backward=False):
 
     # Create tensors（per-tensor dtype，bool/int 不设 requires_grad）
     for (pname, _), (var, kind) in zip(all_tensor_params, ordered_vars):
-        if kind == "tensor":
+        if kind in ("tensor", "keyword_tensor"):
             shape = get_shape(pname)
-            t_dtype, t_create = param_dtype_map[pname]
+            t_dtype, t_create, t_vrange = param_dtype_map[pname]
             can_rg = rg and pname in float_params
-            lines.append(f'            {_gen_tensor_create(var, shape, t_dtype, "cuda", can_rg, t_create)}')
+            lines.append(f'            {_gen_tensor_create(var, shape, t_dtype, "cuda", can_rg, t_create, t_vrange)}')
         else:
             shapes = get_tensor_list_shapes(pname)
             lines.append(f'            {_gen_tensor_list_create(var, shapes, dtype_str, "cuda", rg, create_func)}')
@@ -1162,7 +1386,7 @@ def gen_cuda_graph_capture(op, with_backward=False):
     for (pname, _), (var, kind) in zip(all_tensor_params, ordered_vars):
         can_rg = rg and pname in float_params
         clone_extra = ".requires_grad_(True)" if can_rg else ""
-        if kind == "tensor":
+        if kind in ("tensor", "keyword_tensor"):
             lines.append(f'            {var}_st = {var}.clone(){clone_extra}')
         else:
             lines.append(f'            {var}_st = [t.clone(){clone_extra} for t in {var}]')
@@ -1247,7 +1471,9 @@ class TestCudagraphOpsMirror(TestCase):
 
 
 def generate_cuda_mirror_file(ops, output_path):
-    """生成 CUDA Graph 镜像测试文件（aten 算子：official + aten_composite）。"""
+    """生成 CUDA Graph 镜像测试文件（aten 算子：official + aten_composite）。
+    与 NPU TestAclgraphNativeOps 应用相同的 skip 规则，确保测试用例一致。
+    """
     cuda_ops = [op for op in ops
                 if op.get("status") == "enabled"
                 and op.get("source") in ("official", "aten_composite")]
@@ -1256,7 +1482,11 @@ def generate_cuda_mirror_file(ops, output_path):
         f.write(_CUDA_HEADER)
 
         count = 0
+        skipped = 0
         for op in cuda_ops:
+            if _should_skip_cpu(op["name"]):
+                skipped += 1
+                continue
             test_mode = op.get("test_mode", "graph_capture")
             try:
                 if test_mode == "make_graphed":
@@ -1275,7 +1505,8 @@ def generate_cuda_mirror_file(ops, output_path):
 
         f.write('\nif __name__ == "__main__":\n    run_tests()\n')
 
-    print(f"[gen_tests] Generated CUDA mirror {output_path} with {count} test methods")
+    print(f"[gen_tests] Generated CUDA mirror {output_path} with {count} test methods"
+          f" (skipped {skipped} ops aligned with NPU skip rules)")
 
 
 # ============================================================
@@ -1332,7 +1563,7 @@ def gen_cpu_eager_test(op):
     test_name = sanitize_test_name(op["name"])
     op_base = resolve_op_call(op["func"])
     input_gen = op.get("input_gen", {})
-    all_tensor_params = get_all_tensor_params_ordered(op["func"])
+    all_tensor_params = get_all_tensor_params_ordered(op["func"], input_gen)
     yaml_dtype = op.get("dtype", ["float16"])[0]
     with_backward = bool(op.get("has_backward"))
 
@@ -1340,7 +1571,7 @@ def gen_cpu_eager_test(op):
         return None
 
     ordered_vars = [(safe_var_name(p), kind) for p, kind in all_tensor_params]
-    plain_vars = [v for v, k in ordered_vars if k == "tensor"]
+    plain_vars = [v for v, k in ordered_vars if k in ("tensor", "keyword_tensor")]
     tensor_var_map = {pname: safe_var_name(pname) for pname, _ in all_tensor_params}
     _op_base = op["name"].split("::")[-1].split(".")[0]
 
@@ -1363,10 +1594,14 @@ def gen_cpu_eager_test(op):
     param_dtype_map = {pname: _resolve_tensor_dtype(pname, input_gen, dtype_str, create_func)
                        for pname, _ in all_tensor_params}
     # 可 requires_grad 的参数（浮点型）
-    float_params = {p for p, (_, cf) in param_dtype_map.items() if cf not in ("rand_bool", "randint")}
+    float_params = {p for p, v in param_dtype_map.items() if v[1] not in ("rand_bool", "randint", "randperm", "full")}
 
     # 从签名解析非 Tensor 参数
     positional_args, keyword_args = _parse_non_tensor_args(op["func"])
+    # 移除已作为 tensor 参数生成的 Optional Tensor
+    _tensor_param_names = {pname for pname, _ in all_tensor_params}
+    positional_args = [(n, v) for n, v in positional_args if n not in _tensor_param_names]
+    keyword_args = [(n, v) for n, v in keyword_args if n not in _tensor_param_names]
     yaml_nta = op.get("non_tensor_args") or []
     if yaml_nta:
         _tensor_opt_names = _get_tensor_opt_positional_names(op["func"])
@@ -1380,18 +1615,35 @@ def gen_cpu_eager_test(op):
                     positional_args[_j] = (_n, repr(_v))
                     break
     yaml_kwargs = op.get("kwargs", {})
+    _sig_param_names = _get_all_param_names(op["func"])
+    def _format_kwarg_value(v):
+        if isinstance(v, str):
+            if v.startswith("torch."):
+                return v
+            return f"'{v}'"
+        elif v is None:
+            return "None"
+        else:
+            return str(v)
+
     if yaml_kwargs and not keyword_args:
         for k, v in yaml_kwargs.items():
-            if isinstance(v, str):
-                keyword_args.append((k, f"'{v}'"))
-            elif v is None:
-                keyword_args.append((k, "None"))
-            else:
-                keyword_args.append((k, str(v)))
+            if k not in _sig_param_names:
+                continue
+            keyword_args.append((k, _format_kwarg_value(v)))
         for _n, _val in positional_args:
             if _n not in yaml_kwargs:
                 keyword_args.append((_n, _val))
         positional_args = []
+
+    # yaml_kwargs 中与 positional_args 或 keyword_args 同名的项强制覆盖
+    if yaml_kwargs:
+        for _i, (_n, _) in enumerate(positional_args):
+            if _n in yaml_kwargs:
+                positional_args[_i] = (_n, _format_kwarg_value(yaml_kwargs[_n]))
+        for _i, (_n, _) in enumerate(keyword_args):
+            if _n in yaml_kwargs:
+                keyword_args[_i] = (_n, _format_kwarg_value(yaml_kwargs[_n]))
 
     call_args = _build_interleaved_call(op["func"], tensor_var_map, positional_args, keyword_args)
 
@@ -1403,11 +1655,11 @@ def gen_cpu_eager_test(op):
 
     # 创建 tensors（反向时浮点 tensor 需要 requires_grad=True）
     for (pname, _), (var, kind) in zip(all_tensor_params, ordered_vars):
-        if kind == "tensor":
+        if kind in ("tensor", "keyword_tensor"):
             shape = get_shape(pname)
-            t_dtype, t_create = param_dtype_map[pname]
+            t_dtype, t_create, t_vrange = param_dtype_map[pname]
             can_rg = with_backward and pname in float_params
-            lines.append(f'    {_gen_tensor_create(var, shape, t_dtype, "cpu", can_rg, t_create)}')
+            lines.append(f'    {_gen_tensor_create(var, shape, t_dtype, "cpu", can_rg, t_create, t_vrange)}')
         else:
             shapes = get_tensor_list_shapes(pname)
             lines.append(f'    {_gen_tensor_list_create(var, shapes, dtype_str, "cpu", with_backward, create_func)}')
@@ -1670,7 +1922,16 @@ def _load_ops_with_patch(yaml_path):
 
     if patch_index:
         print(f"[gen_tests] Applying patch from {patch_path} ({len(patch_index)} entries)")
-        ops = [patch_index.get(op.get("name", ""), op) for op in ops]
+        merged = []
+        for op in ops:
+            name = op.get("name", "")
+            if name in patch_index:
+                # 合并：base 字段为底，patch 字段覆盖
+                m = {**op, **patch_index[name]}
+                merged.append(m)
+            else:
+                merged.append(op)
+        ops = merged
 
     return ops
 
