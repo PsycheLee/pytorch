@@ -170,7 +170,7 @@ at::Tensor& NPUNativeOpApiFunctions::copy_(at::Tensor& self, const at::Tensor& s
 {
     DO_COMPATIBILITY(aclnnInplaceCopy, NPUNativeFunctions::copy_(self, src, non_blocking));
     if (self.numel() == 0) {
-        return self;
+        self.resize_(src.sizes());
     }
 
     auto maybe_outnames = at::namedinference::compute_broadcast_outnames(self, src);
