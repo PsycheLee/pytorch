@@ -13,6 +13,8 @@ config.allow_buffer_reuse = False
 # inductor debug switch
 config.trace.enabled = True
 
+config.fallback_random = True
+
 # npu hardware params from trion
 target = driver.active.get_current_target()
 device = driver.active.get_current_device()
@@ -47,6 +49,26 @@ class aot_inductor:
     # Path that to be used for dump tensor args before and after triton kernel in output_code.py
     # when debug_kernel_in_run is set.
     dump_path_py = os.environ.get("AOTI_DUMP_PATH_PY", "aoti_dump_py")
+
+
+class _npugraph_trees:
+    def __init__(self):
+        # skip cpu node check, eg: npu_fusion_attention_v3
+        self._disable_cpu_input_check = False
+
+    @property
+    def disable_cpu_input_check(self):
+        return self._disable_cpu_input_check
+
+    @disable_cpu_input_check.setter
+    def disable_cpu_input_check(self, value):
+        self._disable_cpu_input_check = bool(value)
+        # When disable_cpu_input_check is True, set slow_path_cudagraph_asserts to True to skip the CPU check. 
+        if value:
+            torch._inductor.config.triton.slow_path_cudagraph_asserts = False
+
+
+npugraph_trees = _npugraph_trees()
 
 
 traced_fx_graph_cache = os.environ.get("INDUCTOR_ASCEND_FX_GRAPH_CACHE", None)

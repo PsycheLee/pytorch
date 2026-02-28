@@ -499,13 +499,10 @@ class NPUIndexTritonKernel(TritonKernel):
         pass
 
     def initialize_range_tree(self, pid_cache):
-        self.total_numels = 0
         for k, x in self.numels.items():
             if not isinstance(x, sympy.Integer):
                 x = x.subs(V.graph.sizevars.var_to_val)
                 self.numels[k] = x
-            if x > 1:
-                self.total_numels += 1
 
         no_r_dim = not self.inside_reduction or self.numels["r"] == 1
         prefixes = "wvtzyxr"
@@ -1174,7 +1171,10 @@ class NPUIndexTritonKernel(TritonKernel):
     ) -> Union[CSEVariable, Tuple[CSEVariable, ...]]:
         if not self.inside_reduction:
             raise RuntimeError("assert self.inside_reduction")
-        masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}
+        if self.persistent_reduction and self.numof_reduction_axis() == 1:
+            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis if node.name[0] != "r"}
+        else:
+            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}
         self.filter_masks(masks)
         masks = sorted(masks)
         if self._load_mask:
