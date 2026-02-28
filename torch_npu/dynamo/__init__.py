@@ -99,6 +99,14 @@ class _LazyTorchair:
             pid=os.getpid())
 
 
+_global_backend_name = None
+
+
+def _lazy_exec(*args, **kwargs):
+    global _global_backend_name
+    return _get_global_npu_backend(_global_backend_name)(*args, **kwargs)
+
+
 def _get_default_backend(name):
     if not os.path.exists(os.path.join(os.path.dirname(__file__), 'torchair')):
         if _should_print_warning():
@@ -106,20 +114,20 @@ def _get_default_backend(name):
                 "Register eager implementation for the 'npu' backend of dynamo, "
                 "as torch_npu was not compiled with torchair.")
         return _eager_npu_backend
-
-    def _lazy_exec(*args, **kwargs):
-        return _get_global_npu_backend(name)(*args, **kwargs)
-
+    global _global_backend_name
+    _global_backend_name = name
     sys.modules['torchair'] = _LazyTorchair()
     return _lazy_exec
 
 
+def _exec(*args, **kwargs):
+    import torchair
+    config = torchair.CompilerConfig()
+    config.mode = NPUGRAPH_EX_BACKEND
+    return _get_global_npu_backend(NPUGRAPH_EX_BACKEND, config)(*args, **kwargs)
+
+
 def _get_npugraph_ex_backend():
-    def _exec(*args, **kwargs):
-        import torchair
-        config = torchair.CompilerConfig()
-        config.mode = NPUGRAPH_EX_BACKEND
-        return _get_global_npu_backend(NPUGRAPH_EX_BACKEND, config)(*args, **kwargs)
 
     return _exec
 
