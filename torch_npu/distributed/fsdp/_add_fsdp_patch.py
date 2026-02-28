@@ -1,6 +1,8 @@
 from collections import defaultdict, OrderedDict
+from functools import reduce
 from itertools import chain
 from typing import cast, Callable, Optional, Sequence
+import operator
 
 import torch
 from torch import distributed as dist
@@ -43,14 +45,8 @@ class FSDPMemCache:
         cache.free(tensor1)
     """
     def __init__(self, max_memory_gb: float = 4.0):
-        self.max_bytes = max_memory_gb * 1024 ** 3
-        self.current_bytes = 0
-        # (shape, dtype, device) -> list[tensor]
-        self.free_pool = defaultdict(list)
-        # storage_ptr -> key: tensor may be reshaped/viewed, use storage ptr to track its allocate key
-        self.ptr2key: dict[int, tuple] = dict()
-        # storage_ptr -> key: only record tensors in pool
-        self.lru = OrderedDict()
+        self.buffers = defaultdict(list) # dtype -> buffer list
+        self.used = defaultdict(list) # dtype -> buffer list
 
     def _get_storage_ptr(self, tensor: torch.Tensor) -> int:
         return tensor.storage().data_ptr()
@@ -62,60 +58,33 @@ class FSDPMemCache:
         dtype: torch.dtype,
         device: torch.device
     ) -> torch.Tensor:
-        key = (tuple(size), dtype, device)
-        if self.free_pool[key]:
-            tensor = self.free_pool[key].pop()
-            storage_ptr = self._get_storage_ptr(tensor)
-            self.lru.pop(storage_ptr, None)
-            return tensor
+        buffer_list = self.buffers[dtype]
+        used = self.used[dtype]
+        for i, buffer in enumerate(buffer_list):
+            if not used[i]:
+                need_numel = reduce(operator.mul, size)
+                if buffer.numel() < need_numel:
+                    buffer = torch.empty(size, dtype=dtype, device=device)
+                    buffer_list[i] = buffer
+                used[i] = True
+                return buffer[:need_numel].view(size)
 
-        tensor = torch.empty(size, dtype=dtype, device=device)
-        storage_ptr = self._get_storage_ptr(tensor)
-        self.ptr2key[storage_ptr] = key
-        self.current_bytes += tensor.element_size() * tensor.numel()
-        self._evict_if_needed()
-        return tensor
+        buffer = torch.empty(size, dtype=dtype, device=device)
+        buffer_list.append(buffer)
+        used.append(True)
+        return buffer
 
     def free(self, tensor: torch.Tensor):
+        buffer_list = self.buffers[tensor.dtype]
         storage_ptr = self._get_storage_ptr(tensor)
-        key = self.ptr2key.get(storage_ptr)
-        if key is None:
-            # debug
-            print("[FSDPMemCache] Warning: free tensor not in cache")
-            return
-
-        # If tensor was reshaped/viewed, try to get a view with the original allocation shape
-        src_shape = key[0]
-        if tuple(tensor.size()) != src_shape:
-            tensor = tensor.reshape(src_shape)
-            if self._get_storage_ptr(tensor) != storage_ptr:
-                # debug
-                print("[FSDPMemCache] Warning: reshaped tensor has different storage ptr")
-
-        self.free_pool[key].append(tensor)
-        self.lru[storage_ptr] = key
-        self.lru.move_to_end(storage_ptr)
-        self._evict_if_needed()
+        for i, buffer in enumerate(buffer_list):
+            if self._get_storage_ptr(buffer) == storage_ptr:
+                self.used[tensor.dtype][i] = False
+                return
 
     def clear(self):
-        self.free_pool.clear()
-        self.lru.clear()
-        self.current_bytes = 0
-        self.ptr2key.clear()
-
-    def _evict_if_needed(self):
-        # Evict least-recently-used tensors until under limit.
-        while self.current_bytes > self.max_bytes and self.lru:
-            storage_ptr, key = self.lru.popitem(last=False)
-            tensor_list = self.free_pool.get(key)
-            for tensor in tensor_list:
-                if self._get_storage_ptr(tensor) == storage_ptr:
-                    tensor_list.remove(tensor)
-                    self.ptr2key.pop(storage_ptr, None)
-                    self.current_bytes -= tensor.element_size() * tensor.numel()
-                    break
-                # debug
-                print("[FSDPMemCache] Warning: evict tensor not found in pool")
+        self.buffers.clear()
+        self.used.clear()
 
 
 _fsdp_mem_cache = FSDPMemCache()
