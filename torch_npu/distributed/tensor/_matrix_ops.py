@@ -100,7 +100,7 @@ def custom_matmul_strategy(
         if shape2[0] % tensor2.mesh.size(0) == 0:
             strategy_2 = ([Partial()], [Shard(len(shape1)-1), Shard(0)])
             acceptable_shardings.append(strategy_2)
-    else:  # ...nm@...mk=...nk(braodcast)
+    else:  # ...nm@...mk=...nk(broadcast)
         output_shape = torch.broadcast_shapes(shape1[:-2], shape2[:-2]) + (
             shape1[-2],
             shape2[-1],
@@ -148,7 +148,6 @@ def custom_matmul_backward_strategy(
     tensor2: DTensorSpec,
     mask: List[bool],
 ):
-    acceptable_shardings = []
     grad_dim = len(grad.shape)
     tensor1_dim = len(tensor1.shape)
     tensor2_dim = len(tensor2.shape)
