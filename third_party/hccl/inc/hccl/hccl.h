@@ -446,6 +446,7 @@ inline void HcclCommConfigInit(HcclCommConfig *config)
     config->hcclRetryEnable[0] = '\0';
     config->hcclRetryParams[0] = '\0';
     config->hcclBufferName[0] = '\0';
+    config->hcclQos = HCCL_COMM_HCCL_QOS_CONFIG_NOT_SET;
 }
 
 /**
@@ -503,6 +504,16 @@ extern HcclResult HcclCommDeactivateCommMemory(HcclComm comm, void *virPtr);
  * @param nRanks A integer identifying the rank size of the ranks need switch.
  */
 extern HcclResult HcclCommWorkingDevNicSet(HcclComm comm, uint32_t *ranks, bool *useBackup, uint32_t nRanks);
+
+/**
+ * @brief Group Start
+ */
+extern HcclResult HcclGroupStart();
+
+/**
+ * @brief Group End
+ */
+extern HcclResult HcclGroupEnd();
 
 #ifndef OPEN_BUILD_PROJECT
 /**
