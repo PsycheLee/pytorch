@@ -226,7 +226,7 @@ def patch_event_variable_python_type():
         """Return the internal value attribute of EventVariable instance"""
         return self.value
 
-    if "as_python_constant" not in torch._dynamo.variables.streams.EventVariable.dict:
+    if "as_python_constant" not in torch._dynamo.variables.streams.EventVariable.__dict__:
         torch._dynamo.variables.streams.EventVariable.as_python_constant = (
             as_python_constant
         )
