@@ -98,7 +98,7 @@ def custom_matmul_strategy(
                 acceptable_shardings.append(strategy_1)
         # Shard tensor1 and tensor2
         if shape2[0] % tensor2.mesh.size(0) == 0:
-            strategy_2 = ([Partial()], [Shard(len(shape1)-1), Shard(0)])
+            strategy_2 = ([Partial()], [Shard(len(shape1) - 1), Shard(0)])
             acceptable_shardings.append(strategy_2)
     else:  # ...nm@...mk=...nk(broadcast)
         output_shape = torch.broadcast_shapes(shape1[:-2], shape2[:-2]) + (
