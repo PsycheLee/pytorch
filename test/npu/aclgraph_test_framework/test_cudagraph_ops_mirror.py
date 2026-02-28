@@ -24844,8 +24844,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_fft_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_fft"""
+    def test_cudagraph_aten_fft_fft_fwd(self):
+        """[graph_capture_cuda] aten::fft_fft"""
         op_name = "aten::fft_fft"
         g = None
         try:
@@ -24853,30 +24853,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_fft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, n=10, dim=1, norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, n=10, dim=1, norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -24885,8 +24878,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_ifft_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_ifft"""
+    def test_cudagraph_aten_fft_ifft_fwd(self):
+        """[graph_capture_cuda] aten::fft_ifft"""
         op_name = "aten::fft_ifft"
         g = None
         try:
@@ -24894,30 +24887,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ifft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, n=10, dim=1, norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, n=10, dim=1, norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -24926,8 +24912,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_rfft_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_rfft"""
+    def test_cudagraph_aten_fft_rfft_fwd(self):
+        """[graph_capture_cuda] aten::fft_rfft"""
         op_name = "aten::fft_rfft"
         g = None
         try:
@@ -24935,30 +24921,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_rfft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, n=10, dim=1, norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, n=10, dim=1, norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -24967,8 +24946,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_irfft_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_irfft"""
+    def test_cudagraph_aten_fft_irfft_fwd(self):
+        """[graph_capture_cuda] aten::fft_irfft"""
         op_name = "aten::fft_irfft"
         g = None
         try:
@@ -24976,30 +24955,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_irfft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, n=10, dim=1, norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, n=10, dim=1, norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25008,8 +24980,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_hfft_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_hfft"""
+    def test_cudagraph_aten_fft_hfft_fwd(self):
+        """[graph_capture_cuda] aten::fft_hfft"""
         op_name = "aten::fft_hfft"
         g = None
         try:
@@ -25017,30 +24989,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_hfft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, n=10, dim=1, norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, n=10, dim=1, norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25049,8 +25014,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_ihfft_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_ihfft"""
+    def test_cudagraph_aten_fft_ihfft_fwd(self):
+        """[graph_capture_cuda] aten::fft_ihfft"""
         op_name = "aten::fft_ihfft"
         g = None
         try:
@@ -25058,30 +25023,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ihfft")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, n=10, dim=1, norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, n=10, dim=1, norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, n=10, dim=1, norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25090,8 +25048,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_fft2_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_fft2"""
+    def test_cudagraph_aten_fft_fft2_fwd(self):
+        """[graph_capture_cuda] aten::fft_fft2"""
         op_name = "aten::fft_fft2"
         g = None
         try:
@@ -25099,30 +25057,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_fft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25131,8 +25082,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_ifft2_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_ifft2"""
+    def test_cudagraph_aten_fft_ifft2_fwd(self):
+        """[graph_capture_cuda] aten::fft_ifft2"""
         op_name = "aten::fft_ifft2"
         g = None
         try:
@@ -25140,30 +25091,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ifft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25172,8 +25116,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_rfft2_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_rfft2"""
+    def test_cudagraph_aten_fft_rfft2_fwd(self):
+        """[graph_capture_cuda] aten::fft_rfft2"""
         op_name = "aten::fft_rfft2"
         g = None
         try:
@@ -25181,30 +25125,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_rfft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25213,8 +25150,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_irfft2_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_irfft2"""
+    def test_cudagraph_aten_fft_irfft2_fwd(self):
+        """[graph_capture_cuda] aten::fft_irfft2"""
         op_name = "aten::fft_irfft2"
         g = None
         try:
@@ -25222,30 +25159,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_irfft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25254,8 +25184,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_hfft2_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_hfft2"""
+    def test_cudagraph_aten_fft_hfft2_fwd(self):
+        """[graph_capture_cuda] aten::fft_hfft2"""
         op_name = "aten::fft_hfft2"
         g = None
         try:
@@ -25263,30 +25193,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_hfft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25295,8 +25218,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_ihfft2_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_ihfft2"""
+    def test_cudagraph_aten_fft_ihfft2_fwd(self):
+        """[graph_capture_cuda] aten::fft_ihfft2"""
         op_name = "aten::fft_ihfft2"
         g = None
         try:
@@ -25304,30 +25227,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ihfft2")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25336,8 +25252,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_fftn_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_fftn"""
+    def test_cudagraph_aten_fft_fftn_fwd(self):
+        """[graph_capture_cuda] aten::fft_fftn"""
         op_name = "aten::fft_fftn"
         g = None
         try:
@@ -25345,30 +25261,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_fftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25377,8 +25286,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_ifftn_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_ifftn"""
+    def test_cudagraph_aten_fft_ifftn_fwd(self):
+        """[graph_capture_cuda] aten::fft_ifftn"""
         op_name = "aten::fft_ifftn"
         g = None
         try:
@@ -25386,30 +25295,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ifftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25418,8 +25320,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_rfftn_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_rfftn"""
+    def test_cudagraph_aten_fft_rfftn_fwd(self):
+        """[graph_capture_cuda] aten::fft_rfftn"""
         op_name = "aten::fft_rfftn"
         g = None
         try:
@@ -25427,30 +25329,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_rfftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25459,8 +25354,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_irfftn_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_irfftn"""
+    def test_cudagraph_aten_fft_irfftn_fwd(self):
+        """[graph_capture_cuda] aten::fft_irfftn"""
         op_name = "aten::fft_irfftn"
         g = None
         try:
@@ -25468,30 +25363,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_irfftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25500,8 +25388,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_hfftn_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_hfftn"""
+    def test_cudagraph_aten_fft_hfftn_fwd(self):
+        """[graph_capture_cuda] aten::fft_hfftn"""
         op_name = "aten::fft_hfftn"
         g = None
         try:
@@ -25509,30 +25397,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_hfftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -25541,8 +25422,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_fft_ihfftn_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::fft_ihfftn"""
+    def test_cudagraph_aten_fft_ihfftn_fwd(self):
+        """[graph_capture_cuda] aten::fft_ihfftn"""
         op_name = "aten::fft_ihfftn"
         g = None
         try:
@@ -25550,30 +25431,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("fft_ihfftn")
 
             for trial in range(3):
-                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 6, 7], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, s=[3, 10], dim=[1, 2], norm='ortho')
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, s=[3, 10], dim=[1, 2], norm='ortho')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏

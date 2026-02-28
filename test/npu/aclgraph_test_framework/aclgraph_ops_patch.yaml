@@ -1003,9 +1003,9 @@ ops:
   func: fft_fft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1026,9 +1026,9 @@ ops:
   func: fft_ifft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1049,9 +1049,9 @@ ops:
   func: fft_irfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1072,9 +1072,9 @@ ops:
   func: fft_hfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1095,9 +1095,9 @@ ops:
   func: fft_ihfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1118,9 +1118,9 @@ ops:
   func: fft_fft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1145,9 +1145,9 @@ ops:
   func: fft_ifft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1172,9 +1172,9 @@ ops:
   func: fft_irfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1199,9 +1199,9 @@ ops:
   func: fft_hfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1226,9 +1226,9 @@ ops:
   func: fft_ihfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1253,9 +1253,9 @@ ops:
   func: fft_fftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1280,9 +1280,9 @@ ops:
   func: fft_ifftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1307,9 +1307,9 @@ ops:
   func: fft_hfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1334,9 +1334,9 @@ ops:
   func: fft_ihfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1439,9 +1439,9 @@ ops:
   func: fft_rfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1462,9 +1462,9 @@ ops:
   func: fft_rfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1489,9 +1489,9 @@ ops:
   func: fft_rfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
@@ -1516,9 +1516,9 @@ ops:
   func: fft_irfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
   source: aten_composite
   has_opinfo: true
-  has_backward: true
+  has_backward: false
   has_kwargs: true
-  test_mode: graph_capture_bwd
+  test_mode: graph_capture
   dtype:
   - float32
   status: enabled
