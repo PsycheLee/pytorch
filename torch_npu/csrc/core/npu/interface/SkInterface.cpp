@@ -11,7 +11,7 @@ namespace skapi {
 #define GET_FUNC(funcName)           \
     GET_FUNCTION(libascendsk, funcName)
 
-REGISTER_LIBRARY(libascend_sk)
+REGISTER_LIBRARY(libascendsk)
 LOAD_FUNCTION(AclskOptimize)
 LOAD_FUNCTION(AclskScopeBegin)
 LOAD_FUNCTION(AclskScopeEnd)
