@@ -66,6 +66,7 @@ import torch_npu.dynamo
 import torch_npu._C
 import torch_npu._logging
 from torch_npu.utils import patch_getenv
+from torch_npu.utils.utils import _is_interactive_command_line
 import torch_npu._afd
 from torch_npu import profiler
 from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
@@ -314,10 +315,17 @@ _inductor_register_device_op_overrides()
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
 
-if hasattr(sys, 'ps1'):
+if _is_interactive_command_line():
     os.environ["TASK_QUEUE_ENABLE"] = '0'
     warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
                      Do not set it to 1 to prevent some unknown errors")
+
+# Enable transfer_to_npu via environment variable
+_transfer_to_npu_env = os.getenv("TORCH_TRANSFER_TO_NPU", "0")
+if _transfer_to_npu_env == "1":
+    from torch_npu.contrib import transfer_to_npu
+elif _transfer_to_npu_env != "0":
+    raise ValueError(f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported.")
 
 
 # This function is an entrypoint called by PyTorch
