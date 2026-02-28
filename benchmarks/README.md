@@ -2,18 +2,18 @@
 
 ## 简介
 
-为了评测图模式能力，pytorch社区在CI HUD中提供了图模式应用在torchbench仓库的多个模型的加速效果。参考社区的实现，benchmarks提供了对部分指定模型的支持，兼容NPU和GPU。用户可按照此README进行NPU/GPU图模式测试。
+为了评测图模式能力，pytorch社区在CI HUD中提供了图模式应用在torchbench仓库的多个模型的加速效果。参考社区的实现，benchmarks提供了对部分指定模型的支持。用户可按照此README进行NPU图模式测试。
 
 ## Torchbench
 
 ## 准备环境
-0. 部分模型需要安装transformers库，建议安装4.36.0
-    ```
-    pip install transformers==4.36.0
+1. 安装requirements.txt中的依赖包
+    ```shell
+    pip install -r requirements.txt
     ```
 
-1. 下载pytorch/benchmark源码，并切换至指定commit id
-    ```
+2. 下载pytorch/benchmark源码，并切换至指定commit id
+    ```shell
     git clone  https://github.com/pytorch/benchmark.git --depth=1
     cd benchmark
     git remote set-branches origin '9910b31cc17d175a781412fd9ca6f18a4ee04610'
@@ -23,40 +23,87 @@
     ```
 
 ## 准备数据集
-1. 部分模型需要少量数据集，下载与准备详情参考./benchmark/torchbenchmark/data/README.md
+1. 部分模型需要少量数据集，名单如下
     ```
     INPUT_TARBALLS:
         # index file for S3 storage of the input data
+        - pytorch_stargan_inputs.tar.gz
+        - LearningToPaint_inputs.tar.gz
         - speech_transformer_inputs.tar.gz
-    MODEL_PKLS:
-        - drq/obs.pkl
-        - maml_omniglot/batch.pt
     ```
-2. 下载数据集使用下方URL
+
+2. 下载数据集可以使用下方URL
     ```
     https://ossci-datasets.s3.amazonaws.com/torchbench/data/<TARBALL_NAME>
     ```
-    例如，下载speech_transformer数据集，可以使用
+    例如，下载pytorch_stargan_inputs数据集，可以使用
     ```
-    https://ossci-datasets.s3.amazonaws.com/torchbench/data/speech_transformer_inputs.tar.gz
+    https://ossci-datasets.s3.amazonaws.com/torchbench/data/pytorch_stargan_inputs.tar.gz
     ```
-    下载后的数据集放到指定目录下./benchmarks/benchmark/torchbenchmark/data/.data/
 
+3. 下载后的数据集放到指定目录下，以pytorch_stargan_inputs.tar.gz为例
+    ```shell
+    # 创建.data/目录
+    cd ./benchmark/torchbenchmark/data/
+    mkdir .data/
+
+    # 将数据集移动到./benchmark/torchbenchmark/data/.data目录下
+    cd ../../../
+    cp your/path/to/dataset/pytorch_stargan_inputs.tar.gz ./benchmark/torchbenchmark/data/.data
+    
+    # 解压数据集
+    cd ./benchmark/torchbenchmark/data/
+    tar -xvzf ./benchmark/torchbenchmark/data/.data/pytorch_stargan_inputs.tar.gz
+    ```
 
 ## 运行测试
-1. 在./benchmarks目录中运行模型
-    ```
-    # 使能--only，运行指定模型
-    python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --only BERT_pytorch --iterations 50
+1. 精度和端到端总时间验证
 
-
+    ```shell
     # 不使能--only，默认运行torchbench_models_list.txt目录下的所有模型
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50
+
+    # 使能--only，运行指定模型
+    python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --only BERT_pytorch --iterations 50
     ```
-    --accuracy同时对图模式的精度、E2E时间进行测试。
+    执行上述命令后，会在终端界面分别打印出模型执行（eager模式和图模式）的单步"端到端时间"、单步loss、"端到端时间"平均值以及eager模式和图模式精度比较的结果（pass_accuracy or fail_accuracy）
 
-    --backend参数指定图模式后端，inductor后端目前指定为mlir。
+    ![alt text](image.png)
+    ![alt text](image-2.png)
+    
+    模型精度验证的结果会同步输出到accuracy_inductor.csv文件中
 
-    --enable-profiler参数指定开启profile工具，兼容NPU/GPU的profiler。
+2. 编译总时间验证
+    ```shell
+    # 添加参数--dump-compile-time，会在模型测试结束后输出编译时间的测量结果
+    python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50 --dump-compile-time
+    ```
+    执行上述命令后，会在终端界面打印出图模式下的算子编译时间
 
-    --prof-output-path参数指定profile的输出路径，默认路径在`./profile`。
+    ![alt text](image-3.png)
+
+3. 算子总时间验证
+
+    算子时间验证需要开启profile工具，添加参数`--enable-profiler`，profile结果默认输出路径为`./profile`，用户指定输出路径可使用参数`--prof-output-path`。
+    ```shell
+    # 不指定profile输出路径
+    python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50 --enable-profiler
+
+    # 指定profile输出路径
+    python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50 --enable-profiler --prof-output-path 'your/path/for/profile/output/'
+    ```
+
+    `./profile`下的目录结构示例如下，`step_trace_time.csv`文件中记录了模型执行（eager模式和图模式）的单步算子时间
+    ```
+    ./profile
+    ├── BERT_pytorch
+    │   ├── compile
+    │   │   └── localhost.localdomain_xxxx_ascend_pt
+    │   │       └── ASCEND_PROFILER_OUTPUT
+    |   |           └── step_trace_time.csv
+    │   └── eager
+    │       └── localhost.localdomain_xxxx_ascend_pt
+    │           └── ASCEND_PROFILER_OUTPUT
+    |               └── step_trace_time.csv
+    | ······
+    ```    

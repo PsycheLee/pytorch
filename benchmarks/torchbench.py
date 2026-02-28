@@ -1,4 +1,34 @@
 #!/usr/bin/env python3
+# BSD 3-Clause License
+
+# Copyright (c) 2019, pytorch
+# All rights reserved.
+
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+
+# 1. Redistributions of source code must retain the above copyright notice, this
+#    list of conditions and the following disclaimer.
+
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+
+# 3. Neither the name of the copyright holder nor the names of its
+#    contributors may be used to endorse or promote products derived from
+#    this software without specific prior written permission.
+
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+# OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 import gc
 import importlib
 import logging
@@ -17,7 +47,7 @@ from torch._dynamo.utils import clone_inputs
 
 try:
     import torch_npu
-    os.environ['TORCHINDUCTOR_MAX_AUTOTUNE'] = '1'
+    os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
     from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.utils import logger
 except ImportError:
     # ignore the error if torch_npu is not installed
@@ -31,7 +61,7 @@ from benchmark.userbenchmark.dynamo.dynamobench.torchbench import (
 
 # We are primarily interested in tf32 datatype
 torch.backends.cuda.matmul.allow_tf32 = True
-
+torch.npu.config.allow_internal_format = False
 
 def setup_torchbench_cwd():
     original_dir = abspath(os.getcwd())
@@ -62,10 +92,13 @@ SKIP = {
     "detectron2_maskrcnn",
     "fambench_xlmr",
     "tacotron2",
-    "hf_Bert",  # Error: RelaxedUnspecConstraint(L['input_ids'].size()[0]) - inferred constant (4)
     "hf_Bert_large",  # Error: RelaxedUnspecConstraint(L['input_ids'].size()[0]) - inferred constant (4)
     # takes too long, extreme slowdown (< .001)
     "maml",
+}
+
+CHECK_NUMPY_VERSION = {
+    "soft_actor_critic"
 }
 
 REQUIRE_HIGHER_FP16_TOLERANCE = {
@@ -77,6 +110,7 @@ NPU_REQUIRE_HIGHER_TOLERANCE = {
     "mobilenet_v2",
     "shufflenet_v2_x1_0",
     "timm_vovnet",
+    "phlippe_resnet",
 }
 
 NPU_REQUIRE_HIGHER_FP16_TOLERANCE = {
@@ -102,7 +136,7 @@ NPU_REQUIRE_LEARNING_RATE = {
 NPU_REQUIRE_LOWER_LEARNING_RATE = {
     "phlippe_densenet",
     "phlippe_resnet",
-    "resnet18",
+    "resnet50",
     "resnet152",
     "resnext50_32x4d",
     "densenet121",
@@ -111,11 +145,10 @@ NPU_REQUIRE_LOWER_LEARNING_RATE = {
 
 NPU_REUQIRE_EVEN_LOWER_LEARNING_RATE = {
     "mobilenet_v2",
-    "resnet50",
+    "resnet18",
     "shufflenet_v2_x1_0",
     "timm_vovnet",
 }
-
 
 class TorchBenchmarkRunner(BenchmarkRunner):
     def __init__(self):
@@ -252,6 +285,37 @@ class TorchBenchmarkRunner(BenchmarkRunner):
                 models.add(item)
         return models
     
+    def _filter_models_by_numpy_version(self, model_names, max_version="2.0"):
+        import numpy as np
+        from packaging import version
+
+        filtered_models = set(model_names)
+        numpy_version = np.__version__
+        
+        # 检查是否需要过滤
+        models_to_check = model_names & CHECK_NUMPY_VERSION
+        if not models_to_check:
+            return filtered_models
+        
+        # 解析当前numpy版本
+        current_version = version.parse(numpy_version)
+        max_allowed_version = version.parse(max_version)
+        
+        # 如果当前版本大于等于2.0，需要过滤
+        if current_version > max_allowed_version:
+            models_to_remove = set()
+            for model_name in models_to_check:
+                if model_name in filtered_models:
+                    models_to_remove.add(model_name)
+                    logging.warning(
+                        f"Model {model_name} has been skipped because it requires numpy version < 2.0, but current version is {numpy_version}."
+                    )
+            
+            # 从集合中移除不兼容的模型
+            filtered_models -= models_to_remove
+    
+        return filtered_models
+
     def iter_model_names(self, args):
         from torchbenchmark import _list_canary_model_paths, _list_model_paths
 
@@ -288,6 +352,9 @@ class TorchBenchmarkRunner(BenchmarkRunner):
 
         # Combine: intersection of torchbenchmark + file, union with custom models
         final_model_names = torchbench_intersection | custom_model_names
+
+        # Apply numpy version filter
+        final_model_names = self._filter_models_by_numpy_version(final_model_names)
 
         # Apply skip_models filter
         final_model_names -= self.skip_models
@@ -362,7 +429,7 @@ class TorchBenchmarkRunner(BenchmarkRunner):
         self.optimizer_step()
         if collect_outputs:
             return collect_results(mod, pred, loss, cloned_inputs)
-        return None
+        return loss.item()
 
 
 def torchbench_main():

@@ -147,46 +147,6 @@ def _patch_model_1():
     LearningToPaint.baseline.utils.util.USE_CUDA = USE_DEVICE
 
 
-@register_patch("hf_GPT2", "hf_GPT2_large")
-def _patch_model_2():
-    # for model hf_GPT2,hf_GPT2_large (transformers.models.gpt2)
-    # torch_npu.compile cannot get gpt2.past_key_value correctly because gpt2.past_key_value is discontinuous.
-    # this patch should be removed after torch_npu.compile bug fixed
-    # close AddLayerNormFusionPass
-    close_add_layer_norm_fusion_pass()
-    module_spec = importlib.util.find_spec("transformers")
-    if module_spec is None:
-        return
-
-    from transformers.models.gpt2 import GPT2Model
-    gpt2_src_forward = GPT2Model.forward
-
-    def __gpt2_forward(self, input_ids, past_key_values, attention_mask, token_type_ids, position_ids, head_mask,
-                       inputs_embeds, encoder_hidden_states, encoder_attention_mask, use_cache, output_attentions,
-                       output_hidden_states, return_dict):
-
-        output = gpt2_src_forward(self, input_ids, past_key_values, attention_mask, token_type_ids, position_ids,
-                                  head_mask,
-                                  inputs_embeds, encoder_hidden_states, encoder_attention_mask, use_cache,
-                                  output_attentions,
-                                  output_hidden_states, return_dict)
-        if not return_dict:
-            if isinstance(output[1], tuple) and isinstance(output[1], tuple) and len(output[1]) == 2:
-                output = tuple([output[0], __gpt2_check_presents_make_presents_continuous(output[1]), output[2:]])
-        else:
-            if output.past_key_values is not None:
-                output.past_key_values = __gpt2_check_presents_make_presents_continuous(output.past_key_values)
-        return output
-
-    def __gpt2_check_presents_make_presents_continuous(presents):
-        output = []
-        for k, v in presents:
-            output.append((k.contiguous(), v.contiguous()))
-        return tuple(output)
-
-    GPT2Model.forward = __gpt2_forward
-
-
 @register_patch("hf_T5", "hf_T5_base")
 def _patch_model_3():
     # For model hf_T5 and hf_T5_base.
@@ -203,125 +163,6 @@ def _patch_model_3():
     check_transformers_version("4.36.0")
 
     T5Attention.forward = _hf_t5_mt5_conditionalgeneration_forward_new
-
-
-@register_patch("hf_Bart")
-def _patch_model_4():
-    # For model hf_Bart.
-    # In the model, accuracy check will fail because in the model's block [BartAttention],
-    # nn.functional.softmax will convert to float with autocast, and there will be a loss of precision in eager
-    # In Dynamo, _to_copy will ge.cast float32 and float16, there will be a fussion pass to prevent it happens.
-    # Add _to_copy before nn.functional.softmax to invoke TensorMove for accuracy check
-    # close AddLayerNormFusionPass
-    close_add_layer_norm_fusion_pass()
-    try:
-        import transformers
-        from transformers.models.bart.modeling_bart import BartAttention
-    except ImportError:
-        log.warning("Import transformers failed or could not get BartAttention "
-                    "from module transformers.models.bart.modeling_bart")
-        return
-    check_transformers_version("4.36.0")
-
-    def new_forward(
-        self,
-        hidden_states: torch.Tensor,
-        key_value_states: Optional[torch.Tensor] = None,
-        past_key_value: Optional[Tuple[torch.Tensor]] = None,
-        attention_mask: Optional[torch.Tensor] = None,
-        layer_head_mask: Optional[torch.Tensor] = None,
-        output_attentions: bool = False,
-    ) -> Tuple[torch.Tensor, Optional[torch.Tensor], Optional[Tuple[torch.Tensor]]]:
-        """Input shape: Batch x Time x Channel"""
-
-        is_cross_attention = key_value_states is not None
-
-        bsz, tgt_len, _ = hidden_states.size()
-
-        query_states = self.q_proj(hidden_states) * self.scaling
-
-        if (
-            is_cross_attention
-            and past_key_value is not None
-            and past_key_value[0].shape[2] == key_value_states.shape[1]
-        ):
-            key_states = past_key_value[0]
-            value_states = past_key_value[1]
-        elif is_cross_attention:
-            key_states = self._shape(self.k_proj(key_value_states), -1, bsz)
-            value_states = self._shape(self.v_proj(key_value_states), -1, bsz)
-        elif past_key_value is not None:
-            key_states = self._shape(self.k_proj(hidden_states), -1, bsz)
-            value_states = self._shape(self.v_proj(hidden_states), -1, bsz)
-            key_states = torch.cat([past_key_value[0], key_states], dim=2)
-            value_states = torch.cat([past_key_value[1], value_states], dim=2)
-        else:
-            key_states = self._shape(self.k_proj(hidden_states), -1, bsz)
-            value_states = self._shape(self.v_proj(hidden_states), -1, bsz)
-
-        if self.is_decoder:
-            past_key_value = (key_states, value_states)
-
-        proj_shape = (bsz * self.num_heads, -1, self.head_dim)
-        query_states = self._shape(query_states, tgt_len, bsz).view(*proj_shape)
-        key_states = key_states.reshape(*proj_shape)
-        value_states = value_states.reshape(*proj_shape)
-
-        src_len = key_states.size(1)
-        attn_weights = torch.bmm(query_states, key_states.transpose(1, 2))
-
-        if attn_weights.size() != (bsz * self.num_heads, tgt_len, src_len):
-            raise ValueError(
-                f"Attention weights should be of size {(bsz * self.num_heads, tgt_len, src_len)}, but is"
-                f" {attn_weights.size()}"
-            )
-
-        if attention_mask is not None:
-            if attention_mask.size() != (bsz, 1, tgt_len, src_len):
-                raise ValueError(
-                    f"Attention mask should be of size {(bsz, 1, tgt_len, src_len)}, but is {attention_mask.size()}"
-                )
-            attn_weights = attn_weights.view(bsz, self.num_heads, tgt_len, src_len) + attention_mask
-            attn_weights = attn_weights.view(bsz * self.num_heads, tgt_len, src_len)
-
-        # only patch here _to_copy inputs before softmax
-        attn_weights = torch.ops.aten._to_copy.default(attn_weights)
-        attn_weights = nn.functional.softmax(attn_weights, dim=-1)
-
-        if layer_head_mask is not None:
-            if layer_head_mask.size() != (self.num_heads,):
-                raise ValueError(
-                    f"Head mask for a single layer should be of size {(self.num_heads,)}, but is"
-                    f" {layer_head_mask.size()}"
-                )
-            attn_weights = layer_head_mask.view(1, -1, 1, 1) * attn_weights.view(bsz, self.num_heads, tgt_len, src_len)
-            attn_weights = attn_weights.view(bsz * self.num_heads, tgt_len, src_len)
-
-        if output_attentions:
-            attn_weights_reshaped = attn_weights.view(bsz, self.num_heads, tgt_len, src_len)
-            attn_weights = attn_weights_reshaped.view(bsz * self.num_heads, tgt_len, src_len)
-        else:
-            attn_weights_reshaped = None
-
-        attn_probs = nn.functional.dropout(attn_weights, p=self.dropout, training=self.training)
-
-        attn_output = torch.bmm(attn_probs, value_states)
-
-        if attn_output.size() != (bsz * self.num_heads, tgt_len, self.head_dim):
-            raise ValueError(
-                f"`attn_output` should be of size {(bsz * self.num_heads, tgt_len, self.head_dim)}, but is"
-                f" {attn_output.size()}"
-            )
-
-        attn_output = attn_output.view(bsz, self.num_heads, tgt_len, self.head_dim)
-        attn_output = attn_output.transpose(1, 2)
-        attn_output = attn_output.reshape(bsz, tgt_len, self.embed_dim)
-
-        attn_output = self.out_proj(attn_output)
-
-        return attn_output, attn_weights_reshaped, past_key_value
-
-    BartAttention.forward = new_forward
 
 
 @register_patch("fastNLP_Bert")
@@ -544,12 +385,6 @@ def close_add_layer_norm_fusion_pass():
     common.compile_with_backend = compile_with_fusion_switch
 
 
-@register_patch("hf_BigBird", "hf_DistilBert")
-def _patch_model_12():
-    # close AddLayerNormFusionPass
-    close_add_layer_norm_fusion_pass()
-
-
 @register_patch("moco")
 def _patch_model_13():
     from argparse import Namespace
@@ -683,30 +518,6 @@ def _patch_model_14():
         Linear.forward = linear_amp_disabled
 
 
-@register_patch("speech_transformer")
-def _patch_model_15():
-    # In same scenarios, bmm will influence the format of softmax to NZ;
-    # Therefore, specify _softmax input and output format to NHWC for the accuracy test
-    close_add_layer_norm_fusion_pass()
-    from torchair._ge_concrete_graph import ge_apis as ge
-    from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
-    from torchair._ge_concrete_graph.utils import specific_op_input_layout, specific_op_output_layout
-    from torchair._ge_concrete_graph.ge_converter.aten import _softmax
-
-    def new_conveter_aten__softmax_default(
-            self: Tensor, dim: int, half_to_float: bool, meta_outputs: TensorSpec = None
-    ):
-        """NB: aten::_softmax(Tensor self, int dim, bool half_to_float) -> Tensor"""
-        if half_to_float and self.dtype != DataType.DT_FLOAT16:
-            raise RuntimeError(
-                "torch.ops.aten._softmax.default: "
-                "when half_to_tensor is True, input tensor must be half type.")
-        specific_op_input_layout(self, indices=0, layout="NHWC")
-        specific_op_output_layout(self, indices=0, layout="NHWC")
-        return ge.SoftmaxV2(self, axes=[dim], half_to_float=half_to_float)
-    _softmax.conveter_aten__softmax_default = new_conveter_aten__softmax_default
-
-
 @register_patch("resnet50", "resnet152", "resnext50_32x4d")
 def _patch_model_18():
     if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
@@ -739,6 +550,39 @@ def _patch_model_18():
                                         batch_size=32, weights=weight,
                                         extra_args=extra_args)
         Model.__init__ = new_init
+
+
+@register_patch("torch_multimodal_clip")
+def _patch_model_19():
+    try:
+        from torchmultimodal.models.clip.text_encoder import CLIPTextEncoder
+    except ImportError:
+        log.warning("from torchmultimodal.models.clip.text_encoder import CLIPTextEncoder failed")
+        return
+
+    def new_forward(self, text, return_hidden_state: bool = False):
+        if text.size(1) != self.context_length:
+            raise ValueError(
+                f"length of input should be {self.context_length} but found {text.size(1)}"
+            )
+        embeddings = self.token_embedding(text)
+        embeddings = embeddings + self.positional_embedding
+        embeddings = embeddings.permute(1, 0, 2)
+        embeddings = self.encoder(embeddings, mask=self.mask, is_causal=True)
+
+        # [n_ctx, bs, transformer.width] -> [bs, n_ctx, transformer.width]
+        embeddings = torch.permute(embeddings, (1, 0, 2))
+        hidden_state = self.ln_final(embeddings)
+        hidden_state=hidden_state*1 # pass
+        if return_hidden_state:
+            return hidden_state
+
+        projected_embeddings = self.projection(
+            hidden_state[torch.arange(hidden_state.shape[0]), text.argmax(dim=-1)]
+        )
+        return projected_embeddings
+
+    CLIPTextEncoder.forward = new_forward
 
 
 def patch_model(model_name):
