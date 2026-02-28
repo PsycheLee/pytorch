@@ -45,7 +45,6 @@ torch_non_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu.amp.autocast_mode.custom_bwd", 
         "torch.npu.amp.autocast_mode.custom_fwd", 
         "torch.npu.is_initialized",
-        "torch.npu._memory_viz._block_extra_legacy",
         "torch.npu._get_current_allocator"
     ],
     TorchInGraphFunctionVariable,
