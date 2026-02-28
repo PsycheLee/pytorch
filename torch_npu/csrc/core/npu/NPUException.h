@@ -127,8 +127,15 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         error_code = error_code_peek;                                        \
     }                                                                        \
     std::string device_error_msg = c10_npu::handleDeviceError(error_code);   \
-    std::string device_error_verbose = c10_npu::cacheDeviceErrorVerboseMsg(); \
-    device_error_msg += device_error_verbose;                                \
+    if (c10_npu::ShouldAppendDeviceErrorVerbose()) {                         \
+        std::string device_error_verbose = c10_npu::cacheDeviceErrorVerboseMsg(); \
+        if (!device_error_verbose.empty()) {                                 \
+            if (!device_error_msg.empty()) {                                 \
+                device_error_msg += ", ";                                    \
+            }                                                                \
+            device_error_msg += device_error_verbose;                        \
+        }                                                                    \
+    }                                                                        \
     if (!device_error_msg.empty()) {                                         \
         TORCH_CHECK(                                                         \
             false,                                                           \
@@ -154,8 +161,15 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     error_code = error_code_peek;                            \
                 }                                                            \
                 device_error_msg = c10_npu::handleDeviceError(error_code);   \
-                std::string device_error_verbose = c10_npu::cacheDeviceErrorVerboseMsg(); \
-                device_error_msg += device_error_verbose;                        \
+                if (c10_npu::ShouldAppendDeviceErrorVerbose()) {             \
+                    std::string device_error_verbose = c10_npu::cacheDeviceErrorVerboseMsg(); \
+                    if (!device_error_verbose.empty()) {                     \
+                        if (!device_error_msg.empty()) {                     \
+                            device_error_msg += ", ";                        \
+                        }                                                    \
+                        device_error_msg += device_error_verbose;            \
+                    }                                                        \
+                }                                                            \
             }                                                                \
             if (((error_code) == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) && (device_error_msg.empty())) {              \
                 static auto feature_not_support_warn_once = []() {               \
@@ -300,10 +314,11 @@ struct MemUceInfo {
 
 struct DeviceErrorInfo {
     int device;
+    aclError error_code;
     AclrtErrorInfoStorage info;
     bool is_valid;
 
-    DeviceErrorInfo() : device(-1), is_valid(false)
+    DeviceErrorInfo() : device(-1), error_code(ACL_ERROR_NONE), is_valid(false)
     {
         std::memset(&info, 0, sizeof(info));
     }
@@ -341,11 +356,9 @@ std::string handleSuspectRemoteError(int errorCode);
 
 bool isCannOOM(const std::string &errMsg);
 
+bool ShouldAppendDeviceErrorVerbose();
+
 std::string cacheDeviceErrorVerboseMsg();
-
-void set_device_error_info(const DeviceErrorInfo& info);
-
-DeviceErrorInfo get_device_error_info();
 
 void clear_device_error_info();
 
