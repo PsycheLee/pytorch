@@ -1,4 +1,34 @@
 #!/usr/bin/env python3
+# BSD 3-Clause License
+
+# Copyright (c) 2019, pytorch
+# All rights reserved.
+
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+
+# 1. Redistributions of source code must retain the above copyright notice, this
+#    list of conditions and the following disclaimer.
+
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+
+# 3. Neither the name of the copyright holder nor the names of its
+#    contributors may be used to endorse or promote products derived from
+#    this software without specific prior written permission.
+
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+# OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 from __future__ import annotations
 
 import argparse
@@ -572,7 +602,7 @@ class BenchmarkRunner:
         end_step = min(int(n * 0.8) - 1, n - 1)
 
         step_times = []
-        prof_output_dir = os.path.join(self.args.prof_output_path, run_mode)
+        prof_output_dir = os.path.join(self.args.prof_output_path, self.args.only, run_mode)
         if is_npu_available:
             prof = NPUProfiler(enable=self.args.enable_profiler, warmup=10, active=n, save_path=prof_output_dir)
         else:
@@ -587,7 +617,10 @@ class BenchmarkRunner:
             elapsed_ms = (end - start) * 1000
             prof.step()
             step_times.append(elapsed_ms)
-            print(f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms")
+            if i != n - 1:
+                print(f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms loss: {output}")
+            else:
+                print(f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms")
         prof.stop()
 
         steps = step_times[start_step:end_step + 1]
@@ -630,6 +663,7 @@ class BenchmarkRunner:
         """
         start_stats = get_dynamo_stats()
         lr = self.get_learning_rate(self.args.training, current_device, name)
+        print(f"learning rate: {lr}")
         
         def record_status(accuracy_status, dynamo_start_stats):
             """
@@ -685,6 +719,7 @@ class BenchmarkRunner:
         tolerance, cos_similarity = self.get_tolerance_and_cosine_flag(
             self.args.training, current_device, name
         )
+        print(f"tolerance: {tolerance}")
 
         # Cast the model to float16/float32 as necessary
         model, example_inputs = self.maybe_cast(model, example_inputs)
@@ -882,6 +917,14 @@ class BenchmarkRunner:
                 name, model, example_inputs, optimize_ctx, experiment, tag
             )
             print(status)
+            if self.args.dump_compile_time:
+                headers, values = torch._dynamo.utils.compile_times("csv")
+                for header, value in zip(headers, values):
+                    if header == "async_compile.wait":
+                        numbers = [float(num.strip()) for num in value.split(',') if num.strip()]
+                        op_compile_time = sum(numbers)
+                print(f"op_compile_time:{op_compile_time * 1e3} ms", )
+            
         elif self.args.performance:
             status = self.run_performance_test(
                 name, model, example_inputs, optimize_ctx, experiment, tag
@@ -947,7 +990,7 @@ def parse_args(args=None):
         "--batch-size", "--batch_size", type=int, help="batch size for benchmarking"
     )
     parser.add_argument(
-        "--iterations", type=int, default=2, help="how many iterations to run"
+        "--iterations", type=int, default=50, help="how many iterations to run"
     )
     parser.add_argument(
         "--batch-size-file", type=str, help="String to load batch size from"
@@ -1105,6 +1148,12 @@ def parse_args(args=None):
         "--prof-output-path",
         help="Overrides the profile output path",
         default="./profile"
+    )
+
+    parser.add_argument(
+        "--dump-compile-time",
+        action="store_true",
+        help="dump compile time",
     )
 
     group_prec = parser.add_mutually_exclusive_group()
@@ -1339,6 +1388,10 @@ def run(runner, args, original_dir=None):
             output_filename = f"accuracy_{args.backend}.csv"
         else:
             output_filename = f"speedup_{args.backend}.csv"
+
+    if args.only is not None and args.only not in {"hf_Bart", "torch_multimodal_clip", "timm_vision_transformer"}:
+        if args.inductor or args.backend == "inductor" or args.export_aot_inductor:
+            inductor_config.triton.cudagraphs = not args.disable_cudagraphs
 
     runner.setup_amp()
 
