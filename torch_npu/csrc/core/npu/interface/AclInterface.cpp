@@ -88,6 +88,7 @@ LOAD_FUNCTION(aclmdlRICaptureTaskUpdateBegin)
 LOAD_FUNCTION(aclmdlRICaptureTaskUpdateEnd)
 LOAD_FUNCTION(aclmdlRIDebugJsonPrint)
 LOAD_FUNCTION(aclrtHostRegister)
+LOAD_FUNCTION(aclrtHostRegisterV2)
 LOAD_FUNCTION(aclrtHostUnregister)
 LOAD_FUNCTION(aclrtIpcMemGetExportKey)
 LOAD_FUNCTION(aclrtIpcMemSetImportPid)
@@ -1117,6 +1118,18 @@ aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type,
     return func(ptr, size, type, devPtr);
 }
 
+aclError AclrtHostRegisterV2(void *ptr, uint64_t size, uint32_t flag)
+{
+    typedef aclError (*AclrtHostRegisterV2)(void *ptr, uint64_t size, uint32_t flag);
+    static AclrtHostRegisterV2 func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtHostRegisterV2) GET_FUNC(aclrtHostRegisterV2);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtHostRegisterV2", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(ptr, size, flag);
+}
+
 aclError AclrtHostUnregister(void *ptr)
 {
     typedef aclError (*AclrtHostUnregister)(void *);
@@ -1156,7 +1169,8 @@ bool AclrtMallocHostWithCfgExist()
         auto func = GET_FUNC(aclrtMallocHostWithCfg);
         if (func != nullptr) {
             ASCEND_LOGI("Successfully to find function aclrtMallocHostWithCfg");
-            return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1;
+            return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 &&
+                c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_95;
         }
         return false;
     }();
