@@ -1,4 +1,5 @@
 import functools
+import logging
 from collections import defaultdict
 from typing import (
     Any,
@@ -50,6 +51,10 @@ from torch._inductor.utils import (
     InputType,
 )
 from torch.multiprocessing.reductions import StorageWeakRef
+import torch_npu.npu.aclnn
+
+
+log = logging.getLogger("torch_npu.aclgraph")
 
 
 def npugraph_mark_step_begin():
@@ -60,10 +65,15 @@ def npugraph_mark_step_begin():
 def check_multiple_devices_or_any_cpu_nodes(
     device_node_mapping: Dict[torch.device, torch.fx.Node]
 ) -> Optional[str]:
+    from torch_npu._inductor import config as npu_config
+    if npu_config.npugraph_trees.disable_cpu_input_check:
+        device_node_mapping.pop(torch.device("cpu"), None)
+
     cpu_node = device_node_mapping.get(torch.device("cpu"))
     if cpu_node:
         msg = f"cpu device ({cpu_node.name})"
         stack_trace = _get_use_stack_trace(cpu_node)
+        log.info(f"skip with cpu node, msg is {msg}, stack_trace is {stack_trace}")
         if stack_trace:
             return format_default_skip_message(f"{msg}. Found from : \n {stack_trace}")
         return format_default_skip_message(msg)
@@ -163,8 +173,15 @@ def npugraphify_impl(
     stream = torch.npu.Stream()
     stream.wait_stream(torch.npu.current_stream())
     # copy static_inputs because it will be cleared in model
-    with torch.npu.stream(stream):
-        model(list(static_inputs))
+    if torch_npu.npu.aclnn._use_static_aclnn_kernel:
+        from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
+        static_kernel_compiler = StaticKernelCompiler()
+        with static_kernel_compiler:
+            with torch.npu.stream(stream):
+                model(list(static_inputs))
+    else:
+        with torch.npu.stream(stream):
+            model(list(static_inputs))
     stream.synchronize()
     torch.npu.current_stream().wait_stream(stream)
     torch.npu.synchronize()
@@ -243,7 +260,11 @@ def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
 
 
 def get_device_index(gm) -> int:
-    device = next(iter(get_device_node_mapping(gm)))
+    device_node_mapping = get_device_node_mapping(gm)
+    from torch_npu._inductor import config as npu_config
+    if npu_config.npugraph_trees.disable_cpu_input_check:
+        device_node_mapping.pop(torch.device("cpu"), None)
+    device = next(iter(device_node_mapping))
     if not (device.type == "npu"):
         raise RuntimeError("check device.type == npu fail", )
     return device.index

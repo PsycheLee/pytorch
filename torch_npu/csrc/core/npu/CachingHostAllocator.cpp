@@ -41,12 +41,6 @@ constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded t
 constexpr size_t segmentSize = 20971520;              // segment size 20M
 constexpr size_t deviceTotalSize = 68719476736;       // 64 GB
 
-void update_stat(c10::CachingAllocator::Stat &stat, int64_t amount)
-{
-    stat.current += amount;
-    stat.peak = std::max(stat.current, stat.peak);
-}
-
 struct ExpandableBlock;
 using Comparison = bool (*)(const ExpandableBlock *, const ExpandableBlock *);
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b);
@@ -184,6 +178,21 @@ public:
         return getStats();
     }
 
+    bool pinned_use_background_threads() override
+    {
+        return c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_background_threads();
+    }
+
+    virtual void resetHostAccumulatedStats()
+    {
+        resetAccumulatedStats();
+    }
+
+    virtual void resetHostPeakStats()
+    {
+        resetPeakStats();
+    }
+
 private:
     void allocate_host_memory(size_t size, void** ptr) override
     {
@@ -192,14 +201,50 @@ private:
             c10_npu::SetCurrentDevice();
         }
 
+        bool host_registered = false;
         auto start = std::chrono::steady_clock::now();
-        aclError err = aclrtMallocHost(ptr, size);
-        if (err != ACL_ERROR_NONE) {
-            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+        static bool va_feature_support = true;
+        if (c10_npu::acl::AclrtMallocHostWithCfgExist() && va_feature_support) {
+            aclrtMallocAttrValue attrValue;
+            attrValue.vaFlag = 1;
+
+            aclrtMallocAttribute attributes[1];
+            attributes[0].attr = ACL_RT_MEM_ATTR_VA_FLAG;
+            attributes[0].value = attrValue;
+
+            aclrtMallocConfig cfg;
+            cfg.numAttrs = 1;
+            cfg.attrs = attributes;
+
+            aclError mallocError = c10_npu::acl::AclrtMallocHostWithCfg(ptr, size, &cfg);
+            bool pinned_mem_register = c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_mem_register();
+            // if feature not support, then fall back to the old logic
+            if (ACL_ERROR_RT_FEATURE_NOT_SUPPORT == mallocError) {
+                va_feature_support = false;
+                if (pinned_mem_register) {
+                    TORCH_NPU_WARN_ONCE("The pinned_mem_register configuration does not take effect, the current driver version does not support this feature."
+                    "To use this feature, you need to upgrade to version 25.5.0 or higher");
+                }
+                NPU_CHECK_ERROR(aclrtMallocHost(ptr, size), "aclrtMallocHost");
+            } else {
+                NPU_CHECK_ERROR(mallocError, "aclrtMallocHostWithCfg");
+                if (pinned_mem_register) {
+                    NPU_CHECK_ERROR(c10_npu::acl::AclrtHostRegisterV2(*ptr, size, ACL_HOST_REG_MAPPED), "aclrtHostRegister failed.");
+                    host_registered = true;
+                }
+            }
+        } else {
+            aclError err = aclrtMallocHost(ptr, size);
+            if (err != ACL_ERROR_NONE) {
+                CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+            }
         }
+
         if (*ptr != nullptr) { // we add the segment pointer here when initialization, but it does not matter
             std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
             npu_ptrs_.insert(*ptr);
+            TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_register.count(*ptr) == 0);
+            use_host_register[*ptr] = host_registered;
         }
         auto end = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
@@ -214,12 +259,22 @@ private:
     {
         auto start = std::chrono::steady_clock::now();
         void* ptr = block->ptr_;
+        bool use_register = false;
+        {
+            std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+            TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_register.count(ptr) == 1);
+            use_register = use_host_register[ptr];
+        }
+        if (use_register) {
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtHostUnregister(ptr), "aclrtHostUnregister");
+        }
         aclError err = aclrtFreeHost(block->ptr_);
         if (err != ACL_ERROR_NONE) {
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
         }
         if (ptr != nullptr) {
             std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+            use_host_register.erase(ptr);
             npu_ptrs_.erase(block->ptr_);
         }
         auto end = std::chrono::steady_clock::now();
@@ -242,7 +297,20 @@ private:
 
     bool query_event(EventPool::Event& event) override
     {
-        return event->query();
+        bool isEventCompleted = true;
+        try {
+            // Query the completion status of the NPU event here. In some runtime scenarios (for example, HBM error),
+            // querying the event may throw an exception. In this case, we need to pop the event from the event queue to
+            // avoid coredump.
+            isEventCompleted = event->query();
+        } catch (const std::exception& e) {
+            ASCEND_LOGE("query_event() failed, runtime error: %s", e.what());
+            isEventCompleted = true;
+        } catch (...) {
+            ASCEND_LOGE("query_event() failed with unknown error!");
+            isEventCompleted = true;
+        }
+        return isEventCompleted;
     }
 
     EventPool::Event create_event_internal(at::DeviceIndex idx)
@@ -254,6 +322,7 @@ private:
 private:
     std::mutex npu_ptrs_mutex_;
     ska::flat_hash_set<void*> npu_ptrs_;
+    ska::flat_hash_map<void*, bool> use_host_register;
 };
 
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b)
@@ -480,7 +549,7 @@ public:
             if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 AT_ERROR("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
                     ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
-                    ". You might be able to retry after freeing up memory using torch_npu.npu.empty_pin_memory_cache().");
+                    ". You might be able to retry after freeing up memory using torch_npu.npu.host_empty_cache().");
             }
             return {nullptr, nullptr};
         }
@@ -521,6 +590,26 @@ public:
         return stats;
     }
 
+    void resetHostAccumulatedStats() override
+    {
+        std::lock_guard<std::mutex> lock(stats_mutex_);
+        stats.allocated_bytes.reset_accumulated();
+        stats.reserved_bytes.reset_accumulated();
+
+        stats.host_alloc_time.reset_accumulated();
+        stats.host_free_time.reset_accumulated();
+    }
+
+    void resetHostPeakStats() override
+    {
+        std::lock_guard<std::mutex> lock(stats_mutex_);
+        stats.allocated_bytes.reset_peak();
+        stats.reserved_bytes.reset_peak();
+
+        stats.host_alloc_time.reset_peak();
+        stats.host_free_time.reset_peak();
+    }
+
     bool record_event(void* ptr, void* ctx, c10::Stream s) override
     {
         c10_npu::NPUStream stream = c10_npu::NPUStream(s);
@@ -557,6 +646,8 @@ private:
     BlockPool blocks_pool;
 
     std::mutex mutex;
+
+    std::mutex stats_mutex_;
 
     // allocated or in use by a stream
     ska::flat_hash_map<void *, ExpandableBlock *> ptr_to_block_;
@@ -644,7 +735,15 @@ private:
 
     void unmap_block(ExpandableBlock *block)
     {
+        auto start = std::chrono::steady_clock::now();
         auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr_, block->size_ });
+        auto end = std::chrono::steady_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+        // Update the statistics on the time spent on AclrtUnmapMem/AclrtFreePhysical
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.host_free_time.increase(duration.count());
+        }
         if (unmapped.size == 0) {
             return;
         }
@@ -671,8 +770,10 @@ private:
         block->ptr_ = unmapped.ptr;
         block->size_ = unmapped.size;
         block->mapped = false;
-        update_stat(stats.reserved_bytes, -static_cast<std::int64_t>(unmapped.size));
-
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.reserved_bytes.decrease(unmapped.size);
+        }
         try_merge_blocks(block, block->prev, *block->pool);
         try_merge_blocks(block, block->next, *block->pool);
         block->pool->unmapped.insert(block);
@@ -729,7 +830,10 @@ private:
     {
         AT_ASSERT(!block->allocated_ && block->event_count_ == 0, PTA_ERROR(ErrCode::VALUE));
 
-        update_stat(stats.allocated_bytes, -static_cast<std::int64_t>(block->size_));
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.allocated_bytes.decrease(block->size_);
+        }
         auto &pool = *block->pool;
         const std::array<ExpandableBlock *, 2> merge_candidates = { block->prev, block->next };
         for (ExpandableBlock *merge_candidate : merge_candidates) {
@@ -758,7 +862,15 @@ private:
                 return;
             }
             auto& event = processed->first;
-            if (!event->query()) {
+            bool isEventCompleted = true;
+            try {
+                isEventCompleted = event->query();
+            } catch (...) {
+                ASCEND_LOGE("process_events() query event failed!");
+                // event query failed, pop the event
+                isEventCompleted = true;
+            }
+            if (!isEventCompleted) {
                 {
                     std::lock_guard<std::mutex> g(events_mutex_);
                     events_.push_back(std::move(*processed));
@@ -788,7 +900,20 @@ private:
 
     bool query_event(EventPool::Event& event) override
     {
-        return event->query();
+        bool isEventCompleted = true;
+        try {
+            // Query the completion status of the NPU event here. In some runtime scenarios (for example, HBM error),
+            // querying the event may throw an exception. In this case, we need to pop the event from the event queue to
+            // avoid coredump.
+            isEventCompleted = event->query();
+        } catch (const std::exception& e) {
+            ASCEND_LOGE("query_event() failed, runtime error: %s", e.what());
+            isEventCompleted = true;
+        } catch (...) {
+            ASCEND_LOGE("query_event() failed with unknown error!");
+            isEventCompleted = true;
+        }
+        return isEventCompleted;
     }
 
     static size_t round_size(size_t size)
@@ -923,7 +1048,10 @@ private:
 
         try_merge_blocks(to_map, to_map->prev, pool);
         try_merge_blocks(to_map, to_map->next, pool);
-        update_stat(stats.reserved_bytes, static_cast<std::int64_t>(mapped_range.size));
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.reserved_bytes.increase(mapped_range.size);
+        }
         pool.blocks.insert(to_map);
         return true;
     }
@@ -936,6 +1064,7 @@ private:
         // unmapped -> free -> *
         // free -> unmapped -> *
 
+        auto start = std::chrono::steady_clock::now();
         if (!candidate->mapped && !map_block(candidate, std::min(candidate->size_, size), pool)) {
             return nullptr;
         }
@@ -955,6 +1084,13 @@ private:
             candidate = new_candidate;
         }
         pool->blocks.erase(candidate);
+        auto end = std::chrono::steady_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+        // Update the statistics on the time spent on AclrtMallocPhysical/AclrtMapMem
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.host_alloc_time.increase(duration.count());
+        }
         return candidate;
     }
 
@@ -988,7 +1124,10 @@ private:
         block->allocated_ = true;
         block->requested_size = orig_size;
         ptr_to_block_[block->ptr_] = block;
-        update_stat(stats.allocated_bytes, static_cast<std::int64_t>(block->size_));
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.allocated_bytes.increase(block->size_);
+        }
         return block;
     }
 
@@ -1044,6 +1183,21 @@ struct NPUCachingHostAllocator final
         impl_->empty_cache();
     }
 
+    at::HostStats get_stats() override
+    {
+        return impl_->getHostStats();
+    }
+
+    void reset_accumulated_stats() override
+    {
+        impl_->resetHostAccumulatedStats();
+    }
+
+    void reset_peak_stats() override
+    {
+        impl_->resetHostPeakStats();
+    }
+
     void setAllocator()
     {
         std::call_once(init_config, [this] {
@@ -1092,19 +1246,9 @@ bool ptr_exist(void* ptr)
     return getNPUCachingHostAllocator().impl_->ptr_check(ptr);
 }
 
-at::HostStats CachingHostAllocator_getStats()
-{
-    return getNPUCachingHostAllocator().impl_->getHostStats();
-}
-
 // the host memory is not allocated by malloc
 aclError process_unregistered_mem_location_type(c10_npu::NPUStream stream, aclrtMemcpyKind kind)
 {
-    if (c10_npu::acl::AclrtMemcpyAsyncWithConditionExist() && kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
-        ASCEND_LOGD("The copy of the d2h kind does not need to be converted to synchronous");
-        return ACL_ERROR_NONE;
-    }
-
     // Sync when host memory is allocated by malloc
     ASCEND_LOGD("The copy of the kind needs to be converted to synchronous");
     aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
