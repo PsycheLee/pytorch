@@ -603,16 +603,19 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.kernel.bmm",
             "torch_npu._inductor.kernel.mm",
             "torch_npu._inductor.kernel.mm_grouped",
+            "torch_npu._inductor.tools",
+            "torch_npu._inductor.tools.aten_op_tool",
+            "torch_npu._inductor.tools.fallback_list_tool",
             "torch_npu._inductor.codecache",
             "torch_npu._inductor.cpp_builder",
             "torch_npu._inductor.fx_passes.joint_graph",
             "torch_npu._inductor.ir",
             "torch_npu._inductor.graph",
+            "torch_npu._inductor.lowering_fallback_list",
             "torch_npu._inductor.lowering_op_list",
             "torch_npu._inductor.shape_handling",
             "torch_npu._inductor.scheduler",
             "torch_npu._inductor.select_algorithm",
-            "torch_npu._inductor.ascend_npu_ir.build_ext",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.build_info",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.cache",
@@ -661,6 +664,7 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.fx_passes.ascend_custom_passes",
             "torch_npu._inductor.fasta_autotune",
             "torch_npu._inductor.profiler",
+            "torch_npu._inductor.kernel.flex_attention",
         }
 
         # No new entries should be added to this list.

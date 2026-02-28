@@ -13,6 +13,7 @@ from functools import wraps
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+os.environ["TORCH_WARM_POOL"] = "0"
 
 import torch
 from torch.distributed.fsdp import sharded_grad_scaler
@@ -66,6 +67,7 @@ import torch_npu.dynamo
 import torch_npu._C
 import torch_npu._logging
 from torch_npu.utils import patch_getenv
+from torch_npu.utils.utils import _is_interactive_command_line
 import torch_npu._afd
 from torch_npu import profiler
 from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
@@ -260,7 +262,40 @@ def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
     return torch_npu._C._distributed_c10d.ProcessGroupLCCL(store, group_rank, group_size)
 
 
+def _patch_backend_register_for_npu():
+    """
+    Patch Backend.register_backend to automatically add 'npu' device support
+    for backends that support 'cuda'. This ensures compatibility with PyTorch's
+    testing infrastructure (e.g., fake process group) without modifying PyTorch source.
+    """
+    Backend = torch.distributed.Backend
+    _original_register_backend = Backend.register_backend.__func__
+
+    @classmethod
+    def _patched_register_backend(cls, backend_name, func, extended_api=False, devices=None):
+        # If devices includes 'cuda', automatically add 'npu' for NPU compatibility
+        if devices is not None:
+            if isinstance(devices, str):
+                devices = [devices]
+            else:
+                devices = list(devices)  # Make a copy to avoid modifying original
+            if 'cuda' in devices and 'npu' not in devices:
+                devices.append('npu')
+        # Call original register_backend
+        return _original_register_backend(cls, backend_name, func, extended_api=extended_api, devices=devices)
+
+    Backend.register_backend = _patched_register_backend
+
+    # Also patch already registered backends that support 'cuda' but not 'npu'
+    for backend_name, supported_devices in Backend.backend_capability.items():
+        if 'cuda' in supported_devices and 'npu' not in supported_devices:
+            Backend.backend_capability[backend_name].append('npu')
+
+
 def _register_distributed_backend_for_npu():
+    # Patch register_backend to add npu support for cuda-compatible backends
+    _patch_backend_register_for_npu()
+
     # init and register lccl backend
     torch.distributed.Backend.register_backend("lccl", lambda dist_backend_opts, pg_options:
         _new_process_group_lccl_helper(dist_backend_opts, pg_options), extended_api=True, devices=["npu"])
@@ -318,10 +353,17 @@ _inductor_register_device_op_overrides()
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
 
-if hasattr(sys, 'ps1'):
+if _is_interactive_command_line():
     os.environ["TASK_QUEUE_ENABLE"] = '0'
     warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
                      Do not set it to 1 to prevent some unknown errors")
+
+# Enable transfer_to_npu via environment variable
+_transfer_to_npu_env = os.getenv("TORCH_TRANSFER_TO_NPU", "0")
+if _transfer_to_npu_env == "1":
+    from torch_npu.contrib import transfer_to_npu
+elif _transfer_to_npu_env != "0":
+    raise ValueError(f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported.")
 
 
 # This function is an entrypoint called by PyTorch
