@@ -4422,7 +4422,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
     std::vector<int64_t> remote_rank_list)
 {
     static auto op = c10::Dispatcher::singleton()
-                         .findSchemaOrThrow("npu::batch_isend_irecv_", "")
+                         .findSchemaOrThrow("npu_custom_dist::wrap_batch_isend_irecv_inner", "")
                          .typed<c10::intrusive_ptr<::c10d::Work>(
                              std::vector<std::string>,
                              std::vector<at::Tensor>,
@@ -4808,7 +4808,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
     const c10d::ReduceScatterOptions& opts)
 {
     static auto op = c10::Dispatcher::singleton()
-                         .findSchemaOrThrow("npu::reduce_scatter_base_uneven_", "")
+                         .findSchemaOrThrow("npu_custom_dist::wrap_reduce_scatter_base_uneven_inner", "")
                          .typed<c10::intrusive_ptr<::c10d::Work>(
                              at::Tensor&,
                              at::Tensor&,
@@ -4913,7 +4913,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
     const c10d::AllgatherOptions& opts)
 {
     static auto op = c10::Dispatcher::singleton()
-                         .findSchemaOrThrow("npu::allgather_base_uneven_", "")
+                         .findSchemaOrThrow("npu_custom_dist::wrap_allgather_base_uneven_inner", "")
                          .typed<c10::intrusive_ptr<::c10d::Work>(
                              at::Tensor&,
                              at::Tensor&,
