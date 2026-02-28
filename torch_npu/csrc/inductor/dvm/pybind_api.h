@@ -14,8 +14,12 @@
 #ifndef _DVM_PYBIND_API_H_
 #define _DVM_PYBIND_API_H_
 #ifndef BUILD_LIBTORCH
+#include <c10/core/SymFloat.h>
+#include <c10/core/SymInt.h>
 #include <cstdint>
 #include <memory>
+#include <mutex>
+#include <unordered_map>
 #include <vector>
 #include <torch/csrc/THP.h>
 #include <torch/csrc/utils/pybind.h>
@@ -23,58 +27,43 @@
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "third_party/dvm/dvm/include/dvm.h"
+#include "third_party/dvm/dvm/include/dvm_py.h"
+
 
 namespace dvm {
-class NDObjectPy {
+struct SplitCloneHelper : public dvm::CloneHelper {
+    IntArrayRef* GetClone(IntArrayRef* shape) override
+    {
+        auto it = ref_map_.find(shape);
+        return it != ref_map_.end() ? static_cast<IntArrayRef*>(it->second) : shape;
+    }
+
+    ScalarRef* GetClone(ScalarRef* scalar) override
+    {
+        auto it = ref_map_.find(scalar);
+        return it != ref_map_.end() ? static_cast<ScalarRef*>(it->second) : scalar;
+    }
+
+    NDObject* GetClone(NDObject* op) override
+    {
+        auto it = op_map_.find(op);
+        return it != op_map_.end() ? it->second : nullptr;
+    }
+
+    void SetClone(NDObject* op, NDObject* clone) override { op_map_[op] = clone; }
+
+    std::unordered_map<NDObject*, NDObject*> op_map_;
+    std::unordered_map<void*, void*> ref_map_;
+};
+class TorchKernelPy : public KernelPy {
 public:
-    explicit NDObjectPy(NDObject* obj) : obj_(obj) {}
-    NDObject* Get() const { return obj_; }
+    TorchKernelPy(int kernel_type, uint32_t flags);
+    ~TorchKernelPy();
 
-private:
-    NDObject* obj_;
-};
-
-struct NDSymInt {
-    explicit NDSymInt(int32_t data) { data_ = data; }
-    ScalarRef data_;
-};
-
-struct NDSymFloat {
-    explicit NDSymFloat(float data) { data_ = data; }
-    ScalarRef data_;
-};
-
-using NDOpPyPtr = std::shared_ptr<NDObjectPy>;
-using NDSymIntPtr = std::shared_ptr<NDSymInt>;
-using NDSymFloatPtr = std::shared_ptr<NDSymFloat>;
-
-class KernelPy {
-public:
-    KernelPy(const KernelType& kernel_type, uint32_t flags);
-    ~KernelPy();
-
-    virtual py::object Load(at::IntArrayRef shape, at::ScalarType dtype);
-    virtual py::object ViewLoad(at::IntArrayRef shape, at::IntArrayRef stride, at::ScalarType dtype);
-    py::object Store(py::object obj, py::object dtype);
-    void SetStoreInplace(py::object store);
-    template <UnaryOpType op_type> py::object Unary(py::object input);
-    template <BinaryOpType op_type> py::object Binary(py::object lhs, py::object rhs);
-    py::object Broadcast(py::object input, py::object shape);
-    py::object BroadcastScalar(py::object scalar, py::object shape, at::ScalarType dtype);
-    py::object Reshape(py::object input, py::object shape);
-    py::object Cast(py::object input, at::ScalarType dtype);
-    template <ReduceOpType op_type> py::object Reduce(py::object input, py::object dims, bool keepdims);
-    py::object Select(py::object cond, py::object lhs, py::object rhs);
-    py::object ElementAny(py::object input);
-    py::object Copy(py::object input);
-    py::object OneHot(py::object indices, int depth, int axis, c10::Scalar on_value, c10::Scalar off_value,
-                      at::ScalarType dtype);
-    py::object MatMul(py::object lhs, py::object rhs, bool trans_a, bool trans_b, py::object bias);
-    py::object GroupedMatMul(py::object lhs, py::object rhs, bool trans_a, bool trans_b, py::object bias,
-                             py::object group_list, int64_t group_type, int64_t group_list_type);
-    void ParallelNext();
-    void SpecNext();
-    at::ScalarType GetDtype(py::object op);
+    py::object Load(py::object shape, DataTypePy type) override;
+    py::object ViewLoad(py::object shape, py::object stride, DataTypePy type) override;
+    py::object Store(py::object obj, DataTypePy type) override;
+    IntArrayRef* GetShapeRef(py::object shape) override;
 
     void SetKernelInfo(const std::string& op_name, const std::string& op_fullname,
                        const std::vector<bool>& contiguity_flags)
@@ -87,9 +76,8 @@ public:
 
     int Launch(void** addr, aclrtStream stream);
     virtual void Setup();
+    virtual py::object Run(py::args args);
     virtual py::object Call(py::args args);
-    std::string DisAssemble();
-    std::string DumpGraph();
 
     static void SetDeterm(bool enable);
     static void SetTuning(bool enable);
@@ -109,7 +97,13 @@ public:
     };
 
 protected:
-    Kernel kernel_;
+    struct ParsedCallInputs {
+        std::shared_ptr<std::vector<void*> > addr;
+        at::TensorOptions options;
+    };
+
+    ParsedCallInputs ParseTensorCallInputs(py::args inputs, std::vector<at::Tensor>& tensor_refs) const;
+
     std::vector<RelocEntry> relocs_;
 
     std::vector<ShapeWithRef*> shapes_;
@@ -117,6 +111,8 @@ protected:
     std::vector<NDObject*> stores_;
     std::vector<bool> contiguity_flags_;
     size_t ws_size_;
+    int kernel_type_;
+    uint32_t kernel_flags_;
     std::string op_name_;
     std::string op_fullname_;
 };
@@ -138,62 +134,91 @@ protected:
     at::Tensor ws_;
     aclrtStream stream_;
 };
-class DynKernelPy : public KernelPy {
+class DynKernelPy : public TorchKernelPy {
 public:
-    DynKernelPy(const KernelType& kernel_type, uint32_t flags) : KernelPy(kernel_type, flags) {}
+    DynKernelPy(int kernel_type, uint32_t flags) : TorchKernelPy(kernel_type, flags) {}
     ~DynKernelPy();
-    py::object Load(at::IntArrayRef shape, at::ScalarType dtype) override;
-    py::object ViewLoad(at::IntArrayRef shape, at::IntArrayRef stride, at::ScalarType dtype) override;
+    py::object Load(py::object shape, DataTypePy type) override;
+    py::object ViewLoad(py::object shape, py::object stride, DataTypePy type) override;
     struct LoadShapeRef {
         ShapeRef shape;
         ShapeRef stride;
     };
     LoadShapeRef* GetDynLoadShapeRef(size_t dim_size);
     void Setup() override;
+    py::object Run(py::args args) override;
     py::object Call(py::args args) override;
     ShapeRef* SymIntArraytoShapeRef(py::object shape) override;
+    void UpdateSymShapeData();
 
-    py::object MakeNDSymInt() { return py::cast(sym_input_.emplace_back(std::make_shared<NDSymInt>(-1))); }
-    py::object MakeNDSymFloat() { return py::cast(sym_float_input_.emplace_back(std::make_shared<NDSymFloat>(0.0f))); }
+    py::object MakeScalar(DataTypePy type = DataTypePy(kDataTypeEnd))
+    {
+        auto scalar = std::make_shared<ScalarRefPy>(type);
+        sym_scalar_input_.emplace_back(scalar);
+        return py::cast(scalar);
+    }
 
     struct DynamicInfo {
         std::vector<void*> addr;
-        std::vector<int32_t> symint;
-        std::vector<float> symfloat;
+        std::vector<ScalarRef> scalars;
         std::vector<std::vector<int64_t> > shape;
         std::vector<std::vector<int64_t> > strides;
     };
 
 protected:
+    ParsedCallInputs ParseDynCallInputs(py::args inputs, std::vector<at::Tensor>& tensor_refs) const;
+    DynKernelPy* AcquireExecutor()
+    {
+        std::lock_guard<std::mutex> lock(dyn_executor_mutex_);
+        if (!dyn_executors_.empty()) {
+            auto* executor = dyn_executors_.back();
+            dyn_executors_.pop_back();
+            return executor;
+        }
+        auto new_executor = CloneExecutor();
+        auto* executor = new_executor.get();
+        dyn_owned_executors_.push_back(std::move(new_executor));
+        return executor;
+    }
+    void ReleaseExecutor(DynKernelPy* executor)
+    {
+        std::lock_guard<std::mutex> lock(dyn_executor_mutex_);
+        dyn_executors_.push_back(executor);
+    }
+    virtual std::unique_ptr<DynKernelPy> CloneExecutor() const;
+    void CloneExecutorStateTo(DynKernelPy& executor) const;
+
     std::vector<LoadShapeRef*> dyn_load_shapes_;
-    std::vector<NDSymIntPtr> sym_input_;
-    std::vector<NDSymFloatPtr> sym_float_input_;
-    std::vector<NDSymIntPtr> const_input_;
-    std::vector<std::vector<NDSymIntPtr> > sym_shape_;
+    std::vector<ScalarRefPyPtr> sym_scalar_input_;
+    std::vector<ScalarRefPyPtr> const_input_;
+    std::vector<std::vector<ScalarRefPyPtr> > sym_shape_;
+
+private:
+    std::mutex dyn_executor_mutex_;
+    std::vector<DynKernelPy*> dyn_executors_;
+    std::vector<std::unique_ptr<DynKernelPy>> dyn_owned_executors_;
 };
 
-class GraphSplitKernelPy : public KernelPy, public GraphSplitBase {
+class GraphSplitKernelPy : public TorchKernelPy, public GraphSplitBase {
 public:
-    GraphSplitKernelPy()
-        : KernelPy(KernelType::kSplit, static_cast<uint32_t>(KernelFlag::kUnifyWS))
-    {
-    }
+    GraphSplitKernelPy() : TorchKernelPy(KernelPy::K_SPLIT, KernelPy::F_UWS) {}
     void Setup() override;
+    py::object Run(py::args inputs) override;
     py::object Call(py::args inputs) override;
 };
 
 class DynGraphSplitKernelPy : public DynKernelPy, public GraphSplitBase {
 public:
     DynGraphSplitKernelPy()
-        : DynKernelPy(
-              KernelType::kSplit,
-              static_cast<uint32_t>(KernelFlag::kUnifyWS | KernelFlag::kDynamic))
+        : DynKernelPy(KernelPy::K_SPLIT, KernelPy::F_UWS | KernelPy::F_DYN)
     {
     }
     void Setup() override;
+    py::object Run(py::args inputs) override;
     py::object Call(py::args inputs) override;
-    volatile int64_t entry_cnt_ = 0;
-    volatile int64_t exit_cnt_ = 0;
+
+private:
+    std::unique_ptr<DynKernelPy> CloneExecutor() const override;
 };
 } // namespace dvm
 #endif // BUILD_LIBTORCH

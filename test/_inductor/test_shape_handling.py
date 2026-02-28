@@ -18,6 +18,43 @@ import torch_npu.testing
 from torch_npu.testing.common_utils import get_cycles_per_ms
 from torch_npu._inductor.shape_handling import unified_copy
 
+torch._dynamo.config.cache_size_limit = 128
+
+if not torch.npu.is_available():
+    raise unittest.SkipTest("NPU is not available")
+
+device = "npu"
+
+
+def model_fn(A, B):  
+    return A + B
+
+shape_options = {
+    "enable_shape_handling": True,
+    "shape_handling_configs": [
+        {
+            "type": "BATCHSIZE", # 处理的维度类型(Required)
+            "dimensions": 0,      # 该维度在tensor中的下标(BATCHSIZE默认为0)(Optional)
+            # "indices": [0, 1],   # 需要处理的tensor下标(默认为所有tensor)(Optional)
+            "value": 0.0,        # padding时填充的值, 默认为0.0(Optional)
+            "gears": [],         # 自定义档位信息(Optional)
+            "min_size": 1,       # 该维度的最小大小(档位), 默认为1(Optional)           
+            "max_size": 1024,    # 该维度的最大大小(档位), 默认为1024(Optional)
+            "policy": "TIMES",   # 依据min_size, max_size自动生成gears的策略, 默认为TIMES, 表示生成范围内2的整数幂档位(Optional) 
+        },
+        {
+            "type": "SEQLEN",          # 处理的维度类型(Required)
+            "dimensions": [1, 1],      # 该维度在tensor中的下标, 与indices一一对应, 也可以接收dimension表示所有tensor使用相同的dimension index, 优先接收dimension(SEQLEN默认为1)(Optional)
+            # "indices": [0, 1],         # 需要处理的tensor下标(默认为所有tensor)(Optional)
+            "value": 0.0,              # padding时填充的值, 默认为0.0(Optional)
+            "gears": [],               # 自定义档位信息(Optional)
+            "min_size": 1,             # 该维度的最小大小(档位), 默认为1(Optional)           
+            "max_size": 1024,          # 该维度的最大大小(档位), 默认为1024(Optional)
+            "policy": "TIMES",         # 依据min_size, max_size自动生成gears的策略, 默认为TIMES, 表示生成范围内2的整数幂档位(Optional) 
+        }
+    ]
+}
+
 
 class TestShapeHandling(TestCase):
     def test_init_no_input(self):
@@ -294,6 +331,241 @@ class TestShapeHandling(TestCase):
         self.assertTrue(custom_seq_strategy.transform_called)
 
 
+    
+class TestDynamicShapeCompile(TestCase):
+    def test_npu_dynamic_shape_reuse_with_no_bucket(self):
+    
+        compiled_fn = torch.compile(
+            model_fn, 
+            backend='inductor', 
+            dynamic=False,
+        )
+
+        # 运行不同形状，验证是否只触发 4 次编译
+        test_shapes = [(3, 20), (4, 20), (5, 20), (6, 20)]
+        
+
+        if hasattr(torch._inductor.metrics.generated_kernel_count, 'reset'):
+            torch._inductor.metrics.generated_kernel_count.reset()
+        else:
+            torch._inductor.metrics.generated_kernel_count = 0
+
+        for shape in test_shapes:
+            A = torch.randn(shape, device=device)
+            B = torch.randn(shape, device=device)
+            out = compiled_fn(A, B)
+            self.assertTrue(torch.allclose(out, A + B))
+
+
+        compile_count = torch._inductor.metrics.generated_kernel_count
+
+        # 获取 Inductor 编译的总次数（生成的 kernel 数量相关）
+        print(f"\n[结果] Inductor 编译次数 (generated_kernel_count): {compile_count}")
+
+        # 如果动态形状分档不生效，编译次数应为 4
+        self.assertEqual(compile_count, 4)
+
+    def test_npu_dynamic_shape_reuse_with_bucket(self):
+    
+        compiled_fn = torch.compile(
+            model_fn, 
+            backend='inductor', 
+            dynamic=False,
+            options=shape_options
+        )
+
+        # 运行不同形状，验证是否只触发 2 次编译
+        test_shapes = [(3, 32), (4, 32), (5, 32), (6, 32)]
+        if hasattr(torch._inductor.metrics.generated_kernel_count, 'reset'):
+            torch._inductor.metrics.generated_kernel_count.reset()
+        else:
+            torch._inductor.metrics.generated_kernel_count = 0
+
+        for shape in test_shapes:
+            A = torch.randn(shape, device=device)
+            B = torch.randn(shape, device=device)
+            out = compiled_fn(A, B)
+            self.assertTrue(torch.allclose(out, A + B))
+        
+
+        compile_count = torch._inductor.metrics.generated_kernel_count
+  
+        # 获取 Inductor 编译的总次数（生成的 kernel 数量相关）
+        print(f"\n[结果] Inductor 编译次数 (generated_kernel_count): {compile_count}")
+
+        # 如果动态形状分档生效，编译次数应为 2
+        self.assertEqual(compile_count, 2)
+
+    def test_npu_dynamic_shape_reuse_with_symbolic_shape(self):
+    
+        compiled_fn = torch.compile(
+            model_fn, 
+            backend='inductor', 
+            dynamic=True,
+        )
+
+        # 运行不同形状，验证是否只触发 1 次编译
+        test_shapes = [(3, 32), (4, 32), (5, 32), (6, 32)]
+        
+        if hasattr(torch._inductor.metrics.generated_kernel_count, 'reset'):
+            torch._inductor.metrics.generated_kernel_count.reset()
+        else:
+            torch._inductor.metrics.generated_kernel_count = 0
+
+        for shape in test_shapes:
+            A = torch.randn(shape, device=device)
+            B = torch.randn(shape, device=device)
+            out = compiled_fn(A, B)
+            self.assertTrue(torch.allclose(out, A + B))
+
+        compile_count = torch._inductor.metrics.generated_kernel_count
+
+
+
+        # 获取 Inductor 编译的总次数（生成的 kernel 数量相关）
+        print(f"\n[结果] Inductor 编译次数 (generated_kernel_count): {compile_count}")
+
+        # 如果动态形状符号化生效，编译次数应为 1
+        self.assertEqual(compile_count, 1)
+    
+    def test_npu_dynamic_shape_reuse_with_symbolic_shape_and_bucket(self):
+    
+        compiled_fn = torch.compile(
+            model_fn, 
+            backend='inductor', 
+            dynamic=True,
+            options=shape_options
+        )
+
+        # 运行不同形状，验证是否只触发 1 次编译
+        test_shapes = [(3, 32), (4, 32), (5, 32), (6, 32)]
+        
+        if hasattr(torch._inductor.metrics.generated_kernel_count, 'reset'):
+            torch._inductor.metrics.generated_kernel_count.reset()
+        else:
+            torch._inductor.metrics.generated_kernel_count = 0
+
+        for shape in test_shapes:
+            A = torch.randn(shape, device=device)
+            B = torch.randn(shape, device=device)
+            out = compiled_fn(A, B)
+            self.assertTrue(torch.allclose(out, A + B))
+
+        compile_count = torch._inductor.metrics.generated_kernel_count
+
+    
+        # 获取 Inductor 编译的总次数（生成的 kernel 数量相关）
+        print(f"\n[结果] Inductor 编译次数 (generated_kernel_count): {compile_count}")
+
+        # 如果动态形状符号化生效，编译次数应为 1
+        self.assertEqual(compile_count, 1)
+    
+    def test_npu_invalid_shape_options_key_error(self):
+
+        # 构造一个非法的配置：最小尺寸大于最大尺寸
+        invalid_shape_options = {
+            "enable_shape_handling": True,
+            "shape_handling_configs": [
+                {
+                    "type": "BATCHSIZE",
+                    "min_size": 1024,   # 错误：min > max
+                    "max_size": 1,
+                    "policy": "TIMES",
+                }
+            ]
+        }
+
+        # 尝试编译，预期抛出 ValueError 或相关配置错误
+        # 注意：有些错误可能在编译阶段 (compile) 触发，有些可能在首次运行 (call) 时触发
+        try:
+            compiled_fn = torch.compile(
+                model_fn, 
+                backend='inductor', 
+                dynamic=False,
+                options=invalid_shape_options
+            )
+            
+            # 准备输入数据触发编译
+            A = torch.randn((2, 32), device=device)
+            B = torch.randn((2, 32), device=device)
+            
+            with self.assertRaises((ValueError, RuntimeError, TypeError)) as cm:
+                compiled_fn(A, B)
+            
+            print(f"\n[成功捕获异常]: {cm.exception}")
+            
+        except Exception as e:
+            # 如果在 torch.compile 阶段就直接崩溃，也算捕获成功
+            print(f"\n[编译阶段直接报错]: {e}")
+            self.assertIsInstance(e, (ValueError, RuntimeError, TypeError))
+
+    def test_npu_malformed_option_type(self):
+        
+        # 构造格式完全错误的 options
+        malformed_options = {
+            "shape_handling_configs": "this should be a list, not a string"
+        }
+
+        with self.assertRaises(Exception):
+            compiled_fn = torch.compile(model_fn, options=malformed_options)
+            compiled_fn(torch.randn(2, device="npu"), torch.randn(2, device="npu"))
+
+    def test_npu_shape_options_with_handling_disabled(self):
+        # enable_shape_handling 设置为False, 同时保留主流的配置选项，测试是否会存在选项异常报错
+    
+
+        shape_options_off = {
+            "enable_shape_handling": False,
+            "shape_handling_configs": [
+                {
+                    "type": "BATCHSIZE",
+                    "min_size": 1,
+                    "max_size": 1024,
+                    "policy": "TIMES",
+                }
+            ]
+        }
+
+        # 尝试编译，预期可正确处理此类配置，则通过测试
+        try:
+            compiled_fn = torch.compile(
+                model_fn, 
+                backend='inductor', 
+                dynamic=False,
+                options=shape_options_off
+            )
+            
+            # 准备输入数据触发编译
+            A = torch.randn((2, 32), device=device)
+            B = torch.randn((2, 32), device=device)
+            compiled_fn(A, B)
+
+        except Exception as e:
+            self.fail(f"torch.compile raised {type(e).__name__} unexpectedly: {e}")
+
+    def test_npu_shape_handling_whit_mutil_compile(self):
+        # 多次编译同一个函数，验证 shape handling 是否正常工作
+        # 1. 首次编译触发 shape handling
+        # 2. 后续编译复用已有的 shape handling 逻辑
+        try:
+            compiled_fn = torch.compile(
+                model_fn, 
+                backend='inductor', 
+                dynamic=False, 
+                options=shape_options
+            )
+            # 第一次spilt
+            compiled_fn(torch.randn((1025, 32), device=device), torch.randn((1025, 32), device=device))
+
+            # 第二次spilt
+            compiled_fn(torch.randn((2048, 32), device=device), torch.randn((2048, 32), device=device))
+
+            # 第三次spilt
+            compiled_fn(torch.randn((10240, 32), device=device), torch.randn((10240, 32), device=device))
+        except Exception as e:
+            self.fail(f"torch.compile raised {type(e).__name__} unexpectedly: ")
+
+
 class TestUnifiedCopy(TestCase):
     def test_none_and_simple_types(self):
         """Test unified_copy with None, list, dict, and tuple."""
@@ -338,6 +610,7 @@ class TestUnifiedCopy(TestCase):
 
 instantiate_parametrized_tests(TestShapeHandling)
 instantiate_parametrized_tests(TestUnifiedCopy)
+instantiate_parametrized_tests(TestDynamicShapeCompile)
  
 if __name__ == '__main__':
     run_tests()

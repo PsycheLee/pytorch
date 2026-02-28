@@ -1,5 +1,6 @@
 import inspect
 import sys
+import os	 
 from typing import Dict, List
 
 import torch
@@ -16,6 +17,8 @@ from torch._dynamo import optimize
 from torch import _TorchCompileWrapper
 import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
+
+use_jit_script = False
 
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
@@ -181,31 +184,34 @@ def patch_inductor_wrapper():
             self._config["npu_backend"] = _ConfigEntry(
                     Config(default="default", value_type=NpuBackendType)
             )
+            
+        if "enable_shape_handling" not in ori_dict:
+            ori_dict["enable_shape_handling"] = False
+            self._config["enable_shape_handling"] = _ConfigEntry(
+                Config(default=False, value_type=bool)
+            )
+
+        if "shape_handling_configs" not in ori_dict:    
+            ori_dict["shape_handling_configs"] = None
+            self._config["shape_handling_configs"] = _ConfigEntry(
+                Config(default=None, value_type=list)
+            )
+
+        if "shape_handling_dict" not in ori_dict:
+            ori_dict["shape_handling_dict"] = None
+            self._config["shape_handling_dict"] = _ConfigEntry(
+                Config(default=None, value_type=dict)
+            )
         return ori_dict
     
     def new_init(self, mode, options, dynamic):
         src_init(self, mode, options, dynamic)
         if self.config.get("npu_backend") == "mlir" or torch._inductor.config.npu_backend == "mlir":
-            import os	 
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
-            try:
-                import torch_mlir
-                from torch_mlir import ir
-            except ImportError as e:
-                raise ImportError("torch_mlir is not installed, install it first.") from e
-            from torch_npu._inductor.ascend_npu_ir.build_ext import (
-                build_ascend_npu_ir_ext,
-                set_torch_npu_library_path,
-            )
-
-            _has_inited = False
-            if not _has_inited:
-                _has_inited = True
-                build_ascend_npu_ir_ext()
-            set_torch_npu_library_path()
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
-                npu_inductor_plugin,
-            )
+            device_id = torch_npu.npu.current_device()
+            torch_npu._C._recovery_all_npu_stream(device_id)
+        elif self.config.get("npu_backend") == "dvm" or torch._inductor.config.npu_backend == "dvm":
+            os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
 
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.apply_options = new_apply_options
@@ -238,6 +244,98 @@ def patch_dynamo_optimize():
     torch._dynamo.optimize = npu_optimize
 
 
+def patch_base_schedulernode():
+    from torch._inductor.scheduler import BaseSchedulerNode
+    from torch._inductor.scheduler import ExternKernelSchedulerNode 
+
+    original_get_read_write_buffer_accesses = BaseSchedulerNode.get_read_write_buffer_accesses
+
+    def new_get_read_write_buffer_accesses(
+        self_instance, include_reads: bool, include_writes: bool
+    ) -> dict[str, int]:
+        if isinstance(self_instance, ExternKernelSchedulerNode):
+            return {}
+        return original_get_read_write_buffer_accesses(
+            self_instance, include_reads, include_writes
+        )
+
+    BaseSchedulerNode.get_read_write_buffer_accesses = new_get_read_write_buffer_accesses
+
+
+def patch_user_defined_class_variable():
+    import functools
+    original_method = UserDefinedClassVariable._in_graph_classes
+    
+    @staticmethod
+    @functools.lru_cache(None)
+    def patched_in_graph_classes():
+        result = original_method()
+        result.add(torch.npu.Event)  
+        result.add(torch.npu.Stream) 
+        return result
+    UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes
+
+
+def fake_record_stream(self, s):
+    """
+    let dynamo trace Tensor.record_stream as this emtpy function,
+    and you can replace it later in your compile backend to an actual function
+    """
+    if isinstance(self, torch._subclasses.fake_tensor.FakeTensor):
+        return
+    raise RuntimeError("tensor.record_stream is not supported on torch.compile! "
+                       "You should write a pass to replace torch.npu.fake_record_stream to an actual function in FX graph "
+                       "before aot_autograd.")
+
+
+def patch_record_stream():
+    torch.npu.fake_record_stream = fake_record_stream
+
+    def method_record_stream(self, s):
+        tx = torch._dynamo.symbolic_convert.InstructionTranslator.current_tx()
+        return torch._dynamo.variables.TorchInGraphFunctionVariable(
+            torch.npu.fake_record_stream
+        ).call_function(tx, [self, s], {})
+    
+    torch._dynamo.variables.tensor.TensorVariable.method_record_stream = method_record_stream
+
+
+def patch_variable_builder():
+    original_warp = torch._dynamo.variables.builder.VariableBuilder._wrap
+
+    def _patch_wrapper(self, value):
+        if isinstance(value, torch.npu.Event):
+            self.install_guards(torch._dynamo.guards.GuardBuilder.ID_MATCH)
+            torch._dynamo.utils.store_user_object_weakref(value)
+            event_proxy = self.tx.output.create_proxy(
+                "call_function",
+                torch._dynamo.utils.get_user_object_from_id,
+                (id(value),),
+                {},
+            )
+            torch._dynamo.utils.set_example_value(event_proxy.node, value)
+            out = torch._dynamo.variables.ctx_manager.EventVariable(
+                event_proxy,
+                value,
+                source=self.source,
+            )
+            return out
+        return original_warp(self, value)
+
+    torch._dynamo.variables.builder.VariableBuilder._wrap = _patch_wrapper
+
+
+def patch_builtin_variable():
+    origin_call_id = torch._dynamo.variables.builtin.BuiltinVariable.call_id
+
+    def _wrap_call_id(self, tx, *args):
+        if torch._dynamo.variables.builtin.istype(args[0], torch._dynamo.variables.ctx_manager.EventVariable):
+            return torch._dynamo.variables.ConstantVariable.create(id(args[0].value))
+        return origin_call_id(self, tx, *args)
+
+    torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -247,3 +345,8 @@ def add_dynamo_methods():
     TensorVariable.call_method = TensorVariable_call_method
     patch_dynamo_optimize()
     patch_inductor_wrapper()
+    patch_base_schedulernode()
+    patch_user_defined_class_variable()
+    patch_record_stream()
+    patch_variable_builder()
+    patch_builtin_variable()

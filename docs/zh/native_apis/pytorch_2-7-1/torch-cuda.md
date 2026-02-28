@@ -19,7 +19,7 @@
 |torch.cuda.device|torch_npu.npu.device|是|-|
 |torch.cuda.device_count|torch_npu.npu.device_count|是|-|
 |torch.cuda.device_of|torch_npu.npu.device_of|是|-|
-|torch.cuda.get_device_capability|-|否|NPU设备无对应概念|
+|torch.cuda.get_device_capability|torch_npu.npu.get_device_capability|是|通过环境变量TORCH_NPU_DEVICE_CAPABILITY配置`torch_npu.npu.get_device_capability()`的返回值，仅用于兼容原生PyTorch，不代表NPU硬件实际能力|
 |torch.cuda.get_device_name|torch_npu.npu.get_device_name|是|-|
 |torch.cuda.get_device_properties|torch_npu.npu.get_device_properties|是|仅支持name、total_memory、L2_cache_size、cube_core_num和vector_core_num属性，原cuda上支持的其余属性均返回空字段|
 |torch.cuda.get_sync_debug_mode|torch_npu.npu.get_sync_debug_mode|是|-|
@@ -48,6 +48,8 @@
 |torch.cuda.Stream.wait_stream|torch_npu.npu.Stream.wait_stream|是|-|
 |torch.cuda.Event|torch_npu.npu.Event|是|-|
 |torch.cuda.Event.elapsed_time|torch_npu.npu.Event.elapsed_time|是|-|
+|torch.cuda.Event.from_ipc_handle|torch_npu.npu.Event.from_ipc_handle|是|-|
+|torch.cuda.Event.ipc_handle|torch_npu.npu.Event.ipc_handle|是|-|
 |torch.cuda.Event.query|torch_npu.npu.Event.query|是|-|
 |torch.cuda.Event.wait|torch_npu.npu.Event.wait|是|-|
 |torch.cuda.is_current_stream_capturing|torch.npu.is_current_stream_capturing|是|-|
@@ -81,5 +83,8 @@
 |torch.cuda.CUDAPluggableAllocator|torch_npu.npu.NPUPluggableAllocator|是|该接口涉及高危操作，使用请参考《Ascend Extension for PyTorch 自定义 API参考》中的“[torch_npu.npu.NPUPluggableAllocator](https://gitcode.com/Ascend/op-plugin/blob/7.3.0/docs/context/torch-npu-npu-NPUPluggableAllocator.md)”章节。|
 |torch.cuda.change_current_allocator|torch_npu.npu.change_current_allocator|是|该接口涉及高危操作，使用请参考《Ascend Extension for PyTorch 自定义 API参考》中的“[torch_npu.npu.change_current_allocator](https://gitcode.com/Ascend/op-plugin/blob/7.3.0/docs/context/torch-npu-npu-change_current_allocator.md)”章节。|
 |torch.cuda._sanitizer.enable_cuda_sanitizer|torch_npu.npu._sanitizer.enable_npu_sanitizer|是|-|
-
+|torch.cuda.reset_accumulated_host_memory_stats| torch_npu.npu.reset_accumulated_host_memory_stats |是|-|
+|torch.cuda.reset_peak_host_memory_stats| torch_npu.npu.reset_peak_host_memory_stats          |是|-|
+|torch.cuda.host_memory_stats_as_nested_dict| torch_npu.npu.host_memory_stats_as_nested_dict             |是|-|
+|torch.cuda.host_memory_stats| torch_npu.npu.host_memory_stats             |是|-|
 

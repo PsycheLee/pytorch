@@ -27,7 +27,7 @@ from .codegen.tile_generator import TileGenerator
 from .config import log
 from .npu_triton_heuristics import NPUCachingAutotuner
 from . import config as npu_config
-from .codegen.triton_utils import get_byte_per_numel
+from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
 from .profiler import simple_trace_handler
 
 
@@ -76,8 +76,7 @@ class FastASetting:
         self.kernel_no_fastA = []
 
         if self.fast_a_on:
-            fast_a_log_message(content='fastA autotuner with tile_gen online, set ENABLE_PRINT_UB_BITS=1, '
-                                       'set TORCHINDUCTOR_COMPILE_THREADS=1',
+            fast_a_log_message(content='fastA autotuner with tile_gen online, set ENABLE_PRINT_UB_BITS=1',
                                tag='setting', level='info')
             if self.use_tile_exp:
                 fast_a_log_message(content='use tiling generation expert: {}'.format(self.use_tile_exp), tag='setting')
@@ -213,14 +212,15 @@ class TileConfig:
 
 class FastATileGenerator(TileGenerator):
     def __init__(self, numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
-                 configs, dtype, npu_kernel_type="simd", input_ptr_num=0, dual_reduction=False):
+                 dtype, npu_kernel_type=NPUKernelType.SIMD, input_ptr_num=0, dual_reduction=False):
         super().__init__(numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
-                 configs, dtype, npu_kernel_type, input_ptr_num, dual_reduction)
+                 dtype, npu_kernel_type, input_ptr_num, dual_reduction)
 
         self.expert_configs = None
         self.aligned_numel_num = None
         self.num_vector_core = None
         self.max_ub_size_numel = None
+        self.configs = []
 
     def add_multibuffer(self):
         """
@@ -345,7 +345,8 @@ class FastATileGenerator(TileGenerator):
                 r_axis.append(axis)
             else:
                 not_r_axis.append(axis)
-        if len(r_axis) > 0 and self.numels[r_axis[0]] % self.aligned_numel_num == 0:
+        if (len(r_axis) > 0 and self.numels[r_axis[0]] % self.aligned_numel_num == 0)\
+                or len(not_r_axis) == 0:
             aligned_axis.append(r_axis[0])
         else:
             aligned_axis.append(max(not_r_axis))
@@ -415,6 +416,13 @@ class FastATileGenerator(TileGenerator):
                                              ub_usage=self.calculate_config_numel(cfg.kwargs) / self.max_ub_size_numel,
                                              core_num=self.calc_total_programs_by_config(cfg.kwargs))
                 self.configs.append(temp_config)
+
+        # fasta do not support simt/simt_mix/simt_template
+        if self.npu_kernel_type != NPUKernelType.SIMD:
+            return self.configs
+
+        if len(self.axis_name) == 0:
+            return self.configs
 
         if FASTA_SETTING.autotune_method == "Expert":
             block_and_sub_list = self.get_block_and_sub_list_ceil_divide(start_core_num=self.num_vector_core,
@@ -486,6 +494,7 @@ class FastATileGenerator(TileGenerator):
                                          core_num=cfg.vector_core_num)
             temp_config.circle_num = cfg.cal_circle_num()
             self.configs.append(temp_config)
+        return self.configs
 
 
 class NPUFastABucket:
@@ -845,7 +854,10 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         self._reload_kernel = None
         self.origin_configs = []
         self.expert_configs = []
+        self.use_origin_autotuner = False
+        self.autotune_start_time = time.perf_counter()
         if len(configs) == 1:
+            self.use_origin_autotuner = True
             return
 
         self.skip_precompile = True
@@ -888,6 +900,22 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         fast_a_log_message(content='kernel name here is {}'.format(self.get_fn_name()), tag='autotuner')
         fast_a_log_message(content='total configs num is {}'.format(len(self.origin_configs)), tag='autotuner')
         fast_a_log_message(content='expert configs num is {}'.format(len(self.expert_configs)), tag='autotuner')
+
+        if len(self.origin_configs) <= 1 or len(self.configs) == 1:
+            self.use_origin_autotuner = True
+        if FASTA_SETTING.is_in_kernel_black_list(self.get_fn_name()):
+            self.use_origin_autotuner = True
+        #  fasta is not support simt/simt_mix autotune
+        if NPUKernelType(inductor_meta.get("npu_kernel_type", "simd")) != NPUKernelType.SIMD:
+            self.use_origin_autotuner = True
+
+        if self.use_origin_autotuner:
+            self.configs = self.expert_configs
+            return
+
+        if FASTA_SETTING.autotune_method == "Expert":
+            self.skip_precompile = False
+            self._precompile_for_expert()
 
     def _config_separation(self, configs):
         self.expert_configs = []
@@ -947,14 +975,13 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         this_pv.config.circle_num,
                         this_pv.config.from_expert), tag="autotuner")
 
-    def autotuner(self, *args, stream, benchmark_run=False, **kwargs):
-        use_origin_autotuner = False
-        if len(self.origin_configs) <= 1 or len(self.configs) == 1:
-            use_origin_autotuner = True
-        if FASTA_SETTING.is_in_kernel_black_list(self.get_fn_name()):
-            use_origin_autotuner = True
+    def _precompile_for_expert(self):
+        fast_a_log_message(content='enter precompile for expert')
+        self.bucket_dict = self._make_bucket_and_filter_with_binary()
+        self._expert_configs_precompile()
 
-        if use_origin_autotuner:
+    def autotuner(self, *args, stream, benchmark_run=False, **kwargs):
+        if self.use_origin_autotuner:
             self.configs = self.expert_configs
             self.skip_precompile = False
             super().autotuner(*args, stream=stream, benchmark_run=benchmark_run, **kwargs)
@@ -964,10 +991,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             self.launchers = [self.best_launcher]
             return
 
-        start_time = time.time_ns()
         self.skip_precompile = False
         best_launcher = self.auto_tune_by_fasta_parallel(*args, **kwargs)
-        best_launcher_time = time.time_ns() - start_time
+        best_launcher_time = time.perf_counter() - self.autotune_start_time
 
         if best_launcher is None:
             super().autotuner(*args, stream=stream, benchmark_run=benchmark_run, **kwargs)
@@ -977,8 +1003,8 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         self.launchers = [self.best_launcher]
 
         if self.save_cache_hook:
-            self.save_cache_hook(self.launchers[0].config, best_launcher_time)
-        fast_a_log_message(content=f'autotuner use time {best_launcher_time / 10e9} s', tag='autotuner')
+            self.save_cache_hook(self.launchers[0].config, best_launcher_time * 1e9)
+        fast_a_log_message(content=f'autotuner time {best_launcher_time} s', tag='autotuner')
 
     def _filter_unable_compile_config_precompile(self, need_compile_configs):
 
@@ -1206,18 +1232,18 @@ class NPUFastAutotuner(NPUCachingAutotuner):
     def _update_value_record(self, bucket):
         if bucket.state == 'end':
             if bucket.best_config_profile_value:
-                self.record_core_best_value[bucket.vector_core_num] = bucket.best_config_profile_value.profiler_time
+                self.record_core_best_value[bucket.core_num] = bucket.best_config_profile_value.profiler_time
                 if self.best_value_from_core < 0:
-                    self.best_value_from_core = bucket.vector_core_num
+                    self.best_value_from_core = bucket.core_num
                     self.best_profiling_ub_usage = bucket.best_config_profile_value.config.ub_usage
                 elif bucket.best_config_profile_value.profiler_time < self.record_core_best_value[
                     self.best_value_from_core]:
-                    self.best_value_from_core = bucket.vector_core_num
+                    self.best_value_from_core = bucket.core_num
                     self.best_profiling_ub_usage = bucket.best_config_profile_value.config.ub_usage
                 self.print_profile_value(bucket.best_config_profile_value, full_info=True)
             else:
-                if bucket.vector_core_num in self.record_core_best_value.keys():
-                    del self.record_core_best_value[bucket.vector_core_num]
+                if bucket.core_num in self.record_core_best_value.keys():
+                    del self.record_core_best_value[bucket.core_num]
 
     def dynamic_generate_config_parallel(self):
         if self.expert_configs_profiling:
@@ -1266,9 +1292,8 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
         self.expert_method_choose_core_num_list = this_core_num_list[:FASTA_SETTING.expert_min_bucket_num]
 
-    def _use_expert_configs(self, *args, **kwargs):
+    def _expert_configs_precompile(self):
         need_compile_configs = copy.deepcopy(self.expert_configs)
-        best_profile = None
 
         core_num_list = sorted(list(self.bucket_dict.keys()), reverse=True)
 
@@ -1285,16 +1310,12 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         self.configs = need_compile_configs
         self.add_mutibuffer_config()
         self.profiling_config_num += len(self.configs)
-        ans = self.precompile()
-        if ans == "NoneCompileResults":
-            fast_a_log_message(content='noneCompileResults', tag='precompile', level='warning')
-            return None
-        best_profile = self.profiling_and_get_best_config(args, best_profile, kwargs)
-        return best_profile
+        self.precompile()
 
-    def profiling_and_get_best_config(self, args, best_profile, kwargs):
+    def profiling_and_get_best_config(self, *args, **kwargs):
         timings = self.benchmark_all_configs_with_std(*args, **kwargs)
         profile_values = self.make_profile_values(timings)
+        best_profile = None
         best_profile = self.find_best_launcher(profile_values, best_profile)
         self.clear_last_record()
         self.get_result_config_num += len(profile_values)
@@ -1304,13 +1325,10 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
     def auto_tune_by_fasta_parallel(self, *args, **kwargs):
         fast_a_log_message(content=f"======= enter fast autotuner kernel name: {self.get_fn_name()} =====")
-        autotune_start_time = time.time()
-        self.bucket_dict = self._make_bucket_and_filter_with_binary()
-        fast_a_log_message(content="make bucket and filter use {} s".format(time.time() - autotune_start_time),
-                           tag='autotuner')
         if FASTA_SETTING.autotune_method == 'Expert':
-            best_profile = self._use_expert_configs(*args, **kwargs)
+            best_profile = self.profiling_and_get_best_config(*args, **kwargs)
         elif FASTA_SETTING.autotune_method == "SampleStack":
+            self.bucket_dict = self._make_bucket_and_filter_with_binary()
             best_profile = self._sample_stack(*args, **kwargs)
         else:
             fast_a_log_message(content=f"fast autotuner method{FASTA_SETTING.autotune_method} is err", tag='error')
@@ -1574,16 +1592,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         for k, v in timing_infos.items():
             self.coordesc_tuner.cache_benchmark_result(k.config, v[0])
 
-        if log.isEnabledFor(logging.DEBUG):
-            for k, v in timing_infos.items():
-                log.debug(
-                    "%s: %f, nreg %d, nspill %d, #shared-mem %s",
-                    k.config,
-                    v,
-                    k.n_regs,
-                    k.n_spills,
-                    k.shared,
-                )
         return timing_infos
 
     def bench_event(self, launcher, *args, **kwargs):

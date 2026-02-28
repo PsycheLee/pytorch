@@ -1,5 +1,10 @@
 
 import os
+ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
+os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+from torch._inductor.async_compile import AsyncCompile
+AsyncCompile.warm_pool()
+os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 
 if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
@@ -7,13 +12,12 @@ if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
         from torch_mlir import ir
     except:
         raise ImportError("torch_mlir is not installed, install it first.")
-    from .ascend_npu_ir.build_ext import build_ascend_npu_ir_ext, set_torch_npu_library_path
-    _has_inited = False
-    if not _has_inited:
-        _has_inited = True
-        build_ascend_npu_ir_ext()
-    set_torch_npu_library_path()
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
+    
+elif os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'dvm':
+    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .dvm import mlir_fusion
 else:
     import os
 
@@ -54,7 +58,11 @@ else:
         _register_npu_inductor_addmm,
         _register_npu_inductor_bmm,
         _register_npu_inductor_grouped_mm,
+        _register_npu_inductor_flex_attention,
+        _validate_device,
     )
+    from torch.nn.attention import flex_attention
+    flex_attention._validate_device = _validate_device
 
     set_compile_threads()
     disable_comprehensive_padding()
@@ -97,15 +105,12 @@ else:
         patch_is_same_tensor()
         patch_constant_fold_uniform_value()
         patch_fallback_kernel_codegen()
-
         patch_aot_code_compiler_compile()
 
-        if os.environ.get("PRE_GRAPH_OPTIMIZER") == "1": 
-            from .fx_passes.graph_match_pass import pre_grad_custom_pass_fuc 
-            pre_grad_custom_pass_fuc() 
-        if os.environ.get("POST_GRAD_GRAPH_OPTIMIZER") == "1": 
-            from .fx_passes.graph_match_pass import post_grad_custom_pass_fuc 
-            post_grad_custom_pass_fuc()
+        from .fx_passes.graph_match_pass import pre_grad_custom_pass_fuc 
+        pre_grad_custom_pass_fuc() 
+        from .fx_passes.graph_match_pass import post_grad_custom_pass_fuc 
+        post_grad_custom_pass_fuc()
 
     if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
         patch_torch_for_aoti()
@@ -116,10 +121,7 @@ else:
 
         _patch_npu_inductor_ir()
 
-    if npu_config.dump_fx_graph:
-        from .lowering_fx import _register_npu_inductor_fallbacks
-    else:
-        from .lowering import _register_npu_inductor_fallbacks
+    from .lowering import _register_npu_inductor_fallbacks
 
     _register_npu_inductor_fallbacks()
     _register_npu_inductor_decompositons()
@@ -127,6 +129,7 @@ else:
     _register_npu_inductor_addmm()
     _register_npu_inductor_bmm()
     _register_npu_inductor_grouped_mm()
+    _register_npu_inductor_flex_attention()
     patch_pattern_mm_plus_mm()
     patch_algorithm_selector()
     patch_tuning_process()
@@ -144,16 +147,12 @@ else:
 
 
     def _replace_precompile():
-        from .npu_triton_heuristics import precompile_parallel, NPUCachingAutotuner, _precompile_worker_parallel
+        from .npu_triton_heuristics import precompile_parallel, NPUCachingAutotuner
         NPUCachingAutotuner.precompile = precompile_parallel
-        NPUCachingAutotuner._precompile_worker_parallel = _precompile_worker_parallel
 
 
     if (aggresive_autotune):
         _replace_benchmark_all_configs()
-        import os
-
-        os.environ["TRITON_BENCH_METHOD"] = "npu"
 
     if (max_precompiled_thread_num > 1):
         _replace_precompile()
@@ -237,4 +236,3 @@ else:
 
 
     add_additional_op()
-

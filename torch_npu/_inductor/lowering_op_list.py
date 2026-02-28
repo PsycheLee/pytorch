@@ -12,6 +12,8 @@ GENERATE_LIST = [
     prims.iota,
     aten.full,
     aten.mul,
+    aten.cos,
+    aten.sin,
     aten.add,
     aten.sub,
     aten.div,
@@ -86,13 +88,14 @@ GENERATE_LIST = [
     aten.bmm,
     aten.addmm,
     npu.npu_grouped_matmul,
+    torch.ops.higher_order.flex_attention,
+    torch.ops.higher_order.flex_attention_backward,
 ]
 
 GENERATE_LIST2 = [
     "foreach"
 ]
 
-FALLBACK_LIST = []
 
 # Delete these op in lowering list and then update lowering list with new lowering,
 # otherwise, it will not use npu overload lowering.
@@ -113,6 +116,8 @@ LOWERING_OVERLOAD_OP = [
     aten.mm,
     aten.bmm,
     aten.addmm,
+    torch.ops.higher_order.flex_attention,
+    torch.ops.higher_order.flex_attention_backward,
 ]
 
 INDIRECT_MEM_GENERATE_LIST = [

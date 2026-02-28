@@ -16,6 +16,8 @@ config.allow_buffer_reuse = False
 # inductor debug switch
 config.trace.enabled = True
 
+config.fallback_random = True
+
 # npu hardware params from trion
 target = driver.active.get_current_target()
 device = driver.active.get_current_device()
@@ -24,6 +26,9 @@ prop = driver.active.utils.get_device_properties(device)
 num_cube_core = prop["num_aicore"]
 num_vector_core = prop["num_aicore"]
 
+Ascend910B1 = 220
+Ascend310B1 = 240
+Ascend910_9391 = 250
 # unit byte 
 npu_block = 32
 
@@ -79,11 +84,6 @@ class catlass:
         os.environ.get("CATLASS_EPILOGUE_FUSION", "0") == "1"
     )
 
-    # Note: Experimental function
-    catlass_evg_fusion_enable = (
-        os.environ.get("CATLASS_EVG_FUSION", "0") == "1"
-    )
-
     catlass_bench_use_profiling: bool = (
         os.environ.get("TORCHINDUCTOR_PROFILE_WITH_DO_BENCH_USING_PROFILING", "0") == "1"
     )
@@ -97,6 +97,25 @@ class catlass:
 
     catlass_enabled_ops: str = os.environ.get("TORCHINDUCTOR_CATLASS_ENABLED_OPS", "mm,addmm,bmm")
 
+
+class _npugraph_trees:
+    def __init__(self):
+        # skip cpu node check, eg: npu_fusion_attention_v3
+        self._disable_cpu_input_check = False
+
+    @property
+    def disable_cpu_input_check(self):
+        return self._disable_cpu_input_check
+
+    @disable_cpu_input_check.setter
+    def disable_cpu_input_check(self, value):
+        self._disable_cpu_input_check = bool(value)
+        # When disable_cpu_input_check is True, set slow_path_cudagraph_asserts to True to skip the CPU check. 
+        if value:
+            torch._inductor.config.triton.slow_path_cudagraph_asserts = False
+
+
+npugraph_trees = _npugraph_trees()
 
 traced_fx_graph_cache = os.environ.get("INDUCTOR_ASCEND_FX_GRAPH_CACHE", None)
 check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
@@ -121,28 +140,42 @@ acc_comp_tol = {
     "default": {'rtol': 1.3e-6, 'atol': 1e-5},
 }
 
-if 220 <= get_soc_version() < 240 or get_soc_version() >= 250:
+ub_size = 192 * 1024
+if get_soc_version() >= Ascend910_9391:
+    ub_size = 256 * 1024
+
+if Ascend910B1 <= get_soc_version() < Ascend310B1 or get_soc_version() >= Ascend910_9391:
     num_vector_core = num_cube_core * 2
 
 use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
 max_cat_size_in_per_kernel = 4 * 1024
 inductor_indirect_memory_mode = None
-if get_soc_version() >= 250:
-    # A5 INDUCTOR_INDIRECT_MEMORY_MODE: simt_template, simt_only, simd_simt_mix
-    inductor_indirect_memory_mode = os.environ.get("INDUCTOR_INDIRECT_MEMORY_MODE", "simd_simt_mix")
+if get_soc_version() >= Ascend910_9391:
+    # A5 INDUCTOR_INDIRECT_MEMORY_MODE: fallback, simt_template, simt_only, simd_simt_mix
+    inductor_indirect_memory_mode = os.environ.get("INDUCTOR_INDIRECT_MEMORY_MODE", None)
+    if os.environ.get("TRITON_EMBEDDING_FUSION", None):
+        inductor_indirect_memory_mode = "simt_template"
+    if os.environ.get("INDUCTOR_ASCEND_INDIRECT_MEMORY_SIMT_TEMPLATE", None) == "0":
+        inductor_indirect_memory_mode = "simt_only"
+    if inductor_indirect_memory_mode == "fallback":
+        inductor_indirect_memory_mode = None
     if inductor_indirect_memory_mode not in [None, "simt_template", "simt_only", "simd_simt_mix"]:
         inductor_indirect_memory_mode = "simd_simt_mix"
     # if mode in "simt_only", "simd_simt_mix", should use load store cat
-    if inductor_indirect_memory_mode not in ["simt_only", "simd_simt_mix"]:
+    if inductor_indirect_memory_mode in ["simt_only", "simd_simt_mix"]:
         use_store_in_cat = True
         # simt only or simd_simt_mix only need small size for concat
-        max_cat_size_in_per_kernel = 2 * 1024
+        max_cat_size_in_per_kernel = 1024
 
 # simt default stacksize is 256 * 32 Byte
 simt_default_warp_stacksize = 256 * 32
 
+# nddma switch
+default_nddma_switch = '1' if get_soc_version() >= Ascend910_9391 else '0'
+nddma_switch = os.getenv("TORCHINDUCTOR_NDDMA", default_nddma_switch) == '1'
+
 lowering_cat_with_concat_kernel = False
-if get_soc_version() >= 250:
+if get_soc_version() >= Ascend910_9391:
     lowering_cat_with_concat_kernel = True
 
 log_level_env = os.getenv('INDUCTOR_ASCEND_LOG_LEVEL', 'WARNING').upper()
@@ -160,17 +193,19 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-aggresive_autotune = os.getenv("INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE", '1').lower() in ('1', 'true')
+aggresive_autotune = os.getenv("INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE", '0').lower() in ('1', 'true')
 inductor_static_mode = os.environ.get('INDUCTOR_STATIC_MODE', '0').lower() in ('1', 'yes', 'true')
 profile_path = "./profile_result/"
 
 fasta_autotune = os.environ.get('FASTAUTOTUNE', "0") == "1"
 fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
 if fasta_autotune:
-    os.environ["ENABLE_PRINT_UB_BITS"] = "1"
+    if os.environ.get("ENABLE_PRINT_UB_BITS", "0") == "0":
+        log.warning("Please set ENABLE_PRINT_UB_BITS to 1. Fasta autotune need to know real ub usage.")
+        os.environ["ENABLE_PRINT_UB_BITS"] = "1"
 
-    if torch._inductor.config.compile_threads != 1:
-        log.warning(f"fasta is not temporarily compatible with multi-process compile, "
+    if fasta_autotune_method == "SampleStack" and torch._inductor.config.compile_threads != 1:
+        log.warning(f"fasta SampleStack method is not temporarily compatible with multi-process compile, "
                     f"fasta_autotune set TORCHINDUCTOR_COMPILE_THREADS "
                     f"from {torch._inductor.config.compile_threads} to 1.")
         os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
@@ -186,15 +221,6 @@ def set_compile_threads():
         torchinductor_compile_threads = int(os.environ["TORCHINDUCTOR_COMPILE_THREADS"])
         if torchinductor_compile_threads == 1:
             return
-        log.warning(f"TORCHINDUCTOR_COMPILE_THREADS is set to {torchinductor_compile_threads}, "
-                    "but currently only support 1. It will be modified to 1.")
-
-    os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
-    torch._inductor.config.compile_threads = 1
-
-    def get_env_num_workers():
-        return 1
-    torch._inductor.select_algorithm.get_env_num_workers = get_env_num_workers
 
 
 def disable_comprehensive_padding():

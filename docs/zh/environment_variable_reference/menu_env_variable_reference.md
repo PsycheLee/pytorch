@@ -32,6 +32,7 @@
 -   [告警信息打印](alarm_message_printing.md)
     -   [TORCH\_NPU\_DISABLED\_WARNING](TORCH_NPU_DISABLED_WARNING.md)
     -   [TORCH\_NPU\_COMPACT\_ERROR\_OUTPUT](TORCH_NPU_COMPACT_ERROR_OUTPUT.md)
+    -   [TORCH\_NPU\_LOGS](TORCH_NPU_LOGS.md)
 
 -   [同步超时](synchronization_timeout.md)
     -   [ACL\_DEVICE\_SYNC\_TIMEOUT](ACL_DEVICE_SYNC_TIMEOUT.md)
@@ -49,6 +50,8 @@
 
 -   [设备管理](device_management.md)
     -   [STREAMS\_PER\_DEVICE](STREAMS_PER_DEVICE.md)
+    -   [TORCH\_NPU\_DEVICE\_CAPABILITY](TORCH_NPU_DEVICE_CAPABILITY.md)
+    -   [TORCH\_TRANSFER\_TO\_NPU](TORCH_TRANSFER_TO_NPU.md)
 
 -   [附录](appendix.md)
     -   [在进行模型分布式训练时遇到报错“RuntimeError: The Inner Error ...”](runtimeerror_Inner_Error.md)
