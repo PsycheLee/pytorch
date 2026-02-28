@@ -10,7 +10,6 @@ namespace symmetric_memory {
 
 /* Start of NPUSHMEMSymmetricMemory implementation */
 
-constexpr size_t npu_signal_pad_size = 2048;
 static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
 static NPUStoreExchange storeExchange = NPUStoreExchange("NPUSHMEMSymmetricMemory");
 
@@ -23,7 +22,7 @@ NPUSHMEMAllocation::~NPUSHMEMAllocation()
     auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx);
     at::DeviceGuard device_guard(device);
     logger->debug("~NPUSHMEMAllocation, start Shmem_free, ptr is %p.", ptr);
-    Shmem_free(ptr);  // shmem_free has no return value
+    Aclshmem_free(ptr);  // shmem_free has no return value
     logger->debug("~NPUSHMEMAllocation, end Shmem_free, ptr is %p.", ptr);
 }
 
@@ -66,7 +65,7 @@ NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
     TORCH_INTERNAL_ASSERT(!group_info.rank_to_global_rank.empty());
     rank_to_global_rank_ = group_info.rank_to_global_rank;
     for (int r = 0; r < world_size_; ++r) {
-        auto buffer = Shmem_ptr(allocation->ptr, rank_to_global_rank_[r]);
+        auto buffer = Aclshmem_ptr(allocation->ptr, rank_to_global_rank_[r]);
         TORCH_CHECK(buffer != nullptr, "shmem_ptr return nullptr with ptr ", allocation->ptr, DIST_ERROR(ErrCode::MEMORY));
         buffers_.push_back(buffer);
         logger->debug("[rank %d] NPUSHMEMSymmetricMemory shmem_ptr, r is %d, rank_to_global_rank is %d, ptr is %p, shmem_ptr is %p.",
@@ -108,11 +107,6 @@ void** NPUSHMEMSymmetricMemory::get_signal_pad_ptrs_dev()
 size_t NPUSHMEMSymmetricMemory::get_buffer_size()
 {
     return buffer_size_;
-}
-
-size_t NPUSHMEMSymmetricMemory::get_signal_pad_size()
-{
-    return npu_signal_pad_size;
 }
 
 bool NPUSHMEMSymmetricMemory::has_multicast_support()
@@ -193,7 +187,7 @@ void* NPUSHMEMSymmetricMemoryAllocator::alloc(
     int world_size = group_info.world_size;
     npushmem_extension::initialize_npushmem_with_store(store, rank, world_size);
 
-    auto ptr = Shmem_malloc(size);
+    auto ptr = Aclshmem_malloc(size);
     TORCH_CHECK(ptr != nullptr, "shmem_malloc return nullptr with size ", size, DIST_ERROR(ErrCode::MEMORY));
     auto allocation =
         std::make_shared<NPUSHMEMAllocation>(ptr, size, device_idx);

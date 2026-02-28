@@ -14,6 +14,7 @@ from torch.nn.parameter import UninitializedTensorMixin
 from torch._utils import _get_device_module
 from torch.utils import cpp_extension
 from torch.autograd.profiler_util import Kernel
+from torch_npu.utils import _dynamo
 import torch_npu
 
 try:
@@ -262,8 +263,23 @@ def _wrapper_profiler(fn):
     return decorated
 
 
-def _jit_script(obj, optimize=None, _frames_up=0, _rcb=None, example_inputs=None):
-    return obj
+_real_jit_script = torch.jit.script
+_warned_jit_fallback = False
+
+
+def _jit_script(obj, *args, **kwargs):
+    global _warned_jit_fallback
+    if _dynamo.use_jit_script:
+        if not _warned_jit_fallback:
+            _warned_jit_fallback = True    
+            warnings.warn(
+                "using torch.jit.script successfully",
+                RuntimeWarning,
+            )
+        return _real_jit_script(obj, *args, **kwargs)
+    else:
+        return obj
+
 
 
 def _jit_script_method(fn):

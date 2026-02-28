@@ -46,6 +46,7 @@ import threading
 import traceback
 import warnings
 import weakref
+import logging
 from collections import defaultdict
 from enum import auto, Enum
 from typing import (
@@ -103,7 +104,7 @@ import torch_npu
 from torch_npu._C import (
     _npu_NPUAllocator_AllocatorState as AllocatorState,
     _set_cached_tensors_enabled as _set_cached_tensors_enabled)
-
+import torch_npu.npu.aclnn
 
 if TYPE_CHECKING:
     from torch._inductor.utils import InputType
@@ -114,7 +115,7 @@ StorageWeakRefPointer = int
 StorageDataPtr = int
 NBytes = int
 S = TypeVar("S", bound="StorageWeakRefWrapper")
-log = torch._logging.getArtifactLogger(__name__, "cudagraphs")
+log = logging.getLogger("torch_npu.aclgraph")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -615,7 +616,13 @@ class NPUWarmupNode:
         ), disable_conv_cache_emptying(), clear_cublas_manager(), _use_npu_memory_pool_manager(
             self.device_index, self.npu_graphs_pool, self.stream
         ), get_history_recording():
-            out = self.wrapped_function.model(new_inputs)
+            if torch_npu.npu.aclnn._use_static_aclnn_kernel:
+                from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
+                static_kernel_compiler = StaticKernelCompiler()
+                with static_kernel_compiler:
+                    out = self.wrapped_function.model(new_inputs)
+            else:
+                out = self.wrapped_function.model(new_inputs)
 
         # We need to know which outputs are allocated within the cudagraph pool
         # so that we can deallocate them at the beginning of the next cudagraph step,
@@ -1052,7 +1059,9 @@ class NPUGraphNode:
 
     def run(self, new_inputs: List[InputType]) -> OutputType:
         self.check_static_inputs_are_stable(new_inputs)
-
+        for item in new_inputs:
+            if isinstance(item, torch.Tensor) and item.dtype == torch.int32 and item.device.type == "cpu":
+                self.graph.update(cpu_update_input=[{"context_lens": item}, {"actual_seq_lengths_kv": item}])
         self._copy_inputs_and_remove_from_src(self.reconstructed_inputs, new_inputs)
 
         self.run_graph()
@@ -1190,7 +1199,7 @@ class NPUGraphNode:
                 _inp = inputs[i]
                 if isinstance(
                     _inp, torch.Tensor
-                ) and not self._is_npu_graph_recorded_tensor(_inp):
+                ) and not self._is_npu_graph_recorded_tensor(_inp) and _inp.device.type != "cpu":
                     yield _inp
 
         # see: output_is_alias_of_persistent_static_inputs above
@@ -1214,10 +1223,16 @@ class NPUGraphNode:
             memory += [
                 StorageWeakRefWrapper(elem)
                 for i, elem in enumerate(inputs)
-                if _check_elem(i, elem)
+                if _check_elem(i, elem) and elem.device.type != "cpu"
             ]
 
             check_memory_pool(self.device, self.npu_graphs_pool, memory)
+
+        cpu_tensor = None
+        for item in inputs:
+            if isinstance(item, torch.Tensor) and item.dtype == torch.int32 and item.device.type == "cpu":
+                cpu_tensor = item.clone()
+            del item
 
         with preserve_rng_state(), torch.npu.device(
             self.device
@@ -1226,8 +1241,13 @@ class NPUGraphNode:
             stream=self.stream,
             pool=self.npu_graphs_pool,
             capture_error_mode="thread_local",
+            auto_dispatch_capture=True,
         ), get_history_recording():
             static_outputs = model(inputs)
+
+        if cpu_tensor is not None:
+            self.graph.update(cpu_update_input=[{"context_lens": cpu_tensor}, 
+                                                {"actual_seq_lengths_kv": cpu_tensor}])
 
         # running model should reclaim memory
         if not len(inputs) == 0:
@@ -1264,7 +1284,8 @@ class NPUGraphNode:
         self.static_output_tensors = [None for _ in range(len(outputs))]
 
         for index_, out_ in enumerate(outputs):
-            if out_ is None or not isinstance(out_, torch.Tensor):
+            from torch_npu._inductor import config as npu_config
+            if out_ is None or not isinstance(out_, torch.Tensor) or (npu_config.npugraph_trees.disable_cpu_input_check and out_.is_cpu):
                 self.output_storage_alias.append(UnaliasedStorage)
                 continue
 
@@ -2178,11 +2199,7 @@ class NPUGraphTreeManager:
         if isinstance(self.current_node, NPUWarmupNode):
             raise RuntimeError("self.current_node is NPUWarmupNode object")
         graph_id = self.new_graph_id()
-        log.debug(
-            "Recording function %d of graph recording id %d",
-            function_id.id,
-            graph_id.id,
-        )
+        log.debug(f"Recording function {function_id.id} of graph recording id {graph_id.id}")
         torch.npu.synchronize()
         node = NPUGraphNode(
             self.ids_to_funcs[function_id],
@@ -2210,6 +2227,7 @@ class NPUGraphTreeManager:
         self.current_node = node
         self.path_state = ExecutionState.EXECUTION
         self.update_generation()
+        log.debug(f"execute graph, id is {self.current_node.id}")
         return node.run(new_inputs)
 
     def run_eager(
@@ -2219,12 +2237,9 @@ class NPUGraphTreeManager:
         # we will deallocate it
         already_warm = function_id in self.warmed_up_functions
         if not already_warm:
-            log.debug("Running warmup of function %d", function_id.id)
+            log.debug(f"Running warmup of function {function_id}")
         else:
-            log.debug(
-                "Running eager of function %d because ancestor needed to warm up",
-                function_id.id,
-            )
+            log.debug(f"Running eager of function {function_id} because ancestor needed to warm up")
         self.warmed_up_functions.add(function_id)
         node = NPUWarmupNode(
             self.ids_to_funcs[function_id],

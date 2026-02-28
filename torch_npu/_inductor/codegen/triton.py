@@ -17,6 +17,7 @@ from typing import (
 import sympy
 import torch
 from torch._inductor import config, ir
+from torch._inductor.shape_propagation import BlockShapeType
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.common import (
     IndentedBuffer,
@@ -30,6 +31,8 @@ from torch._inductor.codegen.triton import (
     IndexingOptions,
     triton_reshape,
     TritonCSEVariable,
+    low_precision_fp_var,
+    get_dtype_handler,
 )
 from torch._inductor.ops_handler import OpsHandler
 from torch._inductor.codegen.triton import (
@@ -167,6 +170,30 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         var.mask_vars = indexing.mask_vars
         return var
 
+
+@staticmethod
+def truediv(x, y):
+    from torch._inductor.codegen.triton import triton_type
+    out = f"({x} / {y})"
+    if low_precision_fp_var(x) or low_precision_fp_var(y):
+        out_dtype = get_dtype_handler().truediv(x, y)
+        if out_dtype in (torch.float16, torch.float32):
+            out = f"{out}.to({triton_type(out_dtype)})"
+
+    return out
+
+
+def patch_TritonCSEVariable__init__(
+    self,
+    name: str,
+    bounds: ValueRanges[Any],
+    dtype: torch.dtype,
+    shape: BlockShapeType = None,
+) -> None:
+    super(TritonCSEVariable, self).__init__(name, bounds, dtype, shape=shape)
+    self.mask_vars: OrderedSet[str] = OrderedSet()
+    assert dtype is not None, "TritonCSEVariable must have dtype"
+    
 
 @staticmethod
 def select_index_dtype(node_schedule, numel, reduction_numel):
@@ -486,13 +513,10 @@ class NPUIndexTritonKernel(TritonKernel):
         pass
 
     def initialize_range_tree(self, pid_cache):
-        self.total_numels = 0
         for k, x in self.numels.items():
             if not isinstance(x, sympy.Integer):
                 x = x.subs(V.graph.sizevars.var_to_val)
                 self.numels[k] = x
-            if x > 1:
-                self.total_numels += 1
 
         no_r_dim = not self.inside_reduction or self.numels["r"] == 1
         prefixes = "wvtzyxr"
