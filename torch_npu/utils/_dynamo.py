@@ -217,6 +217,21 @@ def patch_builtin_variable():
     torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
 
 
+def patch_event_variable_python_type():
+    """
+    Patch EventVariable class to add as_python_constant method
+    This method returns the internal 'value' attribute of EventVariable instance
+    """
+    def as_python_constant(self):
+        """Return the internal value attribute of EventVariable instance"""
+        return self.value
+
+    if not hasattr(torch._dynamo.variables.streams.EventVariable, "as_python_constant"):
+        torch._dynamo.variables.streams.EventVariable.as_python_constant = (
+            as_python_constant
+        )
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -227,5 +242,6 @@ def add_dynamo_methods():
     patch_dynamo_optimize()
     patch_inductor_wrapper()
     patch_base_schedulernode()
+    patch_event_variable_python_type()
     patch_builtin_variable()
 
