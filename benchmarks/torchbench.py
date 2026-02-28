@@ -56,37 +56,12 @@ except ImportError:
 from benchmark.userbenchmark.dynamo.dynamobench.torchbench import (
     USE_SMALL_BATCH_SIZE, ONLY_TRAINING_MODE, REQUIRE_HIGHER_TOLERANCE, REQUIRE_EVEN_HIGHER_TOLERANCE,
     NONDETERMINISTIC, VERY_SLOW_BENCHMARKS, SLOW_BENCHMARKS, DONT_CHANGE_BATCH_SIZE,
-    MAX_BATCH_SIZE_FOR_ACCURACY_CHECK, FORCE_AMP_FOR_FP16_BF16_MODELS, 
+    MAX_BATCH_SIZE_FOR_ACCURACY_CHECK, FORCE_AMP_FOR_FP16_BF16_MODELS, setup_torchbench_cwd, 
 )
 
 # We are primarily interested in tf32 datatype
 torch.backends.cuda.matmul.allow_tf32 = True
 torch.npu.config.allow_internal_format = False
-
-
-def setup_torchbench_cwd():
-    original_dir = abspath(os.getcwd())
-
-    os.environ["KALDI_ROOT"] = "/tmp"  # avoids some spam
-    for torchbench_dir in (
-        "./benchmark",
-        "./torchbenchmark",
-        "../torchbenchmark",
-        "../torchbench",
-        "../benchmark",
-        "../../torchbenchmark",
-        "../../torchbench",
-        "../../benchmark",
-    ):
-        if exists(torchbench_dir):
-            break
-
-    if exists(torchbench_dir):
-        torchbench_dir = abspath(torchbench_dir)
-        os.chdir(torchbench_dir)
-        sys.path.append(torchbench_dir)
-
-    return original_dir
 
 
 SKIP = {
