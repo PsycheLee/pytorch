@@ -5,6 +5,7 @@
 #include <vector>
 #include <iomanip>
 #include <sys/syscall.h>
+#include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/logging/Logger.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
@@ -66,126 +67,244 @@ void Logger::log(LoggingLevel level, const std::string& levelStr, const int log_
     }
     std::cerr.write(s.c_str(), s.size());
     std::cerr.flush();
-
-    // plog
-    if (level == LoggingLevel::DEBUG) {
-        ASCEND_LOGD("[%s] %s", name_.c_str(), buffer);
-    } else if (level == LoggingLevel::INFO) {
-        ASCEND_LOGI("[%s] %s", name_.c_str(), buffer);
-    } else if (level == LoggingLevel::WARNING) {
-        ASCEND_LOGW("[%s] %s", name_.c_str(), buffer);
-    } else {
-        ASCEND_LOGE("[%s] %s", name_.c_str(), buffer);
-    }
 }
 
 void Logger::debug(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::DEBUG) {
+    if (allow_level_ > LoggingLevel::DEBUG && !c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_DEBUG)) {
         return;
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, "DEBUG", BASE_PRINT_LIMIT, format, args);
+    if (allow_level_ <= LoggingLevel::DEBUG) {
+        va_list args_cerr;
+        va_copy(args_cerr, args);
+        log(LoggingLevel::DEBUG, "DEBUG", BASE_PRINT_LIMIT, format, args_cerr);
+        va_end(args_cerr);
+    }
+    if (c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_DEBUG)) {
+        va_list args_plog;
+        va_copy(args_plog, args);
+        char buffer[BASE_PRINT_LIMIT] = {0};
+        vsnprintf(buffer, BASE_PRINT_LIMIT, format, args_plog);
+        va_end(args_plog);
+        aclAppLog(ACL_DEBUG, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
+    }
     va_end(args);
 }
 
 void Logger::info(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::INFO) {
+    if (allow_level_ > LoggingLevel::INFO && !c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_INFO)) {
         return;
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::INFO, "INFO", BASE_PRINT_LIMIT, format, args);
-    va_end(args);
+    if (allow_level_ <= LoggingLevel::INFO) {
+        va_list args_cerr;
+        va_copy(args_cerr, args);
+        log(LoggingLevel::INFO, "INFO", BASE_PRINT_LIMIT, format, args_cerr);
+        va_end(args_cerr);
+    }
+    if (c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_INFO)) {
+        va_list args_plog;
+        va_copy(args_plog, args);
+        char buffer[BASE_PRINT_LIMIT] = {0};
+        vsnprintf(buffer, BASE_PRINT_LIMIT, format, args_plog);
+        va_end(args_plog);
+        aclAppLog(ACL_INFO, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
+    }
 }
 
 void Logger::warn(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::WARNING) {
+    if (allow_level_ > LoggingLevel::WARNING && !c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_WARNING)) {
         return;
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::WARNING, "WARNING", BASE_PRINT_LIMIT, format, args);
+    if (allow_level_ <= LoggingLevel::WARNING) {
+        va_list args_cerr;
+        va_copy(args_cerr, args);
+        log(LoggingLevel::WARNING, "WARNING", BASE_PRINT_LIMIT, format, args_cerr);
+        va_end(args_cerr);
+    }
+    if (c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_WARNING)) {
+        va_list args_plog;
+        va_copy(args_plog, args);
+        char buffer[BASE_PRINT_LIMIT] = {0};
+        vsnprintf(buffer, BASE_PRINT_LIMIT, format, args_plog);
+        va_end(args_plog);
+        aclAppLog(ACL_WARNING, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
+    }
     va_end(args);
 }
 
 void Logger::error(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::ERROR) {
+    if (allow_level_ > LoggingLevel::ERROR && !c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_ERROR)) {
         return;
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::ERROR, "ERROR", BASE_PRINT_LIMIT, format, args);
+    if (allow_level_ <= LoggingLevel::ERROR) {
+        va_list args_cerr;
+        va_copy(args_cerr, args);
+        log(LoggingLevel::ERROR, "ERROR", BASE_PRINT_LIMIT, format, args_cerr);
+        va_end(args_cerr);
+    }
+    if (c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_ERROR)) {
+        va_list args_plog;
+        va_copy(args_plog, args);
+        char buffer[BASE_PRINT_LIMIT] = {0};
+        vsnprintf(buffer, BASE_PRINT_LIMIT, format, args_plog);
+        va_end(args_plog);
+        aclAppLog(ACL_ERROR, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
+    }
     va_end(args);
 }
 
 void Logger::critical(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::CRITICAL) {
+    if (allow_level_ > LoggingLevel::CRITICAL && !c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_ERROR)) {
         return;
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::CRITICAL, "CRITICAL", BASE_PRINT_LIMIT, format, args);
+    if (allow_level_ <= LoggingLevel::CRITICAL) {
+        va_list args_cerr;
+        va_copy(args_cerr, args);
+        log(LoggingLevel::CRITICAL, "CRITICAL", BASE_PRINT_LIMIT, format, args_cerr);
+        va_end(args_cerr);
+    }
+    if (c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_ERROR)) {
+        va_list args_plog;
+        va_copy(args_plog, args);
+        char buffer[BASE_PRINT_LIMIT] = {0};
+        vsnprintf(buffer, BASE_PRINT_LIMIT, format, args_plog);
+        va_end(args_plog);
+        aclAppLog(ACL_ERROR, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
+    }
     va_end(args);
 }
 
 void Logger::long_debug(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::DEBUG) {
+    if (allow_level_ > LoggingLevel::DEBUG && !c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_DEBUG)) {
         return;
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, "DEBUG", LONG_PRINT_LIMIT, format, args);
+    if (allow_level_ <= LoggingLevel::DEBUG) {
+        va_list args_cerr;
+        va_copy(args_cerr, args);
+        log(LoggingLevel::DEBUG, "DEBUG", LONG_PRINT_LIMIT, format, args_cerr);
+        va_end(args_cerr);
+    }
+    if (c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_DEBUG)) {
+        va_list args_plog;
+        va_copy(args_plog, args);
+        char buffer[LONG_PRINT_LIMIT] = {0};
+        vsnprintf(buffer, LONG_PRINT_LIMIT, format, args_plog);
+        va_end(args_plog);
+        aclAppLog(ACL_DEBUG, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
+    }
     va_end(args);
 }
 
 void Logger::long_info(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::INFO) {
+    if (allow_level_ > LoggingLevel::INFO && !c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_INFO)) {
         return;
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::INFO, "INFO", LONG_PRINT_LIMIT, format, args);
+    if (allow_level_ <= LoggingLevel::INFO) {
+        va_list args_cerr;
+        va_copy(args_cerr, args);
+        log(LoggingLevel::INFO, "INFO", LONG_PRINT_LIMIT, format, args_cerr);
+        va_end(args_cerr);
+    }
+    if (c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_INFO)) {
+        va_list args_plog;
+        va_copy(args_plog, args);
+        char buffer[LONG_PRINT_LIMIT] = {0};
+        vsnprintf(buffer, LONG_PRINT_LIMIT, format, args_plog);
+        va_end(args_plog);
+        aclAppLog(ACL_INFO, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
+    }
     va_end(args);
 }
 
 void Logger::long_warn(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::WARNING) {
+    if (allow_level_ > LoggingLevel::WARNING && !c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_WARNING)) {
         return;
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::WARNING, "WARNING", LONG_PRINT_LIMIT, format, args);
+    if (allow_level_ <= LoggingLevel::WARNING) {
+        va_list args_cerr;
+        va_copy(args_cerr, args);
+        log(LoggingLevel::WARNING, "WARNING", LONG_PRINT_LIMIT, format, args_cerr);
+        va_end(args_cerr);
+    }
+    if (c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_WARNING)) {
+        va_list args_plog;
+        va_copy(args_plog, args);
+        char buffer[LONG_PRINT_LIMIT] = {0};
+        vsnprintf(buffer, LONG_PRINT_LIMIT, format, args_plog);
+        va_end(args_plog);
+        aclAppLog(ACL_WARNING, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
+    }
     va_end(args);
 }
 
 void Logger::long_error(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::ERROR) {
+    if (allow_level_ > LoggingLevel::ERROR && !c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_ERROR)) {
         return;
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::ERROR, "ERROR", LONG_PRINT_LIMIT, format, args);
+    if (allow_level_ <= LoggingLevel::ERROR) {
+        va_list args_cerr;
+        va_copy(args_cerr, args);
+        log(LoggingLevel::ERROR, "ERROR", LONG_PRINT_LIMIT, format, args_cerr);
+        va_end(args_cerr);
+    }
+    if (c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_ERROR)) {
+        va_list args_plog;
+        va_copy(args_plog, args);
+        char buffer[LONG_PRINT_LIMIT] = {0};
+        vsnprintf(buffer, LONG_PRINT_LIMIT, format, args_plog);
+        va_end(args_plog);
+        aclAppLog(ACL_ERROR, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
+    }
     va_end(args);
 }
 
 void Logger::long_critical(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::CRITICAL) {
+    if (allow_level_ > LoggingLevel::CRITICAL && !c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_ERROR)) {
         return;
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::CRITICAL, "CRITICAL", LONG_PRINT_LIMIT, format, args);
+    if (allow_level_ <= LoggingLevel::CRITICAL) {
+        va_list args_cerr;
+        va_copy(args_cerr, args);
+        log(LoggingLevel::CRITICAL, "CRITICAL", LONG_PRINT_LIMIT, format, args_cerr);
+        va_end(args_cerr);
+    }
+    if (c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_ERROR)) {
+        va_list args_plog;
+        va_copy(args_plog, args);
+        char buffer[LONG_PRINT_LIMIT] = {0};
+        vsnprintf(buffer, LONG_PRINT_LIMIT, format, args_plog);
+        va_end(args_plog);
+        aclAppLog(ACL_ERROR, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
+    }
     va_end(args);
 }
 
