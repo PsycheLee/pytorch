@@ -86,7 +86,10 @@ void Logger::debug(const char* format, ...)
         va_list args_plog;
         va_copy(args_plog, args);
         char buffer[BASE_PRINT_LIMIT] = {0};
-        vsnprintf(buffer, BASE_PRINT_LIMIT, format, args_plog);
+        int prefix_len = snprintf(buffer, BASE_PRINT_LIMIT, "[PTA]:");
+        if (prefix_len < BASE_PRINT_LIMIT) {
+            vsnprintf(buffer + prefix_len, BASE_PRINT_LIMIT - prefix_len, format, args_plog);
+        }
         va_end(args_plog);
         aclAppLog(ACL_DEBUG, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
     }
@@ -110,7 +113,10 @@ void Logger::info(const char* format, ...)
         va_list args_plog;
         va_copy(args_plog, args);
         char buffer[BASE_PRINT_LIMIT] = {0};
-        vsnprintf(buffer, BASE_PRINT_LIMIT, format, args_plog);
+        int prefix_len = snprintf(buffer, BASE_PRINT_LIMIT, "[PTA]:");
+        if (prefix_len < BASE_PRINT_LIMIT) {
+            vsnprintf(buffer + prefix_len, BASE_PRINT_LIMIT - prefix_len, format, args_plog);
+        }
         va_end(args_plog);
         aclAppLog(ACL_INFO, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
     }
@@ -133,7 +139,10 @@ void Logger::warn(const char* format, ...)
         va_list args_plog;
         va_copy(args_plog, args);
         char buffer[BASE_PRINT_LIMIT] = {0};
-        vsnprintf(buffer, BASE_PRINT_LIMIT, format, args_plog);
+        int prefix_len = snprintf(buffer, BASE_PRINT_LIMIT, "[PTA]:");
+        if (prefix_len < BASE_PRINT_LIMIT) {
+            vsnprintf(buffer + prefix_len, BASE_PRINT_LIMIT - prefix_len, format, args_plog);
+        }
         va_end(args_plog);
         aclAppLog(ACL_WARNING, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
     }
@@ -157,7 +166,10 @@ void Logger::error(const char* format, ...)
         va_list args_plog;
         va_copy(args_plog, args);
         char buffer[BASE_PRINT_LIMIT] = {0};
-        vsnprintf(buffer, BASE_PRINT_LIMIT, format, args_plog);
+        int prefix_len = snprintf(buffer, BASE_PRINT_LIMIT, "[PTA]:");
+        if (prefix_len < BASE_PRINT_LIMIT) {
+            vsnprintf(buffer + prefix_len, BASE_PRINT_LIMIT - prefix_len, format, args_plog);
+        }
         va_end(args_plog);
         aclAppLog(ACL_ERROR, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
     }
@@ -181,7 +193,10 @@ void Logger::critical(const char* format, ...)
         va_list args_plog;
         va_copy(args_plog, args);
         char buffer[BASE_PRINT_LIMIT] = {0};
-        vsnprintf(buffer, BASE_PRINT_LIMIT, format, args_plog);
+        int prefix_len = snprintf(buffer, BASE_PRINT_LIMIT, "[PTA]:");
+        if (prefix_len < BASE_PRINT_LIMIT) {
+            vsnprintf(buffer + prefix_len, BASE_PRINT_LIMIT - prefix_len, format, args_plog);
+        }
         va_end(args_plog);
         aclAppLog(ACL_ERROR, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
     }
@@ -205,7 +220,10 @@ void Logger::long_debug(const char* format, ...)
         va_list args_plog;
         va_copy(args_plog, args);
         char buffer[LONG_PRINT_LIMIT] = {0};
-        vsnprintf(buffer, LONG_PRINT_LIMIT, format, args_plog);
+        int prefix_len = snprintf(buffer, LONG_PRINT_LIMIT, "[PTA]:");
+        if (prefix_len < LONG_PRINT_LIMIT) {
+            vsnprintf(buffer + prefix_len, LONG_PRINT_LIMIT - prefix_len, format, args_plog);
+        }
         va_end(args_plog);
         aclAppLog(ACL_DEBUG, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
     }
@@ -229,7 +247,10 @@ void Logger::long_info(const char* format, ...)
         va_list args_plog;
         va_copy(args_plog, args);
         char buffer[LONG_PRINT_LIMIT] = {0};
-        vsnprintf(buffer, LONG_PRINT_LIMIT, format, args_plog);
+        int prefix_len = snprintf(buffer, LONG_PRINT_LIMIT, "[PTA]:");
+        if (prefix_len < LONG_PRINT_LIMIT) {
+            vsnprintf(buffer + prefix_len, LONG_PRINT_LIMIT - prefix_len, format, args_plog);
+        }
         va_end(args_plog);
         aclAppLog(ACL_INFO, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
     }
@@ -253,7 +274,10 @@ void Logger::long_warn(const char* format, ...)
         va_list args_plog;
         va_copy(args_plog, args);
         char buffer[LONG_PRINT_LIMIT] = {0};
-        vsnprintf(buffer, LONG_PRINT_LIMIT, format, args_plog);
+        int prefix_len = snprintf(buffer, LONG_PRINT_LIMIT, "[PTA]:");
+        if (prefix_len < LONG_PRINT_LIMIT) {
+            vsnprintf(buffer + prefix_len, LONG_PRINT_LIMIT - prefix_len, format, args_plog);
+        }
         va_end(args_plog);
         aclAppLog(ACL_WARNING, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
     }
@@ -277,7 +301,10 @@ void Logger::long_error(const char* format, ...)
         va_list args_plog;
         va_copy(args_plog, args);
         char buffer[LONG_PRINT_LIMIT] = {0};
-        vsnprintf(buffer, LONG_PRINT_LIMIT, format, args_plog);
+        int prefix_len = snprintf(buffer, LONG_PRINT_LIMIT, "[PTA]:");
+        if (prefix_len < LONG_PRINT_LIMIT) {
+            vsnprintf(buffer + prefix_len, LONG_PRINT_LIMIT - prefix_len, format, args_plog);
+        }
         va_end(args_plog);
         aclAppLog(ACL_ERROR, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
     }
@@ -301,7 +328,10 @@ void Logger::long_critical(const char* format, ...)
         va_list args_plog;
         va_copy(args_plog, args);
         char buffer[LONG_PRINT_LIMIT] = {0};
-        vsnprintf(buffer, LONG_PRINT_LIMIT, format, args_plog);
+        int prefix_len = snprintf(buffer, LONG_PRINT_LIMIT, "[PTA]:");
+        if (prefix_len < LONG_PRINT_LIMIT) {
+            vsnprintf(buffer + prefix_len, LONG_PRINT_LIMIT - prefix_len, format, args_plog);
+        }
         va_end(args_plog);
         aclAppLog(ACL_ERROR, __FILE__, __FUNCTION__, __LINE__, buffer, args_plog);
     }

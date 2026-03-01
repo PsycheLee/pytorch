@@ -39,29 +39,29 @@ static std::shared_ptr<npu_logging::Logger> loggerMem = npu_logging::logging().g
 // Memory logging macros for better performance
 #define MEM_LOGD(fmt, ...)                                                                              \
     do {                                                                                                \
-        if (loggerMem->getAllowLevel() <= npu_logging::LoggingLevel::DEBUG) {                           \
-            loggerMem->debug("[%s:%s:%d] " fmt, __FILE__, __FUNCTION__, __LINE__, ##__VA_ARGS__);       \
+        if (loggerMem->getAllowLevel() <= npu_logging::LoggingLevel::DEBUG || c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_DEBUG)) {  \
+            loggerMem->debug(fmt, ##__VA_ARGS__);       \
         }                                                                                               \
     } while (0);
 
 #define MEM_LOGI(fmt, ...)                                                                              \
     do {                                                                                                \
-        if (loggerMem->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {                           \
-            loggerMem->info("[%s:%s:%d] " fmt, __FILE__, __FUNCTION__, __LINE__, ##__VA_ARGS__);       \
+        if (loggerMem->getAllowLevel() <= npu_logging::LoggingLevel::INFO || c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_INFO)) {  \
+            loggerMem->info(fmt, ##__VA_ARGS__);       \
         }                                                                                               \
     } while (0);
 
 #define MEM_LOGW(fmt, ...)                                                                              \
     do {                                                                                                \
-        if (loggerMem->getAllowLevel() <= npu_logging::LoggingLevel::WARNING) {                        \
-            loggerMem->warn("[%s:%s:%d] " fmt, __FILE__, __FUNCTION__, __LINE__, ##__VA_ARGS__);       \
+        if (loggerMem->getAllowLevel() <= npu_logging::LoggingLevel::WARNING || c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_WARNING)) {  \
+            loggerMem->warn(fmt, ##__VA_ARGS__);       \
         }                                                                                               \
     } while (0);
 
 #define MEM_LOGE(fmt, ...)                                                                              \
     do {                                                                                                \
-        if (loggerMem->getAllowLevel() <= npu_logging::LoggingLevel::ERROR) {                         \
-            loggerMem->error("[%s:%s:%d] " fmt, __FILE__, __FUNCTION__, __LINE__, ##__VA_ARGS__);      \
+        if (loggerMem->getAllowLevel() <= npu_logging::LoggingLevel::ERROR || c10_npu::option::OptionsManager::isACLGlobalLogOn(ACL_ERROR)) {  \
+            loggerMem->error(fmt, ##__VA_ARGS__);       \
         }                                                                                               \
     } while (0);
 
