@@ -1544,7 +1544,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         time_cost[tiling_index] = np.mean(data_list)
                         time_std[tiling_index] = np.std(data_list)
                         time_sem[tiling_index] = time_std[tiling_index] / math.sqrt(len(data_list))
-                    if not collect_autotune_stats:
+                    if not stats.enabled:
                         delete_file(torch_path)
                     return time_cost, time_sem, time_std
 
@@ -1552,12 +1552,13 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             return [], [], []
 
         try:
-            if collect_autotune_stats: bench_start_time = time.perf_counter()
+            if stats.enabled: bench_start_time = time.perf_counter()
             this_benchmark_fun = do_batch_benchmark_kernel_isolate
             timing_list, timing_sem_list, timing_std_list = this_benchmark_fun(tilling_kernel_list,
                                                                                this_active_num=profiler_active_num)
-            if collect_autotune_stats:
-                write_to_csv(self.get_fn_name(), "Benchmark configs", (time.perf_counter() - bench_start_time) * 1000, len(self.launchers))
+            if stats.enabled:
+                stats.write("duration-stats",
+                            [self.get_fn_name(), "Benchmark configs", (time.perf_counter() - bench_start_time) * 1000, len(self.launchers), None, None])
 
             if not len(timing_list) == len(self.launchers):
                 raise RuntimeError(f"not {len(timing_list)} == {len(self.launchers)}")
@@ -1624,7 +1625,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             content=f"event-based benchmark for {len(self.launchers)} configs",
             tag='benchmark event')
 
-        if collect_autotune_stats:
+        if stats.enabled:
             bench_start_time = time.perf_counter()
 
         timing_infos = {}
@@ -1636,17 +1637,18 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                     content=f"event bench config ({launcher.config}) error: {e}",
                     tag='benchmark event', level='warning')
 
-        if collect_autotune_stats:
-            write_to_csv(self.get_fn_name(), "Benchmark configs",
+        if stats.enabled:
+            stats.write("duration-stats",
+                        [self.get_fn_name(), "Benchmark configs",
                          (time.perf_counter() - bench_start_time) * 1000,
-                         len(self.launchers))
+                         len(self.launchers), None, None])
 
         # Common post-processing: cache results for coordinate descent tuner
         for k, v in timing_infos.items():
             self.coordesc_tuner.cache_benchmark_result(k.config, v[0])
 
         # CONFIG STATS: log successfully benchmarked configs
-        if collect_autotune_stats:
+        if stats.enabled:
             for launcher, timing_info in timing_infos.items():
                 cfg = launcher.config
                 config_info = str({
@@ -1656,7 +1658,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 })
                 compile_time = getattr(cfg, 'compile_time_ms', None)
                 timing_us = timing_info[0]  # mean timing in microseconds
-                write_config_to_csv(self.get_fn_name(), config_info, compile_time, timing_us, "benchmarked")
+                stats.write("config-stats", [self.get_fn_name(), config_info, compile_time, timing_us, "benchmarked"])
 
         return timing_infos
 

@@ -84,6 +84,7 @@ from ..codegen.triton_utils import NPUKernelType
 from ..config import log
 from .. import config as npu_config
 from ..profiler import simple_trace_handler, mspti_batch_benchmark
+from .autotune_stats import AutotuneStatsManager
 
 kernel_idx = count()
 
@@ -113,88 +114,9 @@ class CompileThreadPool:
 compile_thread_pool = CompileThreadPool()
 
 
-def get_run_ts():
-    """
-    Return a stable timestamp string identifying the current logical run
-
-    Notes
-    -----
-    This implementation assumes the current torch.async_compile behavior.
-
-    If in the future the first kernel is executed concurrently with other
-    kernels, the run identifier should be derived from the grandparent
-    process ID (i.e., write grandparent.pid as RUN_PID) to preserve a
-    consistent run scope.
-    """
-    def write_run_info():
-        ts_str = datetime.now().strftime('%Y-%m-%d-%H-%M-%S')
-        with portalocker.Lock("/tmp/run_info", "w", timeout=2) as f:
-            f.write(f"{c_process.pid},{ts_str}\n")
-        return ts_str
-
-    c_process = psutil.Process(os.getpid())
-    grandparent = c_process.parent().parent()
-    try:
-        with portalocker.Lock("/tmp/run_info", "r", timeout=2) as f:
-            run_pid, ts_str = f.read().strip().split(",", 1)
-    except FileNotFoundError:
-        return write_run_info()
-
-    if not grandparent or grandparent.pid != int(run_pid):
-        ts_str = write_run_info()
-    return ts_str
-
-
-def create_logs_dir():
-    logs_dir = os.path.join(os.getcwd(), "autotune_logs")
-    path_exists = os.path.exists(logs_dir)
-    if not path_exists:
-        os.mkdir(logs_dir)
-    return logs_dir
-
-
-def create_log_file_handler(logs_dir, ts_str):
-    log_file = os.path.join(logs_dir, f"npu_triton_heuristics-{ts_str}.log")
-    handler = logging.FileHandler(log_file)
-    handler.setFormatter(logging.Formatter(
-        '%(asctime)s - %(levelname)s - %(message)s'
-    ))
-    log.addHandler(handler)
-    log.setLevel(logging.INFO)
-    print("log file:", log_file)
-
-
-def init_duration_stats_csv(logs_dir, ts_str):
-    csv_path = os.path.join(logs_dir, f"duration-stats-{ts_str}.csv")
-    file_exists = os.path.exists(csv_path)
-    if not file_exists:
-        with open(csv_path, "a", newline="") as f:
-            writer = csv.writer(f)
-            writer.writerow(["Kernel", "Stage", "Duration(ms)", "Configs", "Start TS", "End TS"])
-    return csv_path
-
-
-def write_to_csv(kernel, stage, duration, configs, start_ts='', end_ts=''):
-    with open(csv_path, "a", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow([kernel, stage, format(duration, ".6f"), configs, start_ts, end_ts])
-
-
-def autotune_stats():
-    """
-    If the AUTOTUNE_STATS environment variable is enabled,
-    it creates a log-file handler and a csv file containing duration statistics.
-    return: the csv file path
-    """
-    if os.getenv('AUTOTUNE_STATS', 'false').lower() in ('true', '1'):
-        run_ts = get_run_ts()
-        logs_dir = create_logs_dir()
-        csv_path = init_duration_stats_csv(logs_dir, run_ts)
-        create_log_file_handler(logs_dir, run_ts)
-        return True, csv_path
-    return False, None
-
-collect_autotune_stats, csv_path = autotune_stats()
+stats = AutotuneStatsManager(
+    enabled=os.getenv("AUTOTUNE_STATS", "false").lower() in ("1", "true"), log=log
+)
 
 
 @contextmanager
@@ -915,9 +837,10 @@ class NPUCachingAutotuner(CachingAutotuner):
         start_time = time.time_ns()
         timings = self.benchmark_all_configs(*args, **kwargs)
         benchmark_time_taken_ns = time.time_ns() - start_time
-        if collect_autotune_stats:
+        if stats.enabled:
             benchmark_time_taken_ms = benchmark_time_taken_ns / 1e6
-            write_to_csv(self.get_fn_name(), "Benchmark configs", benchmark_time_taken_ms, len(self.launchers))
+            stats.write("duration-stats",
+                        [self.get_fn_name(), "Benchmark configs", benchmark_time_taken_ms, len(self.launchers), None, None])
             log.info(f"{self.get_fn_name()} - Duration time of benchmarking all configs (ms): {benchmark_time_taken_ms:.6f}")
         self.launchers = [builtins.min(timings, key=timings.get)]
         self.autotune_time_taken_ns = (
@@ -1100,7 +1023,7 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         self.cache_hit = True
 
-        if collect_autotune_stats: start_time = time.perf_counter()
+        if stats.enabled: start_time = time.perf_counter()
 
         if self.triton_interpret:
             args, grid = self._interpret_args_grid(args, self.configs[0])
@@ -1164,11 +1087,12 @@ class NPUCachingAutotuner(CachingAutotuner):
                     stream=stream,
                 )
         else:
-            if collect_autotune_stats:
+            if stats.enabled:
                 duration_ms = (time.perf_counter() - start_time)*1000
                 log.info(f"{self.get_fn_name()} - Duration time of autotuning process (no tile gen): {duration_ms:.6f} ms. cache hit: {self.cache_hit}")
                 if not self.cache_hit:
-                    write_to_csv(self.get_fn_name(), "Autotuning (no tile gen)", duration_ms, len(self.launchers))
+                    stats.write("duration-stats",
+                                [self.get_fn_name(), "Autotuning (no tile gen)", duration_ms, len(self.launchers), None, None])
             return launcher(
                 *args,
                 **kwargs,
@@ -1402,7 +1326,7 @@ def triton_config_npu_index(
     input_ptr_num = len(list(filter(lambda k: 'ptr' in k, input_signature))) if triton_meta is not None else 0
     npu_kernel_type = NPUKernelType(inductor_meta.get("npu_kernel_type", "simd"))
 
-    if collect_autotune_stats: start_split_tiling = time.perf_counter()
+    if stats.enabled: start_split_tiling = time.perf_counter()
     if npu_config.fasta_autotune:
         from .fasta_autotune import FastATileGenerator
         tile_generator = FastATileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
@@ -1454,10 +1378,11 @@ def triton_config_npu_index(
     # if fast run, we prune the configs to the last max_num configs
     configs = brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta)
 
-    if collect_autotune_stats:
+    if stats.enabled:
         end_split_tiling = time.perf_counter()
         duration_split_tiling_ms = (end_split_tiling - start_split_tiling) * 1000
-        write_to_csv(inductor_meta['kernel_name'], "Tile generation", duration_split_tiling_ms, len(configs), start_split_tiling, end_split_tiling)
+        stats.write("duration-stats",
+                    [inductor_meta['kernel_name'], "Tile generation", duration_split_tiling_ms, len(configs), start_split_tiling, end_split_tiling])
         log.info(f"{inductor_meta['kernel_name']} - Tile generation - Duration time (ms): {duration_split_tiling_ms:.6f}")
 
     return configs
@@ -1562,8 +1487,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
         call_kernel.config = launcher.config
         return call_kernel
 
-    if collect_autotune_stats: compile_start_time = time.perf_counter()
-    
+    if stats.enabled: compile_start_time = time.perf_counter()
     for idx, launcher in enumerate(self.launchers):
         if not self.custom_kernel and launcher.n_spills > config.triton.spill_threshold:
             return float("inf")
@@ -1572,7 +1496,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
         stream = device_interface.get_raw_stream(device_interface.current_device())
         kernel_call_fn = kernel_call(launcher)
         tilling_kernel_list.append(kernel_call_fn)
-        
+
         # Make sure single tiling run success
         try:
             kernel_call_fn()
@@ -1586,10 +1510,11 @@ def _benchmark_all_configs(self, *args, **kwargs):
     if not valid_tiling_length:
         raise RuntimeError(f"All tiling for [{self.fn.__name__}] are not runnable.")
 
-    if collect_autotune_stats:
+    if stats.enabled:
         compile_duration = time.perf_counter() - compile_start_time
         log.info(f"kernel: {self.get_fn_name()} compile cost time: {compile_duration}s")
-        write_to_csv(self.get_fn_name(), "Compile configs", (compile_duration*1000), len(self.launchers))
+        stats.write("duration-stats",
+                    [self.get_fn_name(), "Compile configs", (compile_duration*1000), len(self.launchers), None, None])
 
     def do_batch_benchmark(tilling_kernel_list):
 
@@ -1643,7 +1568,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
                     valid_tiling_index += 1
 
                 time_cost = list(map(lambda x: x / ACTIVE, time_cost))
-                if not collect_autotune_stats:
+                if not stats.enabled:
                     delete_file(autotune_path)
                 return time_cost
 
@@ -1720,5 +1645,6 @@ def precompile_parallel(
     precompile_end_time = time.perf_counter()
     precompile_duration = precompile_end_time - precompile_start_time
     log.info(f"kernel: {self.get_fn_name()} - precompile elapsed time: {precompile_duration}s.")
-    if collect_autotune_stats:
-        write_to_csv(self.get_fn_name(), "Precompile configs", (precompile_duration * 1000), len(self.compile_results), precompile_start_time, precompile_end_time)
+    if stats.enabled:
+        stats.write("duration-stats",
+                    [self.get_fn_name(), "Precompile configs", (precompile_duration * 1000), len(self.compile_results), precompile_start_time, precompile_end_time])
