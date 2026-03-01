@@ -19,6 +19,7 @@
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/NPUErrorCodes.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
 
 #define C10_NPU_SHOW_ERR_MSG()                                           \
