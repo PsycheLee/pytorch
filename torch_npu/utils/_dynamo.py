@@ -366,6 +366,5 @@ def add_dynamo_methods():
     patch_triton_for_dynamo()
     patch_user_defined_class_variable()
     patch_record_stream()
-    # patch_event_variable_python_type()
     patch_variable_builder()
     patch_builtin_variable()   
