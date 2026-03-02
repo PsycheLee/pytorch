@@ -561,6 +561,8 @@ def gen_npu_make_graphed(op):
     fn_params = ", ".join(vars_list)
     static_vars = [f"{v}_s" for v in vars_list]
 
+    op_lookup_fn = "_custom_npu_op" if source == "custom" else "_npu_op"
+
     lines = []
     lines.append(f'def test_aclgraph_{test_name}_fwd_bwd(self):')
     lines.append(f'    """[make_graphed] {op["name"]}"""')
@@ -568,7 +570,7 @@ def gen_npu_make_graphed(op):
     lines.append(f'    graphed_fn = None')
     lines.append(f'    try:')
     lines.append(f'        torch.npu.set_device(6)')
-    lines.append(f'        op_fn = _npu_op("{op_base}")')
+    lines.append(f'        op_fn = {op_lookup_fn}("{op_base}")')
     lines.append(f'')
     lines.append(f'        def fn({fn_params}):')
     lines.append(f'            return op_fn({fn_params})')
@@ -722,6 +724,7 @@ def gen_npu_graph_capture(op, with_backward=False):
                                                keyword_args, "_st")
 
     rg = with_backward
+    op_lookup_fn = "_custom_npu_op" if source == "custom" else "_npu_op"
 
     lines = []
     lines.append(f'def test_aclgraph_{test_name}{suffix}(self):')
@@ -730,7 +733,7 @@ def gen_npu_graph_capture(op, with_backward=False):
     lines.append(f'    g = None')
     lines.append(f'    try:')
     lines.append(f'        torch.npu.set_device(6)')
-    lines.append(f'        op_fn = _npu_op("{op_base}")')
+    lines.append(f'        op_fn = {op_lookup_fn}("{op_base}")')
     lines.append(f'')
     lines.append(f'        for trial in range(3):')
 
@@ -840,7 +843,7 @@ _report = AclgraphTestReport()
 
 
 def _npu_op(name):
-    """根据算子名获取可调用函数。"""
+    """根据算子名获取 aten:: 原生算子可调用函数（torch 命名空间优先）。"""
     if hasattr(torch, name):
         return getattr(torch, name)
     if hasattr(torch.nn.functional, name):
@@ -852,6 +855,19 @@ def _npu_op(name):
     if hasattr(torch.ops.npu, name):
         return getattr(torch.ops.npu, name)
     raise RuntimeError(f"Cannot find op: {name}")
+
+
+def _custom_npu_op(name):
+    """根据算子名获取 npu:: 自定义算子可调用函数（torch_npu 命名空间优先）。"""
+    if hasattr(torch_npu, name):
+        return getattr(torch_npu, name)
+    if hasattr(torch.ops.npu, name):
+        return getattr(torch.ops.npu, name)
+    if hasattr(torch, name):
+        return getattr(torch, name)
+    if hasattr(torch.nn.functional, name):
+        return getattr(torch.nn.functional, name)
+    raise RuntimeError(f"Cannot find custom npu op: {name}")
 
 
 def _npu_first_float_tensor(out):
