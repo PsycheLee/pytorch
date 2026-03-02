@@ -12,16 +12,16 @@ namespace skapi {
     GET_FUNCTION(libascendsk, funcName)
 
 REGISTER_LIBRARY(libascendsk)
-LOAD_FUNCTION(AclskOptimize)
-LOAD_FUNCTION(AclskScopeBegin)
-LOAD_FUNCTION(AclskScopeEnd)
+LOAD_FUNCTION(aclskOptimize)
+LOAD_FUNCTION(aclskScopeBegin)
+LOAD_FUNCTION(aclskScopeEnd)
 
 aclError AclskOptimize(aclmdlRI modelRI, const aclskOptions *options)
 {
     typedef aclError (*AclskOptimize)(aclmdlRI, const aclskOptions *);
     static AclskOptimize func = nullptr;
     if (func == nullptr) {
-        func = (AclskOptimize) GET_FUNC(AclskOptimize);
+        func = (AclskOptimize) GET_FUNC(aclskOptimize);
     }
 
     TORCH_CHECK(func, "Failed to find function AclskOptimize", PTA_ERROR(ErrCode::NOT_FOUND));
