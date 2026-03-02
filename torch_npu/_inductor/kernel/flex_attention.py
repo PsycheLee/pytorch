@@ -61,7 +61,7 @@ from torch._inductor.kernel.flex_attention import (
     flex_attention_backward_grid,
     create_num_blocks_fake_generator
 )
-
+from torch_npu._inductor.select_algorithm import NPUTritonTemplate
 aten = torch.ops.aten
 Expr = sympy.Expr
 
