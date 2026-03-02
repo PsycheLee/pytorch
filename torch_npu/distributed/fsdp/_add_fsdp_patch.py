@@ -1,33 +1,22 @@
-from collections import defaultdict, OrderedDict
+from collections import defaultdict
 from functools import reduce
-from itertools import chain
-from typing import cast, Callable, Optional, Sequence
+from typing import cast, Callable, Optional, Sequence, Union
 import operator
 
 import torch
 from torch import distributed as dist
-from torch.distributed.distributed_c10d import _resolve_process_group
-from torch.distributed.fsdp._fully_shard._fsdp_api import AllGather, ReduceScatter
-from torch.distributed.fsdp._fully_shard._fsdp_collectives import (
-    AllGatherResult,
-    _get_all_gather_input_metadatas,
-    _get_param_all_gather_inputs,
-    foreach_all_gather_copy_out
-)
-from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_enabled, TrainingState
+from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_enabled
 from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
-from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup, AllGatherState
+from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup
 from torch.distributed.distributed_c10d import ReduceOp
 from torch.distributed.tensor import DTensor
 from torch.distributed.device_mesh import _get_device_handle
+from torch.distributed.fsdp._fully_shard._fsdp_api import ReduceScatter
 from torch.distributed.fsdp._fully_shard._fsdp_common import (
     _get_dim0_padded_size,
     _raise_assert_with_print,
     _to_dtype_if_needed,
-    FSDPMeshInfo
 )
-from torch.profiler import record_function
-from torch.distributed.fsdp._fully_shard._fsdp_param import alloc_storage
 
 from torch.distributed.fsdp._fully_shard._fsdp_collectives import _get_gradient_divide_factors, foreach_reduce_scatter_copy_in, _div_if_needed
 
@@ -35,18 +24,9 @@ import torch_npu
 
 
 class FSDPMemCache:
-    """
-    A simple memory cache to reuse allocated tensors for FSDP collectives with LRU.
-
-    Example:
-        cache = FSDPMemCache(max_memory_gb=4.0)
-        tensor1 = cache.allocate((1024, 512), torch.bfloat16, device=torch.device('cuda'))
-        # use tensor1
-        cache.free(tensor1)
-    """
-    def __init__(self, max_memory_gb: float = 4.0):
+    def __init__(self):
         self.buffers = defaultdict(list) # dtype -> buffer list
-        self.used = defaultdict(list) # dtype -> buffer list
+        self.used = defaultdict(list)    # dtype -> bool list
 
     def _get_storage_ptr(self, tensor: torch.Tensor) -> int:
         return tensor.storage().data_ptr()
@@ -75,6 +55,7 @@ class FSDPMemCache:
         return buffer
 
     def free(self, tensor: torch.Tensor):
+        # if tensor is not from this cache, do nothing
         buffer_list = self.buffers[tensor.dtype]
         storage_ptr = self._get_storage_ptr(tensor)
         for i, buffer in enumerate(buffer_list):
@@ -184,262 +165,6 @@ def _patched_all_gather_copy_in(
     return all_gather_input, all_gather_output
 
 
-# @torch.no_grad()
-# def _patched_foreach_all_gather_copy_out(
-#     all_gather_result: AllGatherResult,
-#     fsdp_params: list[FSDPParam],
-#     group: dist.ProcessGroup,
-#     *,
-#     use_cache: bool = False,
-# ) -> None:
-#     (
-#         all_gather_output,
-#         all_gather_event,
-#         all_gather_work,
-#         param_all_gather_input_dtypes,
-#         param_all_gather_input_numels,
-#         all_gather_input_split_sizes,
-#     ) = all_gather_result
-#     _dtype, device = all_gather_output.dtype, all_gather_output.device
-#     device_handle = _get_device_handle(device.type)
-#     if all_gather_event is not None:  # sync op
-#         device_handle.current_stream().wait_event(all_gather_event)
-#     if isinstance(all_gather_work, dist.distributed_c10d.Work):  # async op
-#         all_gather_work.wait()
-#     world_size, device = group.size(), all_gather_output.device
-
-#     split_with_sizes_out: list[torch.Tensor] = []
-#     shard_i_copy_infos: list[tuple[FSDPParam, list[torch.Tensor]]] = []
-#     for all_gather_input_numels, all_gather_input_dtypes, fsdp_param in zip(
-#         param_all_gather_input_numels, param_all_gather_input_dtypes, fsdp_params
-#     ):
-#         # NOTE: Under compile, make sure we always recreate all_gather_outputs
-#         # per AllGather. See [Note: Invariants for torch.compile Traceable FSDP2].
-#         force_recreate = compiled_autograd_enabled()
-#         fsdp_param.init_all_gather_outputs(
-#             all_gather_input_numels,
-#             all_gather_input_dtypes,
-#             world_size,
-#             device,
-#             force_recreate=force_recreate,
-#         )
-#         if not force_recreate:
-#             fsdp_param.alloc_all_gather_outputs()
-#         param_all_gather_outputs = fsdp_param.all_gather_outputs
-#         if fsdp_param.fsdp_placement.dim != 0:
-#             # Copy to a temporary and then chunk-cat into the final all-gather
-#             # output tensors
-#             param_all_gather_outputs = [
-#                 torch.empty_like(t) for t in param_all_gather_outputs
-#             ]
-#             shard_i_copy_infos.append((fsdp_param, param_all_gather_outputs))
-#         split_with_sizes_out.extend(param_all_gather_outputs)
-
-#     all_gather_output = all_gather_output.view(world_size, -1)
-#     if all_gather_output.dtype == torch.uint8:
-#         out = [t.view(world_size, -1).view(torch.uint8) for t in split_with_sizes_out]
-#     else:
-#         out = [t.view(world_size, -1) for t in split_with_sizes_out]
-
-#     # only avoid VC bump if we are not in inference mode
-#     if torch._dynamo.is_compiling():
-#         # For torch.compile, we turn off inference_mode for fake tensor
-#         # propagation, and therefore graph break on is_inference. For `compile`,
-#         # we don't care about VCs, so just skip the optimization.
-#         non_inference_outs = []
-#     else:
-#         non_inference_outs = [o for o in out if not o.is_inference()]
-
-#     if len(non_inference_outs) > 0:
-#         with torch.autograd._unsafe_preserve_version_counter(tuple(non_inference_outs)):
-#             torch.ops.fsdp.split_with_sizes_copy(
-#                 all_gather_output, all_gather_input_split_sizes, dim=1, out=out
-#             )
-#     else:
-#         torch.ops.fsdp.split_with_sizes_copy(
-#             all_gather_output, all_gather_input_split_sizes, dim=1, out=out
-#         )
-#     # modify: free to the memory cache for reuse
-#     if use_cache:
-#         _fsdp_mem_cache.free(all_gather_output)
-
-#     for fsdp_param, param_all_gather_outputs in shard_i_copy_infos:
-#         # Chunk-cat from the temporary to the final all-gather output tensors
-#         shard_dim = fsdp_param.fsdp_placement.dim
-
-#         with torch.autograd._unsafe_preserve_version_counter(
-#             tuple(fsdp_param.all_gather_outputs)
-#         ):
-#             for param_all_gather_output, target_all_gather_output in zip(
-#                 param_all_gather_outputs, fsdp_param.all_gather_outputs
-#             ):
-#                 padded_sharded_size = (
-#                     fsdp_param.padded_sharded_param_size
-#                     if fsdp_param.sharded_state == ShardedState.SHARDED
-#                     else cast(
-#                         torch.Tensor, fsdp_param._sharded_post_forward_param_data
-#                     ).size()
-#                 )
-#                 pre_param_size = list(padded_sharded_size)
-#                 pre_param_size[0] *= world_size
-#                 chunks = torch.chunk(
-#                     param_all_gather_output.view(pre_param_size), world_size, dim=0
-#                 )
-#                 post_param_size = list(padded_sharded_size)
-#                 post_param_size[shard_dim] *= world_size
-#                 cat_out = target_all_gather_output.view(post_param_size)
-#                 torch.cat(chunks, dim=shard_dim, out=cat_out)
-
-
-@torch.no_grad()
-def _patched_foreach_all_gather(
-    fsdp_params: list[FSDPParam],
-    group: dist.ProcessGroup,
-    async_op: bool,
-    all_gather_copy_in_stream: torch.Stream,
-    all_gather_stream: torch.Stream,
-    device: torch.device,
-    all_gather_comm: AllGather,
-    *,
-    use_cache: bool = False,
-) -> AllGatherResult | None:
-    world_size, rank = group.size(), group.rank()
-    device_handle = _get_device_handle(device.type)
-    with device_handle.stream(all_gather_copy_in_stream):
-        # TODO: cache for inputs
-        param_all_gather_inputs = _get_param_all_gather_inputs(fsdp_params)
-        (
-            param_all_gather_input_dtypes,
-            param_all_gather_input_numels,
-            dtype,
-        ) = _get_all_gather_input_metadatas(param_all_gather_inputs)
-        if dtype == torch.uint8:
-            all_gather_inputs = [
-                t.view(torch.uint8) for ts in param_all_gather_inputs for t in ts
-            ]
-        else:
-            all_gather_inputs = [*chain.from_iterable(param_all_gather_inputs)]
-        inp_split_sizes = [t.numel() for t in all_gather_inputs]
-        all_gather_input_numel = sum(inp_split_sizes)
-        # modify: allocate from memory cache to reduce memory fragmentation
-        if use_cache:
-            all_gather_output = _fsdp_mem_cache.allocate(
-                (all_gather_input_numel * world_size,), dtype=dtype, device=device
-            )
-        else:
-            all_gather_output = all_gather_comm.allocate(
-                (all_gather_input_numel * world_size,), dtype=dtype, device=device
-            )
-        all_gather_input, all_gather_output = torch.ops.fsdp.all_gather_copy_in(
-            all_gather_inputs,
-            all_gather_output,
-            inp_split_sizes,
-            all_gather_input_numel,
-            rank,
-        )
-        # TODO: cache for inputs
-        del param_all_gather_inputs
-    all_gather_stream.wait_stream(all_gather_copy_in_stream)
-    with device_handle.stream(all_gather_stream):
-        all_gather_work = all_gather_comm(
-            output_tensor=all_gather_output,
-            input_tensor=all_gather_input,
-            group=group,
-            async_op=async_op,
-        )
-        all_gather_event = all_gather_stream.record_event()
-        return AllGatherResult(
-            all_gather_output,
-            all_gather_event,
-            all_gather_work,
-            param_all_gather_input_dtypes,
-            param_all_gather_input_numels,
-            inp_split_sizes,
-        )
-
-def _patched_wait_for_unshard(self):
-    """
-    1. In forward with implicit prefetching, to overlap the current copy-out
-    with the next all-gather, we save a reference to the current all-gather
-    result to free after the next copy-out.
-    2. Otherwise (explicit prefetching or in backward), we free the
-    all-gather result immediately after the current copy-out since we can
-    already overlap the current copy-out with the previous reduce-scatter.
-    """
-    if not self._all_gather_result:
-        return  # no preceding unshard
-    async_op = self._all_gather_result.all_gather_work is not None
-    if self._training_state == TrainingState.FORWARD:  # implicit prefetch
-        if prev_all_gather_state := self.comm_ctx.all_gather_state:
-            self._wait_all_gather_streams_on_event(prev_all_gather_state.event)
-            # modify
-            if prev_all_gather_state.use_cache:
-                all_gather_output = prev_all_gather_state.all_gather_result.all_gather_output
-                _fsdp_mem_cache.free(all_gather_output)
-            self.comm_ctx.all_gather_state = None  # free the all-gather result
-    if isinstance(self.mesh_info, FSDPMeshInfo):
-        world_size = self._all_gather_process_group.size()
-    else:
-        world_size = 1
-    if world_size == 1:
-        # directly initialize unsharded parameters from sharded parameters
-
-        for fsdp_param in self.fsdp_params:
-            # Use all_gather_inputs which already handles conversion to param_dtype
-            # This is consistent with the world_size > 1 path
-            all_gather_input = fsdp_param.all_gather_inputs[0]
-
-            # Make sure the all_gather_outputs has proper storage size before using it
-            # First ensure we have at least one tensor in all_gather_outputs
-            fsdp_param.init_all_gather_outputs(
-                [all_gather_input.numel()],
-                [all_gather_input.dtype],
-                world_size,
-                self.device,
-                force_recreate=False,
-            )
-
-            tensor = fsdp_param.all_gather_outputs[0]
-            alloc_storage(tensor)
-
-            # find alternative way to check if tensor.is_inference
-            with torch.autograd._unsafe_preserve_version_counter(tensor):
-                tensor.copy_(all_gather_input)
-
-    else:
-        with record_function(self._with_fqn("FSDP::all_gather_copy_out")):
-            foreach_all_gather_copy_out(
-                self._all_gather_result,
-                self.fsdp_params,
-                self._all_gather_process_group,
-            )
-
-    for fsdp_param in self.fsdp_params:
-        fsdp_param.init_unsharded_param()
-
-    self._to_unsharded()
-    all_gather_copy_out_event = self.device_handle.Event()
-    all_gather_copy_out_event.record()
-
-    # modify
-    if (
-        not async_op
-        and self._training_state == TrainingState.FORWARD
-        and world_size > 1
-    ):
-        # Defer free to allow for overlap of this copy-out with next
-        # all-gather collective
-        self.comm_ctx.all_gather_state = AllGatherState(
-            self._all_gather_result, all_gather_copy_out_event,
-            use_cache=id(self) in torch.distributed.fsdp._fully_shard._fsdp_param_group._cached_ids
-        )
-    else:
-        self._wait_all_gather_streams_on_event(all_gather_copy_out_event)
-        if id(self) in torch.distributed.fsdp._fully_shard._fsdp_param_group._cached_ids:
-            _fsdp_mem_cache.free(self._all_gather_result.all_gather_output)
-
-    self._all_gather_result = None  # free unless saved in `all_gather_state`
-
 @torch.no_grad()
 def _patched_foreach_reduce(
     fsdp_params: list[FSDPParam],
@@ -457,8 +182,6 @@ def _patched_foreach_reduce(
     partial_reduce_output: Optional[torch.Tensor],  # only used for HSDP
     all_reduce_hook: Optional[Callable[[torch.Tensor], None]],
     force_sum_reduction_for_comms: bool = False,
-    *,
-    use_cache: bool = False,
 ) -> tuple[
     torch.Tensor,
     torch.Event,
@@ -504,19 +227,11 @@ def _patched_foreach_reduce(
     )
     reduce_scatter_input_numel = sum(s.numel() for s in padded_unsharded_sizes)
     reduce_scatter_output_numel = reduce_scatter_input_numel // world_size
-    # modify: allocate from memory cache to reduce memory fragmentation
-    if use_cache:
-        reduce_scatter_input = _fsdp_mem_cache.allocate(
-            (reduce_scatter_input_numel,),
-            dtype=reduce_dtype,
-            device=device,
-        )
-    else:
-        reduce_scatter_input = reduce_scatter_comm.allocate(
-            (reduce_scatter_input_numel,),
-            dtype=reduce_dtype,
-            device=device,
-        )
+    reduce_scatter_input = reduce_scatter_comm.allocate(
+        (reduce_scatter_input_numel,),
+        dtype=reduce_dtype,
+        device=device,
+    )
     device_handle = _get_device_handle(device.type)
     foreach_reduce_scatter_copy_in(unsharded_grads, reduce_scatter_input, world_size)
     current_stream = device_handle.current_stream()
@@ -526,7 +241,6 @@ def _patched_foreach_reduce(
     all_reduce_input = None
     all_reduce_event = None
     with device_handle.stream(reduce_scatter_stream):
-        # TODO: cache for output
         reduce_output = reduce_scatter_comm.allocate(
             (reduce_scatter_output_numel,),
             dtype=reduce_dtype,
@@ -543,9 +257,6 @@ def _patched_foreach_reduce(
             group=reduce_scatter_group,
             op=reduce_scatter_op,
         )
-        # modify: free input buffer to memory cache for reuse
-        if use_cache:
-            _fsdp_mem_cache.free(reduce_scatter_input)
         reduce_scatter_event = reduce_scatter_stream.record_event()
         post_reduce_stream = reduce_scatter_stream
         if all_reduce_group is not None:  # HSDP
@@ -555,6 +266,11 @@ def _patched_foreach_reduce(
                     partial_reduce_output += reduce_output
                 else:
                     partial_reduce_output = reduce_output
+                # free memory cache for reduce-scatter input and output
+                if reduce_scatter_comm._cache_tensors:
+                    for tensor in reduce_scatter_comm._cache_tensors:
+                        _fsdp_mem_cache.free(tensor)
+                    reduce_scatter_comm._cache_tensors.clear()
                 return (
                     reduce_scatter_input,
                     reduce_scatter_event,
@@ -597,7 +313,6 @@ def _patched_foreach_reduce(
         ):
             # Assume even sharding for Shard(i), i > 0; otherwise would require
             # copy-out for contiguous strides
-            # TODO: cache for output
             new_sharded_grad = torch.as_strided(
                 reduce_output,
                 size=fsdp_param.sharded_size,
@@ -641,6 +356,11 @@ def _patched_foreach_reduce(
     # stream (for optimizer). To ensure its memory is not reused for later
     # RSs, we do not need extra synchronization since the sharded parameters
     # hold refs through the end of backward.
+    # free memory cache for reduce-scatter input and output
+    if reduce_scatter_comm._cache_tensors:
+        for tensor in reduce_scatter_comm._cache_tensors:
+            _fsdp_mem_cache.free(tensor)
+        reduce_scatter_comm._cache_tensors.clear()
     return (
         reduce_scatter_input,
         reduce_scatter_event,
@@ -651,18 +371,65 @@ def _patched_foreach_reduce(
     )
 
 
+def _patched_fsdp_param_group_init(original_func):
+    def wrapper(self, *args, **kwargs):
+        original_func(self, *args, **kwargs)
+        # set _use_mem_cache to fsdp_params
+        if self.modules and self.fsdp_params:
+            use_mem_cache = getattr(self.modules[0], "_use_mem_cache", False)
+            self._all_gather_comm._use_mem_cache = use_mem_cache
+            self._reduce_scatter_comm._use_mem_cache = use_mem_cache
+    return wrapper
+
+
+def _patched_all_gather_allocate(
+    self,
+    size: Sequence[Union[int, torch.SymInt]],
+    *,
+    dtype: torch.dtype,
+    device: torch.device,
+) -> torch.Tensor:
+    if getattr(self, "_use_mem_cache", False):
+        return torch.empty(*size, dtype=dtype, device=device)
+    return _fsdp_mem_cache.allocate(size, dtype=dtype, device=device)
+
+
+def _patched_reduce_scatter_allocate(
+    self,
+    size: Sequence[Union[int, torch.SymInt]],
+    *,
+    dtype: torch.dtype,
+    device: torch.device,
+) -> torch.Tensor:
+    if getattr(self, "_use_mem_cache", False):
+        return torch.empty(*size, dtype=dtype, device=device)
+    tensor = _fsdp_mem_cache.allocate(size, dtype=dtype, device=device)
+    # record allocated tensors to free them immediately after foreach_reduce
+    self._cache_tensors = self.cache_tensors or []
+    self._cache_tensors.append(tensor)
+    return tensor
+
+
+def _patched_wait_all_gather_streams_on_event(original_func):
+    def wrapper(self, event: Optional[torch.Event]):
+        original_func(self, event)
+        all_gather_output = self.comm_ctx.all_gather_state.all_gather_result.all_gather_output
+        _fsdp_mem_cache.free(all_gather_output)
+    return wrapper
+
+
 def _apply_fsdp_patch():
+    FSDPParamGroup.__init__ = _patched_fsdp_param_group_init(FSDPParamGroup.__init__)
+    FSDPParamGroup.wait_all_gather_streams_on_event \
+        = _patched_wait_all_gather_streams_on_event(FSDPParamGroup.wait_all_gather_streams_on_event)
     FSDPParamGroup.finalize_backward = _patched_finalize_backward
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.DefaultAllGather.allocate = _patched_all_gather_allocate
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.DefaultReduceScatter.allocate = _patched_reduce_scatter_allocate
     torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs \
         = _patched_get_param_all_gather_inputs
     torch.ops.fsdp.all_gather_copy_in = _patched_all_gather_copy_in
-    # torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_all_gather_copy_out = _patched_foreach_all_gather_copy_out
-    torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_all_gather = _patched_foreach_all_gather
     torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_reduce = _patched_foreach_reduce
     # _fsdp_param_group imported these functions before patching
-    # torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_all_gather_copy_out = _patched_foreach_all_gather_copy_out
-    torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_all_gather = _patched_foreach_all_gather
+    torch.distributed.fsdp._fully_shard._fsdp_param_group.DefaultAllGather.allocate = _patched_all_gather_allocate
+    torch.distributed.fsdp._fully_shard._fsdp_param_group.DefaultReduceScatter.allocate = _patched_reduce_scatter_allocate
     torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_reduce = _patched_foreach_reduce
-    torch.distributed.fsdp._fully_shard._fsdp_param_group.FSDPParamGroup.wait_for_unshard = _patched_wait_for_unshard
-
-    torch.distributed.fsdp._fully_shard._fsdp_param_group._cached_ids = set()
