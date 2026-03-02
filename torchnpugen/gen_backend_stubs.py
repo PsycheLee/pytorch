@@ -417,6 +417,7 @@ def gen_dispatcher_registrations(
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/aten/NPUOpApiNativeFunctions.h"
+#include "op_plugin/include/ops.h"
 """
     
     # 根据环境变量决定是否包含FormatHelper.h
@@ -453,42 +454,102 @@ $dispatch_registrations_body
             )
         ),
     )
-    fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterDispatchKey.cpp', lambda: {
-        'extra_cuda_headers': '',
-        'external_backend_headers': native_func_header,
-        'namespaced_headers': '',
-        'DispatchKey': dispatch_key,
-        'dispatch_headers': dest.gen_registration_headers(
-            backend_index, per_operator_headers=False, rocm=False
-        ),
-        'ops_headers': '',
-        'dispatch_helpers': dest.gen_registration_helpers(backend_index),
-        'dispatch_definitions': fm.substitute_with_template(
-            'RegisterDispatchDefinitions.ini',
-            lambda: {
-                'ns_prologue': ns_helper.prologue,
-                'ns_epilogue': ns_helper.epilogue,
-                'static_init_dispatch_registrations': static_init_dispatch_registrations,
-                'deferred_dispatch_registrations': '',
-                'dispatch_namespace': dispatch_key.lower(),
-                'dispatch_namespaced_definitions': native_function_registrations,
-                'dispatch_anonymous_definitions': list(
-                    concatMap(
-                        register_dispatch_key_func(
-                            backend_index,
-                            Target.ANONYMOUS_DEFINITION,
-                            selector,
-                            rocm=False,
-                            symint=True,
-                            class_method_name=f'{class_name}',
-                            skip_dispatcher_op_registration=False,
-                        ),
-                        grouped_native_functions,
-                    )
-                ),
-            },
-        ).split('\n'),
-    })
+
+    if dispatch_key == DispatchKey.PrivateUse1: # generate RegisterNPU.cpp
+        native_function_registrations += """\
+    at::Tensor wrapper_NPU__matmul_overadpt(const at::Tensor & self, const at::Tensor & other)
+    {
+        return wrapper_NPU__matmul(self, other);
+    }
+
+    at::Tensor & wrapper_NPU_out_matmul_out_overadpt(const at::Tensor & self, const at::Tensor & other, at::Tensor & out)
+    {
+        return wrapper_NPU_out_matmul_out(self, other, out);
+    }
+
+    ::std::tuple<at::Tensor,at::Tensor> wrapper_NPU__matmul_backward_overadpt(const at::Tensor & grad_out, const at::Tensor & self, const at::Tensor & other, ::std::array<bool,2> mask)
+    {
+        return wrapper_NPU__matmul_backward(grad_out, self, other, mask);
+    }
+
+    ::std::tuple<at::Tensor,at::Tensor,at::Tensor> wrapper_NPU__matmul_double_backward_overadpt(const ::std::optional<at::Tensor> & grad_self, const ::std::optional<at::Tensor> & grad_other, const at::Tensor & grad_out, const at::Tensor & self, const at::Tensor & other, ::std::array<bool,3> mask)
+    {
+        return wrapper_NPU__matmul_double_backward(grad_self, grad_other, grad_out, self, other, mask);
+    }
+    """
+        fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterDispatchKey.cpp', lambda: {
+            'extra_cuda_headers': '',
+            'external_backend_headers': native_func_header,
+            'namespaced_headers': '',
+            'DispatchKey': dispatch_key,
+            'dispatch_headers': dest.gen_registration_headers(
+                backend_index, per_operator_headers=False, rocm=False
+            ),
+            'ops_headers': '',
+            'dispatch_helpers': dest.gen_registration_helpers(backend_index),
+            'dispatch_definitions': fm.substitute_with_template(
+                'RegisterDispatchDefinitions.ini',
+                lambda: {
+                    'ns_prologue': ns_helper.prologue,
+                    'ns_epilogue': ns_helper.epilogue,
+                    'static_init_dispatch_registrations': static_init_dispatch_registrations,
+                    'deferred_dispatch_registrations': '',
+                    'dispatch_namespace': dispatch_key.lower(),
+                    'dispatch_namespaced_definitions': native_function_registrations,
+                    'dispatch_anonymous_definitions': list(
+                        concatMap(
+                            register_dispatch_key_func(
+                                backend_index,
+                                Target.ANONYMOUS_DEFINITION,
+                                selector,
+                                rocm=False,
+                                symint=True,
+                                class_method_name=f'{class_name}',
+                                skip_dispatcher_op_registration=False,
+                            ),
+                            grouped_native_functions,
+                        )
+                    ),
+                },
+            ).split('\n'),
+        })
+    else:
+        fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterDispatchKey.cpp', lambda: {
+            'extra_cuda_headers': '',
+            'external_backend_headers': native_func_header,
+            'namespaced_headers': '',
+            'DispatchKey': dispatch_key,
+            'dispatch_headers': dest.gen_registration_headers(
+                backend_index, per_operator_headers=False, rocm=False
+            ),
+            'ops_headers': '',
+            'dispatch_helpers': dest.gen_registration_helpers(backend_index),
+            'dispatch_definitions': fm.substitute_with_template(
+                'RegisterDispatchDefinitions.ini',
+                lambda: {
+                    'ns_prologue': ns_helper.prologue,
+                    'ns_epilogue': ns_helper.epilogue,
+                    'static_init_dispatch_registrations': static_init_dispatch_registrations,
+                    'deferred_dispatch_registrations': '',
+                    'dispatch_namespace': dispatch_key.lower(),
+                    'dispatch_namespaced_definitions': native_function_registrations,
+                    'dispatch_anonymous_definitions': list(
+                        concatMap(
+                            register_dispatch_key_func(
+                                backend_index,
+                                Target.ANONYMOUS_DEFINITION,
+                                selector,
+                                rocm=False,
+                                symint=True,
+                                class_method_name=f'{class_name}',
+                                skip_dispatcher_op_registration=False,
+                            ),
+                            grouped_native_functions,
+                        )
+                    ),
+                },
+            ).split('\n'),
+        })
 
 
 def get_supported_grouped_native_functions(
