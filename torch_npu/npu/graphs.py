@@ -12,6 +12,7 @@ from typing import List, Dict, Any, Optional, Tuple
 
 import torch
 import torch_npu._C
+from torch.fx.node import has_side_effect
 from torch_npu._C import _weak_ref_tensor as TensorWeakRef
 from torch_npu.utils._error_code import ErrCode, pta_error
 from torch_npu._compiler._config import force_npugraph_gc
@@ -80,12 +81,24 @@ def graph_task_update_end(stream):
     _graph_task_update_end(stream)
 
 
-def super_kernel_scope_begin(scope_name):
+@torch.library.custom_op("npu::super_kernel_scope_begin", mutates_args=())
+def super_kernel_scope_begin(scope_name: str) -> None:
     _super_kernel_scope_begin(scope_name)
 
 
-def super_kernel_scope_end(scope_name):
+@super_kernel_scope_begin.register_fake
+def super_kernel_scope_begin_meta(scope_name):
+    return None
+
+
+@torch.library.custom_op("npu::super_kernel_scope_end", mutates_args=())
+def super_kernel_scope_end(scope_name: str) -> None:
     _super_kernel_scope_end(scope_name)
+
+
+@super_kernel_scope_end.register_fake
+def super_kernel_scope_end_meta(scope_name):
+    return None
 
 
 @dataclass
