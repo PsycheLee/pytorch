@@ -77,7 +77,7 @@ class NPUTritonTemplate(TritonTemplate):
     def __init__(self, name: str, grid: Any, source: str, debug=False) -> None:
         # import pdb;pdb.set_trace()
         super().__init__(name, grid, source, debug)
-
+    
     def generate(
         self,
         input_nodes,
@@ -168,6 +168,7 @@ class NPUTritonTemplate(TritonTemplate):
             except ZeroDivisionError:
                 # TODO(nmacchioni): fix sympy division by zero
                 return None
+            
             if self.debug:
                 print("Generated Code:\n", code)
             extra = (
