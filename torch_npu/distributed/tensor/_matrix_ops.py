@@ -163,35 +163,35 @@ def custom_matmul_backward_strategy(
 
     if tensor1_dim == 1 and tensor2_dim == 1:  # n@n=1
         return acceptable_shardings
-    elif tensor1_dim == 2 and tensor2_dim == 1:
-        if grad.shape[0] % grad.mesh.size(0) == 0:
-            strategy_1 = (
-                [Shard(0), Partial()], 
-                [Shard(0), Shard(0), Replicate(), None]
-            )
-            acceptable_shardings.append(strategy_1)
-        if tensor2.shape[0] % tensor2.mesh.size(0) == 0:
-            strategy_2 = (
-                [Shard(1), Shard(0)], 
-                [Replicate(), Shard(1), Shard(0), None]
-            )
-            acceptable_shardings.append(strategy_2)
-        return acceptable_shardings
-    elif tensor1_dim == 1 and tensor2_dim == 2:
-        if grad.shape[0] % grad.mesh.size(0) == 0:
-            strategy_1 = (
-                [Partial(), Shard(1)], 
-                [Shard(0), Replicate(), Shard(1), None]
-            )
-            acceptable_shardings.append(strategy_1)
-        if tensor1.shape[0] % tensor1.mesh.size(0) == 0:
-            strategy_2 = (
-                [Shard(1), Shard(0)], 
-                [Replicate(), Shard(0), Shard(0), None]
-            )
-            acceptable_shardings.append(strategy_2)
-        return acceptable_shardings
-    elif tensor1_dim >= 3 and (tensor2_dim == 1 or tensor2_dim == 2):
+    # elif tensor1_dim == 2 and tensor2_dim == 1:
+    #     if grad.shape[0] % grad.mesh.size(0) == 0:
+    #         strategy_1 = (
+    #             [Shard(0), Partial()], 
+    #             [Shard(0), Shard(0), Replicate(), None]
+    #         )
+    #         acceptable_shardings.append(strategy_1)
+    #     if tensor2.shape[0] % tensor2.mesh.size(0) == 0:
+    #         strategy_2 = (
+    #             [Shard(1), Shard(0)], 
+    #             [Replicate(), Shard(1), Shard(0), None]
+    #         )
+    #         acceptable_shardings.append(strategy_2)
+    #     return acceptable_shardings
+    # elif tensor1_dim == 1 and tensor2_dim == 2:
+    #     if grad.shape[0] % grad.mesh.size(0) == 0:
+    #         strategy_1 = (
+    #             [Partial(), Shard(1)], 
+    #             [Shard(0), Replicate(), Shard(1), None]
+    #         )
+    #         acceptable_shardings.append(strategy_1)
+    #     if tensor1.shape[0] % tensor1.mesh.size(0) == 0:
+    #         strategy_2 = (
+    #             [Shard(1), Shard(0)], 
+    #             [Replicate(), Shard(0), Shard(0), None]
+    #         )
+    #         acceptable_shardings.append(strategy_2)
+    #     return acceptable_shardings
+    elif tensor1_dim >= 2 and (tensor2_dim == 1 or tensor2_dim == 2):
         if tensor2.shape[0] % tensor2.mesh.size(0) == 0:
             strategy_1 = (
                 [Shard(tensor1_dim - 1), Shard(0)], 
@@ -212,10 +212,11 @@ def custom_matmul_backward_strategy(
             )
             acceptable_shardings.append(strategy_3)
         return acceptable_shardings
-    elif tensor2_dim >= 3 and (tensor1_dim == 1 or tensor1_dim == 2):
+    elif tensor2_dim >= 2 and (tensor1_dim == 1 or tensor1_dim == 2):
+        is_special = tensor2_dim == 2 and tensor1_dim == 1
         if tensor1.shape[-1] % tensor1.mesh.size(0) == 0:
             strategy_1 = (
-                [Shard(tensor1_dim - 1), Shard(tensor2_dim - 2)], 
+                [Shard(tensor1_dim if is_special else tensor1_dim - 1), Shard(tensor2_dim - 2)], 
                 [Replicate(), Shard(tensor1_dim - 1), Shard(tensor2_dim - 2), None]
             )
             acceptable_shardings.append(strategy_1)
@@ -232,7 +233,7 @@ def custom_matmul_backward_strategy(
                     [Shard(i), Replicate(), Shard(i)]
                 )
                 acceptable_shardings.append(strategy_3)
-        if tensor1_dim == 2 and tensor1.shape[0] % tensor2.mesh.size(0) == 0:
+        if tensor1_dim == 2 and tensor1.shape[0] % tensor1.mesh.size(0) == 0:
             strategy_4 = (
                 [Shard(0), Partial()], 
                 [Shard(grad_dim - 2), Shard(0), Replicate(), None]
