@@ -4,8 +4,8 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
-#include <vector>
 
+namespace {
 
 std::unordered_map<SubModule, std::string> submoduleMap = {
     {SubModule::PTA, "PTA"},
@@ -34,11 +34,20 @@ std::unordered_map<ErrCode, std::string> errCodeMap = {
     {ErrCode::GE, "call ge api failed"}
 };
 
-namespace {
-
-bool IsAscend950DeviceErrorVerboseEnabled()
+std::string getCurrentTimestamp()
 {
-    return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend950;
+    auto now = std::chrono::system_clock::now();
+    auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch());
+
+    std::time_t currentTime = std::chrono::system_clock::to_time_t(now);
+    std::tm* timeInfo = std::localtime(&currentTime);
+
+    auto milli_time = std::chrono::duration_cast<std::chrono::milliseconds>(micros).count() % 1000;
+    auto micro_time = micros.count() % 1000;
+
+    std::ostringstream oss;
+    oss << std::put_time(timeInfo, "%Y-%m-%d-%H:%M:%S");
+    return oss.str();
 }
 
 std::string formatDeviceErrorType(const aclrtErrorType error_type)
@@ -55,36 +64,16 @@ std::string getRecentAclErrorMessage()
     return recent_error_msg == nullptr ? "" : std::string(recent_error_msg);
 }
 
-std::string getDeviceErrorName(const std::string& device_error_msg)
-{
-    static const std::vector<std::string> device_error_names = {
-        "HBM MULTI BIT ECC ERROR",
-        "UCE ERROR",
-        "SUSPECT MEM ERROR",
-        "HCCS LINK ERROR",
-        "UB LINK ERROR",
-        "HCCL OP RETRY FAILED",
-        "SUSPECT REMOTE ERROR"
-    };
-
-    for (const auto& error_name : device_error_names) {
-        if (device_error_msg.find(error_name) == 0) {
-            return error_name;
-        }
-    }
-    return device_error_msg;
-}
-
 std::string formatDeviceErrorVerbose(const aclrtErrorInfo& deviceErrInfo, const std::string& device_error_msg)
 {
-    std::string error_name = getDeviceErrorName(device_error_msg);
-    if (error_name.empty() && deviceErrInfo.errorType == ACL_RT_ERROR_OTHERS) {
-        error_name = getRecentAclErrorMessage();
+    std::string error_detail = device_error_msg;
+    if (error_detail.empty() && deviceErrInfo.errorType == ACL_RT_ERROR_OTHERS) {
+        error_detail = getRecentAclErrorMessage();
     }
-    if (error_name.empty()) {
+    if (error_detail.empty()) {
         return "";
     }
-    return "device error type " + formatDeviceErrorType(deviceErrInfo.errorType) + ", " + error_name;
+    return "device error type " + formatDeviceErrorType(deviceErrInfo.errorType) + ", " + error_detail;
 }
 
 c10::WarningHandler* getBaseHandler_()
@@ -92,6 +81,17 @@ c10::WarningHandler* getBaseHandler_()
     static c10::WarningHandler warning_handler_ = c10::WarningHandler();
     return &warning_handler_;
 };
+
+std::string formatAclErrorMessage(const std::string& func_name, const std::string& file_name,
+    const int line_no, const aclError error_code)
+{
+    static c10_npu::acl::AclErrorCode err_map;
+    return func_name + ":" + file_name + ":" + std::to_string(line_no) +
+        " NPU error, error code is " + std::to_string(error_code) + PTA_ERROR(ErrCode::ACL) +
+        (err_map.error_code_map.find(error_code) != err_map.error_code_map.end() ?
+        "\n[Error]: " + err_map.error_code_map[error_code] : ".") +
+        "\n" + c10_npu::c10_npu_get_error_message();
+}
 
 } // namespace
 
@@ -120,22 +120,6 @@ std::string formatErrorCode(SubModule submodule, ErrCode errorCode)
     return oss.str();
 }
 
-static std::string getCurrentTimestamp()
-{
-    auto now = std::chrono::system_clock::now();
-    auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch());
-
-    std::time_t currentTime = std::chrono::system_clock::to_time_t(now);
-    std::tm* timeInfo = std::localtime(&currentTime);
-
-    auto milli_time = std::chrono::duration_cast<std::chrono::milliseconds>(micros).count() % 1000;
-    auto micro_time = micros.count() % 1000;
-
-    std::ostringstream oss;
-    oss << std::put_time(timeInfo, "%Y-%m-%d-%H:%M:%S");
-    return oss.str();
-}
-
 namespace c10_npu {
 
 std::unordered_map<int, std::function<std::string(int)>> errCodeHandlerMap = {
@@ -156,7 +140,7 @@ std::mutex deviceErrorInfoMutex;
 
 bool ShouldAppendDeviceErrorVerbose()
 {
-    return IsAscend950DeviceErrorVerboseEnabled();
+    return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend950;
 }
 
 void set_mem_uce_info(MemUceInfo& info)
@@ -267,10 +251,7 @@ std::string cacheDeviceErrorVerboseMsg(const std::string& device_error_msg)
     cacheInfo.device = device;
     auto ret = c10_npu::acl::AclrtGetErrorVerbose(device, &cacheInfo.info);
     if (ret != ACL_ERROR_NONE) {
-        std::string err_msg = "AclrtGetErrorVerbose failed, device is " + std::to_string(device) +
-            ", error code is " + std::to_string(ret) +
-            ", error type is " + formatDeviceErrorType(cacheInfo.info.errorType);
-        TORCH_CHECK(false, err_msg, PTA_ERROR(ErrCode::ACL));
+        TORCH_CHECK(false, formatAclErrorMessage(__func__, __FILE__, __LINE__, ret));
     }
     cacheInfo.is_valid = true;
     set_device_error_info(cacheInfo);
@@ -293,10 +274,7 @@ bool repair_device_error()
     }
     auto ret = c10_npu::acl::AclrtRepairError(error_info.device, &error_info.info);
     if (ret != ACL_ERROR_NONE) {
-        std::string err_msg = "AclrtRepairError failed, device is " + std::to_string(error_info.device) +
-            ", error code is " + std::to_string(ret) +
-            ", error type is " + std::to_string(static_cast<int>(error_info.info.errorType));
-        TORCH_CHECK(false, err_msg, PTA_ERROR(ErrCode::ACL));
+        TORCH_CHECK(false, formatAclErrorMessage(__func__, __FILE__, __LINE__, ret));
     }
     return true;
 }
@@ -407,7 +385,7 @@ std::string handleSuspectDeviceMemError(int errorCode)
 
 std::string handleLinkError(int errorCode)
 {
-    std::string link_error_name = IsAscend950DeviceErrorVerboseEnabled() ? "UB LINK ERROR" : "HCCS LINK ERROR";
+    std::string link_error_name = ShouldAppendDeviceErrorVerbose() ? "UB LINK ERROR" : "HCCS LINK ERROR";
     ASCEND_LOGE("getRepoStopFlag in Run, throw %s.", link_error_name.c_str());
     return link_error_name;
 }

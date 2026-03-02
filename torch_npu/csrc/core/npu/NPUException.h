@@ -84,7 +84,6 @@ enum class ErrCode {
     GE = 300
 };
 
-static std::string getCurrentTimestamp();
 std::string formatErrorCode(SubModule submodule, ErrCode errorCode);
 
 #define PTA_ERROR(error) formatErrorCode(SubModule::PTA, error)
