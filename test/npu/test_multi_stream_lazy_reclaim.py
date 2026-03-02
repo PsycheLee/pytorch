@@ -1,4 +1,5 @@
 import os
+import time
 import multiprocessing
 import shutil
 import torch
@@ -177,41 +178,37 @@ class TestMultiStreamLazyReclaim(TestCase):
         Validation Goal:
         Lazy reclaim mode should significantly reduce the number of aclrtQueryEventStatus calls.
         """
-        # Use multiprocessing to test both modes separately
-        # Process 1: Test eager reclaim mode (do not set environment variable)
-        eager_queue = multiprocessing.Queue()
-        eager_process = multiprocessing.Process(
-            target=run_matmul_with_profiling,
-            args=(eager_queue, False)
-        )
+        configs = [
+            ("eager", False),
+            ("lazy", True)
+        ]
+        results = {}
 
-        # Process 2: Test lazy reclaim mode (set environment variable)
-        lazy_queue = multiprocessing.Queue()
-        lazy_process = multiprocessing.Process(
-            target=run_matmul_with_profiling,
-            args=(lazy_queue, True)
-        )
+        for name, enable_lazy in configs:
+            print(f"\n--- Starting {name} reclaim test ---")
+            queue = multiprocessing.Queue()
+            process = multiprocessing.Process(
+                target=run_matmul_with_profiling,
+                args=(queue, enable_lazy)
+            )
 
-        # Start processes
-        eager_process.start()
-        lazy_process.start()
+            process.start()
+            process.join(timeout=300) # 
 
-        # Wait for processes to complete
-        eager_process.join(timeout=300)
-        lazy_process.join(timeout=300)
+            if process.is_alive():
+                process.terminate()
+                process.join()
+                self.fail(f"{name} reclaim process timed out and was terminated.")
 
-        # Get results
-        eager_status, eager_result = eager_queue.get()
-        lazy_status, lazy_result = lazy_queue.get()
+            status, result = queue.get()
+            self.assertEqual(status, "success", f"{name} reclaim process failed: {result}")
+            results[name] = result
 
-        # Check results
-        self.assertEqual(eager_status, "success", 
-                         f"Eager reclaim process failed: {eager_result}")
-        self.assertEqual(lazy_status, "success",
-                         f"Lazy reclaim process failed: {lazy_result}")
+            #
+            time.sleep(2)
 
-        eager_counts = eager_result
-        lazy_counts = lazy_result
+        eager_counts = results["eager"]
+        lazy_counts = results["lazy"]
  
         # Output comparison results
         print(f"\n========== Event Query Count Comparison ==========")
