@@ -125,6 +125,8 @@ LOAD_FUNCTION(aclrtValueWait)
 LOAD_FUNCTION(aclrtValueWrite)
 LOAD_FUNCTION(aclrtGetErrorVerbose)
 LOAD_FUNCTION(aclrtRepairError)
+LOAD_FUNCTION(aclrtGetErrorVerbose)
+LOAD_FUNCTION(aclrtRepairError)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
