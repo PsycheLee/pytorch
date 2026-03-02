@@ -22,7 +22,7 @@ _report = AclgraphTestReport()
 
 
 def _npu_op(name):
-    """根据算子名获取可调用函数。"""
+    """根据算子名获取 aten:: 原生算子可调用函数（torch 命名空间优先）。"""
     if hasattr(torch, name):
         return getattr(torch, name)
     if hasattr(torch.nn.functional, name):
@@ -34,6 +34,19 @@ def _npu_op(name):
     if hasattr(torch.ops.npu, name):
         return getattr(torch.ops.npu, name)
     raise RuntimeError(f"Cannot find op: {name}")
+
+
+def _custom_npu_op(name):
+    """根据算子名获取 npu:: 自定义算子可调用函数（torch_npu 命名空间优先）。"""
+    if hasattr(torch_npu, name):
+        return getattr(torch_npu, name)
+    if hasattr(torch.ops.npu, name):
+        return getattr(torch.ops.npu, name)
+    if hasattr(torch, name):
+        return getattr(torch, name)
+    if hasattr(torch.nn.functional, name):
+        return getattr(torch.nn.functional, name)
+    raise RuntimeError(f"Cannot find custom npu op: {name}")
 
 
 def _npu_first_float_tensor(out):
@@ -6791,17 +6804,17 @@ class TestAclgraphNativeOps(TestCase):
             for trial in range(3):
                 t_self = torch.randn([3, 3], dtype=torch.float32, device="npu", requires_grad=True)
                 B = torch.randn([3, 1], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(t_self, B, upper=False, left=True, unitriangular=False)
+                out_e = op_fn(t_self, B, upper=True, left=True, unitriangular=True)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, B, upper=False, left=True, unitriangular=False)
+                        _ = op_fn(t_self, B, upper=True, left=True, unitriangular=True)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 B_st = B.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, B_st, upper=False, left=True, unitriangular=False)
+                    out_st = op_fn(t_self_st, B_st, upper=True, left=True, unitriangular=True)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -6849,16 +6862,16 @@ class TestAclgraphNativeOps(TestCase):
 
             for trial in range(3):
                 t_self = torch.randn([2], dtype=torch.float16, device="npu", requires_grad=True)
-                out_e = op_fn(t_self, 2, None, False, dtype=None)
+                out_e = op_fn(t_self, 6, None, False, dtype=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, 2, None, False, dtype=None)
+                        _ = op_fn(t_self, 6, None, False, dtype=None)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, 2, None, False, dtype=None)
+                    out_st = op_fn(t_self_st, 6, None, False, dtype=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -10768,16 +10781,16 @@ class TestAclgraphNativeOps(TestCase):
 
             for trial in range(3):
                 t_self = torch.randn([20], dtype=torch.float16, device="npu", requires_grad=True)
-                out_e = op_fn(t_self, decimals=0)
+                out_e = op_fn(t_self, decimals=-3)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, decimals=0)
+                        _ = op_fn(t_self, decimals=-3)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, decimals=0)
+                    out_st = op_fn(t_self_st, decimals=-3)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -21254,7 +21267,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("ffn_worker_scheduler")
+            op_fn = _custom_npu_op("ffn_worker_scheduler")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -21297,7 +21310,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("attention_worker_scheduler")
+            op_fn = _custom_npu_op("attention_worker_scheduler")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -21340,12 +21353,12 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_top_k_top_p_sample")
+            op_fn = _custom_npu_op("npu_top_k_top_p_sample")
 
             for trial in range(3):
-                logits = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                top_k = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                top_p = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                logits = torch.randn([4, 512], dtype=torch.float32, device="npu")
+                top_k = torch.randint(0, 10, [4], dtype=torch.int32, device="npu")
+                top_p = torch.randn([4], dtype=torch.float32, device="npu")
                 out_e = op_fn(logits, top_k, top_p, q=None, min_ps=None, eps=1e-8, is_need_logits=False, top_k_guess=32, ks_max=1024, input_is_logits=True, post_sample='qSample', generator=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -21389,7 +21402,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gather_backward")
+            op_fn = _custom_npu_op("npu_gather_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -21435,7 +21448,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gelu")
+            op_fn = _custom_npu_op("npu_gelu")
 
             for trial in range(3):
                 t_self = torch.randn([4, 64], dtype=torch.float32, device="npu", requires_grad=True)
@@ -21489,22 +21502,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gelu_backward")
+            op_fn = _custom_npu_op("npu_gelu_backward")
 
             for trial in range(3):
-                grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(grad_output, t_self, approximate='none')
+                grad_output = torch.randn([100, 400], dtype=torch.float16, device="npu")
+                t_self = torch.randn([100, 400], dtype=torch.float16, device="npu")
+                out_e = op_fn(grad_output, t_self, approximate='tanh')
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(grad_output, t_self, approximate='none')
+                        _ = op_fn(grad_output, t_self, approximate='tanh')
                 torch.npu.synchronize()
                 grad_output_st = grad_output.clone()
                 t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(grad_output_st, t_self_st, approximate='none')
+                    out_st = op_fn(grad_output_st, t_self_st, approximate='tanh')
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -21535,10 +21548,10 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gelu_mul")
+            op_fn = _custom_npu_op("npu_gelu_mul")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                t_input = torch.randn([100, 400], dtype=torch.float16, device="npu")
                 out_e = op_fn(t_input, approximate='none')
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -21578,20 +21591,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gelu_quant")
+            op_fn = _custom_npu_op("npu_gelu_quant")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, input_scale=None, input_offset=None, approximate='none', quant_mode='dynamic', dst_type=None, round_mode='rint')
+                t_self = torch.randn([100, 400], dtype=torch.float16, device="npu")
+                out_e = op_fn(t_self, input_scale=None, input_offset=None, approximate='tanh', quant_mode='static', dst_type=None, round_mode='rint')
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, input_scale=None, input_offset=None, approximate='none', quant_mode='dynamic', dst_type=None, round_mode='rint')
+                        _ = op_fn(t_self, input_scale=None, input_offset=None, approximate='tanh', quant_mode='static', dst_type=None, round_mode='rint')
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, input_scale=None, input_offset=None, approximate='none', quant_mode='dynamic', dst_type=None, round_mode='rint')
+                    out_st = op_fn(t_self_st, input_scale=None, input_offset=None, approximate='tanh', quant_mode='static', dst_type=None, round_mode='rint')
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -21621,7 +21634,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_conv_depthwise2d_backward")
+            op_fn = _custom_npu_op("_conv_depthwise2d_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -21670,7 +21683,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_dropout_with_byte_mask")
+            op_fn = _custom_npu_op("_dropout_with_byte_mask")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -21724,7 +21737,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_dropout_with_byte_mask_backward")
+            op_fn = _custom_npu_op("_dropout_with_byte_mask_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -21770,7 +21783,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_ciou")
+            op_fn = _custom_npu_op("_npu_ciou")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -21829,7 +21842,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_dropout")
+            op_fn = _custom_npu_op("_npu_dropout")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -21883,7 +21896,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_dropout_gen_mask")
+            op_fn = _custom_npu_op("_npu_dropout_gen_mask")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -21926,7 +21939,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_lightning_indexer")
+            op_fn = _custom_npu_op("npu_quant_lightning_indexer")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -21981,7 +21994,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_silent_check")
+            op_fn = _custom_npu_op("_npu_silent_check")
 
             for trial in range(3):
                 input_grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22039,7 +22052,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_silent_check_v2")
+            op_fn = _custom_npu_op("_npu_silent_check_v2")
 
             for trial in range(3):
                 val = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22091,7 +22104,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_silent_check_v3")
+            op_fn = _custom_npu_op("_npu_silent_check_v3")
 
             for trial in range(3):
                 val = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22146,18 +22159,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("batch_norm_gather_stats_update")
+            op_fn = _custom_npu_op("batch_norm_gather_stats_update")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                mean = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                invstd = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                counts = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, mean, invstd, None, None, 0.0, 0.0, counts)
+                t_input = torch.randn([4, 16, 32, 32], dtype=torch.float32, device="npu")
+                mean = torch.randn([16], dtype=torch.float32, device="npu")
+                invstd = torch.randn([16], dtype=torch.float32, device="npu")
+                counts = torch.randn([4], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_input, mean, invstd, counts, running_mean=None, running_var=None, momentum=0.1, eps=1e-05)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, mean, invstd, None, None, 0.0, 0.0, counts)
+                        _ = op_fn(t_input, mean, invstd, counts, running_mean=None, running_var=None, momentum=0.1, eps=1e-05)
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 mean_st = mean.clone()
@@ -22165,7 +22178,7 @@ class TestAclgraphCustomOps(TestCase):
                 counts_st = counts.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, mean_st, invstd_st, None, None, 0.0, 0.0, counts_st)
+                    out_st = op_fn(t_input_st, mean_st, invstd_st, counts_st, running_mean=None, running_var=None, momentum=0.1, eps=1e-05)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -22198,20 +22211,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("batch_norm_reduce")
+            op_fn = _custom_npu_op("batch_norm_reduce")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, 0.0)
+                t_input = torch.randn([4, 16, 32, 32], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_input, eps=1e-05)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, 0.0)
+                        _ = op_fn(t_input, eps=1e-05)
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, 0.0)
+                    out_st = op_fn(t_input_st, eps=1e-05)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -22241,7 +22254,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("crop_and_resize")
+            op_fn = _custom_npu_op("crop_and_resize")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22284,7 +22297,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("decode_jpeg")
+            op_fn = _custom_npu_op("decode_jpeg")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22327,7 +22340,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("dropout_with_byte_mask")
+            op_fn = _custom_npu_op("dropout_with_byte_mask")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22370,7 +22383,7 @@ class TestAclgraphCustomOps(TestCase):
         graphed_fn = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("fast_gelu")
+            op_fn = _custom_npu_op("fast_gelu")
 
             def fn(t_self):
                 return op_fn(t_self)
@@ -22414,7 +22427,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("image_normalize")
+            op_fn = _custom_npu_op("image_normalize")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22457,7 +22470,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("img_to_tensor")
+            op_fn = _custom_npu_op("img_to_tensor")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22500,7 +22513,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("kl_div_backward")
+            op_fn = _custom_npu_op("kl_div_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22549,7 +22562,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("l1_loss_backward")
+            op_fn = _custom_npu_op("l1_loss_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22598,7 +22611,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("slow_conv_dilated2d_backward")
+            op_fn = _custom_npu_op("slow_conv_dilated2d_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22647,7 +22660,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_add_layer_norm")
+            op_fn = _custom_npu_op("npu_add_layer_norm")
 
             for trial in range(3):
                 x1 = torch.randn([4, 64], dtype=torch.float32, device="npu", requires_grad=True)
@@ -22716,19 +22729,19 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_add_layer_norm_backward")
+            op_fn = _custom_npu_op("npu_add_layer_norm_backward")
 
             for trial in range(3):
-                x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                rstd = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                mean = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(None, x1, x2, rstd, mean, gamma, None)
+                x1 = torch.randn([4, 64], dtype=torch.float32, device="npu")
+                x2 = torch.randn([4, 64], dtype=torch.float32, device="npu")
+                rstd = torch.randn([4], dtype=torch.float32, device="npu")
+                mean = torch.randn([4], dtype=torch.float32, device="npu")
+                gamma = torch.randn([64], dtype=torch.float32, device="npu")
+                out_e = op_fn(x1, x2, rstd, mean, gamma, dsum_opt=None, dy_opt=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(None, x1, x2, rstd, mean, gamma, None)
+                        _ = op_fn(x1, x2, rstd, mean, gamma, dsum_opt=None, dy_opt=None)
                 torch.npu.synchronize()
                 x1_st = x1.clone()
                 x2_st = x2.clone()
@@ -22737,7 +22750,7 @@ class TestAclgraphCustomOps(TestCase):
                 gamma_st = gamma.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(None, x1_st, x2_st, rstd_st, mean_st, gamma_st, None)
+                    out_st = op_fn(x1_st, x2_st, rstd_st, mean_st, gamma_st, dsum_opt=None, dy_opt=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -22771,24 +22784,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_add_rms_norm")
+            op_fn = _custom_npu_op("npu_add_rms_norm")
 
             for trial in range(3):
-                x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x1, x2, gamma, 1e-06)
+                x1 = torch.randn([4, 64], dtype=torch.float32, device="npu")
+                x2 = torch.randn([4, 64], dtype=torch.float32, device="npu")
+                gamma = torch.randn([64], dtype=torch.float32, device="npu")
+                out_e = op_fn(x1, x2, gamma, epsilon=1e-06)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x1, x2, gamma, 1e-06)
+                        _ = op_fn(x1, x2, gamma, epsilon=1e-06)
                 torch.npu.synchronize()
                 x1_st = x1.clone()
                 x2_st = x2.clone()
                 gamma_st = gamma.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x1_st, x2_st, gamma_st, 1e-06)
+                    out_st = op_fn(x1_st, x2_st, gamma_st, epsilon=1e-06)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -22820,7 +22833,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_add_rms_norm_v2")
+            op_fn = _custom_npu_op("npu_add_rms_norm_v2")
 
             for trial in range(3):
                 x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -22869,24 +22882,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_add_rms_norm_v2_functional")
+            op_fn = _custom_npu_op("npu_add_rms_norm_v2_functional")
 
             for trial in range(3):
-                x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x1, x2, gamma, 1e-06)
+                x1 = torch.randn([4, 64], dtype=torch.float32, device="npu")
+                x2 = torch.randn([4, 64], dtype=torch.float32, device="npu")
+                gamma = torch.randn([64], dtype=torch.float32, device="npu")
+                out_e = op_fn(x1, x2, gamma, epsilon=1e-06)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x1, x2, gamma, 1e-06)
+                        _ = op_fn(x1, x2, gamma, epsilon=1e-06)
                 torch.npu.synchronize()
                 x1_st = x1.clone()
                 x2_st = x2.clone()
                 gamma_st = gamma.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x1_st, x2_st, gamma_st, 1e-06)
+                    out_st = op_fn(x1_st, x2_st, gamma_st, epsilon=1e-06)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -22918,19 +22931,19 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_rms_norm_quant")
+            op_fn = _custom_npu_op("npu_rms_norm_quant")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                beta = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                offset = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, gamma, beta, scale, offset, 1e-06)
+                x = torch.randn([1, 16], dtype=torch.float16, device="npu")
+                gamma = torch.randn([16], dtype=torch.float16, device="npu")
+                beta = torch.randn([16], dtype=torch.float16, device="npu")
+                scale = torch.randn([16], dtype=torch.float16, device="npu")
+                offset = torch.randint(0, 10, [1], dtype=torch.int8, device="npu")
+                out_e = op_fn(x, gamma, beta, scale, offset, epsilon=1e-06)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, gamma, beta, scale, offset, 1e-06)
+                        _ = op_fn(x, gamma, beta, scale, offset, epsilon=1e-06)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 gamma_st = gamma.clone()
@@ -22939,7 +22952,7 @@ class TestAclgraphCustomOps(TestCase):
                 offset_st = offset.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, gamma_st, beta_st, scale_st, offset_st, 1e-06)
+                    out_st = op_fn(x_st, gamma_st, beta_st, scale_st, offset_st, epsilon=1e-06)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -22973,7 +22986,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_add_rms_norm_cast")
+            op_fn = _custom_npu_op("npu_add_rms_norm_cast")
 
             for trial in range(3):
                 x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23022,18 +23035,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_add_rms_norm_quant")
+            op_fn = _custom_npu_op("npu_add_rms_norm_quant")
 
             for trial in range(3):
-                x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                scales1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x1, x2, gamma, scales1, None, None, None, None, axis=-1, epsilon=1e-06, div_mode=True, dst_type=None)
+                x1 = torch.randn([2, 16], dtype=torch.float32, device="npu")
+                x2 = torch.randn([2, 16], dtype=torch.float32, device="npu")
+                gamma = torch.randn([16], dtype=torch.float32, device="npu")
+                scales1 = torch.randn([16], dtype=torch.float32, device="npu")
+                out_e = op_fn(x1, x2, gamma, scales1, None, None, None, None, axis=-1, epsilon=1e-06, div_mode=True, dst_type=291)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x1, x2, gamma, scales1, None, None, None, None, axis=-1, epsilon=1e-06, div_mode=True, dst_type=None)
+                        _ = op_fn(x1, x2, gamma, scales1, None, None, None, None, axis=-1, epsilon=1e-06, div_mode=True, dst_type=291)
                 torch.npu.synchronize()
                 x1_st = x1.clone()
                 x2_st = x2.clone()
@@ -23041,7 +23054,7 @@ class TestAclgraphCustomOps(TestCase):
                 scales1_st = scales1.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x1_st, x2_st, gamma_st, scales1_st, None, None, None, None, axis=-1, epsilon=1e-06, div_mode=True, dst_type=None)
+                    out_st = op_fn(x1_st, x2_st, gamma_st, scales1_st, None, None, None, None, axis=-1, epsilon=1e-06, div_mode=True, dst_type=291)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -23074,7 +23087,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_attention_update")
+            op_fn = _custom_npu_op("npu_attention_update")
 
             for trial in range(3):
                 lse = [torch.randn([4, 16], dtype=torch.float32, device="npu"), torch.randn([4, 16], dtype=torch.float32, device="npu")]
@@ -23120,7 +23133,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_alltoallv_gmm")
+            op_fn = _custom_npu_op("npu_alltoallv_gmm")
 
             for trial in range(3):
                 gmm_x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23166,7 +23179,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gmm_alltoallv")
+            op_fn = _custom_npu_op("npu_gmm_alltoallv")
 
             for trial in range(3):
                 gmm_x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23212,7 +23225,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_all_gather_base_mm")
+            op_fn = _custom_npu_op("npu_all_gather_base_mm")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23258,7 +23271,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_all_gather_quant_mm")
+            op_fn = _custom_npu_op("npu_all_gather_quant_mm")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23304,7 +23317,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_alloc_float_status")
+            op_fn = _custom_npu_op("npu_alloc_float_status")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23347,20 +23360,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_anchor_response_flags")
+            op_fn = _custom_npu_op("npu_anchor_response_flags")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, [4] * 2, [4] * 2, 0)
+                t_self = torch.randn([100, 4], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_self, featmap_size=[60, 60], stride=[2, 2], num_base_anchors=9)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, [4] * 2, [4] * 2, 0)
+                        _ = op_fn(t_self, featmap_size=[60, 60], stride=[2, 2], num_base_anchors=9)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, [4] * 2, [4] * 2, 0)
+                    out_st = op_fn(t_self_st, featmap_size=[60, 60], stride=[2, 2], num_base_anchors=9)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -23390,7 +23403,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_anti_quant")
+            op_fn = _custom_npu_op("npu_anti_quant")
 
             for trial in range(3):
                 x = torch.randint(0, 10, [10, 100], dtype=torch.int8, device="npu")
@@ -23436,7 +23449,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_apply_adam")
+            op_fn = _custom_npu_op("npu_apply_adam")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23479,7 +23492,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_apply_adam_w")
+            op_fn = _custom_npu_op("npu_apply_adam_w")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23522,18 +23535,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_apply_rotary_pos_emb")
+            op_fn = _custom_npu_op("npu_apply_rotary_pos_emb")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                cos = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                sin = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(query, key, cos, sin, 'BSH', 'half')
+                query = torch.randn([4, 128, 16, 64], dtype=torch.float16, device="npu")
+                key = torch.randn([4, 128, 16, 64], dtype=torch.float16, device="npu")
+                cos = torch.randn([4, 128, 1, 64], dtype=torch.float16, device="npu")
+                sin = torch.randn([4, 128, 1, 64], dtype=torch.float16, device="npu")
+                out_e = op_fn(query, key, cos, sin, layout='BSND', rotary_mode='half')
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, cos, sin, 'BSH', 'half')
+                        _ = op_fn(query, key, cos, sin, layout='BSND', rotary_mode='half')
                 torch.npu.synchronize()
                 query_st = query.clone()
                 key_st = key.clone()
@@ -23541,7 +23554,7 @@ class TestAclgraphCustomOps(TestCase):
                 sin_st = sin.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, cos_st, sin_st, 'BSH', 'half')
+                    out_st = op_fn(query_st, key_st, cos_st, sin_st, layout='BSND', rotary_mode='half')
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -23574,7 +23587,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_kv_rmsnorm_rope_cache")
+            op_fn = _custom_npu_op("npu_kv_rmsnorm_rope_cache")
 
             for trial in range(3):
                 kv = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23635,7 +23648,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_kv_rmsnorm_rope_cache_v2")
+            op_fn = _custom_npu_op("npu_kv_rmsnorm_rope_cache_v2")
 
             for trial in range(3):
                 kv = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23696,7 +23709,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_kv_rmsnorm_rope_cache_v2_functional")
+            op_fn = _custom_npu_op("npu_kv_rmsnorm_rope_cache_v2_functional")
 
             for trial in range(3):
                 kv = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23757,7 +23770,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_qkv_rms_norm_rope_cache")
+            op_fn = _custom_npu_op("npu_qkv_rms_norm_rope_cache")
 
             for trial in range(3):
                 qkv = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23824,7 +23837,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_qkv_rms_norm_rope_cache_functional")
+            op_fn = _custom_npu_op("npu_qkv_rms_norm_rope_cache_functional")
 
             for trial in range(3):
                 qkv = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23891,7 +23904,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_batch_gather_matmul")
+            op_fn = _custom_npu_op("npu_batch_gather_matmul")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23943,7 +23956,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_batch_nms")
+            op_fn = _custom_npu_op("npu_batch_nms")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -23989,7 +24002,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_bert_apply_adam")
+            op_fn = _custom_npu_op("npu_bert_apply_adam")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -24032,7 +24045,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_binary_cross_entropy_with_logits_backward")
+            op_fn = _custom_npu_op("npu_binary_cross_entropy_with_logits_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -24081,7 +24094,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_bmmV2")
+            op_fn = _custom_npu_op("npu_bmmV2")
 
             for trial in range(3):
                 t_self = torch.randn([10, 3, 4], dtype=torch.float32, device="npu", requires_grad=True)
@@ -24140,24 +24153,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_bmm_v2_mat1_backward")
+            op_fn = _custom_npu_op("npu_bmm_v2_mat1_backward")
 
             for trial in range(3):
-                grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                mat1 = torch.randn([16, 32], dtype=torch.float32, device="npu")
-                mat2 = torch.randn([16, 32], dtype=torch.float32, device="npu")
-                out_e = op_fn(grad, mat1, mat2, [0])
+                grad = torch.randn([10, 3, 5], dtype=torch.float32, device="npu")
+                mat1 = torch.randn([10, 3, 4], dtype=torch.float32, device="npu")
+                mat2 = torch.randn([10, 4, 5], dtype=torch.float32, device="npu")
+                out_e = op_fn(grad, mat1, mat2, size=[10, 3, 4])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(grad, mat1, mat2, [0])
+                        _ = op_fn(grad, mat1, mat2, size=[10, 3, 4])
                 torch.npu.synchronize()
                 grad_st = grad.clone()
                 mat1_st = mat1.clone()
                 mat2_st = mat2.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(grad_st, mat1_st, mat2_st, [0])
+                    out_st = op_fn(grad_st, mat1_st, mat2_st, size=[10, 3, 4])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -24189,24 +24202,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_bmm_v2_mat2_backward")
+            op_fn = _custom_npu_op("npu_bmm_v2_mat2_backward")
 
             for trial in range(3):
-                grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                mat1 = torch.randn([16, 32], dtype=torch.float32, device="npu")
-                mat2 = torch.randn([16, 32], dtype=torch.float32, device="npu")
-                out_e = op_fn(grad, mat1, mat2, [0])
+                grad = torch.randn([10, 3, 5], dtype=torch.float32, device="npu")
+                mat1 = torch.randn([10, 3, 4], dtype=torch.float32, device="npu")
+                mat2 = torch.randn([10, 4, 5], dtype=torch.float32, device="npu")
+                out_e = op_fn(grad, mat1, mat2, size=[10, 4, 5])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(grad, mat1, mat2, [0])
+                        _ = op_fn(grad, mat1, mat2, size=[10, 4, 5])
                 torch.npu.synchronize()
                 grad_st = grad.clone()
                 mat1_st = mat1.clone()
                 mat2_st = mat2.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(grad_st, mat1_st, mat2_st, [0])
+                    out_st = op_fn(grad_st, mat1_st, mat2_st, size=[10, 4, 5])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -24238,7 +24251,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_bounding_box_decode")
+            op_fn = _custom_npu_op("npu_bounding_box_decode")
 
             for trial in range(3):
                 rois = torch.randn([2, 4], dtype=torch.float32, device="npu")
@@ -24284,7 +24297,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_bounding_box_encode")
+            op_fn = _custom_npu_op("npu_bounding_box_encode")
 
             for trial in range(3):
                 anchor_box = torch.randn([2, 4], dtype=torch.float32, device="npu")
@@ -24330,20 +24343,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_broadcast")
+            op_fn = _custom_npu_op("npu_broadcast")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, [0])
+                t_self = torch.randn([4, 1], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_self, size=[4, 64])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, [0])
+                        _ = op_fn(t_self, size=[4, 64])
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, [0])
+                    out_st = op_fn(t_self_st, size=[4, 64])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -24373,22 +24386,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_ciou")
+            op_fn = _custom_npu_op("npu_ciou")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gtboxes = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, gtboxes, False, True, 0, False)
+                t_self = torch.randn([4, 32], dtype=torch.float32, device="npu")
+                gtboxes = torch.randn([4, 32], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_self, gtboxes, trans=True, is_cross=False, mode=0, atan_sub_flag=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, gtboxes, False, True, 0, False)
+                        _ = op_fn(t_self, gtboxes, trans=True, is_cross=False, mode=0, atan_sub_flag=False)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 gtboxes_st = gtboxes.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, gtboxes_st, False, True, 0, False)
+                    out_st = op_fn(t_self_st, gtboxes_st, trans=True, is_cross=False, mode=0, atan_sub_flag=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -24419,7 +24432,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_ciou_backward")
+            op_fn = _custom_npu_op("npu_ciou_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -24468,7 +24481,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_clear_float_status")
+            op_fn = _custom_npu_op("npu_clear_float_status")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -24511,7 +24524,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_confusion_transpose")
+            op_fn = _custom_npu_op("npu_confusion_transpose")
 
             for trial in range(3):
                 t_self = torch.randn([1, 576, 2560], dtype=torch.float32, device="npu", requires_grad=True)
@@ -24565,7 +24578,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_confusion_transpose_backward")
+            op_fn = _custom_npu_op("npu_confusion_transpose_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -24608,7 +24621,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_conv2d")
+            op_fn = _custom_npu_op("npu_conv2d")
 
             for trial in range(3):
                 t_input = torch.randn([4, 8, 32, 32], dtype=torch.float32, device="npu")
@@ -24654,24 +24667,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_conv2d_backward")
+            op_fn = _custom_npu_op("npu_conv2d_backward")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                weight = torch.randn([32, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, grad_output, weight, [0], [0], [0], 0)
+                t_input = torch.randn([4, 8, 32, 32], dtype=torch.float32, device="npu")
+                grad_output = torch.randn([4, 16, 32, 32], dtype=torch.float32, device="npu")
+                weight = torch.randn([16, 8, 3, 3], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_input, grad_output, weight, stride=[1, 1], padding=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, grad_output, weight, [0], [0], [0], 0)
+                        _ = op_fn(t_input, grad_output, weight, stride=[1, 1], padding=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 grad_output_st = grad_output.clone()
                 weight_st = weight.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, grad_output_st, weight_st, [0], [0], [0], 0)
+                    out_st = op_fn(t_input_st, grad_output_st, weight_st, stride=[1, 1], padding=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -24703,7 +24716,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_conv3d")
+            op_fn = _custom_npu_op("npu_conv3d")
 
             for trial in range(3):
                 t_input = torch.randn([1, 64, 4, 14, 14], dtype=torch.float32, device="npu")
@@ -24749,24 +24762,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_conv3d_backward")
+            op_fn = _custom_npu_op("npu_conv3d_backward")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                t_input = torch.randn([1, 64, 4, 14, 14], dtype=torch.float32, device="npu")
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                weight = torch.randn([32, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, grad, weight, [0], [0], [0], 0)
+                weight = torch.randn([1, 64, 3, 3, 3], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_input, grad, weight, stride=[1, 1, 1], padding=[1, 1, 1], dilation=[1, 1, 1], groups=1, output_mask=[True, True, True])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, grad, weight, [0], [0], [0], 0)
+                        _ = op_fn(t_input, grad, weight, stride=[1, 1, 1], padding=[1, 1, 1], dilation=[1, 1, 1], groups=1, output_mask=[True, True, True])
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 grad_st = grad.clone()
                 weight_st = weight.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, grad_st, weight_st, [0], [0], [0], 0)
+                    out_st = op_fn(t_input_st, grad_st, weight_st, stride=[1, 1, 1], padding=[1, 1, 1], dilation=[1, 1, 1], groups=1, output_mask=[True, True, True])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -24798,7 +24811,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_conv_transpose2d")
+            op_fn = _custom_npu_op("npu_conv_transpose2d")
 
             for trial in range(3):
                 t_input = torch.randn([1, 3, 3, 3], dtype=torch.float32, device="npu")
@@ -24844,24 +24857,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_conv_transpose2d_backward")
+            op_fn = _custom_npu_op("npu_conv_transpose2d_backward")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                weight = torch.randn([32, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, grad_output, weight, [0], [0], [0], [0], 0)
+                t_input = torch.randn([1, 3, 3, 3], dtype=torch.float32, device="npu")
+                grad_output = torch.randn([1, 2, 5, 5], dtype=torch.float32, device="npu")
+                weight = torch.randn([3, 2, 3, 3], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_input, grad_output, weight, padding=[0, 0], output_padding=[0, 0], stride=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, grad_output, weight, [0], [0], [0], [0], 0)
+                        _ = op_fn(t_input, grad_output, weight, padding=[0, 0], output_padding=[0, 0], stride=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 grad_output_st = grad_output.clone()
                 weight_st = weight.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, grad_output_st, weight_st, [0], [0], [0], [0], 0)
+                    out_st = op_fn(t_input_st, grad_output_st, weight_st, padding=[0, 0], output_padding=[0, 0], stride=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -24893,7 +24906,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_conv_transpose3d_backward")
+            op_fn = _custom_npu_op("npu_conv_transpose3d_backward")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -24942,7 +24955,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_convert_weight_to_int4pack")
+            op_fn = _custom_npu_op("npu_convert_weight_to_int4pack")
 
             for trial in range(3):
                 weight = torch.randn([32, 16], dtype=torch.float32, device="npu")
@@ -24985,7 +24998,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_convolution")
+            op_fn = _custom_npu_op("npu_convolution")
 
             for trial in range(3):
                 t_input = torch.randn([4, 8, 32, 32], dtype=torch.float32, device="npu", requires_grad=True)
@@ -25044,24 +25057,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_convolution_backward")
+            op_fn = _custom_npu_op("npu_convolution_backward")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                weight = torch.randn([32, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, grad_output, weight, [0], [0], [0], 0)
+                t_input = torch.randn([4, 8, 32, 32], dtype=torch.float32, device="npu")
+                grad_output = torch.randn([4, 16, 32, 32], dtype=torch.float32, device="npu")
+                weight = torch.randn([16, 8, 3, 3], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_input, grad_output, weight, stride=[1, 1], padding=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, grad_output, weight, [0], [0], [0], 0)
+                        _ = op_fn(t_input, grad_output, weight, stride=[1, 1], padding=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 grad_output_st = grad_output.clone()
                 weight_st = weight.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, grad_output_st, weight_st, [0], [0], [0], 0)
+                    out_st = op_fn(t_input_st, grad_output_st, weight_st, stride=[1, 1], padding=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -25093,7 +25106,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_convolution_transpose")
+            op_fn = _custom_npu_op("npu_convolution_transpose")
 
             for trial in range(3):
                 t_input = torch.randn([1, 3, 3, 3], dtype=torch.float32, device="npu", requires_grad=True)
@@ -25152,24 +25165,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_convolution_transpose_backward")
+            op_fn = _custom_npu_op("npu_convolution_transpose_backward")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                t_input = torch.randn([1, 3, 3, 3], dtype=torch.float32, device="npu")
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                weight = torch.randn([32, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, grad, weight, [0], [0], [0], [0], 0)
+                weight = torch.randn([3, 2, 3, 3], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_input, grad, weight, padding=[0, 0], output_padding=[0, 0], stride=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, grad, weight, [0], [0], [0], [0], 0)
+                        _ = op_fn(t_input, grad, weight, padding=[0, 0], output_padding=[0, 0], stride=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 grad_st = grad.clone()
                 weight_st = weight.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, grad_st, weight_st, [0], [0], [0], [0], 0)
+                    out_st = op_fn(t_input_st, grad_st, weight_st, padding=[0, 0], output_padding=[0, 0], stride=[1, 1], dilation=[1, 1], groups=1, output_mask=[True, True, True])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -25201,18 +25214,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_deep_norm")
+            op_fn = _custom_npu_op("npu_deep_norm")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                gx = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                beta = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(x, gx, beta, gamma, 0.3, 1e-06)
+                x = torch.randn([128, 2, 256], dtype=torch.float32, device="npu", requires_grad=True)
+                gx = torch.randn([128, 2, 256], dtype=torch.float32, device="npu", requires_grad=True)
+                beta = torch.randn([2, 256], dtype=torch.float32, device="npu", requires_grad=True)
+                gamma = torch.randn([2, 256], dtype=torch.float32, device="npu", requires_grad=True)
+                out_e = op_fn(x, gx, beta, gamma, alpha=0.3, epsilon=1e-06)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, gx, beta, gamma, 0.3, 1e-06)
+                        _ = op_fn(x, gx, beta, gamma, alpha=0.3, epsilon=1e-06)
                 torch.npu.synchronize()
                 x_st = x.clone().requires_grad_(True)
                 gx_st = gx.clone().requires_grad_(True)
@@ -25220,7 +25233,7 @@ class TestAclgraphCustomOps(TestCase):
                 gamma_st = gamma.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, gx_st, beta_st, gamma_st, 0.3, 1e-06)
+                    out_st = op_fn(x_st, gx_st, beta_st, gamma_st, alpha=0.3, epsilon=1e-06)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -25270,20 +25283,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_deep_norm_backward")
+            op_fn = _custom_npu_op("npu_deep_norm_backward")
 
             for trial in range(3):
-                dy = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gx = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                mean = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                rstd = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(dy, x, gx, gamma, mean, rstd, 0.3)
+                dy = torch.randn([128, 2, 256], dtype=torch.float32, device="npu")
+                x = torch.randn([128, 2, 256], dtype=torch.float32, device="npu")
+                gx = torch.randn([128, 2, 256], dtype=torch.float32, device="npu")
+                gamma = torch.randn([2, 256], dtype=torch.float32, device="npu")
+                mean = torch.randn([128, 2], dtype=torch.float32, device="npu")
+                rstd = torch.randn([128, 2], dtype=torch.float32, device="npu")
+                out_e = op_fn(dy, x, gx, gamma, mean, rstd, alpha=0.3)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(dy, x, gx, gamma, mean, rstd, 0.3)
+                        _ = op_fn(dy, x, gx, gamma, mean, rstd, alpha=0.3)
                 torch.npu.synchronize()
                 dy_st = dy.clone()
                 x_st = x.clone()
@@ -25293,7 +25306,7 @@ class TestAclgraphCustomOps(TestCase):
                 rstd_st = rstd.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(dy_st, x_st, gx_st, gamma_st, mean_st, rstd_st, 0.3)
+                    out_st = op_fn(dy_st, x_st, gx_st, gamma_st, mean_st, rstd_st, alpha=0.3)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -25328,7 +25341,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_deformable_conv2d")
+            op_fn = _custom_npu_op("npu_deformable_conv2d")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -25392,7 +25405,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_deformable_conv2dbk")
+            op_fn = _custom_npu_op("npu_deformable_conv2dbk")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -25447,7 +25460,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_diou")
+            op_fn = _custom_npu_op("npu_diou")
 
             for trial in range(3):
                 t_self = torch.randn([4, 32], dtype=torch.float32, device="npu", requires_grad=True)
@@ -25506,7 +25519,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_diou_backward")
+            op_fn = _custom_npu_op("npu_diou_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -25555,7 +25568,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dropout_backward")
+            op_fn = _custom_npu_op("npu_dropout_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -25601,7 +25614,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dropout_do_mask")
+            op_fn = _custom_npu_op("npu_dropout_do_mask")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -25660,22 +25673,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_token_permute_with_routing_map")
+            op_fn = _custom_npu_op("npu_moe_token_permute_with_routing_map")
 
             for trial in range(3):
-                tokens = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                routing_map = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(tokens, routing_map, probs=None, num_out_tokens=None, drop_and_pad=False)
+                tokens = torch.randn([8, 64], dtype=torch.float32, device="npu", requires_grad=True)
+                routing_map = torch.randint(0, 2, [8, 4], device="npu").bool()
+                out_e = op_fn(tokens, routing_map, probs=None, num_out_tokens=32, drop_and_pad=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(tokens, routing_map, probs=None, num_out_tokens=None, drop_and_pad=False)
+                        _ = op_fn(tokens, routing_map, probs=None, num_out_tokens=32, drop_and_pad=False)
                 torch.npu.synchronize()
                 tokens_st = tokens.clone().requires_grad_(True)
-                routing_map_st = routing_map.clone().requires_grad_(True)
+                routing_map_st = routing_map.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(tokens_st, routing_map_st, probs=None, num_out_tokens=None, drop_and_pad=False)
+                    out_st = op_fn(tokens_st, routing_map_st, probs=None, num_out_tokens=32, drop_and_pad=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -25719,7 +25732,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_token_permute_with_routing_map_grad")
+            op_fn = _custom_npu_op("npu_moe_token_permute_with_routing_map_grad")
 
             for trial in range(3):
                 permuted_token_out_grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -25768,7 +25781,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dropout_with_add_softmax")
+            op_fn = _custom_npu_op("npu_dropout_with_add_softmax")
 
             for trial in range(3):
                 t_self = torch.randn([4, 12, 64, 64], dtype=torch.float32, device="npu", requires_grad=True)
@@ -25827,7 +25840,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dropout_with_add_softmax_backward")
+            op_fn = _custom_npu_op("npu_dropout_with_add_softmax_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -25876,7 +25889,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dtype_cast")
+            op_fn = _custom_npu_op("npu_dtype_cast")
 
             for trial in range(3):
                 t_self = torch.randn([64, 10], dtype=torch.float32, device="npu", requires_grad=True)
@@ -25930,7 +25943,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_dtype_cast")
+            op_fn = _custom_npu_op("_npu_dtype_cast")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -25984,7 +25997,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dtype_cast_backward")
+            op_fn = _custom_npu_op("npu_dtype_cast_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -26027,7 +26040,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_dtype_cast_backward")
+            op_fn = _custom_npu_op("_npu_dtype_cast_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -26070,10 +26083,10 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dynamic_quant")
+            op_fn = _custom_npu_op("npu_dynamic_quant")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                t_input = torch.randn([4, 64], dtype=torch.float16, device="npu")
                 out_e = op_fn(t_input, smooth_scales=None, group_index=None, dst_type=None, quant_mode="pertoken")
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -26113,10 +26126,10 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dynamic_quant_asymmetric")
+            op_fn = _custom_npu_op("npu_dynamic_quant_asymmetric")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                t_input = torch.randn([4, 64], dtype=torch.float16, device="npu")
                 out_e = op_fn(t_input, smooth_scales=None, group_index=None, dst_type=None, quant_mode="pertoken")
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -26156,7 +26169,7 @@ class TestAclgraphCustomOps(TestCase):
         graphed_fn = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fast_gelu")
+            op_fn = _custom_npu_op("npu_fast_gelu")
 
             def fn(t_self):
                 return op_fn(t_self)
@@ -26200,7 +26213,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fast_gelu_backward")
+            op_fn = _custom_npu_op("npu_fast_gelu_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -26246,20 +26259,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dynamic_dual_level_mx_quant")
+            op_fn = _custom_npu_op("npu_dynamic_dual_level_mx_quant")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, smooth_scale=None, round_mode="rint")
+                t_input = torch.randn([4, 128], dtype=torch.float16, device="npu")
+                out_e = op_fn(t_input, smooth_scale=None, round_mode='rint')
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, smooth_scale=None, round_mode="rint")
+                        _ = op_fn(t_input, smooth_scale=None, round_mode='rint')
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, smooth_scale=None, round_mode="rint")
+                    out_st = op_fn(t_input_st, smooth_scale=None, round_mode='rint')
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -26289,20 +26302,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dynamic_mx_quant")
+            op_fn = _custom_npu_op("npu_dynamic_mx_quant")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, axis=-1, round_mode="rint", dst_type=296, block_size=32, scale_alg=0)
+                t_input = torch.randn([4, 128], dtype=torch.float16, device="npu")
+                out_e = op_fn(t_input, axis=-1, round_mode='rint', dst_type=296, block_size=32, scale_alg=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, axis=-1, round_mode="rint", dst_type=296, block_size=32, scale_alg=0)
+                        _ = op_fn(t_input, axis=-1, round_mode='rint', dst_type=296, block_size=32, scale_alg=0)
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, axis=-1, round_mode="rint", dst_type=296, block_size=32, scale_alg=0)
+                    out_st = op_fn(t_input_st, axis=-1, round_mode='rint', dst_type=296, block_size=32, scale_alg=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -26332,20 +26345,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dynamic_mx_quant_with_dual_axis")
+            op_fn = _custom_npu_op("npu_dynamic_mx_quant_with_dual_axis")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, round_mode="rint", dst_type=296, scale_alg=0)
+                t_input = torch.randn([1, 2, 2], dtype=torch.bfloat16, device="npu")
+                out_e = op_fn(t_input, round_mode='rint', dst_type=296, scale_alg=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, round_mode="rint", dst_type=296, scale_alg=0)
+                        _ = op_fn(t_input, round_mode='rint', dst_type=296, scale_alg=0)
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, round_mode="rint", dst_type=296, scale_alg=0)
+                    out_st = op_fn(t_input_st, round_mode='rint', dst_type=296, scale_alg=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -26375,7 +26388,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_grouped_dynamic_mx_quant")
+            op_fn = _custom_npu_op("npu_grouped_dynamic_mx_quant")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -26421,24 +26434,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_ffn")
+            op_fn = _custom_npu_op("npu_ffn")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                weight1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                weight2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, weight1, weight2, 'none', expert_tokens=None, expert_tokens_index=None, bias1=None, bias2=None, scale=None, offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None, antiquant_scale2=None, antiquant_offset1=None, antiquant_offset2=None, inner_precise=None, output_dtype=None)
+                x = torch.randn([128, 320], dtype=torch.float16, device="npu")
+                weight1 = torch.randn([320, 2560], dtype=torch.float16, device="npu")
+                weight2 = torch.randn([2560, 320], dtype=torch.float16, device="npu")
+                out_e = op_fn(x, weight1, weight2, 'silu', expert_tokens=None, expert_tokens_index=None, bias1=None, bias2=None, scale=None, offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None, antiquant_scale2=None, antiquant_offset1=None, antiquant_offset2=None, inner_precise=1, output_dtype=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, weight1, weight2, 'none', expert_tokens=None, expert_tokens_index=None, bias1=None, bias2=None, scale=None, offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None, antiquant_scale2=None, antiquant_offset1=None, antiquant_offset2=None, inner_precise=None, output_dtype=None)
+                        _ = op_fn(x, weight1, weight2, 'silu', expert_tokens=None, expert_tokens_index=None, bias1=None, bias2=None, scale=None, offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None, antiquant_scale2=None, antiquant_offset1=None, antiquant_offset2=None, inner_precise=1, output_dtype=None)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 weight1_st = weight1.clone()
                 weight2_st = weight2.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, weight1_st, weight2_st, 'none', expert_tokens=None, expert_tokens_index=None, bias1=None, bias2=None, scale=None, offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None, antiquant_scale2=None, antiquant_offset1=None, antiquant_offset2=None, inner_precise=None, output_dtype=None)
+                    out_st = op_fn(x_st, weight1_st, weight2_st, 'silu', expert_tokens=None, expert_tokens_index=None, bias1=None, bias2=None, scale=None, offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None, antiquant_scale2=None, antiquant_offset1=None, antiquant_offset2=None, inner_precise=1, output_dtype=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -26470,18 +26483,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_attention_score")
+            op_fn = _custom_npu_op("npu_fused_attention_score")
 
             for trial in range(3):
-                query_layer = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key_layer = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value_layer = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                attention_mask = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(query_layer, key_layer, value_layer, attention_mask, 1, 0.0, False, False, False, False, False, False)
+                query_layer = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                key_layer = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                value_layer = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                attention_mask = torch.randn([1, 1, 128, 128], dtype=torch.float16, device="npu")
+                out_e = op_fn(query_layer, key_layer, value_layer, attention_mask, head_num=32, scale=0.08838, keep_prob=0.0, query_transpose=False, key_transpose=False, bmm_score_transpose_a=False, bmm_score_transpose_b=False, value_transpose=False, dx_transpose=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query_layer, key_layer, value_layer, attention_mask, 1, 0.0, False, False, False, False, False, False)
+                        _ = op_fn(query_layer, key_layer, value_layer, attention_mask, head_num=32, scale=0.08838, keep_prob=0.0, query_transpose=False, key_transpose=False, bmm_score_transpose_a=False, bmm_score_transpose_b=False, value_transpose=False, dx_transpose=False)
                 torch.npu.synchronize()
                 query_layer_st = query_layer.clone()
                 key_layer_st = key_layer.clone()
@@ -26489,7 +26502,7 @@ class TestAclgraphCustomOps(TestCase):
                 attention_mask_st = attention_mask.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_layer_st, key_layer_st, value_layer_st, attention_mask_st, 1, 0.0, False, False, False, False, False, False)
+                    out_st = op_fn(query_layer_st, key_layer_st, value_layer_st, attention_mask_st, head_num=32, scale=0.08838, keep_prob=0.0, query_transpose=False, key_transpose=False, bmm_score_transpose_a=False, bmm_score_transpose_b=False, value_transpose=False, dx_transpose=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -26522,20 +26535,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_attention_score_backward")
+            op_fn = _custom_npu_op("npu_fused_attention_score_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
                 softmax_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                query_layer = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key_layer = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value_layer = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                query_layer = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                key_layer = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                value_layer = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
                 mask = torch.randint(0, 2, [4, 16], device="npu").bool()
-                out_e = op_fn(grad_output, softmax_output, query_layer, key_layer, value_layer, mask, 1, 0.0, False, False, False, False)
+                out_e = op_fn(grad_output, softmax_output, query_layer, key_layer, value_layer, mask, head_num=32, scale=0.08838, keep_prob=0.0, query_transpose=False, key_transpose=False, value_transpose=False, dx_transpose=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(grad_output, softmax_output, query_layer, key_layer, value_layer, mask, 1, 0.0, False, False, False, False)
+                        _ = op_fn(grad_output, softmax_output, query_layer, key_layer, value_layer, mask, head_num=32, scale=0.08838, keep_prob=0.0, query_transpose=False, key_transpose=False, value_transpose=False, dx_transpose=False)
                 torch.npu.synchronize()
                 grad_output_st = grad_output.clone()
                 softmax_output_st = softmax_output.clone()
@@ -26545,7 +26558,7 @@ class TestAclgraphCustomOps(TestCase):
                 mask_st = mask.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(grad_output_st, softmax_output_st, query_layer_st, key_layer_st, value_layer_st, mask_st, 1, 0.0, False, False, False, False)
+                    out_st = op_fn(grad_output_st, softmax_output_st, query_layer_st, key_layer_st, value_layer_st, mask_st, head_num=32, scale=0.08838, keep_prob=0.0, query_transpose=False, key_transpose=False, value_transpose=False, dx_transpose=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -26580,18 +26593,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_attention_score_fwd")
+            op_fn = _custom_npu_op("npu_fused_attention_score_fwd")
 
             for trial in range(3):
-                query_layer = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                key_layer = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                value_layer = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                attention_mask = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(query_layer, key_layer, value_layer, attention_mask, 1, 0.0, False, False, False, False, False, False)
+                query_layer = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                key_layer = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                value_layer = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                attention_mask = torch.randn([1, 1, 128, 128], dtype=torch.float16, device="npu", requires_grad=True)
+                out_e = op_fn(query_layer, key_layer, value_layer, attention_mask, head_num=32, scale=0.08838, keep_prob=0.0, query_transpose=False, key_transpose=False, bmm_score_transpose_a=False, bmm_score_transpose_b=False, value_transpose=False, dx_transpose=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query_layer, key_layer, value_layer, attention_mask, 1, 0.0, False, False, False, False, False, False)
+                        _ = op_fn(query_layer, key_layer, value_layer, attention_mask, head_num=32, scale=0.08838, keep_prob=0.0, query_transpose=False, key_transpose=False, bmm_score_transpose_a=False, bmm_score_transpose_b=False, value_transpose=False, dx_transpose=False)
                 torch.npu.synchronize()
                 query_layer_st = query_layer.clone().requires_grad_(True)
                 key_layer_st = key_layer.clone().requires_grad_(True)
@@ -26599,7 +26612,7 @@ class TestAclgraphCustomOps(TestCase):
                 attention_mask_st = attention_mask.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_layer_st, key_layer_st, value_layer_st, attention_mask_st, 1, 0.0, False, False, False, False, False, False)
+                    out_st = op_fn(query_layer_st, key_layer_st, value_layer_st, attention_mask_st, head_num=32, scale=0.08838, keep_prob=0.0, query_transpose=False, key_transpose=False, bmm_score_transpose_a=False, bmm_score_transpose_b=False, value_transpose=False, dx_transpose=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -26649,7 +26662,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_attention_score_grad")
+            op_fn = _custom_npu_op("npu_fused_attention_score_grad")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -26707,24 +26720,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_infer_attention_score")
+            op_fn = _custom_npu_op("npu_fused_infer_attention_score")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(query, key, value, pse_shift=None, atten_mask=None, actual_seq_lengths=None, actual_seq_lengths_kv=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, antiquant_scale=None, antiquant_offset=None, key_antiquant_scale=None, key_antiquant_offset=None, value_antiquant_scale=None, value_antiquant_offset=None, block_table=None, query_padding_size=None, kv_padding_size=None, key_shared_prefix=None, value_shared_prefix=None, actual_shared_prefix_len=None, query_rope=None, key_rope=None, key_rope_antiquant_scale=None, num_heads=1, scale=1.0, pre_tokens=2147483647, next_tokens=2147483647, input_layout="BSH", num_key_value_heads=0, sparse_mode=0, inner_precise=0, block_size=0, antiquant_mode=0, key_antiquant_mode=0, value_antiquant_mode=0, softmax_lse_flag=False)
+                query = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
+                key = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
+                value = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
+                out_e = op_fn(query, key, value, pse_shift=None, atten_mask=None, actual_seq_lengths=None, actual_seq_lengths_kv=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, antiquant_scale=None, antiquant_offset=None, key_antiquant_scale=None, key_antiquant_offset=None, value_antiquant_scale=None, value_antiquant_offset=None, block_table=None, query_padding_size=None, kv_padding_size=None, key_shared_prefix=None, value_shared_prefix=None, actual_shared_prefix_len=None, query_rope=None, key_rope=None, key_rope_antiquant_scale=None, num_heads=32, scale=0.08838, pre_tokens=65535, next_tokens=65535, input_layout='BNSD', num_key_value_heads=0, sparse_mode=0, inner_precise=0, block_size=0, antiquant_mode=0, key_antiquant_mode=0, value_antiquant_mode=0, softmax_lse_flag=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, pse_shift=None, atten_mask=None, actual_seq_lengths=None, actual_seq_lengths_kv=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, antiquant_scale=None, antiquant_offset=None, key_antiquant_scale=None, key_antiquant_offset=None, value_antiquant_scale=None, value_antiquant_offset=None, block_table=None, query_padding_size=None, kv_padding_size=None, key_shared_prefix=None, value_shared_prefix=None, actual_shared_prefix_len=None, query_rope=None, key_rope=None, key_rope_antiquant_scale=None, num_heads=1, scale=1.0, pre_tokens=2147483647, next_tokens=2147483647, input_layout="BSH", num_key_value_heads=0, sparse_mode=0, inner_precise=0, block_size=0, antiquant_mode=0, key_antiquant_mode=0, value_antiquant_mode=0, softmax_lse_flag=False)
+                        _ = op_fn(query, key, value, pse_shift=None, atten_mask=None, actual_seq_lengths=None, actual_seq_lengths_kv=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, antiquant_scale=None, antiquant_offset=None, key_antiquant_scale=None, key_antiquant_offset=None, value_antiquant_scale=None, value_antiquant_offset=None, block_table=None, query_padding_size=None, kv_padding_size=None, key_shared_prefix=None, value_shared_prefix=None, actual_shared_prefix_len=None, query_rope=None, key_rope=None, key_rope_antiquant_scale=None, num_heads=32, scale=0.08838, pre_tokens=65535, next_tokens=65535, input_layout='BNSD', num_key_value_heads=0, sparse_mode=0, inner_precise=0, block_size=0, antiquant_mode=0, key_antiquant_mode=0, value_antiquant_mode=0, softmax_lse_flag=False)
                 torch.npu.synchronize()
                 query_st = query.clone()
                 key_st = key.clone()
                 value_st = value.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, pse_shift=None, atten_mask=None, actual_seq_lengths=None, actual_seq_lengths_kv=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, antiquant_scale=None, antiquant_offset=None, key_antiquant_scale=None, key_antiquant_offset=None, value_antiquant_scale=None, value_antiquant_offset=None, block_table=None, query_padding_size=None, kv_padding_size=None, key_shared_prefix=None, value_shared_prefix=None, actual_shared_prefix_len=None, query_rope=None, key_rope=None, key_rope_antiquant_scale=None, num_heads=1, scale=1.0, pre_tokens=2147483647, next_tokens=2147483647, input_layout="BSH", num_key_value_heads=0, sparse_mode=0, inner_precise=0, block_size=0, antiquant_mode=0, key_antiquant_mode=0, value_antiquant_mode=0, softmax_lse_flag=False)
+                    out_st = op_fn(query_st, key_st, value_st, pse_shift=None, atten_mask=None, actual_seq_lengths=None, actual_seq_lengths_kv=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, antiquant_scale=None, antiquant_offset=None, key_antiquant_scale=None, key_antiquant_offset=None, value_antiquant_scale=None, value_antiquant_offset=None, block_table=None, query_padding_size=None, kv_padding_size=None, key_shared_prefix=None, value_shared_prefix=None, actual_shared_prefix_len=None, query_rope=None, key_rope=None, key_rope_antiquant_scale=None, num_heads=32, scale=0.08838, pre_tokens=65535, next_tokens=65535, input_layout='BNSD', num_key_value_heads=0, sparse_mode=0, inner_precise=0, block_size=0, antiquant_mode=0, key_antiquant_mode=0, value_antiquant_mode=0, softmax_lse_flag=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -26756,7 +26769,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_fused_infer_attention_score_get_max_workspace")
+            op_fn = _custom_npu_op("_npu_fused_infer_attention_score_get_max_workspace")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -26805,24 +26818,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_infer_attention_score_v2")
+            op_fn = _custom_npu_op("npu_fused_infer_attention_score_v2")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(query, key, value, query_rope=None, key_rope=None, pse_shift=None, atten_mask=None, actual_seq_qlen=None, actual_seq_kvlen=None, block_table=None, dequant_scale_query=None, dequant_scale_key=None, dequant_offset_key=None, dequant_scale_value=None, dequant_offset_value=None, dequant_scale_key_rope=None, quant_scale_out=None, quant_offset_out=None, learnable_sink=None, num_query_heads=1, num_key_value_heads=0, softmax_scale=1.0, pre_tokens=2147483647, next_tokens=2147483647, input_layout="BSH", sparse_mode=0, block_size=0, query_quant_mode=0, key_quant_mode=0, value_quant_mode=0, inner_precise=0, return_softmax_lse=False, query_dtype=None, key_dtype=None, value_dtype=None, query_rope_dtype=None, key_rope_dtype=None, key_shared_prefix_dtype=None, value_shared_prefix_dtype=None, dequant_scale_query_dtype=None, dequant_scale_key_dtype=None, dequant_scale_value_dtype=None, dequant_scale_key_rope_dtype=None, out_dtype=None)
+                query = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
+                key = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
+                value = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
+                out_e = op_fn(query, key, value, query_rope=None, key_rope=None, pse_shift=None, atten_mask=None, actual_seq_qlen=None, actual_seq_kvlen=None, block_table=None, dequant_scale_query=None, dequant_scale_key=None, dequant_offset_key=None, dequant_scale_value=None, dequant_offset_value=None, dequant_scale_key_rope=None, quant_scale_out=None, quant_offset_out=None, learnable_sink=None, num_query_heads=32, num_key_value_heads=0, softmax_scale=0.08838, pre_tokens=65535, next_tokens=65535, input_layout='BNSD', sparse_mode=0, block_size=0, query_quant_mode=0, key_quant_mode=0, value_quant_mode=0, inner_precise=0, return_softmax_lse=False, query_dtype=None, key_dtype=None, value_dtype=None, query_rope_dtype=None, key_rope_dtype=None, key_shared_prefix_dtype=None, value_shared_prefix_dtype=None, dequant_scale_query_dtype=None, dequant_scale_key_dtype=None, dequant_scale_value_dtype=None, dequant_scale_key_rope_dtype=None, out_dtype=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, query_rope=None, key_rope=None, pse_shift=None, atten_mask=None, actual_seq_qlen=None, actual_seq_kvlen=None, block_table=None, dequant_scale_query=None, dequant_scale_key=None, dequant_offset_key=None, dequant_scale_value=None, dequant_offset_value=None, dequant_scale_key_rope=None, quant_scale_out=None, quant_offset_out=None, learnable_sink=None, num_query_heads=1, num_key_value_heads=0, softmax_scale=1.0, pre_tokens=2147483647, next_tokens=2147483647, input_layout="BSH", sparse_mode=0, block_size=0, query_quant_mode=0, key_quant_mode=0, value_quant_mode=0, inner_precise=0, return_softmax_lse=False, query_dtype=None, key_dtype=None, value_dtype=None, query_rope_dtype=None, key_rope_dtype=None, key_shared_prefix_dtype=None, value_shared_prefix_dtype=None, dequant_scale_query_dtype=None, dequant_scale_key_dtype=None, dequant_scale_value_dtype=None, dequant_scale_key_rope_dtype=None, out_dtype=None)
+                        _ = op_fn(query, key, value, query_rope=None, key_rope=None, pse_shift=None, atten_mask=None, actual_seq_qlen=None, actual_seq_kvlen=None, block_table=None, dequant_scale_query=None, dequant_scale_key=None, dequant_offset_key=None, dequant_scale_value=None, dequant_offset_value=None, dequant_scale_key_rope=None, quant_scale_out=None, quant_offset_out=None, learnable_sink=None, num_query_heads=32, num_key_value_heads=0, softmax_scale=0.08838, pre_tokens=65535, next_tokens=65535, input_layout='BNSD', sparse_mode=0, block_size=0, query_quant_mode=0, key_quant_mode=0, value_quant_mode=0, inner_precise=0, return_softmax_lse=False, query_dtype=None, key_dtype=None, value_dtype=None, query_rope_dtype=None, key_rope_dtype=None, key_shared_prefix_dtype=None, value_shared_prefix_dtype=None, dequant_scale_query_dtype=None, dequant_scale_key_dtype=None, dequant_scale_value_dtype=None, dequant_scale_key_rope_dtype=None, out_dtype=None)
                 torch.npu.synchronize()
                 query_st = query.clone()
                 key_st = key.clone()
                 value_st = value.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, query_rope=None, key_rope=None, pse_shift=None, atten_mask=None, actual_seq_qlen=None, actual_seq_kvlen=None, block_table=None, dequant_scale_query=None, dequant_scale_key=None, dequant_offset_key=None, dequant_scale_value=None, dequant_offset_value=None, dequant_scale_key_rope=None, quant_scale_out=None, quant_offset_out=None, learnable_sink=None, num_query_heads=1, num_key_value_heads=0, softmax_scale=1.0, pre_tokens=2147483647, next_tokens=2147483647, input_layout="BSH", sparse_mode=0, block_size=0, query_quant_mode=0, key_quant_mode=0, value_quant_mode=0, inner_precise=0, return_softmax_lse=False, query_dtype=None, key_dtype=None, value_dtype=None, query_rope_dtype=None, key_rope_dtype=None, key_shared_prefix_dtype=None, value_shared_prefix_dtype=None, dequant_scale_query_dtype=None, dequant_scale_key_dtype=None, dequant_scale_value_dtype=None, dequant_scale_key_rope_dtype=None, out_dtype=None)
+                    out_st = op_fn(query_st, key_st, value_st, query_rope=None, key_rope=None, pse_shift=None, atten_mask=None, actual_seq_qlen=None, actual_seq_kvlen=None, block_table=None, dequant_scale_query=None, dequant_scale_key=None, dequant_offset_key=None, dequant_scale_value=None, dequant_offset_value=None, dequant_scale_key_rope=None, quant_scale_out=None, quant_offset_out=None, learnable_sink=None, num_query_heads=32, num_key_value_heads=0, softmax_scale=0.08838, pre_tokens=65535, next_tokens=65535, input_layout='BNSD', sparse_mode=0, block_size=0, query_quant_mode=0, key_quant_mode=0, value_quant_mode=0, inner_precise=0, return_softmax_lse=False, query_dtype=None, key_dtype=None, value_dtype=None, query_rope_dtype=None, key_rope_dtype=None, key_shared_prefix_dtype=None, value_shared_prefix_dtype=None, dequant_scale_query_dtype=None, dequant_scale_key_dtype=None, dequant_scale_value_dtype=None, dequant_scale_key_rope_dtype=None, out_dtype=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -26854,7 +26867,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_fused_infer_attention_score_v2_get_max_workspace")
+            op_fn = _custom_npu_op("_npu_fused_infer_attention_score_v2_get_max_workspace")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -26903,24 +26916,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fusion_attention_v3")
+            op_fn = _custom_npu_op("npu_fusion_attention_v3")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(query, key, value, 0, 'none', None, None, None, 1., 1., 2147483647, 2147483647, 0, None, None, None, 0, True, False, "", None)
+                query = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                key = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                value = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                out_e = op_fn(query, key, value, head_num=32, input_layout='BSH', scale=0.08838, pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, sink=None, softmax_layout='', keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, 0, 'none', None, None, None, 1., 1., 2147483647, 2147483647, 0, None, None, None, 0, True, False, "", None)
+                        _ = op_fn(query, key, value, head_num=32, input_layout='BSH', scale=0.08838, pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, sink=None, softmax_layout='', keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False)
                 torch.npu.synchronize()
                 query_st = query.clone().requires_grad_(True)
                 key_st = key.clone().requires_grad_(True)
                 value_st = value.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, 0, 'none', None, None, None, 1., 1., 2147483647, 2147483647, 0, None, None, None, 0, True, False, "", None)
+                    out_st = op_fn(query_st, key_st, value_st, head_num=32, input_layout='BSH', scale=0.08838, pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, sink=None, softmax_layout='', keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -26967,18 +26980,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fusion_attention_grad_v3")
+            op_fn = _custom_npu_op("npu_fusion_attention_grad_v3")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                dy = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(query, key, value, dy, 0, 'none', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=1., keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=None, offset=None, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="", sink=None)
+                query = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                key = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                value = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                dy = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                out_e = op_fn(query, key, value, dy, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=0.08838, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=None, offset=None, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout='', sink=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, dy, 0, 'none', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=1., keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=None, offset=None, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="", sink=None)
+                        _ = op_fn(query, key, value, dy, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=0.08838, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=None, offset=None, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout='', sink=None)
                 torch.npu.synchronize()
                 query_st = query.clone()
                 key_st = key.clone()
@@ -26986,7 +26999,7 @@ class TestAclgraphCustomOps(TestCase):
                 dy_st = dy.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, dy_st, 0, 'none', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=1., keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=None, offset=None, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="", sink=None)
+                    out_st = op_fn(query_st, key_st, value_st, dy_st, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=0.08838, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=None, offset=None, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout='', sink=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27019,24 +27032,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fusion_attention")
+            op_fn = _custom_npu_op("npu_fusion_attention")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(query, key, value, 0, 'none', None, None, None, 1., 1., 2147483647, 2147483647, 0, None, None, None, 0, True, False, "", None)
+                query = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                key = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                value = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                out_e = op_fn(query, key, value, head_num=32, input_layout='BSH', scale=0.08838, pse=None, padding_mask=None, atten_mask=None, sink=None, keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="")
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, 0, 'none', None, None, None, 1., 1., 2147483647, 2147483647, 0, None, None, None, 0, True, False, "", None)
+                        _ = op_fn(query, key, value, head_num=32, input_layout='BSH', scale=0.08838, pse=None, padding_mask=None, atten_mask=None, sink=None, keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="")
                 torch.npu.synchronize()
                 query_st = query.clone().requires_grad_(True)
                 key_st = key.clone().requires_grad_(True)
                 value_st = value.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, 0, 'none', None, None, None, 1., 1., 2147483647, 2147483647, 0, None, None, None, 0, True, False, "", None)
+                    out_st = op_fn(query_st, key_st, value_st, head_num=32, input_layout='BSH', scale=0.08838, pse=None, padding_mask=None, atten_mask=None, sink=None, keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="")
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27083,18 +27096,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fusion_attention_grad")
+            op_fn = _custom_npu_op("npu_fusion_attention_grad")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                dy = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(query, key, value, dy, 0, 'none', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=1., keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="", sink=None)
+                query = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                key = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                value = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                dy = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                out_e = op_fn(query, key, value, dy, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=0.08838, keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="", sink=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, dy, 0, 'none', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=1., keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="", sink=None)
+                        _ = op_fn(query, key, value, dy, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=0.08838, keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="", sink=None)
                 torch.npu.synchronize()
                 query_st = query.clone()
                 key_st = key.clone()
@@ -27102,7 +27115,7 @@ class TestAclgraphCustomOps(TestCase):
                 dy_st = dy.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, dy_st, 0, 'none', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=1., keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="", sink=None)
+                    out_st = op_fn(query_st, key_st, value_st, dy_st, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=0.08838, keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="", sink=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27135,24 +27148,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_fusion_attention")
+            op_fn = _custom_npu_op("npu_quant_fusion_attention")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(query, key, value, 0, 'none', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, d_scale_q=None, d_scale_k=None, d_scale_v=None, scale=1., keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, out_dtype=None, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None, query_quant_mode=0, query_dtype=None)
+                query = torch.randn([1, 8, 256, 128], dtype=torch.float32, device="npu", requires_grad=True)
+                key = torch.randn([1, 8, 256, 128], dtype=torch.float32, device="npu", requires_grad=True)
+                value = torch.randn([1, 8, 256, 128], dtype=torch.float32, device="npu", requires_grad=True)
+                out_e = op_fn(query, key, value, 8, 'BNSD', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, d_scale_q=None, d_scale_k=None, d_scale_v=None, scale=0.08838, keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, out_dtype=None, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None, query_quant_mode=0, query_dtype=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, 0, 'none', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, d_scale_q=None, d_scale_k=None, d_scale_v=None, scale=1., keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, out_dtype=None, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None, query_quant_mode=0, query_dtype=None)
+                        _ = op_fn(query, key, value, 8, 'BNSD', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, d_scale_q=None, d_scale_k=None, d_scale_v=None, scale=0.08838, keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, out_dtype=None, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None, query_quant_mode=0, query_dtype=None)
                 torch.npu.synchronize()
                 query_st = query.clone().requires_grad_(True)
                 key_st = key.clone().requires_grad_(True)
                 value_st = value.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, 0, 'none', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, d_scale_q=None, d_scale_k=None, d_scale_v=None, scale=1., keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, out_dtype=None, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None, query_quant_mode=0, query_dtype=None)
+                    out_st = op_fn(query_st, key_st, value_st, 8, 'BNSD', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, d_scale_q=None, d_scale_k=None, d_scale_v=None, scale=0.08838, keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, out_dtype=None, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None, query_quant_mode=0, query_dtype=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27199,7 +27212,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_fusion_attention_grad")
+            op_fn = _custom_npu_op("npu_quant_fusion_attention_grad")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -27251,24 +27264,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fusion_attention_v2")
+            op_fn = _custom_npu_op("npu_fusion_attention_v2")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(query, key, value, 0, 'none', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, scale=1., keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
+                query = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                key = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                value = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu", requires_grad=True)
+                out_e = op_fn(query, key, value, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, scale=0.08838, keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, 0, 'none', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, scale=1., keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
+                        _ = op_fn(query, key, value, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, scale=0.08838, keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
                 torch.npu.synchronize()
                 query_st = query.clone().requires_grad_(True)
                 key_st = key.clone().requires_grad_(True)
                 value_st = value.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, 0, 'none', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, scale=1., keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
+                    out_st = op_fn(query_st, key_st, value_st, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, query_rope=None, key_rope=None, scale=0.08838, keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27315,18 +27328,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fusion_attention_grad_v2")
+            op_fn = _custom_npu_op("npu_fusion_attention_grad_v2")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                dy = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(query, key, value, dy, 0, 'none', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, query_rope=None, key_rope=None, scale_value=1., keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
+                query = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                key = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                value = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                dy = torch.randn([1, 128, 4096], dtype=torch.float16, device="npu")
+                out_e = op_fn(query, key, value, dy, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, query_rope=None, key_rope=None, scale_value=0.08838, keep_prob=1.0, pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, dy, 0, 'none', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, query_rope=None, key_rope=None, scale_value=1., keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
+                        _ = op_fn(query, key, value, dy, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, query_rope=None, key_rope=None, scale_value=0.08838, keep_prob=1.0, pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
                 torch.npu.synchronize()
                 query_st = query.clone()
                 key_st = key.clone()
@@ -27334,7 +27347,7 @@ class TestAclgraphCustomOps(TestCase):
                 dy_st = dy.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, dy_st, 0, 'none', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, query_rope=None, key_rope=None, scale_value=1., keep_prob=1., pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
+                    out_st = op_fn(query_st, key_st, value_st, dy_st, 32, 'BSH', pse=None, padding_mask=None, atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, query_rope=None, key_rope=None, scale_value=0.08838, keep_prob=1.0, pre_tokens=2147483647, next_tokens=2147483647, inner_precise=0, seed=0, offset=0, numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, pse_type=1, q_start_idx=None, kv_start_idx=None, softmax_layout="", sink=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27367,19 +27380,19 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_floyd_attention")
+            op_fn = _custom_npu_op("npu_fused_floyd_attention")
 
             for trial in range(3):
-                query_ik = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                key_ij = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                value_ij = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                key_jk = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                value_jk = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(query_ik, key_ij, value_ij, key_jk, value_jk, atten_mask=None, scale_value=1.)
+                query_ik = torch.randn([1, 1, 16, 256, 64], dtype=torch.bfloat16, device="npu", requires_grad=True)
+                key_ij = torch.randn([1, 1, 16, 256, 64], dtype=torch.bfloat16, device="npu", requires_grad=True)
+                value_ij = torch.randn([1, 1, 16, 256, 64], dtype=torch.bfloat16, device="npu", requires_grad=True)
+                key_jk = torch.randn([1, 1, 256, 256, 64], dtype=torch.bfloat16, device="npu", requires_grad=True)
+                value_jk = torch.randn([1, 1, 256, 256, 64], dtype=torch.bfloat16, device="npu", requires_grad=True)
+                out_e = op_fn(query_ik, key_ij, value_ij, key_jk, value_jk, atten_mask=None, scale_value=0.125)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query_ik, key_ij, value_ij, key_jk, value_jk, atten_mask=None, scale_value=1.)
+                        _ = op_fn(query_ik, key_ij, value_ij, key_jk, value_jk, atten_mask=None, scale_value=0.125)
                 torch.npu.synchronize()
                 query_ik_st = query_ik.clone().requires_grad_(True)
                 key_ij_st = key_ij.clone().requires_grad_(True)
@@ -27388,7 +27401,7 @@ class TestAclgraphCustomOps(TestCase):
                 value_jk_st = value_jk.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_ik_st, key_ij_st, value_ij_st, key_jk_st, value_jk_st, atten_mask=None, scale_value=1.)
+                    out_st = op_fn(query_ik_st, key_ij_st, value_ij_st, key_jk_st, value_jk_st, atten_mask=None, scale_value=0.125)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27441,7 +27454,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_floyd_attention_backward")
+            op_fn = _custom_npu_op("npu_fused_floyd_attention_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -27508,7 +27521,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_attention_layernorm_qkv_fwd")
+            op_fn = _custom_npu_op("npu_fused_attention_layernorm_qkv_fwd")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -27566,7 +27579,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_attention_qkv_grad")
+            op_fn = _custom_npu_op("npu_fused_attention_qkv_grad")
 
             for trial in range(3):
                 grad_output_query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -27630,7 +27643,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_geglu")
+            op_fn = _custom_npu_op("npu_geglu")
 
             for trial in range(3):
                 t_self = torch.randn([2, 10, 1024], dtype=torch.float32, device="npu", requires_grad=True)
@@ -27684,24 +27697,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_geglu_grad")
+            op_fn = _custom_npu_op("npu_geglu_grad")
 
             for trial in range(3):
-                grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gelu = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(grad_output, t_self, gelu, -1, 1, False)
+                grad_output = torch.randn([2, 10, 512], dtype=torch.float32, device="npu")
+                t_self = torch.randn([2, 10, 1024], dtype=torch.float32, device="npu")
+                gelu = torch.randn([2, 10, 512], dtype=torch.float32, device="npu")
+                out_e = op_fn(grad_output, t_self, gelu, dim=-1, approximate=1, activate_left=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(grad_output, t_self, gelu, -1, 1, False)
+                        _ = op_fn(grad_output, t_self, gelu, dim=-1, approximate=1, activate_left=False)
                 torch.npu.synchronize()
                 grad_output_st = grad_output.clone()
                 t_self_st = t_self.clone()
                 gelu_st = gelu.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(grad_output_st, t_self_st, gelu_st, -1, 1, False)
+                    out_st = op_fn(grad_output_st, t_self_st, gelu_st, dim=-1, approximate=1, activate_left=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27733,7 +27746,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_get_float_status")
+            op_fn = _custom_npu_op("npu_get_float_status")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -27776,22 +27789,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_giou")
+            op_fn = _custom_npu_op("npu_giou")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                gtboxes = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(t_self, gtboxes, False, False, 0)
+                t_self = torch.randn([4, 32], dtype=torch.float32, device="npu", requires_grad=True)
+                gtboxes = torch.randn([4, 32], dtype=torch.float32, device="npu", requires_grad=True)
+                out_e = op_fn(t_self, gtboxes, trans=True, is_cross=False, mode=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, gtboxes, False, False, 0)
+                        _ = op_fn(t_self, gtboxes, trans=True, is_cross=False, mode=0)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 gtboxes_st = gtboxes.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, gtboxes_st, False, False, 0)
+                    out_st = op_fn(t_self_st, gtboxes_st, trans=True, is_cross=False, mode=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27835,7 +27848,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_giou_backward")
+            op_fn = _custom_npu_op("npu_giou_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -27884,21 +27897,21 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_grid_assign_positive")
+            op_fn = _custom_npu_op("npu_grid_assign_positive")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                overlaps = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                box_responsible_flags = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                max_overlaps = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                argmax_overlaps = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gt_max_overlaps = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gt_argmax_overlaps = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, overlaps, box_responsible_flags, max_overlaps, argmax_overlaps, gt_max_overlaps, gt_argmax_overlaps, 0, 0.0, 0.0, False)
+                t_self = torch.randn([4], dtype=torch.float32, device="npu")
+                overlaps = torch.randn([2, 4], dtype=torch.float32, device="npu")
+                box_responsible_flags = torch.randint(0, 10, [4], dtype=torch.uint8, device="npu")
+                max_overlaps = torch.randn([4], dtype=torch.float32, device="npu")
+                argmax_overlaps = torch.randint(0, 10, [4], dtype=torch.int32, device="npu")
+                gt_max_overlaps = torch.randn([2], dtype=torch.float32, device="npu")
+                gt_argmax_overlaps = torch.randint(0, 10, [2], dtype=torch.int32, device="npu")
+                out_e = op_fn(t_self, overlaps, box_responsible_flags, max_overlaps, argmax_overlaps, gt_max_overlaps, gt_argmax_overlaps, num_gts=2, pos_iou_thr=0.5, min_pos_iou=0.0, gt_max_assign_all=True)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, overlaps, box_responsible_flags, max_overlaps, argmax_overlaps, gt_max_overlaps, gt_argmax_overlaps, 0, 0.0, 0.0, False)
+                        _ = op_fn(t_self, overlaps, box_responsible_flags, max_overlaps, argmax_overlaps, gt_max_overlaps, gt_argmax_overlaps, num_gts=2, pos_iou_thr=0.5, min_pos_iou=0.0, gt_max_assign_all=True)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 overlaps_st = overlaps.clone()
@@ -27909,7 +27922,7 @@ class TestAclgraphCustomOps(TestCase):
                 gt_argmax_overlaps_st = gt_argmax_overlaps.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, overlaps_st, box_responsible_flags_st, max_overlaps_st, argmax_overlaps_st, gt_max_overlaps_st, gt_argmax_overlaps_st, 0, 0.0, 0.0, False)
+                    out_st = op_fn(t_self_st, overlaps_st, box_responsible_flags_st, max_overlaps_st, argmax_overlaps_st, gt_max_overlaps_st, gt_argmax_overlaps_st, num_gts=2, pos_iou_thr=0.5, min_pos_iou=0.0, gt_max_assign_all=True)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27945,20 +27958,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_group_norm_silu")
+            op_fn = _custom_npu_op("npu_group_norm_silu")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, None, None, 0, 0.00001)
+                t_input = torch.randn([4, 32, 8, 8], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_input, group=32, eps=1e-05, weight=None, bias=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, None, None, 0, 0.00001)
+                        _ = op_fn(t_input, group=32, eps=1e-05, weight=None, bias=None)
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, None, None, 0, 0.00001)
+                    out_st = op_fn(t_input_st, group=32, eps=1e-05, weight=None, bias=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -27988,7 +28001,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_grouped_matmul")
+            op_fn = _custom_npu_op("npu_grouped_matmul")
 
             for trial in range(3):
                 x = [torch.randn([4, 16], dtype=torch.float32, device="npu"), torch.randn([4, 16], dtype=torch.float32, device="npu")]
@@ -28034,7 +28047,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_grouped_matmul")
+            op_fn = _custom_npu_op("npu_grouped_matmul")
 
             for trial in range(3):
                 x = [torch.randn([4, 16], dtype=torch.float32, device="npu"), torch.randn([4, 16], dtype=torch.float32, device="npu")]
@@ -28080,7 +28093,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_grouped_matmul_finalize_routing")
+            op_fn = _custom_npu_op("npu_grouped_matmul_finalize_routing")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -28129,21 +28142,21 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gru")
+            op_fn = _custom_npu_op("npu_gru")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                hx = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                weight_input = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                weight_hidden = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                bias_input = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                bias_hidden = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                seq_length = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(t_input, hx, weight_input, weight_hidden, bias_input, bias_hidden, seq_length, False, 0, 0.0, False, False, False)
+                t_input = torch.randn([6, 3, 10], dtype=torch.float16, device="npu", requires_grad=True)
+                hx = torch.randn([1, 3, 6], dtype=torch.float16, device="npu", requires_grad=True)
+                weight_input = torch.randn([10, 18], dtype=torch.float16, device="npu", requires_grad=True)
+                weight_hidden = torch.randn([6, 18], dtype=torch.float16, device="npu", requires_grad=True)
+                bias_input = torch.randn([18], dtype=torch.float16, device="npu", requires_grad=True)
+                bias_hidden = torch.randn([18], dtype=torch.float16, device="npu", requires_grad=True)
+                seq_length = torch.randint(0, 10, [1], dtype=torch.int32, device="npu")
+                out_e = op_fn(t_input, hx, weight_input, weight_hidden, bias_input, bias_hidden, seq_length, has_biases=True, num_layers=1, dropout=0.0, train=False, bidirectional=False, batch_first=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, hx, weight_input, weight_hidden, bias_input, bias_hidden, seq_length, False, 0, 0.0, False, False, False)
+                        _ = op_fn(t_input, hx, weight_input, weight_hidden, bias_input, bias_hidden, seq_length, has_biases=True, num_layers=1, dropout=0.0, train=False, bidirectional=False, batch_first=False)
                 torch.npu.synchronize()
                 t_input_st = t_input.clone().requires_grad_(True)
                 hx_st = hx.clone().requires_grad_(True)
@@ -28151,10 +28164,10 @@ class TestAclgraphCustomOps(TestCase):
                 weight_hidden_st = weight_hidden.clone().requires_grad_(True)
                 bias_input_st = bias_input.clone().requires_grad_(True)
                 bias_hidden_st = bias_hidden.clone().requires_grad_(True)
-                seq_length_st = seq_length.clone().requires_grad_(True)
+                seq_length_st = seq_length.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, hx_st, weight_input_st, weight_hidden_st, bias_input_st, bias_hidden_st, seq_length_st, False, 0, 0.0, False, False, False)
+                    out_st = op_fn(t_input_st, hx_st, weight_input_st, weight_hidden_st, bias_input_st, bias_hidden_st, seq_length_st, has_biases=True, num_layers=1, dropout=0.0, train=False, bidirectional=False, batch_first=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -28213,7 +28226,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gru_backward")
+            op_fn = _custom_npu_op("npu_gru_backward")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -28292,18 +28305,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_ifmr")
+            op_fn = _custom_npu_op("npu_ifmr")
 
             for trial in range(3):
-                data = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                data_min = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                data_max = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                cumsum = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(data, data_min, data_max, cumsum, 0.0, 0.0, 0.0, 0.0, 0.0, False)
+                data = torch.randn([2, 2, 4, 4], dtype=torch.float32, device="npu")
+                data_min = torch.randn([1], dtype=torch.float32, device="npu")
+                data_max = torch.randn([1], dtype=torch.float32, device="npu")
+                cumsum = torch.randint(0, 10, [128], dtype=torch.int32, device="npu")
+                out_e = op_fn(data, data_min, data_max, cumsum, min_percentile=0.999999, max_percentile=0.999999, search_start=0.7, search_end=1.3, search_step=0.01, with_offset=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(data, data_min, data_max, cumsum, 0.0, 0.0, 0.0, 0.0, 0.0, False)
+                        _ = op_fn(data, data_min, data_max, cumsum, min_percentile=0.999999, max_percentile=0.999999, search_start=0.7, search_end=1.3, search_step=0.01, with_offset=False)
                 torch.npu.synchronize()
                 data_st = data.clone()
                 data_min_st = data_min.clone()
@@ -28311,7 +28324,7 @@ class TestAclgraphCustomOps(TestCase):
                 cumsum_st = cumsum.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(data_st, data_min_st, data_max_st, cumsum_st, 0.0, 0.0, 0.0, 0.0, 0.0, False)
+                    out_st = op_fn(data_st, data_min_st, data_max_st, cumsum_st, min_percentile=0.999999, max_percentile=0.999999, search_start=0.7, search_end=1.3, search_step=0.01, with_offset=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -28344,24 +28357,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_incre_flash_attention")
+            op_fn = _custom_npu_op("npu_incre_flash_attention")
 
             for trial in range(3):
                 query = torch.randn([1, 32, 1, 128], dtype=torch.float16, device="npu")
                 key = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
                 value = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
-                out_e = op_fn(query, key, value, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, antiquant_scale=None, antiquant_offset=None, block_table=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, kv_padding_size=None, num_heads=1, scale_value=1.0, input_layout="BSH", num_key_value_heads=0, block_size=0, inner_precise=1)
+                out_e = op_fn(query, key, value, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, antiquant_scale=None, antiquant_offset=None, block_table=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, kv_padding_size=None, num_heads=32, scale_value=0.0884, input_layout='BNSD', num_key_value_heads=0, block_size=0, inner_precise=1)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, antiquant_scale=None, antiquant_offset=None, block_table=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, kv_padding_size=None, num_heads=1, scale_value=1.0, input_layout="BSH", num_key_value_heads=0, block_size=0, inner_precise=1)
+                        _ = op_fn(query, key, value, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, antiquant_scale=None, antiquant_offset=None, block_table=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, kv_padding_size=None, num_heads=32, scale_value=0.0884, input_layout='BNSD', num_key_value_heads=0, block_size=0, inner_precise=1)
                 torch.npu.synchronize()
                 query_st = query.clone()
                 key_st = key.clone()
                 value_st = value.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, antiquant_scale=None, antiquant_offset=None, block_table=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, kv_padding_size=None, num_heads=1, scale_value=1.0, input_layout="BSH", num_key_value_heads=0, block_size=0, inner_precise=1)
+                    out_st = op_fn(query_st, key_st, value_st, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, antiquant_scale=None, antiquant_offset=None, block_table=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None, quant_offset2=None, kv_padding_size=None, num_heads=32, scale_value=0.0884, input_layout='BNSD', num_key_value_heads=0, block_size=0, inner_precise=1)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -28393,7 +28406,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_interleave_rope")
+            op_fn = _custom_npu_op("npu_interleave_rope")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -28442,20 +28455,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_indexing")
+            op_fn = _custom_npu_op("npu_indexing")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, [0], [0], [0], 0, 0, 0, 0, 0)
+                t_self = torch.randn([4, 8], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_self, begin=[0, 0], end=[2, 4], strides=[1, 1], begin_mask=0, end_mask=0, ellipsis_mask=0, new_axis_mask=0, shrink_axis_mask=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, [0], [0], [0], 0, 0, 0, 0, 0)
+                        _ = op_fn(t_self, begin=[0, 0], end=[2, 4], strides=[1, 1], begin_mask=0, end_mask=0, ellipsis_mask=0, new_axis_mask=0, shrink_axis_mask=0)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, [0], [0], [0], 0, 0, 0, 0, 0)
+                    out_st = op_fn(t_self_st, begin=[0, 0], end=[2, 4], strides=[1, 1], begin_mask=0, end_mask=0, ellipsis_mask=0, new_axis_mask=0, shrink_axis_mask=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -28485,7 +28498,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_iou")
+            op_fn = _custom_npu_op("npu_iou")
 
             for trial in range(3):
                 bboxes = torch.randn([3, 4], dtype=torch.float32, device="npu")
@@ -28531,18 +28544,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_kv_quant_sparse_flash_attention")
+            op_fn = _custom_npu_op("npu_kv_quant_sparse_flash_attention")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                sparse_indices = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(query, key, value, sparse_indices, 0.0, 0, 0, key_dequant_scale=None, value_dequant_scale=None, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, sparse_block_size=1, layout_query="BSND", layout_kv="BSND", sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=0, quant_scale_repo_mode=1, tile_size=128, rope_head_dim=64)
+                query = torch.randn([4, 1, 128, 576], dtype=torch.bfloat16, device="npu")
+                key = torch.randint(0, 10, [64, 256, 1, 576], dtype=torch.int8, device="npu")
+                value = torch.randint(0, 10, [64, 256, 1, 576], dtype=torch.int8, device="npu")
+                sparse_indices = torch.randint(0, 10, [4, 1, 1, 2048], dtype=torch.int32, device="npu")
+                out_e = op_fn(query, key, value, sparse_indices, 0.0417, 0, 0, key_dequant_scale=None, value_dequant_scale=None, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, sparse_block_size=1, layout_query='BSND', layout_kv='PA_BSND', sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=2, quant_scale_repo_mode=1, tile_size=128, rope_head_dim=64)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, sparse_indices, 0.0, 0, 0, key_dequant_scale=None, value_dequant_scale=None, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, sparse_block_size=1, layout_query="BSND", layout_kv="BSND", sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=0, quant_scale_repo_mode=1, tile_size=128, rope_head_dim=64)
+                        _ = op_fn(query, key, value, sparse_indices, 0.0417, 0, 0, key_dequant_scale=None, value_dequant_scale=None, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, sparse_block_size=1, layout_query='BSND', layout_kv='PA_BSND', sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=2, quant_scale_repo_mode=1, tile_size=128, rope_head_dim=64)
                 torch.npu.synchronize()
                 query_st = query.clone()
                 key_st = key.clone()
@@ -28550,7 +28563,7 @@ class TestAclgraphCustomOps(TestCase):
                 sparse_indices_st = sparse_indices.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, sparse_indices_st, 0.0, 0, 0, key_dequant_scale=None, value_dequant_scale=None, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, sparse_block_size=1, layout_query="BSND", layout_kv="BSND", sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=0, quant_scale_repo_mode=1, tile_size=128, rope_head_dim=64)
+                    out_st = op_fn(query_st, key_st, value_st, sparse_indices_st, 0.0417, 0, 0, key_dequant_scale=None, value_dequant_scale=None, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, sparse_block_size=1, layout_query='BSND', layout_kv='PA_BSND', sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=2, quant_scale_repo_mode=1, tile_size=128, rope_head_dim=64)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -28583,7 +28596,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_layer_norm_eval")
+            op_fn = _custom_npu_op("npu_layer_norm_eval")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -28626,7 +28639,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_layernorm_grad")
+            op_fn = _custom_npu_op("npu_layernorm_grad")
 
             for trial in range(3):
                 grad_out = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -28678,7 +28691,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_lightning_indexer")
+            op_fn = _custom_npu_op("npu_lightning_indexer")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -28742,7 +28755,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_lightning_indexer_grad")
+            op_fn = _custom_npu_op("npu_lightning_indexer_grad")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -28797,7 +28810,7 @@ class TestAclgraphCustomOps(TestCase):
         graphed_fn = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_linear")
+            op_fn = _custom_npu_op("npu_linear")
 
             def fn(t_input, weight):
                 return op_fn(t_input, weight)
@@ -28849,7 +28862,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_linear_backward")
+            op_fn = _custom_npu_op("npu_linear_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -28898,7 +28911,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_lstm")
+            op_fn = _custom_npu_op("npu_lstm")
 
             for trial in range(3):
                 t_input = torch.randn([5, 3, 10], dtype=torch.float16, device="npu", requires_grad=True)
@@ -28977,7 +28990,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_lstm_backward")
+            op_fn = _custom_npu_op("npu_lstm_backward")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -29056,24 +29069,24 @@ class TestAclgraphCustomOps(TestCase):
         graphed_fn = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_lstm_cell")
+            op_fn = _custom_npu_op("npu_lstm_cell")
 
             def fn(t_input, w_ih, w_hh, h, c):
                 return op_fn(t_input, w_ih, w_hh, h, c)
 
-            t_input_s = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-            w_ih_s = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-            w_hh_s = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-            h_s = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-            c_s = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
+            t_input_s = torch.randn([3, 8], dtype=torch.float16, device="npu", requires_grad=True)
+            w_ih_s = torch.randn([8, 28], dtype=torch.float16, device="npu", requires_grad=True)
+            w_hh_s = torch.randn([7, 28], dtype=torch.float16, device="npu", requires_grad=True)
+            h_s = torch.randn([3, 7], dtype=torch.float16, device="npu", requires_grad=True)
+            c_s = torch.randn([3, 7], dtype=torch.float16, device="npu", requires_grad=True)
             graphed_fn = torch_npu.npu.make_graphed_callables(fn, (t_input_s, w_ih_s, w_hh_s, h_s, c_s,))
 
             for _ in range(3):
-                t_input_data = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                w_ih_data = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                w_hh_data = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                h_data = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                c_data = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                t_input_data = torch.randn([3, 8], dtype=torch.float16, device="npu")
+                w_ih_data = torch.randn([8, 28], dtype=torch.float16, device="npu")
+                w_hh_data = torch.randn([7, 28], dtype=torch.float16, device="npu")
+                h_data = torch.randn([3, 7], dtype=torch.float16, device="npu")
+                c_data = torch.randn([3, 7], dtype=torch.float16, device="npu")
                 t_input_e = t_input_data.clone().requires_grad_(True)
                 w_ih_e = w_ih_data.clone().requires_grad_(True)
                 w_hh_e = w_hh_data.clone().requires_grad_(True)
@@ -29132,7 +29145,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_lstm_cell_backward")
+            op_fn = _custom_npu_op("npu_lstm_cell_backward")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -29211,7 +29224,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_lstm_data")
+            op_fn = _custom_npu_op("npu_lstm_data")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -29295,7 +29308,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_lstm_data_backward")
+            op_fn = _custom_npu_op("npu_lstm_data_backward")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -29377,7 +29390,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_masked_fill_range")
+            op_fn = _custom_npu_op("npu_masked_fill_range")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -29429,22 +29442,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_masked_softmax_with_rel_pos_bias")
+            op_fn = _custom_npu_op("npu_masked_softmax_with_rel_pos_bias")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                relative_pos_bias = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, None, relative_pos_bias, 1.0, 0)
+                x = torch.randn([1, 2, 3, 4, 4], dtype=torch.float32, device="npu")
+                relative_pos_bias = torch.randn([1, 1, 3, 4, 4], dtype=torch.float32, device="npu")
+                out_e = op_fn(x, relative_pos_bias, atten_mask=None, scale_value=1.0, inner_precision_mode=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, None, relative_pos_bias, 1.0, 0)
+                        _ = op_fn(x, relative_pos_bias, atten_mask=None, scale_value=1.0, inner_precision_mode=0)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 relative_pos_bias_st = relative_pos_bias.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, None, relative_pos_bias_st, 1.0, 0)
+                    out_st = op_fn(x_st, relative_pos_bias_st, atten_mask=None, scale_value=1.0, inner_precision_mode=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -29475,7 +29488,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_max")
+            op_fn = _custom_npu_op("npu_max")
 
             for trial in range(3):
                 t_self = torch.randn([2, 2, 2, 2], dtype=torch.float32, device="npu", requires_grad=True)
@@ -29529,7 +29542,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_max")
+            op_fn = _custom_npu_op("npu_max")
 
             for trial in range(3):
                 t_self = torch.randn([2, 2, 2, 2], dtype=torch.float32, device="npu")
@@ -29572,7 +29585,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_max_backward")
+            op_fn = _custom_npu_op("npu_max_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -29618,7 +29631,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_min")
+            op_fn = _custom_npu_op("npu_min")
 
             for trial in range(3):
                 t_self = torch.randn([2, 3, 4, 5], dtype=torch.float32, device="npu", requires_grad=True)
@@ -29672,7 +29685,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_min")
+            op_fn = _custom_npu_op("npu_min")
 
             for trial in range(3):
                 t_self = torch.randn([2, 3, 4, 5], dtype=torch.float32, device="npu")
@@ -29715,7 +29728,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_min_backward")
+            op_fn = _custom_npu_op("npu_min_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -29761,7 +29774,7 @@ class TestAclgraphCustomOps(TestCase):
         graphed_fn = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_mish")
+            op_fn = _custom_npu_op("npu_mish")
 
             def fn(t_self):
                 return op_fn(t_self)
@@ -29805,7 +29818,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_mish_backward")
+            op_fn = _custom_npu_op("npu_mish_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -29851,7 +29864,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_mla_prolog")
+            op_fn = _custom_npu_op("npu_mla_prolog")
 
             for trial in range(3):
                 token_x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -29927,7 +29940,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_mla_prolog_v2")
+            op_fn = _custom_npu_op("npu_mla_prolog_v2")
 
             for trial in range(3):
                 token_x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30003,7 +30016,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_mla_prolog_v3")
+            op_fn = _custom_npu_op("npu_mla_prolog_v3")
 
             for trial in range(3):
                 token_x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30076,7 +30089,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_mla_prolog_v3_functional")
+            op_fn = _custom_npu_op("npu_mla_prolog_v3_functional")
 
             for trial in range(3):
                 token_x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30149,7 +30162,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_mm_all_reduce_base")
+            op_fn = _custom_npu_op("npu_mm_all_reduce_base")
 
             for trial in range(3):
                 x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30195,7 +30208,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_matmul_all_to_all")
+            op_fn = _custom_npu_op("npu_matmul_all_to_all")
 
             for trial in range(3):
                 x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30241,7 +30254,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_matmul_all_to_all")
+            op_fn = _custom_npu_op("npu_quant_matmul_all_to_all")
 
             for trial in range(3):
                 x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30287,7 +30300,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_all_to_all_matmul")
+            op_fn = _custom_npu_op("npu_all_to_all_matmul")
 
             for trial in range(3):
                 x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30333,7 +30346,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_all_to_all_quant_matmul")
+            op_fn = _custom_npu_op("npu_all_to_all_quant_matmul")
 
             for trial in range(3):
                 x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30379,7 +30392,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_mm_reduce_scatter_base")
+            op_fn = _custom_npu_op("npu_mm_reduce_scatter_base")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30425,7 +30438,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_mm_reduce_scatter")
+            op_fn = _custom_npu_op("npu_quant_mm_reduce_scatter")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30471,7 +30484,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_reduce_scatter")
+            op_fn = _custom_npu_op("npu_quant_reduce_scatter")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30517,7 +30530,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_all_reduce")
+            op_fn = _custom_npu_op("npu_quant_all_reduce")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30563,7 +30576,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_compute_expert_tokens")
+            op_fn = _custom_npu_op("npu_moe_compute_expert_tokens")
 
             for trial in range(3):
                 sorted_expert_for_source_row = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30606,22 +30619,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_finalize_routing")
+            op_fn = _custom_npu_op("npu_moe_finalize_routing")
 
             for trial in range(3):
-                expanded_permuted_rows = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                expanded_src_to_dst_row = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(expanded_permuted_rows, None, None, None, None, expanded_src_to_dst_row, None, 0)
+                expanded_permuted_rows = torch.randn([20, 64], dtype=torch.float32, device="npu")
+                expanded_src_to_dst_row = torch.randint(0, 10, [20], dtype=torch.int32, device="npu")
+                out_e = op_fn(expanded_permuted_rows, expanded_src_to_dst_row, drop_pad_mode=0, skip1=None, skip2=None, bias=None, scales=None, export_for_source_row=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(expanded_permuted_rows, None, None, None, None, expanded_src_to_dst_row, None, 0)
+                        _ = op_fn(expanded_permuted_rows, expanded_src_to_dst_row, drop_pad_mode=0, skip1=None, skip2=None, bias=None, scales=None, export_for_source_row=None)
                 torch.npu.synchronize()
                 expanded_permuted_rows_st = expanded_permuted_rows.clone()
                 expanded_src_to_dst_row_st = expanded_src_to_dst_row.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(expanded_permuted_rows_st, None, None, None, None, expanded_src_to_dst_row_st, None, 0)
+                    out_st = op_fn(expanded_permuted_rows_st, expanded_src_to_dst_row_st, drop_pad_mode=0, skip1=None, skip2=None, bias=None, scales=None, export_for_source_row=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -30652,20 +30665,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_gating_top_k_softmax")
+            op_fn = _custom_npu_op("npu_moe_gating_top_k_softmax")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, None, 1)
+                x = torch.randn([10, 64], dtype=torch.float16, device="npu")
+                out_e = op_fn(x, k=2, finished=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, None, 1)
+                        _ = op_fn(x, k=2, finished=None)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, None, 1)
+                    out_st = op_fn(x_st, k=2, finished=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -30695,20 +30708,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_gating_top_k_softmax_v2")
+            op_fn = _custom_npu_op("npu_moe_gating_top_k_softmax_v2")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, k=1, finished=None, renorm=0, output_softmax=False)
+                x = torch.randn([10, 64], dtype=torch.float16, device="npu")
+                out_e = op_fn(x, k=2, finished=None, renorm=0, output_softmax=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, k=1, finished=None, renorm=0, output_softmax=False)
+                        _ = op_fn(x, k=2, finished=None, renorm=0, output_softmax=False)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, k=1, finished=None, renorm=0, output_softmax=False)
+                    out_st = op_fn(x_st, k=2, finished=None, renorm=0, output_softmax=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -30738,20 +30751,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_gating_top_k")
+            op_fn = _custom_npu_op("npu_moe_gating_top_k")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, 0, bias=None, k_group=1, group_count=1, group_select_mode=0, renorm=0, norm_type=0, out_flag=False, routed_scaling_factor=1.0, eps=1e-20)
+                x = torch.randn([8, 64], dtype=torch.float32, device="npu")
+                out_e = op_fn(x, 4, bias=None, k_group=4, group_count=8, group_select_mode=1, renorm=0, norm_type=1, out_flag=False, routed_scaling_factor=1.0, eps=1e-20)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, 0, bias=None, k_group=1, group_count=1, group_select_mode=0, renorm=0, norm_type=0, out_flag=False, routed_scaling_factor=1.0, eps=1e-20)
+                        _ = op_fn(x, 4, bias=None, k_group=4, group_count=8, group_select_mode=1, renorm=0, norm_type=1, out_flag=False, routed_scaling_factor=1.0, eps=1e-20)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, 0, bias=None, k_group=1, group_count=1, group_select_mode=0, renorm=0, norm_type=0, out_flag=False, routed_scaling_factor=1.0, eps=1e-20)
+                    out_st = op_fn(x_st, 4, bias=None, k_group=4, group_count=8, group_select_mode=1, renorm=0, norm_type=1, out_flag=False, routed_scaling_factor=1.0, eps=1e-20)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -30781,24 +30794,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_init_routing")
+            op_fn = _custom_npu_op("npu_moe_init_routing")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                row_idx = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                expert_idx = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, row_idx, expert_idx, 0)
+                x = torch.randn([10, 200], dtype=torch.float16, device="npu")
+                row_idx = torch.randint(0, 10, [10, 2], dtype=torch.int32, device="npu")
+                expert_idx = torch.randint(0, 10, [10, 2], dtype=torch.int32, device="npu")
+                out_e = op_fn(x, row_idx, expert_idx, active_num=10)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, row_idx, expert_idx, 0)
+                        _ = op_fn(x, row_idx, expert_idx, active_num=10)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 row_idx_st = row_idx.clone()
                 expert_idx_st = expert_idx.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, row_idx_st, expert_idx_st, 0)
+                    out_st = op_fn(x_st, row_idx_st, expert_idx_st, active_num=10)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -30830,22 +30843,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_init_routing_v2")
+            op_fn = _custom_npu_op("npu_moe_init_routing_v2")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                expert_idx = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, expert_idx, scale=None, offset=None, active_num=-1, expert_capacity=-1, expert_num=-1, drop_pad_mode=0, expert_tokens_num_type=0, expert_tokens_num_flag=False, quant_mode=-1, active_expert_range=[], row_idx_type=0)
+                x = torch.randn([32, 14], dtype=torch.float16, device="npu")
+                expert_idx = torch.randint(0, 10, [32, 5], dtype=torch.int32, device="npu")
+                out_e = op_fn(x, expert_idx, scale=None, offset=None, active_num=160, expert_capacity=-1, expert_num=32, drop_pad_mode=0, expert_tokens_num_type=1, expert_tokens_num_flag=True, quant_mode=-1, active_expert_range=[0, 16], row_idx_type=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, expert_idx, scale=None, offset=None, active_num=-1, expert_capacity=-1, expert_num=-1, drop_pad_mode=0, expert_tokens_num_type=0, expert_tokens_num_flag=False, quant_mode=-1, active_expert_range=[], row_idx_type=0)
+                        _ = op_fn(x, expert_idx, scale=None, offset=None, active_num=160, expert_capacity=-1, expert_num=32, drop_pad_mode=0, expert_tokens_num_type=1, expert_tokens_num_flag=True, quant_mode=-1, active_expert_range=[0, 16], row_idx_type=0)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 expert_idx_st = expert_idx.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, expert_idx_st, scale=None, offset=None, active_num=-1, expert_capacity=-1, expert_num=-1, drop_pad_mode=0, expert_tokens_num_type=0, expert_tokens_num_flag=False, quant_mode=-1, active_expert_range=[], row_idx_type=0)
+                    out_st = op_fn(x_st, expert_idx_st, scale=None, offset=None, active_num=160, expert_capacity=-1, expert_num=32, drop_pad_mode=0, expert_tokens_num_type=1, expert_tokens_num_flag=True, quant_mode=-1, active_expert_range=[0, 16], row_idx_type=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -30876,7 +30889,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_init_routing_quant")
+            op_fn = _custom_npu_op("npu_moe_init_routing_quant")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30922,7 +30935,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_grouped_matmul_swiglu_quant")
+            op_fn = _custom_npu_op("npu_grouped_matmul_swiglu_quant")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -30977,14 +30990,14 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_grouped_matmul_swiglu_quant_v2")
+            op_fn = _custom_npu_op("npu_grouped_matmul_swiglu_quant_v2")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                x = torch.randint(0, 10, [128, 128], dtype=torch.int8, device="npu")
                 weight = [torch.randn([4, 16], dtype=torch.float32, device="npu"), torch.randn([4, 16], dtype=torch.float32, device="npu")]
                 weight_scale = [torch.randn([4, 16], dtype=torch.float32, device="npu"), torch.randn([4, 16], dtype=torch.float32, device="npu")]
-                x_scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                group_list = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                x_scale = torch.randn([128], dtype=torch.float32, device="npu")
+                group_list = torch.randint(0, 10, [2], dtype=torch.int64, device="npu")
                 out_e = op_fn(x, weight, weight_scale, x_scale, group_list, smooth_scale=None, weight_assist_matrix=None, bias=None, dequant_mode=0, dequant_dtype=0, quant_mode=0, quant_dtype=1, group_list_type=0, tuning_config=None, x_dtype=None, weight_dtype=None, weight_scale_dtype=None, x_scale_dtype=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -31032,7 +31045,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_ffn_worker_batching")
+            op_fn = _custom_npu_op("npu_ffn_worker_batching")
 
             for trial in range(3):
                 schedule_context = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31075,7 +31088,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_distribute_dispatch")
+            op_fn = _custom_npu_op("npu_moe_distribute_dispatch")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31121,7 +31134,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_distribute_dispatch_v2")
+            op_fn = _custom_npu_op("npu_moe_distribute_dispatch_v2")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31167,7 +31180,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_distribute_combine")
+            op_fn = _custom_npu_op("npu_moe_distribute_combine")
 
             for trial in range(3):
                 expand_x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31222,7 +31235,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_distribute_combine_v2")
+            op_fn = _custom_npu_op("npu_moe_distribute_combine_v2")
 
             for trial in range(3):
                 expand_x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31277,7 +31290,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_distribute_barrier")
+            op_fn = _custom_npu_op("_npu_distribute_barrier")
 
             for trial in range(3):
                 x_ref = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31320,7 +31333,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_update_expert")
+            op_fn = _custom_npu_op("npu_moe_update_expert")
 
             for trial in range(3):
                 expert_ids = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31366,7 +31379,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_re_routing")
+            op_fn = _custom_npu_op("npu_moe_re_routing")
 
             for trial in range(3):
                 tokens = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31412,7 +31425,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_distribute_combine_add_rms_norm")
+            op_fn = _custom_npu_op("npu_moe_distribute_combine_add_rms_norm")
 
             for trial in range(3):
                 expand_x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31473,24 +31486,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_add_rms_norm_dynamic_quant")
+            op_fn = _custom_npu_op("npu_add_rms_norm_dynamic_quant")
 
             for trial in range(3):
-                x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x1, x2, gamma, smooth_scale1=None, smooth_scale2=None, beta=None, epsilon=1e-6, output_mask=[])
+                x1 = torch.randn([2, 3, 32], dtype=torch.float16, device="npu")
+                x2 = torch.randn([2, 3, 32], dtype=torch.float16, device="npu")
+                gamma = torch.randn([32], dtype=torch.float16, device="npu")
+                out_e = op_fn(x1, x2, gamma, smooth_scale1=None, smooth_scale2=None, beta=None, epsilon=1e-06, output_mask=[True, False])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x1, x2, gamma, smooth_scale1=None, smooth_scale2=None, beta=None, epsilon=1e-6, output_mask=[])
+                        _ = op_fn(x1, x2, gamma, smooth_scale1=None, smooth_scale2=None, beta=None, epsilon=1e-06, output_mask=[True, False])
                 torch.npu.synchronize()
                 x1_st = x1.clone()
                 x2_st = x2.clone()
                 gamma_st = gamma.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x1_st, x2_st, gamma_st, smooth_scale1=None, smooth_scale2=None, beta=None, epsilon=1e-6, output_mask=[])
+                    out_st = op_fn(x1_st, x2_st, gamma_st, smooth_scale1=None, smooth_scale2=None, beta=None, epsilon=1e-06, output_mask=[True, False])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -31522,7 +31535,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_attention_worker_combine")
+            op_fn = _custom_npu_op("npu_attention_worker_combine")
 
             for trial in range(3):
                 schedule_context = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31571,7 +31584,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_multi_head_attention")
+            op_fn = _custom_npu_op("npu_multi_head_attention")
 
             for trial in range(3):
                 query = torch.randn([512, 1024], dtype=torch.float16, device="npu", requires_grad=True)
@@ -31660,7 +31673,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_multi_head_attention_backward")
+            op_fn = _custom_npu_op("npu_multi_head_attention_backward")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31745,22 +31758,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nms_rotated")
+            op_fn = _custom_npu_op("npu_nms_rotated")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                scores = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, scores, 0.0, 0, -1, 0)
+                t_self = torch.randn([20, 5], dtype=torch.float32, device="npu")
+                scores = torch.randn([20], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_self, scores, iou_threshold=0.2, scores_threshold=0.0, max_output_size=-1, mode=1)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, scores, 0.0, 0, -1, 0)
+                        _ = op_fn(t_self, scores, iou_threshold=0.2, scores_threshold=0.0, max_output_size=-1, mode=1)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 scores_st = scores.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, scores_st, 0.0, 0, -1, 0)
+                    out_st = op_fn(t_self_st, scores_st, iou_threshold=0.2, scores_threshold=0.0, max_output_size=-1, mode=1)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -31791,7 +31804,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nms_v4")
+            op_fn = _custom_npu_op("npu_nms_v4")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31843,7 +31856,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nms_with_mask")
+            op_fn = _custom_npu_op("npu_nms_with_mask")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31886,7 +31899,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_normalize_batch")
+            op_fn = _custom_npu_op("npu_normalize_batch")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -31932,20 +31945,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_one_hot")
+            op_fn = _custom_npu_op("npu_one_hot")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, -1, 1, 1, 0)
+                t_self = torch.randint(0, 10, [16], dtype=torch.int64, device="npu")
+                out_e = op_fn(t_self, num_classes=10, depth=1, on_value=1, off_value=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, -1, 1, 1, 0)
+                        _ = op_fn(t_self, num_classes=10, depth=1, on_value=1, off_value=0)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, -1, 1, 1, 0)
+                    out_st = op_fn(t_self_st, num_classes=10, depth=1, on_value=1, off_value=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -31975,20 +31988,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_pad")
+            op_fn = _custom_npu_op("npu_pad")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, [0])
+                t_input = torch.randn([2, 3], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_input, paddings=[1, 1, 1, 1])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, [0])
+                        _ = op_fn(t_input, paddings=[1, 1, 1, 1])
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, [0])
+                    out_st = op_fn(t_input_st, paddings=[1, 1, 1, 1])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -32018,24 +32031,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_prompt_flash_attention")
+            op_fn = _custom_npu_op("npu_prompt_flash_attention")
 
             for trial in range(3):
                 query = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
                 key = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
                 value = torch.randn([1, 32, 2048, 128], dtype=torch.float16, device="npu")
-                out_e = op_fn(query, key, value, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, deq_scale1=None, quant_scale1=None, deq_scale2=None, quant_scale2=None, quant_offset2=None, num_heads=1, scale_value=1.0, pre_tokens=2147483647, next_tokens=0, input_layout="BSH", num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0)
+                out_e = op_fn(query, key, value, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, deq_scale1=None, quant_scale1=None, deq_scale2=None, quant_scale2=None, quant_offset2=None, num_heads=32, scale_value=0.0884, pre_tokens=65535, next_tokens=65535, input_layout='BNSD', num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, deq_scale1=None, quant_scale1=None, deq_scale2=None, quant_scale2=None, quant_offset2=None, num_heads=1, scale_value=1.0, pre_tokens=2147483647, next_tokens=0, input_layout="BSH", num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0)
+                        _ = op_fn(query, key, value, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, deq_scale1=None, quant_scale1=None, deq_scale2=None, quant_scale2=None, quant_offset2=None, num_heads=32, scale_value=0.0884, pre_tokens=65535, next_tokens=65535, input_layout='BNSD', num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0)
                 torch.npu.synchronize()
                 query_st = query.clone()
                 key_st = key.clone()
                 value_st = value.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, deq_scale1=None, quant_scale1=None, deq_scale2=None, quant_scale2=None, quant_offset2=None, num_heads=1, scale_value=1.0, pre_tokens=2147483647, next_tokens=0, input_layout="BSH", num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0)
+                    out_st = op_fn(query_st, key_st, value_st, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, deq_scale1=None, quant_scale1=None, deq_scale2=None, quant_scale2=None, quant_offset2=None, num_heads=32, scale_value=0.0884, pre_tokens=65535, next_tokens=65535, input_layout='BNSD', num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -32067,22 +32080,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_ps_roi_pooling")
+            op_fn = _custom_npu_op("npu_ps_roi_pooling")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                rois = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(t_self, rois, 0.0, 0, 0)
+                t_self = torch.randn([2, 961, 127, 127], dtype=torch.float32, device="npu", requires_grad=True)
+                rois = torch.randn([2, 5], dtype=torch.float32, device="npu", requires_grad=True)
+                out_e = op_fn(t_self, rois, spatial_scale=0.25, group_size=31, output_dim=1)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, rois, 0.0, 0, 0)
+                        _ = op_fn(t_self, rois, spatial_scale=0.25, group_size=31, output_dim=1)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 rois_st = rois.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, rois_st, 0.0, 0, 0)
+                    out_st = op_fn(t_self_st, rois_st, spatial_scale=0.25, group_size=31, output_dim=1)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -32126,7 +32139,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_ps_roi_pooling_backward")
+            op_fn = _custom_npu_op("npu_ps_roi_pooling_backward")
 
             for trial in range(3):
                 output_grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -32172,7 +32185,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_ptiou")
+            op_fn = _custom_npu_op("npu_ptiou")
 
             for trial in range(3):
                 bboxes = torch.randn([3, 4], dtype=torch.float32, device="npu")
@@ -32218,11 +32231,11 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_matmul_reduce_sum")
+            op_fn = _custom_npu_op("npu_quant_matmul_reduce_sum")
 
             for trial in range(3):
-                x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                x1 = torch.randint(0, 10, [8, 128, 64], dtype=torch.int8, device="npu")
+                x2 = torch.randint(0, 10, [8, 64, 256], dtype=torch.int8, device="npu")
                 out_e = op_fn(x1, x2, x1_scale=None, x2_scale=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -32264,24 +32277,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_conv2d")
+            op_fn = _custom_npu_op("npu_quant_conv2d")
 
             for trial in range(3):
-                t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                weight = torch.randn([32, 16], dtype=torch.float32, device="npu")
-                scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_input, weight, scale, 1, 0, 1, 1, 0, 'rint', None, None, None, None, None)
+                t_input = torch.randint(0, 10, [1, 1, 4, 4], dtype=torch.int8, device="npu")
+                weight = torch.randint(0, 10, [1, 1, 3, 3], dtype=torch.int8, device="npu")
+                scale = torch.randn([1, 1, 1, 1], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_input, weight, scale, stride=[1, 1], padding=[0, 0], dilation=[1, 1], groups=1, offset_x=0, round_mode='rint', output_dtype='torch.float16', bias=None, offset=None, strides=1, pads=0, dilations=1, input_dtype=None, weight_dtype=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_input, weight, scale, 1, 0, 1, 1, 0, 'rint', None, None, None, None, None)
+                        _ = op_fn(t_input, weight, scale, stride=[1, 1], padding=[0, 0], dilation=[1, 1], groups=1, offset_x=0, round_mode='rint', output_dtype='torch.float16', bias=None, offset=None, strides=1, pads=0, dilations=1, input_dtype=None, weight_dtype=None)
                 torch.npu.synchronize()
                 t_input_st = t_input.clone()
                 weight_st = weight.clone()
                 scale_st = scale.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_input_st, weight_st, scale_st, 1, 0, 1, 1, 0, 'rint', None, None, None, None, None)
+                    out_st = op_fn(t_input_st, weight_st, scale_st, stride=[1, 1], padding=[0, 0], dilation=[1, 1], groups=1, offset_x=0, round_mode='rint', output_dtype='torch.float16', bias=None, offset=None, strides=1, pads=0, dilations=1, input_dtype=None, weight_dtype=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -32313,12 +32326,12 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_matmul")
+            op_fn = _custom_npu_op("npu_quant_matmul")
 
             for trial in range(3):
-                x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                x1 = torch.randint(0, 10, [128, 64], dtype=torch.int8, device="npu")
+                x2 = torch.randint(0, 10, [64, 256], dtype=torch.int8, device="npu")
+                scale = torch.randn([1], dtype=torch.float32, device="npu")
                 out_e = op_fn(x1, x2, scale, offset=None, pertoken_scale=None, bias=None, output_dtype=None, x1_dtype=None, x2_dtype=None, pertoken_scale_dtype=None, scale_dtype=None, group_sizes=None, y_scale=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -32362,15 +32375,15 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dual_level_quant_matmul")
+            op_fn = _custom_npu_op("npu_dual_level_quant_matmul")
 
             for trial in range(3):
-                x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x1_level0_scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2_level0_scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x1_level1_scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2_level1_scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                x1 = torch.randint(0, 10, [64, 512], dtype=torch.int8, device="npu")
+                x2 = torch.randint(0, 10, [128, 512], dtype=torch.int8, device="npu")
+                x1_level0_scale = torch.randn([64, 1], dtype=torch.float32, device="npu")
+                x2_level0_scale = torch.randn([1, 128], dtype=torch.float32, device="npu")
+                x1_level1_scale = torch.randint(0, 10, [64, 16, 2], dtype=torch.uint8, device="npu")
+                x2_level1_scale = torch.randint(0, 10, [128, 16, 2], dtype=torch.uint8, device="npu")
                 out_e = op_fn(x1, x2, x1_level0_scale, x2_level0_scale, x1_level1_scale, x2_level1_scale, bias=None, output_dtype=15)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -32420,7 +32433,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_fused_matmul")
+            op_fn = _custom_npu_op("npu_fused_matmul")
 
             for trial in range(3):
                 x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -32466,7 +32479,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_matmul_dequant")
+            op_fn = _custom_npu_op("npu_quant_matmul_dequant")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -32515,7 +32528,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_grouped_matmul_dequant")
+            op_fn = _custom_npu_op("npu_quant_grouped_matmul_dequant")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -32567,18 +32580,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quant_scatter")
+            op_fn = _custom_npu_op("npu_quant_scatter")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                indices = torch.randint(0, 10, [4, 16], dtype=torch.int64, device="npu")
-                updates = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                quant_scales = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, indices, updates, quant_scales, None, -2, -1, 'update', None, 'rint')
+                t_self = torch.randn([8, 16, 64], dtype=torch.float32, device="npu")
+                indices = torch.randint(0, 10, [4], dtype=torch.int32, device="npu")
+                updates = torch.randn([8, 4, 64], dtype=torch.float32, device="npu")
+                quant_scales = torch.randn([64], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_self, indices, updates, quant_scales, axis=-2, quant_axis=-1, reduce='update', quant_zero_points=None, dst_type=None, round_mode='rint')
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, indices, updates, quant_scales, None, -2, -1, 'update', None, 'rint')
+                        _ = op_fn(t_self, indices, updates, quant_scales, axis=-2, quant_axis=-1, reduce='update', quant_zero_points=None, dst_type=None, round_mode='rint')
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 indices_st = indices.clone()
@@ -32586,7 +32599,7 @@ class TestAclgraphCustomOps(TestCase):
                 quant_scales_st = quant_scales.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, indices_st, updates_st, quant_scales_st, None, -2, -1, 'update', None, 'rint')
+                    out_st = op_fn(t_self_st, indices_st, updates_st, quant_scales_st, axis=-2, quant_axis=-1, reduce='update', quant_zero_points=None, dst_type=None, round_mode='rint')
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -32619,7 +32632,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_quantize")
+            op_fn = _custom_npu_op("npu_quantize")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -32665,12 +32678,12 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_kronecker_quant")
+            op_fn = _custom_npu_op("npu_kronecker_quant")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                kronecker_p1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                kronecker_p2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                x = torch.randn([16, 7, 16], dtype=torch.float16, device="npu")
+                kronecker_p1 = torch.randn([7, 7], dtype=torch.float16, device="npu")
+                kronecker_p2 = torch.randn([16, 16], dtype=torch.float16, device="npu")
                 out_e = op_fn(x, kronecker_p1, kronecker_p2, None, None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -32714,12 +32727,12 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_group_quant")
+            op_fn = _custom_npu_op("npu_group_quant")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                group_index = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                x = torch.randn([16, 64], dtype=torch.float32, device="npu")
+                scale = torch.randn([4, 64], dtype=torch.float32, device="npu")
+                group_index = torch.randint(0, 10, [4], dtype=torch.int32, device="npu")
                 out_e = op_fn(x, scale, group_index, offset=None, dst_dtype=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -32763,7 +32776,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_random_choice_with_mask")
+            op_fn = _custom_npu_op("npu_random_choice_with_mask")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -32806,7 +32819,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_reshape")
+            op_fn = _custom_npu_op("npu_reshape")
 
             for trial in range(3):
                 t_self = torch.randn([8, 8], dtype=torch.float32, device="npu")
@@ -32849,22 +32862,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_rms_norm")
+            op_fn = _custom_npu_op("npu_rms_norm")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(t_self, gamma, 1e-06)
+                t_self = torch.randn([4, 64], dtype=torch.float32, device="npu", requires_grad=True)
+                gamma = torch.randn([64], dtype=torch.float32, device="npu", requires_grad=True)
+                out_e = op_fn(t_self, gamma, epsilon=1e-06)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, gamma, 1e-06)
+                        _ = op_fn(t_self, gamma, epsilon=1e-06)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 gamma_st = gamma.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, gamma_st, 1e-06)
+                    out_st = op_fn(t_self_st, gamma_st, epsilon=1e-06)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -32908,11 +32921,11 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gemma_rms_norm")
+            op_fn = _custom_npu_op("npu_gemma_rms_norm")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                t_self = torch.randn([256, 512], dtype=torch.float32, device="npu")
+                gamma = torch.randn([512], dtype=torch.float32, device="npu")
                 out_e = op_fn(t_self, gamma, 1e-06)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -32954,13 +32967,13 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_rms_norm_backward")
+            op_fn = _custom_npu_op("npu_rms_norm_backward")
 
             for trial in range(3):
-                dy = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                gamma = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                rstd = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                dy = torch.randn([4, 64], dtype=torch.float32, device="npu")
+                t_self = torch.randn([4, 64], dtype=torch.float32, device="npu")
+                gamma = torch.randn([64], dtype=torch.float32, device="npu")
+                rstd = torch.randn([4], dtype=torch.float32, device="npu")
                 out_e = op_fn(dy, t_self, gamma, rstd)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -33006,22 +33019,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_roi_align")
+            op_fn = _custom_npu_op("npu_roi_align")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                rois = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, rois, 0.0, 0, 0, 0, 0)
+                t_self = torch.randn([1, 1, 6, 6], dtype=torch.float32, device="npu")
+                rois = torch.randn([1, 5], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_self, rois, spatial_scale=0.25, pooled_height=3, pooled_width=3, sample_num=2, roi_end_mode=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, rois, 0.0, 0, 0, 0, 0)
+                        _ = op_fn(t_self, rois, spatial_scale=0.25, pooled_height=3, pooled_width=3, sample_num=2, roi_end_mode=0)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 rois_st = rois.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, rois_st, 0.0, 0, 0, 0, 0)
+                    out_st = op_fn(t_self_st, rois_st, spatial_scale=0.25, pooled_height=3, pooled_width=3, sample_num=2, roi_end_mode=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -33052,7 +33065,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_roi_alignbk")
+            op_fn = _custom_npu_op("npu_roi_alignbk")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33098,7 +33111,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_rotary_mul")
+            op_fn = _custom_npu_op("npu_rotary_mul")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -33162,13 +33175,13 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_rotary_mul_backward")
+            op_fn = _custom_npu_op("npu_rotary_mul_backward")
 
             for trial in range(3):
-                grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                r1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                r2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                grad = torch.randn([2, 2048, 5, 128], dtype=torch.float16, device="npu")
+                t_self = torch.randn([2, 2048, 5, 128], dtype=torch.float16, device="npu")
+                r1 = torch.randn([1, 2048, 1, 128], dtype=torch.float16, device="npu")
+                r2 = torch.randn([1, 2048, 1, 128], dtype=torch.float16, device="npu")
                 out_e = op_fn(grad, t_self, r1, r2, 'half')
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -33214,7 +33227,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_mrope")
+            op_fn = _custom_npu_op("npu_mrope")
 
             for trial in range(3):
                 positions = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33266,7 +33279,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_rotated_box_decode")
+            op_fn = _custom_npu_op("npu_rotated_box_decode")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33315,7 +33328,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_rotated_box_encode")
+            op_fn = _custom_npu_op("npu_rotated_box_encode")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33364,7 +33377,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_rotated_iou")
+            op_fn = _custom_npu_op("npu_rotated_iou")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33410,7 +33423,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_rotated_overlaps")
+            op_fn = _custom_npu_op("npu_rotated_overlaps")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33456,7 +33469,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_scaled_masked_softmax")
+            op_fn = _custom_npu_op("npu_scaled_masked_softmax")
 
             for trial in range(3):
                 x = torch.randn([16, 6, 128, 128], dtype=torch.float32, device="npu", requires_grad=True)
@@ -33515,7 +33528,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_scaled_masked_softmax_backward")
+            op_fn = _custom_npu_op("npu_scaled_masked_softmax_backward")
 
             for trial in range(3):
                 y_grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33564,7 +33577,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_scatter")
+            op_fn = _custom_npu_op("npu_scatter")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33613,7 +33626,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_scatter_list")
+            op_fn = _custom_npu_op("npu_scatter_list")
 
             for trial in range(3):
                 t_self = [torch.randn([4, 16], dtype=torch.float32, device="npu"), torch.randn([4, 16], dtype=torch.float32, device="npu")]
@@ -33662,12 +33675,12 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_scatter_nd_update")
+            op_fn = _custom_npu_op("npu_scatter_nd_update")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                indices = torch.randint(0, 10, [4, 16], dtype=torch.int64, device="npu")
-                updates = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                t_self = torch.randn([8, 16, 64], dtype=torch.float32, device="npu")
+                indices = torch.randint(0, 10, [4, 2], dtype=torch.int64, device="npu")
+                updates = torch.randn([4, 64], dtype=torch.float32, device="npu")
                 out_e = op_fn(t_self, indices, updates)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -33711,7 +33724,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_scatter_pa_cache")
+            op_fn = _custom_npu_op("npu_scatter_pa_cache")
 
             for trial in range(3):
                 key = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33757,14 +33770,14 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_scatter_pa_kv_cache_functional")
+            op_fn = _custom_npu_op("npu_scatter_pa_kv_cache_functional")
 
             for trial in range(3):
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key_cache = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value_cache = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                slot_mapping = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                key = torch.randn([16, 4, 32], dtype=torch.float16, device="npu")
+                value = torch.randn([16, 4, 32], dtype=torch.float16, device="npu")
+                key_cache = torch.randn([4, 8, 32, 8], dtype=torch.float16, device="npu")
+                value_cache = torch.randn([4, 8, 32, 8], dtype=torch.float16, device="npu")
+                slot_mapping = torch.randint(0, 10, [16], dtype=torch.int32, device="npu")
                 out_e = op_fn(key, value, key_cache, value_cache, slot_mapping, compress_lens=None, compress_seq_offsets=None, seq_lens=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -33812,15 +33825,15 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gather_pa_kv_cache_functional")
+            op_fn = _custom_npu_op("npu_gather_pa_kv_cache_functional")
 
             for trial in range(3):
-                key_cache = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value_cache = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                block_tables = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                seq_lens = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                key_cache = torch.randn([8, 16, 4, 32], dtype=torch.float16, device="npu")
+                value_cache = torch.randn([8, 16, 4, 32], dtype=torch.float16, device="npu")
+                block_tables = torch.randint(0, 10, [2, 5], dtype=torch.int32, device="npu")
+                seq_lens = torch.randint(0, 10, [2], dtype=torch.int32, device="npu")
+                key = torch.randn([10, 4, 32], dtype=torch.float16, device="npu")
+                value = torch.randn([10, 4, 32], dtype=torch.float16, device="npu")
                 out_e = op_fn(key_cache, value_cache, block_tables, seq_lens, key, value, seq_offset=None, is_seq_lens_cumsum=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -33870,7 +33883,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_sign_bits_pack")
+            op_fn = _custom_npu_op("npu_sign_bits_pack")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33913,7 +33926,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_sign_bits_unpack")
+            op_fn = _custom_npu_op("npu_sign_bits_unpack")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -33956,16 +33969,16 @@ class TestAclgraphCustomOps(TestCase):
         graphed_fn = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_silu")
+            op_fn = _custom_npu_op("npu_silu")
 
             def fn(t_self):
                 return op_fn(t_self)
 
-            t_self_s = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
+            t_self_s = torch.randn([5, 5], dtype=torch.float32, device="npu", requires_grad=True)
             graphed_fn = torch_npu.npu.make_graphed_callables(fn, (t_self_s,))
 
             for _ in range(3):
-                t_self_data = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                t_self_data = torch.randn([5, 5], dtype=torch.float32, device="npu")
                 t_self_e = t_self_data.clone().requires_grad_(True)
                 out_e = op_fn(t_self_e)
                 out_e_0 = _npu_first_float_tensor(out_e)
@@ -34000,7 +34013,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_silu_backward")
+            op_fn = _custom_npu_op("npu_silu_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -34049,7 +34062,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_slice")
+            op_fn = _custom_npu_op("npu_slice")
 
             for trial in range(3):
                 t_self = torch.randn([2, 5], dtype=torch.float32, device="npu")
@@ -34092,7 +34105,7 @@ class TestAclgraphCustomOps(TestCase):
         graphed_fn = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_softmax_cross_entropy_with_logits")
+            op_fn = _custom_npu_op("npu_softmax_cross_entropy_with_logits")
 
             def fn(t_self, labels):
                 return op_fn(t_self, labels)
@@ -34144,7 +34157,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_softmax_cross_entropy_with_logits_backward")
+            op_fn = _custom_npu_op("npu_softmax_cross_entropy_with_logits_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -34193,20 +34206,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_sort_v2")
+            op_fn = _custom_npu_op("npu_sort_v2")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, -1, False)
+                t_self = torch.randn([4, 16], dtype=torch.float16, device="npu")
+                out_e = op_fn(t_self, dim=0, descending=True)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, -1, False)
+                        _ = op_fn(t_self, dim=0, descending=True)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, -1, False)
+                    out_st = op_fn(t_self_st, dim=0, descending=True)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -34236,22 +34249,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_stride_add")
+            op_fn = _custom_npu_op("npu_stride_add")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                other = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(t_self, other, 1, 1, 1)
+                t_self = torch.randn([1, 2, 4, 4, 16], dtype=torch.float32, device="npu")
+                other = torch.randn([1, 2, 4, 4, 16], dtype=torch.float32, device="npu")
+                out_e = op_fn(t_self, other, offset1=0, offset2=0, c1_len=2)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, other, 1, 1, 1)
+                        _ = op_fn(t_self, other, offset1=0, offset2=0, c1_len=2)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 other_st = other.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, other_st, 1, 1, 1)
+                    out_st = op_fn(t_self_st, other_st, offset1=0, offset2=0, c1_len=2)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -34282,7 +34295,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_stride_copy")
+            op_fn = _custom_npu_op("npu_stride_copy")
 
             for trial in range(3):
                 t_self = torch.randn([3, 3], dtype=torch.float32, device="npu")
@@ -34325,7 +34338,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_sub_sample")
+            op_fn = _custom_npu_op("npu_sub_sample")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -34368,20 +34381,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_swiglu")
+            op_fn = _custom_npu_op("npu_swiglu")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(t_self, -1)
+                t_self = torch.randn([128, 1024], dtype=torch.float16, device="npu", requires_grad=True)
+                out_e = op_fn(t_self, dim=-1)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, -1)
+                        _ = op_fn(t_self, dim=-1)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, -1)
+                    out_st = op_fn(t_self_st, dim=-1)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -34422,7 +34435,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_swiglu_backward")
+            op_fn = _custom_npu_op("npu_swiglu_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -34468,20 +34481,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_swiglu_quant")
+            op_fn = _custom_npu_op("npu_swiglu_quant")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, smooth_scales=None, offsets=None, group_index=None, activate_left=False, quant_mode=0, group_list_type=0, dst_type=None)
+                x = torch.randn([128, 512], dtype=torch.float16, device="npu")
+                out_e = op_fn(x, smooth_scales=None, offsets=None, group_index=None, activate_left=False, quant_mode=1, group_list_type=0, dst_type=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, smooth_scales=None, offsets=None, group_index=None, activate_left=False, quant_mode=0, group_list_type=0, dst_type=None)
+                        _ = op_fn(x, smooth_scales=None, offsets=None, group_index=None, activate_left=False, quant_mode=1, group_list_type=0, dst_type=None)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, smooth_scales=None, offsets=None, group_index=None, activate_left=False, quant_mode=0, group_list_type=0, dst_type=None)
+                    out_st = op_fn(x_st, smooth_scales=None, offsets=None, group_index=None, activate_left=False, quant_mode=1, group_list_type=0, dst_type=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -34511,7 +34524,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_clipped_swiglu")
+            op_fn = _custom_npu_op("npu_clipped_swiglu")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -34554,20 +34567,20 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dequant_swiglu_quant")
+            op_fn = _custom_npu_op("npu_dequant_swiglu_quant")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, weight_scale=None, activation_scale=None, bias=None, quant_scale=None, quant_offset=None, group_index=None, activate_left=False, quant_mode=0, dst_type=None, round_mode=None, activate_dim=None, swiglu_mode=0, clamp_limit=7.0, glu_alpha=1.702, glu_bias=1.0)
+                x = torch.randint(0, 10, [8, 4], dtype=torch.int32, device="npu")
+                out_e = op_fn(x, weight_scale=None, activation_scale=None, bias=None, quant_scale=None, quant_offset=None, group_index=None, activate_left=False, quant_mode=1, dst_type=None, round_mode=None, activate_dim=None, swiglu_mode=0, clamp_limit=7.0, glu_alpha=1.702, glu_bias=1.0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, weight_scale=None, activation_scale=None, bias=None, quant_scale=None, quant_offset=None, group_index=None, activate_left=False, quant_mode=0, dst_type=None, round_mode=None, activate_dim=None, swiglu_mode=0, clamp_limit=7.0, glu_alpha=1.702, glu_bias=1.0)
+                        _ = op_fn(x, weight_scale=None, activation_scale=None, bias=None, quant_scale=None, quant_offset=None, group_index=None, activate_left=False, quant_mode=1, dst_type=None, round_mode=None, activate_dim=None, swiglu_mode=0, clamp_limit=7.0, glu_alpha=1.702, glu_bias=1.0)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, weight_scale=None, activation_scale=None, bias=None, quant_scale=None, quant_offset=None, group_index=None, activate_left=False, quant_mode=0, dst_type=None, round_mode=None, activate_dim=None, swiglu_mode=0, clamp_limit=7.0, glu_alpha=1.702, glu_bias=1.0)
+                    out_st = op_fn(x_st, weight_scale=None, activation_scale=None, bias=None, quant_scale=None, quant_offset=None, group_index=None, activate_left=False, quant_mode=1, dst_type=None, round_mode=None, activate_dim=None, swiglu_mode=0, clamp_limit=7.0, glu_alpha=1.702, glu_bias=1.0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -34597,7 +34610,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dequant_rope_quant_kvcache")
+            op_fn = _custom_npu_op("npu_dequant_rope_quant_kvcache")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -34661,7 +34674,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_rope_quant_kvcache")
+            op_fn = _custom_npu_op("npu_rope_quant_kvcache")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -34725,7 +34738,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dequant_bias")
+            op_fn = _custom_npu_op("npu_dequant_bias")
 
             for trial in range(3):
                 x = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -34771,10 +34784,10 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_trans_quant_param")
+            op_fn = _custom_npu_op("npu_trans_quant_param")
 
             for trial in range(3):
-                scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                scale = torch.randn([1], dtype=torch.float32, device="npu")
                 out_e = op_fn(scale, None, 0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -34814,7 +34827,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_transpose")
+            op_fn = _custom_npu_op("npu_transpose")
 
             for trial in range(3):
                 t_self = torch.randn([5, 3, 6, 4], dtype=torch.float32, device="npu")
@@ -34857,7 +34870,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_view_copy")
+            op_fn = _custom_npu_op("npu_view_copy")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -34903,24 +34916,24 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_weight_quant_batchmatmul")
+            op_fn = _custom_npu_op("npu_weight_quant_batchmatmul")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                weight = torch.randn([32, 16], dtype=torch.float32, device="npu")
-                antiquant_scale = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, weight, antiquant_scale, None, None, None, None, 0, 0, None)
+                x = torch.randn([2, 4, 64, 32], dtype=torch.float16, device="npu")
+                weight = torch.randint(0, 10, [2, 4, 32, 128], dtype=torch.int8, device="npu")
+                antiquant_scale = torch.randn([1, 128], dtype=torch.float16, device="npu")
+                out_e = op_fn(x, weight, antiquant_scale, quant_scale=None, quant_offset=None, bias=None, antiquant_offset=None, antiquant_group_size=0, inner_precise=0, weight_dtype=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, weight, antiquant_scale, None, None, None, None, 0, 0, None)
+                        _ = op_fn(x, weight, antiquant_scale, quant_scale=None, quant_offset=None, bias=None, antiquant_offset=None, antiquant_group_size=0, inner_precise=0, weight_dtype=None)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 weight_st = weight.clone()
                 antiquant_scale_st = antiquant_scale.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, weight_st, antiquant_scale_st, None, None, None, None, 0, 0, None)
+                    out_st = op_fn(x_st, weight_st, antiquant_scale_st, quant_scale=None, quant_offset=None, bias=None, antiquant_offset=None, antiquant_group_size=0, inner_precise=0, weight_dtype=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -34952,7 +34965,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_transpose_batchmatmul")
+            op_fn = _custom_npu_op("npu_transpose_batchmatmul")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -34998,22 +35011,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_transpose_quant_batchmatmul")
+            op_fn = _custom_npu_op("npu_transpose_quant_batchmatmul")
 
             for trial in range(3):
-                x1 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                x2 = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x1, x2, 0, bias=None, x1_scale=None, x2_scale=None, group_size=0, perm_x1=None, perm_x2=None, perm_y=None, batch_split_factor=1)
+                x1 = torch.randn([32, 32, 128], dtype=torch.float32, device="npu")
+                x2 = torch.randn([32, 128, 32], dtype=torch.float32, device="npu")
+                out_e = op_fn(x1, x2, 0, bias=None, x1_scale=None, x2_scale=None, group_size=0, perm_x1=[1, 0, 2], perm_x2=[0, 1, 2], perm_y=[1, 0, 2], batch_split_factor=1)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x1, x2, 0, bias=None, x1_scale=None, x2_scale=None, group_size=0, perm_x1=None, perm_x2=None, perm_y=None, batch_split_factor=1)
+                        _ = op_fn(x1, x2, 0, bias=None, x1_scale=None, x2_scale=None, group_size=0, perm_x1=[1, 0, 2], perm_x2=[0, 1, 2], perm_y=[1, 0, 2], batch_split_factor=1)
                 torch.npu.synchronize()
                 x1_st = x1.clone()
                 x2_st = x2.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x1_st, x2_st, 0, bias=None, x1_scale=None, x2_scale=None, group_size=0, perm_x1=None, perm_x2=None, perm_y=None, batch_split_factor=1)
+                    out_st = op_fn(x1_st, x2_st, 0, bias=None, x1_scale=None, x2_scale=None, group_size=0, perm_x1=[1, 0, 2], perm_x2=[0, 1, 2], perm_y=[1, 0, 2], batch_split_factor=1)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -35044,7 +35057,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_yolo_boxes_encode")
+            op_fn = _custom_npu_op("npu_yolo_boxes_encode")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35093,7 +35106,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("obfuscation_finalize")
+            op_fn = _custom_npu_op("obfuscation_finalize")
 
             for trial in range(3):
                 fd_to_close = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35136,7 +35149,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("obfuscation_calculate")
+            op_fn = _custom_npu_op("obfuscation_calculate")
 
             for trial in range(3):
                 fd = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35185,22 +35198,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("repeat_interleave_backward_int")
+            op_fn = _custom_npu_op("repeat_interleave_backward_int")
 
             for trial in range(3):
-                grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                grad = torch.randn([12, 16], dtype=torch.float32, device="npu")
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(grad, t_self, 0, None)
+                out_e = op_fn(grad, t_self, repeats=3, dim=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(grad, t_self, 0, None)
+                        _ = op_fn(grad, t_self, repeats=3, dim=0)
                 torch.npu.synchronize()
                 grad_st = grad.clone()
                 t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(grad_st, t_self_st, 0, None)
+                    out_st = op_fn(grad_st, t_self_st, repeats=3, dim=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -35231,7 +35244,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("repeat_interleave_backward_tensor")
+            op_fn = _custom_npu_op("repeat_interleave_backward_tensor")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35280,7 +35293,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("reverse")
+            op_fn = _custom_npu_op("reverse")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35323,7 +35336,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("scatter_update")
+            op_fn = _custom_npu_op("scatter_update")
 
             for trial in range(3):
                 t_self = torch.randn([4, 8, 16, 64], dtype=torch.float32, device="npu")
@@ -35372,7 +35385,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("slow_conv_transpose2d_backward")
+            op_fn = _custom_npu_op("slow_conv_transpose2d_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35421,7 +35434,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("stft_backward")
+            op_fn = _custom_npu_op("stft_backward")
 
             for trial in range(3):
                 grad_output = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35467,7 +35480,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("fft_r2c_backward")
+            op_fn = _custom_npu_op("fft_r2c_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35510,7 +35523,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("fft_c2r_backward")
+            op_fn = _custom_npu_op("fft_c2r_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35553,7 +35566,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_cross_entropy_loss")
+            op_fn = _custom_npu_op("npu_cross_entropy_loss")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -35612,7 +35625,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_cross_entropy_loss_backward")
+            op_fn = _custom_npu_op("npu_cross_entropy_loss_backward")
 
             for trial in range(3):
                 grad_loss = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35661,7 +35674,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_group_norm_swish")
+            op_fn = _custom_npu_op("npu_group_norm_swish")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -35725,7 +35738,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_group_norm_swish_grad")
+            op_fn = _custom_npu_op("npu_group_norm_swish_grad")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35783,7 +35796,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_grouped_matmul_add")
+            op_fn = _custom_npu_op("npu_grouped_matmul_add")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35835,7 +35848,7 @@ class TestAclgraphCustomOps(TestCase):
         graphed_fn = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gather_sparse_index")
+            op_fn = _custom_npu_op("npu_gather_sparse_index")
 
             def fn(t_input, index):
                 return op_fn(t_input, index)
@@ -35887,7 +35900,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_gather_sparse_index_backward")
+            op_fn = _custom_npu_op("npu_gather_sparse_index_backward")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35933,7 +35946,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_index_add")
+            op_fn = _custom_npu_op("_npu_index_add")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -35982,7 +35995,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nsa_compress")
+            op_fn = _custom_npu_op("npu_nsa_compress")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -36041,7 +36054,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nsa_compress_grad")
+            op_fn = _custom_npu_op("npu_nsa_compress_grad")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -36090,7 +36103,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nsa_compress_infer")
+            op_fn = _custom_npu_op("npu_nsa_compress_infer")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -36139,7 +36152,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nsa_compress_attention")
+            op_fn = _custom_npu_op("npu_nsa_compress_attention")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -36203,7 +36216,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nsa_compress_attention_infer")
+            op_fn = _custom_npu_op("npu_nsa_compress_attention_infer")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -36252,26 +36265,26 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nsa_select_attention")
+            op_fn = _custom_npu_op("npu_nsa_select_attention")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                topk_indices = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(query, key, value, topk_indices, 0.0, 0, 0, 0, atten_mask=None, actual_seq_qlen=None, actual_seq_kvlen=None)
+                query = torch.randn([1, 115, 192], dtype=torch.float16, device="npu", requires_grad=True)
+                key = torch.randn([1088, 115, 192], dtype=torch.float16, device="npu", requires_grad=True)
+                value = torch.randn([1088, 115, 128], dtype=torch.float16, device="npu", requires_grad=True)
+                topk_indices = torch.randint(0, 10, [1, 115, 16], dtype=torch.int32, device="npu")
+                out_e = op_fn(query, key, value, topk_indices, 1.0, 115, 64, 16, atten_mask=None, actual_seq_qlen=[1], actual_seq_kvlen=[1088])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, topk_indices, 0.0, 0, 0, 0, atten_mask=None, actual_seq_qlen=None, actual_seq_kvlen=None)
+                        _ = op_fn(query, key, value, topk_indices, 1.0, 115, 64, 16, atten_mask=None, actual_seq_qlen=[1], actual_seq_kvlen=[1088])
                 torch.npu.synchronize()
                 query_st = query.clone().requires_grad_(True)
                 key_st = key.clone().requires_grad_(True)
                 value_st = value.clone().requires_grad_(True)
-                topk_indices_st = topk_indices.clone().requires_grad_(True)
+                topk_indices_st = topk_indices.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, topk_indices_st, 0.0, 0, 0, 0, atten_mask=None, actual_seq_qlen=None, actual_seq_kvlen=None)
+                    out_st = op_fn(query_st, key_st, value_st, topk_indices_st, 1.0, 115, 64, 16, atten_mask=None, actual_seq_qlen=[1], actual_seq_kvlen=[1088])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -36321,7 +36334,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nsa_select_attention_grad")
+            op_fn = _custom_npu_op("npu_nsa_select_attention_grad")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -36385,18 +36398,18 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_nsa_select_attention_infer")
+            op_fn = _custom_npu_op("npu_nsa_select_attention_infer")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                topk_indices = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(query, key, value, topk_indices, 0.0, 0, 0, 0, 0, 0, layout='BSND', atten_mask=None, block_table=None, actual_seq_qlen=None, actual_seq_kvlen=None)
+                query = torch.randn([123, 1, 768], dtype=torch.float16, device="npu")
+                key = torch.randn([246, 64, 384], dtype=torch.float16, device="npu")
+                value = torch.randn([246, 64, 256], dtype=torch.float16, device="npu")
+                topk_indices = torch.randint(0, 10, [123, 4, 2], dtype=torch.int32, device="npu")
+                out_e = op_fn(query, key, value, topk_indices, 2.0, 4, 2, 64, 2, 64, layout='BSH', atten_mask=None, block_table=None, actual_seq_qlen=None, actual_seq_kvlen=[82])
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, topk_indices, 0.0, 0, 0, 0, 0, 0, layout='BSND', atten_mask=None, block_table=None, actual_seq_qlen=None, actual_seq_kvlen=None)
+                        _ = op_fn(query, key, value, topk_indices, 2.0, 4, 2, 64, 2, 64, layout='BSH', atten_mask=None, block_table=None, actual_seq_qlen=None, actual_seq_kvlen=[82])
                 torch.npu.synchronize()
                 query_st = query.clone()
                 key_st = key.clone()
@@ -36404,7 +36417,7 @@ class TestAclgraphCustomOps(TestCase):
                 topk_indices_st = topk_indices.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, topk_indices_st, 0.0, 0, 0, 0, 0, 0, layout='BSND', atten_mask=None, block_table=None, actual_seq_qlen=None, actual_seq_kvlen=None)
+                    out_st = op_fn(query_st, key_st, value_st, topk_indices_st, 2.0, 4, 2, 64, 2, 64, layout='BSH', atten_mask=None, block_table=None, actual_seq_qlen=None, actual_seq_kvlen=[82])
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -36437,10 +36450,10 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_top_k_top_p")
+            op_fn = _custom_npu_op("npu_top_k_top_p")
 
             for trial in range(3):
-                logits = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                logits = torch.randn([4, 512], dtype=torch.float32, device="npu")
                 out_e = op_fn(logits, None, None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -36480,11 +36493,11 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_token_permute")
+            op_fn = _custom_npu_op("npu_moe_token_permute")
 
             for trial in range(3):
-                tokens = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                indices = torch.randint(0, 10, [4, 16], dtype=torch.int64, device="npu")
+                tokens = torch.randn([128, 256], dtype=torch.float16, device="npu", requires_grad=True)
+                indices = torch.randint(0, 10, [128, 4], dtype=torch.int64, device="npu")
                 out_e = op_fn(tokens, indices, None, False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -36539,7 +36552,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_token_permute_grad")
+            op_fn = _custom_npu_op("npu_moe_token_permute_grad")
 
             for trial in range(3):
                 tokens = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -36591,11 +36604,11 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_token_unpermute")
+            op_fn = _custom_npu_op("npu_moe_token_unpermute")
 
             for trial in range(3):
-                permuted_tokens = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                sorted_indices = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
+                permuted_tokens = torch.randn([512, 256], dtype=torch.float16, device="npu", requires_grad=True)
+                sorted_indices = torch.randint(0, 10, [512], dtype=torch.int32, device="npu")
                 out_e = op_fn(permuted_tokens, sorted_indices, None, False, None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -36603,7 +36616,7 @@ class TestAclgraphCustomOps(TestCase):
                         _ = op_fn(permuted_tokens, sorted_indices, None, False, None)
                 torch.npu.synchronize()
                 permuted_tokens_st = permuted_tokens.clone().requires_grad_(True)
-                sorted_indices_st = sorted_indices.clone().requires_grad_(True)
+                sorted_indices_st = sorted_indices.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
                     out_st = op_fn(permuted_tokens_st, sorted_indices_st, None, False, None)
@@ -36650,26 +36663,26 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_sparse_flash_attention")
+            op_fn = _custom_npu_op("npu_sparse_flash_attention")
 
             for trial in range(3):
-                query = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                key = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                value = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                sparse_indices = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
-                out_e = op_fn(query, key, value, sparse_indices, 0.0, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, query_rope=None, key_rope=None, sparse_block_size=1, layout_query="BSND", layout_kv="BSND", sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=0, return_softmax_lse=False)
+                query = torch.randn([4, 1, 128, 576], dtype=torch.float16, device="npu", requires_grad=True)
+                key = torch.randn([4, 256, 1, 576], dtype=torch.float16, device="npu", requires_grad=True)
+                value = torch.randn([4, 256, 1, 576], dtype=torch.float16, device="npu", requires_grad=True)
+                sparse_indices = torch.randint(0, 10, [4, 1, 1, 64], dtype=torch.int32, device="npu")
+                out_e = op_fn(query, key, value, sparse_indices, 0.0417, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, query_rope=None, key_rope=None, sparse_block_size=1, layout_query='BSND', layout_kv='BSND', sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=0, return_softmax_lse=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(query, key, value, sparse_indices, 0.0, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, query_rope=None, key_rope=None, sparse_block_size=1, layout_query="BSND", layout_kv="BSND", sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=0, return_softmax_lse=False)
+                        _ = op_fn(query, key, value, sparse_indices, 0.0417, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, query_rope=None, key_rope=None, sparse_block_size=1, layout_query='BSND', layout_kv='BSND', sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=0, return_softmax_lse=False)
                 torch.npu.synchronize()
                 query_st = query.clone().requires_grad_(True)
                 key_st = key.clone().requires_grad_(True)
                 value_st = value.clone().requires_grad_(True)
-                sparse_indices_st = sparse_indices.clone().requires_grad_(True)
+                sparse_indices_st = sparse_indices.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(query_st, key_st, value_st, sparse_indices_st, 0.0, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, query_rope=None, key_rope=None, sparse_block_size=1, layout_query="BSND", layout_kv="BSND", sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=0, return_softmax_lse=False)
+                    out_st = op_fn(query_st, key_st, value_st, sparse_indices_st, 0.0417, block_table=None, actual_seq_lengths_query=None, actual_seq_lengths_kv=None, query_rope=None, key_rope=None, sparse_block_size=1, layout_query='BSND', layout_kv='BSND', sparse_mode=3, pre_tokens=9223372036854775807, next_tokens=9223372036854775807, attention_mode=0, return_softmax_lse=False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -36719,7 +36732,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_sparse_flash_attention_grad")
+            op_fn = _custom_npu_op("npu_sparse_flash_attention_grad")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -36783,7 +36796,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_sparse_lightning_indexer_grad_kl_loss")
+            op_fn = _custom_npu_op("npu_sparse_lightning_indexer_grad_kl_loss")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -36847,7 +36860,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_token_unpermute_grad")
+            op_fn = _custom_npu_op("npu_moe_token_unpermute_grad")
 
             for trial in range(3):
                 permuted_tokens = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -36896,7 +36909,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_token_unpermute_with_routing_map")
+            op_fn = _custom_npu_op("npu_moe_token_unpermute_with_routing_map")
 
             for trial in range(3):
                 permuted_tokens = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -36942,7 +36955,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("_npu_moe_token_unpermute_with_routing_map")
+            op_fn = _custom_npu_op("_npu_moe_token_unpermute_with_routing_map")
 
             for trial in range(3):
                 permuted_tokens = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
@@ -37001,7 +37014,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_moe_token_unpermute_with_routing_map_grad")
+            op_fn = _custom_npu_op("npu_moe_token_unpermute_with_routing_map_grad")
 
             for trial in range(3):
                 unpermuted_tokens_grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -37050,10 +37063,10 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dynamic_block_quant")
+            op_fn = _custom_npu_op("npu_dynamic_block_quant")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
+                x = torch.randn([4, 3], dtype=torch.float16, device="npu")
                 out_e = op_fn(x, min_scale=0.0, round_mode="rint", dst_type=1, row_block_size=1, col_block_size=128)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -37093,22 +37106,22 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_grouped_dynamic_block_quant")
+            op_fn = _custom_npu_op("npu_grouped_dynamic_block_quant")
 
             for trial in range(3):
-                x = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                group_list = torch.randn([4, 16], dtype=torch.float32, device="npu")
-                out_e = op_fn(x, group_list, min_scale=0.0, round_mode="rint", dst_type=291, row_block_size=1, col_block_size=128, group_list_type=0)
+                x = torch.randn([4, 128], dtype=torch.float16, device="npu")
+                group_list = torch.randint(0, 10, [1], dtype=torch.int32, device="npu")
+                out_e = op_fn(x, group_list, min_scale=0.0, round_mode='rint', dst_type=291, row_block_size=1, col_block_size=128, group_list_type=0)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(x, group_list, min_scale=0.0, round_mode="rint", dst_type=291, row_block_size=1, col_block_size=128, group_list_type=0)
+                        _ = op_fn(x, group_list, min_scale=0.0, round_mode='rint', dst_type=291, row_block_size=1, col_block_size=128, group_list_type=0)
                 torch.npu.synchronize()
                 x_st = x.clone()
                 group_list_st = group_list.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(x_st, group_list_st, min_scale=0.0, round_mode="rint", dst_type=291, row_block_size=1, col_block_size=128, group_list_type=0)
+                    out_st = op_fn(x_st, group_list_st, min_scale=0.0, round_mode='rint', dst_type=291, row_block_size=1, col_block_size=128, group_list_type=0)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -37139,7 +37152,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_recurrent_gated_delta_rule")
+            op_fn = _custom_npu_op("npu_recurrent_gated_delta_rule")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -37191,7 +37204,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_recurrent_gated_delta_rule_functional")
+            op_fn = _custom_npu_op("npu_recurrent_gated_delta_rule_functional")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -37243,7 +37256,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("fused_linear_online_max_sum")
+            op_fn = _custom_npu_op("fused_linear_online_max_sum")
 
             for trial in range(3):
                 t_input = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -37292,7 +37305,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("fused_cross_entropy_loss_with_max_sum")
+            op_fn = _custom_npu_op("fused_cross_entropy_loss_with_max_sum")
 
             for trial in range(3):
                 logits_max = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -37341,7 +37354,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("fused_linear_cross_entropy_loss_with_max_sum_grad")
+            op_fn = _custom_npu_op("fused_linear_cross_entropy_loss_with_max_sum_grad")
 
             for trial in range(3):
                 grad = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -37396,7 +37409,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dense_lightning_indexer_softmax_lse")
+            op_fn = _custom_npu_op("npu_dense_lightning_indexer_softmax_lse")
 
             for trial in range(3):
                 query_index = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -37445,7 +37458,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_dense_lightning_indexer_grad_kl_loss")
+            op_fn = _custom_npu_op("npu_dense_lightning_indexer_grad_kl_loss")
 
             for trial in range(3):
                 query = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -37512,7 +37525,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_add_quant_gmm")
+            op_fn = _custom_npu_op("npu_add_quant_gmm")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
@@ -37567,7 +37580,7 @@ class TestAclgraphCustomOps(TestCase):
         g = None
         try:
             torch.npu.set_device(6)
-            op_fn = _npu_op("npu_add_quant_matmul")
+            op_fn = _custom_npu_op("npu_add_quant_matmul")
 
             for trial in range(3):
                 t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")

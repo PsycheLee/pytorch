@@ -561,6 +561,8 @@ def gen_npu_make_graphed(op):
     fn_params = ", ".join(vars_list)
     static_vars = [f"{v}_s" for v in vars_list]
 
+    op_lookup_fn = "_custom_npu_op" if source == "custom" else "_npu_op"
+
     lines = []
     lines.append(f'def test_aclgraph_{test_name}_fwd_bwd(self):')
     lines.append(f'    """[make_graphed] {op["name"]}"""')
@@ -568,7 +570,7 @@ def gen_npu_make_graphed(op):
     lines.append(f'    graphed_fn = None')
     lines.append(f'    try:')
     lines.append(f'        torch.npu.set_device(6)')
-    lines.append(f'        op_fn = _npu_op("{op_base}")')
+    lines.append(f'        op_fn = {op_lookup_fn}("{op_base}")')
     lines.append(f'')
     lines.append(f'        def fn({fn_params}):')
     lines.append(f'            return op_fn({fn_params})')
@@ -716,12 +718,36 @@ def gen_npu_graph_capture(op, with_backward=False):
                 keyword_args.append((_n, _val))
         positional_args = []
 
+    # yaml_kwargs 中与 positional_args 或 keyword_args 同名的项强制覆盖
+    # 处理 keyword_args 非空（有 * 分隔符）但 yaml_kwargs 仍需覆盖 positional/keyword 值的情况
+    # 例如 npu_ffn: activation 是 positional arg，但 registry 在 kwargs 中指定 "silu"
+    if yaml_kwargs:
+        for _i, (_n, _) in enumerate(positional_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    positional_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    positional_args[_i] = (_n, "None")
+                else:
+                    positional_args[_i] = (_n, str(_v))
+        for _i, (_n, _) in enumerate(keyword_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    keyword_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    keyword_args[_i] = (_n, "None")
+                else:
+                    keyword_args[_i] = (_n, str(_v))
+
     # 按签名顺序交织 Tensor 与非 Tensor 参数（修复 gather 类算子调用顺序）
     call_full = _build_interleaved_call(op["func"], tensor_var_map, positional_args, keyword_args)
     call_static_full = _build_interleaved_call(op["func"], tensor_var_map, positional_args,
                                                keyword_args, "_st")
 
     rg = with_backward
+    op_lookup_fn = "_custom_npu_op" if source == "custom" else "_npu_op"
 
     lines = []
     lines.append(f'def test_aclgraph_{test_name}{suffix}(self):')
@@ -730,7 +756,7 @@ def gen_npu_graph_capture(op, with_backward=False):
     lines.append(f'    g = None')
     lines.append(f'    try:')
     lines.append(f'        torch.npu.set_device(6)')
-    lines.append(f'        op_fn = _npu_op("{op_base}")')
+    lines.append(f'        op_fn = {op_lookup_fn}("{op_base}")')
     lines.append(f'')
     lines.append(f'        for trial in range(3):')
 
@@ -840,7 +866,7 @@ _report = AclgraphTestReport()
 
 
 def _npu_op(name):
-    """根据算子名获取可调用函数。"""
+    """根据算子名获取 aten:: 原生算子可调用函数（torch 命名空间优先）。"""
     if hasattr(torch, name):
         return getattr(torch, name)
     if hasattr(torch.nn.functional, name):
@@ -852,6 +878,19 @@ def _npu_op(name):
     if hasattr(torch.ops.npu, name):
         return getattr(torch.ops.npu, name)
     raise RuntimeError(f"Cannot find op: {name}")
+
+
+def _custom_npu_op(name):
+    """根据算子名获取 npu:: 自定义算子可调用函数（torch_npu 命名空间优先）。"""
+    if hasattr(torch_npu, name):
+        return getattr(torch_npu, name)
+    if hasattr(torch.ops.npu, name):
+        return getattr(torch.ops.npu, name)
+    if hasattr(torch, name):
+        return getattr(torch, name)
+    if hasattr(torch.nn.functional, name):
+        return getattr(torch.nn.functional, name)
+    raise RuntimeError(f"Cannot find custom npu op: {name}")
 
 
 def _npu_first_float_tensor(out):
@@ -1139,6 +1178,27 @@ def gen_cuda_graph_capture(op, with_backward=False):
                 keyword_args.append((_n, _val))
         positional_args = []
 
+    # yaml_kwargs 中与 positional_args 或 keyword_args 同名的项强制覆盖
+    if yaml_kwargs:
+        for _i, (_n, _) in enumerate(positional_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    positional_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    positional_args[_i] = (_n, "None")
+                else:
+                    positional_args[_i] = (_n, str(_v))
+        for _i, (_n, _) in enumerate(keyword_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    keyword_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    keyword_args[_i] = (_n, "None")
+                else:
+                    keyword_args[_i] = (_n, str(_v))
+
     # 按签名顺序交织 Tensor 与非 Tensor 参数（修复 gather 类算子调用顺序）
     call_full = _build_interleaved_call(op["func"], tensor_var_map, positional_args, keyword_args)
     call_static_full = _build_interleaved_call(op["func"], tensor_var_map, positional_args,
@@ -1407,6 +1467,27 @@ def gen_cpu_eager_test(op):
             if _n not in yaml_kwargs:
                 keyword_args.append((_n, _val))
         positional_args = []
+
+    # yaml_kwargs 中与 positional_args 或 keyword_args 同名的项强制覆盖
+    if yaml_kwargs:
+        for _i, (_n, _) in enumerate(positional_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    positional_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    positional_args[_i] = (_n, "None")
+                else:
+                    positional_args[_i] = (_n, str(_v))
+        for _i, (_n, _) in enumerate(keyword_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    keyword_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    keyword_args[_i] = (_n, "None")
+                else:
+                    keyword_args[_i] = (_n, str(_v))
 
     call_args = _build_interleaved_call(op["func"], tensor_var_map, positional_args, keyword_args)
 

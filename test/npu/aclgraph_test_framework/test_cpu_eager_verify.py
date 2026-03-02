@@ -137,7 +137,7 @@ class TestCpuEagerVerify(TestCase):
         """[cpu_eager] aten::_fft_r2c"""
         op_fn = _cpu_op("_fft_r2c")
         # 创建输入
-        t_self = torch.randn([4, 16], dtype=torch.float32, device="cpu", requires_grad=True)
+        t_self = torch.randn([4, 16], dtype=torch.float32, device="cpu")
 
         # 前向
         out = op_fn(t_self, [0], 0, False)
@@ -149,15 +149,6 @@ class TestCpuEagerVerify(TestCase):
                     self.assertFalse(_t.isnan().all(), f"output[{_i}] is all NaN")
         elif isinstance(out, torch.Tensor) and out.is_floating_point() and out.numel() > 0:
             self.assertFalse(out.isnan().all(), "output is all NaN")
-
-        # 反向
-        _out = out[0] if isinstance(out, (tuple, list)) else out
-        if isinstance(_out, torch.Tensor) and _out.is_floating_point() and _out.requires_grad:
-            grad_out = torch.ones_like(_out)
-            _out.backward(grad_out)
-            # 检查反向梯度合法性
-            if t_self.grad is not None:
-                self.assertFalse(t_self.grad.isnan().all(), "t_self.grad is all NaN")
 
     def test_cpu_aten__linalg_svd_U(self):
         """[cpu_eager] aten::_linalg_svd.U"""
@@ -1194,7 +1185,7 @@ class TestCpuEagerVerify(TestCase):
         t_self = torch.randint(0, 10, [5], dtype=torch.int64, device="cpu")
 
         # 前向
-        out = op_fn(t_self, weights=None, minlength=0)
+        out = op_fn(t_self, weights=None, minlength=15)
 
         # 输出合法性检查（跳过非 float tensor）
         if isinstance(out, (tuple, list)):
@@ -1676,8 +1667,8 @@ class TestCpuEagerVerify(TestCase):
         """[cpu_eager] aten::complex"""
         op_fn = _cpu_op("complex")
         # 创建输入
-        real = torch.randn([5, 1], dtype=torch.float32, device="cpu", requires_grad=True)
-        imag = torch.randn([5], dtype=torch.float32, device="cpu", requires_grad=True)
+        real = torch.randn([5, 1], dtype=torch.float32, device="cpu")
+        imag = torch.randn([5], dtype=torch.float32, device="cpu")
 
         # 前向
         out = op_fn(real, imag)
@@ -1689,17 +1680,6 @@ class TestCpuEagerVerify(TestCase):
                     self.assertFalse(_t.isnan().all(), f"output[{_i}] is all NaN")
         elif isinstance(out, torch.Tensor) and out.is_floating_point() and out.numel() > 0:
             self.assertFalse(out.isnan().all(), "output is all NaN")
-
-        # 反向
-        _out = out[0] if isinstance(out, (tuple, list)) else out
-        if isinstance(_out, torch.Tensor) and _out.is_floating_point() and _out.requires_grad:
-            grad_out = torch.ones_like(_out)
-            _out.backward(grad_out)
-            # 检查反向梯度合法性
-            if real.grad is not None:
-                self.assertFalse(real.grad.isnan().all(), "real.grad is all NaN")
-            if imag.grad is not None:
-                self.assertFalse(imag.grad.isnan().all(), "imag.grad is all NaN")
 
     def test_cpu_aten_constant_pad_nd(self):
         """[cpu_eager] aten::constant_pad_nd"""
@@ -3254,7 +3234,7 @@ class TestCpuEagerVerify(TestCase):
         B = torch.randn([3, 1], dtype=torch.float32, device="cpu", requires_grad=True)
 
         # 前向
-        out = op_fn(t_self, B, upper=False, left=True, unitriangular=False)
+        out = op_fn(t_self, B, upper=True, left=True, unitriangular=True)
 
         # 输出合法性检查（跳过非 float tensor）
         if isinstance(out, (tuple, list)):
@@ -3282,7 +3262,7 @@ class TestCpuEagerVerify(TestCase):
         t_self = torch.randn([2], dtype=torch.float32, device="cpu", requires_grad=True)
 
         # 前向
-        out = op_fn(t_self, 2, None, False, dtype=None)
+        out = op_fn(t_self, 6, None, False, dtype=None)
 
         # 输出合法性检查（跳过非 float tensor）
         if isinstance(out, (tuple, list)):
@@ -4792,8 +4772,8 @@ class TestCpuEagerVerify(TestCase):
         """[cpu_eager] aten::polar"""
         op_fn = _cpu_op("polar")
         # 创建输入
-        abs = torch.randn([5, 1], dtype=torch.float32, device="cpu", requires_grad=True)
-        angle = torch.randn([5], dtype=torch.float32, device="cpu", requires_grad=True)
+        abs = torch.randn([5, 1], dtype=torch.float32, device="cpu")
+        angle = torch.randn([5], dtype=torch.float32, device="cpu")
 
         # 前向
         out = op_fn(abs, angle)
@@ -4805,17 +4785,6 @@ class TestCpuEagerVerify(TestCase):
                     self.assertFalse(_t.isnan().all(), f"output[{_i}] is all NaN")
         elif isinstance(out, torch.Tensor) and out.is_floating_point() and out.numel() > 0:
             self.assertFalse(out.isnan().all(), "output is all NaN")
-
-        # 反向
-        _out = out[0] if isinstance(out, (tuple, list)) else out
-        if isinstance(_out, torch.Tensor) and _out.is_floating_point() and _out.requires_grad:
-            grad_out = torch.ones_like(_out)
-            _out.backward(grad_out)
-            # 检查反向梯度合法性
-            if abs.grad is not None:
-                self.assertFalse(abs.grad.isnan().all(), "abs.grad is all NaN")
-            if angle.grad is not None:
-                self.assertFalse(angle.grad.isnan().all(), "angle.grad is all NaN")
 
     def test_cpu_aten_prod(self):
         """[cpu_eager] aten::prod"""
@@ -5234,7 +5203,7 @@ class TestCpuEagerVerify(TestCase):
         t_self = torch.randn([20], dtype=torch.float32, device="cpu", requires_grad=True)
 
         # 前向
-        out = op_fn(t_self, decimals=0)
+        out = op_fn(t_self, decimals=-3)
 
         # 输出合法性检查（跳过非 float tensor）
         if isinstance(out, (tuple, list)):
@@ -5965,7 +5934,7 @@ class TestCpuEagerVerify(TestCase):
         """[cpu_eager] aten::stft"""
         op_fn = _cpu_op("stft")
         # 创建输入
-        t_self = torch.randn([100], dtype=torch.float32, device="cpu", requires_grad=True)
+        t_self = torch.randn([100], dtype=torch.float32, device="cpu")
 
         # 前向
         out = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
@@ -5977,21 +5946,12 @@ class TestCpuEagerVerify(TestCase):
                     self.assertFalse(_t.isnan().all(), f"output[{_i}] is all NaN")
         elif isinstance(out, torch.Tensor) and out.is_floating_point() and out.numel() > 0:
             self.assertFalse(out.isnan().all(), "output is all NaN")
-
-        # 反向
-        _out = out[0] if isinstance(out, (tuple, list)) else out
-        if isinstance(_out, torch.Tensor) and _out.is_floating_point() and _out.requires_grad:
-            grad_out = torch.ones_like(_out)
-            _out.backward(grad_out)
-            # 检查反向梯度合法性
-            if t_self.grad is not None:
-                self.assertFalse(t_self.grad.isnan().all(), "t_self.grad is all NaN")
 
     def test_cpu_aten_stft(self):
         """[cpu_eager] aten::stft"""
         op_fn = _cpu_op("stft")
         # 创建输入
-        t_self = torch.randn([100], dtype=torch.float32, device="cpu", requires_grad=True)
+        t_self = torch.randn([100], dtype=torch.float32, device="cpu")
 
         # 前向
         out = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
@@ -6003,15 +5963,6 @@ class TestCpuEagerVerify(TestCase):
                     self.assertFalse(_t.isnan().all(), f"output[{_i}] is all NaN")
         elif isinstance(out, torch.Tensor) and out.is_floating_point() and out.numel() > 0:
             self.assertFalse(out.isnan().all(), "output is all NaN")
-
-        # 反向
-        _out = out[0] if isinstance(out, (tuple, list)) else out
-        if isinstance(_out, torch.Tensor) and _out.is_floating_point() and _out.requires_grad:
-            grad_out = torch.ones_like(_out)
-            _out.backward(grad_out)
-            # 检查反向梯度合法性
-            if t_self.grad is not None:
-                self.assertFalse(t_self.grad.isnan().all(), "t_self.grad is all NaN")
 
     def test_cpu_aten_sub_Scalar(self):
         """[cpu_eager] aten::sub.Scalar"""
@@ -6765,7 +6716,7 @@ class TestCpuEagerVerify(TestCase):
         """[cpu_eager] aten::view_as_complex"""
         op_fn = _cpu_op("view_as_complex")
         # 创建输入
-        t_self = torch.randn([5, 2], dtype=torch.float32, device="cpu", requires_grad=True)
+        t_self = torch.randn([5, 2], dtype=torch.float32, device="cpu")
 
         # 前向
         out = op_fn(t_self)
@@ -6777,15 +6728,6 @@ class TestCpuEagerVerify(TestCase):
                     self.assertFalse(_t.isnan().all(), f"output[{_i}] is all NaN")
         elif isinstance(out, torch.Tensor) and out.is_floating_point() and out.numel() > 0:
             self.assertFalse(out.isnan().all(), "output is all NaN")
-
-        # 反向
-        _out = out[0] if isinstance(out, (tuple, list)) else out
-        if isinstance(_out, torch.Tensor) and _out.is_floating_point() and _out.requires_grad:
-            grad_out = torch.ones_like(_out)
-            _out.backward(grad_out)
-            # 检查反向梯度合法性
-            if t_self.grad is not None:
-                self.assertFalse(t_self.grad.isnan().all(), "t_self.grad is all NaN")
 
     def test_cpu_aten_where(self):
         """[cpu_eager] aten::where"""
