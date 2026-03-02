@@ -317,6 +317,21 @@ typedef struct aclrtMemUceInfo {
     size_t reserved[UCE_INFO_RESERVED_SIZE];
 } aclrtMemUceInfo;
 
+typedef enum {
+    ACL_RT_NO_ERROR = 0,
+    ACL_RT_ERROR_MEMORY = 1,
+    ACL_RT_ERROR_L2 = 2,
+    ACL_RT_ERROR_AICORE = 3,
+    ACL_RT_ERROR_LINK = 4,
+    ACL_RT_ERROR_OTHERS = 0xFFFF,
+} aclrtErrorType;
+
+typedef enum aclrtAicoreErrorType {
+    ACL_RT_AICORE_ERROR_UNKOWN,
+    ACL_RT_AICORE_ERROR_SW,
+    ACL_RT_AICORE_ERROR_HW_LOCAL,
+} aclrtAicoreErrorType;
+
 #define ACL_RT_MEM_UCE_INFO_MAX_NUM 20
 typedef struct aclrtMemUceInfoArray {
     size_t arraySize;
@@ -1163,16 +1178,16 @@ ACL_FUNC_VISIBILITY aclError aclrtPointerGetAttributes(const void *ptr,
                                                        aclrtPtrAttributes *attributes);
 
 /**
-      * @ingroup AscendCL
-      * @brief register an existing host memory range
-      *
-      * @param ptr [IN]     host pointer to memory to page-lock
-      * @param size [IN]    size in bytes of the address range to page-lock in bytes
-      * @param flag [IN]    flag for allocation request
-      *
-      * @retval ACL_SUCCESS The function is successfully executed.
-      * @retval OtherValues Failure
-      */
+ * @ingroup AscendCL
+ * @brief register an existing host memory range
+ *
+ * @param ptr [IN]     host pointer to memory to page-lock
+ * @param size [IN]    size in bytes of the address range to page-lock in bytes
+ * @param flag [IN]    flag for allocation request
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
 ACL_FUNC_VISIBILITY aclError aclrtHostRegisterV2(void *ptr, uint64_t size, uint32_t flag);
 
 /**
