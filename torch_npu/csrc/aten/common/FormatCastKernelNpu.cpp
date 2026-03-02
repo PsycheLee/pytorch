@@ -56,6 +56,7 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
             PTA_ERROR(ErrCode::NOT_SUPPORT));
     }
     return std::make_tuple(false, dstFormat, outputShape);
+}
 
 at::Tensor create_tensor_with_format_and_shape(c10::IntArrayRef baseSizes,
     c10::IntArrayRef storageSizes,
