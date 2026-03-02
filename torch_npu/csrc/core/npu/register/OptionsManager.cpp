@@ -238,20 +238,6 @@ uint32_t OptionsManager::CheckUseDesyncDebugEnable()
     return static_cast<uint32_t>(desyncDebugFlag);
 }
 
-bool OptionsManager::isACLGlobalLogOn(aclLogLevel level)
-{
-    const static int getACLGlobalLogLevel = []() -> int {
-        char* env_val = get_and_log_env("ASCEND_GLOBAL_LOG_LEVEL");
-        int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : ACL_ERROR;
-        std::unordered_map<int32_t, std::string> logLevelMode = getLogLevelMode();
-        if (logLevelMode.find(envFlag) == logLevelMode.end()) {
-            TORCH_CHECK(false, "ASCEND_GLOBAL_LOG_LEVEL should be 0, 1, 2, 3 or 4.", PTA_ERROR(ErrCode::VALUE));
-        }
-        return static_cast<int>(envFlag);
-    }();
-    return (getACLGlobalLogLevel <= level);
-}
-
 int64_t OptionsManager::GetRankId()
 {
     char* rankId_val = get_and_log_env("RANK");

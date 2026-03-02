@@ -42,6 +42,21 @@ void Logger::log(LoggingLevel level, const std::string& levelStr, const int log_
     if (ret < 0) {
         return;
     }
+    // record plog
+    if (isACLGlobalLogOn(ACL_DEBUG)) {
+        ASCEND_LOGD("[%s] %s", name_.c_str(), buffer);
+    } else if (isACLGlobalLogOn(ACL_INFO)) {
+        ASCEND_LOGI("[%s] %s", name_.c_str(), buffer);
+    } else if (isACLGlobalLogOn(ACL_WARNING)) {
+        ASCEND_LOGW("[%s] %s", name_.c_str(), buffer);
+    } else {
+        ASCEND_LOGE("[%s] %s", name_.c_str(), buffer);
+    }
+
+    if (level < allow_level_) {
+        return;
+    }
+
     struct timespec ts = {0};
     clock_gettime(CLOCK_REALTIME, &ts);
     struct tm tm = {0};
@@ -51,8 +66,8 @@ void Logger::log(LoggingLevel level, const std::string& levelStr, const int log_
     std::strftime(timeBuffer, sizeof(timeBuffer), "%Y-%m-%d %H:%M:%S", &tm);
 
     long nowMs = ts.tv_nsec / 1000000;
-
-    auto rank = c10_npu::option::OptionsManager::GetRankId();
+    char* rankId_val = std::getenv("RANK");
+    int64_t rank = (rankId_val != nullptr) ? strtol(rankId_val, nullptr, 10) : -1;
     std::ostringstream oss;
     if (rank != -1) {
         oss << "[rank:" << rank << "]:";
@@ -66,22 +81,11 @@ void Logger::log(LoggingLevel level, const std::string& levelStr, const int log_
     }
     std::cerr.write(s.c_str(), s.size());
     std::cerr.flush();
-
-    // plog
-    if (level == LoggingLevel::DEBUG) {
-        ASCEND_LOGD("[%s] %s", name_.c_str(), buffer);
-    } else if (level == LoggingLevel::INFO) {
-        ASCEND_LOGI("[%s] %s", name_.c_str(), buffer);
-    } else if (level == LoggingLevel::WARNING) {
-        ASCEND_LOGW("[%s] %s", name_.c_str(), buffer);
-    } else {
-        ASCEND_LOGE("[%s] %s", name_.c_str(), buffer);
-    }
 }
 
 void Logger::debug(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::DEBUG) {
+    if (allow_level_ > LoggingLevel::DEBUG && !isACLGlobalLogOn(ACL_DEBUG)) {
         return;
     }
     va_list args;
@@ -92,7 +96,7 @@ void Logger::debug(const char* format, ...)
 
 void Logger::info(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::INFO) {
+    if (allow_level_ > LoggingLevel::INFO && !isACLGlobalLogOn(ACL_INFO)) {
         return;
     }
     va_list args;
@@ -103,7 +107,7 @@ void Logger::info(const char* format, ...)
 
 void Logger::warn(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::WARNING) {
+    if (allow_level_ > LoggingLevel::WARNING && !isACLGlobalLogOn(ACL_WARNING)) {
         return;
     }
     va_list args;
@@ -114,7 +118,7 @@ void Logger::warn(const char* format, ...)
 
 void Logger::error(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::ERROR) {
+    if (allow_level_ > LoggingLevel::ERROR && !isACLGlobalLogOn(ACL_ERROR)) {
         return;
     }
     va_list args;
@@ -125,7 +129,7 @@ void Logger::error(const char* format, ...)
 
 void Logger::critical(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::CRITICAL) {
+    if (allow_level_ > LoggingLevel::CRITICAL && !isACLGlobalLogOn(ACL_ERROR)) {
         return;
     }
     va_list args;
@@ -136,7 +140,7 @@ void Logger::critical(const char* format, ...)
 
 void Logger::long_debug(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::DEBUG) {
+    if (allow_level_ > LoggingLevel::DEBUG && !isACLGlobalLogOn(ACL_DEBUG)) {
         return;
     }
     va_list args;
@@ -147,7 +151,7 @@ void Logger::long_debug(const char* format, ...)
 
 void Logger::long_info(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::INFO) {
+    if (allow_level_ > LoggingLevel::INFO && !isACLGlobalLogOn(ACL_INFO)) {
         return;
     }
     va_list args;
@@ -158,7 +162,7 @@ void Logger::long_info(const char* format, ...)
 
 void Logger::long_warn(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::WARNING) {
+    if (allow_level_ > LoggingLevel::WARNING && !isACLGlobalLogOn(ACL_WARNING)) {
         return;
     }
     va_list args;
@@ -169,7 +173,7 @@ void Logger::long_warn(const char* format, ...)
 
 void Logger::long_error(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::ERROR) {
+    if (allow_level_ > LoggingLevel::ERROR && !isACLGlobalLogOn(ACL_ERROR)) {
         return;
     }
     va_list args;
@@ -180,7 +184,7 @@ void Logger::long_error(const char* format, ...)
 
 void Logger::long_critical(const char* format, ...)
 {
-    if (allow_level_ > LoggingLevel::CRITICAL) {
+    if (allow_level_ > LoggingLevel::CRITICAL && !isACLGlobalLogOn(ACL_ERROR)) {
         return;
     }
     va_list args;

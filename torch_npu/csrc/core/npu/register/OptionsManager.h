@@ -66,12 +66,6 @@ static std::unordered_map<int32_t, std::string> getDesyncDebugMode()
     return desyncDebugMode;
 }
 
-static std::unordered_map<int32_t, std::string> getLogLevelMode()
-{
-    std::unordered_map<int32_t, std::string> logLevelMode = {{0, "debug"}, {1, "info"}, {2, "warning"}, {3, "error"}, {4, "null"}};
-    return logLevelMode;
-}
-
 static std::unordered_map<int32_t, std::string> getMemoryCacheMode()
 {
     std::unordered_map<int32_t, std::string> memoryCacheMode = {{0, "open"}, {1, "close"}};
@@ -109,7 +103,6 @@ public:
     static int32_t GetACLDeviceSyncTimeout();
     static uint32_t CheckUseHcclAsyncErrorHandleEnable();
     static uint32_t CheckUseDesyncDebugEnable();
-    C10_NPU_API static bool isACLGlobalLogOn(aclLogLevel level);
     static int64_t GetRankId();
     static char *GetNslbPath();
     static bool CheckStatusSaveEnable();
