@@ -30,7 +30,6 @@ from torch._inductor.utils import (
     get_kernel_metadata,
 )
 from torch._inductor.virtualized import V
-from torch._dynamo.device_interface import get_interface_for_device
 from torch_mlir.compiler_utils import OutputType
 from torch._functorch.aot_autograd import (
     set_model_name,
@@ -47,11 +46,19 @@ from ...npu.utils import (
     get_num_call_functions,
     to_folder
 )
+from torch._dynamo.device_interface import get_interface_for_device
 from ..torch_mlir_patch import stateless_fx_import
-from ...npu.codegen.mlir import create_fx_from_snodes_by_traced_graph, NpuMlirScheduling, NpuMlirKernel
+from ...npu.codegen.mlir import (
+    create_fx_from_snodes_by_traced_graph,
+    NpuMlirScheduling,
+    NpuMlirKernel,
+    NpuTritonKernel,
+)
+from torch._inductor.codegen.simd import SIMDKernelFeatures, MultiKernel
 
 try:
     from akg.kernel import Kernel as MlirKernel
+    print("ok")
 except ImportError:
     logger.warning("akg is not installed, install it first.")
 
@@ -103,6 +110,8 @@ class AkgCompiler:
             self.compile_success = True
         except Exception as e:
             self.compile_success = False
+
+            # 构造 fallback callable
             self.fallback_call = self._build_fx_fallback()
 
             logger.warning(
@@ -156,6 +165,7 @@ class AkgKernel(NpuMlirKernel):
     def codegen_kernel(self, name=None):
         code = IndentedBuffer()
 
+
         scalarize_tensor_ops_on_scalars(self._gm_with_prim_cast)
         set_model_name(f'MODEL_NAME')
         *_, model_name, nth_graph = get_aot_compilation_context()
@@ -176,11 +186,38 @@ class AkgScheduling(NpuMlirScheduling):
 
     def __init__(self, sched: Scheduler):
         super().__init__(sched)
-    
-    def codegen_node_schedule(self, kernel_features, nodes):
+
+    def codegen_node_schedule(self, kernel_features: SIMDKernelFeatures, nodes):
+        """与 MLIR 后端保持一致的 FX 图生成流程：先执行预处理填充 removed_buffers/inplaced_to_remove，再 create_fx。"""
         node_schedule = kernel_features.node_schedule
 
-        traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes, None)
+        # 与 MLIR 相同：使用 NpuTritonKernel 执行预处理（select_tiling -> codegen_node_schedule_with_kernel）
+        # 以正确填充 V.graph.removed_buffers / inplaced_to_remove，否则 create_fx 会生成不同的 call_outputs/outputs
+        tiling = self.select_tiling(
+            node_schedule, kernel_features.numel, kernel_features.reduction_numel
+        )
+        _orig_kernel_type = self.kernel_type
+        self.kernel_type = NpuTritonKernel
+        try:
+            kernels = self.create_kernel_choices(
+                kernel_features, [tiling], {"features": kernel_features}
+            )
+            for kernel in kernels:
+                self.codegen_node_schedule_with_kernel(node_schedule, kernel)
+            MultiKernel.merge_workspaces_inplace(kernels)
+            for kernel in kernels:
+                V.graph.removed_buffers |= kernel.removed_buffers
+                V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
+            if not anir_config.traced_graph_cache:
+                anir_config.traced_graph_cache = "traced_graph_cache"
+            os.makedirs(
+                os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR", ""), anir_config.traced_graph_cache),
+                exist_ok=True,
+            )
+            traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes, kernels[0])
+        finally:
+            self.kernel_type = _orig_kernel_type
+
         akg_kernel = AkgKernel(traced_graph, nodes, call_args, **compile_kwargs)
         with V.set_kernel_handler(akg_kernel):
             src_code = akg_kernel.codegen_kernel()
@@ -189,10 +226,10 @@ class AkgScheduling(NpuMlirScheduling):
 
         for node in kernel_features.scheduler_nodes():
             node.mark_run()
-        
+
         self.codegen_comment(node_schedule)
         akg_kernel.call_kernel(kernel_name, None)
-        
+
         self.scheduler.free_buffers()
 
     def define_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
@@ -220,12 +257,18 @@ class AkgScheduling(NpuMlirScheduling):
                 kernel_suffix = wrapper.next_kernel_suffix()
                 kernel_name = "_".join(["akg", fused_name, kernel_suffix])
             
+
+
             is_dynamic = mlir_kernel._is_dynamic
             current_device = V.graph.get_current_device_or_throw()
-            
+            # 获取设备型号信息（如 Ascend910B）
             device_interface = get_interface_for_device(current_device.type)
             device = torch.device(current_device.type, current_device.index)
-            device_name = device_interface.get_compute_capability(device)
+            device_name = device_interface.get_compute_capability(device)  # 返回设备名称，如 "Ascend910B"
+            print("打印设备信息：")
+            print("device_str:", current_device.type)
+            print("device_index:", current_device.index)
+            print("device_name:", device_name)
             
             traced_graph_hash = code_hash(
                 traced_graph.print_readable(print_output=False) + kernel_name
@@ -235,6 +278,9 @@ class AkgScheduling(NpuMlirScheduling):
 
             if num_call_functions <= 1 or kernel_name in anir_config.force_fallback_kernel_names:
                 mode = "complete_fallback"
+                print(f"[AKG] define_kernel: 强制切换到 complete_fallback 模式, num_call_functions={num_call_functions}, kernel_name={kernel_name}", flush=True)
+            
+            print(f"[AKG] define_kernel: kernel_name={kernel_name}, traced_graph_hash={traced_graph_hash}, is_dynamic={is_dynamic}, num_outputs={mlir_kernel.num_outputs}, mode={mode}", flush=True)
 
             kernel_meta = {
                 'device_str': current_device.type,
@@ -250,7 +296,7 @@ class AkgScheduling(NpuMlirScheduling):
                 'num_call_functions': get_num_call_functions(mlir_kernel._gm),
             }
 
-            print(f"[AKG] define_kernel: kernel_meta prepared - device={kernel_meta['device_str']}:{kernel_meta['device_index']}, device_name={kernel_meta.get('device_name')}, traced_graph_cache={kernel_meta['traced_graph_cache']}", flush=True)
+            print(f"[AKG] define_kernel: kernel_meta prepared - device={kernel_meta['device_str']}:{kernel_meta['device_index']}, traced_graph_cache={kernel_meta['traced_graph_cache']}", flush=True)
 
             wrapper.src_to_kernel[kernel_key] = kernel_name
             subs_name = kernel_name if config.triton.unique_kernel_names else "akg_"
@@ -277,7 +323,7 @@ class AkgScheduling(NpuMlirScheduling):
                 metadata_comment = f'"""\n{mlir_kernel._gm.print_readable(print_output=False)}\n"""'
                 wrapper.define_kernel(kernel_name, compile_wrapper.getvalue(), metadata_comment)
             else:
-                # TODO
+                # default 模式: TODO
                 src_code = src_code.replace("MODEL_NAME", kernel_name)
                 _basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
                 compile_wrapper.writeline(f"async_compile.akg_auto_fallback({subs_name!r}, '''")

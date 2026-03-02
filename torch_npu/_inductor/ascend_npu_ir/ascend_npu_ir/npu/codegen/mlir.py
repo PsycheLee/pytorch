@@ -134,6 +134,9 @@ class NpuMlirKernel(Kernel):
             f"builtin.module(torch-lower-to-backend-contract)",
             "Lowering TorchFX IR -> Torch Backend IR",
         )
+        print(f"===== [Torch Dialect] Before Lower | kernel: mlir_{_fused_name} =====")
+        print("mlir_module", mlir_module)
+        print(f"===== [Torch Dialect] Before Lower End | kernel: mlir_{_fused_name} =====")
 
         with mlir_module.context:
             for func in mlir_module.body.operations:
