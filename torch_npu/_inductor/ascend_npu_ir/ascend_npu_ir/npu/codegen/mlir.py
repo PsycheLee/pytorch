@@ -360,7 +360,7 @@ class NpuMlirScheduling(SIMDScheduling):
                 dump_path = os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR"), anir_config.traced_graph_cache, str(current_device.index), traced_graph_hash)
                 if not os.path.exists(dump_path):
                     os.makedirs(dump_path, exist_ok=True)
-                    if anir_config.fallback_folder_expand:
+                    if anir_config.fallback_fold_expand:
                         fold_expand(traced_graph)
                         to_folder(traced_graph, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
                     else:
