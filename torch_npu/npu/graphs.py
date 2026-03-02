@@ -11,8 +11,9 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional, Tuple
 
 import torch
-import torch_npu._C
 from torch.fx.node import has_side_effect
+
+import torch_npu._C
 from torch_npu._C import _weak_ref_tensor as TensorWeakRef
 from torch_npu.utils._error_code import ErrCode, pta_error
 from torch_npu._compiler._config import force_npugraph_gc
