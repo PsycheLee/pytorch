@@ -85,7 +85,6 @@ enum class ErrCode {
     GE = 300
 };
 
-static std::string getCurrentTimestamp();
 std::string formatErrorCode(SubModule submodule, ErrCode errorCode);
 
 #define PTA_ERROR(error) formatErrorCode(SubModule::PTA, error)
@@ -127,9 +126,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
     if ((error_code_peek) != ACL_ERROR_NONE) {                               \
         error_code = error_code_peek;                                        \
     }                                                                        \
-    std::string device_error_msg = c10_npu::handleDeviceError(error_code);   \
-    std::string device_error_verbose = c10_npu::cacheDeviceErrorVerboseMsg(); \
-    device_error_msg += device_error_verbose;                                \
+    std::string device_error_msg = c10_npu::getDeviceErrorMessage(error_code); \
     if (!device_error_msg.empty()) {                                         \
         TORCH_CHECK(                                                         \
             false,                                                           \
@@ -154,9 +151,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                 if ((error_code_peek) != ACL_ERROR_NONE) {                   \
                     error_code = error_code_peek;                            \
                 }                                                            \
-                device_error_msg = c10_npu::handleDeviceError(error_code);   \
-                std::string device_error_verbose = c10_npu::cacheDeviceErrorVerboseMsg(); \
-                device_error_msg += device_error_verbose;                        \
+                device_error_msg = c10_npu::getDeviceErrorMessage(error_code); \
             }                                                                \
             if (((error_code) == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) && (device_error_msg.empty())) {              \
                 static auto feature_not_support_warn_once = []() {               \
@@ -276,6 +271,7 @@ using AclrtErrorInfoStorage = typename std::conditional<
     aclrtErrorInfo,
     AclrtErrorInfoOpaque>::type;
 
+
 struct MemUceInfo {
     int device;
     aclrtMemUceInfo info[MAX_MEM_UCE_INFO_ARRAY_SIZE];
@@ -335,17 +331,13 @@ std::string handleLinkError(int errorCode);
 
 std::string handleHcclOpRetryFailed(int errorCode);
 
-std::string handleDeviceError(int errorCode);
+std::string getDeviceErrorMessage(int errorCode);
 
 std::string handleSuspectRemoteError(int errorCode);
 
 bool isCannOOM(const std::string &errMsg);
 
-std::string cacheDeviceErrorVerboseMsg();
-
-void set_device_error_info(const DeviceErrorInfo& info);
-
-DeviceErrorInfo get_device_error_info();
+bool ShouldAppendDeviceErrorVerbose();
 
 void clear_device_error_info();
 
