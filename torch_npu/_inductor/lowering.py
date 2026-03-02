@@ -173,44 +173,7 @@ def _init_set(input_list, output_set):
                 output_set.add(other_fn)
 
 
-def _register_npu_inductor_fallbacks():
-    enable_fallback_list = os.environ.get('ENABLE_FALLBACK_LIST', '1').lower() in ('1', 'true', 'yes')
-    if get_soc_version() >= Ascend910_9391 and enable_fallback_list:
-        for op in lowering.lowerings:
-            if op in FALLBACK_LIST and op not in decompositions \
-                and isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-                make_fallback(op)
-        log.info(f"[npu|inductor|lowering|fallback] with FALLBACK_LIST, len(lowerings): {len(lowerings)}, "
-                 f"len(FALLBACK_LIST): {len(FALLBACK_LIST)}, make_fallback finished.")
-    else:
-        gen_set = set()
-        _init_set(GENERATE_LIST, gen_set)
-        # 把不在白名单的op fallback
-        fallback_list = set()
-        for op in lowerings:
-            if op not in decompositions and op not in gen_set:
-                if isinstance(op, torch._ops.OpOverloadPacket) or \
-                        isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-                    flag = False
-                    for gens in GENERATE_LIST2:
-                        if str(op).find(gens) != -1:
-                            flag = True
-                    if flag:
-                        continue
-                    else:
-                        make_fallback(op)
-                        fallback_list.add(str(op))
-        log.info(f"[npu|inductor|lowering|fallback] with GENERATE_LIST, len(lowerings): {len(lowerings)}, "
-                 f"len(fallback_list): {len(fallback_list)}, make_fallback finished.")
-            
-    # 把需要overload的op在lowering里删除
-    overload_op_set = set()
-    _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
-
-    for op in overload_op_set:
-        if op in lowerings:
-            del lowerings[op]
-
+def _register_npu_custom_lowerings():
     if npu_config.dump_fx_graph:
         from .lowering_fx import _register_npu_inductor_fallbacks_fx
         (squeeze, expand, view, unsqueeze, _validate_dim, full_like, mul, div, rsqrt, add, square, sub) = _register_npu_inductor_fallbacks_fx(make_reduction)
@@ -963,3 +926,84 @@ def _register_npu_inductor_fallbacks():
             kernel_args={**kwargs, **constant_args},
         )
         return {key: val for key, val in kwargs.items() if isinstance(val, TensorBox)}
+
+
+def _fallback_ops_with_meta():
+    """
+    Fallback all ops that have a Meta implementation but are not yet in lowerings
+    """
+    for op_name in torch._C._dispatch_get_all_op_names():
+        if not (torch._C._dispatch_has_kernel_for_dispatch_key(op_name, "Meta") or
+                torch._C._dispatch_has_kernel_for_dispatch_key(op_name, "CompositeImplicitAutograd")):
+            continue
+        try:
+            namespace, name_with_overload = op_name.split("::", 1)
+            name, overload = name_with_overload.split(".", 1) if "." in name_with_overload else (name_with_overload, "default")
+            op_overload = getattr(getattr(getattr(torch.ops, namespace, None), name, None), overload, None)
+        except (ValueError, AttributeError) as e:
+            continue
+        
+        if op_overload is None or not isinstance(op_overload, torch._ops.OpOverload):
+            continue
+        if op_overload is lowerings or op_overload in decompositions:
+            continue
+        make_fallback(op_overload)
+        FALLBACK_LIST.append(op_overload)
+
+
+def _register_npu_inductor_fallbacks():
+    if os.environ.get("NPU_INDUCTOR_FALLBACK_ALL", "0") == "1":
+        gen_set = set()
+        _init_set(GENERATE_LIST, gen_set)
+        overload_op_set = set()
+        _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
+
+        ops_to_fallback = list(filter(
+            lambda op: op not in decompositions and
+                       isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)) and
+                       not isinstance(op, torch._higher_order_ops.triton_kernel_wrap.TritonKernelWrapperMutation),
+            lowerings
+        ))
+        for op in ops_to_fallback:
+            make_fallback(op)
+            FALLBACK_LIST.append(op)
+        _fallback_ops_with_meta()
+    else:
+        enable_fallback_list = os.environ.get('ENABLE_FALLBACK_LIST', '1').lower() in ('1', 'true', 'yes')
+        if get_soc_version() >= Ascend910_9391 and enable_fallback_list:
+            for op in lowering.lowerings:
+                if op in FALLBACK_LIST and op not in decompositions \
+                    and isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+                    make_fallback(op)
+            log.info(f"[npu|inductor|lowering|fallback] with FALLBACK_LIST, len(lowerings): {len(lowerings)}, "
+                    f"len(FALLBACK_LIST): {len(FALLBACK_LIST)}, make_fallback finished.")
+        else:
+            gen_set = set()
+            _init_set(GENERATE_LIST, gen_set)
+            # 把不在白名单的op fallback
+            fallback_list = set()
+            for op in lowerings:
+                if op not in decompositions and op not in gen_set:
+                    if isinstance(op, torch._ops.OpOverloadPacket) or \
+                            isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+                        flag = False
+                        for gens in GENERATE_LIST2:
+                            if str(op).find(gens) != -1:
+                                flag = True
+                        if flag:
+                            continue
+                        else:
+                            make_fallback(op)
+                            fallback_list.add(str(op))
+            log.info(f"[npu|inductor|lowering|fallback] with GENERATE_LIST, len(lowerings): {len(lowerings)}, "
+                    f"len(fallback_list): {len(fallback_list)}, make_fallback finished.")
+                
+        # 把需要overload的op在lowering里删除
+        overload_op_set = set()
+        _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
+
+        for op in overload_op_set:
+            if op in lowerings:
+                del lowerings[op]
+        
+        _register_npu_custom_lowerings()
