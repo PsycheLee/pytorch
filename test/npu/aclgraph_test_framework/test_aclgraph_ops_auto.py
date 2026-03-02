@@ -326,8 +326,8 @@ class TestAclgraphNativeOps(TestCase):
             gc.collect()
             torch.npu.empty_cache()
 
-    def test_aclgraph_aten__fft_r2c_fwd_bwd(self):
-        """[graph_capture_bwd] aten::_fft_r2c"""
+    def test_aclgraph_aten__fft_r2c_fwd(self):
+        """[graph_capture] aten::_fft_r2c"""
         op_name = "aten::_fft_r2c"
         g = None
         try:
@@ -335,44 +335,33 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("_fft_r2c")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="npu", requires_grad=True)
+                t_self = torch.randn([4, 16], dtype=torch.float32, device="npu")
                 out_e = op_fn(t_self, [0], 0, False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, [0], 0, False)
                 torch.npu.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
                     out_st = op_fn(t_self_st, [0], 0, False)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
-
-                # Backward comparison (temporarily disabled)
-                out_e_0 = _npu_first_float_tensor(out_e)
-                grad_out = torch.ones_like(out_e_0, device="npu")
-                out_e_0.backward(grad_out.clone())
-                _npu_first_float_tensor(out_st).backward(grad_out.clone())
-                torch.npu.synchronize()
-                # if t_self.grad is not None and t_self_st.grad is not None:
-                #     self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-                del out_e_0, grad_out
                 del out_e, out_st
                 del g; g = None
                 torch.npu.synchronize()  # 等 del g 触发的 NPU 侧 destroy 完成
                 gc.collect()
                 torch.npu.empty_cache()
 
-            _report.record(op_name, "official", "graph_capture_bwd", "PASS")
+            _report.record(op_name, "official", "graph_capture", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture", "FAIL", traceback.format_exc())
             raise
         finally:
             # 异常时兜底：将所有 NPU tensor 引用置 None，防止污染后续测试
             out_e = out_st = None
-            out_e_0 = grad_out = None
             t_self = t_self_st = None
             if g is not None:
                 del g
@@ -389,7 +378,7 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("_linalg_svd")
 
             for trial in range(3):
-                A = torch.randn([4, 16], dtype=torch.float16, device="npu", requires_grad=True)
+                A = torch.randn([4, 16], dtype=torch.float32, device="npu", requires_grad=True)
                 out_e = op_fn(A, False, True, driver=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -2519,16 +2508,16 @@ class TestAclgraphNativeOps(TestCase):
 
             for trial in range(3):
                 t_self = torch.randint(0, 10, [5], dtype=torch.int64, device="npu")
-                out_e = op_fn(t_self, weights=None, minlength=0)
+                out_e = op_fn(t_self, weights=None, minlength=15)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, weights=None, minlength=0)
+                        _ = op_fn(t_self, weights=None, minlength=15)
                 torch.npu.synchronize()
                 t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
-                    out_st = op_fn(t_self_st, weights=None, minlength=0)
+                    out_st = op_fn(t_self_st, weights=None, minlength=15)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
@@ -3573,54 +3562,48 @@ class TestAclgraphNativeOps(TestCase):
             gc.collect()
             torch.npu.empty_cache()
 
-    def test_aclgraph_aten_complex_fwd_bwd(self):
-        """[make_graphed] aten::complex"""
+    def test_aclgraph_aten_complex_fwd(self):
+        """[graph_capture] aten::complex"""
         op_name = "aten::complex"
-        graphed_fn = None
+        g = None
         try:
             torch.npu.set_device(6)
             op_fn = _npu_op("complex")
 
-            def fn(real, imag):
-                return op_fn(real, imag)
-
-            real_s = torch.randn([5, 1], dtype=torch.float16, device="npu", requires_grad=True)
-            imag_s = torch.randn([5], dtype=torch.float16, device="npu", requires_grad=True)
-            graphed_fn = torch_npu.npu.make_graphed_callables(fn, (real_s, imag_s,))
-
-            for _ in range(3):
-                real_data = torch.randn([5, 1], dtype=torch.float16, device="npu")
-                imag_data = torch.randn([5], dtype=torch.float16, device="npu")
-                real_e = real_data.clone().requires_grad_(True)
-                imag_e = imag_data.clone().requires_grad_(True)
-                out_e = op_fn(real_e, imag_e)
-                out_e_0 = _npu_first_float_tensor(out_e)
-                grad_out = torch.ones_like(out_e_0, device="npu")
-                out_e_0.backward(grad_out)
-                real_g = real_data.clone().requires_grad_(True)
-                imag_g = imag_data.clone().requires_grad_(True)
-                out_g = graphed_fn(real_g, imag_g)
-                _npu_first_float_tensor(out_g).backward(grad_out)
-                # _npu_assert_outputs_equal(self, out_g, out_e)
-                # if real_e.grad is not None and real_g.grad is not None:
-                #     self.assertEqual(real_g.grad.cpu(), real_e.grad.cpu(), atol=1e-3, rtol=1e-3)
-                # if imag_e.grad is not None and imag_g.grad is not None:
-                #     self.assertEqual(imag_g.grad.cpu(), imag_e.grad.cpu(), atol=1e-3, rtol=1e-3)
+            for trial in range(3):
+                real = torch.randn([5, 1], dtype=torch.float16, device="npu")
+                imag = torch.randn([5], dtype=torch.float16, device="npu")
+                out_e = op_fn(real, imag)
+                s = torch.npu.Stream()
+                with torch.npu.stream(s):
+                    for _ in range(3):
+                        _ = op_fn(real, imag)
                 torch.npu.synchronize()
-                del out_e, out_e_0, out_g, grad_out
+                real_st = real.clone()
+                imag_st = imag.clone()
+                g = torch.npu.NPUGraph()
+                with torch.npu.graph(g):
+                    out_st = op_fn(real_st, imag_st)
+                g.replay()
+                torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
+                # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
+                del out_e, out_st
+                del g; g = None
+                torch.npu.synchronize()  # 等 del g 触发的 NPU 侧 destroy 完成
+                gc.collect()
+                torch.npu.empty_cache()
 
-            _report.record(op_name, "official", "make_graphed", "PASS")
+            _report.record(op_name, "official", "graph_capture", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "make_graphed", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture", "FAIL", traceback.format_exc())
             raise
         finally:
             # 异常时兜底：将所有 NPU tensor 引用置 None，防止污染后续测试
-            out_e = out_e_0 = out_g = grad_out = None
-            real_data = real_e = real_g = None
-            imag_data = imag_e = imag_g = None
-            real_s = None
-            imag_s = None
-            graphed_fn = None
+            out_e = out_st = None
+            real = real_st = None
+            imag = imag_st = None
+            if g is not None:
+                del g
             torch.npu.synchronize()
             gc.collect()
             torch.npu.empty_cache()
@@ -6752,7 +6735,7 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("linalg_qr")
 
             for trial in range(3):
-                t_self = torch.randn([5, 5], dtype=torch.float16, device="npu", requires_grad=True)
+                t_self = torch.randn([5, 5], dtype=torch.float32, device="npu", requires_grad=True)
                 out_e = op_fn(t_self, 'reduced')
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -6806,8 +6789,8 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("linalg_solve_triangular")
 
             for trial in range(3):
-                t_self = torch.randn([3, 3], dtype=torch.float16, device="npu", requires_grad=True)
-                B = torch.randn([3, 1], dtype=torch.float16, device="npu", requires_grad=True)
+                t_self = torch.randn([3, 3], dtype=torch.float32, device="npu", requires_grad=True)
+                B = torch.randn([3, 1], dtype=torch.float32, device="npu", requires_grad=True)
                 out_e = op_fn(t_self, B, upper=False, left=True, unitriangular=False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -9908,54 +9891,48 @@ class TestAclgraphNativeOps(TestCase):
             gc.collect()
             torch.npu.empty_cache()
 
-    def test_aclgraph_aten_polar_fwd_bwd(self):
-        """[make_graphed] aten::polar"""
+    def test_aclgraph_aten_polar_fwd(self):
+        """[graph_capture] aten::polar"""
         op_name = "aten::polar"
-        graphed_fn = None
+        g = None
         try:
             torch.npu.set_device(6)
             op_fn = _npu_op("polar")
 
-            def fn(abs, angle):
-                return op_fn(abs, angle)
-
-            abs_s = torch.randn([5, 1], dtype=torch.float16, device="npu", requires_grad=True)
-            angle_s = torch.randn([5], dtype=torch.float16, device="npu", requires_grad=True)
-            graphed_fn = torch_npu.npu.make_graphed_callables(fn, (abs_s, angle_s,))
-
-            for _ in range(3):
-                abs_data = torch.randn([5, 1], dtype=torch.float16, device="npu")
-                angle_data = torch.randn([5], dtype=torch.float16, device="npu")
-                abs_e = abs_data.clone().requires_grad_(True)
-                angle_e = angle_data.clone().requires_grad_(True)
-                out_e = op_fn(abs_e, angle_e)
-                out_e_0 = _npu_first_float_tensor(out_e)
-                grad_out = torch.ones_like(out_e_0, device="npu")
-                out_e_0.backward(grad_out)
-                abs_g = abs_data.clone().requires_grad_(True)
-                angle_g = angle_data.clone().requires_grad_(True)
-                out_g = graphed_fn(abs_g, angle_g)
-                _npu_first_float_tensor(out_g).backward(grad_out)
-                # _npu_assert_outputs_equal(self, out_g, out_e)
-                # if abs_e.grad is not None and abs_g.grad is not None:
-                #     self.assertEqual(abs_g.grad.cpu(), abs_e.grad.cpu(), atol=1e-3, rtol=1e-3)
-                # if angle_e.grad is not None and angle_g.grad is not None:
-                #     self.assertEqual(angle_g.grad.cpu(), angle_e.grad.cpu(), atol=1e-3, rtol=1e-3)
+            for trial in range(3):
+                abs = torch.randn([5, 1], dtype=torch.float32, device="npu")
+                angle = torch.randn([5], dtype=torch.float32, device="npu")
+                out_e = op_fn(abs, angle)
+                s = torch.npu.Stream()
+                with torch.npu.stream(s):
+                    for _ in range(3):
+                        _ = op_fn(abs, angle)
                 torch.npu.synchronize()
-                del out_e, out_e_0, out_g, grad_out
+                abs_st = abs.clone()
+                angle_st = angle.clone()
+                g = torch.npu.NPUGraph()
+                with torch.npu.graph(g):
+                    out_st = op_fn(abs_st, angle_st)
+                g.replay()
+                torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
+                # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
+                del out_e, out_st
+                del g; g = None
+                torch.npu.synchronize()  # 等 del g 触发的 NPU 侧 destroy 完成
+                gc.collect()
+                torch.npu.empty_cache()
 
-            _report.record(op_name, "official", "make_graphed", "PASS")
+            _report.record(op_name, "official", "graph_capture", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "make_graphed", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture", "FAIL", traceback.format_exc())
             raise
         finally:
             # 异常时兜底：将所有 NPU tensor 引用置 None，防止污染后续测试
-            out_e = out_e_0 = out_g = grad_out = None
-            abs_data = abs_e = abs_g = None
-            angle_data = angle_e = angle_g = None
-            abs_s = None
-            angle_s = None
-            graphed_fn = None
+            out_e = out_st = None
+            abs = abs_st = None
+            angle = angle_st = None
+            if g is not None:
+                del g
             torch.npu.synchronize()
             gc.collect()
             torch.npu.empty_cache()
@@ -11606,7 +11583,7 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("slogdet")
 
             for trial in range(3):
-                t_self = torch.randn([5, 5], dtype=torch.float16, device="npu")
+                t_self = torch.randn([5, 5], dtype=torch.float32, device="npu")
                 out_e = op_fn(t_self)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -12273,8 +12250,8 @@ class TestAclgraphNativeOps(TestCase):
             gc.collect()
             torch.npu.empty_cache()
 
-    def test_aclgraph_aten_stft_fwd_bwd(self):
-        """[graph_capture_bwd] aten::stft"""
+    def test_aclgraph_aten_stft_fwd(self):
+        """[graph_capture] aten::stft"""
         op_name = "aten::stft"
         g = None
         try:
@@ -12282,44 +12259,33 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("stft")
 
             for trial in range(3):
-                t_self = torch.randn([100], dtype=torch.float32, device="npu", requires_grad=True)
+                t_self = torch.randn([100], dtype=torch.float32, device="npu")
                 out_e = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 torch.npu.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
                     out_st = op_fn(t_self_st, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
-
-                # Backward comparison (temporarily disabled)
-                out_e_0 = _npu_first_float_tensor(out_e)
-                grad_out = torch.ones_like(out_e_0, device="npu")
-                out_e_0.backward(grad_out.clone())
-                _npu_first_float_tensor(out_st).backward(grad_out.clone())
-                torch.npu.synchronize()
-                # if t_self.grad is not None and t_self_st.grad is not None:
-                #     self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-                del out_e_0, grad_out
                 del out_e, out_st
                 del g; g = None
                 torch.npu.synchronize()  # 等 del g 触发的 NPU 侧 destroy 完成
                 gc.collect()
                 torch.npu.empty_cache()
 
-            _report.record(op_name, "official", "graph_capture_bwd", "PASS")
+            _report.record(op_name, "official", "graph_capture", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture", "FAIL", traceback.format_exc())
             raise
         finally:
             # 异常时兜底：将所有 NPU tensor 引用置 None，防止污染后续测试
             out_e = out_st = None
-            out_e_0 = grad_out = None
             t_self = t_self_st = None
             if g is not None:
                 del g
@@ -12327,8 +12293,8 @@ class TestAclgraphNativeOps(TestCase):
             gc.collect()
             torch.npu.empty_cache()
 
-    def test_aclgraph_aten_stft_fwd_bwd(self):
-        """[graph_capture_bwd] aten::stft"""
+    def test_aclgraph_aten_stft_fwd(self):
+        """[graph_capture] aten::stft"""
         op_name = "aten::stft"
         g = None
         try:
@@ -12336,44 +12302,33 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("stft")
 
             for trial in range(3):
-                t_self = torch.randn([100], dtype=torch.float32, device="npu", requires_grad=True)
+                t_self = torch.randn([100], dtype=torch.float32, device="npu")
                 out_e = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 torch.npu.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.npu.NPUGraph()
                 with torch.npu.graph(g):
                     out_st = op_fn(t_self_st, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 g.replay()
                 torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
                 # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
-
-                # Backward comparison (temporarily disabled)
-                out_e_0 = _npu_first_float_tensor(out_e)
-                grad_out = torch.ones_like(out_e_0, device="npu")
-                out_e_0.backward(grad_out.clone())
-                _npu_first_float_tensor(out_st).backward(grad_out.clone())
-                torch.npu.synchronize()
-                # if t_self.grad is not None and t_self_st.grad is not None:
-                #     self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-                del out_e_0, grad_out
                 del out_e, out_st
                 del g; g = None
                 torch.npu.synchronize()  # 等 del g 触发的 NPU 侧 destroy 完成
                 gc.collect()
                 torch.npu.empty_cache()
 
-            _report.record(op_name, "official", "graph_capture_bwd", "PASS")
+            _report.record(op_name, "official", "graph_capture", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture", "FAIL", traceback.format_exc())
             raise
         finally:
             # 异常时兜底：将所有 NPU tensor 引用置 None，防止污染后续测试
             out_e = out_st = None
-            out_e_0 = grad_out = None
             t_self = t_self_st = None
             if g is not None:
                 del g
@@ -12957,8 +12912,8 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("triangular_solve")
 
             for trial in range(3):
-                t_self = torch.randn([5, 1], dtype=torch.float16, device="npu", requires_grad=True)
-                A = torch.randn([5, 5], dtype=torch.float16, device="npu", requires_grad=True)
+                t_self = torch.randn([5, 1], dtype=torch.float32, device="npu", requires_grad=True)
+                A = torch.randn([5, 5], dtype=torch.float32, device="npu", requires_grad=True)
                 out_e = op_fn(t_self, A, True, False, False)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -13362,7 +13317,7 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("upsample_bilinear2d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="npu", requires_grad=True)
+                t_self = torch.randn([1, 3, 8, 8], dtype=torch.float16, device="npu", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 2, False, None, None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -13416,7 +13371,7 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("upsample_linear1d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="npu", requires_grad=True)
+                t_self = torch.randn([1, 3, 8], dtype=torch.float16, device="npu", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 1, False, None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -13470,7 +13425,7 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("upsample_nearest1d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="npu", requires_grad=True)
+                t_self = torch.randn([1, 3, 8], dtype=torch.float16, device="npu", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 1, None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -13524,7 +13479,7 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("upsample_nearest2d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="npu", requires_grad=True)
+                t_self = torch.randn([1, 3, 8, 8], dtype=torch.float16, device="npu", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 2, None, None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -13578,7 +13533,7 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("upsample_nearest3d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="npu", requires_grad=True)
+                t_self = torch.randn([1, 3, 4, 8, 8], dtype=torch.float16, device="npu", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 3, None, None, None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -13686,7 +13641,7 @@ class TestAclgraphNativeOps(TestCase):
             op_fn = _npu_op("upsample_trilinear3d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="npu", requires_grad=True)
+                t_self = torch.randn([1, 3, 4, 8, 8], dtype=torch.float16, device="npu", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 3, False, None, None, None)
                 s = torch.npu.Stream()
                 with torch.npu.stream(s):
@@ -13891,46 +13846,45 @@ class TestAclgraphNativeOps(TestCase):
             gc.collect()
             torch.npu.empty_cache()
 
-    def test_aclgraph_aten_view_as_complex_fwd_bwd(self):
-        """[make_graphed] aten::view_as_complex"""
+    def test_aclgraph_aten_view_as_complex_fwd(self):
+        """[graph_capture] aten::view_as_complex"""
         op_name = "aten::view_as_complex"
-        graphed_fn = None
+        g = None
         try:
             torch.npu.set_device(6)
             op_fn = _npu_op("view_as_complex")
 
-            def fn(t_self):
-                return op_fn(t_self)
-
-            t_self_s = torch.randn([5, 2], dtype=torch.float16, device="npu", requires_grad=True)
-            graphed_fn = torch_npu.npu.make_graphed_callables(fn, (t_self_s,))
-
-            for _ in range(3):
-                t_self_data = torch.randn([5, 2], dtype=torch.float16, device="npu")
-                t_self_e = t_self_data.clone().requires_grad_(True)
-                out_e = op_fn(t_self_e)
-                out_e_0 = _npu_first_float_tensor(out_e)
-                grad_out = torch.ones_like(out_e_0, device="npu")
-                out_e_0.backward(grad_out)
-                t_self_g = t_self_data.clone().requires_grad_(True)
-                out_g = graphed_fn(t_self_g)
-                _npu_first_float_tensor(out_g).backward(grad_out)
-                # _npu_assert_outputs_equal(self, out_g, out_e)
-                # if t_self_e.grad is not None and t_self_g.grad is not None:
-                #     self.assertEqual(t_self_g.grad.cpu(), t_self_e.grad.cpu(), atol=1e-3, rtol=1e-3)
+            for trial in range(3):
+                t_self = torch.randn([5, 2], dtype=torch.float16, device="npu")
+                out_e = op_fn(t_self)
+                s = torch.npu.Stream()
+                with torch.npu.stream(s):
+                    for _ in range(3):
+                        _ = op_fn(t_self)
                 torch.npu.synchronize()
-                del out_e, out_e_0, out_g, grad_out
+                t_self_st = t_self.clone()
+                g = torch.npu.NPUGraph()
+                with torch.npu.graph(g):
+                    out_st = op_fn(t_self_st)
+                g.replay()
+                torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果
+                # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled
+                del out_e, out_st
+                del g; g = None
+                torch.npu.synchronize()  # 等 del g 触发的 NPU 侧 destroy 完成
+                gc.collect()
+                torch.npu.empty_cache()
 
-            _report.record(op_name, "official", "make_graphed", "PASS")
+            _report.record(op_name, "official", "graph_capture", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "make_graphed", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture", "FAIL", traceback.format_exc())
             raise
         finally:
             # 异常时兜底：将所有 NPU tensor 引用置 None，防止污染后续测试
-            out_e = out_e_0 = out_g = grad_out = None
-            t_self_data = t_self_e = t_self_g = None
-            t_self_s = None
-            graphed_fn = None
+            out_e = out_st = None
+            t_self = t_self_st = None
+            if g is not None:
+                del g
             torch.npu.synchronize()
             gc.collect()
             torch.npu.empty_cache()

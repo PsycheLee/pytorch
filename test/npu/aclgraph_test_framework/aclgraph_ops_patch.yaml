@@ -2135,7 +2135,435 @@ ops:
       - 8
       dtype: float32
 
-# --- A2：upsample_bicubic2d 需要 4D 输入，当前 [4,16] 是 2D ---
+# ──────────────────────────────────────────────
+# Phase 7：第三轮 NPU 测试修复
+#
+#   B1 — dtype 错误（NPU linalg 系列不支持 float16）：
+#         _linalg_svd.U / linalg_qr / linalg_solve_triangular /
+#         slogdet / triangular_solve.X
+#
+#   B2 — 输出为 complex Tensor，不支持对 complex 梯度求反向：
+#         _fft_r2c / complex / stft（覆盖 Phase 6 条目）/
+#         view_as_complex / polar
+#
+#   B3 — 输入维度不足（upsample 系列需要 N-D 输入）：
+#         upsample_bilinear2d / upsample_linear1d / upsample_nearest1d /
+#         upsample_nearest2d / upsample_nearest3d / upsample_trilinear3d
+#
+#   B4 — bincount 输出 shape 动态（依赖输入值而非形状），通过固定
+#         minlength 使输出 shape 变为静态以兼容 graph capture。
+# ──────────────────────────────────────────────
+
+# ── B1：dtype float16 → float32 ──────────────
+
+- name: aten::_linalg_svd.U
+  # 原问题：NPU _linalg_svd 不支持 float16（DT_FLOAT16）
+  # 修复：op 级 dtype 改为 float32；input_gen 只保留实际的输入参数 A
+  #       （U/S/Vh 是输出 out-tensor，gen_tests 不会把它们塞进调用参数里）
+  func: _linalg_svd.U(Tensor A, bool full_matrices=False, bool compute_uv=True, *,
+    str? driver=None, Tensor(a!) U, Tensor(b!) S, Tensor(c!) Vh) -> (Tensor(a!) U,
+    Tensor(b!) S, Tensor(c!) Vh)
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    A:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::linalg_qr
+  # 原问题：NPU linalg_qr 不支持 float16（DT_FLOAT16）
+  # 修复：op 级 dtype 改为 float32
+  func: linalg_qr(Tensor self, str mode='reduced') -> (Tensor Q, Tensor R)
+  source: official
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 5
+      dtype: float32
+  op_func: torch._C._linalg.linalg_qr
+
+- name: aten::linalg_solve_triangular
+  # 原问题：NPU linalg_solve_triangular 不支持 float16（DT_FLOAT16）
+  # 修复：op 级 dtype 改为 float32
+  func: linalg_solve_triangular(Tensor self, Tensor B, *, bool upper, bool left=True,
+    bool unitriangular=False) -> Tensor
+  source: official
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 3
+      - 3
+      dtype: float32
+    B:
+      shape:
+      - 3
+      - 1
+      dtype: float32
+  kwargs:
+    upper: true
+    left: true
+    unitriangular: true
+  op_func: torch._C._linalg.linalg_solve_triangular
+
+- name: aten::slogdet
+  # 原问题1：NPU slogdet 不支持 float16（DT_FLOAT16）
+  # 原问题2：主 yaml shape=[4,16] 是非方阵，slogdet 要求方阵输入
+  # 修复：op 级 dtype 改为 float32，shape 改为 [5,5] 方阵
+  func: slogdet(Tensor self) -> (Tensor sign, Tensor logabsdet)
+  source: official
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: false
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 5
+      dtype: float32
+
+- name: aten::triangular_solve.X
+  # 原问题：NPU triangular_solve 不支持 float16（DT_FLOAT16）
+  # 修复：op 级 dtype 改为 float32
+  func: triangular_solve.X(Tensor self, Tensor A, bool upper=True, bool transpose=False,
+    bool unitriangular=False, *, Tensor(a!) X, Tensor(b!) M) -> (Tensor(a!) solution,
+    Tensor(b!) cloned_coefficient)
+  source: official
+  has_opinfo: true
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 1
+      dtype: float32
+    A:
+      shape:
+      - 5
+      - 5
+      dtype: float32
+  op_func: torch.triangular_solve
+
+# ── B2：complex 输出，去掉反向 ─────────────────
+
+- name: aten::_fft_r2c
+  # 原问题：_fft_r2c 输出为 complex Tensor。NPU 不支持对 complex64 张量求反向（DT_COMPLEX64）。
+  #         另：float16 输入时内部提升为 float32，产生 complex64 输出，
+  #         这与 float32 行为一致，统一改为 float32 避免隐式提升。
+  # 修复：has_backward: false，test_mode: graph_capture，dtype: float32
+  func: _fft_r2c(Tensor self, int[] dim, int normalization, bool onesided) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 4
+      - 16
+      dtype: float32
+
+- name: aten::complex
+  # 原问题：complex(float16, float16) 输出 complex32；backward 收到 complex32 梯度，
+  #         NPU 不支持对 complex32 张量求反向（DT_COMPLEX32）。
+  # 修复：has_backward: false，test_mode: graph_capture
+  func: complex(Tensor real, Tensor imag) -> Tensor
+  source: official
+  has_opinfo: true
+  has_backward: false
+  has_kwargs: false
+  test_mode: graph_capture
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    real:
+      shape:
+      - 5
+      - 1
+      dtype: float32
+    imag:
+      shape:
+      - 5
+      dtype: float32
+  op_func: torch.complex
+
+- name: aten::stft
+  # 原问题（Phase 6 A1 仅修了 dtype，未修 test_mode）：
+  #   stft 在 return_complex=True 时输出 complex64 Tensor；
+  #   NPU 不支持对 complex64 张量求反向（DT_COMPLEX64）。
+  # 修复：has_backward: false，test_mode: graph_capture（覆盖 Phase 6 条目）
+  func: stft(Tensor self, int n_fft, int? hop_length=None, int? win_length=None, Tensor?
+    window=None, bool normalized=False, bool? onesided=None, bool? return_complex=None)
+    -> Tensor
+  source: official
+  has_opinfo: true
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 100
+      dtype: float32
+  kwargs:
+    n_fft: 10
+    return_complex: true
+  op_func: torch.functional.stft
+
+- name: aten::view_as_complex
+  # 原问题：view_as_complex 输出 complex Tensor；backward 收到 complex32 梯度，
+  #         NPU 不支持对 complex32 张量求反向（DT_COMPLEX32）。
+  # 修复：has_backward: false，test_mode: graph_capture
+  func: view_as_complex(Tensor(a) self) -> Tensor(a)
+  source: official
+  has_opinfo: true
+  has_backward: false
+  has_kwargs: false
+  test_mode: graph_capture
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      - 2
+      dtype: float32
+
+- name: aten::polar
+  # 原问题1：NPU polar 不支持 float16 输入（DT_FLOAT16），forward 直接报错。
+  # 原问题2：polar 输出为 complex Tensor；即使改为 float32（→ complex64），
+  #          NPU 也不支持对 complex64 求反向。
+  # 修复：op 级 dtype 改为 float32，has_backward: false，test_mode: graph_capture
+  func: polar(Tensor abs, Tensor angle) -> Tensor
+  source: official
+  has_opinfo: true
+  has_backward: false
+  has_kwargs: false
+  test_mode: graph_capture
+  dtype:
+  - float32
+  status: enabled
+  input_gen:
+    abs:
+      shape:
+      - 5
+      - 1
+      dtype: float32
+    angle:
+      shape:
+      - 5
+      dtype: float32
+  op_func: torch.polar
+
+# ── B3：upsample 系列输入维度不足 ─────────────
+
+- name: aten::upsample_bilinear2d
+  # 原问题：self=[4,16] 是 2D，NPU upsample_bilinear2d 要求 4D [N,C,H,W]。
+  #         错误："Format of input and output should be equal, self [ND], out [NCHW]"
+  # 修复：shape 改为 [1,3,8,8]（N=1,C=3,H=8,W=8）；
+  #       output_size 由 gen_tests.py 自动生成为 [4,4]，align_corners=False，合法。
+  func: upsample_bilinear2d(Tensor self, SymInt[2] output_size, bool align_corners,
+    float? scales_h=None, float? scales_w=None) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 3
+      - 8
+      - 8
+      dtype: float32
+
+- name: aten::upsample_linear1d
+  # 原问题：self=[4,16] 是 2D，upsample_linear1d 要求 3D [N,C,L]。
+  #         错误："Expected 3 dimension input, but got self with sizes [4, 16]"
+  # 修复：shape 改为 [1,3,8]（N=1,C=3,L=8）；output_size auto=[4]，合法。
+  func: upsample_linear1d(Tensor self, SymInt[1] output_size, bool align_corners,
+    float? scales=None) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 3
+      - 8
+      dtype: float32
+
+- name: aten::upsample_nearest1d
+  # 原问题：self=[4,16] 是 2D，upsample_nearest1d 要求 3D [N,C,L]。
+  #         错误："It is expected input size equals to 3, but got sizes 2"
+  # 修复：shape 改为 [1,3,8]；output_size auto=[4]，合法。
+  func: upsample_nearest1d(Tensor self, SymInt[1] output_size, float? scales=None)
+    -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 3
+      - 8
+      dtype: float32
+
+- name: aten::upsample_nearest2d
+  # 原问题：self=[4,16] 是 2D，upsample_nearest2d 要求 4D [N,C,H,W]。
+  #         错误："It is expected input size equals to 4, but got size 2"
+  # 修复：shape 改为 [1,3,8,8]；output_size auto=[4,4]，合法。
+  func: upsample_nearest2d(Tensor self, SymInt[2] output_size, float? scales_h=None,
+    float? scales_w=None) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 3
+      - 8
+      - 8
+      dtype: float32
+
+- name: aten::upsample_nearest3d
+  # 原问题：self=[4,16] 是 2D，upsample_nearest3d 要求 5D [N,C,D,H,W]。
+  #         错误："Expected 5 dimension input, but got self with sizes [4, 16]"
+  # 修复：shape 改为 [1,3,4,8,8]（N=1,C=3,D=4,H=8,W=8）；output_size auto=[4,4,4]，合法。
+  func: upsample_nearest3d(Tensor self, SymInt[3] output_size, float? scales_d=None,
+    float? scales_h=None, float? scales_w=None) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 3
+      - 4
+      - 8
+      - 8
+      dtype: float32
+
+- name: aten::upsample_trilinear3d
+  # 原问题：self=[4,16] 是 2D，upsample_trilinear3d 要求 5D [N,C,D,H,W]。
+  #         错误："Expected 5 dimension input, but got self with sizes [4, 16]"
+  # 修复：shape 改为 [1,3,4,8,8]；output_size auto=[4,4,4]，align_corners=False，合法。
+  func: upsample_trilinear3d(Tensor self, SymInt[3] output_size, bool align_corners,
+    float? scales_d=None, float? scales_h=None, float? scales_w=None) -> Tensor
+  source: official
+  has_opinfo: false
+  has_backward: true
+  has_kwargs: true
+  test_mode: graph_capture_bwd
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 3
+      - 4
+      - 8
+      - 8
+      dtype: float32
+
+# ── B4：bincount 动态输出 shape ────────────────
+
+- name: aten::bincount
+  # 原问题1（Phase 3.5 已修）：self dtype=float32 → 改为 int64
+  # 原问题2（本次修复）：output size = max(max(self)+1, minlength) 依赖输入值，
+  #   shape 动态，NPU graph capture 在捕获阶段尝试推断 output shape 时失败，
+  #   报 "bincount only support 1-d non-negative integral inputs"。
+  # 修复：minlength=15（> randint(0,10) 最大值 9），输出 shape 固定为 15，使 graph capture 合法。
+  func: bincount(Tensor self, Tensor? weights=None, int minlength=0) -> Tensor
+  source: official
+  has_opinfo: true
+  has_backward: false
+  has_kwargs: true
+  test_mode: graph_capture
+  dtype:
+  - float16
+  status: enabled
+  input_gen:
+    self:
+      shape:
+      - 5
+      dtype: int64
+  kwargs:
+    weights: null
+    minlength: 15
+  op_func: torch.bincount
+
+# ── A2（续）：upsample_bicubic2d 需要 4D 输入，当前 [4,16] 是 2D ---
 # 修复：[1,3,8,8]。output_size auto=[4,4]，align_corners=False，合法。
 
 - name: aten::upsample_bicubic2d
