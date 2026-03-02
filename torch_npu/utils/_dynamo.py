@@ -338,16 +338,14 @@ def patch_builtin_variable():
 
 def patch_event_variable_python_type():
     """
-    Patch EventVariable class to add as_python_constant method
-    This method returns the internal 'value' attribute of EventVariable instance
+    Add the 'python_type' method to the EventVariable class.
     """
-    def as_python_constant(self):
-        """Return the internal value attribute of EventVariable instance"""
-        return self.value
+    def python_type(self):
+        return type(self.value)
     
-    if "as_python_constant" not in torch._dynamo.variables.ctx_manager.EventVariable.__dict__:
-        torch._dynamo.variables.ctx_manager.EventVariable.as_python_constant = (
-            as_python_constant
+    if "python_type" not in torch._dynamo.variables.ctx_manager.EventVariable.__dict__:
+        torch._dynamo.variables.ctx_manager.EventVariable.python_type = (
+            python_type
         )
 
 
