@@ -375,10 +375,6 @@ def _patched_foreach_reduce(
                 reduce_scatter_reduce_op = ReduceOp.AVG
             else:
                 reduce_scatter_reduce_op = ReduceOp.SUM
-        if reduce_scatter_reduce_op == ReduceOp.PREMUL_SUM:
-            factor = 1.0 / reduce_scatter_reduce_op.__getstate__()[1]
-            _div_if_needed(reduce_scatter_input, factor)
-            reduce_scatter_reduce_op = ReduceOp.SUM
         dist.reduce_scatter_tensor(
             output=reduce_output,
             input=reduce_scatter_input,
