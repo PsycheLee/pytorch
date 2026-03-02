@@ -410,6 +410,8 @@ def _default_for_type(ptype, explicit_default):
         return "[0] * " + str(n)
     if ptype_clean == "Scalar":
         return "1"
+    if ptype_clean == "ScalarType":
+        return "torch.float16"
     if ptype_clean in ("int", "SymInt"):
         return "0"
     if ptype_clean == "bool":
@@ -512,7 +514,11 @@ def _gen_kwargs_str(kwargs):
     items = []
     for k, v in kwargs.items():
         if isinstance(v, str):
-            items.append(f'{k}="{v}"')
+            # torch.* / True / False / None 等 Python 表达式，不加引号
+            if v.startswith("torch.") or v in ("True", "False", "None"):
+                items.append(f'{k}={v}')
+            else:
+                items.append(f'{k}="{v}"')
         elif v is None:
             items.append(f"{k}=None")
         else:
@@ -561,6 +567,8 @@ def gen_npu_make_graphed(op):
     fn_params = ", ".join(vars_list)
     static_vars = [f"{v}_s" for v in vars_list]
 
+    op_lookup_fn = "_custom_npu_op" if source == "custom" else "_npu_op"
+
     lines = []
     lines.append(f'def test_aclgraph_{test_name}_fwd_bwd(self):')
     lines.append(f'    """[make_graphed] {op["name"]}"""')
@@ -568,7 +576,7 @@ def gen_npu_make_graphed(op):
     lines.append(f'    graphed_fn = None')
     lines.append(f'    try:')
     lines.append(f'        torch.npu.set_device(6)')
-    lines.append(f'        op_fn = _npu_op("{op_base}")')
+    lines.append(f'        op_fn = {op_lookup_fn}("{op_base}")')
     lines.append(f'')
     lines.append(f'        def fn({fn_params}):')
     lines.append(f'            return op_fn({fn_params})')
@@ -606,11 +614,11 @@ def gen_npu_make_graphed(op):
     lines.append(f'            out_g = graphed_fn({", ".join(f"{v}_g" for v in vars_list)})')
     lines.append(f'            _npu_first_float_tensor(out_g).backward(grad_out)')
 
-    # Compare (temporarily disabled to isolate accuracy contamination root cause)
-    lines.append(f'            # _npu_assert_outputs_equal(self, out_g, out_e)')
+    # Compare
+    lines.append(f'            _npu_assert_outputs_equal(self, out_g, out_e)')
     for v in vars_list:
-        lines.append(f'            # if {v}_e.grad is not None and {v}_g.grad is not None:')
-        lines.append(f'            #     self.assertEqual({v}_g.grad.cpu(), {v}_e.grad.cpu(), atol=1e-3, rtol=1e-3)')
+        lines.append(f'            if {v}_e.grad is not None and {v}_g.grad is not None:')
+        lines.append(f'                self.assertEqual({v}_g.grad.cpu(), {v}_e.grad.cpu(), atol=1e-3, rtol=1e-3)')
     # 每轮结束：sync 并清理中间变量，防止 graphed_fn 静态输出内存在多轮/多 test 间污染
     lines.append(f'            torch.npu.synchronize()')
     lines.append(f'            del out_e, out_e_0, out_g, grad_out')
@@ -716,12 +724,36 @@ def gen_npu_graph_capture(op, with_backward=False):
                 keyword_args.append((_n, _val))
         positional_args = []
 
+    # yaml_kwargs 中与 positional_args 或 keyword_args 同名的项强制覆盖
+    # 处理 keyword_args 非空（有 * 分隔符）但 yaml_kwargs 仍需覆盖 positional/keyword 值的情况
+    # 例如 npu_ffn: activation 是 positional arg，但 registry 在 kwargs 中指定 "silu"
+    if yaml_kwargs:
+        for _i, (_n, _) in enumerate(positional_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    positional_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    positional_args[_i] = (_n, "None")
+                else:
+                    positional_args[_i] = (_n, str(_v))
+        for _i, (_n, _) in enumerate(keyword_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    keyword_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    keyword_args[_i] = (_n, "None")
+                else:
+                    keyword_args[_i] = (_n, str(_v))
+
     # 按签名顺序交织 Tensor 与非 Tensor 参数（修复 gather 类算子调用顺序）
     call_full = _build_interleaved_call(op["func"], tensor_var_map, positional_args, keyword_args)
     call_static_full = _build_interleaved_call(op["func"], tensor_var_map, positional_args,
                                                keyword_args, "_st")
 
     rg = with_backward
+    op_lookup_fn = "_custom_npu_op" if source == "custom" else "_npu_op"
 
     lines = []
     lines.append(f'def test_aclgraph_{test_name}{suffix}(self):')
@@ -730,7 +762,7 @@ def gen_npu_graph_capture(op, with_backward=False):
     lines.append(f'    g = None')
     lines.append(f'    try:')
     lines.append(f'        torch.npu.set_device(6)')
-    lines.append(f'        op_fn = _npu_op("{op_base}")')
+    lines.append(f'        op_fn = {op_lookup_fn}("{op_base}")')
     lines.append(f'')
     lines.append(f'        for trial in range(3):')
 
@@ -771,19 +803,19 @@ def gen_npu_graph_capture(op, with_backward=False):
     # Replay and compare
     lines.append(f'            g.replay()')
     lines.append(f'            torch.npu.synchronize()  # graph replay 是异步的，sync 后才能读结果')
-    lines.append(f'            # _npu_assert_outputs_equal(self, out_st, out_e)  # temporarily disabled')
+    lines.append(f'            _npu_assert_outputs_equal(self, out_st, out_e)')
 
     if with_backward:
         lines.append(f'')
-        lines.append(f'            # Backward comparison (temporarily disabled)')
+        lines.append(f'            # Backward comparison')
         lines.append(f'            out_e_0 = _npu_first_float_tensor(out_e)')
         lines.append(f'            grad_out = torch.ones_like(out_e_0, device="npu")')
         lines.append(f'            out_e_0.backward(grad_out.clone())')
         lines.append(f'            _npu_first_float_tensor(out_st).backward(grad_out.clone())')
         lines.append(f'            torch.npu.synchronize()')
         for v in plain_vars:
-            lines.append(f'            # if {v}.grad is not None and {v}_st.grad is not None:')
-            lines.append(f'            #     self.assertEqual({v}_st.grad.cpu(), {v}.grad.cpu(), atol=1e-3, rtol=1e-3)')
+            lines.append(f'            if {v}.grad is not None and {v}_st.grad is not None:')
+            lines.append(f'                self.assertEqual({v}_st.grad.cpu(), {v}.grad.cpu(), atol=1e-3, rtol=1e-3)')
         lines.append(f'            del out_e_0, grad_out')
 
     # 每轮结束：等 AclmdlRIDestroy 在 NPU 侧的异步 free 命令完成，再释放缓存
@@ -840,7 +872,7 @@ _report = AclgraphTestReport()
 
 
 def _npu_op(name):
-    """根据算子名获取可调用函数。"""
+    """根据算子名获取 aten:: 原生算子可调用函数（torch 命名空间优先）。"""
     if hasattr(torch, name):
         return getattr(torch, name)
     if hasattr(torch.nn.functional, name):
@@ -852,6 +884,19 @@ def _npu_op(name):
     if hasattr(torch.ops.npu, name):
         return getattr(torch.ops.npu, name)
     raise RuntimeError(f"Cannot find op: {name}")
+
+
+def _custom_npu_op(name):
+    """根据算子名获取 npu:: 自定义算子可调用函数（torch_npu 命名空间优先）。"""
+    if hasattr(torch_npu, name):
+        return getattr(torch_npu, name)
+    if hasattr(torch.ops.npu, name):
+        return getattr(torch.ops.npu, name)
+    if hasattr(torch, name):
+        return getattr(torch, name)
+    if hasattr(torch.nn.functional, name):
+        return getattr(torch.nn.functional, name)
+    raise RuntimeError(f"Cannot find custom npu op: {name}")
 
 
 def _npu_first_float_tensor(out):
@@ -1139,6 +1184,27 @@ def gen_cuda_graph_capture(op, with_backward=False):
                 keyword_args.append((_n, _val))
         positional_args = []
 
+    # yaml_kwargs 中与 positional_args 或 keyword_args 同名的项强制覆盖
+    if yaml_kwargs:
+        for _i, (_n, _) in enumerate(positional_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    positional_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    positional_args[_i] = (_n, "None")
+                else:
+                    positional_args[_i] = (_n, str(_v))
+        for _i, (_n, _) in enumerate(keyword_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    keyword_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    keyword_args[_i] = (_n, "None")
+                else:
+                    keyword_args[_i] = (_n, str(_v))
+
     # 按签名顺序交织 Tensor 与非 Tensor 参数（修复 gather 类算子调用顺序）
     call_full = _build_interleaved_call(op["func"], tensor_var_map, positional_args, keyword_args)
     call_static_full = _build_interleaved_call(op["func"], tensor_var_map, positional_args,
@@ -1407,6 +1473,27 @@ def gen_cpu_eager_test(op):
             if _n not in yaml_kwargs:
                 keyword_args.append((_n, _val))
         positional_args = []
+
+    # yaml_kwargs 中与 positional_args 或 keyword_args 同名的项强制覆盖
+    if yaml_kwargs:
+        for _i, (_n, _) in enumerate(positional_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    positional_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    positional_args[_i] = (_n, "None")
+                else:
+                    positional_args[_i] = (_n, str(_v))
+        for _i, (_n, _) in enumerate(keyword_args):
+            if _n in yaml_kwargs:
+                _v = yaml_kwargs[_n]
+                if isinstance(_v, str):
+                    keyword_args[_i] = (_n, f"'{_v}'")
+                elif _v is None:
+                    keyword_args[_i] = (_n, "None")
+                else:
+                    keyword_args[_i] = (_n, str(_v))
 
     call_args = _build_interleaved_call(op["func"], tensor_var_map, positional_args, keyword_args)
 

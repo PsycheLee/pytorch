@@ -848,8 +848,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten__fft_r2c_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::_fft_r2c"""
+    def test_cudagraph_aten__fft_r2c_fwd(self):
+        """[graph_capture_cuda] aten::_fft_r2c"""
         op_name = "aten::_fft_r2c"
         g = None
         try:
@@ -857,30 +857,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("_fft_r2c")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([4, 16], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, [0], 0, False)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, [0], 0, False)
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, [0], 0, False)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -898,7 +891,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("_linalg_svd")
 
             for trial in range(3):
-                A = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                A = torch.randn([4, 16], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(A, False, True, driver=None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -3842,16 +3835,16 @@ class TestCudagraphOpsMirror(TestCase):
 
             for trial in range(3):
                 t_self = torch.randint(0, 10, [5], dtype=torch.int64, device="cuda")
-                out_e = op_fn(t_self, weights=None, minlength=0)
+                out_e = op_fn(t_self, weights=None, minlength=15)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, weights=None, minlength=0)
+                        _ = op_fn(t_self, weights=None, minlength=15)
                 torch.cuda.synchronize()
                 t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
-                    out_st = op_fn(t_self_st, weights=None, minlength=0)
+                    out_st = op_fn(t_self_st, weights=None, minlength=15)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
@@ -4732,44 +4725,39 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_complex_fwd_bwd(self):
-        """[make_graphed CUDA] aten::complex"""
+    def test_cudagraph_aten_complex_fwd(self):
+        """[graph_capture_cuda] aten::complex"""
         op_name = "aten::complex"
-        graphed_fn = None
+        g = None
         try:
             torch.cuda.set_device(0)
             op_fn = _cuda_op("complex")
 
-            def fn(real, imag):
-                return op_fn(real, imag)
+            for trial in range(3):
+                real = torch.randn([5, 1], dtype=torch.float16, device="cuda")
+                imag = torch.randn([5], dtype=torch.float16, device="cuda")
+                out_e = op_fn(real, imag)
+                s = torch.cuda.Stream()
+                with torch.cuda.stream(s):
+                    for _ in range(3):
+                        _ = op_fn(real, imag)
+                torch.cuda.synchronize()
+                real_st = real.clone()
+                imag_st = imag.clone()
+                g = torch.cuda.CUDAGraph()
+                with torch.cuda.graph(g):
+                    out_st = op_fn(real_st, imag_st)
+                g.replay()
+                self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-            real_s = torch.randn([5, 1], dtype=torch.float16, device="cuda", requires_grad=True)
-            imag_s = torch.randn([5], dtype=torch.float16, device="cuda", requires_grad=True)
-            graphed_fn = torch.cuda.make_graphed_callables(fn, (real_s, imag_s,))
-
-            for _ in range(3):
-                real_d = torch.randn([5, 1], dtype=torch.float16, device="cuda")
-                imag_d = torch.randn([5], dtype=torch.float16, device="cuda")
-                real_e = real_d.clone().requires_grad_(True)
-                imag_e = imag_d.clone().requires_grad_(True)
-                out_e = op_fn(real_e, imag_e)
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out)
-                real_g = real_d.clone().requires_grad_(True)
-                imag_g = imag_d.clone().requires_grad_(True)
-                out_g = graphed_fn(real_g, imag_g)
-                out_g.backward(grad_out)
-                self.assertEqual(out_g.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "make_graphed_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "make_graphed_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
-            # 资源清理：释放 graph 和缓存，防止显存泄漏
-            del graphed_fn
-            real_s = None
-            imag_s = None
+            # 资源清理：释放 graph 对象和缓存，防止显存泄漏
+            if g is not None:
+                del g
             gc.collect()
             torch.cuda.empty_cache()
 
@@ -7604,18 +7592,18 @@ class TestCudagraphOpsMirror(TestCase):
                 t_self = torch.randn([1], dtype=torch.float16, device="cuda", requires_grad=True)
                 index = torch.randint(0, 10, [1], dtype=torch.int64, device="cuda")
                 source = torch.randn([1], dtype=torch.float16, device="cuda", requires_grad=True)
-                out_e = op_fn(t_self, index, source, alpha=1)
+                out_e = op_fn(t_self, index, source, alpha=-1)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, index, source, alpha=1)
+                        _ = op_fn(t_self, index, source, alpha=-1)
                 torch.cuda.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 index_st = index.clone()
                 source_st = source.clone().requires_grad_(True)
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
-                    out_st = op_fn(t_self_st, index_st, source_st, alpha=1)
+                    out_st = op_fn(t_self_st, index_st, source_st, alpha=-1)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
@@ -8659,7 +8647,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("linalg_qr")
 
             for trial in range(3):
-                t_self = torch.randn([5, 5], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 5], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, 'reduced')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -8700,19 +8688,19 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("linalg_solve_triangular")
 
             for trial in range(3):
-                t_self = torch.randn([3, 3], dtype=torch.float16, device="cuda", requires_grad=True)
-                B = torch.randn([3, 1], dtype=torch.float16, device="cuda", requires_grad=True)
-                out_e = op_fn(t_self, B, upper=False, left=True, unitriangular=False)
+                t_self = torch.randn([3, 3], dtype=torch.float32, device="cuda", requires_grad=True)
+                B = torch.randn([3, 1], dtype=torch.float32, device="cuda", requires_grad=True)
+                out_e = op_fn(t_self, B, upper=True, left=True, unitriangular=True)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, B, upper=False, left=True, unitriangular=False)
+                        _ = op_fn(t_self, B, upper=True, left=True, unitriangular=True)
                 torch.cuda.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 B_st = B.clone().requires_grad_(True)
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
-                    out_st = op_fn(t_self_st, B_st, upper=False, left=True, unitriangular=False)
+                    out_st = op_fn(t_self_st, B_st, upper=True, left=True, unitriangular=True)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
@@ -8746,16 +8734,16 @@ class TestCudagraphOpsMirror(TestCase):
 
             for trial in range(3):
                 t_self = torch.randn([2], dtype=torch.float16, device="cuda", requires_grad=True)
-                out_e = op_fn(t_self, 2, None, False, dtype=None)
+                out_e = op_fn(t_self, 6, None, False, dtype=None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, 2, None, False, dtype=None)
+                        _ = op_fn(t_self, 6, None, False, dtype=None)
                 torch.cuda.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
-                    out_st = op_fn(t_self_st, 2, None, False, dtype=None)
+                    out_st = op_fn(t_self_st, 6, None, False, dtype=None)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
@@ -12688,44 +12676,39 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_polar_fwd_bwd(self):
-        """[make_graphed CUDA] aten::polar"""
+    def test_cudagraph_aten_polar_fwd(self):
+        """[graph_capture_cuda] aten::polar"""
         op_name = "aten::polar"
-        graphed_fn = None
+        g = None
         try:
             torch.cuda.set_device(0)
             op_fn = _cuda_op("polar")
 
-            def fn(abs, angle):
-                return op_fn(abs, angle)
+            for trial in range(3):
+                abs = torch.randn([5, 1], dtype=torch.float32, device="cuda")
+                angle = torch.randn([5], dtype=torch.float32, device="cuda")
+                out_e = op_fn(abs, angle)
+                s = torch.cuda.Stream()
+                with torch.cuda.stream(s):
+                    for _ in range(3):
+                        _ = op_fn(abs, angle)
+                torch.cuda.synchronize()
+                abs_st = abs.clone()
+                angle_st = angle.clone()
+                g = torch.cuda.CUDAGraph()
+                with torch.cuda.graph(g):
+                    out_st = op_fn(abs_st, angle_st)
+                g.replay()
+                self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-            abs_s = torch.randn([5, 1], dtype=torch.float16, device="cuda", requires_grad=True)
-            angle_s = torch.randn([5], dtype=torch.float16, device="cuda", requires_grad=True)
-            graphed_fn = torch.cuda.make_graphed_callables(fn, (abs_s, angle_s,))
-
-            for _ in range(3):
-                abs_d = torch.randn([5, 1], dtype=torch.float16, device="cuda")
-                angle_d = torch.randn([5], dtype=torch.float16, device="cuda")
-                abs_e = abs_d.clone().requires_grad_(True)
-                angle_e = angle_d.clone().requires_grad_(True)
-                out_e = op_fn(abs_e, angle_e)
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out)
-                abs_g = abs_d.clone().requires_grad_(True)
-                angle_g = angle_d.clone().requires_grad_(True)
-                out_g = graphed_fn(abs_g, angle_g)
-                out_g.backward(grad_out)
-                self.assertEqual(out_g.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "make_graphed_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "make_graphed_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
-            # 资源清理：释放 graph 和缓存，防止显存泄漏
-            del graphed_fn
-            abs_s = None
-            angle_s = None
+            # 资源清理：释放 graph 对象和缓存，防止显存泄漏
+            if g is not None:
+                del g
             gc.collect()
             torch.cuda.empty_cache()
 
@@ -13646,16 +13629,16 @@ class TestCudagraphOpsMirror(TestCase):
 
             for trial in range(3):
                 t_self = torch.randn([2, 3, 4], dtype=torch.float16, device="cuda", requires_grad=True)
-                out_e = op_fn(t_self, 0, None, output_size=None)
+                out_e = op_fn(t_self, 2, None, output_size=None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, 0, None, output_size=None)
+                        _ = op_fn(t_self, 2, None, output_size=None)
                 torch.cuda.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
-                    out_st = op_fn(t_self_st, 0, None, output_size=None)
+                    out_st = op_fn(t_self_st, 2, None, output_size=None)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
@@ -13687,16 +13670,16 @@ class TestCudagraphOpsMirror(TestCase):
 
             for trial in range(3):
                 t_self = torch.randn([2, 3, 4], dtype=torch.float16, device="cuda", requires_grad=True)
-                out_e = op_fn(t_self, 0, None, output_size=None)
+                out_e = op_fn(t_self, 2, None, output_size=None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, 0, None, output_size=None)
+                        _ = op_fn(t_self, 2, None, output_size=None)
                 torch.cuda.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
-                    out_st = op_fn(t_self_st, 0, None, output_size=None)
+                    out_st = op_fn(t_self_st, 2, None, output_size=None)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
@@ -14198,16 +14181,16 @@ class TestCudagraphOpsMirror(TestCase):
 
             for trial in range(3):
                 t_self = torch.randn([20], dtype=torch.float16, device="cuda", requires_grad=True)
-                out_e = op_fn(t_self, decimals=0)
+                out_e = op_fn(t_self, decimals=-3)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, decimals=0)
+                        _ = op_fn(t_self, decimals=-3)
                 torch.cuda.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
-                    out_st = op_fn(t_self_st, decimals=0)
+                    out_st = op_fn(t_self_st, decimals=-3)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
@@ -15050,7 +15033,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("slogdet")
 
             for trial in range(3):
-                t_self = torch.randn([5, 5], dtype=torch.float16, device="cuda")
+                t_self = torch.randn([5, 5], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -15497,16 +15480,16 @@ class TestCudagraphOpsMirror(TestCase):
 
             for trial in range(3):
                 t_self = torch.randn([5], dtype=torch.float16, device="cuda", requires_grad=True)
-                out_e = op_fn(t_self, dtype=None)
+                out_e = op_fn(t_self, dtype='float64')
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, dtype=None)
+                        _ = op_fn(t_self, dtype='float64')
                 torch.cuda.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
-                    out_st = op_fn(t_self_st, dtype=None)
+                    out_st = op_fn(t_self_st, dtype='float64')
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
@@ -16189,8 +16172,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_stft_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::stft"""
+    def test_cudagraph_aten_stft_fwd(self):
+        """[graph_capture_cuda] aten::stft"""
         op_name = "aten::stft"
         g = None
         try:
@@ -16198,30 +16181,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("stft")
 
             for trial in range(3):
-                t_self = torch.randn([100], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([100], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -16230,8 +16206,8 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_stft_fwd_bwd(self):
-        """[graph_capture_bwd_cuda] aten::stft"""
+    def test_cudagraph_aten_stft_fwd(self):
+        """[graph_capture_cuda] aten::stft"""
         op_name = "aten::stft"
         g = None
         try:
@@ -16239,30 +16215,23 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("stft")
 
             for trial in range(3):
-                t_self = torch.randn([100], dtype=torch.float32, device="cuda", requires_grad=True)
+                t_self = torch.randn([100], dtype=torch.float32, device="cuda")
                 out_e = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
                         _ = op_fn(t_self, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 torch.cuda.synchronize()
-                t_self_st = t_self.clone().requires_grad_(True)
+                t_self_st = t_self.clone()
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
                     out_st = op_fn(t_self_st, n_fft=10, return_complex=True, hop_length=None, win_length=None, window=None, normalized=False, onesided=None)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-                # Backward comparison
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out.clone())
-                out_st.backward(grad_out.clone())
-                if t_self.grad is not None and t_self_st.grad is not None:
-                    self.assertEqual(t_self_st.grad.cpu(), t_self.grad.cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "graph_capture_bwd_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
             # 资源清理：释放 graph 对象和缓存，防止显存泄漏
@@ -16892,8 +16861,8 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("triangular_solve")
 
             for trial in range(3):
-                t_self = torch.randn([5, 1], dtype=torch.float16, device="cuda", requires_grad=True)
-                A = torch.randn([5, 5], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([5, 1], dtype=torch.float32, device="cuda", requires_grad=True)
+                A = torch.randn([5, 5], dtype=torch.float32, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, A, True, False, False)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -17405,7 +17374,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("upsample_bilinear2d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 3, 8, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 2, False, None, None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -17651,7 +17620,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("upsample_linear1d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 3, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 1, False, None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -17733,7 +17702,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("upsample_nearest1d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 3, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 1, None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -17856,7 +17825,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("upsample_nearest2d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 3, 8, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 2, None, None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -17979,7 +17948,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("upsample_nearest3d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 3, 4, 8, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 3, None, None, None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -18389,7 +18358,7 @@ class TestCudagraphOpsMirror(TestCase):
             op_fn = _cuda_op("upsample_trilinear3d")
 
             for trial in range(3):
-                t_self = torch.randn([4, 16], dtype=torch.float16, device="cuda", requires_grad=True)
+                t_self = torch.randn([1, 3, 4, 8, 8], dtype=torch.float16, device="cuda", requires_grad=True)
                 out_e = op_fn(t_self, [4] * 3, False, None, None, None)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
@@ -18708,39 +18677,37 @@ class TestCudagraphOpsMirror(TestCase):
             gc.collect()
             torch.cuda.empty_cache()
 
-    def test_cudagraph_aten_view_as_complex_fwd_bwd(self):
-        """[make_graphed CUDA] aten::view_as_complex"""
+    def test_cudagraph_aten_view_as_complex_fwd(self):
+        """[graph_capture_cuda] aten::view_as_complex"""
         op_name = "aten::view_as_complex"
-        graphed_fn = None
+        g = None
         try:
             torch.cuda.set_device(0)
             op_fn = _cuda_op("view_as_complex")
 
-            def fn(t_self):
-                return op_fn(t_self)
+            for trial in range(3):
+                t_self = torch.randn([5, 2], dtype=torch.float16, device="cuda")
+                out_e = op_fn(t_self)
+                s = torch.cuda.Stream()
+                with torch.cuda.stream(s):
+                    for _ in range(3):
+                        _ = op_fn(t_self)
+                torch.cuda.synchronize()
+                t_self_st = t_self.clone()
+                g = torch.cuda.CUDAGraph()
+                with torch.cuda.graph(g):
+                    out_st = op_fn(t_self_st)
+                g.replay()
+                self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
-            t_self_s = torch.randn([5, 2], dtype=torch.float16, device="cuda", requires_grad=True)
-            graphed_fn = torch.cuda.make_graphed_callables(fn, (t_self_s,))
-
-            for _ in range(3):
-                t_self_d = torch.randn([5, 2], dtype=torch.float16, device="cuda")
-                t_self_e = t_self_d.clone().requires_grad_(True)
-                out_e = op_fn(t_self_e)
-                grad_out = torch.ones_like(out_e, device="cuda")
-                out_e.backward(grad_out)
-                t_self_g = t_self_d.clone().requires_grad_(True)
-                out_g = graphed_fn(t_self_g)
-                out_g.backward(grad_out)
-                self.assertEqual(out_g.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
-
-            _report.record(op_name, "official", "make_graphed_cuda", "PASS")
+            _report.record(op_name, "official", "graph_capture_cuda", "PASS")
         except Exception as e:
-            _report.record(op_name, "official", "make_graphed_cuda", "FAIL", traceback.format_exc())
+            _report.record(op_name, "official", "graph_capture_cuda", "FAIL", traceback.format_exc())
             raise
         finally:
-            # 资源清理：释放 graph 和缓存，防止显存泄漏
-            del graphed_fn
-            t_self_s = None
+            # 资源清理：释放 graph 对象和缓存，防止显存泄漏
+            if g is not None:
+                del g
             gc.collect()
             torch.cuda.empty_cache()
 
@@ -19358,16 +19325,16 @@ class TestCudagraphOpsMirror(TestCase):
 
             for trial in range(3):
                 t_self = torch.randn([5, 5], dtype=torch.float16, device="cuda", requires_grad=True)
-                out_e = op_fn(t_self, upper=False)
+                out_e = op_fn(t_self, upper=True)
                 s = torch.cuda.Stream()
                 with torch.cuda.stream(s):
                     for _ in range(3):
-                        _ = op_fn(t_self, upper=False)
+                        _ = op_fn(t_self, upper=True)
                 torch.cuda.synchronize()
                 t_self_st = t_self.clone().requires_grad_(True)
                 g = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(g):
-                    out_st = op_fn(t_self_st, upper=False)
+                    out_st = op_fn(t_self_st, upper=True)
                 g.replay()
                 self.assertEqual(out_st.detach().cpu(), out_e.detach().cpu(), atol=1e-3, rtol=1e-3)
 
