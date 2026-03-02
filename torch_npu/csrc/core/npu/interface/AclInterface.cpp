@@ -1707,7 +1707,7 @@ aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid* uuid)
 
 bool IsExistAclrtGetErrorVerbose()
 {
-    if (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_95) {
+    if (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend950) {
         return false;
     }
     using AclrtGetErrorVerboseFunc = aclError(*)(int32_t, aclrtErrorInfo *);
@@ -1728,7 +1728,7 @@ aclError AclrtGetErrorVerbose(int32_t deviceId, aclrtErrorInfo *errorInfo)
 
 bool IsExistAclrtRepairError()
 {
-    if (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_95) {
+    if (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend950) {
         return false;
     }
     using AclrtRepairErrorFunc = aclError(*)(int32_t, const aclrtErrorInfo *);
