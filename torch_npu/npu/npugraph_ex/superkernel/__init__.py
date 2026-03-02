@@ -1,3 +1,6 @@
+import torch
+from torch.fx.node import has_side_effect
+
 from torch_npu._C import (
     _super_kernel_scope_begin,
     _super_kernel_scope_end,
