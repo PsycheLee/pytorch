@@ -207,6 +207,7 @@ const std::string c10_npu_check_error_message(std::string& errmsg)
     return "";
 }
 
+
 const char *c10_npu_get_error_message()
 {
     auto errmsg = c10_npu::acl::AclGetErrMsg();
