@@ -163,34 +163,6 @@ def custom_matmul_backward_strategy(
 
     if tensor1_dim == 1 and tensor2_dim == 1:  # n@n=1
         return acceptable_shardings
-    # elif tensor1_dim == 2 and tensor2_dim == 1:
-    #     if grad.shape[0] % grad.mesh.size(0) == 0:
-    #         strategy_1 = (
-    #             [Shard(0), Partial()], 
-    #             [Shard(0), Shard(0), Replicate(), None]
-    #         )
-    #         acceptable_shardings.append(strategy_1)
-    #     if tensor2.shape[0] % tensor2.mesh.size(0) == 0:
-    #         strategy_2 = (
-    #             [Shard(1), Shard(0)], 
-    #             [Replicate(), Shard(1), Shard(0), None]
-    #         )
-    #         acceptable_shardings.append(strategy_2)
-    #     return acceptable_shardings
-    # elif tensor1_dim == 1 and tensor2_dim == 2:
-    #     if grad.shape[0] % grad.mesh.size(0) == 0:
-    #         strategy_1 = (
-    #             [Partial(), Shard(1)], 
-    #             [Shard(0), Replicate(), Shard(1), None]
-    #         )
-    #         acceptable_shardings.append(strategy_1)
-    #     if tensor1.shape[0] % tensor1.mesh.size(0) == 0:
-    #         strategy_2 = (
-    #             [Shard(1), Shard(0)], 
-    #             [Replicate(), Shard(0), Shard(0), None]
-    #         )
-    #         acceptable_shardings.append(strategy_2)
-    #     return acceptable_shardings
     elif tensor1_dim >= 2 and (tensor2_dim == 1 or tensor2_dim == 2):
         if tensor2.shape[0] % tensor2.mesh.size(0) == 0:
             strategy_1 = (
