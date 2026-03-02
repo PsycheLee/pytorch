@@ -82,17 +82,6 @@ c10::WarningHandler* getBaseHandler_()
     return &warning_handler_;
 };
 
-std::string formatAclErrorMessage(const std::string& func_name, const std::string& file_name,
-    const int line_no, const aclError error_code)
-{
-    static c10_npu::acl::AclErrorCode err_map;
-    return func_name + ":" + file_name + ":" + std::to_string(line_no) +
-        " NPU error, error code is " + std::to_string(error_code) + PTA_ERROR(ErrCode::ACL) +
-        (err_map.error_code_map.find(error_code) != err_map.error_code_map.end() ?
-        "\n[Error]: " + err_map.error_code_map[error_code] : ".") +
-        "\n" + c10_npu::c10_npu_get_error_message();
-}
-
 } // namespace
 
 void warn_(const ::c10::Warning& warning)
@@ -251,7 +240,8 @@ std::string cacheDeviceErrorVerboseMsg(const std::string& device_error_msg)
     cacheInfo.device = device;
     auto ret = c10_npu::acl::AclrtGetErrorVerbose(device, &cacheInfo.info);
     if (ret != ACL_ERROR_NONE) {
-        TORCH_CHECK(false, formatAclErrorMessage(__func__, __FILE__, __LINE__, ret));
+        ASCEND_LOGE("AclrtGetErrorVerbose failed, device is %d, error code is %d.", device, ret);
+        return "";
     }
     cacheInfo.is_valid = true;
     set_device_error_info(cacheInfo);
@@ -274,7 +264,8 @@ bool repair_device_error()
     }
     auto ret = c10_npu::acl::AclrtRepairError(error_info.device, &error_info.info);
     if (ret != ACL_ERROR_NONE) {
-        TORCH_CHECK(false, formatAclErrorMessage(__func__, __FILE__, __LINE__, ret));
+        ASCEND_LOGE("AclrtRepairError failed, device is %d, error code is %d.", error_info.device, ret);
+        return false;
     }
     return true;
 }
