@@ -266,11 +266,9 @@ def _patched_foreach_reduce(
                     partial_reduce_output += reduce_output
                 else:
                     partial_reduce_output = reduce_output
-                # free memory cache for reduce-scatter input and output
-                if getattr(reduce_scatter_comm, "_cache_tensors", None):
-                    for tensor in reduce_scatter_comm._cache_tensors:
-                        _fsdp_mem_cache.free(tensor)
-                    reduce_scatter_comm._cache_tensors.clear()
+                # free memory cache for reduce-scatter input
+                _fsdp_mem_cache.free(reduce_scatter_input)
+                setattr(reduce_scatter_comm, "_mem_cache_flag", False)
                 return (
                     reduce_scatter_input,
                     reduce_scatter_event,
@@ -356,11 +354,9 @@ def _patched_foreach_reduce(
     # stream (for optimizer). To ensure its memory is not reused for later
     # RSs, we do not need extra synchronization since the sharded parameters
     # hold refs through the end of backward.
-    # free memory cache for reduce-scatter input and output
-    if getattr(reduce_scatter_comm, "_cache_tensors", None):
-        for tensor in reduce_scatter_comm._cache_tensors:
-            _fsdp_mem_cache.free(tensor)
-        reduce_scatter_comm._cache_tensors.clear()
+    # free memory cache for reduce-scatter input
+    _fsdp_mem_cache.free(reduce_scatter_input)
+    setattr(reduce_scatter_comm, "_mem_cache_flag", False)
     return (
         reduce_scatter_input,
         reduce_scatter_event,
@@ -389,9 +385,9 @@ def _patched_all_gather_allocate(
     dtype: torch.dtype,
     device: torch.device,
 ) -> torch.Tensor:
-    if not getattr(self, "_use_mem_cache", False):
-        return torch.empty(*size, dtype=dtype, device=device)
-    return _fsdp_mem_cache.allocate(size, dtype=dtype, device=device)
+    if getattr(self, "_use_mem_cache", False):
+        return _fsdp_mem_cache.allocate(size, dtype=dtype, device=device)
+    return torch.empty(*size, dtype=dtype, device=device)
 
 
 def _patched_wait_all_gather_streams_on_event(original_func):
@@ -415,13 +411,12 @@ def _patched_reduce_scatter_allocate(
     dtype: torch.dtype,
     device: torch.device,
 ) -> torch.Tensor:
-    if not getattr(self, "_use_mem_cache", False):
+    # foreach_reduce allocates memory for both input and output, we only cache the input, i.e. on the first call
+    if getattr(self, "_use_mem_cache", False) and getattr(self, "_mem_cache_flag", False):
+        self._mem_cache_flag = True
+        return _fsdp_mem_cache.allocate(size, dtype=dtype, device=device)
+    else:
         return torch.empty(*size, dtype=dtype, device=device)
-    tensor = _fsdp_mem_cache.allocate(size, dtype=dtype, device=device)
-    # record allocated tensors to free them immediately after foreach_reduce
-    self._cache_tensors = getattr(self, "_cache_tensors", [])
-    self._cache_tensors.append(tensor)
-    return tensor
 
 
 def _apply_fsdp_patch():
