@@ -4,7 +4,6 @@
 #include "torch_npu/csrc/core/npu/NPUAffinityController.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/framework/OpParamMaker.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
@@ -183,11 +182,6 @@ std::unordered_map<RepoStatus, std::string> deviceErrorMap = {
     {RepoStatus::SUSPECT_REMOTE_EXIT, "SUSPECT REMOTE ERROR"}
 };
 
-std::string getLinkDeviceErrorName()
-{
-    return c10_npu::ShouldAppendDeviceErrorVerbose() ? "UB LINK ERROR" : "HCCS LINK ERROR";
-}
-
 std::string get_func_error_msg(void *error_paras)
 {
     auto queueParam = static_cast<c10_npu::queue::QueueParas *>(error_paras);
@@ -300,8 +294,7 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
     const RepoStatus current_status = GetStatus();
     auto iter = deviceErrorMap.find(current_status);
     if (iter != deviceErrorMap.end()) {
-        std::string throwError = current_status == RepoStatus::HCCS_LINK_EXIT ?
-            getLinkDeviceErrorName() : iter->second;
+        std::string throwError = iter->second;
         std::string error_msg;
         if (current_status != RepoStatus::STOP_EXIT && current_status != RepoStatus::UCE_EXIT) {
             error_msg = c10_npu::c10_npu_get_error_message();
@@ -412,8 +405,7 @@ void Repository::CheckDeviceError(int ret, std::string& err_msg)
                acl_error.find(HCCS_LINK_ERROR) != std::string::npos ||
                acl_error.find(HCCS_LINK_ERROR_V2) != std::string::npos ||
                acl_error.find(HCCS_LINK_ERROR_V3) != std::string::npos) {
-        std::string link_error = getLinkDeviceErrorName();
-        ASCEND_LOGE("%s happened, set task queue status to HCCS_LINK_EXIT", link_error.c_str());
+        ASCEND_LOGE("HCCS LINK ERROR happened, set task queue status to HCCS_LINK_EXIT");
         SetStatus(HCCS_LINK_EXIT);
     } else if (ret == ACL_ERROR_RT_COMM_OP_RETRY_FAIL ||
                acl_error.find(HCCL_OP_RETRY_FAILED) != std::string::npos ||
@@ -518,8 +510,7 @@ void Repository::ThrowDeviceError(RepoStatus current_status, void* cur_paras)
     if (iter == deviceErrorMap.end()) {
         return;
     }
-    std::string throwError = current_status == RepoStatus::HCCS_LINK_EXIT ?
-        getLinkDeviceErrorName() : iter->second;
+    std::string throwError = iter->second;
     auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
     auto type = queueParam->paramType;
     // The RECORD_EVENT in the destructor process should not throw an exception.

@@ -4,6 +4,8 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
+#include <vector>
+
 
 std::unordered_map<SubModule, std::string> submoduleMap = {
     {SubModule::PTA, "PTA"},
@@ -34,32 +36,9 @@ std::unordered_map<ErrCode, std::string> errCodeMap = {
 
 namespace {
 
-thread_local int g_last_device_error_code = ACL_ERROR_NONE;
-
-constexpr const char* kHccsLinkError = "HCCS LINK ERROR";
-constexpr const char* kUbLinkError = "UB LINK ERROR";
-
 bool IsAscend950DeviceErrorVerboseEnabled()
 {
     return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend950;
-}
-
-std::string getLinkErrorName()
-{
-    return IsAscend950DeviceErrorVerboseEnabled() ? kUbLinkError : kHccsLinkError;
-}
-
-std::string getDeviceErrorTypeDesc(const aclrtErrorType error_type)
-{
-    static const std::unordered_map<int, std::string> errTypeName = {
-        {ACL_RT_ERROR_MEMORY, "memory error"},
-        {ACL_RT_ERROR_L2, "l2 error"},
-        {ACL_RT_ERROR_AICORE, "aicore error"},
-        {ACL_RT_ERROR_LINK, "link error"},
-        {ACL_RT_ERROR_OTHERS, "others error"}
-    };
-    auto iter = errTypeName.find(static_cast<int>(error_type));
-    return (iter != errTypeName.end()) ? iter->second : "unknown error";
 }
 
 std::string formatDeviceErrorType(const aclrtErrorType error_type)
@@ -76,44 +55,36 @@ std::string getRecentAclErrorMessage()
     return recent_error_msg == nullptr ? "" : std::string(recent_error_msg);
 }
 
-int getRecentDeviceErrorCode()
+std::string getDeviceErrorName(const std::string& device_error_msg)
 {
-    auto error_code = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
-    return error_code == ACL_ERROR_NONE ? g_last_device_error_code : error_code;
+    static const std::vector<std::string> device_error_names = {
+        "HBM MULTI BIT ECC ERROR",
+        "UCE ERROR",
+        "SUSPECT MEM ERROR",
+        "HCCS LINK ERROR",
+        "UB LINK ERROR",
+        "HCCL OP RETRY FAILED",
+        "SUSPECT REMOTE ERROR"
+    };
+
+    for (const auto& error_name : device_error_names) {
+        if (device_error_msg.find(error_name) == 0) {
+            return error_name;
+        }
+    }
+    return device_error_msg;
 }
 
-std::string resolveAscend950ErrorName(const int error_code, const aclrtErrorInfo& deviceErrInfo)
+std::string formatDeviceErrorVerbose(const aclrtErrorInfo& deviceErrInfo, const std::string& device_error_msg)
 {
-    switch (error_code) {
-        case ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR:
-            return "HBM MULTI BIT ECC ERROR";
-        case ACL_ERROR_RT_DEVICE_MEM_ERROR:
-            return "UCE ERROR";
-        case ACL_ERROR_RT_COMM_OP_RETRY_FAIL:
-            return "HCCL OP RETRY FAILED";
-        case ACL_ERROR_RT_SUSPECT_REMOTE_ERROR:
-            return "SUSPECT REMOTE ERROR";
-        case ACL_ERROR_RT_LINK_ERROR:
-            return getLinkErrorName();
-        default:
-            if (deviceErrInfo.errorType == ACL_RT_ERROR_OTHERS) {
-                return getRecentAclErrorMessage();
-            }
-            return getDeviceErrorTypeDesc(deviceErrInfo.errorType);
+    std::string error_name = getDeviceErrorName(device_error_msg);
+    if (error_name.empty() && deviceErrInfo.errorType == ACL_RT_ERROR_OTHERS) {
+        error_name = getRecentAclErrorMessage();
     }
-}
-
-std::string formatDeviceErrorVerbose(const c10_npu::DeviceErrorInfo& deviceErrInfo)
-{
-    if (!IsAscend950DeviceErrorVerboseEnabled()) {
-        return "device error type " + std::to_string(static_cast<int>(deviceErrInfo.info.errorType)) +
-            " (" + getDeviceErrorTypeDesc(deviceErrInfo.info.errorType) + ")";
-    }
-    std::string error_name = resolveAscend950ErrorName(deviceErrInfo.error_code, deviceErrInfo.info);
     if (error_name.empty()) {
         return "";
     }
-    return "device error type " + formatDeviceErrorType(deviceErrInfo.info.errorType) + ", " + error_name;
+    return "device error type " + formatDeviceErrorType(deviceErrInfo.errorType) + ", " + error_name;
 }
 
 c10::WarningHandler* getBaseHandler_()
@@ -226,7 +197,6 @@ void clear_device_error_info()
 {
     std::lock_guard<std::mutex> lock(deviceErrorInfoMutex);
     deviceErrorInfo = DeviceErrorInfo();
-    g_last_device_error_code = ACL_ERROR_NONE;
 }
 
 const std::string c10_npu_check_error_message(std::string& errmsg)
@@ -282,7 +252,7 @@ const char *c10_npu_get_error_message()
     }
 }
 
-std::string cacheDeviceErrorVerboseMsg()
+std::string cacheDeviceErrorVerboseMsg(const std::string& device_error_msg)
 {
     if (!ShouldAppendDeviceErrorVerbose()) {
         return "";
@@ -291,23 +261,20 @@ std::string cacheDeviceErrorVerboseMsg()
         ASCEND_LOGI("AclrtGetErrorVerbose not supported on current device.");
         return "";
     }
-    const int error_code = getRecentDeviceErrorCode();
     clear_device_error_info();
     int32_t device = static_cast<int32_t> (c10_npu::current_device());
     DeviceErrorInfo cacheInfo;
     cacheInfo.device = device;
-    cacheInfo.error_code = error_code;
     auto ret = c10_npu::acl::AclrtGetErrorVerbose(device, &cacheInfo.info);
     if (ret != ACL_ERROR_NONE) {
         std::string err_msg = "AclrtGetErrorVerbose failed, device is " + std::to_string(device) +
             ", error code is " + std::to_string(ret) +
-            ", device error code is " + std::to_string(error_code) +
             ", error type is " + formatDeviceErrorType(cacheInfo.info.errorType);
         TORCH_CHECK(false, err_msg, PTA_ERROR(ErrCode::ACL));
     }
     cacheInfo.is_valid = true;
     set_device_error_info(cacheInfo);
-    std::string err_msg = formatDeviceErrorVerbose(cacheInfo);
+    std::string err_msg = formatDeviceErrorVerbose(cacheInfo.info, device_error_msg);
     return err_msg;
 }
 
@@ -440,7 +407,7 @@ std::string handleSuspectDeviceMemError(int errorCode)
 
 std::string handleLinkError(int errorCode)
 {
-    std::string link_error_name = getLinkErrorName();
+    std::string link_error_name = IsAscend950DeviceErrorVerboseEnabled() ? "UB LINK ERROR" : "HCCS LINK ERROR";
     ASCEND_LOGE("getRepoStopFlag in Run, throw %s.", link_error_name.c_str());
     return link_error_name;
 }
@@ -459,7 +426,6 @@ std::string handleSuspectRemoteError(int errorCode)
 
 std::string handleDeviceError(int errorCode)
 {
-    g_last_device_error_code = errorCode;
     auto handlerIter = errCodeHandlerMap.find(errorCode);
     if (handlerIter != errCodeHandlerMap.end()) {
         std::function<std::string(int)> handler = handlerIter->second;
@@ -468,6 +434,17 @@ std::string handleDeviceError(int errorCode)
         }
     }
     return "";
+}
+
+std::string getDeviceErrorMessage(int errorCode)
+{
+    std::string device_error_msg = handleDeviceError(errorCode);
+    if (!ShouldAppendDeviceErrorVerbose()) {
+        return device_error_msg;
+    }
+
+    std::string device_error_verbose = cacheDeviceErrorVerboseMsg(device_error_msg);
+    return device_error_verbose.empty() ? device_error_msg : device_error_verbose;
 }
 
 bool isCannOOM(const std::string &errMsg)
