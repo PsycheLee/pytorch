@@ -50,38 +50,12 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
             "aclnnNpuFormatCast does not exist, Current device only support aclnn operators.",
             PTA_ERROR(ErrCode::NOT_SUPPORT));
     }
-    if (at_npu::native::env::CheckJitDisable()) {
-        if (aclnnNpuFormatCastExist) {
-            auto api_ret = GetFormat(ConvertType(src), acl_format, customizeAcltype, &dstStorageShape,
-                &dstShapeSize, &dstFormat);
-            if (api_ret != 0) {
-                if (customize_dtype.has_value()) {
-                    NPU_CHECK_ERROR(api_ret, "aclnnNpuFormatCastCalculateSizeAndFormat");
-                }
-                return std::make_tuple(false, dstFormat, outputShape);
-            }
-            for (uint64_t i = 0; i < dstShapeSize; i++) {
-                outputShape.push_back(dstStorageShape[i]);
-            }
-            delete[] dstStorageShape;
-            return std::make_tuple(true, dstFormat, outputShape);
-        } else {
-            if (C10_UNLIKELY(customize_dtype.has_value())) {
-                TORCH_CHECK(false,
-                    "customize_dtype is not supported while aclnnNpuFormatCast does not exist.",
-                    PTA_ERROR(ErrCode::NOT_SUPPORT));
-            }
-            return std::make_tuple(false, dstFormat, outputShape);
-        }
-    } else {
-        if (C10_UNLIKELY(customize_dtype.has_value())) {
-            TORCH_CHECK(false,
-                "customize_dtype is not supported while jit_compile=True.",
-                PTA_ERROR(ErrCode::NOT_SUPPORT));
-        }
-        return std::make_tuple(false, dstFormat, outputShape);
+    if (C10_UNLIKELY(customize_dtype.has_value())) {
+        TORCH_CHECK(false,
+            "customize_dtype is not supported by the current chip.",
+            PTA_ERROR(ErrCode::NOT_SUPPORT));
     }
-}
+    return std::make_tuple(false, dstFormat, outputShape);
 
 at::Tensor create_tensor_with_format_and_shape(c10::IntArrayRef baseSizes,
     c10::IntArrayRef storageSizes,
