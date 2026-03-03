@@ -29,9 +29,9 @@ from torch._inductor.ir import ChoiceCaller
 from torch._inductor.utils import restore_stdout_stderr, sympy_product, unique, Placeholder
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.triton import (
-    gen_common_triton_imports,
     texpr,
     TritonScheduling,
+    gen_common_triton_imports,
 )
 from torch._inductor.codecache import PyCodeCache
 from torch._inductor.autotune_process import (
@@ -71,49 +71,43 @@ class NPUCompileError(CppCompileError):
 
 
 class NPUTritonTemplate(TritonTemplate):
+    """NPU-specific Triton template for kernel generation.
+    
+    This class extends TritonTemplate to provide NPU-specific optimizations
+    and configurations for Triton kernel generation.
+    """
+    
     index_counter = itertools.count()
     all_templates: dict[str, "TritonTemplate"] = {}
 
-    def __init__(self, name: str, grid: Any, source: str, debug=False) -> None:
+    def __init__(self, name: str, grid: Any, source: str, debug: bool = False) -> None:
+        """Initialize NPU Triton template.
+        
+        Args:
+            name: Template name for identification
+            grid: Grid function for kernel launch configuration
+            source: Triton kernel source code
+            debug: Enable debug mode for verbose output
+        """
         super().__init__(name, grid, source, debug)
 
     def generate(
         self,
-        input_nodes,
-        layout,
-        num_stages,
-        num_warps,
-        prefix_args=0,
-        suffix_args=0,
-        epilogue_fn=identity,
-        subgraphs=None,
-        mutated_inputs=None,
-        call_sizes=None,
-        workspace_arg=None,
-        **kwargs,
-    ):
-        """This function generates a TritonTemplateCaller
-
-        Args:
-            input_nodes: List of input nodes
-            layout: Output layout
-            num_stages: Number of stages for triton launch
-            num_warps: Number of warps for triton launch
-            prefix_args: Number of input nodes to be passed as arguments
-            suffix_args: Number of input nodes to be passed as arguments
-            epilogue_fn: Optional epilogue function to be called on the output
-            subgraphs: Optional subgraphs to be passed as arguments, these will be inlined
-                into the triton template string
-            mutated_inputs: Optional list of input nodes that are mutated by the kernel, this is helpful
-                if you need to return multiple outputs. You can pass them as inputs and mark them as
-                being mutated by the kernel.
-        """
-        assert self.template, "requires jinja2"
+        input_nodes: list[ir.IRNode],
+        layout: ir.Layout,
+        num_stages: int,
+        num_warps: int,
+        prefix_args: int = 0,
+        suffix_args: int = 0,
+        epilogue_fn: Callable = identity,
+        subgraphs: Optional[list[ir.ComputedBuffer]] = None,
+        mutated_inputs: Optional[list[ir.IRNode]] = None,
+        call_sizes: Optional[list[sympy.Expr]] = None,
+        workspace_arg: Optional[Any] = None,
+        **kwargs: Any,
+    ) -> Optional[ir.ChoiceCaller]:
         defines = StringIO()
-
-        if not torch.cuda.is_tf32_supported():
-            kwargs["ALLOW_TF32"] = "False"
-
+        kwargs["ALLOW_TF32"] = "False"
         for name, val in kwargs.items():
             defines.write(f"{name} : tl.constexpr = {val}\n")
         defines = defines.getvalue()
@@ -268,24 +262,49 @@ class NPUTritonTemplate(TritonTemplate):
 
 
 class NPUTritonTemplateKernel(TritonTemplateKernel):
+    """NPU-specific Triton template kernel for code generation.
+    
+    This class extends TritonTemplateKernel to provide NPU-specific
+    kernel generation and compilation functionality.
+    """
+    
     def __init__(
         self,
-        kernel_name,
-        input_nodes,
-        output_node,
-        defines,
-        num_stages,
-        num_warps,
-        grid_fn,
-        meta,
-        call_sizes,
-        use_jit=False,
-        prefix_args=0,
-        suffix_args=0,
-        epilogue_fn=identity,
-        subgraphs=None,
-        workspace_arg=None,
-    ):
+        kernel_name: str,
+        input_nodes: list[ir.IRNode],
+        output_node: ir.IRNode,
+        defines: str,
+        num_stages: int,
+        num_warps: int,
+        grid_fn: Callable,
+        meta: dict[str, Any],
+        call_sizes: list[sympy.Expr],
+        use_jit: bool = False,
+        prefix_args: int = 0,
+        suffix_args: int = 0,
+        epilogue_fn: Callable = identity,
+        subgraphs: Optional[list[ir.ComputedBuffer]] = None,
+        workspace_arg: Optional[Any] = None,
+    ) -> None:
+        """Initialize NPU Triton template kernel.
+        
+        Args:
+            kernel_name: Name of the kernel
+            input_nodes: List of input IR nodes
+            output_node: Output IR node
+            defines: Kernel defines string
+            num_stages: Number of pipeline stages
+            num_warps: Number of warps
+            grid_fn: Grid function for launch configuration
+            meta: Metadata dictionary
+            call_sizes: Call sizes for grid computation
+            use_jit: Whether to use JIT compilation
+            prefix_args: Number of prefix arguments
+            suffix_args: Number of suffix arguments
+            epilogue_fn: Epilogue function
+            subgraphs: List of subgraph buffers
+            workspace_arg: Workspace argument
+        """
         super().__init__(
             kernel_name,
             input_nodes,
@@ -301,13 +320,17 @@ class NPUTritonTemplateKernel(TritonTemplateKernel):
             suffix_args,
             epilogue_fn,
             subgraphs,
-            workspace_arg
+            workspace_arg,
         )
 
-    def def_kernel(self, *argnames):
-        """
-        Hook called from template code to generate function def and
-        needed args.
+    def def_kernel(self, *argnames: str) -> str:
+        """Hook called from template code to generate function def and needed args.
+        
+        Args:
+            *argnames: Variable number of argument names
+            
+        Returns:
+            Render hook key string
         """
         assert all(isinstance(x, str) for x in argnames)
         renames = IndentedBuffer(initial_indent=1)
@@ -380,23 +403,24 @@ class NPUTritonTemplateKernel(TritonTemplateKernel):
         return "<DEF_KERNEL>"
 
 
-def patch_algorithm_selector():
+def patch_algorithm_selector() -> None:
+    """Patch AlgorithmSelectorCache with NPU-specific implementations.
+    
+    This function replaces the default AlgorithmSelectorCache methods with
+    NPU-optimized versions that include profiling and benchmarking capabilities
+    specific to NPU hardware.
+    """
 
     def __call__(
         self,
-        name,
+        name: str,
         choices: List[ChoiceCaller],
-        input_nodes,
-        layout,
-        # optional dict mapping arg indices to the functions
-        # generating a torch.Tensor for that input from the
-        # corresponding ir.Buffer. if passed for a given
-        # arg, the function will be called instead of
-        # generating a random torch.Tensor for benchmarking.
+        input_nodes: list[ir.IRNode],
+        layout: ir.Layout,
         input_gen_fns: Optional[Dict[int, Callable[[ir.Buffer], torch.Tensor]]] = None,
         precompilation_timeout_seconds: int = 60 * 60,
-        return_multi_template=False,
-    ):
+        return_multi_template: bool = False,
+    ) -> Any:
         from .codegen.catlass.catlass_kernel import CATLASSTemplateCaller
 
         # Templates selected with input_gen_fns require specific input data to avoid IMA
@@ -669,11 +693,22 @@ def patch_algorithm_selector():
     @classmethod
     def make_benchmark_fn(
         cls,
-        choices,
-        input_nodes,
-        layout,
-        input_gen_fns=None,
-    ):
+        choices: List[ChoiceCaller],
+        input_nodes: list[ir.IRNode],
+        layout: ir.Layout,
+        input_gen_fns: Optional[Dict[int, Callable[[ir.Buffer], torch.Tensor]]] = None,
+    ) -> Callable:
+        """Create a benchmark function for the given choices.
+        
+        Args:
+            choices: List of choice callers to benchmark
+            input_nodes: List of input IR nodes
+            layout: Output layout
+            input_gen_fns: Optional dict mapping arg indices to input generation functions
+            
+        Returns:
+            Benchmark function that can be called with choices
+        """
         if input_gen_fns is None:
             input_gen_fns = {}
 
