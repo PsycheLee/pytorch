@@ -1,15 +1,15 @@
 import torch
 import torch.distributed as dist
 import torch.distributed._functional_collectives as funcol
-
-import torch_npu
-from torch.testing._internal.common_distributed import MultiProcessTestCase
-from torch.testing._internal.common_utils import run_tests
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 from torch.distributed._functional_collectives import (
     AsyncCollectiveTensor,
     all_reduce,
 )
+from torch.testing._internal.common_distributed import MultiProcessTestCase
+from torch.testing._internal.common_utils import run_tests
+
+import torch_npu
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
 class AsyncCollectiveTensorTest(MultiProcessTestCase):
