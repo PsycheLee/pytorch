@@ -75,7 +75,6 @@ class NPUTritonTemplate(TritonTemplate):
     all_templates: dict[str, "TritonTemplate"] = {}
 
     def __init__(self, name: str, grid: Any, source: str, debug=False) -> None:
-        # import pdb;pdb.set_trace()
         super().__init__(name, grid, source, debug)
 
     def generate(
