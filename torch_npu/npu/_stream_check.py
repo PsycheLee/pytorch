@@ -1,9 +1,11 @@
 import sys
 import logging
 import re
+import functools
 
 import torch
 import torch.cuda._sanitizer as csan
+from torch.utils import _pytree as pytree
 from torch.utils._python_dispatch import TorchDispatchMode
 import torch_npu
 
@@ -13,6 +15,67 @@ logger = logging.getLogger(__name__)
 # Note that this is only factories that take Tensor as input as they are
 # the ones we care about.
 FACTORY_FUNCTION_REGEX = re.compile("(new_.*|.*_like)")
+
+class NPUArgumentHandler:
+    def __init__(self):
+        self.dataptrs_read: set[int] = set()
+        self.dataptrs_written: set[int] = set()
+        self.tensor_aliases: dict[int, list[str]] = {}
+        self.outputs: set[int] = set()
+
+    def _handle_argument(
+        self,
+        value,
+        is_write: bool,
+        metadata_only: bool,
+        name: str | None = None,
+        is_output: bool = False,
+    ) -> None:
+        if isinstance(value, torch.Tensor) and value.is_npu:
+            data_ptr = value.data_ptr() if value.data_ptr() else id(value)
+            if is_write:
+                self.dataptrs_written.add(data_ptr)
+            elif not metadata_only:
+                self.dataptrs_read.add(data_ptr)
+
+            self.tensor_aliases.setdefault(data_ptr, [])
+            if name is not None:
+                self.tensor_aliases[data_ptr].append(name)
+            if is_output:
+                self.outputs.add(data_ptr)
+
+    def parse_inputs(self, schema, args, kwargs, *, is_factory: bool = False) -> None:
+        from torch.cuda._sanitizer import zip_arguments
+        for argument, value in zip_arguments(schema, args, kwargs):
+            is_write = argument.alias_info is not None and argument.alias_info.is_write
+            metadata_only = is_factory or (
+                argument.alias_info is not None and not argument.alias_info.is_write
+            )
+            pytree.tree_map_(
+                functools.partial(
+                    self._handle_argument,
+                    is_write=is_write,
+                    name=argument.name,
+                    metadata_only=metadata_only,
+                ),
+                value,
+            )
+
+    def parse_outputs(self, schema, outputs, *, is_factory: bool = False) -> None:
+        from torch.cuda._sanitizer import zip_arguments
+        for res, value in zip(schema.returns, (outputs,)):
+            metadata_only = is_factory or (
+                res.alias_info is not None and not res.alias_info.is_write
+            )
+            pytree.tree_map_(
+                functools.partial(
+                    self._handle_argument,
+                    is_write=True,
+                    metadata_only=metadata_only,
+                    is_output=True,
+                ),
+                value,
+            )
 
 
 class NPUSanitizerDispatchMode(TorchDispatchMode):
@@ -35,7 +98,7 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
 
         is_factory = bool(FACTORY_FUNCTION_REGEX.match(func._schema.name))
 
-        self.args_handler = csan.ArgumentHandler()
+        self.args_handler = NPUArgumentHandler()
         aten_api = func.__name__.split(".")[0]
         self.enable_autograd(aten_api)
         self.parse_inputs(func._schema, args, kwargs, is_factory=is_factory)
@@ -76,7 +139,3 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
             for error in errors:
                 print(error, file=sys.stderr)
             raise csan.CUDASanitizerErrors(errors)
-
-
-def apply_sanitizer_patch():
-    torch.Tensor.is_cuda = torch.Tensor.is_npu
