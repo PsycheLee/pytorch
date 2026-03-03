@@ -28,7 +28,6 @@ class TestRegisterSharding(NPUDTensorTestBase):
 
         return x, dist_x
 
-
     @with_comms
     def test_npu_dtype_cast_backward(self):
         device_mesh = self.build_device_mesh()
