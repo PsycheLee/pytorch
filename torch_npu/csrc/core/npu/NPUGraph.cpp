@@ -234,14 +234,14 @@ void NPUGraph::capture_end()
 
     TORCH_CHECK(model_ri == model_ri_, "Invalid end capture model id: ", model_ri);
 
-    // In typical graph usage some tensors (e.g. the tensors used for graph IO) are not freed
-    // between replays.
-    // If Pytorch compiles and runs with a CUDA 11.4+ toolkit, there's a chance the allocator backend
-    // is cudaMallocAsync.
-    // cudaMallocAsync is generally graph-safe, but if some tensors are not freed between replays,
-    // the graph's internal bookkeeping requires that we instantiate with
-    // cudaGraphInstantiateFlagAutoFreeOnLaunch. See
-    // cudaGraphLaunch
+    // In typical graph usage some tensors (e.g. the tensors used for graph IO) are not freed 
+    // between replays. 
+    // If Pytorch compiles and runs with a CUDA 11.4+ toolkit, there's a chance the allocator backend 
+    // is cudaMallocAsync. 
+    // cudaMallocAsync is generally graph-safe, but if some tensors are not freed between replays, 
+    // the graph's internal bookkeeping requires that we instantiate with 
+    // cudaGraphInstantiateFlagAutoFreeOnLaunch. See 
+    // cudaGraphLaunch 
     // cudaGraphInstantiateWithFlags
     has_graph_exec_ = true;
 
