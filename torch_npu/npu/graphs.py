@@ -101,6 +101,8 @@ def super_kernel_scope_end(scope_name: str) -> None:
 def super_kernel_scope_end_meta(scope_name):
     return None
 
+has_side_effect(torch.ops.npu.super_kernel_scope_begin.default)
+has_side_effect(torch.ops.npu.super_kernel_scope_end.default)
 
 @dataclass
 class _GraphDispatchRecord:
