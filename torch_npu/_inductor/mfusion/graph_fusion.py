@@ -554,9 +554,23 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
     if not mlir:
         raise RuntimeError("mfusion custom_op has no mlir string input")
 
-    # Ref: torch._inductor.codegen.wrapper generate_extern_kernel_alloc
-    # outputs are inferred from fallback kernel layout
-    output_layouts = _normalize_output_layouts(fallback_kernel.layout)
+    # Ref: torch._inductor.ir.FallbackKernel.create / MultiOutput
+    # fallback_kernel.layout is the aggregate output spec (typically MultiOutputLayout),
+    # not the per-tensor layout we need for explicit output allocation here.
+    # Pull layouts from each concrete tensor output instead.
+    from torch._inductor import ir as inductor_ir
+
+    tensor_outputs = []
+    for out in fallback_kernel.outputs:
+        if isinstance(out, inductor_ir.MultiOutput):
+            tensor_outputs.append(out)
+        else:
+            raise RuntimeError(
+                "mfusion akg codegen only supports tensor outputs. "
+                f"got output type={type(out).__name__}"
+            )
+
+    output_layouts = [out.layout for out in tensor_outputs]
     if not output_layouts:
         raise RuntimeError("mfusion custom_op has no tensor outputs")
 
@@ -578,14 +592,14 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
         device_index = V.graph.scheduler.current_device.index  # type: ignore[union-attr]
     except Exception:
         device_index = V.graph.get_current_device_or_throw().index
-    device_index = device_index if device_index is not None else 0
+    if device_index is None:
+        raise RuntimeError("mfusion akg codegen could not resolve a concrete device_index")
 
     # Ref: ascend_npu_ir/.../npu/codegen/wrapper.py write_triton_header_once
     # Ref: ascend_npu_ir/.../npu/codegen/wrapper.py write_get_raw_stream
     # Ensure `get_raw_stream` is importable in generated wrapper code.
     # NPU MLIR wrapper does this in `write_triton_header_once()` / `write_get_raw_stream()`,
     # but mfusion can run under the default (non-mlir-backend) wrapper as well.
-    self.write_triton_header_once()
     self.add_import_once(V.graph.device_ops.import_get_raw_stream_as("get_raw_stream"))
     self.add_import_once("import torch")
     self.add_import_once("import torch_npu")
