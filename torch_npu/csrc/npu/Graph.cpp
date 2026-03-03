@@ -72,7 +72,7 @@ public:
             } else if (key == "streamFusion") {
                 opt.optionType = aclskOptionType::STREAM_FUSION;
                 opt.streamFusion.streamFusion = (uint32_t)value;
-            } else if (key == "debugSYnc") {
+            } else if (key == "debugSync") {
                 opt.optionType = aclskOptionType::DEBUG_SYNC_ALL;
                 opt.debugSync.debugSyncAll = (uint32_t)value;
             } else {
@@ -412,6 +412,5 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                 return self.super_kernel_optimize(&options);
             },
             py::arg("optimize_options"),
-            py::arg("debug_options"),
-            py::call_guard<py::gil_scoped_release>());
+            py::arg("debug_options"));
 }
