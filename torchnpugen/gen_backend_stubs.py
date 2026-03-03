@@ -470,22 +470,22 @@ $dispatch_registrations_body
     )
     if dispatch_key == DispatchKey.PrivateUse1: # generate RegisterNPU.cpp
         native_function_registrations += """\
-    at::Tensor wrapper_NPU__matmul_overadpt(const at::Tensor & self, const at::Tensor & other)
+    at::Tensor wrapper_NPU__matmul_overwrite(const at::Tensor & self, const at::Tensor & other)
     {
         return wrapper_NPU__matmul(self, other);
     }
 
-    at::Tensor & wrapper_NPU_out_matmul_out_overadpt(const at::Tensor & self, const at::Tensor & other, at::Tensor & out)
+    at::Tensor & wrapper_NPU_out_matmul_out_overwrite(const at::Tensor & self, const at::Tensor & other, at::Tensor & out)
     {
         return wrapper_NPU_out_matmul_out(self, other, out);
     }
 
-    ::std::tuple<at::Tensor,at::Tensor> wrapper_NPU__matmul_backward_overadpt(const at::Tensor & grad_out, const at::Tensor & self, const at::Tensor & other, ::std::array<bool,2> mask)
+    ::std::tuple<at::Tensor,at::Tensor> wrapper_NPU__matmul_backward_overwrite(const at::Tensor & grad_out, const at::Tensor & self, const at::Tensor & other, ::std::array<bool,2> mask)
     {
         return wrapper_NPU__matmul_backward(grad_out, self, other, mask);
     }
 
-    ::std::tuple<at::Tensor,at::Tensor,at::Tensor> wrapper_NPU__matmul_double_backward_overadpt(const ::std::optional<at::Tensor> & grad_self, const ::std::optional<at::Tensor> & grad_other, const at::Tensor & grad_out, const at::Tensor & self, const at::Tensor & other, ::std::array<bool,3> mask)
+    ::std::tuple<at::Tensor,at::Tensor,at::Tensor> wrapper_NPU__matmul_double_backward_overwrite(const ::std::optional<at::Tensor> & grad_self, const ::std::optional<at::Tensor> & grad_other, const at::Tensor & grad_out, const at::Tensor & self, const at::Tensor & other, ::std::array<bool,3> mask)
     {
         return wrapper_NPU__matmul_double_backward(grad_self, grad_other, grad_out, self, other, mask);
     }
