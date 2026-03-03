@@ -1,4 +1,5 @@
 import os
+import copy
 import logging
 import operator
 from contextlib import nullcontext
@@ -13,6 +14,12 @@ from torch._inductor.codegen.wrapper import PythonWrapperCodegen, pexpr
 from torch._inductor.virtualized import V
 
 from torch_npu._inductor.dvm.graph_build import DvmCodegenInterpreter
+from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.utils import (
+    modify_gm_for_acc_comp,
+    npu_cast_to_prim_cast,
+    scalarize_tensor_ops_on_scalars,
+)
 
 from torch_npu._inductor.mfusion import subgraph_registry
 
@@ -78,6 +85,16 @@ def _mfusion_safe_repr(obj: Any, max_len: int = 240) -> str:
     if len(text) > max_len:
         return text[:max_len] + "...(truncated)"
     return text
+
+
+def _mfusion_safe_graph_module_text(gm: GraphModule) -> str:
+    try:
+        return gm.print_readable(print_output=False)
+    except Exception as exc:
+        return (
+            "GraphModule.print_readable failed. "
+            f"error_type={type(exc).__name__}, error={exc!r}, graph={gm.graph}"
+        )
 
 
 def _extract_subgraph_name_from_arg(
@@ -391,6 +408,33 @@ def _format_sympy_list(items) -> str:
     return "[" + ", ".join(pexpr(item) for item in items) + "]"
 
 
+def _build_mfusion_akg_mlir_from_fx(gm: GraphModule) -> str:
+    from torch_mlir.compiler_utils import OutputType
+    from torch_mlir.fx import stateless_fx_import
+
+    gm_for_codegen = copy.deepcopy(gm)
+    gm_with_prim_cast = npu_cast_to_prim_cast(gm_for_codegen)
+    if anir_config.online_acc_comp:
+        modify_gm_for_acc_comp(gm_for_codegen)
+
+    scalarize_tensor_ops_on_scalars(gm_with_prim_cast)
+    logger.warning(
+        "mfusion akg codegen fx graph module before stateless_fx_import:\n%s",
+        _mfusion_safe_graph_module_text(gm_with_prim_cast),
+    )
+
+    code = IndentedBuffer()
+    mlir_module = stateless_fx_import(
+        gm_with_prim_cast,
+        output_type=OutputType.LINALG_ON_TENSORS,
+        model_name="MODEL_NAME",
+    )
+    code.splice(str(mlir_module))
+    mlir_text = code.getvalue()
+    logger.warning("mfusion akg generated mlir:\n%s", mlir_text)
+    return mlir_text
+
+
 def mfusion_graph_fusion(graph: Graph) -> None:
     from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
         import_mlir_module_from_fx,
@@ -516,10 +560,16 @@ def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, is_dynamic: bo
     kernel_name = self.src_to_kernel.get(src_key, None)
     if kernel_name is not None:
         # Kernel already generated, return the name directly
+        logger.warning(
+            "mfusion akg kernel cache hit: kernel_name=%s, src_key=%s",
+            kernel_name,
+            src_key,
+        )
         return kernel_name
 
     kernel_name = f"mfusion_akg_{src_key}"
     self.src_to_kernel[src_key] = kernel_name
+    compile_mlir = mlir.replace("MODEL_NAME", kernel_name)
 
     # Ref: ascend_npu_ir/.../npu/codegen/akg.py AkgScheduling.define_kernel
     # kernel_meta uses current device + dynamic flag
@@ -542,17 +592,30 @@ def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, is_dynamic: bo
     compile_wrapper = IndentedBuffer()
     compile_wrapper.writeline(f"{kernel_name} = AkgCompiler(kernel_meta={kernel_meta})")
     compile_wrapper.writeline(f"{kernel_name}.compile('''")
-    compile_wrapper.splice(mlir, strip=True)
+    compile_wrapper.splice(compile_mlir, strip=True)
     compile_wrapper.writeline("''')")
-    self.header.splice(compile_wrapper.getvalue())
+    compile_wrapper_code = compile_wrapper.getvalue()
+    self.header.splice(compile_wrapper_code)
+    logger.warning(
+        "mfusion akg generated python header for %s:\n%s",
+        kernel_name,
+        compile_wrapper_code,
+    )
     return kernel_name
 
 
 def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, payload) -> None:
     # payload is already passed in from caller
-    mlir = payload.mlir
+    mlir = _build_mfusion_akg_mlir_from_fx(sub_gm)
     if not mlir:
-        raise RuntimeError("mfusion custom_op has no mlir string input")
+        raise RuntimeError("mfusion custom_op failed to build akg mlir from fx_gm")
+    logger.warning(
+        "mfusion akg mlir built: graph=%s, fallback_kernel=%s, is_dynamic=%s, mlir_size=%d",
+        type(sub_gm).__name__,
+        fallback_kernel.python_kernel_name,
+        payload.is_dynamic,
+        len(mlir),
+    )
 
     # Ref: torch._inductor.ir.FallbackKernel.create / MultiOutput
     # fallback_kernel.layout is the aggregate output spec (typically MultiOutputLayout),
@@ -594,6 +657,12 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
         device_index = V.graph.get_current_device_or_throw().index
     if device_index is None:
         raise RuntimeError("mfusion akg codegen could not resolve a concrete device_index")
+    logger.warning(
+        "mfusion akg preparing kernel: kernel_name=%s, num_outputs=%d, device_index=%s",
+        kernel_name,
+        len(output_layouts),
+        device_index,
+    )
 
     # Ref: ascend_npu_ir/.../npu/codegen/wrapper.py write_triton_header_once
     # Ref: ascend_npu_ir/.../npu/codegen/wrapper.py write_get_raw_stream
@@ -612,8 +681,14 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
         self.header.writeline(f"torch_npu.npu.set_device({device_index})")
         self._mfusion_set_device_done.add(device_index)
 
+    wrapper_lines: list[str] = []
+
+    def _writeline_and_record(line: str) -> None:
+        wrapper_lines.append(line)
+        self.writeline(line)
+
     stream_var = f"_mfusion_stream_{suffix}"
-    self.writeline(f"{stream_var} = get_raw_stream({device_index})")
+    _writeline_and_record(f"{stream_var} = get_raw_stream({device_index})")
     device_expr = f"torch.device('npu', {device_index})"
 
     # Ref: torch._inductor.codegen.wrapper / memory_planning output allocation
@@ -631,20 +706,26 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
         stride_expr = _format_sympy_list(stride)
         out_name = f"mfusion_out_{suffix}_{i}"
         out_names.append(out_name)
-        self.writeline(
+        _writeline_and_record(
             f"{out_name} = torch.empty_strided({size_expr}, {stride_expr}, "
             f"device={device_expr}, dtype={dtype!r})"
         )
 
     args_list = list(args[:-1])
     call_args = ", ".join([*args_list, *out_names])
-    self.writeline(f"{kernel_name}.run({call_args}, stream={stream_var})")
+    _writeline_and_record(f"{kernel_name}.run({call_args}, stream={stream_var})")
 
     buf_name = fallback_kernel.get_name()
     if len(out_names) == 1:
-        self.writeline(f"{buf_name} = {out_names[0]}")
+        _writeline_and_record(f"{buf_name} = {out_names[0]}")
     else:
-        self.writeline(f"{buf_name} = ({', '.join(out_names)})")
+        _writeline_and_record(f"{buf_name} = ({', '.join(out_names)})")
+
+    logger.warning(
+        "mfusion akg generated python wrapper for %s:\n%s",
+        kernel_name,
+        "\n".join(wrapper_lines),
+    )
 
 
 def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
@@ -716,6 +797,14 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
 
         use_akg = os.getenv("TORCHINDUCTOR_USE_AKG", "0") == "1"
         if use_akg:
+            logger.warning(
+                "mfusion entering akg codegen: subgraph_name=%s, fallback_kernel=%s, "
+                "is_dynamic=%s, num_args=%d",
+                subgraph_name,
+                fallback_kernel.python_kernel_name,
+                payload.is_dynamic,
+                len(args),
+            )
             _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm, payload)
         else:
             _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm, payload)
