@@ -15,7 +15,6 @@ typedef struct aclOpExecutor aclOpExecutor;
 struct aclrtUuid;
 struct aclrtIpcEventHandle;
 struct aclrtErrorInfo;
-struct aclrtMemUceInfoArray;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
