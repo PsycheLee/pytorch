@@ -129,6 +129,9 @@ if get_soc_version() >= Ascend910_9391:
 # when multi-buffer or BiSheng extra buffers are used). Use TORCHINDUCTOR_NPU_UB_TILING_SAFE_FACTOR=1 to disable.
 ub_tiling_safe_factor = int(os.environ.get("TORCHINDUCTOR_NPU_UB_TILING_SAFE_FACTOR", "16"))
 
+# Triton (and NPU Triton backend) limit: max numel per tensor in generated kernel. Tiling must not exceed this.
+triton_max_tensor_numel = 1048576  # 2^20
+
 if Ascend910B1 <= get_soc_version() < Ascend310B1 or get_soc_version() >= Ascend910_9391:
     num_vector_core = num_cube_core * 2
 
