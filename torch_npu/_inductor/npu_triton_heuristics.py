@@ -1298,10 +1298,11 @@ def triton_config_npu_index(
 
     if not configs:
         cfg = {}
+        max_numel = getattr(npu_config, "triton_max_tensor_numel", 1048576)
         for x in split_axis:
-            cfg[f"{axis_names[x].upper()}BLOCK"] = size_hints[x]
+            cfg[f"{axis_names[x].upper()}BLOCK"] = min(size_hints[x], max_numel)
         for x in tiling_axis:
-            cfg[f"{axis_names[x].upper()}BLOCK_SUB"] = size_hints[x]
+            cfg[f"{axis_names[x].upper()}BLOCK_SUB"] = min(size_hints[x], max_numel)
         if not cfg:
             cfg["dummy"] = 1
         tmp = Config(cfg, num_warps=num_warps, num_stages=num_stages)
