@@ -1,6 +1,6 @@
 from collections import defaultdict
 from functools import reduce
-from typing import cast, Callable, Optional, Sequence, Union
+from typing import cast, Optional, Sequence, Union
 import operator
 
 import torch
@@ -9,17 +9,7 @@ from torch.distributed.distributed_c10d import _resolve_process_group
 from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_enabled, TrainingState
 from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
 from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup
-from torch.distributed.distributed_c10d import ReduceOp
-from torch.distributed.tensor import DTensor
-from torch.distributed.device_mesh import _get_device_handle
-from torch.distributed.fsdp._fully_shard._fsdp_common import (
-    _get_dim0_padded_size,
-    _raise_assert_with_print,
-    _to_dtype_if_needed,
-    TrainingState,
-)
-
-from torch.distributed.fsdp._fully_shard._fsdp_collectives import _get_gradient_divide_factors, foreach_reduce_scatter_copy_in, _div_if_needed
+from torch.distributed.fsdp._fully_shard._fsdp_state import FSDPState
 
 import torch_npu
 
@@ -237,11 +227,67 @@ def _patched_foreach_reduce(original_foreach_reduce):
     return wrapper
 
 
+def _patched_post_forward(original_post_forward):
+    # if _skip_post_forward is True, return output directly and skip the original post_forward
+    # if False, run original post_forward and then set _skip_post_forward to True
+    def wrapper(self, module, args, out):
+        if getattr(self, "_skip_post_forward", False):
+            return out
+        out = original_post_forward(self, module, args, out)
+        self._skip_post_forward = True
+        return out
+    return wrapper
+
+
+def _patched_post_backward(original_post_backward):
+    # reset _skip_post_forward to False before running original post_backward
+    def wrapper(self):
+        self._skip_post_forward = False
+        original_post_backward(self)
+    return wrapper
+
+
+def move_attr(src_obj, src_attr, dst_obj, dst_attr):
+    # move value of src_attr from src_obj to dst_attr of dst_obj, and clear src_attr of src_obj
+    src_value = getattr(src_obj, src_attr, None)
+    setattr(dst_obj, dst_attr, src_value)
+    if type(src_value) in (list, tuple, set, dict):
+        setattr(src_obj, src_attr, type(src_value)()) # [] / () / set() / {}
+    else:
+        setattr(src_obj, src_attr, None)
+
+
+def _patched_fsdp_state_post_forward(original_post_forward):
+    # manage forward prefetch state backup/restoration based on training state
+    # skip custom logic if skip flag is set or training state is PRE_BACKWARD
+    def wrapper(self, module, args, out):
+        if not hasattr(self, "_backup_forward_fetch"):
+            self._backup_forward_fetch = None
+
+        if hasattr(module, "skip_custom_post_forward") or not self._fsdp_param_group:
+            return original_post_forward(self, module, args, out)
+
+        # restore backup state if _skip_post_forward is True or in PRE_BACKWARD state
+        skip_post_forward = getattr(self._fsdp_param_group, "_skip_post_forward", False)
+        if skip_post_forward or self._training_state == TrainingState.PRE_BACKWARD:
+            if self._backup_forward_fetch is not None:
+                move_attr(self, "_backup_forward_fetch", self, "_states_to_forward_prefetch")
+            return original_post_forward(self, module, args, out)
+
+        # backup forward prefetch state before original post_forward
+        move_attr(self, "_states_to_forward_prefetch", self, "_backup_forward_fetch")
+        return original_post_forward(self, module, args, out)
+    return wrapper
+
+
 def _apply_fsdp_patch():
     torch.distributed.fsdp._fully_shard._fsdp_collectives._allocate_memory = _patched_allocate_memory
+    FSDPState._post_forward = _patched_fsdp_state_post_forward(FSDPState._post_forward)
     FSDPParamGroup.__init__ = _patched_fsdp_param_group_init(FSDPParamGroup.__init__)
     FSDPParamGroup._wait_all_gather_streams_on_event \
         = _patched_wait_all_gather_streams_on_event(FSDPParamGroup._wait_all_gather_streams_on_event)
+    FSDPParamGroup.post_forward = _patched_post_forward(FSDPParamGroup.post_forward)
+    FSDPParamGroup.post_backward = _patched_post_backward(FSDPParamGroup.post_backward)
     FSDPParamGroup.finalize_backward = _patched_finalize_backward
     torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs \
         = _patched_get_param_all_gather_inputs
