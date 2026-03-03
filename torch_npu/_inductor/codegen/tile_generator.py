@@ -36,7 +36,12 @@ class TileGenerator:
         self.tiny_kernel = self.max_total_numel < 128 * 1024
         self.input_ptr_num = 3 if input_ptr_num == 0 else min(input_ptr_num, 3)
 
-        local_mem_size = 128 * 1024 if self.npu_kernel_type == NPUKernelType.SIMT_ONLY else config.ub_size
+        # Use conservative UB for SIMD tiling so compiled kernel stays under device limit (avoids ub overflow
+        # when multi-buffer or BiSheng uses extra local buffer). SIMT_ONLY keeps 128KB.
+        if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
+            local_mem_size = 128 * 1024
+        else:
+            local_mem_size = config.ub_size // config.ub_tiling_safe_factor
         self.max_numel_threshold = local_mem_size // self.input_ptr_num // self.dtype_bytes
         self.stop_numel = min(self.max_numel_threshold, self.max_total_numel // (config.num_vector_core * self.dtype_bytes)) // 8
         for axis, name in enumerate(self.axis_name):

@@ -125,6 +125,10 @@ ub_size = 192 * 1024
 if get_soc_version() >= Ascend910_9391:
     ub_size = 256 * 1024
 
+# Conservative divisor for tiling so compiled kernel UB stays under device limit (avoids "ub overflow"
+# when multi-buffer or BiSheng extra buffers are used). Use TORCHINDUCTOR_NPU_UB_TILING_SAFE_FACTOR=1 to disable.
+ub_tiling_safe_factor = int(os.environ.get("TORCHINDUCTOR_NPU_UB_TILING_SAFE_FACTOR", "16"))
+
 if Ascend910B1 <= get_soc_version() < Ascend310B1 or get_soc_version() >= Ascend910_9391:
     num_vector_core = num_cube_core * 2
 
