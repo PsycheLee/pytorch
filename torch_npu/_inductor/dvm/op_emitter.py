@@ -31,6 +31,18 @@ DVM_DTYPE_MAP = {
     torch.bool: "dvm.bool_",
 }
 
+# Torch ScalarType enum value -> DVM dtype string (for aten.to.dtype's dtype argument).
+# See torch/include/c10/core/ScalarType.h
+SCALAR_TYPE_TO_DVM = {
+    0: "dvm.bool_",       # kBool
+    3: "dvm.int32",       # kInt
+    4: "dvm.int64",       # kLong
+    5: "dvm.float16",     # kHalf
+    6: "dvm.float32",     # kFloat
+    7: "dvm.float32",     # kDouble (DVM may not have float64, map to float32 or add if needed)
+    15: "dvm.bfloat16",   # kBFloat16
+}
+
 
 def to_dvm_dtype(dtype):
     if dtype is None:
@@ -302,6 +314,23 @@ def trunc(x):
 def cast(x, dtype):
     dtype = to_dvm_dtype(dtype)
     return f"k.cast({x}, {dtype})"
+
+
+def _to_dtype_dvm_dtype(dtype_arg):
+    """Convert aten.to.dtype dtype argument (ScalarType int or torch.dtype) to DVM dtype string."""
+    if isinstance(dtype_arg, torch.dtype):
+        return to_dvm_dtype(dtype_arg)
+    if isinstance(dtype_arg, int):
+        if dtype_arg not in SCALAR_TYPE_TO_DVM:
+            raise NotImplementedError(f"DVM does not support aten.to.dtype with ScalarType {dtype_arg}")
+        return SCALAR_TYPE_TO_DVM[dtype_arg]
+    return to_dvm_dtype(dtype_arg)
+
+
+@register_dvm_op(aten.to.dtype, rule=cast_rule)
+def to_dtype(x, dtype, non_blocking=False, copy=False, memory_format=None):
+    dvm_dtype = _to_dtype_dvm_dtype(dtype)
+    return f"k.cast({x}, {dvm_dtype})"
 
 
 @register_dvm_op(aten.expand.default)
