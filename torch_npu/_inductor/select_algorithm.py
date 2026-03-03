@@ -162,7 +162,6 @@ class NPUTritonTemplate(TritonTemplate):
                 with kernel.set_subgraph_body("<STORE_OUTPUT>"):
                     code = template.finalize_all()
             except ZeroDivisionError:
-                # TODO(nmacchioni): fix sympy division by zero
                 return None
 
             if self.debug:
