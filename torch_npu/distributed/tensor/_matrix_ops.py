@@ -189,7 +189,7 @@ def custom_matmul_backward_strategy(
             if tensor2.shape[i] % tensor2.mesh.size(0) == 0:
                 strategy_3 = (
                     [Partial(), Shard(i)], 
-                    [Shard(i), Replicate(), Shard(i)]
+                    [Shard(i), Replicate(), Shard(i), None]
                 )
                 acceptable_shardings.append(strategy_3)
         if tensor1_dim == 2 and tensor1.shape[0] % tensor1.mesh.size(0) == 0:
