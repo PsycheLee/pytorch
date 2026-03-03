@@ -5,7 +5,7 @@ import sys
 import torch
 import torch.cuda._sanitizer as csan
 from torch.testing._internal.common_utils import NoTest, run_tests, TEST_PRIVATEUSE1, TestCase
-from torch_npu.npu._stream_check import apply_sanitizer_patch
+from torch_npu.contrib import transfer_to_npu
 
 
 if not TEST_PRIVATEUSE1:
@@ -127,5 +127,4 @@ class TestArgumentHandler(TestCase):
 
 
 if __name__ == "__main__":
-    apply_sanitizer_patch()
     run_tests()
