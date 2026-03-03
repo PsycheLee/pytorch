@@ -117,6 +117,8 @@ __all__ = [
     "graph_task_group_end",
     "graph_task_update_begin",
     "graph_task_update_end",
+    "super_kernel_scope_begin",
+    "super_kernel_scope_end"
     "set_device_limit",
     "get_device_limit",
     "set_stream_limit",
@@ -176,6 +178,8 @@ from .graphs import (
     graph_task_group_end,
     graph_task_update_begin,
     graph_task_update_end,
+    super_kernel_scope_begin,
+    super_kernel_scope_end,
 )
 
 # init profiler
