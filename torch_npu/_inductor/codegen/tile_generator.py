@@ -43,6 +43,8 @@ class TileGenerator:
         else:
             local_mem_size = config.ub_size // config.ub_tiling_safe_factor
         self.max_numel_threshold = local_mem_size // self.input_ptr_num // self.dtype_bytes
+        # Cap by Triton max tensor numel so generated kernel does not trigger "numel exceeds triton maximum tensor numel"
+        self.max_numel_threshold = min(self.max_numel_threshold, config.triton_max_tensor_numel)
         self.stop_numel = min(self.max_numel_threshold, self.max_total_numel // (config.num_vector_core * self.dtype_bytes)) // 8
         for axis, name in enumerate(self.axis_name):
             if axis not in tiling_axis and axis not in split_axis:
@@ -184,6 +186,10 @@ class TileGenerator:
         total_numel = self.calculate_config_numel(newcfg)
         stop_numel_threshold = 0 if len(self.configs) < 10 or self.tiny_kernel else self.stop_numel + 100
         if not self.valid_tile_numel(total_numel):
+            return False
+        # Triton limits max tensor numel per dimension; reject configs with any block > limit
+        max_numel = getattr(config, "triton_max_tensor_numel", 1048576)
+        if any(v > max_numel for v in newcfg.values() if isinstance(v, int)):
             return False
         if self.find_config(newcfg):
             return False
