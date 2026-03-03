@@ -245,15 +245,17 @@ class GridExprNpu(GridExpr):
         mode: Literal["python", "cpp"] = "python",
     ) -> GridExpr:
         grid_type = inductor_meta["grid_type"]
-        
-        # 将 FixedGrid 映射到 FixedGridNpu
+
+        # Map FixedGrid to FixedGridNpu
         if grid_type == "FixedGrid":
             grid_cls = FixedGridNpu
         else:
-            grid_cls = globals()[grid_type]
-        
-        # 支持 FixedGridNpu 类型（不继承自 GridNpu）
-        if grid_cls == FixedGridNpu:
+            grid_cls = globals().get(grid_type)
+            if grid_cls is None:
+                raise AssertionError(f"Unknown grid_type: {grid_type}")
+
+        # Handle FixedGridNpu (does not inherit from GridNpu)
+        if grid_cls is FixedGridNpu:
             grid = grid_cls(inductor_meta=inductor_meta, mode=mode)
         elif issubclass(grid_cls, GridNpu):
             grid = grid_cls(inductor_meta=inductor_meta, mode=mode, numels=numels)
@@ -392,7 +394,7 @@ class TritonCompileResultNpu(TritonCompileResult):
         if "extra_launcher_args" in self.inductor_meta:
             def_args = [*def_args, *self.inductor_meta["extra_launcher_args"]]
 
-        # FixedGridNpu 不需要 numels 参数
+        # FixedGridNpu does not need numels parameter
         if self.inductor_meta.get("grid_type") == "FixedGridNpu":
             numels = []
         else:

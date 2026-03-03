@@ -501,6 +501,7 @@ def gen_triton_ext_imports():
     imports.splice(
         """
         from torch._inductor.runtime import triton_helpers
+        from torch_npu._inductor import npu_triton_heuristics
         from torch_npu._inductor import npu_triton_heuristics as triton_heuristics
         from torch_npu._inductor import npu_triton_helpers
         from torch_npu._inductor.runtime import NPUDeviceProperties
