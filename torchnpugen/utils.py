@@ -256,6 +256,13 @@ def gen_op_hook_post_code(sig: Union[NativeSignature, DispatcherSignature]) -> T
 
     return res_code, return_code
 
+OVERWRITE_API_LIST = [
+    'matmul',
+    'matmul.out',
+    'matmul_backward',
+    'matmul_double_backward',
+]
+
 
 # This function is to add profiler information for each operator, which is later extended in the official
 def gen_unstructured(
@@ -557,6 +564,8 @@ namespace {{
             if f.manual_kernel_registration or self.skip_dispatcher_op_registration:
                 return None
             else:
+                if f"{f.func.name}" in OVERWRITE_API_LIST:
+                    return None
                 payload = f"TORCH_FN({name})"
                 return f'm.impl("{f.func.name}",\n{payload});\n'
         else:
