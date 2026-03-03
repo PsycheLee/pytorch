@@ -247,21 +247,6 @@ typedef struct aclrtMemUsageInfo {
     size_t reserved[8];
 } aclrtMemUsageInfo;
 
-typedef enum {
-    ACL_RT_NO_ERROR = 0,
-    ACL_RT_ERROR_MEMORY = 1,
-    ACL_RT_ERROR_L2 = 2,
-    ACL_RT_ERROR_AICORE = 3,
-    ACL_RT_ERROR_LINK = 4,
-    ACL_RT_ERROR_OTHERS = 0xFFFF,
-} aclrtErrorType;
-
-typedef enum aclrtAicoreErrorType {
-    ACL_RT_AICORE_ERROR_UNKOWN,
-    ACL_RT_AICORE_ERROR_SW,
-    ACL_RT_AICORE_ERROR_HW_LOCAL,
-} aclrtAicoreErrorType;
-
 typedef enum aclrtMemAllocationType {
     ACL_MEM_ALLOCATION_TYPE_PINNED = 0,
 } aclrtMemAllocationType;
