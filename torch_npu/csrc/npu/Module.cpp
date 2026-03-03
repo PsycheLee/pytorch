@@ -17,12 +17,10 @@
 #include <torch/csrc/utils/pybind.h>
 #include <torch/csrc/utils/python_strings.h>
 #include <torch/csrc/utils/python_numbers.h>
-#include <torch/csrc/utils/tensor_numpy.h>
 #include <torch/csrc/profiler/python/combined_traceback.h>
 
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/aten/common/DLConvertor.h"
 #include "torch_npu/csrc/aten/common/SetNpu.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
@@ -53,6 +51,7 @@
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/ipc/NPUIPCTypes.h"
 #include "op_plugin/utils/custom_functions/opapi/FFTCommonOpApi.h"
+#include "op_plugin/utils/OpUtils.h"
 #include "torch_npu/csrc/aten/common/from_blob.h"
 #include "torch_npu/csrc/profiler/combined_traceback.h"
 #include "torch_npu/csrc/profiler/python/combined_traceback.h"
@@ -201,7 +200,13 @@ void initDeviceProperty(int64_t deviceid)
     } else {
         device_properties[deviceid].name = std::string(device_name);
     }
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    if (op_plugin::utils::is_gte_cann_version_850()) {
+        int64_t tmp_device_total = 0;
+        NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetDeviceInfo(static_cast<uint32_t>(deviceid), ACL_DEV_ATTR_TOTAL_GLOBAL_MEM_SIZE, &tmp_device_total));
+        device_total = static_cast<size_t>(tmp_device_total);
+    } else {
+        NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    }
     device_properties[deviceid].totalGlobalMem = device_total;
 
     NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_AI_CORE_NUM, &cube_core_num));
@@ -572,7 +577,6 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             constexpr c10::DispatchKeySet npu_dks(c10::DispatchKey::PrivateUse1);
             at::Tensor tensor = at::detail::make_tensor_base<c10::TensorImpl>(
                 std::move(s), npu_dks, meta);
-
             if (metadata.contains("npu_format")) {
                 at_npu::native::StorageDescHelper::SetDesc(
                     tensor,
@@ -1138,69 +1142,6 @@ PyObject* THNPModule_npu_hostEmptyCache(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
     at_npu::native::CachingHostAllocator_emptyCache();
-    END_HANDLE_TH_ERRORS
-    Py_RETURN_NONE;
-}
-
-PyObject* THNPModule_npu_hostMemoryStats(PyObject *_unused, PyObject *noargs)
-{
-    HANDLE_TH_ERRORS
-
-    using at::HostStats;
-    using c10::CachingAllocator::DurationStat;
-    using c10::CachingAllocator::Stat;
-    using c10::CachingAllocator::StatArray;
-    using c10::CachingAllocator::StatType;
-
-    const auto statToDict = [](const Stat& stat) {
-        py::dict dict;
-
-        dict["current"] = stat.current;
-        dict["peak"] = stat.peak;
-        dict["allocated"] = stat.allocated;
-        dict["freed"] = stat.freed;
-        return dict;
-    };
-
-    const auto durationStatToDict = [](const DurationStat& stat) {
-        py::dict dict;
-
-        dict["total"] = stat.total;
-        dict["max"] = stat.max;
-        dict["min"] = stat.min;
-        dict["count"] = stat.count;
-        dict["avg"] = stat.count == 0 ? 0 : stat.total / stat.count;
-        return dict;
-    };
-
-    const HostStats stats = at_npu::native::CachingHostAllocator_getStats();
-
-    py::dict result;
-    result["num_host_alloc"] = stats.num_host_alloc;
-    result["num_host_free"] = stats.num_host_free;
-    result["allocation"] = statToDict(stats.allocation);
-    result["segment"] = statToDict(stats.segment);
-    result["allocated_bytes"] = statToDict(stats.allocated_bytes);
-    result["reserved_bytes"] = statToDict(stats.reserved_bytes);
-    result["host_alloc_time"] = durationStatToDict(stats.host_alloc_time);
-    result["host_free_time"] = durationStatToDict(stats.host_free_time);
-
-    return result.release().ptr();
-    END_HANDLE_TH_ERRORS
-}
-
-PyObject* THNPModule_npu_resetAccumulatedHostMemoryStats(PyObject* _unused, PyObject* noargs)
-{
-    HANDLE_TH_ERRORS
-    at_npu::native::CachingHostAllocator_resetAccumulatedStats();
-    END_HANDLE_TH_ERRORS
-    Py_RETURN_NONE;
-}
-
-PyObject* THNPModule_npu_resetPeakHostMemoryStats(PyObject* _unused, PyObject* noargs)
-{
-    HANDLE_TH_ERRORS
-    at_npu::native::CachingHostAllocator_resetPeakStats();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }
@@ -2055,68 +1996,6 @@ PyObject* THNPModule_aclop_stop_dump(PyObject* self, PyObject* noargs)
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
-static void DLPack_Capsule_Destructor(PyObject* data)
-{
-    if (C10_LIKELY(!PyCapsule_IsValid(data, "dltensor"))) {
-    // early out, see DLPack spec: if a consuming library sets the capsule
-    // name to something else, they own it and we don't need to do anything
-    return;
-    }
-    HANDLE_TH_ERRORS
-    // Causes overheads for validity checks again, but this case is rare
-    // since consuming libraries should rename the capsule according to spec.
-    // Note that this cannot set a python error (we checked validity above),
-    // so we don't need to handle python error state here.
-    DLManagedTensor* dlMTensor =
-        (DLManagedTensor*)PyCapsule_GetPointer(data, "dltensor");
-    // the dlMTensor has not been consumed, call deleter ourselves.
-    // DLPack spec mentions that deleter may be NULL, but deleter from
-    // `at::toDLPack` is never NULL, so no need for an additional check here.
-    dlMTensor->deleter(dlMTensor);
-    END_HANDLE_TH_ERRORS_RET()
-}
-
-static PyObject* THPModule_toDLPack(PyObject* _unused, PyObject* data)
-{
-    HANDLE_TH_ERRORS
-    TORCH_CHECK(THPVariable_Check(data), "data must be a Tensor");
-    DLManagedTensor* dlMTensor = at::toDLPack(THPVariable_Unpack(data));
-    return PyCapsule_New(dlMTensor, "dltensor", DLPack_Capsule_Destructor);
-    END_HANDLE_TH_ERRORS
-}
-
-static PyObject* THPModule_fromDLPack(PyObject* _unused, PyObject* data)
-{
-    using namespace torch::autograd;
-    HANDLE_TH_ERRORS
-    DLManagedTensor* dlMTensor =
-        (DLManagedTensor*)PyCapsule_GetPointer(data, "dltensor");
-    TORCH_CHECK(
-        dlMTensor,
-        "from_dlpack received an invalid capsule. "
-        "Note that DLTensor capsules can be consumed only once, "
-        "so you might have already constructed a tensor from it once.");
-
-    auto deleter_with_gil = [dlMTensor](void*) {
-        if (dlMTensor->deleter) {
-        pybind11::gil_scoped_acquire gil;
-        dlMTensor->deleter(dlMTensor);
-        }
-    };
-
-    // atensor steals the ownership of the underlying storage. It also passes a
-    // destructor function that will be called when the underlying storage goes
-    // out of scope. When the destructor is called, the dlMTensor is destructed
-    // too.
-    // HACK: Ensure that we hold the GIL here just in case the
-    // managed tensor originating from a buggy NumPy build.
-    auto atensor = at::fromDLPack(dlMTensor);
-
-    // Make sure this capsule will never be used again.
-    PyCapsule_SetName(data, "used_dltensor");
-    return THPVariable_Wrap(atensor);
-    END_HANDLE_TH_ERRORS
-}
 
 static PyObject* THNPModule_set_stream_res_limit(PyObject* self, PyObject *args, PyObject* kwargs)
 {
@@ -2271,9 +2150,6 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
     {"_npu_hostEmptyCache", (PyCFunction) THNPModule_npu_hostEmptyCache, METH_NOARGS, nullptr},
-    {"_npu_hostMemoryStats", (PyCFunction) THNPModule_npu_hostMemoryStats, METH_NOARGS, nullptr},
-    {"_npu_resetAccumulatedHostMemoryStats", (PyCFunction) THNPModule_npu_resetAccumulatedHostMemoryStats, METH_NOARGS, nullptr},
-    {"_npu_resetPeakHostMemoryStats", (PyCFunction) THNPModule_npu_resetPeakHostMemoryStats, METH_NOARGS, nullptr},
     {"_npu_ipc_collect", (PyCFunction) THNPModule_npu_ipc_collect, METH_NOARGS, nullptr},
     {"_npu_emptyVirtAddrCache", (PyCFunction) THNPModule_emptyVirtAddrCache, METH_NOARGS, nullptr},
     {"_npu_memoryStats", (PyCFunction) THNPModule_memoryStats, METH_O, nullptr},
@@ -2322,8 +2198,6 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_set_stream_res_limit", (PyCFunction)THNPModule_set_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_reset_stream_res_limit", (PyCFunction)THNPModule_reset_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_get_stream_res_limit", (PyCFunction)THNPModule_get_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
-    {"_npu_to_dlpack", (PyCFunction)THPModule_toDLPack, METH_O, nullptr},
-    {"_npu_from_dlpack", (PyCFunction)THPModule_fromDLPack, METH_O, nullptr},
     {"_npu_set_deterministic_level", (PyCFunction)THNPModule_set_deterministic_level, METH_O, nullptr},
     {"_npu_get_deterministic_level", (PyCFunction)THNPModule_get_deterministic_level, METH_NOARGS, nullptr},
     {nullptr}};
