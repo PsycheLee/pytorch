@@ -202,6 +202,7 @@ class TestMultiStreamLazyReclaim(TestCase):
 
             status, result = queue.get()
             self.assertEqual(status, "success", f"{name} reclaim process failed: {result}")
+            print(f"---mode {name}------count:{result}")
             results[name] = result
 
             #
