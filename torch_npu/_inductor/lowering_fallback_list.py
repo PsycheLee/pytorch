@@ -39,6 +39,8 @@ from torch._higher_order_ops.flex_attention import (
     flex_attention_backward,
 )
 
+from .config import inductor_indirect_memory_mode
+
 aten = torch.ops.aten
 prims = torch.ops.prims
 
@@ -216,10 +218,10 @@ FALLBACK_LIST = [
     aten._to_sparse.sparse_dim_out,
     aten._trilinear.default,
     aten._trilinear.out,
-    # aten._unsafe_index,                                       # indirect_mem
+    aten._unsafe_index,                                       # indirect_mem
     aten._unsafe_index.Tensor,
     aten._unsafe_index.Tensor_hacked_twin,
-    # aten._unsafe_index_put,                                   # indirect_mem
+    aten._unsafe_index_put,                                   # indirect_mem
     aten._unsafe_index_put.hacked_twin,
     aten._unsafe_masked_index,
     aten._unsafe_masked_index.default,
@@ -450,8 +452,8 @@ FALLBACK_LIST = [
     aten.digamma.out,
     aten.div_.Tensor,
     aten.div_.Tensor_mode,
-    # aten.embedding,                                   # indirect_mem
-    # aten.embedding.default,
+    aten.embedding,
+    aten.embedding.default,
     aten.embedding.out,
     aten.empty,
     aten.empty.memory_format,
@@ -508,8 +510,8 @@ FALLBACK_LIST = [
     aten.frexp.Tensor_out,
     aten.frexp.default,
     aten.full_like,
-    # aten.gather,                                  # indirect_mem
-    # aten.gather.default,
+    aten.gather,                                  # indirect_mem
+    aten.gather.default,
     aten.gather.dimname_out,
     aten.gather.out,
     aten.gcd.default,
@@ -532,8 +534,8 @@ FALLBACK_LIST = [
     aten.igamma.out,
     aten.igammac.default,
     aten.igammac.out,
-    # aten.index,                                   # indirect_mem         
-    # aten.index.Tensor,
+    aten.index,                                   # indirect_mem         
+    aten.index.Tensor,
     aten.index.Tensor_hacked_twin,
     aten.index.Tensor_out,
     aten.index.list_Tensor,
@@ -542,12 +544,12 @@ FALLBACK_LIST = [
     aten.index.list_int,
     aten.index.list_str,
     aten.index.str,
-    # aten.index_put,                               # indirect_mem 
-    # aten.index_put.default,
+    aten.index_put,                               # indirect_mem 
+    aten.index_put.default,
     aten.index_put.hacked_twin,
     aten.index_put.out,
-    # aten.index_put_,                              # indirect_mem 
-    # aten.index_put_.default,
+    aten.index_put_,                              # indirect_mem 
+    aten.index_put_.default,
     aten.index_put_.hacked_twin,
     aten.isinf,
     aten.isinf.complex,
@@ -726,18 +728,18 @@ FALLBACK_LIST = [
     aten.resize_.default,
     aten.resize_as_.default,
     aten.round.default,
-    # aten.scatter,                                 # indirect_mem 
+    aten.scatter,                                 # indirect_mem 
     aten.scatter.reduce,
     aten.scatter.reduce_out,
-    # aten.scatter.src,
+    aten.scatter.src,
     aten.scatter.src_out,
     aten.scatter.value,
     aten.scatter.value_out,
     aten.scatter.value_reduce,
     aten.scatter.value_reduce_out,
-    # aten.scatter_,                                # indirect_mem 
+    aten.scatter_,                                # indirect_mem 
     aten.scatter_.reduce,
-    # aten.scatter_.src,
+    aten.scatter_.src,
     aten.scatter_.value,
     aten.scatter_.value_reduce,
     aten.scatter_add,
@@ -745,10 +747,10 @@ FALLBACK_LIST = [
     aten.scatter_add.out,
     aten.scatter_add_,
     aten.scatter_add_.default,
-    # aten.scatter_reduce,                          # indirect_mem
+    aten.scatter_reduce,                          # indirect_mem
     aten.scatter_reduce.two,
     aten.scatter_reduce.two_out,
-    # aten.scatter_reduce_,                         # indirect_mem
+    aten.scatter_reduce_,                         # indirect_mem
     aten.scatter_reduce_.two, 
     aten.searchsorted.Tensor,
     aten.segment_reduce.default,
@@ -1159,3 +1161,32 @@ FALLBACK_LIST = [
     while_loop,
     with_effects,
 ]
+
+INDIRECT_MEM_LOWERING_LIST = [
+    aten.embedding,
+    aten.embedding.default,
+    aten.embedding.out,
+    aten.gather,
+    aten.gather.default,
+    aten.gather.dimname_out,
+    aten.gather.out,
+    aten.index,      
+    aten.index.Tensor,
+    aten._unsafe_index,
+    aten._unsafe_index.Tensor,
+    aten.index_put, 
+    aten.index_put.default,
+    aten.index_put_,
+    aten.index_put_.default,
+    aten._unsafe_index_put,
+    aten.scatter,
+    aten.scatter.src,
+    aten.scatter_,
+    aten.scatter_.src,
+    aten.scatter_reduce,
+    aten.scatter_reduce_,
+]
+ 
+if inductor_indirect_memory_mode:
+    for op in INDIRECT_MEM_LOWERING_LIST:
+        FALLBACK_LIST.remove(op)
