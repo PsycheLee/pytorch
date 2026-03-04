@@ -211,7 +211,7 @@ def patch_inductor_wrapper():
     
     def new_init(self, mode, options, dynamic):
         src_init(self, mode, options, dynamic)
-        if self.config.get("npu_backend") == "mlir" or torch._inductor.config.npu_backend == "mlir":
+        if (isinstance(options, dict) and options.get("npu_backend") == "mlir") or torch._inductor.config.npu_backend == "mlir":
             import os	 
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
             try:
@@ -338,6 +338,19 @@ def patch_builtin_variable():
     torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
 
 
+def patch_event_variable_python_type():
+    """
+    Add the 'python_type' method to the EventVariable class.
+    """
+    def python_type(self):
+        return type(self.value)
+    
+    if "python_type" not in torch._dynamo.variables.ctx_manager.EventVariable.__dict__:
+        torch._dynamo.variables.ctx_manager.EventVariable.python_type = (
+            python_type
+        )
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -351,6 +364,6 @@ def add_dynamo_methods():
     patch_triton_for_dynamo()
     patch_user_defined_class_variable()
     patch_record_stream()
+    patch_event_variable_python_type()
     patch_variable_builder()
-    patch_builtin_variable()    
-
+    patch_builtin_variable()   
