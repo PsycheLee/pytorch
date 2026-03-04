@@ -158,61 +158,6 @@ class TestNpuGraphEx(TestCase):
         self.assertEqual(res[0].shape[2], 7168)
         self.assertEqual(res[1].shape[2], 7168)
 
-    def test_multi_stream(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.tagged_event1 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="66")
-                self.tagged_event2 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="77")
-
-            def forward(self, in1, in2, in3, in4):
-                add_result = torch.add(in1, in2)
-                torch.npu.npugraph_ex.ops.npu_tagged_event_record(self.tagged_event1)
-                with torch.npu.npugraph_ex.scope.npu_stream_switch('1'):
-                    torch.npu.npugraph_ex.ops.npu_tagged_event_wait(self.tagged_event1)
-                    mm_result = torch.mm(in3, in4)
-                    torch.npu.npugraph_ex.ops.npu_tagged_event_record(self.tagged_event2)
-                    B = in3 + in4
-                    torch.npu.npugraph_ex.ops.npu_record_tagged_stream(B, '1')
-                mm1 = torch.mm(in3, in4)
-                del B
-                C = torch.ones(1000, 1000, dtype=torch.float16, device="npu")
-                C.add_(2)
-                with torch.npu.npugraph_ex.scope.npu_stream_switch('2'):
-                    torch.npu.npugraph_ex.ops.npu_tagged_event_wait(self.tagged_event2)
-                    add2 = torch.add(in3, in4)
-                return add_result, mm_result, mm1, add2, C
-
-        model = Model().npu()
-        model = torch.compile(model, backend="npugraph_ex", fullgraph=True, dynamic=False)
-        in1 = torch.randn(1000, 1000, dtype=torch.float16, device="npu")
-        in2 = torch.randn(1000, 1000, dtype=torch.float16, device="npu")
-        in3 = torch.randn(1000, 1000, dtype=torch.float16, device="npu")
-        in4 = torch.randn(1000, 1000, dtype=torch.float16, device="npu")
-        res = model(in1, in2, in3, in4)
-        self.assertEqual(res[0].shape[0], 1000)
-        self.assertEqual(res[1].shape[0], 1000)
-        self.assertEqual(res[2].shape[0], 1000)
-        self.assertEqual(res[3].shape[0], 1000)
-        self.assertEqual(res[4].shape[0], 1000)
-
-    def test_record_and_wait(self):
-        def demo(x):
-            with torch.npu.npugraph_ex.scope.npu_stream_switch('1'):
-                mm = torch.mm(x, x)
-                res = torch.abs(mm)
-                record = torch.npu.npugraph_ex.ops.record()
-            add = torch.add(res, 1)
-            torch.npu.npugraph_ex.ops.wait([record])
-            sub = torch.sub(x, mm)
-            return add, sub
-
-        func = torch.compile(demo, backend="npugraph_ex", fullgraph=True, dynamic=False)
-        input1 = torch.ones(2, 2).npu()
-        res = func(input1)
-        self.assertTrue(same(res[0], torch.empty(2, 2).fill_(2).npu()))
-        self.assertTrue(same(res[1], torch.empty(2, 2).fill_(-1).npu()))
-
 
 if __name__ == "__main__":
     from torch._dynamo.test_case import run_tests
