@@ -2,7 +2,6 @@ import os
 import sys
 import time
 import warnings
-from distutils.ccompiler import compiler_class
 
 from torch._dynamo import register_backend as _register_backend
 from torch._dynamo.backends.registry import _BACKENDS
@@ -23,7 +22,7 @@ class _ImportError(Exception):
         super().__init__(self)
         self.err_info = (
             "\nAn error occured when import `" + pkg_name + "` and the above is the specific error message. \n"
-            "This error message was generated when import torchair, but throwed asynchronously here. \n"
+            "This error message was generated when import " + pkg_name + ", but throwed asynchronously here. \n"
             "Please check the error message above. \n") + pta_error(ErrCode.INTERNAL)
 
     def __str__(self):
@@ -102,16 +101,6 @@ class _LazyTorchair(_LazyBackend):
 
         self._torchair = torchair
         return getattr(torchair, name)
-
-    def _pta_error_code(self):
-        # Use static error code here because pta_error will lazy init the torch_npu's submodule,
-        # which will cause error in `for loop` of sys.modules, code like:
-        # - for m in sys.modules.values():
-        # -     getattr(m, name, None)
-        error_msg = "\n[ERROR] {time} (PID:{pid}, Device:-1, RankID:-1) ERR00005 PTA internal error"
-        return error_msg.format(
-            time=time.strftime("%Y-%m-%d-%H:%M:%S", time.localtime()),
-            pid=os.getpid())
 
 
 class _LazyNpuGraphEx(_LazyBackend):
