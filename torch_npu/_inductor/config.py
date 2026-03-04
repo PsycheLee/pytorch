@@ -12,8 +12,11 @@ from torch_npu.npu._backends import get_soc_version
 from .utils import classproperty
 
 
-# To enable DoubleBuffer in NPU-IR, we disable the inplace_buffers which make triton DSL share in/out within the same arg
-inductor_config.inplace_buffers = False
+# By default, native Torch/inductor set 'inplace_buffers = False', while it will disable NPU-IR's multi-buffer.
+# Here, we add this env variable as a switch to decide whether or not to reuse a kernel input as its output.
+enable_inplace_buffers = os.environ.get('ENABLE_INPLACE_BUFFERS', '1').lower() in ('1', 'true', 'yes')
+if not enable_inplace_buffers:
+    inductor_config.inplace_buffers = False
 
 enable_npu_indexing = True
 
