@@ -5,14 +5,13 @@ from torch.distributed._functional_collectives import (
     AsyncCollectiveTensor,
     all_reduce,
 )
-from torch.testing._internal.common_distributed import MultiProcessTestCase
-from torch.testing._internal.common_utils import run_tests
 
 import torch_npu
+from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
-class AsyncCollectiveTensorTest(MultiProcessTestCase):
+class AsyncCollectiveTensorTest(TestCase):
     """测试自定义分布式API对AsyncCollectiveTensor的支持"""
 
     def setUp(self):
@@ -81,12 +80,9 @@ class AsyncCollectiveTensorTest(MultiProcessTestCase):
 
         assert async_input.completed
 
-        regular_input = all_reduce(input_tensor.clone(), "sum", "default")
-        regular_input = funcol.wait_tensor(regular_input)
-        output_regular = torch.zeros(4, 4, dtype=torch.float32, device=self.device)
-        torch_npu.distributed.reduce_scatter_tensor_uneven(output_regular, regular_input)
-        
-        assert torch.allclose(output_async.cpu(), output_regular.cpu())
+        expected = input_list[self.rank] * self.world_size * self.world_size
+
+        assert torch.allclose(output_async.cpu(), expected.cpu())
 
     @skipIfUnsupportMultiNPU(2)
     def test_all_gather_into_tensor_uneven(self):
@@ -106,12 +102,10 @@ class AsyncCollectiveTensorTest(MultiProcessTestCase):
 
         assert async_input.completed
 
-        regular_input = all_reduce(input_tensor.clone(), "sum", "default")
-        regular_input = funcol.wait_tensor(regular_input)
-        output_regular = torch.zeros(4 * self.world_size, 4, dtype=torch.float32, device=self.device)
-        torch_npu.distributed.all_gather_into_tensor_uneven(output_regular, regular_input, output_split_sizes)
-        
-        assert torch.allclose(output_async.cpu(), output_regular.cpu())
+        all_reduce_sum = sum(range(1, self.world_size + 1))
+        expected = torch.ones(4 * self.world_size, 4, dtype=torch.float32, device=self.device) * all_reduce_sum
+
+        assert torch.allclose(output_async.cpu(), expected.cpu())
 
 
 if __name__ == '__main__':
