@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 当前项目禁止提交issue
+    url: https://gitcode.com
+    about: 点击回到gitcode主页
