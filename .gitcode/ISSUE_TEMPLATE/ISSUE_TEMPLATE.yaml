@@ -1,0 +1,15 @@
+name: 此项目禁止提交issue
+description: 怎么点都不行，别试了
+
+body:
+
+  
+  - type: dropdown
+    id: version
+    attributes:
+      label: 当前项目已被禁止提交issue
+      description: 如有问题请联系管理员，该issue无法提交，请勿暴力破解
+      options:
+        
+    validations:
+      required: true
