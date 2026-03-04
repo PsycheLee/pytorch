@@ -734,14 +734,23 @@ setup(
     packages=["torch_npu", "torchnpugen"],
     libraries=[('torch_npu', {'sources': list()})],
     package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
-    ext_modules=ext_modules,
-    install_requires=requirements,
+    ext_modules=[
+            CppExtension(
+                'torch_npu._C',
+                sources=["torch_npu/csrc/InitNpuBindings.cpp"],
+                libraries=["torch_npu"],
+                include_dirs=include_directories,
+                extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + ['-D__FILENAME__=\"InitNpuBindings.cpp\"'],
+                library_dirs=["lib"],
+                extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib', '-Wl,-Bsymbolic-functions'],
+                define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'), ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
+            ),
+    ],
     extras_require={
     },
     package_data={
         'torch_npu': [
-            '*.so',
-            'lib/*.so*',
+            '*.so', 'lib/*.so*',
         ],
         'torchnpugen': [
             '*.py', '**/*.py',

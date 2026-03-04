@@ -3,10 +3,10 @@ import subprocess
 import datetime
 from pathlib import Path
 import stat
-from torch.testing._internal.common_utils import TestCase, run_tests
 import torch_npu
 from torch_npu._inductor.config import log
 from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
+from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu._inductor.npu_static_kernel import safe_resolve_output_dir
 
 
@@ -29,6 +29,28 @@ class TestNpuStaticKernel(TestCase):
             with self.assertRaises(RuntimeError):
                 safe_resolve_output_dir(build_path)
 
+    def test_static_kernel_compiler_no_debug_dirs(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            compiler = StaticKernelCompiler(build_dir=tmpdir)
+            original_start = torch_npu._C._aclop_start_dump
+            original_stop = torch_npu._C._aclop_stop_dump
+
+            def mock_start_dump(x):
+                pass
+
+            def mock_stop_dump():
+                pass
+
+            try:
+                torch_npu._C._aclop_start_dump = mock_start_dump
+                torch_npu._C._aclop_stop_dump = mock_stop_dump
+                with compiler:
+                    pass
+            finally:
+                torch_npu._C._aclop_start_dump = original_start
+                torch_npu._C._aclop_stop_dump = original_stop
+
     def test_safe_resolve_output_dir_symlink(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -44,6 +66,17 @@ class TestNpuStaticKernel(TestCase):
         from torch_npu._inductor.npu_static_kernel import _uninstall_path, uninstall_static_kernel
         _uninstall_path = None
         uninstall_static_kernel()
+
+    def test_static_kernel_compiler_context_manager(self):
+        with StaticKernelCompiler() as compiler:
+            self.assertIsNotNone(compiler.result_root)
+
+        class MockException(Exception):
+            pass
+
+        with self.assertRaises(MockException):
+            with StaticKernelCompiler() as compiler:
+                raise MockException("Test exception")
 
     def test_safe_resolve_output_dir_absolute_path(self):
         import tempfile

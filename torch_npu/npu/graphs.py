@@ -325,7 +325,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
         Arguments:
             debug_path (required): Path to dump the graph to.
         """        
-        return super().debug_dump(debug_path)         
+        return super().debug_dump(debug_path)     
 
 
 class graph:

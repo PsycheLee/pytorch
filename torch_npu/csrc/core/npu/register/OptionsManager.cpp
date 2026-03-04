@@ -487,9 +487,9 @@ uint32_t OptionsManager::GetP2PBufferSize()
     const static uint32_t buf_size = []() -> uint32_t {
         char* buf_val = get_and_log_env("P2P_HCCL_BUFFSIZE");
         // Default 0M
-        int64_t buf_size = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 20;
-        TORCH_CHECK(buf_size >= 0, "P2P_HCCL_BUFFSIZE cannot be negative.", PTA_ERROR(ErrCode::VALUE));
-        return static_cast<uint32_t>(buf_size);
+        int64_t buf_size_ = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 20;
+        TORCH_CHECK(buf_size_ >= 0, "P2P_HCCL_BUFFSIZE cannot be negative.", PTA_ERROR(ErrCode::VALUE));
+        return static_cast<uint32_t>(buf_size_);
     }();
     return buf_size;
 }

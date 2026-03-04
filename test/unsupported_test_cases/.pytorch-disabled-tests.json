@@ -30740,6 +30740,13 @@
   "test_sparse_zeros_trunc_npu_int8 (__main__.TestSparseUnaryUfuncsPRIVATEUSE1)": ["", [""]],
   "test_sparse_zeros_trunc_npu_uint8 (__main__.TestSparseUnaryUfuncsPRIVATEUSE1)": ["", [""]],
   "test_memory_timeline_no_id (__main__.TestMemoryProfilerE2E)": ["", [""]],
+  "test_categories_e2e_sequential_fwd (__main__.TestMemoryProfilerE2E)": ["", ["A1"]],
+  "test_categories_e2e_sequential_fwd_bwd (__main__.TestMemoryProfilerE2E)": ["", ["A1"]],
+  "test_categories_e2e_simple_fwd_bwd (__main__.TestMemoryProfilerE2E)": ["", ["A1"]],
+  "test_categories_e2e_simple_fwd_bwd_step (__main__.TestMemoryProfilerE2E)": ["", ["A1"]],
+  "test_categories_e2e_simple_module_fwd_bwd (__main__.TestMemoryProfilerE2E)": ["", ["A1"]],
+  "test_categories_e2e_simple_module_fwd_bwd_step (__main__.TestMemoryProfilerE2E)": ["", ["A1"]],
+  "test_memory_timeline (__main__.TestMemoryProfilerE2E)": ["", ["A1"]],
   "test_extract_gradients_from_optimizer_set_to_none (__main__.TestIdentifyGradients)": ["", [""]],
   "test_custom_op_fallthrough (__main__.TestUtilityFuns_opset_10)": ["", [""]],
   "test_custom_op_fallthrough (__main__.TestUtilityFuns_opset_11)": ["", [""]],
@@ -31597,5 +31604,6 @@
   "test_fake_autocast_fft_fftshift_npu_float32 (__main__.TestFakeTensorPRIVATEUSE1)": ["", [""]],
   "test_fake_autocast_fft_ifftshift_npu_float32 (__main__.TestFakeTensorPRIVATEUSE1)": ["", [""]],
   "test_replicate (__main__.TestDataParallel)": ["", [""]],
-  "test_replicate_buffers (__main__.TestDataParallel)": ["", [""]]
+  "test_replicate_buffers (__main__.TestDataParallel)": ["", [""]],
+  "test_index_put_accumulate_large_tensor (__main__.TestIndexing)": ["", ["910A"]]
 }

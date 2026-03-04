@@ -386,7 +386,6 @@ class TestTransferToNpu(TestCase):
         finally:
             if torch.distributed.is_initialized():
                 torch.distributed.destroy_process_group()
-                print(f"Process {RANK}: Process group destroyed")
 
 
 if __name__ == "__main__":

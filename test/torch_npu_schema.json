@@ -731,6 +731,24 @@
   "torch_npu.npu.npu_config.get_device_limit": {
     "signature": "(device)"
   },
+  "torch_npu.npu.set_stream_limit": {
+    "signature": "(stream, cube_num=-1, vector_num=-1)"
+  },
+  "torch_npu.npu.npu_config.set_stream_limit": {
+    "signature": "(stream, cube_num=-1, vector_num=-1)"
+  },
+  "torch_npu.npu.reset_stream_limit": {
+    "signature": "(stream)"
+  },
+  "torch_npu.npu.npu_config.reset_stream_limit": {
+    "signature": "(stream)"
+  },
+  "torch_npu.npu.get_stream_limit": {
+    "signature": "(stream)"
+  },
+  "torch_npu.npu.npu_config.get_stream_limit": {
+    "signature": "(stream)"
+  },
   "torch_npu.npu.npu_config.set_device_limit": {
     "signature": "(*args, **kwargs)"
   },
@@ -751,24 +769,6 @@
   },
   "torch_npu.npu.get_device_limit": {
     "signature": "(device)"
-  },
-  "torch_npu.npu.set_stream_limit": {
-    "signature": "(stream, cube_num=-1, vector_num=-1)"
-  },
-  "torch_npu.npu.npu_config.set_stream_limit": {
-    "signature": "(stream, cube_num=-1, vector_num=-1)"
-  },
-  "torch_npu.npu.reset_stream_limit": {
-    "signature": "(stream)"
-  },
-  "torch_npu.npu.npu_config.reset_stream_limit": {
-    "signature": "(stream)"
-  },
-  "torch_npu.npu.get_stream_limit": {
-    "signature": "(stream)"
-  },
-  "torch_npu.npu.npu_config.get_stream_limit": {
-    "signature": "(stream)"
   },
   "torch_npu.npu.NPUGraph.pool": {
     "signature": "(self)"
@@ -2040,7 +2040,7 @@
     "signature": "(cls)"
   },
   "torch_npu.utils.serialization.load": {
-    "signature": "(f: Union[str, os.PathLike[str], IO[bytes]], map_location: Union[Callable[[torch.types.Storage, str], torch.types.Storage], torch.device, str, dict[str, str], NoneType] = None, pickle_module: Any = None, *, weights_only: Optional[bool] = None, mmap: Optional[bool] = None, **pickle_load_args: Any) -> Any"
+    "signature": "(f: Union[str, os.PathLike[str], IO[bytes]], map_location: collections.abc.Callable[[torch.types.Storage, str], torch.types.Storage] | torch.device | str | dict[str, str] | None = None, pickle_module: Any = None, *, weights_only: Optional[bool] = None, mmap: Optional[bool] = None, **pickle_load_args: Any) -> Any"
   },
   "torch_npu.utils.serialization.save": {
     "signature": "(obj: object, f: Union[str, os.PathLike[str], IO[bytes]], pickle_module: Any = <module 'pickle'>, pickle_protocol: int = 2, _use_new_zipfile_serialization: bool = True, _disable_byteorder_record: bool = False) -> None"

@@ -177,16 +177,16 @@ def host_memory_stats():
 
     Core statistics (host pinned allocator):
 
-    - ``"allocation.{current,peak,allocated,freed}"``:
+    - ``"allocations.{current,peak,allocated,freed}"``:
       pinned blocks owned by the allocator (active + cached). Grows when a new
       block is created via NPU and shrinks when cached blocks are returned.
-    - ``"reserved_bytes.{current,peak,allocated,freed}"``:
+    - ``"allocated_bytes.{current,peak,allocated,freed}"``:
       bytes of pinned blocks owned by the allocator (active + cached), using
       the rounded block size requested from NPU.
-    - ``"segment.{current,peak,allocated,freed}"``:
+    - ``"active_requests.{current,peak,allocated,freed}"``:
       blocks currently checked out to callers (increments on handout, decrements
       when the block becomes reusable after stream deps finish).
-    - ``"allocated_bytes.{current,peak,allocated,freed}"``:
+    - ``"active_bytes.{current,peak,allocated,freed}"``:
       bytes corresponding to active blocks.
 
     Metric type:
@@ -248,7 +248,7 @@ def reset_peak_host_memory_stats():
     """
     return torch_npu._C._npu_resetPeakHostMemoryStats()
 
-
+    
 def empty_virt_addr_cache():
     r"""Light-weight version of empty_cache(). It only unmaps virtual address,
     and store the free physical handles for later malloc.

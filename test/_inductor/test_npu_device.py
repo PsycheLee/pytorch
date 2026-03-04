@@ -1,10 +1,10 @@
 import torch
-from torch.testing._internal.common_utils import TestCase, run_tests
 from torch_npu.npu import device_count
 from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
 from torch_npu.utils._inductor import NPUDeviceOpOverrides
 from torch_npu._inductor.config import config as npu_config
 from torch_npu._inductor.npu_device import NewNPUDeviceOpOverrides
+from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestNpuDevice(TestCase):
@@ -36,7 +36,7 @@ class TestNpuDevice(TestCase):
         self.assertIn("#include <sys/syscall.h>", result)
         self.assertIn("#include <torch_npu/csrc/framework/OpCommand.h>", result)
         self.assertIn("#include <torch_npu/csrc/core/npu/NPUStream.h>", result)
-        self.assertIn("#include \"runtime/runtime/rt.h\"", result)
+        self.assertIn("#include \"experiment/runtime/runtime/rt.h\"", result)
 
     def test_cpp_aoti_stream_guard(self):
         overrides = NewNPUDeviceOpOverrides()

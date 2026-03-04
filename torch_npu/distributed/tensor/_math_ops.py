@@ -11,9 +11,9 @@ from torch.distributed.tensor._op_schema import (
     PlacementList,
     RuntimeSchemaInfo,
 )
+from torch.distributed.tensor._ops.registration import register_op_strategy
 from torch.distributed.tensor._ops.utils import (
     generate_redistribute_costs,
-    register_op_strategy,
     normalize_dim,
     expand_to_full_mesh_op_strategy,
 )
@@ -506,7 +506,6 @@ def is_tensor_evenly_shardable(shape, spec):
         raise ValueError("'shape' must have at least 1 dimension (empty shape is invalid).")
     if len(spec.placements) == 0:
         raise ValueError("'spec.placements' cannot be empty (must have at least one placement).")
-    
     # number of shards in each tensor dimension
     shards_map = [1] * len(shape)
     for i, placement in enumerate(spec.placements):

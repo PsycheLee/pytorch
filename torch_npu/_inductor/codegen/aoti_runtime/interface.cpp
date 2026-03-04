@@ -339,4 +339,22 @@ AOTIRuntimeError AOTInductorModelUpdateConstantsMap(AOTInductorModelHandle model
     })
 }
 
+AOTIRuntimeError AOTInductorModelContainerGetConstantsBlobSize(AOTInductorModelContainerHandle container_handle,
+                                                               uint64_t* ret_size)
+{
+    auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
+    CONVERT_EXCEPTION_TO_ERROR_CODE({
+        *ret_size = container->constant_blob_size();
+    })
+}
+
+AOTIRuntimeError AOTInductorModelUpdateConstantsFromBlob(AOTInductorModelContainerHandle container_handle,
+                                                         const uint8_t* weight_blob_ptr)
+{
+    auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
+    CONVERT_EXCEPTION_TO_ERROR_CODE({
+        container->update_constants_from_blob(weight_blob_ptr);
+    })
+}
+
 } // extern "C"

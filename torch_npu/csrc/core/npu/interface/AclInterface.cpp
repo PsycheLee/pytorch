@@ -1418,54 +1418,6 @@ aclError AclrtStreamGetId(aclrtStream stream, int32_t* stream_id)
     return func(stream, stream_id);
 }
 
-aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream)
-{
-    typedef aclError (*AclrtLaunchCallback)(aclrtCallback, void *, aclrtCallbackBlockType, aclrtStream);
-    static AclrtLaunchCallback func = nullptr;
-    if (func == nullptr) {
-        func = (AclrtLaunchCallback) GET_FUNC(aclrtLaunchCallback);
-    }
-
-    TORCH_CHECK(func, "Failed to find function aclrtLaunchCallback", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func(fn, userData, blockType, stream);
-}
-
-aclError AclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args)
-{
-    typedef aclError (*AclrtLaunchHostFunc)(aclrtStream, aclrtHostFunc, void *);
-    static AclrtLaunchHostFunc funcptr = nullptr;
-    if (funcptr == nullptr) {
-        funcptr = (AclrtLaunchHostFunc) GET_FUNC(aclrtLaunchHostFunc);
-    }
-
-    TORCH_CHECK(funcptr, "Failed to find function aclrtLaunchHostFunc", PTA_ERROR(ErrCode::NOT_FOUND));
-    return funcptr(stream, func, args);
-}
-
-aclError AclrtSubscribeReport(uint64_t threadId, aclrtStream stream)
-{
-    typedef aclError (*AclrtSubscribeReport)(uint64_t, aclrtStream);
-    static AclrtSubscribeReport func = nullptr;
-    if (func == nullptr) {
-        func = (AclrtSubscribeReport) GET_FUNC(aclrtSubscribeReport);
-    }
-
-    TORCH_CHECK(func, "Failed to find function aclrtSubscribeReport", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func(threadId, stream);
-}
-
-aclError AclrtUnSubscribeReport(uint64_t theadId, aclrtStream stream)
-{
-    typedef aclError (*AclrtUnSubscribeReport)(uint64_t, aclrtStream);
-    static AclrtUnSubscribeReport func = nullptr;
-    if (func == nullptr) {
-        func = (AclrtUnSubscribeReport) GET_FUNC(aclrtUnSubscribeReport);
-    }
-
-    TORCH_CHECK(func, "Failed to find function aclrtUnSubscribeReport", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func(theadId, stream);
-}
-
 bool IsExistMemcpyBatch()
 {
     typedef aclError(*AclrtMemcpyBatchFunc)(void **, size_t *, void **, size_t *,
@@ -1528,6 +1480,60 @@ aclError AclrtMemcpyBatchAsync(void **dsts, size_t *destMax, void **srcs, size_t
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtMemcpyBatchAsync", PROF_ERROR(ErrCode::NOT_FOUND));
     return func(dsts, destMax, srcs, sizes, numBatches, attrs, attrsIndexes, numAttrs, failIndex, stream);
+}
+
+aclError AclrtLaunchCallback(aclrtCallback fn, void *userData, aclrtCallbackBlockType blockType, aclrtStream stream)
+{
+    ACL_CALL_LOG("aclrtLaunchCallback", "fn=" << reinterpret_cast<void*>(fn) << ", userData=" << userData
+             << ", blockType=" << blockType << ", stream=" << stream);
+    typedef aclError (*AclrtLaunchCallback)(aclrtCallback, void *, aclrtCallbackBlockType, aclrtStream);
+    static AclrtLaunchCallback func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtLaunchCallback) GET_FUNC(aclrtLaunchCallback);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtLaunchCallback", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(fn, userData, blockType, stream);
+}
+
+aclError AclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args)
+{
+    ACL_CALL_LOG("aclrtLaunchHostFunc", "stream=" << stream << ", func=" << reinterpret_cast<void*>(func)
+             << ", args=" << args);
+    typedef aclError (*AclrtLaunchHostFunc)(aclrtStream, aclrtHostFunc, void *);
+    static AclrtLaunchHostFunc funcptr = nullptr;
+    if (funcptr == nullptr) {
+        funcptr = (AclrtLaunchHostFunc) GET_FUNC(aclrtLaunchHostFunc);
+    }
+
+    TORCH_CHECK(funcptr, "Failed to find function aclrtLaunchHostFunc", PTA_ERROR(ErrCode::NOT_FOUND));
+    return funcptr(stream, func, args);
+}
+
+aclError AclrtSubscribeReport(uint64_t threadId, aclrtStream stream)
+{
+    ACL_CALL_LOG("aclrtSubscribeReport", "threadId=" << threadId << ", stream=" << stream);
+    typedef aclError (*AclrtSubscribeReport)(uint64_t, aclrtStream);
+    static AclrtSubscribeReport func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtSubscribeReport) GET_FUNC(aclrtSubscribeReport);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtSubscribeReport", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(threadId, stream);
+}
+
+aclError AclrtUnSubscribeReport(uint64_t theadId, aclrtStream stream)
+{
+    ACL_CALL_LOG("aclrtUnSubscribeReport", "theadId=" << theadId << ", stream=" << stream);
+    typedef aclError (*AclrtUnSubscribeReport)(uint64_t, aclrtStream);
+    static AclrtUnSubscribeReport func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtUnSubscribeReport) GET_FUNC(aclrtUnSubscribeReport);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtUnSubscribeReport", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(theadId, stream);
 }
 
 bool AclrtMemcpyAsyncWithConditionExist()

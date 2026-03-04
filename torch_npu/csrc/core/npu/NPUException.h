@@ -342,4 +342,8 @@ void clear_device_error_info();
 
 bool repair_device_error();
 
+std::string handleSuspectRemoteError(int errorCode);
+
+bool isCannOOM(const std::string &errMsg);
+
 } // namespace c10_npu

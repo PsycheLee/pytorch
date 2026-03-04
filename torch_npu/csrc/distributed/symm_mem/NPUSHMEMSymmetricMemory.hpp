@@ -33,22 +33,9 @@ public:
     void** get_buffer_ptrs_dev() override;
     void** get_signal_pad_ptrs_dev() override;
     size_t get_buffer_size() override;
-    size_t get_signal_pad_size() override;
 
     bool has_multicast_support() override;
     void* get_multicast_ptr() override;
-
-    at::Tensor get_buffer(
-        int rank,
-        c10::IntArrayRef sizes,
-        c10::ScalarType dtype,
-        int64_t storage_offset) override;
-
-    at::Tensor get_signal_pad(
-        int rank,
-        c10::IntArrayRef sizes,
-        std::optional<c10::ScalarType> dtype,
-        int64_t storage_offset) override;
 
     void barrier(int channel, size_t timeout_ms) override;
     void put_signal(int dst_rank, int channel, size_t timeout_ms) override;
@@ -56,6 +43,7 @@ public:
 
     int get_rank() override;
     int get_world_size() override;
+    c10::Device get_device() override;
 
     const std::vector<int>& get_rank_to_global_rank() override;
     int* get_rank_to_global_rank_dev() override;
@@ -92,6 +80,10 @@ public:
         const std::optional<std::string>& group_name) override;
 
     bool has_multicast_support(int device_idx) override;
+
+    c10::DeviceType supported_device_type() override;
+
+    std::string name() override;
 
 private:
     std::unordered_map<void*, std::shared_ptr<NPUSHMEMAllocation>> allocations_;

@@ -10,7 +10,6 @@ namespace symmetric_memory {
 
 /* Start of NPUSHMEMSymmetricMemory implementation */
 
-constexpr size_t npu_signal_pad_size = 2048;
 static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
 static NPUStoreExchange storeExchange = NPUStoreExchange("NPUSHMEMSymmetricMemory");
 
@@ -110,11 +109,6 @@ size_t NPUSHMEMSymmetricMemory::get_buffer_size()
     return buffer_size_;
 }
 
-size_t NPUSHMEMSymmetricMemory::get_signal_pad_size()
-{
-    return npu_signal_pad_size;
-}
-
 bool NPUSHMEMSymmetricMemory::has_multicast_support()
 {
     return false;
@@ -125,29 +119,10 @@ void* NPUSHMEMSymmetricMemory::get_multicast_ptr()
     return nullptr;
 }
 
-at::Tensor NPUSHMEMSymmetricMemory::get_buffer(
-    int rank,
-    c10::IntArrayRef sizes,
-    c10::ScalarType dtype,
-    int64_t storage_offset)
-{
-    // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support get_buffer" + DIST_ERROR(ErrCode::NOT_SUPPORT));
-}
-
-at::Tensor NPUSHMEMSymmetricMemory::get_signal_pad(
-    int rank,
-    c10::IntArrayRef sizes,
-    std::optional<c10::ScalarType> dtype,
-    int64_t storage_offset)
-{
-    // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support get_signal_pad" + DIST_ERROR(ErrCode::NOT_SUPPORT));
-}
-
 void NPUSHMEMSymmetricMemory::barrier(int channel, size_t timeout_ms)
 {
     // to be done
+    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support barrier" + DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 void NPUSHMEMSymmetricMemory::put_signal(
@@ -156,6 +131,7 @@ void NPUSHMEMSymmetricMemory::put_signal(
     size_t timeout_ms)
 {
     // to be done
+    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support put_signal" + DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 void NPUSHMEMSymmetricMemory::wait_signal(
@@ -164,6 +140,7 @@ void NPUSHMEMSymmetricMemory::wait_signal(
     size_t timeout_ms)
 {
     // to be done
+    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support wait_signal" + DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 int NPUSHMEMSymmetricMemory::get_rank()
@@ -184,6 +161,11 @@ const std::vector<int>& NPUSHMEMSymmetricMemory::get_rank_to_global_rank()
 int* NPUSHMEMSymmetricMemory::get_rank_to_global_rank_dev()
 {
     return rank_to_global_rank_dev_;
+}
+
+c10::Device NPUSHMEMSymmetricMemory::get_device()
+{
+    return c10::Device(at::DeviceType::PrivateUse1, device_idx_);
 }
 
 void* NPUSHMEMSymmetricMemoryAllocator::alloc(
@@ -258,6 +240,16 @@ bool NPUSHMEMSymmetricMemoryAllocator::has_multicast_support(int device_idx)
 {
     // to be done
     throw std::runtime_error("NPUSHMEMSymmetricMemoryAllocator does not support has_multicast_support" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+}
+
+c10::DeviceType NPUSHMEMSymmetricMemoryAllocator::supported_device_type()
+{
+    return c10::DeviceType::PrivateUse1;
+}
+
+std::string NPUSHMEMSymmetricMemoryAllocator::name()
+{
+    return "NPUSHMEM";
 }
 
 struct RegisterNPUSHMEMSymmetricMemoryAllocator {

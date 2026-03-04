@@ -31,8 +31,8 @@
 #include <ATen/core/CachingHostAllocator.h>
 #include <c10/util/flat_hash_map.h>
 
-#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 
 using Block = at::HostBlock<c10_npu::NPUStream>;
 
@@ -201,6 +201,20 @@ private:
             c10_npu::SetCurrentDevice();
         }
 
+        if (get_reserve_segment().initialized()) {
+            *ptr = get_reserve_segment().allocate(size);
+            if (*ptr != nullptr) {
+                std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+                npu_ptrs_.insert(*ptr);
+                return;
+            }
+        }
+
+        allocate_host_memory_slowpath(size, ptr);
+    }
+
+    void allocate_host_memory_slowpath(size_t size, void** ptr)
+    {
         bool host_registered = false;
         auto start = std::chrono::steady_clock::now();
         static bool va_feature_support = true;
@@ -256,6 +270,18 @@ private:
     }
 
     void free_block(ExpandableBlock* block) override
+    {
+        if (get_reserve_segment().initialized()) {
+            if (get_reserve_segment().owns(block->ptr_)) {
+                std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+                npu_ptrs_.erase(block->ptr_);
+                return;
+            }
+        }
+        free_block_slowpath(block);
+    }
+
+    void free_block_slowpath(Block* block)
     {
         auto start = std::chrono::steady_clock::now();
         void* ptr = block->ptr_;
@@ -317,6 +343,22 @@ private:
     {
         static auto* event_pool = new EventPool();
         return event_pool->get(idx);
+    }
+
+    at::PinnedReserveSegment& get_reserve_segment()
+    {
+        static auto reserve_segment = [&]() {
+            if (c10_npu::NPUCachingAllocator::NPUAllocatorConfig::pinned_reserve_segment_size_mb() > 0) {
+                void *ptr;
+                size_t temp = c10_npu::NPUCachingAllocator::NPUAllocatorConfig::pinned_reserve_segment_size_mb();
+                size_t sz = temp * 1024 * 1024; // temp MB
+                allocate_host_memory_slowpath(sz, &ptr);
+                return at::PinnedReserveSegment(ptr, sz);
+            } else {
+                return at::PinnedReserveSegment();
+            }
+        }();
+        return reserve_segment;
     }
 
 private:
@@ -548,7 +590,7 @@ public:
         if (!block_found) {
             if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 AT_ERROR("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
-                    ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
+                    ", total_allocated_memory: ", stats.active_bytes.current, ", total_reserved_memory: ", stats.allocated_bytes.current,
                     ". You might be able to retry after freeing up memory using torch_npu.npu.host_empty_cache().");
             }
             return {nullptr, nullptr};
@@ -594,7 +636,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(stats_mutex_);
         stats.allocated_bytes.reset_accumulated();
-        stats.reserved_bytes.reset_accumulated();
+        stats.active_bytes.reset_accumulated();
 
         stats.host_alloc_time.reset_accumulated();
         stats.host_free_time.reset_accumulated();
@@ -604,7 +646,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(stats_mutex_);
         stats.allocated_bytes.reset_peak();
-        stats.reserved_bytes.reset_peak();
+        stats.active_bytes.reset_peak();
 
         stats.host_alloc_time.reset_peak();
         stats.host_free_time.reset_peak();
@@ -772,7 +814,7 @@ private:
         block->mapped = false;
         {
             std::lock_guard<std::mutex> lock(stats_mutex_);
-            stats.reserved_bytes.decrease(unmapped.size);
+            stats.allocated_bytes.decrease(unmapped.size);
         }
         try_merge_blocks(block, block->prev, *block->pool);
         try_merge_blocks(block, block->next, *block->pool);
@@ -832,7 +874,7 @@ private:
 
         {
             std::lock_guard<std::mutex> lock(stats_mutex_);
-            stats.allocated_bytes.decrease(block->size_);
+            stats.active_bytes.decrease(block->size_);
         }
         auto &pool = *block->pool;
         const std::array<ExpandableBlock *, 2> merge_candidates = { block->prev, block->next };
@@ -1050,7 +1092,7 @@ private:
         try_merge_blocks(to_map, to_map->next, pool);
         {
             std::lock_guard<std::mutex> lock(stats_mutex_);
-            stats.reserved_bytes.increase(mapped_range.size);
+            stats.allocated_bytes.increase(mapped_range.size);
         }
         pool.blocks.insert(to_map);
         return true;
@@ -1126,7 +1168,7 @@ private:
         ptr_to_block_[block->ptr_] = block;
         {
             std::lock_guard<std::mutex> lock(stats_mutex_);
-            stats.allocated_bytes.increase(block->size_);
+            stats.active_bytes.increase(block->size_);
         }
         return block;
     }

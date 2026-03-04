@@ -328,7 +328,7 @@ class TestIFAAclgraphUpdate(TestCase):
 
         g.debug_dump(file_path)
         self.assertTrue(os.path.getsize(file_path) > 0, "npugraph debug dump assert error")
-        os.remove(file_path)  
+        os.remove(file_path)
 
     @SupportedDevices(['Ascend910B'])
     def test_ifa_update_no_reset(self):
@@ -423,7 +423,7 @@ class TestIFAAclgraphUpdate(TestCase):
 
         g.replay()
         self.assertEqual(output.cpu(), res_src[0].cpu())
-        self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())     
+        self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
 
 
 @dataclass

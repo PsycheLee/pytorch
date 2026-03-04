@@ -1384,7 +1384,6 @@ ACL_FUNC_VISIBILITY aclError aclrtMemcpyBatchAsync(void **dsts, size_t *destMax,
                                                    size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
                                                    size_t numAttrs, size_t *failIndex, aclrtStream stream);
 
-
 /**
  * @ingroup AscendCL
  * @brief  Asynchronous memory replication between Host and Device, would

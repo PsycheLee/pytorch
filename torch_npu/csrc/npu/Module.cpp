@@ -1157,24 +1157,24 @@ PyObject* THNPModule_npu_hostMemoryStats(PyObject *_unused, PyObject *noargs)
     using c10::CachingAllocator::StatType;
 
     const auto statToDict = [](const Stat& stat) {
-        py::dict dict;
+    py::dict dict;
 
-        dict["current"] = stat.current;
-        dict["peak"] = stat.peak;
-        dict["allocated"] = stat.allocated;
-        dict["freed"] = stat.freed;
-        return dict;
+    dict["current"] = stat.current;
+    dict["peak"] = stat.peak;
+    dict["allocated"] = stat.allocated;
+    dict["freed"] = stat.freed;
+    return dict;
     };
 
     const auto durationStatToDict = [](const DurationStat& stat) {
-        py::dict dict;
+    py::dict dict;
 
-        dict["total"] = stat.total;
-        dict["max"] = stat.max;
-        dict["min"] = stat.min;
-        dict["count"] = stat.count;
-        dict["avg"] = stat.count == 0 ? 0 : stat.total / stat.count;
-        return dict;
+    dict["total"] = stat.total;
+    dict["max"] = stat.max;
+    dict["min"] = stat.min;
+    dict["count"] = stat.count;
+    dict["avg"] = stat.count == 0 ? 0 : stat.total / stat.count;
+    return dict;
     };
 
     const HostStats stats = at::getHostAllocator(at::kPrivateUse1)->get_stats();
@@ -1182,10 +1182,10 @@ PyObject* THNPModule_npu_hostMemoryStats(PyObject *_unused, PyObject *noargs)
     py::dict result;
     result["num_host_alloc"] = stats.num_host_alloc;
     result["num_host_free"] = stats.num_host_free;
-    result["allocation"] = statToDict(stats.allocation);
-    result["segment"] = statToDict(stats.segment);
+    result["allocations"] = statToDict(stats.allocations);
+    result["active_requests"] = statToDict(stats.active_requests);
     result["allocated_bytes"] = statToDict(stats.allocated_bytes);
-    result["reserved_bytes"] = statToDict(stats.reserved_bytes);
+    result["active_bytes"] = statToDict(stats.active_bytes);
     result["host_alloc_time"] = durationStatToDict(stats.host_alloc_time);
     result["host_free_time"] = durationStatToDict(stats.host_free_time);
 
@@ -1398,11 +1398,11 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
     }
 
     auto workspace_snapshot = c10_npu::NPUWorkspaceAllocator::snapshot();
-    for (int i = 0; i < workspace_snapshot.segments.size(); i++) {
+    for (size_t i = 0; i < workspace_snapshot.segments.size(); i++) {
         segments.append(segmentInfoToDict(workspace_snapshot.segments[i]));
     }
 
-    for (int i = 0; i < workspace_snapshot.device_traces.size(); i++) {
+    for (size_t i = 0; i < workspace_snapshot.device_traces.size(); i++) {
         snapshot.device_traces[i].insert(snapshot.device_traces[i].begin(), workspace_snapshot.device_traces[i].begin(),
                                          workspace_snapshot.device_traces[i].end());
     }

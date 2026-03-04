@@ -1,7 +1,10 @@
 #include <set>
 #include <string>
 
-#include <c10/util/llvmMathExtras.h>
+#include <c10/core/AllocatorConfig.h>
+#include <c10/util/Deprecated.h>
+
+#include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
@@ -20,6 +23,34 @@ bool isDigit(std::string str)
     return std::all_of(str.begin(), str.end(), [](unsigned char c) {
         return std::isdigit(c);
     });
+}
+
+void NPUAllocatorConfig::parseArgs(const std::string& env)
+{
+    c10::CachingAllocator::ConfigTokenizer tokenizer(env);
+    for (size_t i = 0; i < tokenizer.size(); ++i) {
+        const auto& key = tokenizer[i];
+        if (key == "pinned_reserve_segment_size_mb") {
+            i = parsePinnedReserveSegmentSize(tokenizer, i);
+        } else {
+            // unrecognized token, we currently do not warn here until all NPUCachingAllocaotr config move here
+            i = tokenizer.skipKey(i);
+        }
+
+        if (i+1 < tokenizer.size()) {
+            tokenizer.checkToken(++i, ",");
+        }
+    }
+}
+
+size_t NPUAllocatorConfig::parsePinnedReserveSegmentSize(
+    const c10::CachingAllocator::ConfigTokenizer& tokenizer,
+    size_t i)
+{
+    tokenizer.checkToken(++i, ":");
+    size_t val = tokenizer.toSizeT(++i);
+    m_pinned_reserve_segment_size_mb = val;
+    return i;
 }
 
 void CachingAllocatorConfig::lexArgs(const char *env, std::vector<std::string> &config)
@@ -162,6 +193,19 @@ size_t CachingAllocatorConfig::parseAddrAlignSize(const std::vector<std::string>
         m_base_addr_aligned_size = val * 1024;
     } else {
         TORCH_CHECK(false, "Error, expecting base_addr_aligned_kb value", OPS_ERROR(ErrCode::VALUE));
+    }
+    return i;
+}
+
+size_t CachingAllocatorConfig::parseMultiStreamLazyReclaim(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+            "Expected a single True/False argument for multi_stream_lazy_reclaim", PTA_ERROR(ErrCode::PARAM));
+        m_multi_stream_lazy_reclaim = (config[i] == "True");
+    } else {
+        TORCH_CHECK(false, "Error, expecting multi_stream_lazy_reclaim value", PTA_ERROR(ErrCode::PARAM));
     }
     return i;
 }
@@ -335,10 +379,21 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             i = parsePageSize(config, i);
         } else if (config[i] == "segment_size_mb") {
             i = parseSegmentSizeMb(config, i);
+        } else if (config[i] == "pinned_reserve_segment_size_mb") {
+            // note : this is handled in NPUAllocatorConfig.h (cuda)
+            consumeToken(config, ++i, ':');
+            if (++i < config.size()) {
+                (void)stoi(config[i]);
+                // we just skip this here
+            } else {
+                TORCH_CHECK(false, "Error, expecting host reserve_segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
+            }
         } else if (config[i] == "roundup_power2_divisions") {
             i = parseRoundUpPower2Divisions(config, i);
         } else if (config[i] == "pinned_use_background_threads") {
             i = parsePinnedUseBackgroundThreads(config, i);
+        } else if (config[i] == "multi_stream_lazy_reclaim") {
+            i = parseMultiStreamLazyReclaim(config, i);
         } else {
             TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));
         }

@@ -14,6 +14,7 @@ from torch.nn.parameter import UninitializedTensorMixin
 from torch._utils import _get_device_module
 from torch.utils import cpp_extension
 from torch.autograd.profiler_util import Kernel
+from torch_npu.utils import _dynamo
 import torch_npu
 from torch_npu.utils import _dynamo
 
@@ -393,7 +394,7 @@ def _patch_nametuple(nametuple):
         return original__new__(cls, *args, **kwargs)
     nametuple.__new__ = new_nametuple__new__
     
-
+    
 def _compose_wrappers(*wrappers):
 
     def compose(f):

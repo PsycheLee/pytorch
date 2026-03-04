@@ -17,6 +17,7 @@ from typing import (
 import sympy
 import torch
 from torch._inductor import config, ir
+from torch._inductor.shape_propagation import BlockShapeType
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.common import (
     IndentedBuffer,
@@ -30,6 +31,8 @@ from torch._inductor.codegen.triton import (
     IndexingOptions,
     triton_reshape,
     TritonCSEVariable,
+    low_precision_fp_var,
+    get_dtype_handler,
 )
 from torch._inductor.ops_handler import OpsHandler
 from torch._inductor.codegen.triton import (
@@ -168,18 +171,29 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         return var
 
 
-def group_fn(self, sizes):
-    groups = list()
-    for s in sizes:
-        if not s:
-            groups.append(1)
-        elif isinstance(s, list):
-            group = flatten(s)
-            groups.append(NumelList(tuple(group)) if isinstance(group, list) else group)
-        else:
-            groups.append(s)
-    return tuple(groups)
+@staticmethod
+def truediv(x, y):
+    from torch._inductor.codegen.triton import triton_type
+    out = f"({x} / {y})"
+    if low_precision_fp_var(x) or low_precision_fp_var(y):
+        out_dtype = get_dtype_handler().truediv(x, y)
+        if out_dtype in (torch.float16, torch.float32):
+            out = f"{out}.to({triton_type(out_dtype)})"
 
+    return out
+
+
+def patch_TritonCSEVariable__init__(
+    self,
+    name: str,
+    bounds: ValueRanges[Any],
+    dtype: torch.dtype,
+    shape: BlockShapeType = None,
+) -> None:
+    super(TritonCSEVariable, self).__init__(name, bounds, dtype, shape=shape)
+    self.mask_vars: OrderedSet[str] = OrderedSet()
+    assert dtype is not None, "TritonCSEVariable must have dtype"
+    
 
 @staticmethod
 def select_index_dtype(node_schedule, numel, reduction_numel):
@@ -1171,10 +1185,7 @@ class NPUIndexTritonKernel(TritonKernel):
     ) -> Union[CSEVariable, Tuple[CSEVariable, ...]]:
         if not self.inside_reduction:
             raise RuntimeError("assert self.inside_reduction")
-        if self.persistent_reduction and self.numof_reduction_axis() == 1:
-            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis if node.name[0] != "r"}
-        else:
-            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}
+        masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}
         self.filter_masks(masks)
         masks = sorted(masks)
         if self._load_mask:
@@ -1536,6 +1547,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 # var is one of xN, yN or rN
                 mask_vars.add(f"{var.name}_mask")
 
+        expand_shape = None
         expand_str = None
         index_str = self.index_to_str(index)
 
@@ -1545,14 +1557,28 @@ class NPUIndexTritonKernel(TritonKernel):
                 index_str = f"tl.full({expand_str}, {index_str}, tl.int32)"
             else:
                 index_str = f"tl.arange(0,1)"
-            return IndexingOptions(index_str, OrderedSet(), expand_str, has_rindex, index)
+            return IndexingOptions(
+                index_str,
+                OrderedSet(),
+                expand_str,
+                has_rindex,
+                index,
+                expand_shape=expand_shape,
+            )
 
         if override_mask:
             mask_vars = {override_mask}
         if self._load_mask:
             mask_vars.add(self._load_mask)
         self.filter_masks(mask_vars)
-        return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index)  # type: ignore[arg-type]
+        return IndexingOptions(
+            index_str,
+            mask_vars,
+            expand_str,
+            has_rindex,
+            index,
+            expand_shape=expand_shape,
+        )  # type: ignore[arg-type]
 
     def codegen_indexing(self, expr: sympy.Expr):
         expr = V.graph.sizevars.simplify_with_ranges(expr, self.var_ranges())

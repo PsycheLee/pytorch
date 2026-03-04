@@ -3,13 +3,13 @@ from typing import cast, Optional, Callable
 import torch
 from torch import distributed as dist
 from torch.distributed.distributed_c10d import _resolve_process_group
-from torch.distributed.fsdp._fully_shard._fsdp_collectives import allocate_memory
 from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_enabled, TrainingState
 from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
 from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup, AllGatherState
 from torch.distributed.distributed_c10d import ReduceOp
 from torch.distributed.tensor import DTensor
 from torch.distributed.device_mesh import _get_device_handle
+from torch.distributed.fsdp._fully_shard._fsdp_api import ReduceScatter
 from torch.distributed.fsdp._fully_shard._fsdp_common import (
     _get_dim0_padded_size,
     _raise_assert_with_print,
@@ -97,22 +97,11 @@ def _patched_get_param_all_gather_inputs(
 
 def _patched_all_gather_copy_in(
     all_gather_inputs: list[torch.Tensor],
+    all_gather_output: torch.Tensor,
     inp_split_sizes: list[int],
     all_gather_input_numel: int,
-    world_size: int,
     rank: int,
-    dtype: torch.dtype,
-    device: torch.device,
-    group_name: str,
-    allocate_memory_from_process_group: bool,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    all_gather_output = allocate_memory(
-        all_gather_input_numel * world_size,
-        dtype=dtype,
-        device=device,
-        group=_resolve_process_group(group_name),
-        from_process_group=allocate_memory_from_process_group,
-    )
     all_gather_input = all_gather_output.narrow(
         0, all_gather_input_numel * rank, all_gather_input_numel
     )
@@ -332,5 +321,3 @@ def _apply_fsdp_patch():
         = _patched_get_param_all_gather_inputs
     torch.ops.fsdp.all_gather_copy_in = _patched_all_gather_copy_in
     torch.ops.fsdp.all_gather_copy_in.default = _patched_all_gather_copy_in
-    torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_reduce = _patched_foreach_reduce
-    torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_reduce = _patched_foreach_reduce
