@@ -2564,12 +2564,8 @@ bool ProcessGroupHCCL::createHCCLCommEx(
     int p2pRank)
 {
     std::string rankTableFile = c10_npu::option::OptionsManager::GetRankTableFilePath();
-    if (rankTableFile.empty()) {
-        TORCH_NPU_HCCL_LOGW("The env var RANK_TABLE_FILE is empty, switch to original interface.");
-        return false;
-    }
-    if (!checkFilePathReadable(rankTableFile)) {
-        TORCH_NPU_HCCL_LOGW("The rank_table_file %s is not readable, switch to original interface.", rankTableFile.c_str());
+    if (rankTableFile.empty() || !checkFilePathReadable(rankTableFile)) {
+        TORCH_NPU_HCCL_LOGI("The rank_table_file is not available, switch to original interface.");
         return false;
     }
     if (c10_npu::option::OptionsManager::GetHCCLConnectTimeout() < 300) {
