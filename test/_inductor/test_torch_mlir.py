@@ -1,4 +1,5 @@
 import os
+import subprocess
 import torch
 from torch.testing._internal.common_utils import (
     run_tests,
@@ -8,14 +9,11 @@ from torch.testing._internal.common_utils import (
 from unittest import skip
 from testutils import TestUtils
 import torch_npu
+subprocess.run(["/bin/bash", "torch_mlir.sh"], check=True)
 
-
-@skip("request torch-mlir")
 class TestAdd(TestUtils):
     import os
-
     os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
-    os.environ['TORCHINDUCTOR_USE_AKG'] = '1'
 
     def op_calc(self, first_element, second_element):
         result = first_element + second_element
