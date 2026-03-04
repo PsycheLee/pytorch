@@ -17,6 +17,8 @@ from torch import _TorchCompileWrapper
 import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
 
+use_jit_script = False
+
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
     def call_function(self, tx, args, kwargs):
@@ -218,6 +220,30 @@ def patch_base_schedulernode():
     BaseSchedulerNode.get_read_write_buffer_accesses = new_get_read_write_buffer_accesses
 
 
+def patch_builtin_variable():
+    origin_call_id = torch._dynamo.variables.builtin.BuiltinVariable.call_id
+
+    def _wrap_call_id(self, tx, *args):
+        if torch._dynamo.variables.builtin.istype(args[0], torch._dynamo.variables.streams.EventVariable):
+            return torch._dynamo.variables.ConstantVariable.create(id(args[0].value))
+        return origin_call_id(self, tx, *args)
+
+    torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
+
+
+def patch_event_variable_python_type():
+    """
+    Add the 'python_type' method to the EventVariable class.
+    """
+    def python_type(self):
+        return type(self.value)
+
+    if "python_type" not in torch._dynamo.variables.streams.EventVariable.__dict__:
+        torch._dynamo.variables.streams.EventVariable.python_type = (
+            python_type
+        )
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -229,4 +255,6 @@ def add_dynamo_methods():
     patch_inductor_wrapper()
     patch_user_defined_class_variable()
     patch_base_schedulernode()
+    patch_event_variable_python_type()
+    patch_builtin_variable()
 
