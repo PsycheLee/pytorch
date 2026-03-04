@@ -78,7 +78,6 @@ class NPUTritonTemplate(TritonTemplate):
     """
     
     index_counter = itertools.count()
-    all_templates: dict[str, "TritonTemplate"] = {}
 
     def __init__(self, name: str, grid: Any, source: str, debug: bool = False) -> None:
         """Initialize NPU Triton template.
@@ -140,25 +139,35 @@ class NPUTritonTemplate(TritonTemplate):
         }
 
         with (
-            patch.object(V.graph, "get_dtype", self._fake_get_dtype(fake_out)),
-            V.graph.set_current_device(layout.device),
+            patch.object(V.graph, "get_dtype", self._fake_get_dtype(fake_out)) as _,
+            V.graph.set_current_device(layout.device) as _,
             NPUTritonTemplateKernel(
                 kernel_name=kernel_name,
                 output_node=fake_out,
                 workspace_arg=workspace_arg,
                 use_jit=False,
                 **kernel_options,
-            ) as kernel,
+            ) as kernel
         ):
             try:
                 template = kernel.render(self.template, kwargs)
                 with kernel.set_subgraph_body("<STORE_OUTPUT>"):
                     code = template.finalize_all()
             except ZeroDivisionError:
+                log.debug(
+                    "ZeroDivisionError during kernel rendering for %s, "
+                    "returning None to skip this configuration",
+                    kernel_name,
+                )
                 return None
 
             if self.debug:
                 print("Generated Code:\n", code)
+            # Build extra string for cache key and description.
+            # We use '-' as the intermediate separator instead of ', ' because some
+            # kwargs values (like call_sizes, mutated_inputs, subgraphs) contain
+            # commas in their repr() output. Using '-' avoids ambiguity when parsing.
+            # The trailing '-' ensures consistent formatting before strip/replace.
             extra = (
                 "-".join(
                     [
@@ -240,6 +249,9 @@ class NPUTritonTemplate(TritonTemplate):
             full_input_nodes,
             layout,
             make_kernel_render,
+            # Convert '-' back to ', ' for human-readable description in logs.
+            # Note: This assumes kwarg values don't contain '-' characters.
+            # See the comment above for why '-' was used as separator.
             extra.strip("-").replace("-", ", "),
             bmreq,
             log_info={
@@ -346,19 +358,28 @@ class NPUTritonTemplateKernel(TritonTemplateKernel):
             len(self.input_nodes),
         )
 
-        for input_node in self.input_nodes[: self.prefix_args]:
-            # get args in correct order
-            self.args.input(input_node.get_name())
-
-        for name, input_node in zip(argnames, named_args):
-            arg_name = f"arg_{name}"
-            self.named_input_nodes[name] = input_node
-            if input_node.get_name() in V.graph.removed_buffers:
+        # Unified processing of all input nodes
+        for idx, input_node in enumerate(self.input_nodes):
+            node_name = input_node.get_name()
+            
+            # Skip removed or fused buffers
+            if node_name in V.graph.removed_buffers:
                 continue
-            if input_node.get_name() in self.prologue_fused_inputs:
+            if node_name in self.prologue_fused_inputs:
                 continue
-
-            self.args.input_buffers[input_node.get_name()] = arg_name
+            
+            # Process prefix args
+            if idx < self.prefix_args:
+                self.args.input(node_name)
+            # Process named args
+            elif idx < len(self.input_nodes) - self.suffix_args:
+                name = argnames[idx - self.prefix_args]
+                arg_name = f"arg_{name}"
+                self.named_input_nodes[name] = input_node
+                self.args.input_buffers[node_name] = arg_name
+            # Process suffix args
+            else:
+                self.args.input(node_name)
 
         # The args may be duplicated, so renaming must be after args are de-duplicated.
         for name in argnames:
@@ -373,15 +394,6 @@ class NPUTritonTemplateKernel(TritonTemplateKernel):
             else:
                 offset = texpr(self.rename_indexing(input_node.get_layout().offset))
                 renames.writeline(f"{name} = {arg_name} + {offset}")
-
-        for input_node in self.input_nodes[len(self.input_nodes) - self.suffix_args :]:
-            # get args in correct order
-            if input_node.get_name() in V.graph.removed_buffers:
-                continue
-            if input_node.get_name() in self.prologue_fused_inputs:
-                continue
-
-            self.args.input(input_node.get_name())
 
         def hook():
             # python_argdefs() cannot be run until after the rest of the template lazily adds more args
