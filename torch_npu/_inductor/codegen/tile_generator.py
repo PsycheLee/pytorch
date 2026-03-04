@@ -154,7 +154,6 @@ class TileGenerator:
                     if last_blocks != self.blocks[axis]:
                         self.blocks[axis] = last_blocks
                         self.candidate_blocks.append(tuple(self.blocks))
-                    break
                 if total_programs > config.num_vector_core // 2 or self.dual_reduction:
                     if len(self.candidate_blocks) > 2:
                         self.candidate_blocks.pop(0)
