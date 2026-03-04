@@ -8,14 +8,19 @@ from torch.testing._internal.common_utils import (
 from unittest import skip
 from testutils import TestUtils
 import torch_npu
+import sys
+import subprocess
 
+url = "https://repo.oepkgs.net/openeuler/ascend/pytorch/vllm/torch/Torch-MLIR/aarch64/Python310/torch_mlir-0.0.1-cp310-cp310-linux_aarch64.whl"
+subprocess.run(["wget", url], check=True)
+subprocess.run([sys.executable, "-m", "pip", "install", "torch_mlir-0.0.1-cp310-cp310-linux_aarch64.whl"], check=True)
 
-@skip("request torch-mlir")
+# @skip("request torch-mlir")
 class TestAdd(TestUtils):
     import os
 
     os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
-    os.environ['TORCHINDUCTOR_USE_AKG'] = '1'
+    # os.environ['TORCHINDUCTOR_USE_AKG'] = '1'
 
     def op_calc(self, first_element, second_element):
         result = first_element + second_element
