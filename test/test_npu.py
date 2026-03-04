@@ -39,6 +39,7 @@ from torch_npu.testing.common_utils import _create_scaling_case, _create_scaling
 
 # load_tests from common_utils is used to automatically filter tests for
 # sharding on sandcastle. This line silences flake warnings
+# test_npu.py
 load_tests = load_tests
 
 if not TEST_PRIVATEUSE1:
