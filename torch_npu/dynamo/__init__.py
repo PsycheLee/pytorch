@@ -88,7 +88,7 @@ class _LazyTorchair(_LazyBackend):
 
         if name not in self._allowed_list:
             raise AttributeError(f"Try to get {self._pkg_name}'s attr `{name}` before {self._pkg_name} is initialized."
-                                    + self._pta_error_code())
+                                 + self._pta_error_code())
 
         try:
             from . import torchair
