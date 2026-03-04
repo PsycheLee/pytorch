@@ -1,8 +1,8 @@
 import torch
 from torch._dynamo.variables import TorchInGraphFunctionVariable
+from torch._dynamo.trace_rules import manual_torch_name_rule_map, SkipFunctionVariable
 import torch._dynamo.variables.torch as torch_module
 from torch._dynamo.utils import common_constant_types
-from torch._dynamo.trace_rules import manual_torch_name_rule_map, SkipFunctionVariable
 import torch_npu
 
 __all__ = []
@@ -44,7 +44,6 @@ torch_non_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu._memory_viz._frame_fmt",
         "torch.npu.amp.autocast_mode.custom_bwd",
         "torch.npu.amp.autocast_mode.custom_fwd",
-        
     ],
     TorchInGraphFunctionVariable,
 )
@@ -70,6 +69,36 @@ torch_c_binding_in_graph_functions_npu = dict.fromkeys(
     ],
     TorchInGraphFunctionVariable,
 )
+
+torch_c_binding_in_graph_functions_npu = dict.fromkeys(
+    [
+        "torch_npu._C._npu_changeCurrentAllocator",
+        "torch_npu._C._npu_npuCachingAllocator_set_allocator_settings",
+        "torch_npu._C._npu_emptyCache",
+        "torch_npu._C._npu_getAllocator",
+        "torch_npu._C._npu_getCheckpointState",
+        "torch_npu._C._npu_getCurrentStream",
+        "torch_npu._C._npu_getDefaultStream",
+        "torch_npu._C._npu_init",
+        "torch_npu._C._npu_ipc_collect",
+        "torch_npu._C._npu_resetAccumulatedHostMemoryStats",
+        "torch_npu._C._npu_resetPeakHostMemoryStats",
+        "torch_npu._C._npu_resetPeakMemoryStats",
+        "torch_npu._C._npu_set_sync_debug_mode",
+        "torch_npu._C._npu_setDevice",
+        "torch_npu._C._npu_setMemoryFraction",
+        "torch_npu._C._npu_synchronize",
+    ],
+    TorchInGraphFunctionVariable,
+)
+
+skip_functions_npu = dict.fromkeys(
+    [
+        "torch.npu.set_device",
+    ],
+    SkipFunctionVariable
+)
+
 
 skip_functions_npu = dict.fromkeys(
     [

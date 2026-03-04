@@ -188,6 +188,20 @@ def patch_dynamo_optimize():
     torch._dynamo.optimize = npu_optimize
 
 
+def patch_user_defined_class_variable():
+    import functools
+    original_method = UserDefinedClassVariable._in_graph_classes
+    
+    @staticmethod
+    @functools.lru_cache(None)
+    def patched_in_graph_classes():
+        result = original_method()
+        if hasattr(torch, "npu") and hasattr(torch.npu, "Event"):
+            result.add(torch.npu.Event)  
+        return result
+    UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes
+
+
 def patch_base_schedulernode():
     from torch._inductor.scheduler import BaseSchedulerNode
     from torch._inductor.scheduler import ExternKernelSchedulerNode 
@@ -217,6 +231,19 @@ def patch_builtin_variable():
     torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
 
 
+def patch_event_variable_python_type():
+    """
+    Add the 'python_type' method to the EventVariable class.
+    """
+    def python_type(self):
+        return type(self.value)
+
+    if "python_type" not in torch._dynamo.variables.streams.EventVariable.__dict__:
+        torch._dynamo.variables.streams.EventVariable.python_type = (
+            python_type
+        )
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -226,6 +253,8 @@ def add_dynamo_methods():
     TensorVariable.call_method = TensorVariable_call_method
     patch_dynamo_optimize()
     patch_inductor_wrapper()
+    patch_user_defined_class_variable()
     patch_base_schedulernode()
+    patch_event_variable_python_type()
     patch_builtin_variable()
 

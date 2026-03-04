@@ -14,6 +14,7 @@ from torch.nn.parameter import UninitializedTensorMixin
 from torch._utils import _get_device_module
 from torch.utils import cpp_extension
 from torch.autograd.profiler_util import Kernel
+from torch_npu.utils import _dynamo
 import torch_npu
 from torch_npu.utils import _dynamo
 
@@ -279,6 +280,7 @@ def _jit_script(obj, *args, **kwargs):
         return _real_jit_script(obj, *args, **kwargs)
     else:
         return obj
+
 
 
 def _jit_script_method(fn):
