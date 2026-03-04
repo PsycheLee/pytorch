@@ -89,7 +89,7 @@ class _LazyTorchair(_LazyBackend):
             return getattr(self._torchair, name)
 
         if name not in self._allowed_list:
-            raise AttributeError(f"Try to get torchair's attr `{name}` before torchair is initialized."
+            raise AttributeError(f"Try to get {self._pkg_name}'s attr `{name}` before {self._pkg_name} is initialized."
                                     + self._pta_error_code())
 
         try:
@@ -115,12 +115,12 @@ class _LazyNpuGraphEx(_LazyBackend):
         if self._exception is not None:
             return self._exception()
 
-        if self._torchair is not None:
-            return getattr(self._torchair, name)
+        if self._npugraph_ex is not None:
+            return getattr(self._npugraph_ex, name)
 
         if name not in self._allowed_list:
             raise AttributeError(f"Try to get {self._pkg_name}'s attr `{name}` before {self._pkg_name} is initialized."
-                                    + self._pta_error_code())
+                                 + self._pta_error_code())
 
         try:
             from . import npugraph_ex
