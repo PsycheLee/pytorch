@@ -39,13 +39,17 @@ from torch._higher_order_ops.flex_attention import (
     flex_attention_backward,
 )
 
+from .config import inductor_indirect_memory_mode
+
 aten = torch.ops.aten
 prims = torch.ops.prims
 
 
 # total： 1109
-# aten.log1p:6,aten.sin:7,aten.cos:7
-# 1109 - （6 + 7 + 7） = 1089
+# exclude：
+# aten.log1p: 6, aten.sin: 7, aten.cos: 7
+# indirect_mem: 11, lowering_override: 6
+# mkl: 12, onednn: 10
 FALLBACK_LIST = [
     _c10d_functional.all_gather_into_tensor,
     _c10d_functional.all_gather_into_tensor.default,
@@ -214,10 +218,10 @@ FALLBACK_LIST = [
     aten._to_sparse.sparse_dim_out,
     aten._trilinear.default,
     aten._trilinear.out,
-    aten._unsafe_index,
-    aten._unsafe_index.Tensor,
+    # aten._unsafe_index,                                       # indirect_mem
+    # aten._unsafe_index.Tensor,
     aten._unsafe_index.Tensor_hacked_twin,
-    aten._unsafe_index_put,
+    # aten._unsafe_index_put,                                   # indirect_mem
     aten._unsafe_index_put.hacked_twin,
     aten._unsafe_masked_index,
     aten._unsafe_masked_index.default,
@@ -257,7 +261,7 @@ FALLBACK_LIST = [
     aten.addbmm.out,
     aten.alias,
     aten.alias.default,
-    aten.amin,
+    # aten.amin,                                    # lowering_override
     aten.angle.Scalar,
     aten.angle.complex,
     aten.angle.float,
@@ -382,7 +386,7 @@ FALLBACK_LIST = [
     aten.bucketize.Scalar_out,
     aten.bucketize.Tensor,
     aten.bucketize.Tensor_out,
-    aten.cat,
+    # aten.cat,                                     # lowering_override
     aten.cat.names_out,
     aten.cat.out,
     aten.cholesky_inverse.default,
@@ -431,8 +435,8 @@ FALLBACK_LIST = [
     aten.cumprod.default,
     aten.cumprod.dimname_out,
     aten.cumprod.out,
-    aten.cumsum,
-    aten.cumsum.default,
+    # aten.cumsum,                                      # lowering_override
+    # aten.cumsum.default,                              # lowering_override
     aten.cumsum.dimname_out,
     aten.cumsum.out,
     aten.detach,
@@ -448,9 +452,9 @@ FALLBACK_LIST = [
     aten.digamma.out,
     aten.div_.Tensor,
     aten.div_.Tensor_mode,
-    aten.embedding,
-    aten.embedding.default,
-    aten.embedding.out,
+    # aten.embedding,                                    # indirect_mem
+    # aten.embedding.default,                            # indirect_mem
+    # aten.embedding.out,                                # indirect_mem
     aten.empty,
     aten.empty.memory_format,
     aten.empty.names,
@@ -506,10 +510,10 @@ FALLBACK_LIST = [
     aten.frexp.Tensor_out,
     aten.frexp.default,
     aten.full_like,
-    aten.gather,
-    aten.gather.default,
-    aten.gather.dimname_out,
-    aten.gather.out,
+    # aten.gather,                                  # indirect_mem
+    # aten.gather.default,                          # indirect_mem
+    # aten.gather.dimname_out,                      # indirect_mem
+    # aten.gather.out,                              # indirect_mem
     aten.gcd.default,
     aten.geqrf.a,
     aten.geqrf.default,
@@ -530,8 +534,8 @@ FALLBACK_LIST = [
     aten.igamma.out,
     aten.igammac.default,
     aten.igammac.out,
-    aten.index,
-    aten.index.Tensor,
+    # aten.index,                                   # indirect_mem         
+    # aten.index.Tensor,                            # indirect_mem
     aten.index.Tensor_hacked_twin,
     aten.index.Tensor_out,
     aten.index.list_Tensor,
@@ -540,12 +544,12 @@ FALLBACK_LIST = [
     aten.index.list_int,
     aten.index.list_str,
     aten.index.str,
-    aten.index_put,
-    aten.index_put.default,
+    # aten.index_put,                               # indirect_mem 
+    # aten.index_put.default,                       # indirect_mem
     aten.index_put.hacked_twin,
-    aten.index_put.out,
-    aten.index_put_,
-    aten.index_put_.default,
+    # aten.index_put.out,                           # indirect_mem
+    # aten.index_put_,                              # indirect_mem 
+    # aten.index_put_.default,                      # indirect_mem
     aten.index_put_.hacked_twin,
     aten.isinf,
     aten.isinf.complex,
@@ -724,18 +728,18 @@ FALLBACK_LIST = [
     aten.resize_.default,
     aten.resize_as_.default,
     aten.round.default,
-    aten.scatter,
+    # aten.scatter,                                 # indirect_mem 
     aten.scatter.reduce,
     aten.scatter.reduce_out,
-    aten.scatter.src,
+    # aten.scatter.src,                             # indirect_mem
     aten.scatter.src_out,
     aten.scatter.value,
     aten.scatter.value_out,
     aten.scatter.value_reduce,
     aten.scatter.value_reduce_out,
-    aten.scatter_,
+    # aten.scatter_,                                # indirect_mem 
     aten.scatter_.reduce,
-    aten.scatter_.src,
+    # aten.scatter_.src,                            # indirect_mem
     aten.scatter_.value,
     aten.scatter_.value_reduce,
     aten.scatter_add,
@@ -743,10 +747,10 @@ FALLBACK_LIST = [
     aten.scatter_add.out,
     aten.scatter_add_,
     aten.scatter_add_.default,
-    aten.scatter_reduce,
+    # aten.scatter_reduce,                          # indirect_mem
     aten.scatter_reduce.two,
     aten.scatter_reduce.two_out,
-    aten.scatter_reduce_,
+    # aten.scatter_reduce_,                         # indirect_mem
     aten.scatter_reduce_.two, 
     aten.searchsorted.Tensor,
     aten.segment_reduce.default,
@@ -947,19 +951,19 @@ FALLBACK_LIST = [
     aten.unsqueeze_,
     aten.unsqueeze_.default,
     aten.upsample_bicubic2d_backward.default,
-    aten.upsample_bicubic2d_backward.grad_input,                                                                                                                                                                                                                                                                                                                                                                                                             
-    aten.upsample_linear1d_backward.default,
+    aten.upsample_bicubic2d_backward.grad_input, 
+    aten.upsample_linear1d_backward.default, 
     aten.upsample_linear1d_backward.grad_input,
     aten.upsample_nearest2d_backward.default,
     aten.upsample_trilinear3d_backward.default,
     aten.upsample_trilinear3d_backward.grad_input,
-    aten.var,
+    # aten.var,                                     # lowering_override
     aten.var.correction,
     aten.var.correction_names_out,
     aten.var.correction_out,
     aten.var.names_out,
     aten.var.out,
-    aten.var_mean,
+    # aten.var_mean,                                # lowering_override
     aten.var_mean.correction,
     aten.var_mean.correction_out,
     aten.view,
@@ -1157,3 +1161,31 @@ FALLBACK_LIST = [
     while_loop,
     with_effects,
 ]
+
+INDIRECT_MEM_FALLBACK_LIST = [
+    aten.embedding,
+    aten.embedding.default,
+    aten.embedding.out,
+    aten.gather,
+    aten.gather.default,
+    aten.gather.dimname_out,
+    aten.gather.out,
+    aten.index,
+    aten.index.Tensor,
+    aten._unsafe_index,
+    aten._unsafe_index.Tensor,
+    aten.index_put,
+    aten.index_put.default,
+    aten.index_put_,
+    aten.index_put_.default,
+    aten._unsafe_index_put,
+    aten.scatter,
+    aten.scatter.src,
+    aten.scatter_,
+    aten.scatter_.src,
+    aten.scatter_reduce,
+    aten.scatter_reduce_,
+]
+
+if not inductor_indirect_memory_mode:
+    FALLBACK_LIST += INDIRECT_MEM_FALLBACK_LIST

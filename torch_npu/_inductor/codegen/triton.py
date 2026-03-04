@@ -155,11 +155,12 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
                 current_subblock = block_name
                 break
 
-        before_subblock = V.kernel.current_subblock
-        V.kernel.current_subblock = current_subblock
+        before_subblock_axis = V.kernel.current_subblock_axis
+        current_subblock_axis = body.body.masked_indexing.get(current_subblock, {})
+        V.kernel.current_subblock_axis = before_subblock_axis | current_subblock_axis
         with V.kernel.mask_loads(mask, value=value) as new_mask:
             result = body()
-        V.kernel.current_subblock = before_subblock
+        V.kernel.current_subblock_axis = before_subblock_axis
 
         if need_where:
             # Remove once CSEVariables track the dtype
@@ -525,7 +526,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.reduce_analysis = None
         self.load_store_indexing = None
         self.npu_kernel_type = NPUKernelType.SIMD
-        self.current_subblock = None
+        self.current_subblock_axis = set()
 
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
@@ -1397,10 +1398,12 @@ class NPUIndexTritonKernel(TritonKernel):
         # loads/stores, indirect indexing validity masks, etc.), otherwise we
         # can generate incorrect tl.load/tl.store.
         masked_axis_name = []
-        all_axis_name = []
-        subblock_axis = set()
+        subblock_axis = V.kernel.current_subblock_axis
+        save_variable_mask = True
+        if index_vars and subblock_axis:
+            save_variable_mask = subblock_axis.issubset({str(var) for var in index_vars})
+
         for node in self.sorted_axis:
-            all_axis_name.append(node.name)
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
             if self.is_unified_simt_kernel():
                 if not node.is_tiling_axis:
@@ -1411,44 +1414,28 @@ class NPUIndexTritonKernel(TritonKernel):
                     node.is_no_loop_axis):
                     continue
 
-            # Assume schedule node will not fusion having masked_subblock
-            subblock_name = V.kernel.current_subblock
-            if subblock_name:
-                for schedule_node in V.kernel.node_schedule:
-                    subblock_axis = schedule_node._body.masked_indexing.get(subblock_name, {})
-                    if subblock_axis:
-                        break
-                if node.name in subblock_axis:
-                    continue
+            if save_variable_mask and node.name in subblock_axis:
+                continue
 
             masked_axis_name.append(node.name)
 
-        save_variable_mask = True
-        if index_vars:
-            save_variable_mask = subblock_axis.issubset({str(var) for var in index_vars})
         for mask_var in variable_mask_vars:
             if save_variable_mask:
                 continue
             mask_vars.discard(mask_var)
 
         # Be careful when remove mask from load store
-        # 1. Only filter axis masks; keep non-axis masks (e.g. tmp masks).
+        # 1. Current only leave axis mask from sorted axis
         # 2. If z0 is permute, maybe have z0_mask, z0_1_mask
         # 3. xmask, x0_mask: if axis is x, will not remove x0_mask, can't just use startswith
         for mask_var in normal_mask_vars:
             valid_mask_var = False
             mask_var_str = str(mask_var)
-            matched_axis = None
-
-            for axis_name in all_axis_name:
+            for axis_name in masked_axis_name:
                 if mask_var_str == f"{axis_name}mask" or mask_var_str.startswith(f"{axis_name}_"):
-                    matched_axis = axis_name
-                    break
+                    valid_mask_var = True
 
-            if matched_axis is None:
-                continue
-
-            if matched_axis not in masked_axis_name:
+            if not valid_mask_var:
                 mask_vars.discard(mask_var)
 
     def numof_reduction_axis(self):
@@ -1661,10 +1648,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 and V.graph.get_dtype(name) != torch.bool
                 and indexing.has_mask()
         ):
-            if self._load_other is not None:
-                other = f", other={constant_repr(self._load_other)}"
-            else:
-                other = ", other=0.0"
+            other = ", other=0.0"
         else:
             other = ""
 

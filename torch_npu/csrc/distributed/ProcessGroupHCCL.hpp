@@ -719,7 +719,7 @@ public:
     // instead of relying on ProcessGroupHCCL destructor.
     bool abort(c10::optional<std::string> abortReason = c10::nullopt);
 
-    void shutdown(c10::optional<std::string> reason = c10::nullopt);
+    void shutdown() override;
 
     void deleteTCPStoreKey();
 
@@ -1250,6 +1250,10 @@ private:
     void* windowHandle_ = nullptr;
 
     c10::optional<at::Tensor> windowMem_;
+
+    uint32_t cached_aic_num;
+    
+    uint32_t cached_aiv_num;
 
 };
 
