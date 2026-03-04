@@ -1,4 +1,6 @@
 import functools
+from typing import Optional
+
 import torch
 import torch_npu
 
@@ -80,6 +82,72 @@ def patch_has_triton():
 
     torch.utils._triton.has_triton = has_triton
     torch._inductor.scheduler.has_triton = has_triton
+
+
+def _fx_node_is_input_dependent_cudagraph_unsafe(fx_node: torch.fx.Node) -> bool:
+    """
+    Check if an FX node is cudagraph-unsafe based on its input arguments.
+
+    Some ops are only cudagraph-unsafe depending on their inputs (e.g., index_put
+    with boolean indices triggers .nonzero() during capture, but integer indices
+    are safe).
+    """
+    from torch.fx.operator_schemas import normalize_function
+
+    target = fx_node.target
+    if not isinstance(target, torch._ops.OpOverload):
+        return False
+
+    # index_put with boolean indices triggers .nonzero() during capture
+    if target in (
+        torch.ops.aten.index_put.default,
+        torch.ops.aten.index_put_.default,
+        torch.ops.aten._unsafe_index_put.default,
+    ):
+        normalized = normalize_function(
+            target, fx_node.args, fx_node.kwargs, normalize_to_only_use_kwargs=True
+        )
+        if normalized is not None:
+            _, kwargs = normalized
+            indices = kwargs["indices"]
+            for idx in indices:
+                if idx is not None and idx.meta["val"].dtype in (
+                    torch.bool,
+                    torch.uint8,
+                ):
+                    return True
+
+    return False
+
+
+def patch_get_first_incompatible_cudagraph_node():
+    from torch.fx.experimental.symbolic_shapes import free_unbacked_symbols
+    from torch._inductor.utils import is_cudagraph_unsafe_fx_node
+
+    def get_first_incompatible_cudagraph_node(
+        gm: torch.fx.GraphModule,
+    ) -> Optional[torch.fx.Node]:
+        for node in gm.graph.nodes:
+            if _fx_node_is_input_dependent_cudagraph_unsafe(node):
+                return node
+            if is_cudagraph_unsafe_fx_node(node):
+                return node
+
+            if (val := node.meta.get("val")) is not None and free_unbacked_symbols(val):
+                return node
+
+        return None
+
+    from torch._inductor import utils as inductor_utils
+    inductor_utils.get_first_incompatible_cudagraph_node = get_first_incompatible_cudagraph_node
+
+    from torch._inductor import compile_fx
+    if hasattr(compile_fx, 'get_first_incompatible_cudagraph_node'):
+        compile_fx.get_first_incompatible_cudagraph_node = get_first_incompatible_cudagraph_node
+
+    from torch._dynamo.backends import cudagraphs
+    if hasattr(cudagraphs, 'get_first_incompatible_cudagraph_node'):
+        cudagraphs.get_first_incompatible_cudagraph_node = get_first_incompatible_cudagraph_node
 
 
 def disable_foreach():
