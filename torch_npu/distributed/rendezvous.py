@@ -210,3 +210,4 @@ def _create_parallel_handler(params: RendezvousParameters) -> RendezvousHandler:
 def _rendezvous_init():
     register_rendezvous_handler("parallel", _parallel_rendezvous_handler)
     handler_registry.register("parallel", _create_parallel_handler)
+# ci test
