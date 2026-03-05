@@ -2,6 +2,7 @@ from typing import List, Optional, Tuple, Union, Callable, Dict
 import functools
 
 import sympy
+import os
 
 from torch._inductor.virtualized import V
 from torch._inductor import config, ir
@@ -70,6 +71,7 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
                 os.environ["TORCHINDUCTOR_MAX_AUTOTUNE"] = '1'
                 import tempfile
                 from math import inf, nan
+                import time
                 from torch._inductor.hooks import run_intermediate_hooks
                 from torch._inductor.utils import maybe_profile
                 from torch._inductor.codegen.memory_planning import _align as align
@@ -130,6 +132,9 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
     def write_get_raw_stream(self, device_idx: int, graph=None) -> str:
         self.write_triton_header_once()
         name = f"stream{device_idx}"
+        if os.environ.get("AKG_LAUNCH_TIMING") and not getattr(self, "_step_timing_added", False):
+            self.writeline('if os.environ.get("AKG_LAUNCH_TIMING"): _step_start = time.perf_counter()')
+            self._step_timing_added = True
         self.writeline(f"{name} = get_raw_stream({device_idx})")
         self.header.writeline(
             f"torch_npu.npu.set_device({device_idx})"
@@ -165,9 +170,16 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
             stream_name = self.write_get_raw_stream(
                 V.graph.scheduler.current_device.index, V.graph
             )
+            if os.environ.get("AKG_LAUNCH_TIMING"):
+                self.writeline(f'_launch_t0 = time.perf_counter()')
             self.writeline(
                 f"{kernel_name}.run({call_args_str}, stream={stream_name})"
             )
+            if os.environ.get("AKG_LAUNCH_TIMING"):
+                self.writeline(
+                    f'_launch_t1 = time.perf_counter(); '
+                    f'print(f"[wrapper] wrapper {kernel_name} run: {{(_launch_t1-_launch_t0)*1e6:.0f}} us")'
+                )
         else:
             self.writeline(self.wrap_kernel_call(kernel_name, call_args))
 
@@ -186,6 +198,11 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
             self.prefix.do_unindent()
 
     def generate_return(self, output_refs: list[str]) -> None:
+        if os.environ.get("AKG_LAUNCH_TIMING"):
+            self.wrapper_call.writeline(
+                'if os.environ.get("AKG_LAUNCH_TIMING"): '
+                'print(f"[wrapper] step total (before return): {(time.perf_counter()-_step_start)*1e3:.2f} ms")'
+            )
         if torch_npu.npu.aclnn._use_static_aclnn_kernel:
             self.wrapper_call.do_unindent()
             with self.wrapper_call.indent():
