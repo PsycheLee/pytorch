@@ -360,8 +360,8 @@ class NPUGraph(torch_npu._C._NPUGraph):
         r"""Calls a function to optimize super kernel .
 
         Arguments:
-            debug_path (required): Path to dump the graph to.
-             debug_path (required): Path to dump the graph to.
+            optimize_options: Path to dump the graph to.
+            debug_options: Path to dump the graph to.
         """        
         return super().super_kernel_optimize(optimize_options, debug_options)     
 
