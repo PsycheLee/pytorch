@@ -22,11 +22,9 @@ class TestScan(TestUtils):
     @parametrize(
         "case",
         [
-            # Small shapes: exercise dim=0/1/-1 axis mapping
             ((3, 4, 5), 0),
             ((3, 4, 5), 1),
             ((3, 4, 5), -1),
-            # Larger scan axis: try to exercise different r-block behaviors
             ((257, 4, 5), 0),
             ((3, 257, 5), 1),
             ((3, 4, 257), -1),
