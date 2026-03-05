@@ -44,7 +44,11 @@ torch_non_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu._memory_viz._frame_fmt",
         "torch.npu.amp.autocast_mode.custom_bwd",
         "torch.npu.amp.autocast_mode.custom_fwd",
-        
+        "torch.npu.set_device_limit",
+        "torch.npu.get_device_limit",
+        "torch.npu.set_stream_limit",
+        "torch.npu.reset_stream_limit",
+        "torch.npu.get_stream_limit",
     ],
     TorchInGraphFunctionVariable,
 )
