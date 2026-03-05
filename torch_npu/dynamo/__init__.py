@@ -21,8 +21,8 @@ class _ImportError(Exception):
     def __init__(self, pkg_name):
         super().__init__(self)
         self.err_info = (
-            "\nAn error occured when import `" + pkg_name + "` and the above is the specific error message. \n"
-            "This error message was generated when import " + pkg_name + ", but throwed asynchronously here. \n"
+            "\nAn error occurred when import `" + pkg_name + "` and the above is the specific error message. \n"
+            "This error message was generated when import " + pkg_name + ", but thrown asynchronously here. \n"
             "Please check the error message above. \n") + pta_error(ErrCode.INTERNAL)
 
     def __str__(self):
@@ -88,7 +88,7 @@ class _LazyTorchair(_LazyBackend):
 
         if name not in self._allowed_list:
             raise AttributeError(f"Try to get {self._pkg_name}'s attr `{name}` before {self._pkg_name} is initialized."
-                                    + self._pta_error_code())
+                                 + self._pta_error_code())
 
         try:
             from . import torchair
