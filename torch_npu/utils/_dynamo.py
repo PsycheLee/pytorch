@@ -174,6 +174,15 @@ def patch_inductor_wrapper():
             if not is_inductor_npu_initialized():
                 register_inductor_npu()
             torch_npu._inductor.patch_shape_handling()
+        
+        if options is not None and "shaping_buckets" in options:
+            buckets = options.get("shaping_buckets")
+            if buckets is not None:
+                if not is_inductor_npu_initialized():
+                    register_inductor_npu()
+                from torch_npu._inductor.config import set_shaping_buckets
+                set_shaping_buckets(buckets)
+        
         src_apply_options(self, options)
 
     def new_get_config_copy(self) -> Dict[str, Any]:
@@ -201,6 +210,12 @@ def patch_inductor_wrapper():
             ori_dict["shape_handling_dict"] = None
             self._config["shape_handling_dict"] = _ConfigEntry(
                 Config(default=None, value_type=dict)
+            )
+        
+        if "shaping_buckets" not in ori_dict:
+            ori_dict["shaping_buckets"] = None
+            self._config["shaping_buckets"] = _ConfigEntry(
+                Config(default=None, value_type=list)
             )
         return ori_dict
     

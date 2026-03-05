@@ -79,6 +79,21 @@ from torch_npu.npu._backends import get_soc_version
 
 from .. import config as inductor_npu_config
 
+
+def normalize_size_hint_by_bucket(size_hint: int, buckets: List[int]) -> int:
+    if not buckets:
+        return size_hint
+    for i, bucket in enumerate(buckets):
+        if size_hint < bucket:
+            return bucket // 2
+    return buckets[-1]
+
+
+def normalize_size_hints_by_buckets(size_hints: List[int], buckets: List[int]) -> List[int]:
+    if not buckets:
+        return size_hints
+    return [normalize_size_hint_by_bucket(h, buckets) for h in size_hints]
+
 from .kernel_analysis import IndexAnalysis, ReductionAnalysis
 from .npu_kernel_features import NumelList
 from .triton_utils import NPUKernelType
@@ -672,7 +687,6 @@ class NPUIndexTritonKernel(TritonKernel):
         }
         return inductor_meta
 
-    # numels sent to autotune configs
     def get_size_hints(self):
         size_hints = []
         if (len(self.range_tree_nodes.values()) == 0):
@@ -687,6 +701,11 @@ class NPUIndexTritonKernel(TritonKernel):
             numel_expr = V.graph.sizevars.symbolic_hint(numel_expr)
 
             size_hints.append(numel_expr)
+        
+        buckets = inductor_npu_config.shaping_buckets
+        if buckets:
+            size_hints = normalize_size_hints_by_buckets(size_hints, buckets)
+        
         return size_hints
 
     def add_numel_to_call_args(self, name, call_args, arg_types):
