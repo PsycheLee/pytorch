@@ -459,15 +459,6 @@ def _format_sympy_list(items) -> str:
 
 
 def mfusion_graph_fusion(graph: Graph) -> None:
-    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
-        import_mlir_module_from_fx,
-    )
-    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
-        export_mlir_module_to_fx,
-    )
-    from torch_mlir import ir as mlir_ir
-    from torch_mlir.dialects import torch as torch_d
-
     gm: GraphModule = graph.owning_module
     try:
         _mfusion_graph_fusion_impl(gm, graph)
@@ -480,6 +471,15 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
 
 def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
+    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
+        import_mlir_module_from_fx,
+    )
+    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
+        export_mlir_module_to_fx,
+    )
+    from torch_mlir import ir as mlir_ir
+    from torch_mlir.dialects import torch as torch_d
+
     # NOTE [Inductor meta['val'] invariants]
     # Inductor expects FX nodes to carry FakeTensor metadata in `node.meta["val"]`
     # (placeholders/get_attr/call_function, etc.). Post-grad passes run with a
