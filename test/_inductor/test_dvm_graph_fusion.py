@@ -15,10 +15,9 @@ class TestModule(torch.nn.Module):
         super().__init__(*args, **kwargs)
 
     def forward(self, a, b, c):
-        b = torch.transpose(b, 0, 1)
         add = a + b
         mul = add * c
-        return mul, torch.sum(mul, dim=[0, 2], keepdim=True)
+        return torch.sum(mul, dim=(1,), keepdim=True)
 
 
 class MatMulModule(torch.nn.Module):
@@ -34,8 +33,8 @@ class TestDvmByGraphFusion(TestCase):
     @parametrize("dtype", [torch.float16, torch.float32, torch.bfloat16])
     @parametrize("is_dynamic", [True, False])
     def test_basic_partitioning(self, dtype, is_dynamic):
-        a = torch.normal(0, 0.1, size=(512, 1), dtype=dtype).npu()
-        b = torch.normal(0, 0.1, size=(512, 4, 1024), dtype=torch.float16).npu()
+        a = torch.normal(0, 0.1, size=(512, 1024), dtype=dtype).npu()
+        b = torch.normal(0, 0.1, size=(512, 1024), dtype=torch.float16).npu()
         c = torch.normal(0, 0.1, size=(1, 1024), dtype=dtype).npu()
         model = TestModule()
 

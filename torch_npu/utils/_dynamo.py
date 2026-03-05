@@ -1,5 +1,6 @@
 import inspect
 import sys
+import os	 
 from typing import Dict, List
 
 import torch
@@ -206,18 +207,11 @@ def patch_inductor_wrapper():
     def new_init(self, mode, options, dynamic):
         src_init(self, mode, options, dynamic)
         if self.config.get("npu_backend") == "mlir" or torch._inductor.config.npu_backend == "mlir":
-            import os	 
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
-            try:
-                import torch_mlir
-                from torch_mlir import ir
-            except ImportError as e:
-                raise ImportError("torch_mlir is not installed, install it first.") from e
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
-                npu_inductor_plugin,
-            )
+        elif self.config.get("npu_backend") == "dvm" or torch._inductor.config.npu_backend == "dvm":
+            os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
 
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.apply_options = new_apply_options
@@ -342,6 +336,19 @@ def patch_builtin_variable():
     torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
 
 
+def patch_event_variable_python_type():
+    """
+    Add the 'python_type' method to the EventVariable class.
+    """
+    def python_type(self):
+        return type(self.value)
+    
+    if "python_type" not in torch._dynamo.variables.ctx_manager.EventVariable.__dict__:
+        torch._dynamo.variables.ctx_manager.EventVariable.python_type = (
+            python_type
+        )
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -354,5 +361,6 @@ def add_dynamo_methods():
     patch_base_schedulernode()
     patch_user_defined_class_variable()
     patch_record_stream()
+    patch_event_variable_python_type()
     patch_variable_builder()
     patch_builtin_variable()
