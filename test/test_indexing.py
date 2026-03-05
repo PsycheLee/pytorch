@@ -1651,6 +1651,7 @@ class NumpyTests(TestCase):
         torch.diagonal(kernel2).copy_(torch.square(col_max.view(4)))
         self.assertEqual(kernel, kernel2)
 
+
 instantiate_device_type_tests(TestIndexing, globals(), only_for='privateuse1')
 instantiate_device_type_tests(NumpyTests, globals(), only_for='privateuse1')
 
