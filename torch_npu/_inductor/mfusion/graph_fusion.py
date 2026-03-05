@@ -565,9 +565,16 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
 
         # Convert literal constants (real tensors) on gm to FakeTensors so
         # FakeTensorProp does not raise "convert all Tensors to FakeTensors".
+        # Use the same device as example_inputs so we don't get "Tensor on device
+        # npu:0 is not on the expected device cpu!" when mixing with graph tensors.
         if mode is not None:
             from torch._subclasses.fake_tensor import FakeTensor
 
+            ref_device = None
+            for x in example_inputs:
+                if hasattr(x, "device"):
+                    ref_device = x.device
+                    break
             for node in gm.graph.nodes:
                 if node.op == "get_attr":
                     target = node.target
@@ -576,6 +583,8 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
                     if isinstance(target, str) and hasattr(gm, target):
                         val = getattr(gm, target)
                         if isinstance(val, torch.Tensor) and not isinstance(val, FakeTensor):
+                            if ref_device is not None and val.device != ref_device:
+                                val = val.to(ref_device)
                             with mode:
                                 setattr(gm, target, mode.from_tensor(val))
 
