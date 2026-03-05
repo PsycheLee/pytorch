@@ -162,7 +162,7 @@ class NPUTritonTemplate(TritonTemplate):
                 return None
 
             if self.debug:
-                print("Generated Code:\n", code)
+                log.debug("Generated Code:\n", code)
             # Build extra string for cache key and description.
             # We use '-' as the intermediate separator instead of ', ' because some
             # kwargs values (like call_sizes, mutated_inputs, subgraphs) contain
@@ -784,7 +784,7 @@ def patch_algorithm_selector() -> None:
             )
 
         if DEBUG:
-            print(f"{len(choices)} tuning requests:")
+            log.debug(f"{len(choices)} tuning requests:")
 
         def benchmark_choice_in_current_process(
             choice: ChoiceCaller, autotune_args: AutotuneArgs
