@@ -127,7 +127,9 @@ class TileGenerator:
         reached_stop_numel = False
         slow_decend_split = False
 
-        while True:
+        max_idx = 0
+        thread = 20
+        while max_idx < thread:
             total_numel = self.stop_numel + 100
             for candi_block in self.candidate_blocks:
                 self.add_to_configs(candi_block)
@@ -176,6 +178,7 @@ class TileGenerator:
                 else:  # numel >4 and numel < 128 :
                     numel = self.sub_blocks[axis]
                     self.sub_blocks[axis] = numel - 1
+            max_idx = max_idx + 1
         return reached_stop_numel
 
 
