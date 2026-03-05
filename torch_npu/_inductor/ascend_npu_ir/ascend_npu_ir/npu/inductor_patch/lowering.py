@@ -2211,13 +2211,63 @@ def fallback_handler(kernel, add_to_fallback_set=True):
     if add_to_fallback_set:
         fallbacks.add(kernel)
 
+    def _collect_constant_buffer_names(args, kwargs):
+        """Recursively collect ConstantBuffer names from TensorBox/StorageBox args."""
+        names = set()
+
+        def visit(x):
+            if isinstance(x, TensorBox) and isinstance(getattr(x, "data", None), ir.StorageBox):
+                sb = x.data
+                if isinstance(getattr(sb, "data", None), ir.ConstantBuffer):
+                    names.add(sb.data.name)
+            elif isinstance(x, ir.StorageBox) and isinstance(getattr(x, "data", None), ir.ConstantBuffer):
+                names.add(x.data.name)
+
+        for a in pytree.tree_leaves((args, kwargs)):
+            visit(a)
+        return names
+
     def handler(*args, **kwargs):
         def wrap_tensors(x):
             return TensorBox.create(x) if isinstance(x, ir.IRNode) else x
 
-        return pytree.tree_map(
-            wrap_tensors, ir.FallbackKernel.create(kernel, *args, **kwargs)
-        )
+        # process_kernel reads constants from the module by name. Temporarily replace
+        # real-tensor constants with FakeTensor so FallbackKernel.create does not assert.
+        saved = {}
+        try:
+            mode = None
+            try:
+                from torch._subclasses.fake_tensor import get_fake_mode
+                mode = get_fake_mode()
+            except Exception:
+                pass
+            if mode is not None and hasattr(V.graph, "current_node") and V.graph.current_node is not None:
+                node = V.graph.current_node
+                if hasattr(node, "graph") and hasattr(node.graph, "owning_module") and node.graph.owning_module is not None:
+                    gm = node.graph.owning_module
+                    for name in _collect_constant_buffer_names(args, kwargs):
+                        if hasattr(gm, name):
+                            val = getattr(gm, name)
+                            if isinstance(val, torch.Tensor):
+                                from torch._subclasses.fake_tensor import FakeTensor
+                                if not isinstance(val, FakeTensor):
+                                    saved[name] = val
+                                    setattr(gm, name, mode.from_tensor(val))
+        except Exception:
+            saved.clear()
+
+        try:
+            out = pytree.tree_map(
+                wrap_tensors, ir.FallbackKernel.create(kernel, *args, **kwargs)
+            )
+            return out
+        finally:
+            if saved and hasattr(V.graph, "current_node") and V.graph.current_node is not None:
+                node = V.graph.current_node
+                if hasattr(node, "graph") and hasattr(node.graph, "owning_module") and node.graph.owning_module is not None:
+                    gm = node.graph.owning_module
+                    for name, val in saved.items():
+                        setattr(gm, name, val)
 
     # This lets us detect that a lowering is a fallback handler.
     handler._is_fallback_handler = True  # type: ignore[attr-defined]
