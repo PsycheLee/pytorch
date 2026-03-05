@@ -567,6 +567,9 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
         # FakeTensorProp does not raise "convert all Tensors to FakeTensors".
         # Use the same device as example_inputs so we don't get "Tensor on device
         # npu:0 is not on the expected device cpu!" when mixing with graph tensors.
+        # Save originals and restore after FakeTensorProp so at runtime get_attr
+        # returns real tensors (compiled code runs with real inputs).
+        literal_real_tensors = {}
         if mode is not None:
             from torch._subclasses.fake_tensor import FakeTensor
 
@@ -585,6 +588,7 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
                         if isinstance(val, torch.Tensor) and not isinstance(val, FakeTensor):
                             if ref_device is not None and val.device != ref_device:
                                 val = val.to(ref_device)
+                            literal_real_tensors[target] = val
                             with mode:
                                 setattr(gm, target, mode.from_tensor(val))
 
@@ -593,6 +597,10 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
                 FakeTensorProp(gm, mode=mode).propagate(*example_inputs)
         else:
             FakeTensorProp(gm).propagate(*example_inputs)
+
+        # Restore real tensors for literals so runtime get_attr gets real tensors.
+        for target, real_val in literal_real_tensors.items():
+            setattr(gm, target, real_val)
     _propagate_subgraph_meta_from_main(gm)
     gm.recompile()
     _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
