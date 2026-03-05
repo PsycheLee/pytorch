@@ -469,6 +469,17 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     from torch_mlir.dialects import torch as torch_d
 
     gm: GraphModule = graph.owning_module
+    try:
+        _mfusion_graph_fusion_impl(gm, graph)
+    except Exception as e:
+        logger.exception("mfusion_graph_fusion failed")
+        raise RuntimeError(
+            f"mfusion_graph_fusion failed: {e}. "
+            "Set TORCHDYNAMO_VERBOSE=1 for full dynamo traceback."
+        ) from e
+
+
+def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
     # NOTE [Inductor meta['val'] invariants]
     # Inductor expects FX nodes to carry FakeTensor metadata in `node.meta["val"]`
     # (placeholders/get_attr/call_function, etc.). Post-grad passes run with a
@@ -514,6 +525,16 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
     assert out_gm is not None and out_gm is not gm
     gm.graph = out_gm.graph
+    # Copy literal constants (from torch.vtensor.literal) and any other get_attr
+    # targets from out_gm to gm so get_attr nodes resolve when FakeTensorProp runs.
+    for node in gm.graph.nodes:
+        if node.op == "get_attr":
+            target = node.target
+            if isinstance(target, tuple):
+                target = target[0] if len(target) == 1 else None
+            if isinstance(target, str) and not hasattr(gm, target):
+                if hasattr(out_gm, target):
+                    setattr(gm, target, getattr(out_gm, target))
     tokens = subgraph_registry.pop_owner_tokens(out_gm)
     subgraph_registry.attach_tokens(gm, tokens)
     _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
@@ -541,6 +562,22 @@ def mfusion_graph_fusion(graph: Graph) -> None:
                 mode = get_fake_mode()
             except ImportError:
                 pass
+
+        # Convert literal constants (real tensors) on gm to FakeTensors so
+        # FakeTensorProp does not raise "convert all Tensors to FakeTensors".
+        if mode is not None:
+            from torch._subclasses.fake_tensor import FakeTensor
+
+            for node in gm.graph.nodes:
+                if node.op == "get_attr":
+                    target = node.target
+                    if isinstance(target, tuple):
+                        target = target[0] if len(target) == 1 else None
+                    if isinstance(target, str) and hasattr(gm, target):
+                        val = getattr(gm, target)
+                        if isinstance(val, torch.Tensor) and not isinstance(val, FakeTensor):
+                            with mode:
+                                setattr(gm, target, mode.from_tensor(val))
 
         if mode:
             with mode:
