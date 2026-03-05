@@ -257,6 +257,14 @@ def gen_op_hook_post_code(sig: Union[NativeSignature, DispatcherSignature]) -> T
     return res_code, return_code
 
 
+OVERWRITE_API_LIST = [
+    'matmul',
+    'matmul.out',
+    'matmul_backward',
+    'matmul_double_backward',
+]
+
+
 # This function is to add profiler information for each operator, which is later extended in the official
 def gen_unstructured(
     self, f: NativeFunction, g: Optional[NativeFunctionsGroup] = None
@@ -558,6 +566,10 @@ namespace {{
                 return None
             else:
                 payload = f"TORCH_FN({name})"
+                if f"{f.func.name}" in OVERWRITE_API_LIST:
+                    return f"""if (std::getenv("TORCH_NPU_USE_COMPATIBLE_IMPL") == nullptr || std::string(std::getenv("TORCH_NPU_USE_COMPATIBLE_IMPL")) != "1") {{
+    m.impl("{f.func.name}", {payload});
+}}"""
                 return f'm.impl("{f.func.name}",\n{payload});\n'
         else:
             assert_never(self.target)
@@ -622,8 +634,17 @@ def add_header_to_template_file():
 
 def enable_opplugin() -> bool:
     # enable op_plugin, if path of third_party/op-plugin is valid.
-    base_dir = os.path.dirname(os.path.realpath(__file__))
-    op_plugin_path = os.path.join(base_dir, '../third_party/op-plugin/op_plugin')
+    
+    env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
+    env_aclnn_extension_path = os.getenv('ACLNN_EXTENSION_PATH')
+    # if apply aclnn extension
+    if env_aclnn_extension_switch and os.path.exists(env_aclnn_extension_path):
+        op_plugin_path = os.path.join(env_aclnn_extension_path, 'op_plugin')
+    # original code logic
+    else:
+        base_dir = os.path.dirname(os.path.realpath(__file__))
+        op_plugin_path = os.path.join(base_dir, '../third_party/op-plugin/op_plugin')
+    
     return os.path.exists(op_plugin_path)
 
 
