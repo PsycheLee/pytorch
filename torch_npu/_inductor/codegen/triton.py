@@ -726,12 +726,23 @@ class NPUIndexTritonKernel(TritonKernel):
         for axis in self.split_axis:
             argdefs.append(ArgName(f"{axis.name.upper()}BLOCK", is_constexpr=True))
 
+        added_block_sub = set()
+        for axis in self.tiling_axis:
+            added_block_sub.add(axis.name)
+        
         for axis in self.tiling_axis:
             if axis.name[0] == 'r' and self.persistent_reduction:
                 continue
             if axis.is_no_loop_axis:
                 continue
             argdefs.append(ArgName(f"{axis.name.upper()}BLOCK_SUB", is_constexpr=True))
+        
+        if self.golden_var_list:
+            for var in self.golden_var_list:
+                var_name = var.name if hasattr(var, 'name') else str(var)
+                if var_name not in added_block_sub:
+                    argdefs.append(ArgName(f"{var_name.upper()}BLOCK_SUB", is_constexpr=True))
+                    added_block_sub.add(var_name)
 
     def _get_heuristic(self):
         if self.persistent_reduction:
@@ -1314,7 +1325,11 @@ class NPUIndexTritonKernel(TritonKernel):
             else:
                 self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis]) if self.tiling_axis else []
         else:
-            self.golden_var_list = tuple([x for x in longest if x in self.tiling_axis]) if self.tiling_axis else []
+            gold_vars = tuple([x for x in longest if x in self.tiling_axis]) if self.tiling_axis else []
+            if len(gold_vars) < len(self.tiling_axis):
+                missing_symbols = [x.symbol() for x in self.tiling_axis if x.symbol() not in gold_vars]
+                gold_vars = gold_vars + tuple(missing_symbols)
+            self.golden_var_list = gold_vars
         if self.golden_var_list is None:
             raise RuntimeError("assert self.golden_var_list is None")
 
@@ -1336,8 +1351,11 @@ class NPUIndexTritonKernel(TritonKernel):
             raise RuntimeError("assert golden_var_list is None")
         sizes = [None for _ in golden_var_list]
         for i, var in enumerate(reversed(golden_var_list)):
-            axis = self.range_tree_nodes[var]
-            sizes[i] = f"{axis.name.upper()}BLOCK_SUB"
+            try:
+                axis = self.range_tree_nodes[var]
+                sizes[i] = f"{axis.name.upper()}BLOCK_SUB"
+            except KeyError:
+                sizes[i] = f"{var.name.upper()}BLOCK_SUB"
         return sizes
 
     def is_contiguous_reduction(self):
