@@ -540,9 +540,10 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
     _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
 
     # 4.restore meta info
-    # v3: Keep literals as FakeTensors so Inductor lowering (e.g. FallbackKernel) never
-    # sees real Tensor + FakeTensor mix. Convert any real-tensor get_attr to FakeTensor
-    # using the active mode, then run FakeTensorProp normally.
+    # v4: Use FakeTensors only during propagation/lowering, then restore real tensors
+    # so runtime sees real constants. Save real literals -> convert to Fake -> propagate
+    # -> restore real. NPU lowering must convert real args to Fake when calling
+    # FallbackKernel.create (see fallback_handler in lowering.py).
     if example_inputs and all(x is not None for x in example_inputs):
         from torch.fx.passes.fake_tensor_prop import FakeTensorProp
         from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
@@ -565,7 +566,8 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
                 ref_device = x.device
                 break
 
-        # Convert real-tensor literals to FakeTensor so lowering sees only FakeTensors.
+        # Save real tensors for literals, then convert to FakeTensor for propagation/lowering.
+        literal_real_saved: dict[str, torch.Tensor] = {}
         if mode is not None and ref_device is not None:
             for node in gm.graph.nodes:
                 if node.op != "get_attr":
@@ -577,12 +579,18 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
                     continue
                 val = getattr(gm, target)
                 if isinstance(val, torch.Tensor) and not isinstance(val, FakeTensor):
-                    setattr(gm, target, mode.from_tensor(val.to(ref_device)))
+                    real_val = val.to(ref_device)
+                    literal_real_saved[target] = real_val
+                    setattr(gm, target, mode.from_tensor(real_val))
 
         if mode is not None:
             FakeTensorProp(gm, mode=mode).propagate(*example_inputs)
         else:
             FakeTensorProp(gm).propagate(*example_inputs)
+
+        # Restore real tensors so runtime and codegen see real constants.
+        for target, real_val in literal_real_saved.items():
+            setattr(gm, target, real_val)
     _propagate_subgraph_meta_from_main(gm)
     gm.recompile()
     _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")

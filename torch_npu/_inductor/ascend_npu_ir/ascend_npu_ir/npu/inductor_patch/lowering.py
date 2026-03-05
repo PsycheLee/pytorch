@@ -2211,13 +2211,75 @@ def fallback_handler(kernel, add_to_fallback_set=True):
     if add_to_fallback_set:
         fallbacks.add(kernel)
 
+    def _collect_constant_buffer_names(args, kwargs):
+        """Recursively collect ConstantBuffer names from TensorBox/StorageBox args."""
+        names = set()
+
+        def visit(x):
+            if isinstance(x, TensorBox) and isinstance(getattr(x, "data", None), ir.StorageBox):
+                sb = x.data
+                if isinstance(getattr(sb, "data", None), ir.ConstantBuffer):
+                    names.add(sb.data.name)
+            elif isinstance(x, ir.StorageBox) and isinstance(getattr(x, "data", None), ir.ConstantBuffer):
+                names.add(x.data.name)
+
+        for a in pytree.tree_leaves((args, kwargs)):
+            visit(a)
+        return names
+
+    def _patch_constants_to_fake(constant_names):
+        """
+        In V.graph.constants, temporarily replace real tensor constants with
+        FakeTensors so FallbackKernel.create (which runs under FakeTensorMode)
+        does not see real+fake mixes. Returns a dict of {name: old_value} for
+        restoration.
+        """
+        saved = {}
+        try:
+            from torch._subclasses.fake_tensor import FakeTensor, get_fake_mode
+
+            mode = get_fake_mode()
+        except Exception:
+            mode = None
+        if mode is None:
+            return saved
+
+        consts = getattr(V.graph, "constants", None)
+        if not isinstance(consts, dict):
+            return saved
+
+        for name in constant_names:
+            if name not in consts:
+                continue
+            val = consts.get(name)
+            if isinstance(val, torch.Tensor) and not isinstance(val, FakeTensor):
+                saved[name] = val
+                consts[name] = mode.from_tensor(val)
+        return saved
+
     def handler(*args, **kwargs):
         def wrap_tensors(x):
             return TensorBox.create(x) if isinstance(x, ir.IRNode) else x
 
-        return pytree.tree_map(
-            wrap_tensors, ir.FallbackKernel.create(kernel, *args, **kwargs)
-        )
+        # process_kernel reads ConstantBuffer contents from V.graph.constants.
+        # Temporarily replace those entries with FakeTensors so that the
+        # FakeTensorMode around FallbackKernel.create does not assert on
+        # real+fake mixes (e.g. aten.bitwise_and.Tensor(literal, mask)).
+        constant_names = _collect_constant_buffer_names(args, kwargs)
+        saved = _patch_constants_to_fake(constant_names)
+
+        try:
+            out = pytree.tree_map(
+                wrap_tensors, ir.FallbackKernel.create(kernel, *args, **kwargs)
+            )
+            return out
+        finally:
+            # Restore original constants in V.graph.constants so downstream
+            # codegen and runtime still see real tensors.
+            consts = getattr(V.graph, "constants", None)
+            if isinstance(consts, dict):
+                for name, val in saved.items():
+                    consts[name] = val
 
     # This lets us detect that a lowering is a fallback handler.
     handler._is_fallback_handler = True  # type: ignore[attr-defined]
