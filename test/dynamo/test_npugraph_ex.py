@@ -16,7 +16,7 @@ import torch_npu
 DEVICE_NAME = torch_npu.npu.get_device_name(0)[:10]
 
 
-@unittest.skipIf(torch.__version__ < "2.6", "wait for new commit id of torchair/npugraph_ex")
+@unittest.skipIf(torch.__version__ < "2.6", "wait for new commit id")
 class TestNpuGraphEx(TestCase):
     def test_backend(self):
         class Model(torch.nn.Module):
