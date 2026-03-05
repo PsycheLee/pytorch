@@ -1,7 +1,8 @@
 import os
 import torch
 import time
-    
+import sys
+from pathlib import Path
 import torch.nn as nn
 from datasets import Dataset, load_dataset
 from transformers import (
@@ -25,6 +26,7 @@ from typing import Dict, List, Optional
 import argparse
 import logging
 
+sys.path.append(str(Path(__file__).parent.parent))   
 from utils.utils import TimingCallback, get_profile
 
 logging.basicConfig(level=logging.INFO)
