@@ -171,6 +171,12 @@ def _apply_sharded_grad_scaler_patch():
     torch.distributed.fsdp.sharded_grad_scaler.ShardedGradScaler = _ShardedGradScaler
 
 
+def _apply_cuda_arch_flags_patch():
+    if not hasattr(torch._C, '_cuda_getArchFlags'):
+        def _cuda_getArchFlags():
+            return torch_npu._C._npu_getArchFlags()
+        torch._C._cuda_getArchFlags = _cuda_getArchFlags
+
 def _apply_class_patches():
     _apply_npu_show_warning()
     _add_storage_methods()
@@ -190,6 +196,7 @@ def _apply_class_patches():
     _apply_npu_format_patch()
     _apply_fsdp_patch()
     _apply_npugraph_tree_methods()
+    _apply_cuda_arch_flags_patch()
 
 
 def _apply_distributed_methods_patch():
