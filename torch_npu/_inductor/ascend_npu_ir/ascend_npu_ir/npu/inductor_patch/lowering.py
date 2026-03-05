@@ -2215,8 +2215,27 @@ def fallback_handler(kernel, add_to_fallback_set=True):
         def wrap_tensors(x):
             return TensorBox.create(x) if isinstance(x, ir.IRNode) else x
 
+        # Convert real tensors to FakeTensor so FallbackKernel.create (which runs
+        # kernel under FakeTensorMode) does not assert. Literals are restored to
+        # real in mfusion after FakeTensorProp, so at graph.run we can have real+fake.
+        def to_fake_if_real(x):
+            if isinstance(x, torch.Tensor):
+                from torch._subclasses.fake_tensor import FakeTensor
+                if not isinstance(x, FakeTensor):
+                    try:
+                        from torch._subclasses.fake_tensor import get_fake_mode
+                        mode = get_fake_mode()
+                        if mode is not None:
+                            return mode.from_tensor(x)
+                    except Exception:
+                        pass
+            return x
+
+        converted = pytree.tree_map(to_fake_if_real, (args, kwargs))
+        c_args, c_kwargs = converted
+
         return pytree.tree_map(
-            wrap_tensors, ir.FallbackKernel.create(kernel, *args, **kwargs)
+            wrap_tensors, ir.FallbackKernel.create(kernel, *c_args, **c_kwargs)
         )
 
     # This lets us detect that a lowering is a fallback handler.
