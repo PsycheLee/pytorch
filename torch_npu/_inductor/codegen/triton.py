@@ -591,7 +591,9 @@ class NPUIndexTritonKernel(TritonKernel):
         golden = list(self.golden_var_list or [])
         dense_vars = list(reversed(golden))
         reduction_dims = [
-            i for i, v in enumerate(dense_vars) if str(v).startswith("r")
+            i
+            for i, v in enumerate(dense_vars)
+            if str(v).startswith("r")
         ]
         if reduction_dims:
             dim = reduction_dims[-1]
