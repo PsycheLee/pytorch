@@ -180,8 +180,9 @@ def patch_inductor_wrapper():
             if buckets is not None:
                 if not is_inductor_npu_initialized():
                     register_inductor_npu()
-                from torch_npu._inductor.config import set_shaping_buckets
-                set_shaping_buckets(buckets)
+                from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets, patch_inductor_size_hints
+                NPUSizeHintBuckets.set_buckets(buckets)
+                patch_inductor_size_hints()
         
         src_apply_options(self, options)
 

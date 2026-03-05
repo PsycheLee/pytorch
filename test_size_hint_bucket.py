@@ -15,24 +15,12 @@ import sys
 sys.path.insert(0, '.')
 
 
-def normalize_size_hint_by_bucket(size_hint: int, buckets: list) -> int:
-    if not buckets:
-        return size_hint
-    for i, bucket in enumerate(buckets):
-        if size_hint < bucket:
-            return bucket // 2
-    return buckets[-1]
-
-
-def normalize_size_hints_by_buckets(size_hints: list, buckets: list) -> list:
-    if not buckets:
-        return size_hints
-    return [normalize_size_hint_by_bucket(h, buckets) for h in size_hints]
-
-
-def test_normalize_size_hint():
+def test_core_logic():
     """Test the core normalization logic"""
+    from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
+    
     buckets = [128, 512, 1024]
+    NPUSizeHintBuckets.set_buckets(buckets)
     
     test_cases = [
         (32, 64),
@@ -52,7 +40,7 @@ def test_normalize_size_hint():
     ]
     
     print("="*60)
-    print("Testing normalize_size_hint_by_bucket:")
+    print("Testing NPUSizeHintBuckets.get_hint():")
     print(f"  Buckets: {buckets}")
     print(f"  Mapping strategy:")
     print(f"    - size_hint < 128          -> 64  (128/2)")
@@ -63,62 +51,58 @@ def test_normalize_size_hint():
     
     all_passed = True
     for input_val, expected in test_cases:
-        result = normalize_size_hint_by_bucket(input_val, buckets)
+        result = NPUSizeHintBuckets.get_hint(input_val)
         status = "PASS" if result == expected else "FAIL"
         if result != expected:
             all_passed = False
         print(f"  Input: {input_val:5d} -> Expected: {expected:5d}, Got: {result:5d} [{status}]")
     
-    print("\nTesting normalize_size_hints_by_buckets:")
-    hints = [32, 100, 200, 500, 700, 1500]
-    expected_hints = [64, 64, 256, 256, 512, 1024]
-    result_hints = normalize_size_hints_by_buckets(hints, buckets)
-    status = "PASS" if result_hints == expected_hints else "FAIL"
-    print(f"  Input:    {hints}")
-    print(f"  Expected: {expected_hints}")
-    print(f"  Got:      {result_hints} [{status}]")
-    
-    if result_hints != expected_hints:
-        all_passed = False
-    
     print("\nTesting empty buckets (passthrough):")
-    result = normalize_size_hints_by_buckets([100, 200], [])
-    status = "PASS" if result == [100, 200] else "FAIL"
-    print(f"  Input: [100, 200], Empty buckets -> Got: {result} [{status}]")
-    if result != [100, 200]:
+    NPUSizeHintBuckets.set_buckets([])
+    result = NPUSizeHintBuckets.get_hint(100)
+    status = "PASS" if result == 100 else "FAIL"
+    print(f"  Input: 100, Empty buckets -> Got: {result} [{status}]")
+    if result != 100:
         all_passed = False
     
+    NPUSizeHintBuckets.set_buckets(buckets)
     return all_passed
 
 
-def test_config_api():
-    """Test the config module API"""
+def test_patch_mechanism():
+    """Test the Monkey Patch mechanism"""
     print("\n" + "="*60)
-    print("Testing config module API:")
+    print("Testing Monkey Patch mechanism:")
     
     try:
-        from torch_npu._inductor.config import set_shaping_buckets, get_shaping_buckets
+        from torch_npu._inductor.size_hint_buckets import (
+            NPUSizeHintBuckets, 
+            patch_inductor_size_hints, 
+            unpatch_inductor_size_hints
+        )
         
-        set_shaping_buckets([128, 512, 1024])
-        buckets = get_shaping_buckets()
-        expected = [128, 512, 1024]
-        status = "PASS" if buckets == expected else "FAIL"
-        print(f"  set_shaping_buckets([128, 512, 1024]) -> get: {buckets} [{status}]")
+        NPUSizeHintBuckets.set_buckets([128, 512, 1024])
         
-        set_shaping_buckets([])
-        buckets = get_shaping_buckets()
-        status = "PASS" if buckets == [] else "FAIL"
-        print(f"  set_shaping_buckets([]) -> get: {buckets} [{status}]")
+        print("  Applying patch...")
+        patch_inductor_size_hints()
         
-        set_shaping_buckets([1024, 128, 512])
-        buckets = get_shaping_buckets()
-        expected = [128, 512, 1024]
-        status = "PASS" if buckets == expected else "FAIL"
-        print(f"  set_shaping_buckets([1024, 128, 512]) -> get: {buckets} (sorted) [{status}]")
+        from torch.fx.experimental.symbolic_shapes import ShapeEnv
         
-        return buckets == expected
-    except ImportError as e:
-        print(f"  Import failed: {e}")
+        print("  Verifying ShapeEnv.size_hint is patched...")
+        has_proxy = "npu_size_hint_proxy" in str(ShapeEnv.size_hint)
+        status = "PASS" if has_proxy else "FAIL"
+        print(f"  ShapeEnv.size_hint contains 'npu_size_hint_proxy': {has_proxy} [{status}]")
+        
+        print("  Removing patch...")
+        unpatch_inductor_size_hints()
+        
+        has_proxy_after = "npu_size_hint_proxy" in str(ShapeEnv.size_hint)
+        status = "PASS" if not has_proxy_after else "FAIL"
+        print(f"  ShapeEnv.size_hint restored: {not has_proxy_after} [{status}]")
+        
+        return has_proxy and not has_proxy_after
+    except Exception as e:
+        print(f"  Error: {e}")
         return False
 
 
@@ -127,15 +111,18 @@ def test_cache_key_scenario():
     print("\n" + "="*60)
     print("Testing cache key scenario:")
     
+    from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
+    
     buckets = [128, 512, 1024]
+    NPUSizeHintBuckets.set_buckets(buckets)
     
     shape1 = [100, 200, 300]
     shape2 = [50, 150, 400]
     shape3 = [127, 511, 1023]
     
-    hints1 = normalize_size_hints_by_buckets(shape1, buckets)
-    hints2 = normalize_size_hints_by_buckets(shape2, buckets)
-    hints3 = normalize_size_hints_by_buckets(shape3, buckets)
+    hints1 = [NPUSizeHintBuckets.get_hint(s) for s in shape1]
+    hints2 = [NPUSizeHintBuckets.get_hint(s) for s in shape2]
+    hints3 = [NPUSizeHintBuckets.get_hint(s) for s in shape3]
     
     print(f"  Shape1: {shape1} -> hints: {hints1}")
     print(f"  Shape2: {shape2} -> hints: {hints2}")
@@ -149,6 +136,35 @@ def test_cache_key_scenario():
     return all_same
 
 
+def test_env_initialization():
+    """Test environment variable initialization"""
+    print("\n" + "="*60)
+    print("Testing environment variable initialization:")
+    
+    import os
+    original_env = os.environ.get("TORCHINDUCTOR_SHAPING_BUCKETS", "")
+    
+    os.environ["TORCHINDUCTOR_SHAPING_BUCKETS"] = "256,1024,4096"
+    
+    import importlib
+    import torch_npu._inductor.size_hint_buckets as bucket_module
+    importlib.reload(bucket_module)
+    
+    buckets = bucket_module.NPUSizeHintBuckets.get_buckets()
+    expected = [256, 1024, 4096]
+    status = "PASS" if buckets == expected else "FAIL"
+    print(f"  ENV='256,1024,4096' -> buckets: {buckets} [{status}]")
+    
+    if original_env:
+        os.environ["TORCHINDUCTOR_SHAPING_BUCKETS"] = original_env
+    else:
+        os.environ.pop("TORCHINDUCTOR_SHAPING_BUCKETS", None)
+    
+    importlib.reload(bucket_module)
+    
+    return buckets == expected
+
+
 def main():
     print("\n" + "="*60)
     print("Size Hint Bucket Normalization Test Suite")
@@ -156,9 +172,10 @@ def main():
     
     results = []
     
-    results.append(("Core Logic", test_normalize_size_hint()))
-    results.append(("Config API", test_config_api()))
+    results.append(("Core Logic", test_core_logic()))
+    results.append(("Patch Mechanism", test_patch_mechanism()))
     results.append(("Cache Key Scenario", test_cache_key_scenario()))
+    results.append(("ENV Initialization", test_env_initialization()))
     
     print("\n" + "="*60)
     print("Test Summary:")

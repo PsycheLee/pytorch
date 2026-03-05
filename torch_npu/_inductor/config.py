@@ -215,28 +215,6 @@ max_precompiled_thread_num = os.cpu_count() // 2 # default precompile max thread
 if "TORCHNPU_PRECOMPILE_THREADS" in os.environ:
     max_precompiled_thread_num = int(os.environ["TORCHNPU_PRECOMPILE_THREADS"])
 
-shaping_buckets: List[int] = []
-_shaping_buckets_env = os.environ.get("TORCHINDUCTOR_SHAPING_BUCKETS", "")
-if _shaping_buckets_env:
-    try:
-        shaping_buckets = [int(x.strip()) for x in _shaping_buckets_env.split(",") if x.strip()]
-        shaping_buckets.sort()
-    except ValueError:
-        log.warning(f"Invalid TORCHINDUCTOR_SHAPING_BUCKETS value: {_shaping_buckets_env}")
-        shaping_buckets = []
-
-
-def set_shaping_buckets(buckets: List[int]) -> None:
-    global shaping_buckets
-    if buckets:
-        shaping_buckets = sorted(buckets)
-    else:
-        shaping_buckets = []
-
-
-def get_shaping_buckets() -> List[int]:
-    return shaping_buckets
-
 
 def set_compile_threads():
     if "TORCHINDUCTOR_COMPILE_THREADS" in os.environ:
