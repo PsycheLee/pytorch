@@ -128,7 +128,7 @@ class TileGenerator:
         slow_decend_split = False
 
         max_idx = 0
-        thread = 50
+        thread = 30
         while max_idx < thread:
             total_numel = self.stop_numel + 100
             for candi_block in self.candidate_blocks:
