@@ -357,7 +357,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
         return super().debug_dump(debug_path)     
 
     def super_kernel_optimize(self, optimize_options=None, debug_options=None):
-        r"""Calls a function to optimize super kernel .
+        r"""Calls a function to optimize graph by super kernel.
 
         Arguments:
             optimize_options: Path to dump the graph to.

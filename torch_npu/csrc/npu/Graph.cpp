@@ -93,10 +93,10 @@ public:
             while (std::getline(ss, item, ',')) {
                 tokens.push_back(item);
                 }
-            
+
             std::vector<char*> charPtrs;
             charPtrs.reserve(tokens.size());
-            
+
             for (const auto& s: tokens) {
                 stringPool.push_back(s);
                 charPtrs.push_back(const_cast<char*>(stringPool.back().c_str()));
@@ -412,5 +412,6 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                 return self.super_kernel_optimize(&options);
             },
             py::arg("optimize_options"),
-            py::arg("debug_options"));
+            py::arg("debug_options")),
+            py::call_guard<py::gil_scoped_release>());
 }
