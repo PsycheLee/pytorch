@@ -18,6 +18,7 @@ import torch_npu._C
 from torch_npu.utils._path_manager import PathManager
 from torch_npu.utils._error_code import ErrCode, pta_error, prof_error
 from .utils import _get_device_index
+import torch
 
 _option_map = {"ACL_PRECISION_MODE": ["allow_fp32_to_fp16", "must_keep_origin_dtype"],
                "ACL_OP_SELECT_IMPL_MODE": ["high_performance", "high_precision"],
@@ -213,10 +214,11 @@ class _call_once_class:
 
 @_call_once_class
 def set_device_limit(device, cube_num=-1, vector_num=-1):
-    from torch_npu.npu import device_count
     device_id = _get_device_index(device, optional=True)
-    if device_id < 0 or device_id >= device_count():
-        raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
+    if not torch._dynamo.is_compiling():
+        from torch_npu.npu import device_count
+        if device_id < 0 or device_id >= device_count() :
+            raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     torch_npu.npu._lazy_init()
     if cube_num != -1:
         torch_npu._C._npu_set_device_res_limit(device_id, 0, cube_num)
