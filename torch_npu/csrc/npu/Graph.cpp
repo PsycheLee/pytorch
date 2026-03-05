@@ -409,11 +409,9 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                     }
                 }
                 aclskOptions options = helper.getStruct();
-                {
-                py::gil_scoped_release release;
                 return self.super_kernel_optimize(&options);
-                }
             },
             py::arg("optimize_options"),
-            py::arg("debug_options"));
+            py::arg("debug_options"),
+            py::call_guard<py::gil_scoped_release>());
 }
