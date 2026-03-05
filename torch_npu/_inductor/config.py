@@ -1,6 +1,6 @@
 import logging
 import os  # noqa: C101
-from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
+from typing import Any, Callable, Dict, List, Optional, TYPE_CHECKING
 import torch
 from torch._inductor import config
 from triton.runtime.driver import driver

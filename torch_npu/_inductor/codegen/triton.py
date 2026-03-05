@@ -672,7 +672,6 @@ class NPUIndexTritonKernel(TritonKernel):
         }
         return inductor_meta
 
-    # numels sent to autotune configs
     def get_size_hints(self):
         size_hints = []
         if (len(self.range_tree_nodes.values()) == 0):

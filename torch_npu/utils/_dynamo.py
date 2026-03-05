@@ -1,7 +1,10 @@
 import inspect
 import sys
-import os	 
+import os
+import logging
 from typing import Dict, List
+
+logger = logging.getLogger("torch_npu.dynamo")
 
 import torch
 from torch._dynamo.utils import tensortype_to_dtype
@@ -165,8 +168,26 @@ def patch_inductor_wrapper():
     src_init = _TorchCompileInductorWrapper.__init__
     src_get_config_copy = ConfigModule.get_config_copy
 
-    def new_call(self, model_, inputs_):	 
-        register_inductor_npu() 
+    def new_call(self, model_, inputs_):
+        register_inductor_npu()
+        
+        from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
+        buckets = NPUSizeHintBuckets.get_buckets()
+        if buckets:
+            shapes = []
+            for inp in inputs_:
+                if hasattr(inp, 'shape'):
+                    shapes.append(inp.shape)
+            
+            bucket_id = NPUSizeHintBuckets.compute_bucket_id(shapes)
+            current_bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+            
+            logger.debug(f"new_call: shapes={shapes}, bucket_id={bucket_id}, current_bucket_id={current_bucket_id}")
+            
+            if bucket_id is not None and bucket_id != current_bucket_id:
+                logger.debug(f"Switching bucket: {current_bucket_id} -> {bucket_id}")
+                NPUSizeHintBuckets.set_current_bucket_id(bucket_id)
+        
         return src_call(self, model_, inputs_)
      
     def new_apply_options(self, options: Optional[Dict[str, Any]]):
@@ -174,6 +195,19 @@ def patch_inductor_wrapper():
             if not is_inductor_npu_initialized():
                 register_inductor_npu()
             torch_npu._inductor.patch_shape_handling()
+        
+        if options is not None and "shaping_buckets" in options:
+            buckets = options.get("shaping_buckets")
+            if buckets is not None:
+                if not is_inductor_npu_initialized():
+                    register_inductor_npu()
+                from torch_npu._inductor.size_hint_buckets import (
+                    NPUSizeHintBuckets, 
+                    patch_inductor_size_hints
+                )
+                NPUSizeHintBuckets.set_buckets(buckets)
+                patch_inductor_size_hints()
+        
         src_apply_options(self, options)
 
     def new_get_config_copy(self) -> Dict[str, Any]:
@@ -201,6 +235,12 @@ def patch_inductor_wrapper():
             ori_dict["shape_handling_dict"] = None
             self._config["shape_handling_dict"] = _ConfigEntry(
                 Config(default=None, value_type=dict)
+            )
+        
+        if "shaping_buckets" not in ori_dict:
+            ori_dict["shaping_buckets"] = None
+            self._config["shaping_buckets"] = _ConfigEntry(
+                Config(default=None, value_type=list)
             )
         return ori_dict
     
@@ -336,6 +376,10 @@ def patch_builtin_variable():
     torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
 
 
+def patch_dynamo_guard_check():
+    pass
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -350,3 +394,4 @@ def add_dynamo_methods():
     patch_record_stream()
     patch_variable_builder()
     patch_builtin_variable()
+    patch_dynamo_guard_check()
