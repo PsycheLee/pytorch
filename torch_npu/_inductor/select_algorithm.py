@@ -147,7 +147,7 @@ class NPUTritonTemplate(TritonTemplate):
                 workspace_arg=workspace_arg,
                 use_jit=False,
                 **kernel_options,
-            ) as kernel
+            ) as kernel,
         ):
             try:
                 template = kernel.render(self.template, kwargs)
