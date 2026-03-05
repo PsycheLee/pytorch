@@ -245,6 +245,7 @@ class FxExporter:
         self.constants_module = torch.nn.Module()
         self.module: Optional[ir.Module] = None
         self._mfusion_registry_tokens: list[subgraph_registry.Token] = []
+        self._literal_counter = 0
 
     def export(self, module: ir.Module) -> torch.fx.GraphModule:
         """
@@ -322,6 +323,8 @@ class FxExporter:
             self._process_num_to_tensor(op)
         elif op_name == "torch.copy.to_vtensor":
             self._process_copy_to_vtensor(op)
+        elif op_name == "torch.vtensor.literal":
+            self._process_vtensor_literal(op)
         elif op_name == "torch.overwrite.tensor.contents":
             self._process_overwrite_tensor_contents(op)
         elif op_name in ("torch.symbolic_int", "torch.bind_symbolic_shape"):
@@ -333,6 +336,40 @@ class FxExporter:
         # Pass-through for value tensor conversion
         val = self.value_map[op.operands[0]]
         self.value_map[op.results[0]] = val
+
+    def _process_vtensor_literal(self, op: ir.Operation):
+        """Export torch.vtensor.literal to FX as a constant tensor (get_attr)."""
+        # OpAttributeMap does not have .get(); use "key in attrs" and attrs["key"]
+        attrs = op.attributes
+        if "value" in attrs:
+            value_attr = attrs["value"]
+        elif "value_attr" in attrs:
+            value_attr = attrs["value_attr"]
+        else:
+            value_attr = None
+        if value_attr is None:
+            raise NotImplementedError(
+                "torch.vtensor.literal: missing 'value' or 'value_attr' attribute"
+            )
+        try:
+            import numpy as np
+        except ImportError:
+            raise NotImplementedError(
+                "torch.vtensor.literal: numpy required to convert literal to tensor"
+            )
+        try:
+            arr = np.asarray(value_attr)
+            tensor = torch.from_numpy(arr).clone()
+        except Exception as e:
+            raise NotImplementedError(
+                f"torch.vtensor.literal: cannot convert value attribute "
+                f"({type(value_attr)}) to tensor: {e}"
+            ) from e
+        name = f"_literal_{self._literal_counter}"
+        self._literal_counter += 1
+        setattr(self.constants_module, name, tensor)
+        node = self.graph.get_attr(name)
+        self.value_map[op.results[0]] = node
 
     def _process_overwrite_tensor_contents(self, op: ir.Operation):
         # Convert back to copy_ (inplace copy)
