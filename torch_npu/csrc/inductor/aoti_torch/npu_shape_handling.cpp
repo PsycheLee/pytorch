@@ -40,43 +40,43 @@ uint64_t ShapeOpStrategyBase::EncodeTransformStep(int op, int index, int64_t ori
      ◦ dimension: the dimension being operated on
      ◦ The composition is: dimension(highest 8 bits) | original_size(next 36 bits) | index(next 16 bits) | op(lowest 4 bits)
      */
-    TORCH_CHECK(op >= 0 && op <= OP_MASK,
-        "op should be in range [0, ", OP_MASK, "]");
-    TORCH_CHECK(index >= 0 && index <= INDEX_MASK,
-        "tensor index should be in range [0, ", INDEX_MASK, "]");
-    TORCH_CHECK(original_size >= 0 && original_size <= SIZE_MASK,
-        "tensor size should be in range [0, ", SIZE_MASK, "]");
-    TORCH_CHECK(dimension >= 0 && dimension <= DIM_MASK,
-        "dimension should be in range [0, ", DIM_MASK, "]");
+    TORCH_CHECK(op >= 0 && op <= NPU_SHAPE_OP_MASK,
+        "op should be in range [0, ", NPU_SHAPE_OP_MASK, "]");
+    TORCH_CHECK(index >= 0 && index <= NPU_SHAPE_INDEX_MASK,
+        "tensor index should be in range [0, ", NPU_SHAPE_INDEX_MASK, "]");
+    TORCH_CHECK(original_size >= 0 && original_size <= NPU_SHAPE_SIZE_MASK,
+        "tensor size should be in range [0, ", NPU_SHAPE_SIZE_MASK, "]");
+    TORCH_CHECK(dimension >= 0 && dimension <= NPU_SHAPE_DIM_MASK,
+        "dimension should be in range [0, ", NPU_SHAPE_DIM_MASK, "]");
     uint64_t operation = 0;
-    operation |= static_cast<uint64_t>(op) & OP_MASK;
-    operation |= (static_cast<uint64_t>(index) & INDEX_MASK) << INDEX_SHIFT_AMOUNT;
-    operation |= (static_cast<uint64_t>(original_size) & SIZE_MASK) << SIZE_SHIFT_AMOUNT;
-    operation |= (static_cast<uint64_t>(dimension) & DIM_MASK) << DIM_SHIFT_AMOUNT;
+    operation |= static_cast<uint64_t>(op) & NPU_SHAPE_OP_MASK;
+    operation |= (static_cast<uint64_t>(index) & NPU_SHAPE_INDEX_MASK) << NPU_SHAPE_INDEX_SHIFT_AMOUNT;
+    operation |= (static_cast<uint64_t>(original_size) & NPU_SHAPE_SIZE_MASK) << NPU_SHAPE_SIZE_SHIFT_AMOUNT;
+    operation |= (static_cast<uint64_t>(dimension) & NPU_SHAPE_DIM_MASK) << NPU_SHAPE_DIM_SHIFT_AMOUNT;
     return operation;
 }
 
 void ShapeOpStrategyBase::DecodeTransformStep(uint64_t operation, int& op, int& index,
     int64_t& original_size, int& dimension)
 {
-    op = static_cast<int>(operation & OP_MASK);
-    index = static_cast<int>((operation >> INDEX_SHIFT_AMOUNT) & INDEX_MASK);
-    original_size = static_cast<int64_t>((operation >> SIZE_SHIFT_AMOUNT) & SIZE_MASK);
-    dimension = static_cast<int>((operation >> DIM_SHIFT_AMOUNT) & DIM_MASK);
+    op = static_cast<int>(operation & NPU_SHAPE_OP_MASK);
+    index = static_cast<int>((operation >> NPU_SHAPE_INDEX_SHIFT_AMOUNT) & NPU_SHAPE_INDEX_MASK);
+    original_size = static_cast<int64_t>((operation >> NPU_SHAPE_SIZE_SHIFT_AMOUNT) & NPU_SHAPE_SIZE_MASK);
+    dimension = static_cast<int>((operation >> NPU_SHAPE_DIM_SHIFT_AMOUNT) & NPU_SHAPE_DIM_MASK);
 }
 
 void BSShapeOpStrategy::InitializeCore(std::vector<int64_t>& gears, int dimension,
     std::vector<int>& indices, double value)
 {
     TORCH_CHECK(!gears.empty(), "At least one batch size gear must be provided.");
-    TORCH_CHECK(gears.size() <= MAX_GEARS_NUM,
-        "Number of batch size gears (", gears.size(), ") exceeds maximum supported (", MAX_GEARS_NUM, ").");
+    TORCH_CHECK(gears.size() <= NPU_SHAPE_MAX_GEARS_NUM,
+        "Number of batch size gears (", gears.size(), ") exceeds maximum supported (", NPU_SHAPE_MAX_GEARS_NUM, ").");
 
     std::sort(gears.begin(), gears.end());
-    TORCH_CHECK(gears.front() >= MIN_BS_GEAR,
-        "Minimum batch size (", gears.front(), ") must be >= ", MIN_BS_GEAR, ".");
-    TORCH_CHECK(gears.back() <= MAX_BS_GEAR,
-        "Maximum batch size (", gears.back(), ") must be <= ", MAX_BS_GEAR, ".");
+    TORCH_CHECK(gears.front() >= NPU_SHAPE_MIN_BS_GEAR,
+        "Minimum batch size (", gears.front(), ") must be >= ", NPU_SHAPE_MIN_BS_GEAR, ".");
+    TORCH_CHECK(gears.back() <= NPU_SHAPE_MAX_BS_GEAR,
+        "Maximum batch size (", gears.back(), ") must be <= ", NPU_SHAPE_MAX_BS_GEAR, ".");
     TORCH_CHECK(std::adjacent_find(gears.begin(), gears.end()) == gears.end(),
         "Batch size gears must be unique.")
     
@@ -102,14 +102,14 @@ void SeqShapeOpStrategy::InitializeCore(std::vector<int64_t>& gears, std::vector
     std::vector<int>& indices, double value)
 {
     TORCH_CHECK(!gears.empty(), "At least one sequence gear must be provided.");
-    TORCH_CHECK(gears.size() <= MAX_GEARS_NUM,
-        "Number of sequence length gears (", gears.size(), ") exceeds maximum supported (", MAX_GEARS_NUM, ").");
-    
+    TORCH_CHECK(gears.size() <= NPU_SHAPE_MAX_GEARS_NUM,
+        "Number of sequence length gears (", gears.size(), ") exceeds maximum supported (", NPU_SHAPE_MAX_GEARS_NUM, ").");
+
     std::sort(gears.begin(), gears.end());
-    TORCH_CHECK(gears.front() >= MIN_SEQ_GEAR,
-        "Minimum sequence length (", gears.front(), ") must be >= ", MIN_SEQ_GEAR, ".");
-    TORCH_CHECK(gears.back() <= MAX_SEQ_GEAR,
-        "Maximum sequence length (", gears.back(), ") must be <= ", MAX_SEQ_GEAR, ".");
+    TORCH_CHECK(gears.front() >= NPU_SHAPE_MIN_SEQ_GEAR,
+        "Minimum sequence length (", gears.front(), ") must be >= ", NPU_SHAPE_MIN_SEQ_GEAR, ".");
+    TORCH_CHECK(gears.back() <= NPU_SHAPE_MAX_SEQ_GEAR,
+        "Maximum sequence length (", gears.back(), ") must be <= ", NPU_SHAPE_MAX_SEQ_GEAR, ".");
     TORCH_CHECK(std::adjacent_find(gears.begin(), gears.end()) == gears.end(),
         "Sequence length gears must be unique.")
 
@@ -216,8 +216,8 @@ void DefaultBSShapeOp::Transform(std::vector<at::Tensor> &inputs, std::vector<st
 
         for (int i = 0; i < mid_results.size(); i++) {
             int total_dims = mid_results[i][last_tensor_index].dim();
-            std::vector<int64_t> padding(total_dims * PADDING_VALUES_PER_DIM, 0);
-            padding[padding.size() - 1 - m_dimension * PADDING_VALUES_PER_DIM] = target_gear - last_tensor_size;
+            std::vector<int64_t> padding(total_dims * NPU_SHAPE_PADDING_VALUES_PER_DIM, 0);
+            padding[padding.size() - 1 - m_dimension * NPU_SHAPE_PADDING_VALUES_PER_DIM] = target_gear - last_tensor_size;
             mid_results[i][last_tensor_index] = F::pad(
                 mid_results[i][last_tensor_index], F::PadFuncOptions(padding).mode(torch::kConstant).value(m_value));
         }
@@ -339,8 +339,8 @@ void DefaultSeqShapeOp::Transform(std::vector<at::Tensor> &inputs, std::vector<a
 
         // pad here
         int total_dims = inputs[i].dim();
-        std::vector<int64_t> padding(total_dims * PADDING_VALUES_PER_DIM, 0);
-        padding[padding.size() - 1 - m_dimensions[pos] * PADDING_VALUES_PER_DIM] = target_gear - sequence_length;
+        std::vector<int64_t> padding(total_dims * NPU_SHAPE_PADDING_VALUES_PER_DIM, 0);
+        padding[padding.size() - 1 - m_dimensions[pos] * NPU_SHAPE_PADDING_VALUES_PER_DIM] = target_gear - sequence_length;
         outputs.push_back(F::pad(inputs[i], F::PadFuncOptions(padding).mode(torch::kConstant).value(m_value)));
 
         pos ++;
@@ -428,7 +428,7 @@ void NPUShapeHandling::GenerateGears(int64_t min_size, int64_t max_size,
     ShapePolicy policy, std::vector<int64_t>& gears)
 {
     TORCH_CHECK(min_size <= max_size, "The min_size cannot be greater than the max_size.");
-    TORCH_CHECK(min_size >= COMMON_MIN_SIZE, "The min_size should be a positive number.");
+    TORCH_CHECK(min_size >= NPU_SHAPE_COMMON_MIN_SIZE, "The min_size should be a positive number.");
     TORCH_CHECK(policy == ShapePolicy::TIMES,
         "Currently, only the TIMES policy supports passing min_size and max_size paramters.");
     gears.push_back(min_size);
@@ -447,7 +447,7 @@ void NPUShapeHandling::GenerateGears(int64_t min_size, int64_t max_size,
 
     while (gear > 0 && gear <= max_size) {
         gears.push_back(gear);
-        if (gear > max_size / POLICY_TIMES_FACTOR) {
+        if (gear > max_size / NPU_SHAPE_POLICY_TIMES_FACTOR) {
             break;
         }
         gear <<= 1;
