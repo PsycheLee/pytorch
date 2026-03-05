@@ -1,10 +1,6 @@
 import os
 import torch
 import time
-import os
-import multiprocessing
-os.environ['TORCHINDUCTOR_MAX_AUTOTUNE'] = '1'
-os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
     
 import torch.nn as nn
 from datasets import Dataset, load_dataset
@@ -28,7 +24,6 @@ import json
 from typing import Dict, List, Optional
 import argparse
 import logging
-torch._use_new_zipfile_serialization = True
 
 from utils.utils import TimingCallback, get_profile
 
