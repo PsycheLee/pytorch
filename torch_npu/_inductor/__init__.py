@@ -63,7 +63,7 @@ else:
         from .codegen.cpp_utils import patch_device_to_aten
         from .utils import patch_is_same_tensor
         from .fx_passes.joint_graph import patch_constant_fold_uniform_value
-        from .ir import patch_fallback_kernel_codegen
+        from .ir import patch_fallback_kernel_codegen, patch_extern_kernel_codegen_size_asserts
 
         patch_codegen_with_cpp_wrapper()
         patch_get_cpp_torch_device_options()
@@ -71,8 +71,10 @@ else:
         patch_is_same_tensor()
         patch_constant_fold_uniform_value()
         patch_fallback_kernel_codegen()
+        patch_extern_kernel_codegen_size_asserts()
 
         patch_aot_code_compiler_compile()
+
 
 
     if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
@@ -95,7 +97,7 @@ else:
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
-        from torch._inductor.triton_heuristics import CachingAutotuner
+        from torch._inductor.runtime.triton_heuristics import CachingAutotuner
         from .npu_triton_heuristics import benchmark_all_configs
         CachingAutotuner.benchmark_all_configs = benchmark_all_configs
 
