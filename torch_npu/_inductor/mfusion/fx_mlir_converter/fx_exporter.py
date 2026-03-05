@@ -365,6 +365,16 @@ class FxExporter:
                 f"torch.vtensor.literal: cannot convert value attribute "
                 f"({type(value_attr)}) to tensor: {e}"
             ) from e
+        # When compiling under FakeTensorMode (e.g. torch.compile), store literals
+        # as FakeTensors so Inductor lowering does not see real+Fake mix (e.g. in
+        # FallbackKernel.create) and raise "convert all Tensors to FakeTensors".
+        try:
+            from torch._subclasses.fake_tensor import get_fake_mode
+            mode = get_fake_mode()
+            if mode is not None:
+                tensor = mode.from_tensor(tensor)
+        except Exception:
+            pass
         name = f"_literal_{self._literal_counter}"
         self._literal_counter += 1
         setattr(self.constants_module, name, tensor)

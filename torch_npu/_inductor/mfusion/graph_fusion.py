@@ -540,17 +540,12 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
     _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
 
     # 4.restore meta info
-    # v1:
-    # _mfusion_restore_metas_after_roundtrip(gm, snapshot=snapshot, debug_meta=debug_meta)
-    # _mfusion_refresh_faketensor_metas(gm)
-    # v2:
-    # Restore metadata using FakeTensorProp.
-    # Literals (torch.vtensor.literal) stay as real tensors on gm so lowering and
-    # runtime both see real tensors. Use FakeTensorMode(allow_non_fake_inputs=True)
-    # so FakeTensorProp accepts them when propagating.
+    # v3: Keep literals as FakeTensors so Inductor lowering (e.g. FallbackKernel) never
+    # sees real Tensor + FakeTensor mix. Convert any real-tensor get_attr to FakeTensor
+    # using the active mode, then run FakeTensorProp normally.
     if example_inputs and all(x is not None for x in example_inputs):
         from torch.fx.passes.fake_tensor_prop import FakeTensorProp
-        from torch._subclasses.fake_tensor import FakeTensorMode
+        from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
 
         mode = None
         for x in example_inputs:
@@ -560,37 +555,32 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
         if mode is None:
             try:
                 from torch._subclasses.fake_tensor import get_fake_mode
-
                 mode = get_fake_mode()
             except ImportError:
                 pass
 
-        # Ensure literals are on the same device as example_inputs (avoid device mismatch).
         ref_device = None
         for x in example_inputs:
             if hasattr(x, "device"):
                 ref_device = x.device
                 break
-        if ref_device is not None:
-            from torch._subclasses.fake_tensor import FakeTensor
 
+        # Convert real-tensor literals to FakeTensor so lowering sees only FakeTensors.
+        if mode is not None and ref_device is not None:
             for node in gm.graph.nodes:
-                if node.op == "get_attr":
-                    target = node.target
-                    if isinstance(target, tuple):
-                        target = target[0] if len(target) == 1 else None
-                    if isinstance(target, str) and hasattr(gm, target):
-                        val = getattr(gm, target)
-                        if isinstance(val, torch.Tensor) and not isinstance(val, FakeTensor):
-                            if val.device != ref_device:
-                                setattr(gm, target, val.to(ref_device))
+                if node.op != "get_attr":
+                    continue
+                target = node.target
+                if isinstance(target, tuple):
+                    target = target[0] if len(target) == 1 else None
+                if not isinstance(target, str) or not hasattr(gm, target):
+                    continue
+                val = getattr(gm, target)
+                if isinstance(val, torch.Tensor) and not isinstance(val, FakeTensor):
+                    setattr(gm, target, mode.from_tensor(val.to(ref_device)))
 
-        # Use a mode that allows real tensors (literals) so propagation succeeds and
-        # we never replace literals with FakeTensors (so lowering and runtime see real tensors).
         if mode is not None:
-            allow_mode = FakeTensorMode(allow_non_fake_inputs=True)
-            with allow_mode:
-                FakeTensorProp(gm, mode=allow_mode).propagate(*example_inputs)
+            FakeTensorProp(gm, mode=mode).propagate(*example_inputs)
         else:
             FakeTensorProp(gm).propagate(*example_inputs)
     _propagate_subgraph_meta_from_main(gm)
