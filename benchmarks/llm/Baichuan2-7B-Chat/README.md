@@ -58,7 +58,7 @@ python preprocess.py -i alpaca_zh_demo.json -o train.json
 
 开始训练前，请修改脚本中的路径参数：
 
-- 模型权重路径（本地目录或 HF cache 路径）
+- 模型权重路径（本地目录）
 - 训练数据路径（预处理后的 `train.json`）
 
 ### 4.1 eager mode（默认）
@@ -69,7 +69,7 @@ bash run_baichuan2_7B.sh
 
 ### 4.2 启用 `torch.compile`（可选）
 
-如果你的脚本已支持 `--enable_compile` 这样的开关，则可用：
+脚本已支持 `--enable_compile` 这样的开关，开启方式为：
 
 ```bash
 bash run_baichuan2_7B.sh \
