@@ -412,6 +412,6 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                 return self.super_kernel_optimize(&options);
             },
             py::arg("optimize_options"),
-            py::arg("debug_options")),
+            py::arg("debug_options"),
             py::call_guard<py::gil_scoped_release>());
 }
