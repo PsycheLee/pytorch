@@ -139,8 +139,8 @@ class NPUTritonTemplate(TritonTemplate):
         }
 
         with (
-            patch.object(V.graph, "get_dtype", self._fake_get_dtype(fake_out)) as _,
-            V.graph.set_current_device(layout.device) as _,
+            patch.object(V.graph, "get_dtype", self._fake_get_dtype(fake_out)),
+            V.graph.set_current_device(layout.device),
             NPUTritonTemplateKernel(
                 kernel_name=kernel_name,
                 output_node=fake_out,
