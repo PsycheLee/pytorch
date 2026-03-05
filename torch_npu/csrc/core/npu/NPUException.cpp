@@ -70,7 +70,7 @@ std::string formatDeviceErrorVerbose(const aclrtErrorInfo& deviceErrInfo, const 
     if (error_detail.empty() && deviceErrInfo.errorType == ACL_RT_ERROR_OTHERS) {
         error_detail = getRecentAclErrorMessage();
     }
-    return "device error type " + formatDeviceErrorType(deviceErrInfo.errorType) + ", " + error_detail;
+    return "device error type " + formatDeviceErrorType(deviceErrInfo.errorType) + error_detail;
 }
 
 c10::WarningHandler* getBaseHandler_()
