@@ -544,17 +544,19 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
     # _mfusion_restore_metas_after_roundtrip(gm, snapshot=snapshot, debug_meta=debug_meta)
     # _mfusion_refresh_faketensor_metas(gm)
     # v2:
-    # Restore metadata using FakeTensorProp
+    # Restore metadata using FakeTensorProp.
+    # Literals (torch.vtensor.literal) stay as real tensors on gm so lowering and
+    # runtime both see real tensors. Use FakeTensorMode(allow_non_fake_inputs=True)
+    # so FakeTensorProp accepts them when propagating.
     if example_inputs and all(x is not None for x in example_inputs):
         from torch.fx.passes.fake_tensor_prop import FakeTensorProp
+        from torch._subclasses.fake_tensor import FakeTensorMode
 
         mode = None
         for x in example_inputs:
             if hasattr(x, "fake_mode"):
                 mode = x.fake_mode
                 break
-
-        # Use the provided mode or try to get the active one
         if mode is None:
             try:
                 from torch._subclasses.fake_tensor import get_fake_mode
@@ -563,21 +565,15 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
             except ImportError:
                 pass
 
-        # Convert literal constants (real tensors) on gm to FakeTensors so
-        # FakeTensorProp does not raise "convert all Tensors to FakeTensors".
-        # Use the same device as example_inputs so we don't get "Tensor on device
-        # npu:0 is not on the expected device cpu!" when mixing with graph tensors.
-        # Save originals and restore after FakeTensorProp so at runtime get_attr
-        # returns real tensors (compiled code runs with real inputs).
-        literal_real_tensors = {}
-        if mode is not None:
+        # Ensure literals are on the same device as example_inputs (avoid device mismatch).
+        ref_device = None
+        for x in example_inputs:
+            if hasattr(x, "device"):
+                ref_device = x.device
+                break
+        if ref_device is not None:
             from torch._subclasses.fake_tensor import FakeTensor
 
-            ref_device = None
-            for x in example_inputs:
-                if hasattr(x, "device"):
-                    ref_device = x.device
-                    break
             for node in gm.graph.nodes:
                 if node.op == "get_attr":
                     target = node.target
@@ -586,21 +582,17 @@ def _mfusion_graph_fusion_impl(gm: GraphModule, graph: Graph) -> None:
                     if isinstance(target, str) and hasattr(gm, target):
                         val = getattr(gm, target)
                         if isinstance(val, torch.Tensor) and not isinstance(val, FakeTensor):
-                            if ref_device is not None and val.device != ref_device:
-                                val = val.to(ref_device)
-                            literal_real_tensors[target] = val
-                            with mode:
-                                setattr(gm, target, mode.from_tensor(val))
+                            if val.device != ref_device:
+                                setattr(gm, target, val.to(ref_device))
 
-        if mode:
-            with mode:
-                FakeTensorProp(gm, mode=mode).propagate(*example_inputs)
+        # Use a mode that allows real tensors (literals) so propagation succeeds and
+        # we never replace literals with FakeTensors (so lowering and runtime see real tensors).
+        if mode is not None:
+            allow_mode = FakeTensorMode(allow_non_fake_inputs=True)
+            with allow_mode:
+                FakeTensorProp(gm, mode=allow_mode).propagate(*example_inputs)
         else:
             FakeTensorProp(gm).propagate(*example_inputs)
-
-        # Restore real tensors for literals so runtime get_attr gets real tensors.
-        for target, real_val in literal_real_tensors.items():
-            setattr(gm, target, real_val)
     _propagate_subgraph_meta_from_main(gm)
     gm.recompile()
     _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
