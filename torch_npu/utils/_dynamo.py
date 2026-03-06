@@ -383,38 +383,35 @@ def patch_builtin_variable():
 
 def patch_dynamo_guard_check():
     try:
-        import torch._dynamo.convert_frame as convert_frame
-        if hasattr(convert_frame, 'compile_fx'):
-            original_compile_fx = convert_frame.compile_fx
+        from torch._dynamo.convert_frame import ConvertFrameAssert
+        original_convert_frame = ConvertFrameAssert.__call__
+        
+        def patched_convert_frame(self, frame, cache_entry, frame_state):
+            from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
+            bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+            print(f"[NPU_BUCKET_DEBUG] ConvertFrameAssert.__call__ called, bucket_id={bucket_id}")
             
-            def patched_compile_fx(*args, **kwargs):
-                from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
-                bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
-                print(f"[NPU_BUCKET_DEBUG] convert_frame.compile_fx called, bucket_id={bucket_id}")
-                return original_compile_fx(*args, **kwargs)
+            result = original_convert_frame(self, frame, cache_entry, frame_state)
             
-            convert_frame.compile_fx = patched_compile_fx
-            print("[NPU_BUCKET_DEBUG] Patched convert_frame.compile_fx")
+            if result.guarded_code is not None and bucket_id is not None:
+                original_compile_id = result.guarded_code.compile_id
+                new_compile_id_str = f"{original_compile_id}_{bucket_id}"
+                print(f"[NPU_BUCKET_DEBUG] Modified compile_id: {original_compile_id} -> {new_compile_id_str}")
+                from torch._guards import CompileId
+                new_compile_id = CompileId.from_string(new_compile_id_str)
+                if new_compile_id is None:
+                    new_compile_id = CompileId(
+                        frame_id=original_compile_id.frame_id,
+                        frame_compile_id=original_compile_id.frame_compile_id
+                    )
+                result.guarded_code.compile_id = new_compile_id
+            
+            return result
+        
+        ConvertFrameAssert.__call__ = patched_convert_frame
+        print("[NPU_BUCKET_DEBUG] Patched ConvertFrameAssert.__call__")
     except Exception as e:
-        print(f"[NPU_BUCKET_DEBUG] patch convert_frame.compile_fx failed: {e}")
-    
-    try:
-        import torch._dynamo.output_graph as output_graph
-        if hasattr(output_graph, 'OutputGraph'):
-            OutputGraph = output_graph.OutputGraph
-            if hasattr(OutputGraph, '_call_user_compiler'):
-                original_call_user_compiler = OutputGraph._call_user_compiler
-                
-                def patched_call_user_compiler(self, *args, **kwargs):
-                    from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
-                    bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
-                    print(f"[NPU_BUCKET_DEBUG] OutputGraph._call_user_compiler called, bucket_id={bucket_id}")
-                    return original_call_user_compiler(self, *args, **kwargs)
-                
-                OutputGraph._call_user_compiler = patched_call_user_compiler
-                print("[NPU_BUCKET_DEBUG] Patched OutputGraph._call_user_compiler")
-    except Exception as e:
-        print(f"[NPU_BUCKET_DEBUG] patch OutputGraph._call_user_compiler failed: {e}")
+        print(f"[NPU_BUCKET_DEBUG] patch ConvertFrameAssert.__call__ failed: {e}")
 
 
 def add_dynamo_methods():
