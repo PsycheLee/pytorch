@@ -80,7 +80,7 @@ _xxx_ 表示卸载的实际软件包名。
 
     - 卸载固件
 
-        ```bash
+        ```shell
         <install_path>/firmware/script/uninstall.sh
         ```
 
@@ -92,7 +92,7 @@ _xxx_ 表示卸载的实际软件包名。
 
     - 卸载驱动
 
-        ```bash
+        ```shell
         <install_path>/driver/script/uninstall.sh
         ```
 
@@ -107,6 +107,6 @@ _xxx_ 表示卸载的实际软件包名。
 
 4. 根据系统提示信息决定是否重启服务器，若需要重启系统，请执行以下命令；否则，请跳过此步骤。
 
-    ```bash
+    ```shell
     reboot
     ```
