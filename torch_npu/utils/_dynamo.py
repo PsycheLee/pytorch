@@ -381,6 +381,37 @@ def patch_builtin_variable():
     torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
 
 
+def patch_dynamo_guard_check():
+    try:
+        from torch._dynamo.eval_frame import _optimize_compile
+        original_optimize_compile = _optimize_compile
+        
+        def patched_optimize_compile(backend, guards, *args, **kwargs):
+            from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
+            bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+            print(f"[NPU_BUCKET_DEBUG] _optimize_compile called, bucket_id={bucket_id}, guards={guards}")
+            return original_optimize_compile(backend, guards, *args, **kwargs)
+        
+        torch._dynamo.eval_frame._optimize_compile = patched_optimize_compile
+    except Exception as e:
+        print(f"[NPU_BUCKET_DEBUG] patch_dynamo_guard_check failed: {e}")
+    
+    try:
+        from torch._dynamo.guards import GuardManager
+        original_check = GuardManager.check
+        
+        def patched_check(self, *args, **kwargs):
+            from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
+            bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+            result = original_check(self, *args, **kwargs)
+            print(f"[NPU_BUCKET_DEBUG] GuardManager.check called, bucket_id={bucket_id}, result={result}")
+            return result
+        
+        GuardManager.check = patched_check
+    except Exception as e:
+        print(f"[NPU_BUCKET_DEBUG] patch GuardManager.check failed: {e}")
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -395,3 +426,4 @@ def add_dynamo_methods():
     patch_record_stream()
     patch_variable_builder()
     patch_builtin_variable()
+    patch_dynamo_guard_check()
