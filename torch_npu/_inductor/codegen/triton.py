@@ -613,11 +613,36 @@ class NPUIndexTritonKernel(TritonKernel):
             for i, v in enumerate(dense_vars)
             if str(v).startswith("r")
         ]
+        # Scan is single-axis and only fuses with reductions on the same r-axis.
         if reduction_dims:
             dim = reduction_dims[-1]
         else:
             # Fallback to upstream heuristic if we failed to infer the layout.
             dim = self.triton_tensor_ndim() - self.num_reduction_dims
+
+        # Derive per-axis reduction-loop symbol names from the scan dim.
+        dense_ndim = len(self.dense_size_list())
+        scan_axis_sym = dense_vars[dim] if 0 <= dim < len(dense_vars) else None
+        scan_axis = (
+            self.range_tree_nodes.get(scan_axis_sym) if scan_axis_sym in self.range_tree_nodes else None
+        )
+        scan_axis_name = (
+            getattr(scan_axis, "name", None) or (str(scan_axis_sym) if scan_axis_sym is not None else "r")
+        )
+        rbase_sym = f"base_{scan_axis_name}"
+        rblock_sym = f"{scan_axis_name.upper()}BLOCK_SUB"
+        if getattr(scan_axis, "is_split_axis", False):
+            roffset_expr = f"{scan_axis_name}_offset + (loop_{scan_axis_name} * {rblock_sym})"
+        else:
+            roffset_expr = f"(loop_{scan_axis_name} * {rblock_sym})"
+        reshape_sizes = ["1"] * dense_ndim
+        if 0 <= dim < dense_ndim:
+            reshape_sizes[dim] = rblock_sym
+        rbase_broadcast = (
+            f"tl.broadcast_to({rbase_sym}.reshape({', '.join(reshape_sizes)}), {self.dense_size_str()})"
+            if dense_ndim > 1
+            else rbase_sym
+        )
 
         for value, dtype in zip(values, dtypes):
             value_dtype = self.cse.generate(
@@ -672,7 +697,7 @@ class NPUIndexTritonKernel(TritonKernel):
         if not self.persistent_reduction:
             partial_reduce_vars = [
                 cse_compute(
-                    f"triton_helpers.select_one(({partial_scan_var}), rbase == (RBLOCK - 1), dim={dim}, keep_dims=True)",
+                    f"triton_helpers.select_one(({partial_scan_var}), ({rbase_broadcast}) == ({rblock_sym} - 1), dim={dim}, keep_dims=True)",
                     dtype=upcast_compute_type(partial_scan_var.dtype),
                 )
                 for partial_scan_var in partial_scan_vars
@@ -681,7 +706,7 @@ class NPUIndexTritonKernel(TritonKernel):
             full_scan_vars = combine_fn(tuple(accumulators), partial_scan_vars)
             result_vars = [
                 cse_compute(
-                    f"tl.where(roffset > 0, {full_scan}, {partial_scan})",
+                    f"tl.where(({roffset_expr}) > 0, {full_scan}, {partial_scan})",
                     dtype=partial_scan.dtype,
                 )
                 for full_scan, partial_scan in zip(full_scan_vars, partial_scan_vars)
@@ -690,7 +715,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 accs_next, accumulators, partial_reduce_vars
             ):
                 self.compute.writeline(
-                    f"{accumulator} = tl.where(roffset > 0, {acc_next}, {partial_reduce})"
+                    f"{accumulator} = tl.where(({roffset_expr}) > 0, {acc_next}, {partial_reduce})"
                 )
         else:
             result_vars = partial_scan_vars
