@@ -130,14 +130,21 @@ def unpatch_inductor_size_hints():
 
 
 def setup_bucket_cache_dir(bucket_id):
+    print(f"[NPU_BUCKET_DEBUG] setup_bucket_cache_dir called with bucket_id={bucket_id}")
+    
     if bucket_id is None:
+        print(f"[NPU_BUCKET_DEBUG] bucket_id is None, returning False")
         return False
     
     bucket_cache_dir = NPUSizeHintBuckets.get_bucket_cache_dir(bucket_id)
+    print(f"[NPU_BUCKET_DEBUG] bucket_cache_dir={bucket_cache_dir}")
+    
     if bucket_cache_dir is None:
+        print(f"[NPU_BUCKET_DEBUG] bucket_cache_dir is None, returning False")
         return False
     
     os.makedirs(bucket_cache_dir, exist_ok=True)
+    print(f"[NPU_BUCKET_DEBUG] Created cache directory: {bucket_cache_dir}")
     
     import torch._inductor.config as conf
     
@@ -150,5 +157,6 @@ def setup_bucket_cache_dir(bucket_id):
     for obj, attr in targets:
         if obj is not None and hasattr(obj, attr):
             setattr(obj, attr, bucket_cache_dir)
+            print(f"[NPU_BUCKET_DEBUG] Set {obj.__name__}.{attr} = {bucket_cache_dir}")
     
     return True

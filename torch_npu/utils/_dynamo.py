@@ -179,7 +179,10 @@ def patch_inductor_wrapper():
             bucket_id = NPUSizeHintBuckets.compute_bucket_id(shapes)
             current_bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
             
+            print(f"[NPU_BUCKET_DEBUG] new_call: shapes={shapes}, bucket_id={bucket_id}, current_bucket_id={current_bucket_id}")
+            
             if bucket_id is not None and bucket_id != current_bucket_id:
+                print(f"[NPU_BUCKET_DEBUG] Switching bucket: {current_bucket_id} -> {bucket_id}")
                 NPUSizeHintBuckets.set_current_bucket_id(bucket_id)
                 setup_bucket_cache_dir(bucket_id)
         
