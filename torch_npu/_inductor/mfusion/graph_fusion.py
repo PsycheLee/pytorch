@@ -1,5 +1,6 @@
 import os
 import logging
+import re
 from contextlib import nullcontext
 
 import torch
@@ -443,19 +444,197 @@ def _is_none_layout(layout) -> bool:
     return layout is None or layout.__class__.__name__ == "NoneLayout"
 
 
-def _normalize_output_layouts(layout) -> list:
+def _is_multi_output_layout(layout) -> bool:
+    return layout is not None and layout.__class__.__name__ == "MultiOutputLayout"
+
+
+def _normalize_output_layouts(fallback_kernel) -> list:
+    layout = fallback_kernel.layout if hasattr(fallback_kernel, 'layout') else fallback_kernel
+    
     if _is_none_layout(layout):
         return []
+    
+    if _is_multi_output_layout(layout):
+        outputs = getattr(fallback_kernel, 'outputs', None)
+        if outputs is not None:
+            layouts = []
+            for output in outputs:
+                if hasattr(output, 'layout'):
+                    layouts.append(output.layout)
+            if layouts:
+                return layouts
+        # Some FallbackKernel instances only expose MultiOutputLayout.layouts.
+        layouts = getattr(layout, "layouts", None)
+        if layouts is not None:
+            return list(layouts)
+        return []
+    
     if isinstance(layout, (list, tuple)):
         return list(layout)
+    
     layouts = getattr(layout, "layouts", None)
     if layouts is not None:
         return list(layouts)
+    
     return [layout]
 
 
 def _format_sympy_list(items) -> str:
     return "[" + ", ".join(pexpr(item) for item in items) + "]"
+
+
+def _infer_num_outputs_from_fallback_kernel(fallback_kernel) -> int:
+    # Prefer explicit layout information first.
+    output_layouts = _normalize_output_layouts(fallback_kernel)
+    if output_layouts:
+        return len(output_layouts)
+
+    # Fallback to parsing op name like dvm_call__i2_o1.
+    for attr in ("python_kernel_name", "cpp_kernel_name"):
+        value = getattr(fallback_kernel, attr, None)
+        if not value:
+            continue
+        text = str(value)
+        match = re.search(r"__i\d+_o(\d+)", text)
+        if match:
+            return int(match.group(1))
+    return 0
+
+
+def _collect_subgraph_output_tensor_meta(
+    sub_gm: GraphModule, expected_num_outputs: int
+) -> list[dict[str, Any]]:
+    output_node = None
+    for node in sub_gm.graph.nodes:
+        if node.op == "output":
+            output_node = node
+            break
+    if output_node is None:
+        return []
+
+    raw_output = output_node.args[0] if output_node.args else None
+    if isinstance(raw_output, (tuple, list)):
+        output_items = list(raw_output)
+    elif raw_output is None:
+        output_items = []
+    else:
+        output_items = [raw_output]
+
+    specs: list[dict[str, Any]] = []
+    for item in output_items:
+        if isinstance(item, Node):
+            val = item.meta.get("val")
+        else:
+            val = None
+        if isinstance(val, torch.Tensor):
+            specs.append(
+                {
+                    "size": list(val.size()),
+                    "stride": list(val.stride()),
+                    "dtype": val.dtype,
+                }
+            )
+    if expected_num_outputs > 0:
+        return specs[:expected_num_outputs]
+    return specs
+
+
+def _normalize_subgraph_output_for_fx_import(
+    sub_gm: GraphModule, expected_num_outputs: int
+) -> None:
+    output_node = None
+    call_function_nodes: list[Node] = []
+    for node in sub_gm.graph.nodes:
+        if node.op == "call_function":
+            call_function_nodes.append(node)
+        elif node.op == "output":
+            output_node = node
+            break
+
+    if output_node is None:
+        raise RuntimeError("mfusion subgraph has no output node")
+
+    # torch-mlir fx_importer expects output.args[0] to be iterable.
+    raw_output = output_node.args[0] if output_node.args else None
+    raw_is_sequence = isinstance(raw_output, (tuple, list))
+    if raw_is_sequence:
+        output_items = list(raw_output)
+    elif raw_output is None:
+        output_items = []
+    else:
+        output_items = [raw_output]
+
+    # Drop None placeholders and keep values that can be consumed by importer.
+    normalized_outputs = [x for x in output_items if x is not None]
+
+    if expected_num_outputs > 0 and len(normalized_outputs) < expected_num_outputs:
+        existing = {id(x) for x in normalized_outputs}
+        for node in reversed(call_function_nodes):
+            if id(node) in existing:
+                continue
+            normalized_outputs.insert(0, node)
+            existing.add(id(node))
+            if len(normalized_outputs) >= expected_num_outputs:
+                break
+
+    if expected_num_outputs > 0 and len(normalized_outputs) == 0:
+        raise RuntimeError(
+            "mfusion subgraph output normalization failed: no valid outputs found"
+        )
+
+    if expected_num_outputs > 0:
+        normalized_outputs = normalized_outputs[:expected_num_outputs]
+
+    desired_output = tuple(normalized_outputs)
+    current_output = tuple(output_items)
+    # Even for single-output graphs, torch-mlir fx_importer expects output.args[0]
+    # to be iterable, so `output(<node>)` must be rewritten to `output((<node>,))`.
+    if raw_is_sequence and current_output == desired_output:
+        return
+
+    logger.warning(
+        "Normalize subgraph output for fx_import: raw=%s -> normalized=%s",
+        _mfusion_safe_repr(raw_output),
+        _mfusion_safe_repr(desired_output),
+    )
+    logger.warning(
+        "Normalize subgraph output details: expected_num_outputs=%s, "
+        "raw_type=%s, raw_is_sequence=%s, current_len=%s, desired_len=%s",
+        expected_num_outputs,
+        type(raw_output).__name__ if raw_output is not None else "NoneType",
+        raw_is_sequence,
+        len(current_output),
+        len(desired_output),
+    )
+    sub_gm.graph.erase_node(output_node)
+    sub_gm.graph.output(desired_output)
+    sub_gm.recompile()
+
+
+def _log_subgraph_output_state(sub_gm: GraphModule, stage: str) -> None:
+    output_node = None
+    for node in sub_gm.graph.nodes:
+        if node.op == "output":
+            output_node = node
+            break
+    if output_node is None:
+        logger.warning("[mfusion_bisheng][%s] output node missing", stage)
+        return
+    raw_output = output_node.args[0] if output_node.args else None
+    logger.warning(
+        "[mfusion_bisheng][%s] output_node.args=%s raw_type=%s raw_repr=%s",
+        stage,
+        _mfusion_safe_repr(output_node.args),
+        type(raw_output).__name__ if raw_output is not None else "NoneType",
+        _mfusion_safe_repr(raw_output),
+    )
+    if isinstance(raw_output, (tuple, list)):
+        logger.warning(
+            "[mfusion_bisheng][%s] raw_seq_len=%s elem_types=%s",
+            stage,
+            len(raw_output),
+            [type(x).__name__ for x in raw_output],
+        )
 
 
 def mfusion_graph_fusion(graph: Graph) -> None:
@@ -628,7 +807,8 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
 
     # Ref: torch._inductor.codegen.wrapper generate_extern_kernel_alloc
     # outputs are inferred from fallback kernel layout
-    output_layouts = _normalize_output_layouts(fallback_kernel.layout)
+    output_layouts = _normalize_output_layouts(fallback_kernel)
+    
     if not output_layouts:
         raise RuntimeError("mfusion custom_op has no tensor outputs")
 
@@ -683,7 +863,192 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
         dtype = _layout_get_dtype(layout)
         if size is None or stride is None or dtype is None:
             raise RuntimeError(
-                "mfusion custom_op output layout missing size/stride/dtype"
+                f"mfusion custom_op output layout missing size/stride/dtype. "
+                f"size={size}, stride={stride}, dtype={dtype}"
+            )
+        size_expr = _format_sympy_list(size)
+        stride_expr = _format_sympy_list(stride)
+        out_name = f"mfusion_out_{suffix}_{i}"
+        out_names.append(out_name)
+        self.writeline(
+            f"{out_name} = torch.empty_strided({size_expr}, {stride_expr}, "
+            f"device={device_expr}, dtype={dtype!r})"
+        )
+
+    args_list = list(args[:-1])
+    call_args = ", ".join([*args_list, *out_names])
+    self.writeline(f"{kernel_name}.run({call_args}, stream={stream_var})")
+
+    buf_name = fallback_kernel.get_name()
+    if len(out_names) == 1:
+        self.writeline(f"{buf_name} = {out_names[0]}")
+    else:
+        self.writeline(f"{buf_name} = ({', '.join(out_names)})")
+
+
+def _emit_mfusion_bisheng_codegen(self, fallback_kernel, args, sub_gm: GraphModule, payload) -> None:
+    import torch_mlir
+    from torch_mlir.compiler_utils import run_pipeline_with_repro_report
+    from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.torch_mlir_patch import stateless_fx_import
+    from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.utils import (
+        MLIRProcessor,
+        get_num_call_functions,
+        to_folder,
+    )
+    from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+    from torch._functorch.aot_autograd import set_model_name
+    
+    output_layouts = _normalize_output_layouts(fallback_kernel)
+    expected_num_outputs = len(output_layouts)
+    if expected_num_outputs == 0:
+        expected_num_outputs = _infer_num_outputs_from_fallback_kernel(fallback_kernel)
+    
+    _normalize_subgraph_output_for_fx_import(
+        sub_gm, expected_num_outputs=expected_num_outputs
+    )
+    _log_subgraph_output_state(sub_gm, "before_stateless_fx_import")
+
+    output_specs_from_meta = _collect_subgraph_output_tensor_meta(
+        sub_gm, expected_num_outputs=expected_num_outputs
+    )
+    if not output_layouts and output_specs_from_meta:
+        expected_num_outputs = len(output_specs_from_meta)
+    if expected_num_outputs <= 0:
+        raise RuntimeError(
+            "mfusion custom_op output count inference failed. "
+            f"fallback_kernel={fallback_kernel.python_kernel_name}, "
+            f"layout={_mfusion_safe_repr(getattr(fallback_kernel, 'layout', None))}"
+        )
+    
+    subgraph_hash = code_hash(sub_gm.code)
+    kernel_name_prefix = f"mfusion_bisheng_{subgraph_hash}"
+    set_model_name(kernel_name_prefix)
+    
+    mlir_module = stateless_fx_import(
+        sub_gm,
+        model_name=kernel_name_prefix,
+        import_symbolic_shape_expressions=False
+    )
+    _log_subgraph_output_state(sub_gm, "after_stateless_fx_import")
+    
+    run_pipeline_with_repro_report(
+        mlir_module,
+        "builtin.module(torch-lower-to-backend-contract)",
+        "Lowering TorchFX IR -> Torch Backend IR",
+    )
+    
+    with mlir_module.context:
+        for func in mlir_module.body.operations:
+            if isinstance(func, torch_mlir.dialects.func.FuncOp):
+                func.attributes["torch.assume_strict_symbolic_shapes"] = torch_mlir.ir.UnitAttr.get()
+    
+    src_code = str(mlir_module)
+    
+    mlir_processor = MLIRProcessor()
+    src_code, kernel_info = mlir_processor.get_named_op_str(src_code, kernel_name_prefix, dynamic=payload.is_dynamic)
+    
+    src_key = code_hash(src_code.strip())
+    kernel_name = self.src_to_kernel.get(src_key, None)
+    if kernel_name is None:
+        kernel_name = f"{kernel_name_prefix}_{src_key}"
+        self.src_to_kernel[src_key] = kernel_name
+    
+    current_device = V.graph.get_current_device_or_throw()
+    
+    traced_graph_hash = code_hash(sub_gm.print_readable(print_output=False) + kernel_name)
+    
+    num_call_functions = get_num_call_functions(sub_gm)
+
+    if not anir_config.traced_graph_cache:
+        anir_config.traced_graph_cache = "traced_graph_cache"
+    trace_root = os.path.join(
+        os.getenv("TORCHINDUCTOR_CACHE_DIR"),
+        anir_config.traced_graph_cache,
+    )
+    os.makedirs(trace_root, exist_ok=True)
+
+    dump_path = os.path.join(
+        trace_root, str(current_device.index), traced_graph_hash
+    )
+    if not os.path.exists(dump_path):
+        os.makedirs(dump_path, exist_ok=True)
+        to_folder(
+            sub_gm,
+            dump_path,
+            graph_hash=traced_graph_hash,
+            module_name=traced_graph_hash,
+        )
+    
+    kernel_meta = {
+        'device_str': current_device.type,
+        'device_index': current_device.index,
+        'num_outputs': expected_num_outputs,
+        'non_contiguous_indices': {'inputs': [], 'outputs': []},
+        'dynamic': payload.is_dynamic,
+        'mutated_indices': [],
+        'traced_graph_cache': anir_config.traced_graph_cache,
+        'traced_graph_hash': traced_graph_hash,
+        'num_call_functions': num_call_functions,
+        **kernel_info
+    }
+    
+    # Ensure async_compile supports mlir_auto_fallback in generated wrapper.
+    self.add_import_once(
+        "from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.codecache "
+        "import CustomAsyncCompile"
+    )
+    if not getattr(self, "_mfusion_custom_async_compile_initialized", False):
+        self.header.writeline("async_compile = CustomAsyncCompile()")
+        self._mfusion_custom_async_compile_initialized = True
+
+    compile_wrapper = IndentedBuffer()
+    compile_wrapper.writeline(f"{kernel_name} = async_compile.mlir_auto_fallback({kernel_name!r}, '''")
+    compile_wrapper.splice(src_code, strip=True)
+    compile_wrapper.writeline(f"''', kernel_meta={kernel_meta})")
+    self.header.splice(f"\n\n{compile_wrapper.getvalue()}")
+    
+    suffix = self.next_kernel_suffix()
+    
+    try:
+        device_index = V.graph.scheduler.current_device.index
+    except Exception:
+        device_index = V.graph.get_current_device_or_throw().index
+    device_index = device_index if device_index is not None else 0
+
+    self.write_triton_header_once()
+    self.add_import_once(V.graph.device_ops.import_get_raw_stream_as("get_raw_stream"))
+    self.add_import_once("import torch")
+    self.add_import_once("import torch_npu")
+
+    if not hasattr(self, "_mfusion_set_device_done"):
+        self._mfusion_set_device_done = set()
+    if device_index not in self._mfusion_set_device_done:
+        self.header.writeline(f"torch_npu.npu.set_device({device_index})")
+        self._mfusion_set_device_done.add(device_index)
+
+    stream_var = f"_mfusion_stream_{suffix}"
+    self.writeline(f"{stream_var} = get_raw_stream({device_index})")
+    device_expr = f"torch.device('npu', {device_index})"
+
+    out_names: list[str] = []
+    for i in range(expected_num_outputs):
+        size = None
+        stride = None
+        dtype = None
+        if i < len(output_layouts):
+            layout = output_layouts[i]
+            size = _layout_get_size(layout)
+            stride = _layout_get_stride(layout)
+            dtype = _layout_get_dtype(layout)
+        if (size is None or stride is None or dtype is None) and i < len(output_specs_from_meta):
+            spec = output_specs_from_meta[i]
+            size = spec["size"]
+            stride = spec["stride"]
+            dtype = spec["dtype"]
+        if size is None or stride is None or dtype is None:
+            raise RuntimeError(
+                "mfusion custom_op output allocation metadata missing. "
+                f"index={i}, size={size}, stride={stride}, dtype={dtype}"
             )
         size_expr = _format_sympy_list(size)
         stride_expr = _format_sympy_list(stride)
@@ -771,10 +1136,16 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
             f"fallback_kernel={fallback_kernel.python_kernel_name}."
         )
 
-    use_akg = os.getenv("TORCHINDUCTOR_USE_AKG", "0") == "1"
-    if use_akg:
+    # Support both new and old environment variables for backward compatibility
+    op_compiler = os.getenv("TORCHINDUCTOR_MFUSION_OP_COMPILER", "dvm").lower()
+    
+    # Determine which compiler to use
+    if op_compiler == "akg":
         _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm, payload)
+    elif op_compiler == "bisheng":
+        _emit_mfusion_bisheng_codegen(self, fallback_kernel, args, sub_gm, payload)
     else:
+        # Default to dvm
         _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm, payload)
 
 

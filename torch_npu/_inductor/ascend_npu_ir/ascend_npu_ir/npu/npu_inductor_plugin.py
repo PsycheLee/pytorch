@@ -87,7 +87,17 @@ if anir_config.online_acc_comp:
 aten = torch.ops.aten
 
 ## Override original dynamo device interface in torch_npu
-if os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1':
+# Support both new and old environment variables for backward compatibility
+mfusion_op_compiler = os.getenv('TORCHINDUCTOR_MFUSION_OP_COMPILER', '').lower()
+use_old_akg = os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1'
+
+use_akg_backend = False
+if mfusion_op_compiler == 'akg':
+    use_akg_backend = True
+elif use_old_akg:
+    use_akg_backend = True
+
+if use_akg_backend:
     try:
         import akg
         import torch_mlir

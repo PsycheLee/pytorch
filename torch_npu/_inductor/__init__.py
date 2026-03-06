@@ -6,7 +6,19 @@ from torch._inductor.async_compile import AsyncCompile
 AsyncCompile.warm_pool()
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 
-if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
+# Support both new and old environment variables for backward compatibility
+mfusion_op_compiler = os.getenv('TORCHINDUCTOR_MFUSION_OP_COMPILER', '').lower()
+use_old_backend = os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir'
+use_old_akg = os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1'
+
+# Determine which backend to use
+use_mlir_backend = False
+if mfusion_op_compiler in ('akg', 'bisheng'):
+    use_mlir_backend = True
+elif use_old_backend or use_old_akg:
+    use_mlir_backend = True
+
+if use_mlir_backend:
     try:
         import torch_mlir
         from torch_mlir import ir

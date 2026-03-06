@@ -197,7 +197,19 @@ class CustomAsyncCompile(AsyncCompile):
         assert get_compile_threads() > 1
         # Wrapper around ProcessPoolExecutor forks in a new process we control
         log.info("Creating subprocess pool with %d workers", get_compile_threads())
-        os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+        # Support both new and old environment variables for backward compatibility
+        mfusion_op_compiler = os.getenv('TORCHINDUCTOR_MFUSION_OP_COMPILER', '').lower()
+        use_old_backend = os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir'
+        use_old_akg = os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1'
+        
+        set_mlir_backend = False
+        if mfusion_op_compiler in ('akg', 'bisheng'):
+            set_mlir_backend = True
+        elif use_old_backend or use_old_akg:
+            set_mlir_backend = True
+        
+        if set_mlir_backend:
+            os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
         pool = SubprocPool(get_compile_threads())
 
         # Set an attribute we can check to see if the pool is ready.

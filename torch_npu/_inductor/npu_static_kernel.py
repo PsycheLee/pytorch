@@ -7,7 +7,18 @@ from pathlib import Path
 
 import torch_npu
 
-if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
+# Support both new and old environment variables for backward compatibility
+mfusion_op_compiler = os.getenv('TORCHINDUCTOR_MFUSION_OP_COMPILER', '').lower()
+use_old_backend = os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir'
+use_old_akg = os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1'
+
+use_mlir_logger = False
+if mfusion_op_compiler in ('akg', 'bisheng'):
+    use_mlir_logger = True
+elif use_old_backend or use_old_akg:
+    use_mlir_logger = True
+
+if use_mlir_logger:
     from .ascend_npu_ir.ascend_npu_ir.npu.utils import logger as log
 else:
     from .config import log

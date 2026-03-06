@@ -13,6 +13,7 @@ import torch_npu
 from torch_npu._C.mlir import load_kernel_binary
 from torch._inductor.compile_fx import clone_preserve_strides
 from torch._inductor.runtime.cache_dir_utils import triton_cache_dir
+from torch._inductor.codegen.simd import code_hash
 
 
 from .utils import (
@@ -24,9 +25,6 @@ from .utils import (
 from .. import config as anir_config
 from ..cache import get_cache_manager
 from .codegen.cpp_wrapper import cpp_launcher
-
-os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
-
 
 reinterpret_tensor = torch.ops.inductor._reinterpret_tensor
 global_cache = set()
@@ -67,6 +65,7 @@ class NpuMlirCompiler:
         self.non_contiguous_outputs = None
         self.autotuned = False
         self.autotune = autotune
+        self.cache = None
 
     def init(self, module, extra_env):
         os.environ.update(extra_env)
@@ -78,6 +77,44 @@ class NpuMlirCompiler:
         self.cache = get_cache_manager(self.kernel_hash)
         self.prepare_launch(need_pickle=self.multiprocess_compile)
         self.get_named_op_path()
+
+    def compile(self, mlir_text: str):
+        self.mlir_text = mlir_text
+        if self.cache is None:
+            kernel_hash = code_hash(mlir_text.strip())
+            self.cache = get_cache_manager(kernel_hash)
+        
+        named_op_mlir_path = self.get_named_op_path()
+        
+        kernel_name = self.kernel_name
+        tiling_kernel_name = kernel_name
+        
+        if self.dynamic:
+            cache_kernel_path = self.cache.get_file(f"lib{tiling_kernel_name}.so")
+        else:
+            cache_kernel_path = self.cache.get_file(f"{tiling_kernel_name}.o")
+        
+        if cache_kernel_path is None or (anir_config.always_compile and cache_kernel_path not in global_cache):
+            with tempfile.TemporaryDirectory() as tmpdir:
+                kernel_path = os.path.join(tmpdir, tiling_kernel_name)
+                self.bisheng_compile(named_op_mlir_path, kernel_path, tiling_size=None,
+                                    ops_reorder=True, auto_db=True,
+                                    extra_command=anir_config.extra_command)
+                
+                if self.dynamic:
+                    kernel_path = os.path.join(tmpdir, f"lib{tiling_kernel_name}.so")
+                    with open(kernel_path, "rb") as f:
+                        cache_kernel_path = self.cache.put(f.read(), f"lib{tiling_kernel_name}.so", binary=True)
+                    global_cache.add(cache_kernel_path)
+                else:
+                    kernel_path = os.path.join(tmpdir, tiling_kernel_name + '.o')
+                    with open(kernel_path, "rb") as f:
+                        cache_kernel_path = self.cache.put(f.read(), f"{tiling_kernel_name}.o", binary=True)
+                    global_cache.add(cache_kernel_path)
+        
+        self.prepare_launch()
+        launch_func = self.get_launch_func(cache_kernel_path)
+        self.register_launcher(launch_func, cache_kernel_path)
 
     def register_fx_fallback(self, kernel_meta):
         def fx_graph_call(module: torch.nn.Module, num_outputs):
