@@ -97,7 +97,6 @@ class Qwen3Trainer:
         self.model.print_trainable_parameters()
         
         if self.args.enable_compile:
-            print("======== compile =========")
             self.model = torch.compile(self.model, dynamic=False)
         
     def get_lora_target_modules(self):
