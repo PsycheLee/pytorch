@@ -383,33 +383,38 @@ def patch_builtin_variable():
 
 def patch_dynamo_guard_check():
     try:
-        from torch._dynamo.eval_frame import _optimize_compile
-        original_optimize_compile = _optimize_compile
-        
-        def patched_optimize_compile(backend, guards, *args, **kwargs):
-            from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
-            bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
-            print(f"[NPU_BUCKET_DEBUG] _optimize_compile called, bucket_id={bucket_id}, guards={guards}")
-            return original_optimize_compile(backend, guards, *args, **kwargs)
-        
-        torch._dynamo.eval_frame._optimize_compile = patched_optimize_compile
+        import torch._dynamo.convert_frame as convert_frame
+        if hasattr(convert_frame, 'compile_fx'):
+            original_compile_fx = convert_frame.compile_fx
+            
+            def patched_compile_fx(*args, **kwargs):
+                from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
+                bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+                print(f"[NPU_BUCKET_DEBUG] convert_frame.compile_fx called, bucket_id={bucket_id}")
+                return original_compile_fx(*args, **kwargs)
+            
+            convert_frame.compile_fx = patched_compile_fx
+            print("[NPU_BUCKET_DEBUG] Patched convert_frame.compile_fx")
     except Exception as e:
-        print(f"[NPU_BUCKET_DEBUG] patch_dynamo_guard_check failed: {e}")
+        print(f"[NPU_BUCKET_DEBUG] patch convert_frame.compile_fx failed: {e}")
     
     try:
-        from torch._dynamo.guards import GuardManager
-        original_check = GuardManager.check
-        
-        def patched_check(self, *args, **kwargs):
-            from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
-            bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
-            result = original_check(self, *args, **kwargs)
-            print(f"[NPU_BUCKET_DEBUG] GuardManager.check called, bucket_id={bucket_id}, result={result}")
-            return result
-        
-        GuardManager.check = patched_check
+        import torch._dynamo.output_graph as output_graph
+        if hasattr(output_graph, 'OutputGraph'):
+            OutputGraph = output_graph.OutputGraph
+            if hasattr(OutputGraph, '_call_user_compiler'):
+                original_call_user_compiler = OutputGraph._call_user_compiler
+                
+                def patched_call_user_compiler(self, *args, **kwargs):
+                    from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
+                    bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+                    print(f"[NPU_BUCKET_DEBUG] OutputGraph._call_user_compiler called, bucket_id={bucket_id}")
+                    return original_call_user_compiler(self, *args, **kwargs)
+                
+                OutputGraph._call_user_compiler = patched_call_user_compiler
+                print("[NPU_BUCKET_DEBUG] Patched OutputGraph._call_user_compiler")
     except Exception as e:
-        print(f"[NPU_BUCKET_DEBUG] patch GuardManager.check failed: {e}")
+        print(f"[NPU_BUCKET_DEBUG] patch OutputGraph._call_user_compiler failed: {e}")
 
 
 def add_dynamo_methods():
