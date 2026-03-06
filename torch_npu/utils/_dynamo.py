@@ -165,8 +165,24 @@ def patch_inductor_wrapper():
     src_init = _TorchCompileInductorWrapper.__init__
     src_get_config_copy = ConfigModule.get_config_copy
 
-    def new_call(self, model_, inputs_):	 
-        register_inductor_npu() 
+    def new_call(self, model_, inputs_):
+        register_inductor_npu()
+        
+        from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets, setup_bucket_cache_dir
+        buckets = NPUSizeHintBuckets.get_buckets()
+        if buckets:
+            shapes = []
+            for inp in inputs_:
+                if hasattr(inp, 'shape'):
+                    shapes.append(inp.shape)
+            
+            bucket_id = NPUSizeHintBuckets.compute_bucket_id(shapes)
+            current_bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+            
+            if bucket_id is not None and bucket_id != current_bucket_id:
+                NPUSizeHintBuckets.set_current_bucket_id(bucket_id)
+                setup_bucket_cache_dir(bucket_id)
+        
         return src_call(self, model_, inputs_)
      
     def new_apply_options(self, options: Optional[Dict[str, Any]]):
@@ -180,9 +196,19 @@ def patch_inductor_wrapper():
             if buckets is not None:
                 if not is_inductor_npu_initialized():
                     register_inductor_npu()
-                from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets, patch_inductor_size_hints
+                from torch_npu._inductor.size_hint_buckets import (
+                    NPUSizeHintBuckets, 
+                    patch_inductor_size_hints
+                )
                 NPUSizeHintBuckets.set_buckets(buckets)
                 patch_inductor_size_hints()
+                
+                import torch._inductor.config as inductor_config
+                base_cache_dir = getattr(inductor_config, 'cache_dir', None)
+                if base_cache_dir is None:
+                    import tempfile
+                    base_cache_dir = tempfile.gettempdir()
+                NPUSizeHintBuckets.set_base_cache_dir(base_cache_dir)
         
         src_apply_options(self, options)
 
