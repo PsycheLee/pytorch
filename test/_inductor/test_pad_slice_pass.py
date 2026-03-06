@@ -115,9 +115,9 @@ class TestFoldPadSlicePass(TestUtils):
         """有部分 slice 合法，有部分不合法 → 整体不折叠"""
         class M(torch.nn.Module):
             def forward(self, x):
-                p = torch._C._nn.pad(x, [0, 0, 0, 20, 0, 0], "constant", 0.0)  # pad dim=1
-                valid   = p[:, :64, :]     # 合法
-                invalid = p[:, :, ::2]     # step=2 → 非法
+                p = torch._C._nn.pad(x, [0, 0, 0, 20, 0, 0], "constant", 0.0)
+                valid = p[:, :64, :]
+                invalid = p[:, :, ::2]
                 return valid.sum() - invalid.sum()
 
         t = self._generate_tensor(shape, 'float32')

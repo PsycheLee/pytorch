@@ -73,11 +73,14 @@ class TestFoldViewPass(TestUtils):
         view_fold_pass(gm.graph)
         gm.recompile()
 
-        view_like_nodes = [n for n in gm.graph.nodes if n.target in (
-            torch.ops.aten.view.default,
-            torch.ops.aten.reshape.default,
-            torch.ops.aten._unsafe_view.default,
-        )]
+        view_like_nodes = []
+        for n in gm.graph.nodes:
+            if n.target in (
+                torch.ops.aten.view.default,
+                torch.ops.aten.reshape.default,
+                torch.ops.aten._unsafe_view.default,
+            ):
+                view_like_nodes.append(n)
         self.assertEqual(len(view_like_nodes), 1, "连续 view-like 应全部折叠")
 
         self.assertEqual(model(x), gm(x))
@@ -100,7 +103,10 @@ class TestFoldViewPass(TestUtils):
         view_fold_pass(gm.graph)
         gm.recompile()
 
-        view_nodes = [n for n in gm.graph.nodes if n.target == torch.ops.aten.view.default]
+        view_nodes = []
+        for n in gm.graph.nodes:
+            if n.target == torch.ops.aten.view.default:
+                view_nodes.append(n)
         self.assertEqual(len(view_nodes), 0, "等价 shape 的 view 应被折叠删除")
 
         self.assertEqual(model(x), gm(x))
@@ -143,12 +149,14 @@ class TestFoldViewPass(TestUtils):
 
         view_fold_pass(gm.graph)
         gm.recompile()
-
-        view_nodes = [n for n in gm.graph.nodes if n.target in (
-            torch.ops.aten.view.default,
-            torch.ops.aten.reshape.default,
-            torch.ops.aten._unsafe_view.default,
-        )]
+        view_nodes = []
+        for n in gm.graph.nodes:
+            if n.target in (
+                torch.ops.aten.view.default,
+                torch.ops.aten.reshape.default,
+                torch.ops.aten._unsafe_view.default,
+            ):
+                view_nodes.append(n)
         self.assertLess(len(view_nodes), 3, "部分 view-like 应被折叠")
 
 
@@ -206,11 +214,14 @@ class TestFoldViewPass(TestUtils):
 
         view_fold_pass(gm.graph)
 
-        view_nodes = [n for n in gm.graph.nodes if n.target in (
-            torch.ops.aten.view.default,
-            torch.ops.aten.reshape.default,
-            torch.ops.aten._unsafe_view.default,
-        )]
+        view_nodes = []
+        for n in gm.graph.nodes:
+            if n.target in (
+                torch.ops.aten.view.default,
+                torch.ops.aten.reshape.default,
+                torch.ops.aten._unsafe_view.default,
+            ):
+                view_nodes.append(n)
         self.assertEqual(len(view_nodes), 1, "缺少 shape 不应折叠")
 
 
