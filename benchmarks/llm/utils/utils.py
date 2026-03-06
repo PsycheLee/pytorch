@@ -72,6 +72,8 @@ def _detect_device_type():
             return "cuda"
         try:
             import torch_npu
+            import os
+            os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
             if torch.npu.is_available():
                 return "npu"
         except ImportError:
