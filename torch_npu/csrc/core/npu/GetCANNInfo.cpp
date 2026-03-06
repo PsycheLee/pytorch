@@ -423,6 +423,19 @@ int64_t DriverVersionToNum(std::string versionStr)
                 bVersion = 1;
             }
         }
+        if (!parsed && StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2 && StartsWith(tokens[index3], "b") && tokens[index3].length() > validLength1) {  // ([0-9]+).([0-9]+).RC([0-9]+).b([0-9]+)
+            std::string rcNumStr = tokens[index2].substr(2);
+            RCVersion = ExtractNumFromStr(rcNumStr);
+            std::string betaNumStr = tokens[index3].substr(1);
+            bVersion = ExtractNumFromStr(betaNumStr);
+
+            if (RCVersion != -1 && bVersion != -1) {
+                parsed = true;
+            } else {
+                RCVersion = -51;
+                bVersion = 1;
+            }
+        }
     }
 
     if (!parsed) {
