@@ -1,4 +1,9 @@
 import os
+ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
+os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+from torch._inductor.async_compile import AsyncCompile
+AsyncCompile.warm_pool()
+os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 
 if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
@@ -6,12 +11,6 @@ if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
         from torch_mlir import ir
     except:
         raise ImportError("torch_mlir is not installed, install it first.")
-    from .ascend_npu_ir.build_ext import build_ascend_npu_ir_ext, set_torch_npu_library_path
-    _has_inited = False
-    if not _has_inited:
-        _has_inited = True
-        build_ascend_npu_ir_ext()
-    set_torch_npu_library_path()
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
 else:
     import torch

@@ -1,4 +1,5 @@
 #include "AclInterface.h"
+#include <unistd.h>
 #include <dlfcn.h>
 #include "third_party/op-plugin/op_plugin/utils/op_api_common.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
@@ -87,6 +88,7 @@ LOAD_FUNCTION(aclmdlRICaptureTaskUpdateBegin)
 LOAD_FUNCTION(aclmdlRICaptureTaskUpdateEnd)
 LOAD_FUNCTION(aclmdlRIDebugJsonPrint)
 LOAD_FUNCTION(aclrtHostRegister)
+LOAD_FUNCTION(aclrtHostRegisterV2)
 LOAD_FUNCTION(aclrtHostUnregister)
 LOAD_FUNCTION(aclrtIpcMemGetExportKey)
 LOAD_FUNCTION(aclrtIpcMemSetImportPid)
@@ -355,6 +357,13 @@ aclError AclIpcOpenEventHandle(aclrtIpcEventHandle handle, aclrtEvent *event)
 bool IsSupportIpcEvent()
 {
     const static bool is_support = []() -> bool {
+        constexpr long supported_page_size = 4096;
+        long size = sysconf(_SC_PAGE_SIZE);
+        if (size != supported_page_size) {
+            ASCEND_LOGD("IsSupportIpcEvent return false because page size %ld is not supported.", size);
+            return false;
+        }
+
         if (!IsExistCreateEventExWithFlag()) {
             ASCEND_LOGD("IsSupportIpcEvent return false because aclrtCreateEventExWithFlag does not exist.");
             return false;
@@ -1109,6 +1118,18 @@ aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type,
     return func(ptr, size, type, devPtr);
 }
 
+aclError AclrtHostRegisterV2(void *ptr, uint64_t size, uint32_t flag)
+{
+    typedef aclError (*AclrtHostRegisterV2)(void *ptr, uint64_t size, uint32_t flag);
+    static AclrtHostRegisterV2 func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtHostRegisterV2) GET_FUNC(aclrtHostRegisterV2);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtHostRegisterV2", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(ptr, size, flag);
+}
+
 aclError AclrtHostUnregister(void *ptr)
 {
     typedef aclError (*AclrtHostUnregister)(void *);
@@ -1148,7 +1169,8 @@ bool AclrtMallocHostWithCfgExist()
         auto func = GET_FUNC(aclrtMallocHostWithCfg);
         if (func != nullptr) {
             ASCEND_LOGI("Successfully to find function aclrtMallocHostWithCfg");
-            return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1;
+            return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 &&
+                c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_95;
         }
         return false;
     }();
