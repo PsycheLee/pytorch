@@ -27,12 +27,16 @@ import argparse
 import logging
 
 sys.path.append(str(Path(__file__).parent.parent))   
-from utils.utils import TimingCallback, get_profile
+from utils.utils import (
+    TimingCallback, 
+    get_profile,
+    detect_device_type
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-
+device_type = detect_device_type()
 model_name = 'Qwen3-4B'
 
 class Qwen3Trainer:
@@ -399,5 +403,5 @@ def main():
     print("="*50)
 
 if __name__ == "__main__":
-    print(f"npu  train  {model_name}")
+    print(f"{device_type}  train  {model_name}")
     main()
