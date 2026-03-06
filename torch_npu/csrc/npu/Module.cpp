@@ -882,6 +882,14 @@ PyObject* THNPModule_getLocalDevice_wrap(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_getArchFlags(PyObject* self, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    // For NPU, we return an empty string as we don't have CUDA arch flags
+    return THPUtils_packString("");
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_npuCanDeviceAccessPeer_wrap(PyObject* self, PyObject* args)
 {
     HANDLE_TH_ERRORS
@@ -2259,6 +2267,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_stress_detect", (PyCFunction)THNPModule_stressDetect_wrap, METH_VARARGS, nullptr},
     {"_npu_getLocalDevice", (PyCFunction)THNPModule_getLocalDevice_wrap, METH_NOARGS, nullptr},
     {"_npu_getDeviceCount", (PyCFunction)THNPModule_getDeviceCount_wrap, METH_NOARGS, nullptr},
+    {"_npu_getArchFlags", (PyCFunction)THNPModule_getArchFlags, METH_NOARGS, nullptr},
     {"_npu_canDeviceAccessPeer", (PyCFunction)THNPModule_npuCanDeviceAccessPeer_wrap, METH_VARARGS, nullptr},
     {"_npu_getDeviceUtilizationRate", (PyCFunction)THNPModule_getDeviceUtilizationRate_wrap, METH_O, nullptr},
     {"_npu_getCurrentStream", (PyCFunction)THNPModule_getCurrentStream_wrap, METH_O, nullptr},
