@@ -357,18 +357,18 @@ py::object DynGraphSplitKernelPy::Run(py::args)
 
 py::object DynGraphSplitKernelPy::Call(py::args inputs)
 {
-    auto* executor = static_cast<DynGraphSplitKernelPy*>(AcquireExecutor());
     std::vector<at::Tensor> tensor_list;
-    auto parsed = executor->ParseDynCallInputs(inputs, tensor_list);
+    auto parsed = ParseDynCallInputs(inputs, tensor_list);
+    auto* infer_kernel = static_cast<DynGraphSplitKernelPy*>(GetInferKernel());
 
-    executor->UpdateSymShapeData();
-    executor->kernel_.Infer();
-    auto ret = executor->CreateOutputs(parsed.options, parsed.addr->data() + executor->loads_.size());
+    infer_kernel->ApplyDynamicInfo(*parsed.first);
+    infer_kernel->kernel_.Infer();
+    auto ret = infer_kernel->CreateOutputs(parsed.second, parsed.first->addr.data() + loads_.size());
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
-    auto launch_call = [this, executor, stream, addr = parsed.addr]() -> int {
-        int ret = executor->GraphSplitBase::Launch(executor->kernel_, addr->data(), stream, executor->relocs_);
-        ReleaseExecutor(executor);
-        return ret;
+    auto launch_call = [this, info = parsed.first, stream]() -> int {
+        ApplyDynamicInfo(*info);
+        kernel_.Infer();
+        return GraphSplitBase::Launch(kernel_, info->addr.data(), stream, relocs_);
     };
     at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
     return ret;
@@ -494,39 +494,69 @@ void DynKernelPy::CloneExecutorStateTo(DynKernelPy& executor) const
     executor.SetupRelocs();
 }
 
-TorchKernelPy::ParsedCallInputs DynKernelPy::ParseDynCallInputs(py::args inputs,
-                                                                std::vector<at::Tensor>& tensor_refs) const
+DynKernelPy* DynKernelPy::GetInferKernel()
+{
+    TORCH_CHECK(infer_kernel_ != nullptr, "inferKernel is not initialized. Setup() must be called before Call().");
+    return infer_kernel_.get();
+}
+
+void DynKernelPy::ApplyDynamicInfo(const DynamicInfo& info)
+{
+    TORCH_CHECK(info.shape.size() == dyn_load_shapes_.size(), "Dynamic call expects ", dyn_load_shapes_.size(),
+                " tensor shape infos, got ", info.shape.size());
+    TORCH_CHECK(info.scalars.size() == sym_scalar_input_.size(), "Dynamic call expects ", sym_scalar_input_.size(),
+                " scalar infos, got ", info.scalars.size());
+    TORCH_CHECK(info.strides.size() == dyn_load_shapes_.size(), "Dynamic call expects ", dyn_load_shapes_.size(),
+                " tensor stride infos, got ", info.strides.size());
+
+    for (size_t i = 0; i < dyn_load_shapes_.size(); ++i) {
+        auto* ref = dyn_load_shapes_[i];
+        if (ref->stride.data) {
+            ref->stride.data = info.strides[i].data();
+        }
+        ref->shape.data = info.shape[i].data();
+    }
+    for (size_t i = 0; i < sym_scalar_input_.size(); ++i) {
+        if (info.scalars[i].type == kInt64) {
+            sym_scalar_input_[i]->data_ = info.scalars[i].i64;
+        } else {
+            sym_scalar_input_[i]->data_ = info.scalars[i].f32;
+        }
+    }
+    UpdateSymShapeData();
+}
+
+std::pair<std::shared_ptr<DynKernelPy::DynamicInfo>, at::TensorOptions>
+DynKernelPy::ParseDynCallInputs(py::args inputs, std::vector<at::Tensor>& tensor_refs) const
 {
     TORCH_CHECK(inputs.size() == dyn_load_shapes_.size() + sym_scalar_input_.size(), "Dynamic call expects ",
                 dyn_load_shapes_.size() + sym_scalar_input_.size(), " args, got ", inputs.size());
 
-    auto addr = std::make_shared<std::vector<void*> >();
-    addr->resize(relocs_.size());
+    auto info = std::make_shared<DynamicInfo>();
+    info->addr.reserve(relocs_.size());
+    info->shape.reserve(dyn_load_shapes_.size());
+    info->strides.reserve(dyn_load_shapes_.size());
+    info->scalars.reserve(sym_scalar_input_.size());
     tensor_refs.reserve(dyn_load_shapes_.size());
     at::TensorOptions options;
 
-    size_t input_index = 0;
-    size_t sym_scalar_index = 0;
     for (size_t i = 0; i < inputs.size(); ++i) {
         if (THPVariable_Check(inputs[i].ptr())) {
             auto tensor = inputs[i].cast<at::Tensor>();
-            (*addr)[input_index] = tensor.data_ptr();
-            auto ref = dyn_load_shapes_[input_index++];
-            if (ref->stride.data) {
-                ref->stride.data = tensor.strides().data();
-            }
-            ref->shape.data = tensor.sizes().data();
+            TORCH_CHECK(info->addr.size() < dyn_load_shapes_.size(), "Too many tensor inputs in dynamic call.");
+            info->addr.emplace_back(tensor.data_ptr());
+            info->shape.emplace_back(tensor.sizes().vec());
+            info->strides.emplace_back(tensor.strides().vec());
             options = tensor.options();
             tensor_refs.emplace_back(tensor);
         } else if (py::isinstance<c10::SymFloat>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ =
-                static_cast<float>(inputs[i].cast<c10::SymFloat>().expect_float());
+            info->scalars.emplace_back(static_cast<float>(inputs[i].cast<c10::SymFloat>().expect_float()));
         } else if (py::isinstance<c10::SymInt>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<c10::SymInt>().expect_int();
+            info->scalars.emplace_back(inputs[i].cast<c10::SymInt>().expect_int());
         } else if (py::isinstance<py::float_>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<float>();
+            info->scalars.emplace_back(inputs[i].cast<float>());
         } else if (py::isinstance<py::int_>(inputs[i])) {
-            sym_scalar_input_[sym_scalar_index++]->data_ = inputs[i].cast<int64_t>();
+            info->scalars.emplace_back(inputs[i].cast<int64_t>());
         } else {
             const char* py_type = inputs[i].ptr() ? Py_TYPE(inputs[i].ptr())->tp_name : "<null>";
             TORCH_CHECK(
@@ -535,17 +565,18 @@ TorchKernelPy::ParsedCallInputs DynKernelPy::ParseDynCallInputs(py::args inputs,
         }
     }
 
-    TORCH_CHECK(input_index == dyn_load_shapes_.size(), "Dynamic call expects ", dyn_load_shapes_.size(),
-                " tensor inputs, got ", input_index);
-    TORCH_CHECK(sym_scalar_index == sym_scalar_input_.size(), "Dynamic call expects ", sym_scalar_input_.size(),
-                " scalar inputs, got ", sym_scalar_index);
-    return {addr, options};
+    TORCH_CHECK(info->addr.size() == dyn_load_shapes_.size(), "Dynamic call expects ", dyn_load_shapes_.size(),
+                " tensor inputs, got ", info->addr.size());
+    TORCH_CHECK(info->scalars.size() == sym_scalar_input_.size(), "Dynamic call expects ", sym_scalar_input_.size(),
+                " scalar inputs, got ", info->scalars.size());
+    info->addr.resize(relocs_.size());
+    return {info, options};
 }
 
 void DynKernelPy::Setup()
 {
     SetupRelocs();
-    dyn_executors_.push_back(this);
+    infer_kernel_ = CloneExecutor();
 }
 
 py::object DynKernelPy::Run(py::args args)
@@ -627,21 +658,22 @@ py::object DynKernelPy::Run(py::args args)
 
 py::object DynKernelPy::Call(py::args args)
 {
-    auto* executor = AcquireExecutor();
-    const auto num_inputs = executor->loads_.size();
     std::vector<at::Tensor> tensor_list;
-    auto parsed = executor->ParseDynCallInputs(args, tensor_list);
+    auto parsed = ParseDynCallInputs(args, tensor_list);
+    auto* infer_kernel = GetInferKernel();
+    const auto num_inputs = loads_.size();
 
-    executor->UpdateSymShapeData();
-    executor->ws_size_ = executor->kernel_.CodeGen();
-    auto ret = executor->CreateOutputs(parsed.options, parsed.addr->data() + num_inputs);
+    infer_kernel->ApplyDynamicInfo(*parsed.first);
+    infer_kernel->kernel_.Infer();
+    auto ret = infer_kernel->CreateOutputs(parsed.second, parsed.first->addr.data() + num_inputs);
     aclrtStream stream = c10_npu::getCurrentNPUStream().stream(false);
-    auto dvm_call = [this, executor, addr = parsed.addr, stream]() {
-        int ret = executor->Launch(addr->data(), stream);
-        ReleaseExecutor(executor);
-        return ret;
+    auto dvm_call = [this, info = parsed.first, stream]() {
+        ApplyDynamicInfo(*info);
+        kernel_.Infer();
+        ws_size_ = kernel_.CodeGen();
+        return Launch(info->addr.data(), stream);
     };
-    at_npu::native::OpCommand::RunOpApiV2(executor->op_name_, dvm_call);
+    at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
     return ret;
 }
 } // namespace dvm
