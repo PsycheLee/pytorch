@@ -2234,7 +2234,6 @@ ACL_FUNC_VISIBILITY aclError aclrtValueWait(void* devAddr, uint64_t value, uint3
  */
 ACL_FUNC_VISIBILITY aclError aclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
 
-
 /**
  * @ingroup AscendCL
  * @brief Get the pid for the current process on the physical device
