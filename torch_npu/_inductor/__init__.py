@@ -14,7 +14,9 @@ register_device_op_overrides_npu()
 from .safe_inductor_exc import apply_safe_operator_str_patch_if_enabled
 apply_safe_operator_str_patch_if_enabled()
 
-if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
+use_mlir_backend = os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir'
+use_mfusion_akg_bisheng = os.getenv('TORCHINDUCTOR_MFUSION_OP_COMPILER', '').lower() in ('akg', 'bisheng')
+if use_mlir_backend or use_mfusion_akg_bisheng:
     try:
         import torch_mlir
         from torch_mlir import ir

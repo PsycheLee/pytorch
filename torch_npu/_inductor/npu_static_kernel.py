@@ -7,7 +7,9 @@ from pathlib import Path
 
 import torch_npu
 
-if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
+mfusion_op_compiler = os.getenv('TORCHINDUCTOR_MFUSION_OP_COMPILER', '').lower()
+
+if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir' or mfusion_op_compiler in ('akg', 'bisheng'):
     from .ascend_npu_ir.ascend_npu_ir.npu.utils import logger as log
 else:
     from .config import log
