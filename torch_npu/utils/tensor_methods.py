@@ -72,6 +72,13 @@ def _npu_type(self, dtype=None, non_blocking=False, **kwargs):
         return self.type_raw(dtype, non_blocking, **kwargs)
     
     _NPUTensortypeCache.tensortype_list_dict_init()
+
+    if not isinstance(dtype, str):
+        mod = getattr(dtype, "__module__", None)
+        name = getattr(dtype, "__name__", None)
+        if mod == "torch" and isinstance(name, str) and name.endswith("Tensor"):
+            dtype = f"{mod}.{name}"
+
     if isinstance(dtype, str) and dtype in _NPUTensortypeCache.get_tensortype_dict():
         tensortype_class = _NPUTensortypeCache.get_tensortype_dict()[dtype]
         return self.to(dtype=tensortype_class.dtype, device='npu', non_blocking=non_blocking)
