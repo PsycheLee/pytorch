@@ -428,7 +428,6 @@ int64_t DriverVersionToNum(std::string versionStr)
             RCVersion = ExtractNumFromStr(rcNumStr);
             std::string betaNumStr = tokens[index3].substr(1);
             bVersion = ExtractNumFromStr(betaNumStr);
-
             if (RCVersion != -1 && bVersion != -1) {
                 parsed = true;
             } else {
