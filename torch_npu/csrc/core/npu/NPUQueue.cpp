@@ -760,11 +760,13 @@ void Repository::ClearQueue()
 
 void Repository::SetQueueErrMsg(const char *errmsg)
 {
+    std::lock_guard<std::mutex> lock(mu_error_msg);
     error_msg = std::string(errmsg);
 }
 
 std::string Repository::GetQueueErrMsg()
 {
+    std::lock_guard<std::mutex> lock(mu_error_msg);
     return error_msg;
 }
 
