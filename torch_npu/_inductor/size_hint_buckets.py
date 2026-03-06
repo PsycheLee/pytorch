@@ -57,8 +57,8 @@ def patch_inductor_size_hints():
     
     _original_size_hint = ShapeEnv.size_hint
 
-    def npu_size_hint_proxy(self, expr):
-        real_hint = _original_size_hint(self, expr)
+    def npu_size_hint_proxy(self, expr, allow_none=False):
+        real_hint = _original_size_hint(self, expr, allow_none=allow_none)
         return NPUSizeHintBuckets.get_hint(real_hint)
 
     ShapeEnv.size_hint = npu_size_hint_proxy
