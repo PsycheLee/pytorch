@@ -139,7 +139,16 @@ def setup_bucket_cache_dir(bucket_id):
     
     os.makedirs(bucket_cache_dir, exist_ok=True)
     
-    import torch._inductor.config as inductor_config
-    inductor_config.cache_dir = bucket_cache_dir
+    import torch._inductor.config as conf
+    
+    targets = [
+        (conf, "cache_dir"),
+        (getattr(conf, 'cpp', None), "cache_dir") if hasattr(conf, 'cpp') else (None, None),
+        (getattr(conf, 'triton', None), "cache_dir") if hasattr(conf, 'triton') else (None, None),
+    ]
+    
+    for obj, attr in targets:
+        if obj is not None and hasattr(obj, attr):
+            setattr(obj, attr, bucket_cache_dir)
     
     return True
