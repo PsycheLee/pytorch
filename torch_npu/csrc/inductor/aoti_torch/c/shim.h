@@ -511,7 +511,7 @@ AOTI_TORCH_EXPORT void aoti_torch_warn(const char* func, const char* file, uint3
 
 template <typename T> int32_t aoti_torch_dtype() = delete;
 
-#define DEFINE_DTYPE_SPECIALIZATION(ctype, typename)                                                                   \
+#define TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(ctype, typename)                                                                   \
     template <> inline int32_t aoti_torch_dtype<ctype>() { return aoti_torch_dtype_##typename(); }
 
 namespace c10 {
@@ -519,17 +519,17 @@ struct BFloat16;
 struct Half;
 } // namespace c10
 
-DEFINE_DTYPE_SPECIALIZATION(c10::BFloat16, bfloat16)
-DEFINE_DTYPE_SPECIALIZATION(c10::Half, float16)
-DEFINE_DTYPE_SPECIALIZATION(c10::complex<float>, complex64)
-DEFINE_DTYPE_SPECIALIZATION(float, float32)
-DEFINE_DTYPE_SPECIALIZATION(double, float64)
-DEFINE_DTYPE_SPECIALIZATION(uint8_t, uint8)
-DEFINE_DTYPE_SPECIALIZATION(int8_t, int8)
-DEFINE_DTYPE_SPECIALIZATION(int16_t, int16)
-DEFINE_DTYPE_SPECIALIZATION(int32_t, int32)
-DEFINE_DTYPE_SPECIALIZATION(int64_t, int64)
-DEFINE_DTYPE_SPECIALIZATION(bool, bool)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(c10::BFloat16, bfloat16)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(c10::Half, float16)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(c10::complex<float>, complex64)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(float, float32)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(double, float64)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(uint8_t, uint8)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(int8_t, int8)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(int16_t, int16)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(int32_t, int32)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(int64_t, int64)
+TORCH_NPU_DEFINE_DTYPE_SPECIALIZATION(bool, bool)
 
 #endif
 #endif // AOTI_TORCH_SHIM

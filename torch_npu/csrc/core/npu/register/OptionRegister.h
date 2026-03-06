@@ -93,29 +93,29 @@ void SetOption(const std::string& key, const std::string& val);
   */
 c10::optional<std::string> GetOption(const std::string& key);
 
-#define REGISTER_OPTION(name)                                       \
-    REGISTER_OPTION_UNIQ(name, name, cli)
+#define TORCH_NPU_REGISTER_OPTION(name)                                       \
+    TORCH_NPU_REGISTER_OPTION_UNIQ(name, name, cli)
 
-#define REGISTER_OPTION_INIT_BY_ENV(name)                           \
-    REGISTER_OPTION_UNIQ(name, name, env)
+#define TORCH_NPU_REGISTER_OPTION_INIT_BY_ENV(name)                           \
+    TORCH_NPU_REGISTER_OPTION_UNIQ(name, name, env)
 
-#define REGISTER_OPTION_UNIQ(id, name, type)                        \
+#define TORCH_NPU_REGISTER_OPTION_UNIQ(id, name, type)                        \
     auto options_interface_##id =                                     \
         ::std::unique_ptr<c10_npu::option::OptionInterface>(new c10_npu::option::OptionInterface());    \
     static c10_npu::option::register_options::OptionInterfaceBuilder                             \
         register_options_interface_##id(#name, options_interface_##id, #type);
 
-#define REGISTER_OPTION_HOOK(name, ...)                                       \
-    REGISTER_OPTION_HOOK_UNIQ(name, name, __VA_ARGS__)
+#define TORCH_NPU_REGISTER_OPTION_HOOK(name, ...)                                       \
+    TORCH_NPU_REGISTER_OPTION_HOOK_UNIQ(name, name, __VA_ARGS__)
 
-#define REGISTER_OPTION_HOOK_UNIQ(id, name, ...)                                \
+#define TORCH_NPU_REGISTER_OPTION_HOOK_UNIQ(id, name, ...)                                \
     auto options_interface_##id =                                                 \
         ::std::unique_ptr<c10_npu::option::OptionInterface>(                             \
             new c10_npu::option::OptionInterface(c10_npu::option::OptionCallBack(__VA_ARGS__)));  \
     static c10_npu::option::register_options::OptionInterfaceBuilder                     \
         register_options_interface_##id(#name, options_interface_##id);
 
-#define REGISTER_OPTION_BOOL_FUNCTION(func, key, defaultVal, trueVal)  \
+#define TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION(func, key, defaultVal, trueVal)  \
     bool func() {                                                     \
         auto val = c10_npu::option::GetOption(#key);                           \
         if (val.value_or(defaultVal) == (trueVal)) {                    \
@@ -124,7 +124,7 @@ c10::optional<std::string> GetOption(const std::string& key);
         return false;                                                   \
     }
 
-#define REGISTER_OPTION_BOOL_FUNCTION_UNIQ(func, key, defaultVal, trueVal)  \
+#define TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION_UNIQ(func, key, defaultVal, trueVal)  \
     bool func() {                                                             \
         static auto val = c10_npu::option::GetOption(#key);                            \
         if (val.value_or(defaultVal) == (trueVal)) {                            \
@@ -133,7 +133,7 @@ c10::optional<std::string> GetOption(const std::string& key);
         return false;                                                           \
     }
 
-#define REGISTER_OPTION_BOOL_FUNCTION_ALL_CASE(func, key, defaultVal, falseVal, trueVal)  \
+#define TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION_ALL_CASE(func, key, defaultVal, falseVal, trueVal)  \
     bool func() {                                                                           \
         auto val = c10_npu::option::GetOption(#key);                                          \
         if (val.has_value()) {                                                                \
@@ -147,7 +147,7 @@ c10::optional<std::string> GetOption(const std::string& key);
         return (defaultVal) == (trueVal);                                                     \
     }
 
-#define REGISTER_OPTION_CACHE(type, valueName, ...)                 \
+#define TORCH_NPU_REGISTER_OPTION_CACHE(type, valueName, ...)                 \
     static thread_local type valueName##Value;                      \
     static thread_local bool valueName##Initialized = false;        \
     inline type GetWithCache##valueName() {                         \

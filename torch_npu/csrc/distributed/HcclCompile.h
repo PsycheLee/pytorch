@@ -6,30 +6,30 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 
 namespace c10d_npu {
-#undef LOAD_FUNCTION
-#define LOAD_FUNCTION(funcName) \
+#undef TORCH_NPU_LOAD_FUNCTION
+#define TORCH_NPU_LOAD_FUNCTION(funcName) \
   REGISTER_FUNCTION(libhccl, funcName)
-#undef GET_FUNC
-#define GET_FUNC(funcName) \
-  GET_FUNCTION(libhccl, funcName)
+#undef TORCH_NPU_GET_FUNC
+#define TORCH_NPU_GET_FUNC(funcName) \
+  TORCH_NPU_GET_FUNCTION(libhccl, funcName)
 
 REGISTER_LIBRARY(libhccl)
-LOAD_FUNCTION(HcclAlltoAllV)
-LOAD_FUNCTION(HcclAllGatherV)
-LOAD_FUNCTION(HcclReduceScatterV)
-LOAD_FUNCTION(HcclReduce)
-LOAD_FUNCTION(HcclGetCommAsyncError)
-LOAD_FUNCTION(HcclScatter)
-LOAD_FUNCTION(HcclBatchSendRecv)
-LOAD_FUNCTION(HcclAlltoAll)
-LOAD_FUNCTION(HcclCommInitRootInfoConfig)
-LOAD_FUNCTION(HcclGetCommConfigCapability)
-LOAD_FUNCTION(HcclCommInitClusterInfoConfig)
-LOAD_FUNCTION(HcclCreateSubCommConfig)
-LOAD_FUNCTION(HcclCommWorkingDevNicSet)
-LOAD_FUNCTION(HcclCommRegister)
-LOAD_FUNCTION(HcclCommDeregister)
-LOAD_FUNCTION(HcclCommExchangeMem)
+TORCH_NPU_LOAD_FUNCTION(HcclAlltoAllV)
+TORCH_NPU_LOAD_FUNCTION(HcclAllGatherV)
+TORCH_NPU_LOAD_FUNCTION(HcclReduceScatterV)
+TORCH_NPU_LOAD_FUNCTION(HcclReduce)
+TORCH_NPU_LOAD_FUNCTION(HcclGetCommAsyncError)
+TORCH_NPU_LOAD_FUNCTION(HcclScatter)
+TORCH_NPU_LOAD_FUNCTION(HcclBatchSendRecv)
+TORCH_NPU_LOAD_FUNCTION(HcclAlltoAll)
+TORCH_NPU_LOAD_FUNCTION(HcclCommInitRootInfoConfig)
+TORCH_NPU_LOAD_FUNCTION(HcclGetCommConfigCapability)
+TORCH_NPU_LOAD_FUNCTION(HcclCommInitClusterInfoConfig)
+TORCH_NPU_LOAD_FUNCTION(HcclCreateSubCommConfig)
+TORCH_NPU_LOAD_FUNCTION(HcclCommWorkingDevNicSet)
+TORCH_NPU_LOAD_FUNCTION(HcclCommRegister)
+TORCH_NPU_LOAD_FUNCTION(HcclCommDeregister)
+TORCH_NPU_LOAD_FUNCTION(HcclCommExchangeMem)
 
 REGISTER_LIBRARY(libhcomm)
 REGISTER_FUNCTION(libhcomm, HcclGroupStart)
@@ -45,7 +45,7 @@ extern HcclResult hcclAlltoAllV(const void *sendBuf, const void *sendCounts, con
         HcclComm, aclrtStream);
     static HcclAlltoAllVFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclAlltoAllVFunc)GET_FUNC(HcclAlltoAllV);
+        func = (HcclAlltoAllVFunc)TORCH_NPU_GET_FUNC(HcclAlltoAllV);
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclAlltoAllV", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendBuf, sendCounts, sdispls, sendType,
@@ -63,7 +63,7 @@ extern HcclResult hcclAllGatherV(const void *sendBuf, uint64_t sendCount,
         HcclDataType, HcclComm, aclrtStream);
     static HcclAllGatherVFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclAllGatherVFunc)GET_FUNC(HcclAllGatherV);
+        func = (HcclAllGatherVFunc)TORCH_NPU_GET_FUNC(HcclAllGatherV);
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclAllGatherV", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendBuf, sendCount, recvBuf, recvCounts, rdispls, dataType, comm, stream);
@@ -80,7 +80,7 @@ extern HcclResult hcclReduceScatterV(const void *sendBuf, const void *sendCounts
         HcclDataType, HcclReduceOp, HcclComm, aclrtStream);
     static HcclReduceScatterVFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclReduceScatterVFunc)GET_FUNC(HcclReduceScatterV);
+        func = (HcclReduceScatterVFunc)TORCH_NPU_GET_FUNC(HcclReduceScatterV);
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclReduceScatterV", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendBuf, sendCounts, sdispls, recvBuf, recvCount, dataType, op, comm, stream);
@@ -94,7 +94,7 @@ extern HcclResult hcclReduce(void *sendBuf, void *recvBuf, uint64_t count, HcclD
         void *, void *, uint64_t, HcclDataType, HcclReduceOp, uint32_t, HcclComm, aclrtStream);
     static HcclReduceVFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclReduceVFunc)GET_FUNC(HcclReduce);
+        func = (HcclReduceVFunc)TORCH_NPU_GET_FUNC(HcclReduce);
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclReduce", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendBuf, recvBuf, count, sendType, op, root, comm, stream);
@@ -106,7 +106,7 @@ HcclResult hcclGetCommAsyncError(HcclComm comm, HcclResult* asyncError)
     using HcclGetCommAsyncErrorVFunc = HcclResult(*)(HcclComm, HcclResult*);
     static HcclGetCommAsyncErrorVFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclGetCommAsyncErrorVFunc)GET_FUNC(HcclGetCommAsyncError);
+        func = (HcclGetCommAsyncErrorVFunc)TORCH_NPU_GET_FUNC(HcclGetCommAsyncError);
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclGetCommAsyncError", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(comm, asyncError);
@@ -119,7 +119,7 @@ HcclResult hcclScatter(void *sendBuf, void *recvBuf, uint64_t count, HcclDataTyp
     using HcclScatterVFunc = HcclResult(*)(void *, void *, uint64_t, HcclDataType, uint32_t, HcclComm, aclrtStream);
     static HcclScatterVFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclScatterVFunc)GET_FUNC(HcclScatter);
+        func = (HcclScatterVFunc)TORCH_NPU_GET_FUNC(HcclScatter);
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclScatter", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendBuf, recvBuf, count, dataType, root, comm, stream);
@@ -132,7 +132,7 @@ HcclResult hcclBatchIsendIrecv(void* sendRecvInfo, uint32_t itemNum, HcclComm co
         void *, uint32_t, HcclComm, aclrtStream);
     static HcclBatchIsendIrecvVFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclBatchIsendIrecvVFunc)GET_FUNC(HcclBatchSendRecv);
+        func = (HcclBatchIsendIrecvVFunc)TORCH_NPU_GET_FUNC(HcclBatchSendRecv);
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclBatchSendRecv", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendRecvInfo, itemNum, comm, stream);
@@ -149,7 +149,7 @@ HcclResult hcclAlltoAll(const void *sendBuf, uint64_t sendCount, HcclDataType se
         HcclComm, aclrtStream);
     static HcclAlltoAllFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclAlltoAllFunc)GET_FUNC(HcclAlltoAll);
+        func = (HcclAlltoAllFunc)TORCH_NPU_GET_FUNC(HcclAlltoAll);
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclAlltoAll", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendBuf, sendCount, sendType,
@@ -162,7 +162,7 @@ bool hcclCommInitRootInfoConfigExist()
     static c10::once_flag flag;
     static bool exist = false;
     c10::call_once(flag, [&]() {
-        auto func = GET_FUNC(HcclCommInitRootInfoConfig)
+        auto func = TORCH_NPU_GET_FUNC(HcclCommInitRootInfoConfig)
         if (func != nullptr) {
             exist = true;
         }
@@ -175,7 +175,7 @@ bool hcclAllGatherVExist()
     static c10::once_flag flag;
     static bool exist = false;
     c10::call_once(flag, [&]() {
-        auto func = GET_FUNC(HcclAllGatherV)
+        auto func = TORCH_NPU_GET_FUNC(HcclAllGatherV)
         if (func != nullptr &&
             c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend310P1 &&
             c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend310B1) {
@@ -190,7 +190,7 @@ bool hcclReduceScatterVExist()
     static c10::once_flag flag;
     static bool exist = false;
     c10::call_once(flag, [&]() {
-        auto func = GET_FUNC(HcclReduceScatterV)
+        auto func = TORCH_NPU_GET_FUNC(HcclReduceScatterV)
         if (func != nullptr &&
             c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend310P1 &&
             c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend310B1) {
@@ -206,7 +206,7 @@ HcclResult hcclCommInitRootInfoConfig(uint32_t nRanks, const HcclRootInfo *rootI
         uint32_t, const HcclRootInfo *, uint32_t, HcclCommConfig*, HcclComm *);
     static HcclCommInitRootInfoConfigFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCommInitRootInfoConfigFunc)GET_FUNC(HcclCommInitRootInfoConfig)
+        func = (HcclCommInitRootInfoConfigFunc)TORCH_NPU_GET_FUNC(HcclCommInitRootInfoConfig)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommInitRootInfoConfig", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(nRanks, rootInfo, rank, config, comm);
@@ -216,7 +216,7 @@ HcclResult hcclCommInitRootInfoConfig(uint32_t nRanks, const HcclRootInfo *rootI
 bool isHcclFeatureSupported(HcclCommConfigCapability configParameter)
 {
     using HcclGetCommConfigCapabilityFunc = uint32_t(*)();
-    static HcclGetCommConfigCapabilityFunc func = (HcclGetCommConfigCapabilityFunc) GET_FUNC(
+    static HcclGetCommConfigCapabilityFunc func = (HcclGetCommConfigCapabilityFunc) TORCH_NPU_GET_FUNC(
             HcclGetCommConfigCapability);
     if (func == nullptr) {
         return false;
@@ -227,7 +227,7 @@ bool isHcclFeatureSupported(HcclCommConfigCapability configParameter)
 bool hcclCommInitClusterInfoConfigExist()
 {
     const static bool isClusterInitExist = []() -> bool {
-        auto func = GET_FUNC(HcclCommInitClusterInfoConfig)
+        auto func = TORCH_NPU_GET_FUNC(HcclCommInitClusterInfoConfig)
         return func != nullptr;
     }();
     return isClusterInitExist;
@@ -238,7 +238,7 @@ HcclResult hcclCommInitClusterInfoConfig(const char *clusterInfo, uint32_t rank,
     using HcclCommInitClusterInfoConfigFunc = HcclResult(*)(const char *, uint32_t, HcclCommConfig *, HcclComm *);
     static HcclCommInitClusterInfoConfigFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCommInitClusterInfoConfigFunc)GET_FUNC(HcclCommInitClusterInfoConfig)
+        func = (HcclCommInitClusterInfoConfigFunc)TORCH_NPU_GET_FUNC(HcclCommInitClusterInfoConfig)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommInitClusterInfoConfig", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(clusterInfo, rank, config, comm);
@@ -248,7 +248,7 @@ HcclResult hcclCommInitClusterInfoConfig(const char *clusterInfo, uint32_t rank,
 bool hcclCreateSubCommConfigExist()
 {
     const static bool isCreateSubCommExist = []() -> bool {
-        auto func = GET_FUNC(HcclCreateSubCommConfig)
+        auto func = TORCH_NPU_GET_FUNC(HcclCreateSubCommConfig)
         return func != nullptr;
     }();
     return isCreateSubCommExist;
@@ -260,7 +260,7 @@ HcclResult hcclCreateSubCommConfig(HcclComm *comm, uint32_t rankNum, uint32_t *r
     using HcclCreateSubCommConfigFunc = HcclResult(*)(HcclComm *, uint32_t, uint32_t *, uint64_t, uint32_t, HcclCommConfig *, HcclComm *);
     static HcclCreateSubCommConfigFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCreateSubCommConfigFunc)GET_FUNC(HcclCreateSubCommConfig)
+        func = (HcclCreateSubCommConfigFunc)TORCH_NPU_GET_FUNC(HcclCreateSubCommConfig)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCreateSubCommConfig", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(comm, rankNum, rankIds, subCommId, subCommRankId, config, subComm);
@@ -270,7 +270,7 @@ HcclResult hcclCreateSubCommConfig(HcclComm *comm, uint32_t rankNum, uint32_t *r
 bool hcclCommWorkingDevNicSetExist()
 {
     const static bool isHcclCommWorkingDevNicSetExist = []() -> bool {
-        auto func = GET_FUNC(HcclCommWorkingDevNicSet)
+        auto func = TORCH_NPU_GET_FUNC(HcclCommWorkingDevNicSet)
         return func != nullptr;
     }();
     return isHcclCommWorkingDevNicSetExist;
@@ -281,7 +281,7 @@ HcclResult hcclCommWorkingDevNicSet(HcclComm comm, uint32_t *ranks, bool *useBac
     using HcclCommWorkingDevNicSetFunc = HcclResult(*)(HcclComm, uint32_t *, bool *, uint32_t);
     static HcclCommWorkingDevNicSetFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCommWorkingDevNicSetFunc)GET_FUNC(HcclCommWorkingDevNicSet)
+        func = (HcclCommWorkingDevNicSetFunc)TORCH_NPU_GET_FUNC(HcclCommWorkingDevNicSet)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommWorkingDevNicSet", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(comm, ranks, useBackup, nRanks);
@@ -293,7 +293,7 @@ HcclResult hcclCommRegister(HcclComm comm, void *addr, uint64_t size, void **han
     using HcclCommRegisterFunc = HcclResult(*)(HcclComm, void *, uint64_t, void **, uint32_t);
     static HcclCommRegisterFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCommRegisterFunc)GET_FUNC(HcclCommRegister)
+        func = (HcclCommRegisterFunc)TORCH_NPU_GET_FUNC(HcclCommRegister)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommRegister", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(comm, addr, size, handle, flag);
@@ -305,7 +305,7 @@ HcclResult hcclCommDeregister(HcclComm comm, void *handle)
     using HcclCommDeregisterFunc = HcclResult(*)(HcclComm, void *);
     static HcclCommDeregisterFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCommDeregisterFunc)GET_FUNC(HcclCommDeregister)
+        func = (HcclCommDeregisterFunc)TORCH_NPU_GET_FUNC(HcclCommDeregister)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommDeregister", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(comm, handle);
@@ -317,7 +317,7 @@ HcclResult hcclCommExchangeMem(HcclComm comm, void *windowHandle, uint32_t *peer
     using HcclCommExchangeMemFunc = HcclResult(*)(HcclComm, void *, uint32_t *, uint32_t);
     static HcclCommExchangeMemFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCommExchangeMemFunc)GET_FUNC(HcclCommExchangeMem)
+        func = (HcclCommExchangeMemFunc)TORCH_NPU_GET_FUNC(HcclCommExchangeMem)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommExchangeMem", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(comm, windowHandle, peerRanks, peerRankNum);
@@ -329,7 +329,7 @@ HcclResult hcclGroupStart()
     using hcclGroupStartFunc = HcclResult(*)();
     static hcclGroupStartFunc func = nullptr;
     if (func == nullptr) {
-        func = (hcclGroupStartFunc)GET_FUNCTION(libhcomm, HcclGroupStart)
+        func = (hcclGroupStartFunc)TORCH_NPU_GET_FUNCTION(libhcomm, HcclGroupStart)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclGroupStart", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func();
@@ -341,7 +341,7 @@ HcclResult hcclGroupEnd()
     using hcclGroupEndFunc = HcclResult(*)();
     static hcclGroupEndFunc func = nullptr;
     if (func == nullptr) {
-        func = (hcclGroupEndFunc)GET_FUNCTION(libhcomm, HcclGroupEnd)
+        func = (hcclGroupEndFunc)TORCH_NPU_GET_FUNCTION(libhcomm, HcclGroupEnd)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclGroupEnd", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func();

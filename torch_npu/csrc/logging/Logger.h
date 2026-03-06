@@ -1,5 +1,5 @@
-#ifndef LOGGER_H
-#define LOGGER_H
+#ifndef TORCH_NPU_LOGGER_H
+#define TORCH_NPU_LOGGER_H
 
 #include <string>
 #include <cstdarg>

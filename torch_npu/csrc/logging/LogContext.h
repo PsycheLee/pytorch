@@ -1,5 +1,5 @@
-#ifndef LOGCONTEXT_H
-#define LOGCONTEXT_H
+#ifndef TORCH_NPU_LOGCONTEXT_H
+#define TORCH_NPU_LOGCONTEXT_H
 
 #include <mutex>
 #include <memory>

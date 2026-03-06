@@ -101,7 +101,7 @@ private:
   }
 }; // class ReshapeV2ContiguousOpt
 
-REGISTER_COPY_OPT(reshapeV2, ReshapeV2ContiguousOpt)
+TORCH_NPU_REGISTER_COPY_OPT(reshapeV2, ReshapeV2ContiguousOpt)
 
 } // namespace native
 } // namespace at_npu

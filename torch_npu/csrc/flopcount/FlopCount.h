@@ -3,7 +3,7 @@
 
 #include "torch_npu/csrc/flopcount/FlopCountContext.h"
 
-#define FLOP_COUNT(flopcount_func, ...) \
+#define TORCH_NPU_FLOP_COUNT(flopcount_func, ...) \
 do { \
     FlopCountContext& context = FlopCountContext::GetInstance(); \
     if (context.isEnabled()) { \

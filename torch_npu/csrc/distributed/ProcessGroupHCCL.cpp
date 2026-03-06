@@ -686,7 +686,7 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal(ErrorHandlingMode e
             std::call_once(print_flag, [&exceptionMsg]() {
                 TORCH_NPU_HCCL_LOGE("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
             });
-            if (SHOULD_TEAR_DOWN(errorHandling)) {
+            if (TORCH_NPU_SHOULD_TEAR_DOWN(errorHandling)) {
                 throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
             }
         }
@@ -839,7 +839,7 @@ void ProcessGroupHCCL::WorkHCCL::handleException(ErrorHandlingMode errorHandling
         LOG(ERROR) << exceptionMsg;
         C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.WorkHCCL.handleException");
 
-        if (SHOULD_TEAR_DOWN(errorHandling)) {
+        if (TORCH_NPU_SHOULD_TEAR_DOWN(errorHandling)) {
             auto tearDownMsg = c10::str(
                 "To avoid data inconsistency, we are taking the entire process down.");
             LOG(ERROR) << tearDownMsg;
@@ -1935,7 +1935,7 @@ void ProcessGroupHCCL::checkHcclComms()
                 C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.handleException");
 
                 reportedErrorComms_.insert(name);
-                if (SHOULD_TEAR_DOWN(asyncErrorHandling_)) {
+                if (TORCH_NPU_SHOULD_TEAR_DOWN(asyncErrorHandling_)) {
                     TORCH_NPU_HCCL_LOGE("To avoid data inconsistency, we are taking the entire process down.");
                     LOG(ERROR) << "To avoid data inconsistency, we are taking the entire process down.";
                     std::rethrow_exception(exception_ptr);
