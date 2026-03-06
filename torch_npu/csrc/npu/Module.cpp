@@ -885,8 +885,8 @@ PyObject* THNPModule_getLocalDevice_wrap(PyObject* self, PyObject* noargs)
 PyObject* THNPModule_getArchFlags(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
-    // For NPU, we return an empty string as we don't have CUDA arch flags
-    return THPUtils_packString("");
+    // For NPU, return a default arch flag to ensure FP32MatMulPattern is not skipped
+    return THPUtils_packString("sm_80");
     END_HANDLE_TH_ERRORS
 }
 
