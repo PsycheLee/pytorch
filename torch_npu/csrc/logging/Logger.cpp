@@ -6,6 +6,7 @@
 #include <iomanip>
 #include <sys/syscall.h>
 #include "torch_npu/csrc/logging/Logger.h"
+#include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
@@ -60,19 +61,11 @@ void Logger::log(LoggingLevel level, const std::string& levelStr, const int log_
     oss << "[" << getpid() << "] [" << timeBuffer << ":" << std::setfill('0') << std::setw(3) << nowMs << "] "
         << name_ << ": [" << levelStr << "] [" << syscall(SYS_gettid) << "] " << buffer << std::endl;
     std::string s = oss.str();
+    if (!npu_logging::should_log(s)) {
+        return;
+    }
     std::cerr.write(s.c_str(), s.size());
     std::cerr.flush();
-
-    // plog
-    if (level == LoggingLevel::DEBUG) {
-        ASCEND_LOGD("[%s] %s", name_.c_str(), buffer);
-    } else if (level == LoggingLevel::INFO) {
-        ASCEND_LOGI("[%s] %s", name_.c_str(), buffer);
-    } else if (level == LoggingLevel::WARNING) {
-        ASCEND_LOGW("[%s] %s", name_.c_str(), buffer);
-    } else {
-        ASCEND_LOGE("[%s] %s", name_.c_str(), buffer);
-    }
 }
 
 void Logger::debug(const char* format, ...)
