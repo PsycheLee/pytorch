@@ -6,13 +6,12 @@ if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
         from torch_mlir import ir
     except:
         raise ImportError("torch_mlir is not installed, install it first.")
-    from .ascend_npu_ir.build_ext import build_ascend_npu_ir_ext, set_torch_npu_library_path
-    _has_inited = False
-    if not _has_inited:
-        _has_inited = True
-        build_ascend_npu_ir_ext()
-    set_torch_npu_library_path()
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
+    
+elif os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'dvm':
+    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .dvm import mlir_fusion
 else:
     import torch
     from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
@@ -70,7 +69,7 @@ else:
         from .codegen.cpp_utils import patch_device_to_aten
         from .utils import patch_is_same_tensor
         from .fx_passes.joint_graph import patch_constant_fold_uniform_value
-        from .ir import patch_fallback_kernel_codegen
+        from .ir import patch_fallback_kernel_codegen, patch_extern_kernel_codegen_size_asserts
 
         patch_codegen_with_cpp_wrapper()
         patch_get_cpp_torch_device_options()
@@ -78,6 +77,7 @@ else:
         patch_is_same_tensor()
         patch_constant_fold_uniform_value()
         patch_fallback_kernel_codegen()
+        patch_extern_kernel_codegen_size_asserts()
 
         patch_aot_code_compiler_compile()
         if os.environ.get("PRE_GRAPH_OPTIMIZER") == "1":

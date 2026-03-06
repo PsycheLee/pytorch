@@ -13,9 +13,7 @@ from torch import Tensor
 
 from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
 
-from torch.utils import  _triton
-_triton.has_triton = lambda: False
-_triton.has_triton_package = lambda: False
+from torch.utils import _triton
 
 from typing import (
     Set,
@@ -46,8 +44,11 @@ from torch._decomp import (
     decomposition_table,
 )
 
-from . import npu_patch_deprecated, torch_mlir_patch
+from . import npu_patch_deprecated
 from .npu_meta import npu_patch_meta
+
+_triton.has_triton = lambda: False
+_triton.has_triton_package = lambda: False
 
 # Fix Error: Exit earlier than child process.
 atexit.register(shutdown_compile_workers)
@@ -183,11 +184,11 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
     raise AssertionError(op)
 
 
-def _register_npu_inductor_fallbacks():
+def _register_npu_inductor_fallbacks_operation():
     from ..npu import inductor_patch
 
 
-_register_npu_inductor_fallbacks()
+_register_npu_inductor_fallbacks_operation()
 disable_implicit_decomposition()
 torch._dynamo.utils.run_node = _patch_run_node
 

@@ -51,6 +51,26 @@ class aot_inductor:
     dump_path_py = os.environ.get("AOTI_DUMP_PATH_PY", "aoti_dump_py")
 
 
+class _npugraph_trees:
+    def __init__(self):
+        # skip cpu node check, eg: npu_fusion_attention_v3
+        self._disable_cpu_input_check = False
+
+    @property
+    def disable_cpu_input_check(self):
+        return self._disable_cpu_input_check
+
+    @disable_cpu_input_check.setter
+    def disable_cpu_input_check(self, value):
+        self._disable_cpu_input_check = bool(value)
+        # When disable_cpu_input_check is True, set slow_path_cudagraph_asserts to True to skip the CPU check. 
+        if value:
+            torch._inductor.config.triton.slow_path_cudagraph_asserts = False
+
+
+npugraph_trees = _npugraph_trees()
+
+
 traced_fx_graph_cache = os.environ.get("INDUCTOR_ASCEND_FX_GRAPH_CACHE", None)
 check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
 auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
@@ -66,6 +86,16 @@ dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
 # (1) 'all' means try to fallback all kernel to fx graph call.
 # (2) [1, 2, 10] means try to fallback kernel like triton_xxx_1, triton_xxx_2 and triton_xxx_10
 force_fallback_kernel_id = []
+
+# Control whether to skip stride assertions for ops that may change stride
+# at runtime (like _to_copy on NPU forcing Contiguous memory format).
+#
+# NPU's _to_copy operator inherently forces Contiguous memory format, which
+# causes stride to change between compile-time (fake tensor) and runtime.
+# Therefore, we skip stride assertions for these ops by default on NPU.
+#
+# Set to False to enable stride assertions (may cause false assertion failures).
+skip_specific_stride_asserts = True
 
 acc_comp_tol = {
     torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},

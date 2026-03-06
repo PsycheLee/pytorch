@@ -37,6 +37,11 @@ public:
         return instance().m_pin_memory_expandable_segments;
     }
 
+    static bool pinned_mem_register()
+    {
+        return instance().m_pinned_mem_register;
+    }
+
     static size_t base_addr_aligned_size()
     {
         return instance().m_base_addr_aligned_size;
@@ -45,6 +50,10 @@ public:
     static bool page_size_1g_enable()
     {
         return instance().m_page_size_1g;
+    }
+    static bool multi_stream_lazy_reclaim()
+    {
+        return instance().m_multi_stream_lazy_reclaim;
     }
 
     static size_t segment_size_mb()
@@ -77,18 +86,21 @@ private:
     double m_garbage_collection_threshold;
     bool m_expandable_segments;
     bool m_pin_memory_expandable_segments;
+    bool m_pinned_mem_register;
     bool set_expandable_segments_flag = false;
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
     size_t m_segment_size_mb;
     std::vector<size_t> m_roundup_power2_divisions;
     std::atomic<bool> m_pinned_use_background_threads; // A flag to enable background thread for processing events.
+    bool m_multi_stream_lazy_reclaim = false;
 
     CachingAllocatorConfig()
         : m_max_split_size(std::numeric_limits<size_t>::max()),
           m_garbage_collection_threshold(0),
           m_expandable_segments(false),
           m_pin_memory_expandable_segments(false),
+          m_pinned_mem_register(false),
           m_base_addr_aligned_size(kAlignRoundLarge),
           m_segment_size_mb(0),
           m_roundup_power2_divisions(kRoundUpPowerOfTwoIntervals, 0),
@@ -101,11 +113,13 @@ private:
     size_t parseGarbageCollectionThreshold(const std::vector<std::string> &config, size_t i);
     size_t parseExpandableSegments(const std::vector<std::string> &config, size_t i);
     size_t parsePinMemoryExpandableSegments(const std::vector<std::string> &config, size_t i);
+    size_t parsePinnedMemRegister(const std::vector<std::string> &config, size_t i);
     size_t parseAddrAlignSize(const std::vector<std::string> &config, size_t i);
     size_t parsePageSize(const std::vector<std::string> &config, size_t i);
     size_t parseSegmentSizeMb(const std::vector<std::string> &config, size_t i);
     size_t parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i);
     size_t parsePinnedUseBackgroundThreads(const std::vector<std::string> &config, size_t i);
+    size_t parseMultiStreamLazyReclaim(const std::vector<std::string> &config, size_t i);
 };
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
