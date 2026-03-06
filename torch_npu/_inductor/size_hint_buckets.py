@@ -1,5 +1,6 @@
 import os
 import torch
+import sympy
 
 
 class NPUSizeHintBuckets:
@@ -100,6 +101,23 @@ def _init_buckets_from_env():
 _init_buckets_from_env()
 
 
+def _get_bucket_bounds(bucket_index, buckets):
+    if bucket_index < 0 or bucket_index > len(buckets):
+        return None, None
+    
+    if bucket_index == 0:
+        lower_bound = 0
+    else:
+        lower_bound = buckets[bucket_index - 1]
+    
+    if bucket_index >= len(buckets):
+        upper_bound = None
+    else:
+        upper_bound = buckets[bucket_index]
+    
+    return lower_bound, upper_bound
+
+
 def patch_inductor_size_hints():
     global _original_size_hint
     
@@ -112,7 +130,36 @@ def patch_inductor_size_hints():
 
     def npu_size_hint_proxy(self, expr, *args, **kwargs):
         real_hint = _original_size_hint(self, expr, *args, **kwargs)
-        return NPUSizeHintBuckets.get_hint(real_hint)
+        
+        buckets = NPUSizeHintBuckets.get_buckets()
+        if not buckets:
+            return real_hint
+        
+        if not isinstance(real_hint, int) or isinstance(real_hint, bool):
+            return real_hint
+        
+        bucketed_hint = NPUSizeHintBuckets.get_hint(real_hint)
+        bucket_index = NPUSizeHintBuckets.get_bucket_index(real_hint)
+        
+        print(f"[NPU_BUCKET_DEBUG] size_hint_proxy: expr={expr}, real_hint={real_hint}, bucketed_hint={bucketed_hint}, bucket_index={bucket_index}")
+        
+        if bucket_index >= 0:
+            try:
+                lower_bound, upper_bound = _get_bucket_bounds(bucket_index, buckets)
+                
+                if upper_bound is not None:
+                    guard_expr = sympy.Lt(expr, upper_bound)
+                    print(f"[NPU_BUCKET_DEBUG] Adding guard: {expr} < {upper_bound}")
+                    self.evaluate_expr(guard_expr)
+                
+                if lower_bound is not None and lower_bound > 0:
+                    guard_expr = sympy.Ge(expr, lower_bound)
+                    print(f"[NPU_BUCKET_DEBUG] Adding guard: {expr} >= {lower_bound}")
+                    self.evaluate_expr(guard_expr)
+            except Exception as e:
+                print(f"[NPU_BUCKET_DEBUG] Guard injection failed: {e}")
+        
+        return bucketed_hint
 
     ShapeEnv.size_hint = npu_size_hint_proxy
 
