@@ -82,7 +82,7 @@ public:
 
         auto it = optionHandlers.find(key);
         if (it != optionHandlers.end()) {
-            aclskOption opt = {}
+            aclskOption opt = {};
             optionsVec.push_back(it->second(opt, value));
         }
     }
