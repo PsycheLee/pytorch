@@ -62,19 +62,19 @@ public:
     void processInitOption(const std::string& key, int value)
     {
         static const std::unordered_map<std::string, std::function<void(aclskOption&, int)>> optionHandlers = {
-            {"preload-code", [](aclskOption& opt, int val) {
+            {"preload_code", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::PRELOAD_CODE;
                 opt.preload.preloadMode = static_cast<uint32_t>(val);
             }},
-            {"split-mode", [](aclskOption& opt, int val) {
+            {"split_mode", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::SPLIT_MODE;
                 opt.splitMode.splitCnt = static_cast<uint32_t>(val);
             }},
-            {"stream-fusion", [](aclskOption& opt, int val) {
+            {"stream_fusion", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::STREAM_FUSION;
                 opt.streamFusion.streamFusion = static_cast<uint32_t>(val);
             }},
-            {"debug-sync-all", [](aclskOption& opt, int val) {
+            {"debug_sync_all", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::DEBUG_SYNC_ALL;
                 opt.debugSync.debugSyncAll = static_cast<uint32_t>(val);
             }}
@@ -90,7 +90,7 @@ public:
             
     void processStringOption(const std::string& key, const std::string& value)
     {
-        if (key == "dcci-disable-on-kernel") {
+        if (key == "debug_dcci_disable_on_kernel") {
             processDcciDisableOnKernel(value);
         }
     }

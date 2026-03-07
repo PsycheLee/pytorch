@@ -361,13 +361,13 @@ class NPUGraph(torch_npu._C._NPUGraph):
 
         Arguments:
             optimize_options (optional): Supported Keys and Values:
-                preload-code (int: 0, 1, 2) - Controls code preloading strategy
-                split-mode (int: 1, 2, 3, 4) - Controls kernel splitting mode for better performance
-                stream-fusion (int: 0, 1) - Enables/disables stream fusion optimization
+                preload_code (int: 0, 1, 2) - Controls code preloading strategy.
+                split_mode (int: 1, 2, 3, 4) - Controls kernel splitting mode for better performance.
+                stream_fusion (int: 0, 1) - Enables/disables stream fusion optimization.
 
             debug_options (optional): Supported Keys and Values:
-                debug-sync-all (int: 0, 1) - Enables debug synchronization for all operations
-                dcci-disable-on-kernel (string) - Comma-separated list of kernel names to disable optimization
+                debug_sync_all (int: 0, 1) - Enables debug synchronization for all operations.
+                debug_dcci_disable_on_kernel (string) - Comma-separated list of kernel names to disable optimization.
         """
         self._validate_options("optimize_options", optimize_options)
         self._validate_options("debug_options", debug_options)
@@ -382,21 +382,21 @@ class NPUGraph(torch_npu._C._NPUGraph):
 
         valid_options = {
             'optimize_options': {
-                'preload-code': {
+                'preload_code': {
                     'value_type': int
                 },
-                'split-mode': {
+                'split_mode': {
                     'value_type': int
                 },
-                'stream-fusion': {
+                'stream_fusion': {
                     'value_type': int
                 }
             },
             'debug_options': {
-                'debug-sync-all': {
+                'debug_sync_all': {
                     'value_type': int
                 },
-                'dcci-disable-on-kernel': {
+                'debug_dcci_disable_on_kernel': {
                     'value_type': str
                 }
             }
