@@ -360,10 +360,56 @@ class NPUGraph(torch_npu._C._NPUGraph):
         r"""Calls a function to optimize graph by super kernel.
 
         Arguments:
-            optimize_options: Path to dump the graph to.
-            debug_options: Path to dump the graph to.
-        """        
-        return super().super_kernel_optimize(optimize_options, debug_options)     
+            optimize_options (optional): Supported Keys and Values:
+                preload-code (int: 0, 1, 2) - Controls code preloading strategy
+                split-mode (int: 1, 2, 3, 4) - Controls kernel splitting mode for better performance
+                stream-fusion (int: 0, 1) - Enables/disables stream fusion optimization
+
+            debug_options (optional): Supported Keys and Values:
+                debug-sync-all (int: 0, 1) - Enables debug synchronization for all operations
+                dcci-disable-on-kernel (string) - Comma-separated list of kernel names to disable optimization
+        """
+        self._validate_options("optimize_options", optimize_options)
+        self._validate_options("debug_options", debug_options)
+        return super().super_kernel_optimize(optimize_options, debug_options)
+
+    def _validate_options(self, option_name:str, options=None):
+        if options is None:
+            return
+
+        if not isinstance(options, dict):
+            raise RuntimeError(f"{option_name} param must be dict or None.", pta_error(ErrCode.PARAM))
+
+        valid_options = {
+            'optimize_options': {
+                'preload-code': {
+                    'value_type': int
+                },
+                'split-mode': {
+                    'value_type': int
+                },
+                'stream-fusion': {
+                    'value_type': int
+                }
+            },
+            'debug_options': {
+                'debug-sync-all': {
+                    'value_type': int
+                },
+                'dcci-disable-on-kernel': {
+                    'value_type': str
+                }
+            }
+        }
+
+        for key, value in options.items():
+            if key not in valid_options[option_name]:
+                raise RuntimeError(f"Invalid {option_name} param key: '{key}'.", pta_error(ErrCode.PARAM))
+
+            expected_type = valid_options[option_name][key]['value_type']
+            if not isinstance(value, expected_type):
+                raise RuntimeError(f"{option_name} param['{key}'] must be {expected_type.__name__}, "
+                                   f"got {type(value).__name__}", pta_error(ErrCode.PARAM))
 
 
 class graph:

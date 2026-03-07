@@ -57,67 +57,83 @@ void LaunchCallFunc(void *userData)
 class AclSkOptionHelper {
 public:
     std::vector<aclskOption> optionsVec;
-    std::list<std::string> stringPool;
-    std::list<std::vector<char*>> ptrArrayPool;
+    std::vector<std::string> stringPool;
+    std::vector<std::vector<char*>> ptrArrayPool;
     void processInitOption(const std::string& key, int value)
     {
-        aclskOption opt = {};
-        bool valid = true;
-        if (key == "preload") {
-            opt.optionType = aclskOptionType::PRELOAD_CODE;
-            opt.preload.preloadMode = (uint32_t)value;
-            } else if (key == "splitMode") {
+        static const std::unordered_map<std::string, std::function<void(aclskOption&, int)>> optionHandlers = {
+            {"preload-code", [](aclskOption& opt, int val) {
+                opt.optionType = aclskOptionType::PRELOAD_CODE;
+                opt.preload.preloadMode = static_cast<uint32_t>(val);
+            }},
+            {"split-mode", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::SPLIT_MODE;
-                opt.splitMode.splitCnt = (uint32_t)value;
-            } else if (key == "streamFusion") {
+                opt.splitMode.splitCnt = static_cast<uint32_t>(val);
+            }},
+            {"stream-fusion", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::STREAM_FUSION;
-                opt.streamFusion.streamFusion = (uint32_t)value;
-            } else if (key == "debugSync") {
+                opt.streamFusion.streamFusion = static_cast<uint32_t>(val);
+            }},
+            {"debug-sync-all", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::DEBUG_SYNC_ALL;
-                opt.debugSync.debugSyncAll = (uint32_t)value;
-            } else {
-                valid = false;
-            }
-            if (valid) optionsVec.push_back(opt);
-            }
+                opt.debugSync.debugSyncAll = static_cast<uint32_t>(val);
+            }}
+        };
+
+        auto it = optionHandlers.find(key);
+        if (it != optionHandlers.end()) {
+            aclskOption opt = {}
+            optionsVec.push_back(it->second(opt, value));
+        }
+    }
             
     void processStringOption(const std::string& key, const std::string& value)
     {
-        if (key == "disableKernelDcci") {
-            aclskOption opt = {};
-            opt.optionType = aclskOptionType::DEBUG_DCCI_DISABLE_ON_KERNEL;
-            std::vector<std::string> tokens;
-            std::stringstream ss(value);
-            std::string item;
-            
-            while (std::getline(ss, item, ',')) {
-                tokens.push_back(item);
-                }
-
-            std::vector<char*> charPtrs;
-            charPtrs.reserve(tokens.size());
-
-            for (const auto& s: tokens) {
-                stringPool.push_back(s);
-                charPtrs.push_back(const_cast<char*>(stringPool.back().c_str()));
-                }
-
-            ptrArrayPool.push_back(charPtrs);
-
-            opt.disableKernelDcci.kernelCnt = tokens.size();
-            opt.disableKernelDcci.kernelNames = ptrArrayPool.back().data();
-
-            optionsVec.push_back(opt);
-            }
-            }
+        if (key == "dcci-disable-on-kernel") {
+            processDcciDisableOnKernel(value);
+        }
+    }
             
     aclskOptions getStruct()
     {
-        aclskOptions finalOpt;
+        aclskOptions finalOpt = {};
         finalOpt.options = optionsVec.data();
         finalOpt.numOptions = optionsVec.size();
         return finalOpt;
+    }
+
+private:
+    void processDcciDisableOnKernel(const std::string& value) {
+        aclskOption opt = {};
+        opt.optionType = aclskOptionType::DEBUG_DCCI_DISABLE_ON_KERNEL;
+
+        std::vector<std::string> tokens = splitString(value, ',');
+        std::vector<char*> charPtrs;
+        charPtrs.reserve(tokens.size());
+
+        for (const auto& token : tokens) {
+            stringPool.push_back(token);
+            charPtrs.push_back(const_cast<char*>(stringPool.back().c_str()));
         }
+
+        ptrArrayPool.push_back(std::move(charPtrs));
+        opt.disableKernelDcci.kernelCnt = static_cast<int>(tokens.size());
+        opt.disableKernelDcci.kernelNames = ptrArrayPool.back().data();
+        optionsVec.push_back(opt);
+    }
+
+    static std::vector<std::string> splitString(const std::string& str, char delimiter) {
+        std::vector<std::string> tokens;
+        std::stringstream ss(str);
+        std::string item;
+
+        while (std::getline(ss, item, delimiter)) {
+            if (!item.empty()) {
+                tokens.push_back(item);
+            }
+        }
+        return tokens;
+    }
 };
 
 void TORCH_NPU_API THNPGraph_init(PyObject* module) {
@@ -409,9 +425,11 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                     }
                 }
                 aclskOptions options = helper.getStruct();
-                return self.super_kernel_optimize(&options);
+                {
+                    py::gil_scoped_release release;
+                    return self.super_kernel_optimize(&options);
+                }
             },
             py::arg("optimize_options"),
-            py::arg("debug_options"),
-            py::call_guard<py::gil_scoped_release>());
+            py::arg("debug_options"));
 }
