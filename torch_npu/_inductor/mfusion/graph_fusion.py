@@ -459,16 +459,11 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     _mfusion_print_mlir(mlir_str, "# After fx -> torch-mlir, MLIR Module:")
 
     # 2.graph fusion
-    skip_mfusion = os.getenv("MFUSION_SKIP_FUSION", "0") == "1"
-    if skip_mfusion:
-        logger.warning("SKIP mfusion...")
-        fused_mlir_str = mlir_str
-    else:
-        from mfusion.torch.inductor import fuse_and_optimize
+    from mfusion.torch.inductor import fuse_and_optimize
 
-        fused_mlir_str = fuse_and_optimize(mlir_str)
-        assert fused_mlir_str is not None, "mfusion fuse output must not be None"
-        assert isinstance(fused_mlir_str, str), "mfusion fuse output must be a string"
+    fused_mlir_str = fuse_and_optimize(mlir_str)
+    assert fused_mlir_str is not None, "mfusion fuse output must not be None"
+    assert isinstance(fused_mlir_str, str), "mfusion fuse output must be a string"
 
     # 3.torch-mlir -> fx
     with mlir_ir.Context() as ctx:
@@ -567,7 +562,12 @@ def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, is_dynamic: bo
         )
         return kernel_name
 
-    kernel_name = f"mfusion_akg_{src_key}"
+    existing_kernel_names = set(self.src_to_kernel.values())
+    while True:
+        kernel_name = f"mfusion_akg_{self.next_kernel_suffix()}"
+        if kernel_name not in existing_kernel_names:
+            break
+
     self.src_to_kernel[src_key] = kernel_name
     compile_mlir = mlir.replace("MODEL_NAME", kernel_name)
 
@@ -733,10 +733,10 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
     if not _is_mfusion_op(fallback_kernel):
         return MFusionPatch._orig_generate_fallback_kernel(self, fallback_kernel, args)
 
-    logger.warning('generate dvm/akg kernel: %s', fallback_kernel)
+    logger.info('generate dvm/akg kernel: %s', fallback_kernel)
 
     # Get subgraph_name directly from args[-1], bypassing fallback_kernel.get_origin_node()
-    if not args or len(args) == 0:
+    if not args:
         raise RuntimeError(
             "mfusion fallback_kernel args is empty. "
             f"fallback_kernel={fallback_kernel.python_kernel_name}. "
@@ -744,7 +744,7 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
         )
 
     for i, arg in enumerate(args):
-        logger.warning('arg %d: %s, type: %s, repr: %s', i, arg, type(arg), _mfusion_safe_repr(arg))
+        logger.info('arg %d: %s, type: %s, repr: %s', i, arg, type(arg), _mfusion_safe_repr(arg))
     subgraph_name = args[-1]
 
     # Handle case where subgraph_name may have been repr'd by inductor codegen
@@ -755,7 +755,7 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
            (subgraph_name.startswith('"') and subgraph_name.endswith('"')):
             original = subgraph_name
             subgraph_name = subgraph_name[1:-1]
-            logger.warning('Stripped outer quotes from subgraph_name: %r -> %r', original, subgraph_name)
+            logger.debug('Stripped outer quotes from subgraph_name: %r -> %r', original, subgraph_name)
 
     if not isinstance(subgraph_name, str):
         raise RuntimeError(
