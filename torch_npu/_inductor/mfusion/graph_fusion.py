@@ -22,10 +22,11 @@ from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.utils import (
 )
 
 from torch_npu._inductor.mfusion import subgraph_registry
+from torch_npu._inductor.mfusion.logging_utils import get_mfusion_log_level
 
 
 logger = logging.getLogger(__name__)
-logger.setLevel(logging.INFO)
+logger.setLevel(get_mfusion_log_level())
 _MISSING_META = object()
 
 
@@ -56,10 +57,7 @@ def _mfusion_meta_summary(obj: Any, max_list_items: int = 8) -> Any:
         if isinstance(obj, (int, float, bool, str)) or obj is None:
             return obj
         if isinstance(obj, (list, tuple)):
-            items = [
-                _mfusion_meta_summary(x, max_list_items=max_list_items)
-                for x in obj[:max_list_items]
-            ]
+            items = [_mfusion_meta_summary(x, max_list_items=max_list_items) for x in obj[:max_list_items]]
             if len(obj) > max_list_items:
                 items.append(f"...(+{len(obj) - max_list_items} more)")
             return items
@@ -91,23 +89,13 @@ def _mfusion_safe_graph_module_text(gm: GraphModule) -> str:
     try:
         return gm.print_readable(print_output=False)
     except Exception as exc:
-        return (
-            "GraphModule.print_readable failed. "
-            f"error_type={type(exc).__name__}, error={exc!r}, graph={gm.graph}"
-        )
+        return "GraphModule.print_readable failed. " f"error_type={type(exc).__name__}, error={exc!r}, graph={gm.graph}"
 
 
-def _extract_subgraph_name_from_arg(
-    arg: Any, gm: Optional[GraphModule]
-) -> Optional[str]:
+def _extract_subgraph_name_from_arg(arg: Any, gm: Optional[GraphModule]) -> Optional[str]:
     if isinstance(arg, str):
         return arg
-    if (
-        isinstance(arg, Node)
-        and arg.op == "get_attr"
-        and gm is not None
-        and isinstance(arg.target, str)
-    ):
+    if isinstance(arg, Node) and arg.op == "get_attr" and gm is not None and isinstance(arg.target, str):
         return getattr(gm, arg.target, None)
     return None
 
@@ -154,9 +142,7 @@ def _get_subgraph_name_from_node(node: Node) -> str:
                         details.append(f"gm_has_attr={has_attr}")
                         if has_attr:
                             attr_val = getattr(gm, raw_subgraph_name_arg.target)
-                            details.append(
-                                f"gm_attr_value={_mfusion_safe_repr(attr_val)}"
-                            )
+                            details.append(f"gm_attr_value={_mfusion_safe_repr(attr_val)}")
                     else:
                         details.append("arg_get_attr_target_is_not_str=True")
             else:
@@ -164,8 +150,7 @@ def _get_subgraph_name_from_node(node: Node) -> str:
 
         raise RuntimeError(
             "mfusion custom_op subgraph_name resolution failed. "
-            "Expected last arg to be a non-empty str, or a get_attr node that resolves to one. "
-            + ", ".join(details)
+            "Expected last arg to be a non-empty str, or a get_attr node that resolves to one. " + ", ".join(details)
         )
     return subgraph_name
 
@@ -250,8 +235,7 @@ def _resolve_main_output_meta(mfusion_node: Node) -> Any:
         return tuple(getitem_meta[i] for i in range(max_idx + 1))
 
     raise RuntimeError(
-        "mfusion v2 meta propagate: missing mfusion output meta val. "
-        f"mfusion_node={mfusion_node.name}"
+        "mfusion v2 meta propagate: missing mfusion output meta val. " f"mfusion_node={mfusion_node.name}"
     )
 
 
@@ -278,10 +262,7 @@ def _assign_subgraph_output_meta(sub_out_spec: Any, out_val: Any, node_name: str
 
     if sub_out_spec is None:
         if out_val is not None:
-            raise RuntimeError(
-                "mfusion v2 meta propagate: output none mismatch. "
-                f"mfusion_node={node_name}"
-            )
+            raise RuntimeError("mfusion v2 meta propagate: output none mismatch. " f"mfusion_node={node_name}")
         return
 
     raise RuntimeError(
@@ -346,7 +327,7 @@ def _mfusion_print_mlir(mlir_text: str, title: str) -> None:
 
 
 def _is_mfusion_op(fallback_kernel) -> bool:
-    logger.warning('is_mfusion_op: %s', fallback_kernel.op_overload._name)
+    logger.debug('is_mfusion_op: %s', fallback_kernel.op_overload._name)
     return fallback_kernel.op_overload._name.startswith("mfusion::")
     # op_overload = getattr(fallback_kernel, "op_overload", None)
     # if op_overload is None:
@@ -418,40 +399,32 @@ def _build_mfusion_akg_mlir_from_fx(gm: GraphModule) -> str:
         modify_gm_for_acc_comp(gm_for_codegen)
 
     scalarize_tensor_ops_on_scalars(gm_with_prim_cast)
-    logger.warning(
+    logger.debug(
         "mfusion akg codegen fx graph module before stateless_fx_import:\n%s",
         _mfusion_safe_graph_module_text(gm_with_prim_cast),
     )
 
     code = IndentedBuffer()
     mlir_module = stateless_fx_import(
-        gm_with_prim_cast,
-        output_type=OutputType.LINALG_ON_TENSORS,
-        model_name="MODEL_NAME",
+        gm_with_prim_cast, output_type=OutputType.LINALG_ON_TENSORS, model_name="MODEL_NAME"
     )
     code.splice(str(mlir_module))
     mlir_text = code.getvalue()
-    logger.warning("mfusion akg generated mlir:\n%s", mlir_text)
+    logger.debug("mfusion akg generated mlir:\n%s", mlir_text)
     return mlir_text
 
 
 def mfusion_graph_fusion(graph: Graph) -> None:
-    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
-        import_mlir_module_from_fx,
-    )
-    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
-        export_mlir_module_to_fx,
-    )
+    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import import_mlir_module_from_fx
+    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import export_mlir_module_to_fx
     from torch_mlir import ir as mlir_ir
     from torch_mlir.dialects import torch as torch_d
 
     gm: GraphModule = graph.owning_module
 
     # 0.Extract inputs for metadata restoration
-    example_inputs = [
-        node.meta.get("val") for node in graph.nodes if node.op == "placeholder"
-    ]
-    _mfusion_print_fx_graph(gm, "# Before torch-mlir -> fx, FX Graph:")
+    example_inputs = [node.meta.get("val") for node in graph.nodes if node.op == "placeholder"]
+    _mfusion_print_fx_graph(gm, "# Before fx -> torch-mlir, FX Graph:")
 
     # 1.fx -> torch-mlir
     mlir_module = import_mlir_module_from_fx(gm)
@@ -518,15 +491,12 @@ def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
     code = cg.code.getvalue().replace(cg.KERNEL_NAME_PLACEHOLDER, kernel_name)
     self.header.splice(code)
 
-    logger.warning('dvm codegen: %s', code)
+    logger.debug('dvm codegen: %s', code)
 
     buf_name = fallback_kernel.get_name()
     args_list = list(args[:-1])
     if len(args_list) != len(cg.cont_flag_input):
-        raise RuntimeError(
-            "mfusion dvm codegen arg mismatch: "
-            f"{len(args_list)} vs {len(cg.cont_flag_input)}"
-        )
+        raise RuntimeError("mfusion dvm codegen arg mismatch: " f"{len(args_list)} vs {len(cg.cont_flag_input)}")
     for i, no_trans in enumerate(cg.cont_flag_input):
         if not no_trans:
             args_list[i] += ".contiguous()"
@@ -544,11 +514,7 @@ def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, is_dynamic: bo
     kernel_name = self.src_to_kernel.get(src_key, None)
     if kernel_name is not None:
         # Kernel already generated, return the name directly
-        logger.warning(
-            "mfusion akg kernel cache hit: kernel_name=%s, src_key=%s",
-            kernel_name,
-            src_key,
-        )
+        logger.info("mfusion akg kernel cache hit: kernel_name=%s, src_key=%s", kernel_name, src_key)
         return kernel_name
 
     existing_kernel_names = set(self.src_to_kernel.values())
@@ -572,10 +538,7 @@ def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, is_dynamic: bo
     }
     # Ref: ascend_npu_ir/.../npu/codegen/wrapper.py write_header
     # ensure AkgCompiler import once (non-mlir-backend wrapper)
-    self.add_import_once(
-        "from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.codegen.akg "
-        "import AkgCompiler"
-    )
+    self.add_import_once("from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.codegen.akg " "import AkgCompiler")
     # Ref: ascend_npu_ir/.../codecache.py akg_auto_fallback
     # compile MLIR via AkgCompiler.compile
     compile_wrapper = IndentedBuffer()
@@ -585,11 +548,7 @@ def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, is_dynamic: bo
     compile_wrapper.writeline("''')")
     compile_wrapper_code = compile_wrapper.getvalue()
     self.header.splice(compile_wrapper_code)
-    logger.warning(
-        "mfusion akg generated python header for %s:\n%s",
-        kernel_name,
-        compile_wrapper_code,
-    )
+    logger.debug("mfusion akg generated python header for %s:\n%s", kernel_name, compile_wrapper_code)
     return kernel_name
 
 
@@ -598,7 +557,7 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
     mlir = _build_mfusion_akg_mlir_from_fx(sub_gm)
     if not mlir:
         raise RuntimeError("mfusion custom_op failed to build akg mlir from fx_gm")
-    logger.warning(
+    logger.info(
         "mfusion akg mlir built: graph=%s, fallback_kernel=%s, is_dynamic=%s, mlir_size=%d",
         type(sub_gm).__name__,
         fallback_kernel.python_kernel_name,
@@ -618,17 +577,14 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
             tensor_outputs.append(out)
         else:
             raise RuntimeError(
-                "mfusion akg codegen only supports tensor outputs. "
-                f"got output type={type(out).__name__}"
+                "mfusion akg codegen only supports tensor outputs. " f"got output type={type(out).__name__}"
             )
 
     output_layouts = [out.layout for out in tensor_outputs]
     if not output_layouts:
         raise RuntimeError("mfusion custom_op has no tensor outputs")
 
-    kernel_name = _define_mfusion_akg_kernel(
-        self, mlir, num_outputs=len(output_layouts), is_dynamic=payload.is_dynamic
-    )
+    kernel_name = _define_mfusion_akg_kernel(self, mlir, num_outputs=len(output_layouts), is_dynamic=payload.is_dynamic)
 
     suffix = self.next_kernel_suffix()
     # Ref: ascend_npu_ir/.../npu/codegen/wrapper.py generate_kernel_call
@@ -646,7 +602,7 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
         device_index = V.graph.get_current_device_or_throw().index
     if device_index is None:
         raise RuntimeError("mfusion akg codegen could not resolve a concrete device_index")
-    logger.warning(
+    logger.info(
         "mfusion akg preparing kernel: kernel_name=%s, num_outputs=%d, device_index=%s",
         kernel_name,
         len(output_layouts),
@@ -688,16 +644,13 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
         stride = _layout_get_stride(layout)
         dtype = _layout_get_dtype(layout)
         if size is None or stride is None or dtype is None:
-            raise RuntimeError(
-                "mfusion custom_op output layout missing size/stride/dtype"
-            )
+            raise RuntimeError("mfusion custom_op output layout missing size/stride/dtype")
         size_expr = _format_sympy_list(size)
         stride_expr = _format_sympy_list(stride)
         out_name = f"mfusion_out_{suffix}_{i}"
         out_names.append(out_name)
         _writeline_and_record(
-            f"{out_name} = torch.empty_strided({size_expr}, {stride_expr}, "
-            f"device={device_expr}, dtype={dtype!r})"
+            f"{out_name} = torch.empty_strided({size_expr}, {stride_expr}, " f"device={device_expr}, dtype={dtype!r})"
         )
 
     args_list = list(args[:-1])
@@ -710,11 +663,7 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
     else:
         _writeline_and_record(f"{buf_name} = ({', '.join(out_names)})")
 
-    logger.warning(
-        "mfusion akg generated python wrapper for %s:\n%s",
-        kernel_name,
-        "\n".join(wrapper_lines),
-    )
+    logger.debug("mfusion akg generated python wrapper for %s:\n%s", kernel_name, "\n".join(wrapper_lines))
 
 
 def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
@@ -733,15 +682,16 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
         )
 
     for i, arg in enumerate(args):
-        logger.info('arg %d: %s, type: %s, repr: %s', i, arg, type(arg), _mfusion_safe_repr(arg))
+        logger.debug('arg %d: %s, type: %s, repr: %s', i, arg, type(arg), _mfusion_safe_repr(arg))
     subgraph_name = args[-1]
 
     # Handle case where subgraph_name may have been repr'd by inductor codegen
     # e.g., "'main_fused_0_'" or '"main_fused_0_"' instead of "main_fused_0_"
     if isinstance(subgraph_name, str):
         # Strip matching outer quotes (single or double)
-        if (subgraph_name.startswith("'") and subgraph_name.endswith("'")) or \
-           (subgraph_name.startswith('"') and subgraph_name.endswith('"')):
+        if (subgraph_name.startswith("'") and subgraph_name.endswith("'")) or (
+            subgraph_name.startswith('"') and subgraph_name.endswith('"')
+        ):
             original = subgraph_name
             subgraph_name = subgraph_name[1:-1]
             logger.debug('Stripped outer quotes from subgraph_name: %r -> %r', original, subgraph_name)
@@ -786,9 +736,8 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
 
         use_akg = os.getenv("TORCHINDUCTOR_USE_AKG", "0") == "1"
         if use_akg:
-            logger.warning(
-                "mfusion entering akg codegen: subgraph_name=%s, fallback_kernel=%s, "
-                "is_dynamic=%s, num_args=%d",
+            logger.info(
+                "mfusion entering akg codegen: subgraph_name=%s, fallback_kernel=%s, " "is_dynamic=%s, num_args=%d",
                 subgraph_name,
                 fallback_kernel.python_kernel_name,
                 payload.is_dynamic,
@@ -801,10 +750,7 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
         try:
             subgraph_registry.pop(subgraph_name)
         except KeyError:
-            logger.warning(
-                "mfusion registry cleanup skipped: subgraph_name '%s' already cleared",
-                subgraph_name,
-            )
+            logger.debug("mfusion registry cleanup skipped: subgraph_name '%s' already cleared", subgraph_name)
 
 
 class MFusionPatch:
@@ -815,15 +761,9 @@ class MFusionPatch:
     @staticmethod
     def enable() -> None:
         if not MFusionPatch._enabled:
-            MFusionPatch._orig_generate_fallback_kernel = (
-                PythonWrapperCodegen.generate_fallback_kernel
-            )
-            MFusionPatch._orig_post_grad_custom_post_pass = (
-                inductor_config.post_grad_custom_post_pass
-            )
-            PythonWrapperCodegen.generate_fallback_kernel = (
-                _mfusion_generate_fallback_kernel
-            )
+            MFusionPatch._orig_generate_fallback_kernel = PythonWrapperCodegen.generate_fallback_kernel
+            MFusionPatch._orig_post_grad_custom_post_pass = inductor_config.post_grad_custom_post_pass
+            PythonWrapperCodegen.generate_fallback_kernel = _mfusion_generate_fallback_kernel
             inductor_config.post_grad_custom_post_pass = mfusion_graph_fusion
             MFusionPatch._enabled = True
 
@@ -831,12 +771,8 @@ class MFusionPatch:
     def disable() -> None:
         if not MFusionPatch._enabled:
             return
-        PythonWrapperCodegen.generate_fallback_kernel = (
-            MFusionPatch._orig_generate_fallback_kernel
-        )
-        inductor_config.post_grad_custom_post_pass = (
-            MFusionPatch._orig_post_grad_custom_post_pass
-        )
+        PythonWrapperCodegen.generate_fallback_kernel = MFusionPatch._orig_generate_fallback_kernel
+        inductor_config.post_grad_custom_post_pass = MFusionPatch._orig_post_grad_custom_post_pass
         MFusionPatch._enabled = False
 
     def __enter__(self) -> "MFusionPatch":

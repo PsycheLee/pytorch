@@ -4,6 +4,7 @@ import sys
 import torch
 
 import torch_npu
+from torch_npu._inductor.mfusion.logging_utils import get_mfusion_log_level
 from torch_npu._C.dvm import (
     NDObject,
     KernelType,
@@ -18,6 +19,7 @@ from torch_npu._C.dvm import (
 
 debug_mode = False
 logger = logging.getLogger(__name__)
+logger.setLevel(get_mfusion_log_level())
 
 
 bool_ = DataType.bool
@@ -80,7 +82,13 @@ def kernel(
         kobj = factory_map[(ktype, dyn_shape)]()
         # kobj = KERNEL_FACTORY[(ktype, dyn_shape)]()
         kernel_name = getattr(builder, "__name__", "<unknown>")
-        logger.warning('create dvm kernel: %s, dyn_shape: %s, mfusion: %s, kernel_name: %s', ktype, dyn_shape, mfusion, kernel_name)
+        logger.info(
+            'create dvm kernel: %s, dyn_shape: %s, mfusion: %s, kernel_name: %s',
+            ktype,
+            dyn_shape,
+            mfusion,
+            kernel_name,
+        )
 
         builder(kobj)
         kobj.setup()
