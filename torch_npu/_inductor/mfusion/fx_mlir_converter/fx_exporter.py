@@ -32,10 +32,12 @@ from torch_mlir.extras.fx_importer import (
     TORCH_MEMORY_FORMAT_TO_INT,
 )
 from torch_npu._inductor.mfusion import subgraph_registry
+from torch_npu._inductor.mfusion.logging_utils import get_mfusion_log_level
 
 __all__ = ["FxExporter", "export_mlir_module_to_fx"]
 
 logger = logging.getLogger(__name__)
+logger.setLevel(get_mfusion_log_level())
 
 # Reverse mappings for enums for converting integer flags back to torch types.
 INT_TO_TORCH_DTYPE = {v: k for k, v in TORCH_DTYPE_TO_INT.items()}
@@ -393,7 +395,7 @@ class FxExporter:
             if not mapped_operands:
                 raise ValueError(f"Operator {target_name} missing operands")
             subgraph_name = mapped_operands[-1]
-            logger.warning('op name: %s, subgraph name: %s', target_name, subgraph_name)
+            logger.info('op name: %s, subgraph name: %s', target_name, subgraph_name)
             self._register_fused_operator(op, target_name, subgraph_name)
 
         target = _get_op_target(target_name)
@@ -529,7 +531,7 @@ class FxExporter:
         kwargs = {}
 
         schema = getattr(target, "_schema", None)
-        logger.warning('schema: %s', schema)
+        logger.debug('schema: %s', schema)
         schema_args = schema.arguments if schema else []
 
         mapped_operands = [self.value_map[arg] for arg in op.operands]
@@ -575,7 +577,12 @@ class FxExporter:
         # Debug: log args before creating FX node
         if "mfusion" in str(target):
             for i, arg in enumerate(args):
-                logger.warning('Creating FX node for mfusion op - arg %d: %r, type: %s', i, arg, type(arg))
+                logger.debug(
+                    'Creating FX node for mfusion op - arg %d: %r, type: %s',
+                    i,
+                    arg,
+                    type(arg),
+                )
 
         node = self.graph.call_function(target, args, kwargs)
 

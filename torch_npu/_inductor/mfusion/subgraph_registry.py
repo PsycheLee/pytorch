@@ -4,8 +4,10 @@ from dataclasses import dataclass
 from typing import Optional
 
 import torch.fx
+from torch_npu._inductor.mfusion.logging_utils import get_mfusion_log_level
 
 logger = logging.getLogger(__name__)
+logger.setLevel(get_mfusion_log_level())
 
 
 @dataclass(frozen=True)
@@ -57,7 +59,7 @@ def pop(name: str) -> Payload:
         payload = _registry.pop(name, None)
         if payload is None:
             raise KeyError(f"mfusion payload not found for subgraph_name: {name!r}")
-        logger.warning("pop subgraph_name: %s", name)
+        logger.debug("pop subgraph_name: %s", name)
         return payload
 
 
