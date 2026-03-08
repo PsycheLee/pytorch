@@ -9,12 +9,35 @@ from torch._dynamo.backends.registry import _BACKENDS
 from torch_npu.utils._error_code import ErrCode, pta_error
 from torch_npu.utils.utils import _should_print_warning
 from .trace_rule import _patch_npu_trace_rules
+from torch._dynamo.variables.builder import handle_traced_output as original_handle_traced_output
+from torch._dynamo.variables.constant import ConstantVariable
+from torch._dynamo.variables.base import VariableTracker
+from torch._dynamo.variables import builder
+from typing import Any
+import torch
 
 _global_npu_backend = {}
 __all__ = []
 
 
 NPUGRAPH_EX_BACKEND = "npugraph_ex"
+
+
+class ConstantDictVariable(ConstantVariable):
+    @staticmethod
+    def create(value: Any, **kwargs: Any) -> VariableTracker:
+        return ConstantDictVariable(value, **kwargs)
+    def __init__(self, value: Any, **kwargs: Any) -> None:
+        self.value = value
+
+def patched_handle_traced_output(example_value, tx, proxy, options, subclass_type, target_cls):
+    if proxy.node.target is torch.npu.get_device_limit:
+        return ConstantDictVariable.create(example_value, **options)
+    if proxy.node.target is torch.npu.get_stream_limit:
+        return ConstantDictVariable.create(example_value, **options)
+    return original_handle_traced_output(example_value, tx, proxy, options, subclass_type, target_cls)
+
+builder.handle_traced_output = patched_handle_traced_output
 
 
 class _ImportError(Exception):

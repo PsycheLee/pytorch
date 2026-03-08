@@ -62,6 +62,7 @@ torch_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch_npu._C._npu_setDevice",
         "torch_npu._C._npu_setMemoryFraction",
         "torch_npu._C._npu_synchronize",
+        "torch_npu._C._npu_set_device_res_limit",
     ],
     TorchInGraphFunctionVariable,
 )
