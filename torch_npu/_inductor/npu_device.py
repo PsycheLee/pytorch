@@ -160,12 +160,6 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
             static inline void launchKernel(
                     std::function<int()> launch_call,
                     std::string&& kernel_name) {
-                launch_call();
-            }
-        """ if npu_config.aot_inductor.debug_kernel else """
-            static inline void launchKernel(
-                    std::function<int()> launch_call,
-                    std::string&& kernel_name) {
                 at_npu::native::OpCommand cmd;
                 cmd.Name(kernel_name.c_str())
                     .SetCustomHandler(launch_call)
