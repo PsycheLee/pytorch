@@ -45,7 +45,6 @@ class Qwen3Trainer:
         self.setup_training()
         
     def setup_training(self):
-        """初始化模型和分词器"""
         logger.info(f"Loading model from {self.args.model_path}")
         
         bnb_config = None
@@ -79,7 +78,6 @@ class Qwen3Trainer:
 
             
     def apply_lora(self):
-        """应用LoRA适配器"""
         if not self.args.use_lora:
             return
             
@@ -104,7 +102,6 @@ class Qwen3Trainer:
             self.model = torch.compile(self.model, dynamic=False)
         
     def get_lora_target_modules(self):
-        """获取LoRA目标模块"""
         target_modules = [
             "q_proj", "k_proj", "v_proj", "o_proj",
             "gate_proj", "up_proj", "down_proj",
@@ -120,7 +117,6 @@ class Qwen3Trainer:
         return available_modules
         
     def load_and_preprocess_data(self) -> Dataset:
-        """加载和预处理数据"""
         logger.info(f"Loading dataset from {self.args.data_path}")
         
         if self.args.data_path.endswith('.json') or self.args.data_path.endswith('.jsonl'):
@@ -163,7 +159,6 @@ class Qwen3Trainer:
                 )
         
         def preprocess_function(examples, tokenizer=self.tokenizer, max_length=self.args.max_length):
-            """预处理函数"""
             tokenized = tokenizer(
                 examples["text"],
                 truncation=True,
@@ -191,7 +186,6 @@ class Qwen3Trainer:
         return processed_dataset
         
     def format_conversation(self, conversations: List[Dict]) -> str:
-        """格式化对话数据"""
         formatted_text = ""
         
         for turn in conversations:
@@ -208,8 +202,6 @@ class Qwen3Trainer:
         return formatted_text
         
     def create_trainer(self, train_dataset, eval_dataset=None):
-        """创建Trainer"""
-    
         has_eval = eval_dataset is not None
         eval_strategy = "steps" if has_eval else "no"
         save_strategy = "steps" if has_eval else "steps" 
@@ -257,7 +249,6 @@ class Qwen3Trainer:
 
         timing_callback = TimingCallback(prof, mod) 
         
-        # 创建Trainer
         trainer = Trainer(
             model=self.model,
             args=training_args,
@@ -271,7 +262,6 @@ class Qwen3Trainer:
         return trainer
         
     def train(self):
-        """执行训练"""
         logger.info("Starting training...")
         
         if self.args.use_lora:
@@ -279,7 +269,6 @@ class Qwen3Trainer:
         
         dataset = self.load_and_preprocess_data()
         
-        # 分割训练集和验证集
         if self.args.validation_split > 0:
             split_dataset = dataset.train_test_split(
                 test_size=self.args.validation_split,
@@ -316,10 +305,7 @@ class Qwen3Trainer:
         return metrics
 
 def main():
-    """主函数"""
     parser = argparse.ArgumentParser(description="Train Qwen3 model")
-    
-    # 模型参数
     parser.add_argument("--model_path", type=str, required=True,
                        help="Path to the pretrained model")
     parser.add_argument("--data_path", type=str, required=True,
@@ -384,7 +370,7 @@ def main():
                        help="Enable profiler for performance analysis")
     parser.add_argument("--profiler_start_step", type=int, default=5,
                        help="Output directory for trained model")
-    parser.add_argument("--profiler_end_step", type=int, default=6,
+    parser.add_argument("--profiler_end_step", type=int, default=8,
                     help="Output directory for trained model")
     parser.add_argument("--profiler_save_path", type=str, default="./profile",
                     help="Output directory for trained model")
