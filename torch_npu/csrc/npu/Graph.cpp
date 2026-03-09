@@ -102,7 +102,8 @@ public:
     }
 
 private:
-    void processDcciDisableOnKernel(const std::vector<std::string>& values) {
+    void processDcciDisableOnKernel(const std::vector<std::string>& values)
+    {
         aclskOption opt = {};
         opt.optionType = aclskOptionType::DEBUG_DCCI_DISABLE_ON_KERNEL;
 
@@ -381,7 +382,7 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
              py::arg("debug_path"))
         .def(
             "enable_debug_mode",
-            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::enable_debug_mode)，
+            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::enable_debug_mode))
         .def(
             "super_kernel_optimize",
             [](c10_npu::NPUGraph& self,

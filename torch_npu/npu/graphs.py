@@ -389,7 +389,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
         self._validate_options("debug_options", debug_options)
         return super().super_kernel_optimize(optimize_options, debug_options)
 
-    def _validate_options(self, option_name:str, options=None):
+    def _validate_options(self, option_name, options=None):
         if options is None:
             return
 
@@ -419,6 +419,9 @@ class NPUGraph(torch_npu._C._NPUGraph):
         }
 
         for key, value in options.items():
+            if option_name not in valid_options:
+                raise RuntimeError(f"Invalid {option_name} param.", pta_error(ErrCode.PARAM))
+
             if key not in valid_options[option_name]:
                 raise RuntimeError(f"Invalid {option_name} param key: '{key}'.", pta_error(ErrCode.PARAM))
 
