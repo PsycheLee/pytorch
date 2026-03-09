@@ -12,6 +12,7 @@ class NPUSizeHintBuckets:
     _original_cache_dir = None
     _is_patched = False
     _current_inputs = None
+    _dynamo_patched = False
 
     @classmethod
     def set_buckets(cls, buckets):
@@ -80,6 +81,13 @@ class NPUSizeHintBuckets:
     @classmethod
     def get_current_inputs(cls):
         return cls._current_inputs
+    
+    @classmethod
+    def set_current_bucket(cls, bucket_id, inputs, cache_dir):
+        cls._current_bucket_id = bucket_id
+        cls._current_inputs = inputs
+        cls._base_cache_dir = cache_dir
+        print(f"[NPU_BUCKET] Set current bucket: {bucket_id}, cache_dir: {cache_dir}")
 
     @classmethod
     def set_base_cache_dir(cls, cache_dir):
@@ -105,7 +113,6 @@ class NPUSizeHintBuckets:
 
 
 _original_size_hint = None
-_original_evaluate_expr = None
 
 
 def _init_buckets_from_env():
@@ -121,8 +128,56 @@ def _init_buckets_from_env():
 _init_buckets_from_env()
 
 
+def patch_dynamo_compile():
+    """Patch Dynamo 的 _compile_inner 函数，在每次编译时注入 bucket guard"""
+    
+    if NPUSizeHintBuckets._dynamo_patched:
+        return
+    
+    try:
+        import torch._dynamo.convert_frame as convert_frame
+        
+        if not hasattr(convert_frame.ConvertFrameAssert, '_compile_inner_orig'):
+            convert_frame.ConvertFrameAssert._compile_inner_orig = convert_frame.ConvertFrameAssert._compile_inner
+            
+            def patched_compile_inner(self, code, one_graph, hooks, transform):
+                buckets = NPUSizeHintBuckets.get_buckets()
+                
+                if buckets:
+                    inputs = NPUSizeHintBuckets.get_current_inputs()
+                    bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+                    
+                    print(f"[NPU_BUCKET] _compile_inner called: bucket_id={bucket_id}, inputs={inputs}")
+                    
+                    if inputs:
+                        for x in inputs:
+                            if hasattr(x, "shape"):
+                                for s in x.shape:
+                                    if not isinstance(s, int) and hasattr(s, "node"):
+                                        shape_env = s.node.shape_env
+                                        if shape_env is not None:
+                                            real_val = shape_env.size_hint(s)
+                                            boundary = NPUSizeHintBuckets.get_boundary(real_val)
+                                            
+                                            if boundary != "dyn":
+                                                try:
+                                                    guard_expr = sympy.Le(s, boundary)
+                                                    shape_env.evaluate_expr(guard_expr)
+                                                    print(f"[NPU_BUCKET] Injected Guard: {s} <= {boundary}")
+                                                except Exception as e:
+                                                    print(f"[NPU_BUCKET] Guard injection error: {e}")
+                
+                return convert_frame.ConvertFrameAssert._compile_inner_orig(self, code, one_graph, hooks, transform)
+            
+            convert_frame.ConvertFrameAssert._compile_inner = patched_compile_inner
+            NPUSizeHintBuckets._dynamo_patched = True
+            print("[NPU_BUCKET] Patched Dynamo _compile_inner")
+    except Exception as e:
+        print(f"[NPU_BUCKET] Failed to patch Dynamo: {e}")
+
+
 def patch_inductor_size_hints():
-    global _original_evaluate_expr
+    global _original_size_hint
     
     if NPUSizeHintBuckets._is_patched:
         return
@@ -146,36 +201,10 @@ def patch_inductor_size_hints():
 
     ShapeEnv.size_hint = npu_size_hint_proxy
     
-    _original_evaluate_expr = ShapeEnv.evaluate_expr
-    
-    @functools.wraps(_original_evaluate_expr)
-    def npu_evaluate_expr_proxy(self, orig_expr, *args, **kwargs):
-        buckets = NPUSizeHintBuckets.get_buckets()
-        
-        if buckets and NPUSizeHintBuckets._current_inputs is not None:
-            try:
-                for x in NPUSizeHintBuckets._current_inputs:
-                    if hasattr(x, "shape"):
-                        for s in x.shape:
-                            if not isinstance(s, int) and hasattr(s, "node"):
-                                shape_env = s.node.shape_env
-                                if shape_env is self:
-                                    real_val = shape_env.size_hint(s)
-                                    boundary = NPUSizeHintBuckets.get_boundary(real_val)
-                                    
-                                    if boundary != "dyn":
-                                        guard_expr = sympy.Le(s, boundary)
-                                        print(f"[NPU_BUCKET] Injecting Guard in evaluate_expr: {s} <= {boundary}")
-                                        _original_evaluate_expr(self, guard_expr, *args, **kwargs)
-            except Exception as e:
-                print(f"[NPU_BUCKET] Error injecting guard: {e}")
-        
-        return _original_evaluate_expr(self, orig_expr, *args, **kwargs)
-
-    ShapeEnv.evaluate_expr = npu_evaluate_expr_proxy
+    patch_dynamo_compile()
     
     NPUSizeHintBuckets._is_patched = True
-    print("[NPU_BUCKET] ShapeEnv.size_hint and evaluate_expr have been safely patched.")
+    print("[NPU_BUCKET] ShapeEnv.size_hint has been patched.")
 
 
 def setup_bucket_cache_dir(bucket_id):
