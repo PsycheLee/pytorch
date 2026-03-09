@@ -189,13 +189,29 @@ def patch_inductor_size_hints():
         
         print(f"[NPU_BUCKET] size_hint called: expr={expr}, result={result}, type={type(result)}")
         
+        bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+        
         try:
-            int_result = int(result)
-            if isinstance(int_result, int) and not isinstance(int_result, bool):
-                hint = NPUSizeHintBuckets.get_hint(int_result)
-                bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
-                print(f"[NPU_BUCKET] size_hint: {int_result} -> {hint}, bucket_id={bucket_id}")
-                return sympy.Integer(hint)
+            if hasattr(result, '__int__'):
+                int_result = int(result)
+                if isinstance(int_result, int) and not isinstance(int_result, bool):
+                    hint = NPUSizeHintBuckets.get_hint(int_result)
+                    print(f"[NPU_BUCKET] size_hint: {int_result} -> {hint}, bucket_id={bucket_id}")
+                    
+                    if bucket_id is not None:
+                        try:
+                            if hasattr(expr, 'free_symbols'):
+                                for sym in expr.free_symbols:
+                                    if hasattr(sym, 'name') and sym.name.startswith('s'):
+                                        boundary = NPUSizeHintBuckets.get_boundary(int_result)
+                                        if boundary != "dyn":
+                                            guard_expr = sympy.Le(sym, boundary)
+                                            print(f"[NPU_BUCKET] Injecting Guard: {sym} <= {boundary}")
+                                            self.evaluate_expr(guard_expr)
+                        except Exception as e:
+                            print(f"[NPU_BUCKET] Guard injection error: {e}")
+                    
+                    return sympy.Integer(hint)
         except Exception as e:
             print(f"[NPU_BUCKET] size_hint error: {e}")
         
