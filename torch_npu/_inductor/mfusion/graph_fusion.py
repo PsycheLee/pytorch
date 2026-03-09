@@ -515,18 +515,10 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     mlir_str = str(mlir_module)
     _mfusion_print_mlir(mlir_str, "# After fx -> torch-mlir, MLIR Module:")
 
-    # 2.graph fusion
+    # 2.graph fusion (no longer skip when output has None; SSA dominance fixed in convert-mfuse-to-torch)
     skip_mfusion = os.getenv("MFUSION_SKIP_FUSION", "0") == "1"
-    output_has_none = _graph_output_has_none(gm)
-    if output_has_none:
-        skip_mfusion = True
-        logger.warning(
-            "SKIP mfusion for this graph (output contains None; "
-            "convert-mfuse-to-torch can produce 'operand does not dominate' error)."
-        )
     if skip_mfusion:
-        if not output_has_none:
-            logger.warning("SKIP mfusion...")
+        logger.warning("SKIP mfusion...")
         fused_mlir_str = mlir_str
     else:
         from mfusion.torch.inductor import fuse_and_optimize
