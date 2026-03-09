@@ -2,7 +2,7 @@ import pytest
 import torch
 import torch_npu
 import torch_npu._inductor
-from torch.testing._internal.common_utils import run_tests
+from torch.testing._internal.common_utils import run_tests, instantiate_parametrized_tests
 from testutils import TestUtils
 from typing import Any, List, Optional, Sequence, Tuple, Union
 from torch_npu._inductor.cpp_builder import get_cpp_torch_device_options
@@ -35,6 +35,7 @@ class TestCppBuilder(TestUtils):
         self.assertEqual(libraries_acc, libraries)
         self.assertEqual(passthough_args_acc, passthough_args)
 
+instantiate_parametrized_tests(TestCppBuilder)
 
 if __name__ == "__main__":
     run_tests()
