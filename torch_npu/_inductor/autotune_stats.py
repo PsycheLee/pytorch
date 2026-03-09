@@ -29,12 +29,6 @@ class AutotuneStatsManager:
             create_now=True
         )
 
-        self.register_csv(
-            "config-stats",
-            ["Kernel", "Config", "CompileTime_ms",
-             "BenchmarkTime_us", "Status", "ErrorReason"],
-            create_now=False
-        )
 
     def _get_run_ts(self):
         """

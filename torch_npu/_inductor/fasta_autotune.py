@@ -1647,19 +1647,6 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         for k, v in timing_infos.items():
             self.coordesc_tuner.cache_benchmark_result(k.config, v[0])
 
-        # CONFIG STATS: log successfully benchmarked configs
-        if stats.enabled:
-            for launcher, timing_info in timing_infos.items():
-                cfg = launcher.config
-                config_info = str({
-                    **cfg.kwargs,
-                    'from_expert': getattr(cfg, 'from_expert', None),
-                    'real_ub_size': getattr(cfg, 'real_ub_size', None),
-                })
-                compile_time = getattr(cfg, 'compile_time_ms', None)
-                timing_us = timing_info[0]  # mean timing in microseconds
-                stats.write("config-stats", [self.get_fn_name(), config_info, compile_time, timing_us, "benchmarked"])
-
         return timing_infos
 
     def bench_event(self, launcher, *args, **kwargs):
