@@ -6061,6 +6061,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(
                                     stream.stream(false),
                                     torch_npu::profiler::DOMAIN_COMMUNICATION);
 #endif
+                                if (c10_npu::is_core_control_enabled) {
+                                        c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                                    }
                                 auto hccl_result = HcclRecv(outputDataPtr, numel, hcclType,
                                     static_cast<uint32_t>(r), comm, stream.stream(false));
                                 *is_dispatched = true;
@@ -6217,6 +6220,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                                         stream.stream(false),
                                         torch_npu::profiler::DOMAIN_COMMUNICATION);
 #endif
+                                    if (c10_npu::is_core_control_enabled) {
+                                            c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                                        }
                                     auto hccl_result = HcclSend(inputDataPtr, numel, hcclType,
                                         static_cast<uint32_t>(r), comm, stream.stream(false));
                                     *is_dispatched = true;
@@ -6271,7 +6277,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                         getMstxHcclMsg("HcclScatter", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                         torch_npu::profiler::DOMAIN_COMMUNICATION);
 #endif
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                    if (c10_npu::is_core_control_enabled) {
+                            c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                        }
                     auto hccl_result = hcclScatter(inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream.stream(false));
                     *is_dispatched = true;
                     return hccl_result;
@@ -6726,6 +6734,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                                 stream.stream(false),
                                 torch_npu::profiler::DOMAIN_COMMUNICATION);
 #endif
+                            if (c10_npu::is_core_control_enabled) {
+                                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                                }
                             auto hccl_result = HcclSend(inputDataPtr, numel, hcclType,
                                 static_cast<uint32_t>(r), comm, stream.stream(false));
                             *is_dispatched = true;
@@ -6782,6 +6793,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                                        inputhcclDataType, comm, stream.id(), -1, -1),
                         stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
 #endif
+                    if (c10_npu::is_core_control_enabled) {
+                            c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                        }
                     auto hccl_result = hcclAlltoAllV(
                         inputDataPtr,
                         input_counts.data(),
