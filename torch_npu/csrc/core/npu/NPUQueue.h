@@ -130,6 +130,7 @@ private:
   int efd_empty;
   c10::DeviceIndex device_idx;
   std::string error_msg;
+  std::mutex mu_error_msg;
 
 private:
   sring_idx read_idx;
