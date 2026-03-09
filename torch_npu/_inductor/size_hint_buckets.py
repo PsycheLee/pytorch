@@ -146,32 +146,15 @@ def patch_dynamo_compile():
                 
                 print(f"[NPU_BUCKET] ConvertFrameAssert.__call__ called: buckets={bool(buckets)}, cache_entry={cache_entry is not None}")
                 
-                if buckets:
-                    inputs = NPUSizeHintBuckets.get_current_inputs()
-                    bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
-                    
-                    print(f"[NPU_BUCKET] bucket_id={bucket_id}, inputs={inputs is not None}")
-                    
-                    if inputs:
-                        for x in inputs:
-                            if hasattr(x, "shape"):
-                                for s in x.shape:
-                                    print(f"[NPU_BUCKET] Processing dim: {s}, type: {type(s)}")
-                                    if not isinstance(s, int) and hasattr(s, "node"):
-                                        shape_env = s.node.shape_env
-                                        if shape_env is not None:
-                                            real_val = shape_env.size_hint(s)
-                                            boundary = NPUSizeHintBuckets.get_boundary(real_val)
-                                            
-                                            print(f"[NPU_BUCKET] real_val={real_val}, boundary={boundary}")
-                                            
-                                            if boundary != "dyn":
-                                                try:
-                                                    guard_expr = sympy.Le(s, boundary)
-                                                    shape_env.evaluate_expr(guard_expr)
-                                                    print(f"[NPU_BUCKET] Injected Guard: {s} <= {boundary}")
-                                                except Exception as e:
-                                                    print(f"[NPU_BUCKET] Guard injection error: {e}")
+                bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+                
+                if buckets and bucket_id is not None:
+                    try:
+                        import torch._inductor.config as conf
+                        conf.fx_graph_cache = False
+                        print(f"[NPU_BUCKET] Disabled fx_graph_cache for bucket: {bucket_id}")
+                    except Exception as e:
+                        print(f"[NPU_BUCKET] Error disabling fx_graph_cache: {e}")
                 
                 return convert_frame.ConvertFrameAssert._call_orig(self, frame, cache_entry, hooks, frame_state, skip=skip)
             
@@ -202,12 +185,17 @@ def patch_inductor_size_hints():
     
     @functools.wraps(_original_size_hint)
     def npu_size_hint_proxy(self, expr, *args, **kwargs):
-        real_hint = _original_size_hint(self, expr, *args, **kwargs)
+        result = _original_size_hint(self, expr, *args, **kwargs)
         
-        if isinstance(real_hint, int) and not isinstance(real_hint, bool):
-            return NPUSizeHintBuckets.get_hint(real_hint)
+        print(f"[NPU_BUCKET] size_hint called: expr={expr}, result={result}")
         
-        return real_hint
+        if isinstance(result, int) and not isinstance(result, bool):
+            hint = NPUSizeHintBuckets.get_hint(result)
+            bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+            print(f"[NPU_BUCKET] size_hint: {result} -> {hint}, bucket_id={bucket_id}")
+            return hint
+        
+        return result
 
     ShapeEnv.size_hint = npu_size_hint_proxy
     
