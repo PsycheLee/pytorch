@@ -1,11 +1,12 @@
+from typing import Any, List, Optional, Sequence, Tuple, Union
 import pytest
 import torch
-import torch_npu
-import torch_npu._inductor
 from torch.testing._internal.common_utils import run_tests, instantiate_parametrized_tests
 from testutils import TestUtils
-from typing import Any, List, Optional, Sequence, Tuple, Union
+import torch_npu
+import torch_npu._inductor
 from torch_npu._inductor.cpp_builder import get_cpp_torch_device_options
+
 
 class TestCppBuilder(TestUtils):
     def test_cpp_builder(self):
