@@ -8,7 +8,7 @@
 - 建议或实现新功能。
 - 改进或扩展文档。
 - 审查Pull Request并协助其他贡献者。
-- 传播项目：在博客文章、社交媒体上分享msServiceProfiler，或给仓库点个⭐。
+- 传播项目：在博客文章、社交媒体上分享PyTorch，或给仓库点个⭐。
 
 ## 寻找可贡献的问题  
 
@@ -74,6 +74,7 @@ cd pytorch
 #### 代码测试
 
 通过具体示例，完成PyTorch的功能测试。
+**单用例测试**
 
 1.  编写测试脚本。
 
@@ -148,6 +149,18 @@ cd pytorch
     ```
     python3.7 test_add.py
     ```
+**全量用例测试**
+
+```bash
+cd ci
+./build.sh
+```
+
+运行全量测试
+
+```bash
+python assess_control_test.py
+```
 
 #### 门禁异常处理
 
@@ -238,7 +251,7 @@ cd pytorch
 
 ## 许可证
 
-   通过向本项目贡献代码，您同意您的贡献将按照项目的许可证进行授权。详见[LICENSE](//LICENSE)文件。
+   通过向本项目贡献代码，您同意您的贡献将按照项目的许可证进行授权。详见[LICENSE](LICENSE)文件。
 
 ## 致谢
 
