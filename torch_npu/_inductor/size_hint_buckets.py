@@ -1,6 +1,7 @@
 import os
 import torch
 import sympy
+import functools
 
 
 class NPUSizeHintBuckets:
@@ -8,25 +9,31 @@ class NPUSizeHintBuckets:
     _current_bucket_id = None
     _base_cache_dir = None
     _original_cache_dir = None
+    _is_patched = False
 
     @classmethod
     def set_buckets(cls, buckets):
-        if buckets:
-            cls._buckets = sorted(buckets)
-        else:
-            cls._buckets = []
+        cls._buckets = sorted(buckets) if buckets else []
 
     @classmethod
     def get_buckets(cls):
         return cls._buckets
 
     @classmethod
+    def get_boundary(cls, val):
+        if not cls._buckets or not isinstance(val, int):
+            return "dyn"
+        for b in cls._buckets:
+            if val <= b:
+                return b
+        return cls._buckets[-1]
+
+    @classmethod
     def get_hint(cls, real_val):
         if not cls._buckets or not isinstance(real_val, int):
             return real_val
-        
         for b in cls._buckets:
-            if real_val < b:
+            if real_val <= b:
                 return b // 2
         return cls._buckets[-1]
 
@@ -34,9 +41,8 @@ class NPUSizeHintBuckets:
     def get_bucket_index(cls, real_val):
         if not cls._buckets or not isinstance(real_val, int):
             return -1
-        
         for i, b in enumerate(cls._buckets):
-            if real_val < b:
+            if real_val <= b:
                 return i
         return len(cls._buckets)
 
@@ -103,15 +109,11 @@ def _init_buckets_from_env():
 _init_buckets_from_env()
 
 
-def _get_bucket_upper_bound(bucket_index, buckets):
-    if bucket_index < 0 or bucket_index >= len(buckets):
-        return None
-    return buckets[bucket_index]
-
-
 def patch_inductor_size_hints():
-    global _original_size_hint
+    if NPUSizeHintBuckets._is_patched:
+        return
     
+    global _original_size_hint
     if _original_size_hint is not None:
         return
     
@@ -119,32 +121,34 @@ def patch_inductor_size_hints():
     
     _original_size_hint = ShapeEnv.size_hint
 
+    @functools.wraps(_original_size_hint)
     def npu_size_hint_proxy(self, expr, *args, **kwargs):
         real_hint = _original_size_hint(self, expr, *args, **kwargs)
         
-        buckets = NPUSizeHintBuckets.get_buckets()
-        if not buckets:
-            return real_hint
+        if isinstance(real_hint, int) and not isinstance(real_hint, bool):
+            return NPUSizeHintBuckets.get_hint(real_hint)
         
-        if not isinstance(real_hint, int) or isinstance(real_hint, bool):
-            return real_hint
-        
-        bucketed_hint = NPUSizeHintBuckets.get_hint(real_hint)
-        bucket_index = NPUSizeHintBuckets.get_bucket_index(real_hint)
-        
-        if bucket_index >= 0:
-            upper_bound = _get_bucket_upper_bound(bucket_index, buckets)
-            if upper_bound is not None:
-                try:
-                    guard_expr = sympy.Le(expr, upper_bound)
-                    self.evaluate_expr(guard_expr)
-                    print(f"[NPU_BUCKET] Applied Guard: {expr} <= {upper_bound}")
-                except Exception as e:
-                    print(f"[NPU_BUCKET] Guard injection failed: {e}")
-        
-        return bucketed_hint
+        return real_hint
 
     ShapeEnv.size_hint = npu_size_hint_proxy
+    NPUSizeHintBuckets._is_patched = True
+    print("[NPU_BUCKET] ShapeEnv.size_hint has been safely patched.")
+
+
+def inject_bucket_guards(example_inputs):
+    for x in example_inputs:
+        if hasattr(x, "shape"):
+            for s in x.shape:
+                if not isinstance(s, int) and hasattr(s, "node"):
+                    shape_env = s.node.shape_env
+                    if shape_env is not None:
+                        real_val = shape_env.size_hint(s)
+                        boundary = NPUSizeHintBuckets.get_boundary(real_val)
+                        
+                        if boundary != "dyn":
+                            guard_expr = sympy.Le(s, boundary)
+                            shape_env.evaluate_expr(guard_expr)
+                            print(f"[NPU_BUCKET] Applied Guard: {s} <= {boundary}")
 
 
 def unpatch_inductor_size_hints():
@@ -157,6 +161,7 @@ def unpatch_inductor_size_hints():
     
     ShapeEnv.size_hint = _original_size_hint
     _original_size_hint = None
+    NPUSizeHintBuckets._is_patched = False
 
 
 def setup_bucket_cache_dir(bucket_id):
