@@ -11,11 +11,6 @@ import torch_npu
 log = logging.getLogger("torch._inductor")
 
 
-# Not good implementation, but no other way
-def get_current_raw_stream(device):
-    return torch.npu.current_stream(device).npu_stream
-
-
 def patch_is_same_tensor():
     from torch._subclasses.fake_tensor import FakeTensor
 
@@ -82,17 +77,6 @@ def patch_has_triton():
 
     torch.utils._triton.has_triton = has_triton
     torch._inductor.scheduler.has_triton = has_triton
-
-
-def patch_expr_fits_within_32bit():
-    def npu_expr_fits_within_32bit(e: sympy.Expr) -> bool:
-        return False
-
-    from torch._inductor import utils
-    from torch._inductor.codegen import simd, triton_utils
-    utils.expr_fits_within_32bit = npu_expr_fits_within_32bit
-    simd.expr_fits_within_32bit = npu_expr_fits_within_32bit
-    triton_utils.expr_fits_within_32bit = npu_expr_fits_within_32bit
 
 
 def disable_foreach():

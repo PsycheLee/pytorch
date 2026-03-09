@@ -79,7 +79,6 @@ from torch_npu.npu._backends import get_soc_version
 from .. import config as inductor_npu_config
 
 from .kernel_analysis import IndexAnalysis, ReductionAnalysis
-from .npu_kernel_features import NumelList
 from .triton_utils import NPUKernelType
 from .. import npu_triton_heuristics
 
@@ -249,25 +248,6 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
 
         var.mask_vars = indexing.mask_vars
         return var
-
-
-def group_fn(self, sizes):
-    groups = list()
-    for s in sizes:
-        if not s:
-            groups.append(1)
-        elif isinstance(s, list):
-            group = flatten(s)
-            groups.append(NumelList(tuple(group)) if isinstance(group, list) else group)
-        else:
-            groups.append(s)
-    return tuple(groups)
-
-
-@staticmethod
-def select_index_dtype(node_schedule, numel, reduction_numel):
-    return "tl.int32"
-
 
 class IterationRangesEntryNPUIndex(IterationRangesEntry):
     def __init__(
@@ -1907,9 +1887,6 @@ class NPUIndexTritonKernel(TritonKernel):
         sv = V.graph.sizevars
         new_ranges: List[List[sympy.Expr]] = [[] for _ in groups]
         remaining = [sv.simplify(g) for g in groups]
-        for i, group in enumerate(remaining):
-            if isinstance(group, (list, tuple)):
-                remaining[i] = NumelList(group).numels()
 
         var_count = itertools.count()
 
@@ -1930,11 +1907,6 @@ class NPUIndexTritonKernel(TritonKernel):
                 return expr
 
             return getter
-
-        def size_hints(group):
-            if isinstance(group, (list, tuple)):
-                return sv.size_hint(NumelList(group).numels())
-            return sv.size_hint(group)
 
         def add_multiple_range(size, return_getters):
             # need to break size in multiple
