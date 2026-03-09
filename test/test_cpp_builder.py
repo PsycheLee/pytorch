@@ -22,14 +22,6 @@ class TestCppBuilder(TestUtils):
             aot_mode=False,
             compile_only=False
         )
-        print("Definations:", definations)
-        print("Include dirs:", include_dirs)
-        print("cflags:", cflags)
-        print("cflags:", cflags)
-        print("ldflags:", ldflags)
-        print("libraries_dirs:", libraries_dirs)
-        print("Libraries:", libraries)
-        print("passthough_args:", passthough_args)
         # get accurate results 
         definations_acc: List[str] = []
         definations_acc.append("USE_NPU")
