@@ -94,7 +94,6 @@ def graph_task_update_end(stream):
     _graph_task_update_end(stream)
 
 
-@torch.library.custom_op("npu::super_kernel_scope_begin", mutates_args=())
 def super_kernel_scope_begin(scope_name: str) -> None:
     _super_kernel_scope_begin(scope_name)
 
@@ -104,7 +103,6 @@ def super_kernel_scope_begin_meta(scope_name):
     return None
 
 
-@torch.library.custom_op("npu::super_kernel_scope_end", mutates_args=())
 def super_kernel_scope_end(scope_name: str) -> None:
     _super_kernel_scope_end(scope_name)
 
@@ -376,13 +374,13 @@ class NPUGraph(torch_npu._C._NPUGraph):
         r"""Calls a function to optimize graph by super kernel.
 
         Arguments:
-            optimize_options (optional): Supported Keys and Values:
-                preload_code (int: 0, 1, 2) - Controls code preloading strategy.
-                split_mode (int: 1, 2, 3, 4) - Controls kernel splitting mode for better performance.
-                stream_fusion (int: 0, 1) - Enables/disables stream fusion optimization.
+            optimize_options (optional):
+                preload_code (int) - Controls code preloading strategy.
+                split_mode (int) - Controls kernel splitting mode for better performance.
+                stream_fusion (int) - Enables/disables stream fusion optimization.
 
-            debug_options (optional): Supported Keys and Values:
-                debug_sync_all (int: 0, 1) - Enables debug synchronization for all operations.
+            debug_options (optional):
+                debug_sync_all (int) - Enables debug synchronization for all operations.
                 debug_dcci_disable_on_kernel (string) - Comma-separated list of kernel names to disable optimization.
         """
         self._validate_options("optimize_options", optimize_options)

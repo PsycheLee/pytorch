@@ -60,29 +60,35 @@ public:
     void processInitOption(const std::string& key, int value)
     {
         static const std::unordered_map<std::string, std::function<void(aclskOption&, int)>> optionHandlers = {
-            {"preload_code", [](aclskOption& opt, int val) {
+            {"preload_code", [](int val) {
+                aclskOption opt = {};
                 opt.optionType = aclskOptionType::PRELOAD_CODE;
                 opt.preload.preloadMode = static_cast<uint32_t>(val);
+                return opt;
             }},
-            {"split_mode", [](aclskOption& opt, int val) {
+            {"split_mode", [](int val) {
+                aclskOption opt = {};
                 opt.optionType = aclskOptionType::SPLIT_MODE;
                 opt.splitMode.splitCnt = static_cast<uint32_t>(val);
+                return opt;
             }},
-            {"stream_fusion", [](aclskOption& opt, int val) {
+            {"stream_fusion", [](int val) {
+                aclskOption opt = {};
                 opt.optionType = aclskOptionType::STREAM_FUSION;
                 opt.streamFusion.streamFusion = static_cast<uint32_t>(val);
+                return opt;
             }},
-            {"debug_sync_all", [](aclskOption& opt, int val) {
+            {"debug_sync_all", [](int val) {
+                aclskOption opt = {};
                 opt.optionType = aclskOptionType::DEBUG_SYNC_ALL;
                 opt.debugSync.debugSyncAll = static_cast<uint32_t>(val);
+                return opt;
             }}
         };
 
         auto it = optionHandlers.find(key);
         if (it != optionHandlers.end()) {
-            aclskOption opt = {};
-            it->second(opt, value);
-            optionsVec.push_back(opt);
+            optionsVec.push_back(it->second(value));
         }
     }
 
