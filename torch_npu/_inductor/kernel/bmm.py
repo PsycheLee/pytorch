@@ -58,7 +58,7 @@ def _register_npu_inductor_bmm():
     def tuned_bmm(mat1, mat2, *, layout=None):
         # not support lowering bmm for cpp_wrapper yet
         if V.graph.cpp_wrapper:
-            return fallback_handler(aten.bmm.default)(mat1, mat2, layout=layout)
+            return fallback_handler(aten.bmm.default)(mat1, mat2)
 
         if all(x.get_device().type == "cpu" for x in [mat1, mat2]):
             # decompose to small ops when memory bound
