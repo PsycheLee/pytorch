@@ -9,7 +9,6 @@ from transformers import (
     TrainingArguments,
     Trainer,
     DataCollatorForLanguageModeling,
-    TrainerCallback
 )
 from peft import (
     LoraConfig,
