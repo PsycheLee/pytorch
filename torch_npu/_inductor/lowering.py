@@ -6,16 +6,6 @@ from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper, StorageBox, View
 from torch._inductor.ir import Reduction, Pointwise
-from torch._inductor.lowering import sum_, var_mean_sum_
-from torch._inductor.ops_handler import ReductionType
-from torch._inductor.utils import sympy_product
-from torch._prims_common import (
-    is_boolean_dtype,
-    is_integer_dtype,
-    get_computation_dtype,
-    ELEMENTWISE_TYPE_PROMOTION_KIND,
-    Number
-)
 from torch._inductor.lowering import (
     lowerings,
     make_fallback,
@@ -26,14 +16,25 @@ from torch._inductor.lowering import (
     squeeze as squeeze_pt,
     square as square_pt,
     sub as sub_pt,
+    sum_,
     fallback_handler,
     _make_reduction_inner,
     _validate_reduction_axis,
     _validate_dim as _validate_dim_pt,
+    var_mean_sum_,
     get_promoted_dtype,
     add as add_pt,
     rsqrt as rsqrt_pt,
     mul as mul_pt
+)
+from torch._inductor.ops_handler import ReductionType
+from torch._inductor.utils import sympy_product
+from torch._prims_common import (
+    is_boolean_dtype,
+    is_integer_dtype,
+    get_computation_dtype,
+    ELEMENTWISE_TYPE_PROMOTION_KIND,
+    Number
 )
 
 from torch._inductor.lowering import (unsqueeze as unsqueeze_pt, index_put_as_masked_fill, index_put_fallback, needs_fallback_due_to_atomic_add_limitations, view as view_pt, check_and_broadcast_indices, index_output_size_and_inner_fn, expand as expand_pt, clone, new_empty, scatter_fallback, full_like as full_like_pt)
