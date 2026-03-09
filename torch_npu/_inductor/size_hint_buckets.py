@@ -13,6 +13,7 @@ class NPUSizeHintBuckets:
     _is_patched = False
     _current_inputs = None
     _dynamo_patched = False
+    _in_guard_injection = False
 
     @classmethod
     def set_buckets(cls, buckets):
@@ -191,6 +192,9 @@ def patch_inductor_size_hints():
         
         bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
         
+        if NPUSizeHintBuckets._in_guard_injection:
+            return result
+        
         try:
             if hasattr(result, '__int__'):
                 int_result = int(result)
@@ -200,6 +204,7 @@ def patch_inductor_size_hints():
                     
                     if bucket_id is not None:
                         try:
+                            NPUSizeHintBuckets._in_guard_injection = True
                             if hasattr(expr, 'free_symbols'):
                                 for sym in expr.free_symbols:
                                     if hasattr(sym, 'name') and sym.name.startswith('s'):
@@ -210,6 +215,8 @@ def patch_inductor_size_hints():
                                             self.evaluate_expr(guard_expr)
                         except Exception as e:
                             print(f"[NPU_BUCKET] Guard injection error: {e}")
+                        finally:
+                            NPUSizeHintBuckets._in_guard_injection = False
                     
                     return sympy.Integer(hint)
         except Exception as e:
