@@ -13,6 +13,7 @@ from enum import IntEnum, unique
 import inspect
 import os
 import warnings
+import torch
 import torch_npu
 import torch_npu._C
 from torch_npu.utils._path_manager import PathManager
@@ -213,10 +214,11 @@ class _call_once_class:
 
 @_call_once_class
 def set_device_limit(device, cube_num=-1, vector_num=-1):
-    from torch_npu.npu import device_count
     device_id = _get_device_index(device, optional=True)
-    if device_id < 0 or device_id >= device_count():
-        raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
+    if not torch._dynamo.is_compiling():
+        from torch_npu.npu import device_count
+        if device_id < 0 or device_id >= device_count():
+            raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     torch_npu.npu._lazy_init()
     if cube_num != -1:
         torch_npu._C._npu_set_device_res_limit(device_id, 0, cube_num)
