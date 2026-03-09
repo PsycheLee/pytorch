@@ -39,6 +39,11 @@ torch_non_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu._set_rng_state_offset",
         "torch.npu._get_current_allocator",
         "torch.npu.is_bf16_supported",
+        "torch.npu.set_device_limit",
+        "torch.npu.get_device_limit",
+        "torch.npu.set_stream_limit",
+        "torch.npu.reset_stream_limit",
+        "torch.npu.get_stream_limit",
     ],
     TorchInGraphFunctionVariable,
 )
@@ -59,6 +64,7 @@ torch_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch_npu._C._npu_setDevice",
         "torch_npu._C._npu_setMemoryFraction",
         "torch_npu._C._npu_synchronize",
+        "torch_npu._C._npu_set_device_res_limit",
     ],
     TorchInGraphFunctionVariable,
 )
@@ -72,7 +78,7 @@ skip_functions_npu = dict.fromkeys(
         "torch.npu.amp.autocast_mode.custom_bwd",
         "torch.npu.amp.autocast_mode.custom_fwd",
         "torch_npu._C._npu_resetAccumulatedMemoryStats",
-        
+
     ],
     SkipFunctionVariable
 )
