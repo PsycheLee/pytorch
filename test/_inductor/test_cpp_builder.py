@@ -1,5 +1,5 @@
+from typing import List
 from torch.testing._internal.common_utils import run_tests, instantiate_parametrized_tests
-from typing import Optional, List
 from testutils import TestUtils
 import torch_npu
 import torch_npu._inductor
