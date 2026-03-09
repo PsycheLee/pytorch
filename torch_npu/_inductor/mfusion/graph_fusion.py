@@ -458,6 +458,17 @@ def _format_sympy_list(items) -> str:
     return "[" + ", ".join(pexpr(item) for item in items) + "]"
 
 
+def _graph_output_has_none(gm: GraphModule) -> bool:
+    """True if the graph output tuple contains any None (e.g. backward grad_outputs)."""
+    for node in gm.graph.nodes:
+        if node.op == "output":
+            args = node.args[0]
+            if not isinstance(args, (list, tuple)):
+                args = [args]
+            return any(a is None for a in args)
+    return False
+
+
 def mfusion_graph_fusion(graph: Graph) -> None:
     from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
         import_mlir_module_from_fx,
@@ -482,6 +493,17 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     debug_meta = os.getenv("MFUSION_GRAPH_FUSION_DEBUG_META", "0") == "1"
     # snapshot = _mfusion_snapshot_metas(gm, debug_meta=debug_meta)
 
+    # Record original output structure when output contains None (restore after roundtrip so backward returns correct count)
+    original_output_args = None
+    valid_positions = None
+    output_node_pre = next((n for n in gm.graph.nodes if n.op == "output"), None)
+    if output_node_pre:
+        args_pre = output_node_pre.args[0]
+        args_pre = list(args_pre) if isinstance(args_pre, (list, tuple)) else [args_pre]
+        if any(a is None for a in args_pre):
+            original_output_args = args_pre
+            valid_positions = [i for i, a in enumerate(args_pre) if a is not None]
+
     # 0.Extract inputs for metadata restoration
     example_inputs = [
         node.meta.get("val") for node in graph.nodes if node.op == "placeholder"
@@ -495,8 +517,16 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
     # 2.graph fusion
     skip_mfusion = os.getenv("MFUSION_SKIP_FUSION", "0") == "1"
+    output_has_none = _graph_output_has_none(gm)
+    if output_has_none:
+        skip_mfusion = True
+        logger.warning(
+            "SKIP mfusion for this graph (output contains None; "
+            "convert-mfuse-to-torch can produce 'operand does not dominate' error)."
+        )
     if skip_mfusion:
-        logger.warning("SKIP mfusion...")
+        if not output_has_none:
+            logger.warning("SKIP mfusion...")
         fused_mlir_str = mlir_str
     else:
         from mfusion.torch.inductor import fuse_and_optimize
@@ -516,6 +546,17 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     gm.graph = out_gm.graph
     tokens = subgraph_registry.pop_owner_tokens(out_gm)
     subgraph_registry.attach_tokens(gm, tokens)
+    # Restore original output count by padding None at positions that were None (AOT backward expects fixed count)
+    if original_output_args is not None and valid_positions is not None:
+        out_node = next((n for n in gm.graph.nodes if n.op == "output"), None)
+        if out_node:
+            current = out_node.args[0]
+            current = list(current) if isinstance(current, (list, tuple)) else [current]
+            if len(current) == len(valid_positions) and len(original_output_args) > len(valid_positions):
+                new_output_list = [None] * len(original_output_args)
+                for j, i in enumerate(valid_positions):
+                    new_output_list[i] = current[j]
+                out_node.args = (tuple(new_output_list),)
     _mfusion_print_fx_graph(gm, "# After torch-mlir -> fx, FX Graph:")
 
     # 4.restore meta info
