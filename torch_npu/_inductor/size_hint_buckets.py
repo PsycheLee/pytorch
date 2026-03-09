@@ -191,12 +191,11 @@ def patch_inductor_size_hints():
         
         try:
             int_result = int(result)
-            print(f"[NPU_BUCKET] int_result={int_result}, isinstance={isinstance(int_result, int)}")
             if isinstance(int_result, int) and not isinstance(int_result, bool):
                 hint = NPUSizeHintBuckets.get_hint(int_result)
                 bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
                 print(f"[NPU_BUCKET] size_hint: {int_result} -> {hint}, bucket_id={bucket_id}")
-                return hint
+                return sympy.Integer(hint)
         except Exception as e:
             print(f"[NPU_BUCKET] size_hint error: {e}")
         
