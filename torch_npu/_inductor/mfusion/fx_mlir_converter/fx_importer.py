@@ -128,6 +128,7 @@ def import_mlir_module_from_fx(gm: torch.fx.GraphModule) -> ir.Module:
         valid_args = [a for a in args if a is not None]
         if len(valid_args) != len(args):
             output_node.args = (tuple(valid_args),)
+            gm.recompile()
 
         for arg in valid_args:
             if isinstance(arg, torch.fx.Node):
