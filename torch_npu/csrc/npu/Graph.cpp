@@ -59,7 +59,7 @@ public:
     std::vector<std::vector<char*>> ptrArrayPool;
     void processInitOption(const std::string& key, int value)
     {
-        static const std::unordered_map<std::string, std::function<void(aclskOption&, int)>> optionHandlers = {
+        static const std::unordered_map<std::string, std::function<aclskOption(int)>> optionHandlers = {
             {"preload_code", [](int val) {
                 aclskOption opt = {};
                 opt.optionType = aclskOptionType::PRELOAD_CODE;
