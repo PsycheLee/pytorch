@@ -187,13 +187,17 @@ def patch_inductor_size_hints():
     def npu_size_hint_proxy(self, expr, *args, **kwargs):
         result = _original_size_hint(self, expr, *args, **kwargs)
         
-        print(f"[NPU_BUCKET] size_hint called: expr={expr}, result={result}")
+        print(f"[NPU_BUCKET] size_hint called: expr={expr}, result={result}, type={type(result)}")
         
-        if isinstance(result, int) and not isinstance(result, bool):
-            hint = NPUSizeHintBuckets.get_hint(result)
-            bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
-            print(f"[NPU_BUCKET] size_hint: {result} -> {hint}, bucket_id={bucket_id}")
-            return hint
+        try:
+            int_result = int(result)
+            if isinstance(int_result, int):
+                hint = NPUSizeHintBuckets.get_hint(int_result)
+                bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+                print(f"[NPU_BUCKET] size_hint: {int_result} -> {hint}, bucket_id={bucket_id}")
+                return hint
+        except (ValueError, TypeError):
+            pass
         
         return result
 
