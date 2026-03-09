@@ -68,23 +68,37 @@ class TestMgr:
 
     def load_inductor_a5_ut(self):
         """
-        Load inductor A5 test files from test/_inductor/A5 directory.
+        Load inductor A5 test files based on configuration file.
         
-        This method searches for all test_*.py files in the A5 subdirectory
-        of the inductor test directory and adds them to the test files list.
+        This method reads the test case list from ci/a5_test_list.yaml and
+        loads the corresponding test files from test/_inductor directory.
         
         Raises:
-            FileNotFoundError: If the A5 directory does not exist.
+            FileNotFoundError: If the configuration file or a test file does not exist.
+            yaml.YAMLError: If the YAML file is malformed.
         
         Example:
             >>> test_mgr = TestMgr()
             >>> test_mgr.load_inductor_a5_ut()
             >>> test_files = test_mgr.get_test_files()
         """
-        a5_dir = BASE_DIR / 'test/_inductor/A5'
-        if not a5_dir.exists():
-            raise FileNotFoundError(f"A5 directory not found: {a5_dir}")
-        self.test_files['ut_files'] += [str(i) for i in a5_dir.rglob('test_*.py')]
+        import yaml
+        
+        config_path = BASE_DIR / 'ci/a5_test_list.yaml'
+        if not config_path.exists():
+            raise FileNotFoundError(f"Configuration file not found: {config_path}")
+        
+        with open(config_path, 'r', encoding='utf-8') as f:
+            config = yaml.safe_load(f)
+        
+        test_cases = config.get('test_cases', [])
+        inductor_dir = BASE_DIR / 'test/_inductor'
+        
+        for test_case in test_cases:
+            test_file = inductor_dir / f"{test_case}.py"
+            if not test_file.exists():
+                raise FileNotFoundError(f"Test file not found: {test_file}")
+            self.test_files['ut_files'].append(str(test_file))
 
     def load_op_plugin_ut(self):
         version_path = get_test_torch_version_path()
