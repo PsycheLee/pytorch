@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ATen/ATen.h>
+#include <ATen/native/Resize.h>
 
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
@@ -162,39 +163,6 @@ static void resize_nd_npu(
     resize_impl_npu_(self, sizes, strides);
 }
 
-static inline void checkInBoundsForStorage(
-    c10::IntArrayRef size,
-    c10::IntArrayRef stride,
-    int64_t storage_offset,
-    const caffe2::TypeMeta data_type,
-    const c10::Storage& new_storage)
-{
-    int64_t storage_size_bytes =
-        static_cast<int64_t>(at::detail::computeStorageNbytes(size, stride, data_type.itemsize()));
-    int64_t storage_offset_bytes = storage_offset * static_cast<int64_t>(data_type.itemsize());
-    if (storage_size_bytes == 0) {
-        // NB: (a tensor with arbitrary 0 dims)'s storage can have any numel.
-        return;
-    }
-
-    int64_t new_storage_size_bytes = static_cast<int64_t>(new_storage.nbytes());
-    TORCH_CHECK(
-        storage_size_bytes + storage_offset_bytes <= new_storage_size_bytes,
-        "setStorage: sizes ",
-        size,
-        ", strides ",
-        stride,
-        ","
-        " storage offset ",
-        storage_offset,
-        ", and itemsize ",
-        data_type.itemsize(),
-        " requiring a storage size of ",
-        storage_size_bytes,
-        " are out of bounds for storage of size ",
-        new_storage_size_bytes, OPS_ERROR(ErrCode::PARAM));
-}
-
 inline void setStrided(
     const at::Tensor& self,
     c10::IntArrayRef size,
@@ -208,7 +176,7 @@ inline void setStrided(
                     "got strides: ", stride, OPS_ERROR(ErrCode::PARAM));
     }
     auto* self_ = self.unsafeGetTensorImpl();
-    checkInBoundsForStorage(
+    at::native::checkInBoundsForStorage(
         size, stride, storage_offset, self_->dtype(), self_->storage());
 
     /* storage offset */
