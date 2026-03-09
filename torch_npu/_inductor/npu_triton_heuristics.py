@@ -909,52 +909,6 @@ class NPUCachingAutotuner(CachingAutotuner):
                 self.fn_name = self.kernel_name
         return self.fn_name
 
-    def fallback_to_fx(self, *args, launcher, stream, **kwargs):
-        """
-        Try to fallback kernel to fx graph call according to kernel id.
-        """
-
-        def should_fallback():
-            fallback_id = npu_config.force_fallback_kernel_id
-            if fallback_id != "all" and not isinstance(fallback_id, list):
-                raise RuntimeError("torch_npu._inductor.config.aot_inductor.force_fallback_kernel_id "
-                                   "should be set to 'all' or List, e.g, [1, 2, 10]." + pta_error(ErrCode.VALUE))
-
-            if isinstance(fallback_id, list):
-                kernel_name = self.get_fn_name()
-                try:
-                    kernel_id = int(kernel_name.split("_")[-1])
-                except ValueError:
-                    kernel_id = -1
-                if kernel_id not in fallback_id:
-                    return False
-            return True
-
-        if not should_fallback():
-            return None
-
-        fx_graph_call, _, _, fx_module = self.get_fx_graph_call()
-        if not fx_graph_call:
-            return None
-
-        call_outputs_indices = fx_module.call_args_mapping[fx_module.num_inputs:]
-        fx_args = []
-        for idx in fx_module.call_args_mapping:
-            arg = args[idx]
-            if isinstance(arg, torch.Tensor):
-                fx_arg = clone_preserve_strides(arg).float() if arg.dtype == torch.bfloat16 else clone_preserve_strides(
-                    arg)
-                fx_args.append(fx_arg)
-
-        fx_graph_call(*fx_args)
-        for actual, expected in zip([args[i] for i in call_outputs_indices], fx_args[fx_module.num_inputs:]):
-            if actual.dtype != expected.dtype:
-                expected = expected.to(actual.dtype)
-            actual.copy_(expected)
-        for arg in fx_args:
-            del arg
-        return True
-
     def check_accuracy(self, *args, launcher, grid, stream, **kwargs):
         fx_graph_call, kernel_name, dump_path, fx_module = self.get_fx_graph_call()
         if not fx_graph_call:
@@ -1011,33 +965,9 @@ class NPUCachingAutotuner(CachingAutotuner):
             del arg
         return True
 
-    def debug_kernel_in_run(self, *args, launcher, stream, **kwargs):
-        '''
-        Save tensors for kernel args and outputs before and after kernel execute.
-        These tensors can be load and compared with tensors dumped by aot-inductor cpp runtime.
-        '''
-        dump_path = npu_config.aot_inductor.dump_path_py
-        if not os.path.exists(dump_path):
-            os.makedirs(dump_path)
-
-        idx = next(kernel_idx)
-        fn_name = self.get_fn_name()
-        dump_args = [arg for arg in args if isinstance(arg, torch.Tensor)]
-        torch.npu.synchronize()
-        torch.save(dump_args, f"{dump_path}/{idx}_{fn_name}_before.pt")
-
-        result = super().run(*args, stream=stream, **kwargs)
-
-        torch.npu.synchronize()
-        torch.save(dump_args, f"{dump_path}/{idx}_{fn_name}_after.pt")
-        return result
-
     @functools.lru_cache(None)
     def is_run_debug(self):
-        return (npu_config.dump_fx_graph
-                or npu_config.check_accuracy
-                or npu_config.force_fallback_kernel_id
-                or npu_config.aot_inductor.debug_kernel_in_run)
+        return npu_config.dump_fx_graph or npu_config.check_accuracy
 
     def maybe_run_debug(self, *args, grid_, stream, launcher, **kwargs):
         kernel_name = self.get_fn_name()
@@ -1048,16 +978,6 @@ class NPUCachingAutotuner(CachingAutotuner):
         if npu_config.check_accuracy:
             if self.check_accuracy(*args, launcher=launcher, grid=grid_, stream=stream, **kwargs):
                 return "check_accuracy"
-        elif npu_config.force_fallback_kernel_id:
-            fallback_result = self.fallback_to_fx(*args, launcher=launcher, grid_=grid_, stream=stream, **kwargs)
-            if fallback_result is not None:
-                log.debug(f"fallback kernel {self.get_fn_name()} to fx graph call.")
-                return "force_fallback_kernel_id"
-            else:
-                log.warning(f"kernel {self.get_fn_name()} could not fallback to fx.")
-        elif npu_config.aot_inductor.debug_kernel_in_run:
-            _ = self.debug_kernel_in_run(*args, launcher=launcher, grid_=grid_, stream=stream, **kwargs)
-            return "debug_kernel_in_run"
 
         log.info(f"No debug mode is activated for kernel {kernel_name}.")
         return None

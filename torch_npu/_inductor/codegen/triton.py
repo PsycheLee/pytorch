@@ -79,7 +79,6 @@ from torch_npu.npu._backends import get_soc_version
 from .. import config as inductor_npu_config
 
 from .kernel_analysis import IndexAnalysis, ReductionAnalysis, _deduplicate_vars
-from .npu_kernel_features import NumelList
 from .triton_utils import NPUKernelType
 from .. import npu_triton_heuristics
 
@@ -251,36 +250,19 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         return var
 
 
-def group_fn(self, sizes):
-    groups = list()
-    for s in sizes:
-        if not s:
-            groups.append(1)
-        elif isinstance(s, list):
-            group = flatten(s)
-            groups.append(NumelList(tuple(group)) if isinstance(group, list) else group)
-        else:
-            groups.append(s)
-    return tuple(groups)
-
-
 def get_allow_dynamic():
     from torch._inductor.dependencies import V as V_DYNAMIC
-    
+
     graph = getattr(V_DYNAMIC, "graph", None)
     if graph is None:
         return False
-        
+
     sizevars = getattr(graph, "sizevars", None)
     shape_env = getattr(graph, "shape_env", None) or getattr(sizevars, "shape_env", None)
-    
+
     if shape_env and hasattr(shape_env, "var_to_range"):
         return len(shape_env.var_to_range) > 0
     return False
-
-@staticmethod
-def select_index_dtype(node_schedule, numel, reduction_numel):
-    return "tl.int32"
 
 
 class IterationRangesEntryNPUIndex(IterationRangesEntry):
@@ -533,24 +515,6 @@ def is_compatible(
         return True
     except CantSplit:
         return False
-
-
-@functools.lru_cache(None)
-def gen_triton_ext_imports():
-    imports = IndentedBuffer()
-    imports.splice(
-        """
-        from torch._inductor.runtime import triton_helpers
-        from torch_npu._inductor import npu_triton_heuristics
-        from torch_npu._inductor import npu_triton_heuristics as triton_heuristics
-        from torch_npu._inductor import npu_triton_helpers
-        from torch_npu._inductor.runtime import NPUDeviceProperties
-        from torch_npu._inductor.npu_triton_helpers import libdevice, extension, math as tl_math
-        import torch
-        import torch_npu
-        """
-    )
-    return imports.getvalue()
 
 
 class NPUIndexTritonKernel(TritonKernel):
@@ -1540,7 +1504,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     self.reduce_analysis = ReductionAnalysis(self)
                 if self.is_contiguous_reduction():
                     return self.reduce_analysis.dense_post_reduction_list()
-                
+
                 return self.reduce_analysis.dense_size_list()
 
         if not self.golden_var_list:
@@ -2122,9 +2086,6 @@ class NPUIndexTritonKernel(TritonKernel):
         sv = V.graph.sizevars
         new_ranges: List[List[sympy.Expr]] = [[] for _ in groups]
         remaining = [sv.simplify(g) for g in groups]
-        for i, group in enumerate(remaining):
-            if isinstance(group, (list, tuple)):
-                remaining[i] = NumelList(group).numels()
 
         var_count = itertools.count()
 
@@ -2145,11 +2106,6 @@ class NPUIndexTritonKernel(TritonKernel):
                 return expr
 
             return getter
-
-        def size_hints(group):
-            if isinstance(group, (list, tuple)):
-                return sv.size_hint(NumelList(group).numels())
-            return sv.size_hint(group)
 
         def add_multiple_range(size, return_getters):
             # need to break size in multiple
