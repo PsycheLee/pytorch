@@ -1,40 +1,77 @@
 # PyTorch贡献指南
--   [贡献者许可协议](#贡献者许可协议.md)
--   [入门](#入门.md)
--   [开发指导](#开发指导.md)
-    -   [测试用例](#测试用例.md)
-    -   [代码风格](#代码风格.md)
-    -   [门禁异常处理](#门禁异常处理.md)
-    -   [Fork-Pull开发模式](#Fork-Pull开发模式.md)
-    -   [报告问题](#报告问题.md)
-    -   [提出PR](#提出PR.md)
-<h2 id="贡献者许可协议.md">贡献者许可协议</h2>
+
+感谢您考虑为 PyTorch做出贡献！我们欢迎任何形式的贡献，包括错误修复、功能增强、文档改进等，甚至只是反馈。无论您是经验丰富的开发者还是第一次参与开源项目，您的帮助都是非常宝贵的。
+
+您可以通过多种方式支持本项目：
+
+- 通过[Issues](https://gitcode.com/Ascend/pytorch/issues)反馈问题。
+- 建议或实现新功能。
+- 改进或扩展文档。
+- 审查Pull Request并协助其他贡献者。
+- 传播项目：在博客文章、社交媒体上分享msServiceProfiler，或给仓库点个⭐。
+
+## 寻找可贡献的问题  
+
+您可以通过查看[Issues列表](https://gitcode.com/Ascend/pytorch/issues)了解项目的发展计划和路线图。
+
+## 贡献流程
+
+-   [贡献者许可协议](#贡献者许可协议)
+-   [环境要求](#环境要求)
+-   [开发与测试](#开发与测试)
+
+### 贡献者许可协议
 
 在您第一次向 PyTorch 社区提交代码之前，需要签署 CLA。
 
 对于个人贡献者，详细信息请参考[ICLA 在线文档](https://www.mindspore.cn/icla)。
 
-<h2 id="入门.md">入门</h2>
+### 环境要求
 
--   在[GitCode](https://gitcode.com/ascend/pytorch)上Fork存储库。
--   阅读[README.md](#https://gitcode.com/ascend/pytorch/blob/master/README.zh.md)以获取项目信息和构建说明。
+-  硬件环境请参见《[昇腾产品形态说明](https://www.hiascend.com/document/detail/zh/AscendFAQ/ProduTech/productform/hardwaredesc_0001.html)》
+-  需要提前安装CANN开源版本
+-  Python 3.10及以上版本
+-  CMake 3.11及以上版本
 
-<h2 id="开发指导.md">开发指导</h2>
+### 开发与测试
 
--   **[测试用例](#测试用例.md)**  
+1. 先在GitCode平台点击仓库右上角"Fork"按钮，将仓库克隆到个人账户
 
--   **[代码风格](#代码风格.md)**  
+2. 克隆到本地：
+```bash
+git clone https://gitcode.com/<your-username>/pytorch.git
+cd pytorch
 
--   **[门禁异常处理](#门禁异常处理.md)**  
+```
+3. 在个人仓库进行代码开发
+	代码开发请遵循  **[代码规范](#代码规范)**  
 
--   **[Fork-Pull开发模式](#Fork-Pull开发模式.md)**  
+4. 代码测试
+	参见 **[代码测试](#代码测试)**
 
--   **[报告问题](#报告问题.md)**  
+5.  **[门禁异常处理](#门禁异常处理)**  
 
--   **[提出PR](#提出PR.md)**  
+6.  **[提交Pull Request](#提交Pull-Request)**  
 
+7.  **[报告问题](#报告问题)**  
 
-<h2 id="测试用例.md">测试用例</h2>
+#### 代码规范
+
+请遵循这些风格，以使 PyTorch 易于开发、审查和维护。
+
+-   编码指南
+
+    请在PyTorch社区使用规统一的编码分格，python建议的编码风格是[PEP 8编码样式](https://pep8.org/)，C++编码所建议的风格是  [Google C++编码指南](http://google.github.io/styleguide/cppguide.html)  。可以使用[CppLint](https://github.com/cpplint/cpplint)，[CppCheck](http://cppcheck.sourceforge.net/)，[CMakeLint](https://github.com/cmake-lint/cmake-lint)，[CodeSpell](https://github.com/codespell-project/codespell)，  [Lizard](http://www.lizard.ws/)，[ShellCheck](https://github.com/koalaman/shellcheck)和[pylint](https://pylint.org/)检查代码的格式，建议在您的IDE中安装这些插件。
+
+-   单元测试指南
+
+    请在PyTorch社区使用统一的单元测试风格，  Python中建议的单元测试风格是[pytest](http://www.pytest.org/en/latest/)，C++单元测试所建议的风格是  [Googletest Primer](#https://github.com/google/googletest/blob/master/docs/primer.md)  。测试用例的设计意图应该通过它的注释名称来反映。
+
+-   重构指南
+
+    我们鼓励开发人员重构我们的代码以消除[代码异味](https://en.wikipedia.org/wiki/Code_smell)。所有的代码都应该符合编码风格和测试风格的需求，重构代码也不例外。当您收到警告时，您必须重构要合并的代码。
+
+#### 代码测试
 
 通过具体示例，完成PyTorch的功能测试。
 
@@ -112,25 +149,7 @@
     python3.7 test_add.py
     ```
 
-
-<h2 id="代码风格.md">代码风格</h2>
-
-请遵循这些风格，以使 PyTorch 易于开发、审查和维护。
-
--   编码指南
-
-    请在PyTorch社区使用规统一的编码分格，python建议的编码风格是[PEP 8编码样式](https://pep8.org/)，C++编码所建议的风格是  [Google C++编码指南](http://google.github.io/styleguide/cppguide.html)  。可以使用[CppLint](https://github.com/cpplint/cpplint)，[CppCheck](http://cppcheck.sourceforge.net/)，[CMakeLint](https://github.com/cmake-lint/cmake-lint)，[CodeSpell](https://github.com/codespell-project/codespell)，  [Lizard](http://www.lizard.ws/)，[ShellCheck](https://github.com/koalaman/shellcheck)和[pylint](https://pylint.org/)检查代码的格式，建议在您的IDE中安装这些插件。
-
--   单元测试指南
-
-    请在PyTorch社区使用统一的单元测试风格，  Python中建议的单元测试风格是[pytest](http://www.pytest.org/en/latest/)，C++单元测试所建议的风格是  [Googletest Primer](#https://github.com/google/googletest/blob/master/docs/primer.md)  。测试用例的设计意图应该通过它的注释名称来反映。
-
--   重构指南
-
-    我们鼓励开发人员重构我们的代码以消除[代码异味](https://en.wikipedia.org/wiki/Code_smell)。所有的代码都应该符合编码风格和测试风格的需求，重构代码也不例外。当您收到警告时，您必须重构要合并的代码。
-
-
-<h2 id="门禁异常处理.md">门禁异常处理</h2>
+#### 门禁异常处理
 
 门禁异常主要包含如下几种，请根据相关提示解决异常问题。
 
@@ -146,24 +165,9 @@
 
     请根据提示，查找测试用例不通过项并检查原因，解决后再测试。
 
+#### 提交Pull Request
 
-<h2 id="Fork-Pull开发模式.md">Fork-Pull开发模式</h2>
-
-1.  Fork PyTorch存储库。
-
-    在向PyTorch项目提交代码之前，请确保该项目已经Fork到您自己的存储库。这意味着PyTorch存储库和您自己的存储库之间将存在并行开发，因此请注意避免存储库之间的不一致。
-
-2.  克隆远程仓库。
-
-    如果要将代码下载到本地环境，git是很好的方法：
-
-    ```
-    # For GitCode
-    git clone https://gitcode.com/{insert_your_forked_repo}/pytorch.git
-    git remote add upstream https://gitcode.com/pytorch/pytorch.git
-    ```
-
-3.  本地开发代码。
+1.  本地创建分支。
 
     为了避免多个分支之间的不一致，建议创建新的分支进行开发：
 
@@ -173,7 +177,7 @@
 
     以master分支为例，PyTorch可能会根据需要创建版本分支和下游开发分支，请先修复上游的bug。然后就可以随意更改代码了。
 
-4.  将代码推送到远程仓库。
+2.  将代码推送到远程仓库。
 
     更新代码后，您需要以正式的方式推送更新：
 
@@ -185,12 +189,19 @@
     git push origin {new_branch_name}
     ```
 
-5.  向 PyTorch存储库拉取请求。
+3. **创建Pull Request**
 
-    在最后一步中，您需要在新分支和“PyTorch master“分支之间拉取比较请求。完成拉取请求后，“Jenkins CI“将自动设置为构建测试。您的pull request应该尽快合并到上游 master 分支，以降低合并的风险。
-
-
-<h2 id="报告问题.md">报告问题</h2>
+   在GitCode上创建Pull Request
+   根据`.gitcode/PULL_REQUEST_TEMPLATE.md`中的规范模板，完整填写：
+   - 合入来源
+   - 修改方案
+   - 资料变更
+   - 接口变更
+   - 功能验证
+   - CheckList
+   确认信息完整准确后提交Pull Request，等待代码审查
+   
+#### 报告问题
 
 为项目做出贡献的一个好方法是在遇到问题时发送详细报告。我们总是很感激写得很好、彻底的错误报告，并会由此感谢您！
 
@@ -209,18 +220,26 @@
 -   如果您发现一个未解决的问题，而这正是您要解决的问题，请对该问题发表一些评论，告诉其他人您将负责它。
 -   如果问题已打开一段时间，建议贡献者在解决该问题之前进行预检查。
 -   如果您解决了自己报告的问题，则还需要在关闭该问题之前让其他人知道。
+## 社区准则
 
-<h2 id="提出PR.md">提出PR</h2>
+### 行为准则
 
--   在[GitCode](https://gitcode.com/ascend/pytorch/issues)上提出您的想法作为_问题_。
--   如果是需要大量设计细节的新功能，还应提交设计方案。
--   在问题讨论和设计提案审查中达成共识后，完成分叉回购的开发并提交 PR（Pull Request）。
--   在从批准者那里收到2+ LGTM（Looks Good To Me）之前，不允许任何PR 。请注意，审批人不允许在自己的 PR 上添加LGTM。
--   在 PR 被充分讨论后，它将根据讨论的结果被合并、放弃或拒绝。
+   我们致力于为所有参与者提供一个友好、安全和包容的环境。参与本项目即表示您同意：
 
-公关咨询：
+   - 尊重不同的观点和经验
+   - 接受建设性的批评
+   - 关注对社区最有利的事情
+   - 对其他社区成员表示同理心
 
--   应避免任何不相关的更改。
--   确保你的提交历史被排序。
--   始终将您的分支与主分支保持一致。
--   对于错误修复 PR，请确保链接所有相关问题。
+### 沟通渠道
+
+- **Issues**：用于报告Bug、提出功能建议和讨论技术问题
+- **Pull Requests**：用于代码审查和讨论具体实现
+
+## 许可证
+
+   通过向本项目贡献代码，您同意您的贡献将按照项目的许可证进行授权。详见[LICENSE](//LICENSE)文件。
+
+## 致谢
+
+   感谢您为pytorch做出的贡献。您的努力使这个项目变得更加强大和用户友好。期待您的参与！
