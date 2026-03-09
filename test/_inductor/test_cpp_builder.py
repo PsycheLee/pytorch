@@ -1,4 +1,3 @@
-from typing import List
 from torch.testing._internal.common_utils import run_tests, instantiate_parametrized_tests
 from testutils import TestUtils
 import torch_npu
@@ -22,11 +21,11 @@ class TestCppBuilder(TestUtils):
             compile_only=False
         )
         # get accurate results 
-        definations_acc: List[str] = []
+        definations_acc = []
         definations_acc.append("USE_NPU")
-        libraries_acc: List[str] = []
+        libraries_acc = []
         libraries_acc += ["torch_npu", "runtime", "ascendcl"]
-        passthough_args_acc: List[str] = []
+        passthough_args_acc = []
         passthough_args_acc += ["-DBUILD_LIBTORCH=ON -Wno-unused-function"]
 
         # compare results
