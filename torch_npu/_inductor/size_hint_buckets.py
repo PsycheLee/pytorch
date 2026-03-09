@@ -129,7 +129,7 @@ _init_buckets_from_env()
 
 
 def patch_dynamo_compile():
-    """Patch Dynamo 的 _compile_inner 函数，在每次编译时注入 bucket guard"""
+    """Patch Dynamo 的编译函数，在每次编译时注入 bucket guard"""
     
     if NPUSizeHintBuckets._dynamo_patched:
         return
@@ -137,17 +137,18 @@ def patch_dynamo_compile():
     try:
         import torch._dynamo.convert_frame as convert_frame
         
-        if not hasattr(convert_frame.ConvertFrameAssert, '_compile_inner_orig'):
-            convert_frame.ConvertFrameAssert._compile_inner_orig = convert_frame.ConvertFrameAssert._compile_inner
+        if not hasattr(convert_frame.ConvertFrameAssert, '_call_orig'):
+            convert_frame.ConvertFrameAssert._call_orig = convert_frame.ConvertFrameAssert.__call__
             
-            def patched_compile_inner(self, code, one_graph, hooks, transform):
+            @functools.wraps(convert_frame.ConvertFrameAssert._call_orig)
+            def patched_call(self, frame, cache_entry, hooks, frame_state, *, skip=0):
                 buckets = NPUSizeHintBuckets.get_buckets()
                 
                 if buckets:
                     inputs = NPUSizeHintBuckets.get_current_inputs()
                     bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
                     
-                    print(f"[NPU_BUCKET] _compile_inner called: bucket_id={bucket_id}, inputs={inputs}")
+                    print(f"[NPU_BUCKET] ConvertFrameAssert.__call__ called: bucket_id={bucket_id}")
                     
                     if inputs:
                         for x in inputs:
@@ -167,11 +168,11 @@ def patch_dynamo_compile():
                                                 except Exception as e:
                                                     print(f"[NPU_BUCKET] Guard injection error: {e}")
                 
-                return convert_frame.ConvertFrameAssert._compile_inner_orig(self, code, one_graph, hooks, transform)
+                return convert_frame.ConvertFrameAssert._call_orig(self, frame, cache_entry, hooks, frame_state, skip=skip)
             
-            convert_frame.ConvertFrameAssert._compile_inner = patched_compile_inner
+            convert_frame.ConvertFrameAssert.__call__ = patched_call
             NPUSizeHintBuckets._dynamo_patched = True
-            print("[NPU_BUCKET] Patched Dynamo _compile_inner")
+            print("[NPU_BUCKET] Patched Dynamo ConvertFrameAssert.__call__")
     except Exception as e:
         print(f"[NPU_BUCKET] Failed to patch Dynamo: {e}")
 
