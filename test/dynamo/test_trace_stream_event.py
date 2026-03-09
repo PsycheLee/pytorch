@@ -30,6 +30,7 @@ class TraceStreamEventTests(unittest.TestCase):
         i = torch.randn([3, 3], device="npu:0")
         with self.assertRaises(RuntimeError) as context:            
             r = test_stream_in_graph(i)
+            return r
         self.assertIn("tensor.record_stream is not supported on torch.compile", str(context.exception))
 
 

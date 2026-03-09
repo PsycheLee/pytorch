@@ -188,20 +188,6 @@ def patch_dynamo_optimize():
     torch._dynamo.optimize = npu_optimize
 
 
-def patch_user_defined_class_variable():
-    import functools
-    original_method = UserDefinedClassVariable._in_graph_classes
-    
-    @staticmethod
-    @functools.lru_cache(None)
-    def patched_in_graph_classes():
-        result = original_method()
-        if hasattr(torch, "npu") and hasattr(torch.npu, "Event"):
-            result.add(torch.npu.Event)  
-        return result
-    UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes
-
-
 def patch_base_schedulernode():
     from torch._inductor.scheduler import BaseSchedulerNode
     from torch._inductor.scheduler import ExternKernelSchedulerNode 
@@ -311,15 +297,16 @@ class NpuStreamContextVariable(StreamContextVariable):
                 {},
             )
         return super().exit(tx, *args)
+
     
 def patch_npu_stream_context():
     from torch._dynamo.device_interface import get_interface_for_device
-    from torch._dynamo.variables.torch import TorchInGraphFunctionVariable
 
     def _handle_npu_device_interface_stream(self, tx, stream):
         return NpuStreamContextVariable.create(tx, stream)
     
     TorchInGraphFunctionVariable._get_handlers()[get_interface_for_device('npu').stream] = _handle_npu_device_interface_stream    
+
 
 def fake_record_stream(self, s):
     """
@@ -331,6 +318,7 @@ def fake_record_stream(self, s):
     raise RuntimeError("tensor.record_stream is not supported on torch.compile! "
                        "You should write a pass to replace torch.npu.fake_record_stream to an actual function in FX graph "
                        "before aot_autograd.")
+
 
 def patch_record_stream():
     torch.npu.fake_record_stream = fake_record_stream
@@ -357,6 +345,7 @@ def patch_user_defined_class_variable():
         return result
     UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes    
 
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -366,7 +355,6 @@ def add_dynamo_methods():
     TensorVariable.call_method = TensorVariable_call_method
     patch_dynamo_optimize()
     patch_inductor_wrapper()
-    patch_user_defined_class_variable()
     patch_base_schedulernode()
     patch_event_variable_python_type()
     patch_builtin_variable()
