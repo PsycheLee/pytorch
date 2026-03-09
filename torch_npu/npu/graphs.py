@@ -98,7 +98,6 @@ def super_kernel_scope_begin(scope_name: str) -> None:
     _super_kernel_scope_begin(scope_name)
 
 
-@super_kernel_scope_begin.register_fake
 def super_kernel_scope_begin_meta(scope_name):
     return None
 
@@ -107,7 +106,6 @@ def super_kernel_scope_end(scope_name: str) -> None:
     _super_kernel_scope_end(scope_name)
 
 
-@super_kernel_scope_end.register_fake
 def super_kernel_scope_end_meta(scope_name):
     return None
 
@@ -381,7 +379,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
 
             debug_options (optional):
                 debug_sync_all (int) - Enables debug synchronization for all operations.
-                debug_dcci_disable_on_kernel (string) - Comma-separated list of kernel names to disable optimization.
+                debug_dcci_disable_on_kernel (list) - Comma-separated list of kernel names to disable optimization.
         """
         self._validate_options("optimize_options", optimize_options)
         self._validate_options("debug_options", debug_options)
@@ -411,7 +409,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
                     'value_type': int
                 },
                 'debug_dcci_disable_on_kernel': {
-                    'value_type': str
+                    'value_type': list
                 }
             }
         }
