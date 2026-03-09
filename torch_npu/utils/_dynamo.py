@@ -168,7 +168,7 @@ def patch_inductor_wrapper():
     def new_call(self, model_, inputs_):
         register_inductor_npu()
         
-        from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets, setup_bucket_cache_dir, inject_bucket_guards
+        from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets, setup_bucket_cache_dir
         buckets = NPUSizeHintBuckets.get_buckets()
         if buckets:
             shapes = []
@@ -181,13 +181,12 @@ def patch_inductor_wrapper():
             
             print(f"[NPU_BUCKET] new_call: shapes={shapes}, bucket_id={bucket_id}, current_bucket_id={current_bucket_id}")
             
+            NPUSizeHintBuckets.set_current_inputs(inputs_)
+            
             if bucket_id is not None and bucket_id != current_bucket_id:
                 print(f"[NPU_BUCKET] Switching bucket: {current_bucket_id} -> {bucket_id}")
                 NPUSizeHintBuckets.set_current_bucket_id(bucket_id)
                 setup_bucket_cache_dir(bucket_id)
-                
-                print(f"[NPU_BUCKET] Injecting bucket guards for inputs={inputs_}")
-                inject_bucket_guards(inputs_)
         
         return src_call(self, model_, inputs_)
      

@@ -2,6 +2,7 @@ import os
 import torch
 import sympy
 import functools
+import traceback
 
 
 class NPUSizeHintBuckets:
@@ -10,6 +11,7 @@ class NPUSizeHintBuckets:
     _base_cache_dir = None
     _original_cache_dir = None
     _is_patched = False
+    _current_inputs = None
 
     @classmethod
     def set_buckets(cls, buckets):
@@ -70,6 +72,14 @@ class NPUSizeHintBuckets:
     @classmethod
     def get_current_bucket_id(cls):
         return cls._current_bucket_id
+    
+    @classmethod
+    def set_current_inputs(cls, inputs):
+        cls._current_inputs = inputs
+    
+    @classmethod
+    def get_current_inputs(cls):
+        return cls._current_inputs
 
     @classmethod
     def set_base_cache_dir(cls, cache_dir):
@@ -91,9 +101,11 @@ class NPUSizeHintBuckets:
         cls._current_bucket_id = None
         cls._base_cache_dir = None
         cls._original_cache_dir = None
+        cls._current_inputs = None
 
 
 _original_size_hint = None
+_original_evaluate_expr = None
 
 
 def _init_buckets_from_env():
@@ -110,6 +122,8 @@ _init_buckets_from_env()
 
 
 def patch_inductor_size_hints():
+    global _original_evaluate_expr
+    
     if NPUSizeHintBuckets._is_patched:
         return
     
@@ -120,7 +134,7 @@ def patch_inductor_size_hints():
     from torch.fx.experimental.symbolic_shapes import ShapeEnv
     
     _original_size_hint = ShapeEnv.size_hint
-
+    
     @functools.wraps(_original_size_hint)
     def npu_size_hint_proxy(self, expr, *args, **kwargs):
         real_hint = _original_size_hint(self, expr, *args, **kwargs)
@@ -131,43 +145,37 @@ def patch_inductor_size_hints():
         return real_hint
 
     ShapeEnv.size_hint = npu_size_hint_proxy
+    
+    _original_evaluate_expr = ShapeEnv.evaluate_expr
+    
+    @functools.wraps(_original_evaluate_expr)
+    def npu_evaluate_expr_proxy(self, orig_expr, *args, **kwargs):
+        buckets = NPUSizeHintBuckets.get_buckets()
+        
+        if buckets and NPUSizeHintBuckets._current_inputs is not None:
+            try:
+                for x in NPUSizeHintBuckets._current_inputs:
+                    if hasattr(x, "shape"):
+                        for s in x.shape:
+                            if not isinstance(s, int) and hasattr(s, "node"):
+                                shape_env = s.node.shape_env
+                                if shape_env is self:
+                                    real_val = shape_env.size_hint(s)
+                                    boundary = NPUSizeHintBuckets.get_boundary(real_val)
+                                    
+                                    if boundary != "dyn":
+                                        guard_expr = sympy.Le(s, boundary)
+                                        print(f"[NPU_BUCKET] Injecting Guard in evaluate_expr: {s} <= {boundary}")
+                                        _original_evaluate_expr(self, guard_expr, *args, **kwargs)
+            except Exception as e:
+                print(f"[NPU_BUCKET] Error injecting guard: {e}")
+        
+        return _original_evaluate_expr(self, orig_expr, *args, **kwargs)
+
+    ShapeEnv.evaluate_expr = npu_evaluate_expr_proxy
+    
     NPUSizeHintBuckets._is_patched = True
-    print("[NPU_BUCKET] ShapeEnv.size_hint has been safely patched.")
-
-
-def inject_bucket_guards(example_inputs):
-    print(f"[NPU_BUCKET] inject_bucket_guards called with inputs: {example_inputs}")
-    
-    for x in example_inputs:
-        if hasattr(x, "shape"):
-            for s in x.shape:
-                print(f"[NPU_BUCKET] Processing dimension: {s}, type: {type(s)}")
-                
-                if not isinstance(s, int) and hasattr(s, "node"):
-                    shape_env = s.node.shape_env
-                    if shape_env is not None:
-                        real_val = shape_env.size_hint(s)
-                        boundary = NPUSizeHintBuckets.get_boundary(real_val)
-                        
-                        print(f"[NPU_BUCKET] real_val: {real_val}, boundary: {boundary}")
-                        
-                        if boundary != "dyn":
-                            guard_expr = sympy.Le(s, boundary)
-                            shape_env.evaluate_expr(guard_expr)
-                            print(f"[NPU_BUCKET] Applied Guard: {s} <= {boundary}")
-
-
-def unpatch_inductor_size_hints():
-    global _original_size_hint
-    
-    if _original_size_hint is None:
-        return
-    
-    from torch.fx.experimental.symbolic_shapes import ShapeEnv
-    
-    ShapeEnv.size_hint = _original_size_hint
-    _original_size_hint = None
-    NPUSizeHintBuckets._is_patched = False
+    print("[NPU_BUCKET] ShapeEnv.size_hint and evaluate_expr have been safely patched.")
 
 
 def setup_bucket_cache_dir(bucket_id):
