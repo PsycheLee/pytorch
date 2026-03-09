@@ -23,23 +23,23 @@ __all__ = []
 NPUGRAPH_EX_BACKEND = "npugraph_ex"
 
 
-class ConstantDictVariable(ConstantVariable):
+class _ConstantDictVariable(ConstantVariable):
     @staticmethod
     def create(value: Any, **kwargs: Any) -> VariableTracker:
-        return ConstantDictVariable(value, **kwargs)
+        return _ConstantDictVariable(value, **kwargs)
 
     def __init__(self, value: Any, **kwargs: Any) -> None:
         self.value = value
 
 
-def patched_handle_traced_output(example_value, tx, proxy, options, subclass_type, target_cls):
+def _patched_handle_traced_output(example_value, tx, proxy, options, subclass_type, target_cls):
     if proxy.node.target is torch.npu.get_device_limit:
-        return ConstantDictVariable.create(example_value, **options)
+        return _ConstantDictVariable.create(example_value, **options)
     if proxy.node.target is torch.npu.get_stream_limit:
-        return ConstantDictVariable.create(example_value, **options)
+        return _ConstantDictVariable.create(example_value, **options)
     return original_handle_traced_output(example_value, tx, proxy, options, subclass_type, target_cls)
 
-builder.handle_traced_output = patched_handle_traced_output
+builder.handle_traced_output = _patched_handle_traced_output
 
 
 class _ImportError(Exception):
