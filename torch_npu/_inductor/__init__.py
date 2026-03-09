@@ -67,7 +67,7 @@ else:
     set_compile_threads()
     disable_comprehensive_padding()
 
-
+    print("")
     def _inductor_register_backend_for_device():
         from .codegen.npu_combined_scheduling import NPUCombinedScheduling
         from .codegen.wrapper import NPUWrapperCodeGen
