@@ -13,6 +13,11 @@ if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     except:
         raise ImportError("torch_mlir is not installed, install it first.")
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
+    
+elif os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'dvm':
+    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .dvm import mlir_fusion
 else:
     import os
 
@@ -53,7 +58,11 @@ else:
         _register_npu_inductor_addmm,
         _register_npu_inductor_bmm,
         _register_npu_inductor_grouped_mm,
+        _register_npu_inductor_flex_attention,
+        _validate_device,
     )
+    from torch.nn.attention import flex_attention
+    flex_attention._validate_device = _validate_device
 
     set_compile_threads()
     disable_comprehensive_padding()
@@ -112,10 +121,7 @@ else:
 
         _patch_npu_inductor_ir()
 
-    if npu_config.dump_fx_graph:
-        from .lowering_fx import _register_npu_inductor_fallbacks
-    else:
-        from .lowering import _register_npu_inductor_fallbacks
+    from .lowering import _register_npu_inductor_fallbacks
 
     _register_npu_inductor_fallbacks()
     _register_npu_inductor_decompositons()
@@ -123,6 +129,7 @@ else:
     _register_npu_inductor_addmm()
     _register_npu_inductor_bmm()
     _register_npu_inductor_grouped_mm()
+    _register_npu_inductor_flex_attention()
     patch_pattern_mm_plus_mm()
     patch_algorithm_selector()
     patch_tuning_process()

@@ -10,9 +10,11 @@
 #include <cstdlib>
 #include <linux/limits.h>
 
+#ifndef BUILD_LIBTORCH
 #include <pybind11/pybind11.h>
 #include <pybind11/eval.h>
 #include <pybind11/embed.h>
+#endif
 
 #include <c10/util/Optional.h>
 #include <c10/util/irange.h>
@@ -46,16 +48,21 @@
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 #include "torch_npu/csrc/distributed/HcclCompile.h"
 #include "torch_npu/csrc/distributed/TraceUtils.h"
-#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/framework/OpHook.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
-#include "torch_npu/csrc/profiler/npu_profiler.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
+#include "torch_npu/csrc/profiler/npu_profiler.h"
+#endif
+
+#ifndef BUILD_LIBTORCH
 namespace py = pybind11;
 using namespace py::literals;
+#endif
 
 namespace c10d_npu {
 namespace {
@@ -98,7 +105,7 @@ inline c10_npu::NPUStream getNPUStreamByCurrentType(c10::DeviceIndex device = -1
     if (!current_Stream.isSyncLaunchStream()) {
         bool force_high = c10d::getCvarBool(TORCH_HCCL_HIGH_PRIORITY, false);
         auto s = c10_npu::getStreamFromPool(force_high, device);
-        ASCEND_LOGD("Get stream, stream id: %zu", static_cast<size_t>(s.id()))
+        TORCH_NPU_HCCL_LOGD("Get stream, stream id: %zu", static_cast<size_t>(s.id()))
         return s;
     }
     return c10_npu::getNPUStreamFromSyncLaunchPool(device);
@@ -128,7 +135,7 @@ uint64_t getNumelForHCCL(const at::Tensor& self)
 
 HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
 {
-    if (reduceOp == c10d::ReduceOp::AVG) {
+    if (reduceOp == c10d::ReduceOp::AVG || reduceOp == c10d::ReduceOp::PREMUL_SUM) {
         // HCCL does not support ReduceOp::AVG yet
         // PTA supports it by summing first, then dividing
         return HCCL_REDUCE_SUM;
@@ -247,7 +254,7 @@ void syncStreams(
         c10_npu::NPUEvent& hcclEvent = hcclEvents[i];
         hcclEvent.record(c10_npu::getCurrentNPUStream(devices[i].index()));
         hcclEvent.block(hcclStream);
-        ASCEND_LOGI("Event: record and block hccl group is successfully executed, event=%p", hcclEvent.event());
+        TORCH_NPU_HCCL_LOGI("Event: record and block hccl group is successfully executed, event=%p", hcclEvent.event());
     }
 }
 
@@ -427,7 +434,6 @@ std::unordered_map<std::string, ProcessGroupHCCL::StatusStruct> ProcessGroupHCCL
 int ProcessGroupHCCL::deviceId_ = -1;
 int ProcessGroupHCCL::numRanks_ = -1;
 std::string ProcessGroupHCCL::exceptionMessage_ = "";
-std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch.distributed");
 std::atomic<bool> ProcessGroupHCCL::shouldDump_(false);
 std::atomic<bool> ProcessGroupHCCL::monitorThreadEnabled_(false);
 
@@ -641,11 +647,8 @@ void ProcessGroupHCCL::WorkHCCL::checkAndSetException()
     std::unique_lock<std::mutex> lock(mutex_);
     exception_ = exception_ptr;
     if (exception_) {
-        ASCEND_LOGE("[Rank %d], found async exception when checking for HCCL errors: %s", rank_,
+        TORCH_NPU_HCCL_LOGE("[Rank %d], found async exception when checking for HCCL errors: %s", rank_,
             getExceptionMsgFromExceptionPtr(exception_).c_str());
-        LOG(ERROR) << "[Rank " << rank_ << "]"
-              << " found async exception when checking for HCCL errors: "
-              << getExceptionMsgFromExceptionPtr(exception_);
     }
 }
 
@@ -675,22 +678,20 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal(ErrorHandlingMode e
         std::string exceptionMsg = std::string(e.what());
         std::string device_error = get_device_error(exceptionMsg);
         if (!device_error.empty()) {
-            logger->info("Find %s when startedNPUExecutionInternal.", device_error.c_str());
+            TORCH_NPU_HCCL_LOGI("Find %s when startedNPUExecutionInternal.", device_error.c_str());
             device_error_msg = device_error;
             return false;
         }
 
         if (exceptionMsg.find("FORCE STOP") != std::string::npos) {
-            logger->info("Find FORCE STOP when startedNPUExecutionInternal.");
+            TORCH_NPU_HCCL_LOGI("Find FORCE STOP when startedNPUExecutionInternal.");
             force_stop_error_flag = true;
             return false;
         }
 
         if (exceptionMsg.find("driver shutting down") == std::string::npos) {
             std::call_once(print_flag, [&exceptionMsg]() {
-                logger->error("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
-                ASCEND_LOGE("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
-                LOG(ERROR) << "Find exception when startedNPUExecutionInternal, " << exceptionMsg.c_str();
+                TORCH_NPU_HCCL_LOGE("Find exception when startedNPUExecutionInternal, %s.", exceptionMsg.c_str());
             });
             if (SHOULD_TEAR_DOWN(errorHandling)) {
                 throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
@@ -720,19 +721,19 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const
         std::string exceptionMsg = std::string(e.what());
         std::string device_error = get_device_error(exceptionMsg);
         if (!device_error.empty()) {
-            logger->info("Find %s when finishedNPUExecutionInternal.", device_error.c_str());
+            TORCH_NPU_HCCL_LOGI("Find %s when finishedNPUExecutionInternal.", device_error.c_str());
             device_error_msg = device_error;
             return false;
         }
 
         if (exceptionMsg.find("FORCE STOP") != std::string::npos) {
-            logger->info("Find FORCE STOP when finishedNPUExecutionInternal.");
+            TORCH_NPU_HCCL_LOGI("Find FORCE STOP when finishedNPUExecutionInternal.");
             force_stop_error_flag = true;
             return false;
         }
 
         if (exceptionMsg.find("driver shutting down") == std::string::npos) {
-            logger->error("Find exception when finishedNPUExecutionInternal, %s.", exceptionMsg.c_str());
+            TORCH_NPU_HCCL_LOGE("Find exception when finishedNPUExecutionInternal, %s.", exceptionMsg.c_str());
             throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
         }
         LOG(INFO) << "[Rank " << rank_ << "] Event query failed with exception: " << e.what();
@@ -785,7 +786,7 @@ std::chrono::milliseconds GetDispatchTimeout() noexcept
             dispatchTimeout_ = static_cast<uint32_t>(hccl_exec_timeout) - dispatchoffset;
         };
     };
-    ASCEND_LOGI("set dispatchTimeout_ %u s.", dispatchTimeout_);
+    TORCH_NPU_HCCL_LOGI("set dispatchTimeout_ %u s.", dispatchTimeout_);
     return std::chrono::milliseconds(dispatchTimeout_ * 1000U);
 }
 
@@ -798,11 +799,11 @@ void ProcessGroupHCCL::WorkHCCL::checkDispatch()
         auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(currentTimepoint - workStartTime_);
         if (timeElapsed > dispatchTimeout_) {
             std::string repo_info = c10_npu::getRepoInfo();
-            ASCEND_LOGE("Process group work %s, seq_num %u dispatch timeout. %s", opTypeToString(opType_).c_str(), seq_, repo_info.c_str());
+            TORCH_NPU_HCCL_LOGE("Process group work %s, seq_num %u dispatch timeout. %s", opTypeToString(opType_).c_str(), seq_, repo_info.c_str());
             is_reported = true;
         }
     } else if (*is_dispatched && is_reported) {
-        ASCEND_LOGE("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(opType_).c_str(), seq_);
+        TORCH_NPU_HCCL_LOGE("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(opType_).c_str(), seq_);
         is_reported = false;
     }
 }
@@ -872,7 +873,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
         auto currentStream = c10_npu::getCurrentNPUStream(devices_[i].index());
         // Block the current stream on the HCCL stream
         (*hcclEndEvents_)[i].block(currentStream);
-        ASCEND_LOGI("Event: block hccl work is successfully executed, event=%p", (*hcclEndEvents_)[i].event());
+        TORCH_NPU_HCCL_LOGI("Event: block hccl work is successfully executed, event=%p", (*hcclEndEvents_)[i].event());
         // If we use the work to do barrier, we should block here
         if (!barrierTensors_.empty()) {
             c10_npu::NPUGuard npuGuard(devices_[i]);
@@ -910,8 +911,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
     if (blockingWait_) {
         // Wait for the operation to complete.
         while (!isCompleted()) {
-            bool timedOut = checkTimeout(
-                timeout == kNoTimeout ? c10::nullopt : c10::make_optional(timeout));
+            bool timedOut = checkTimeout(timeout == kNoTimeout ? c10::nullopt : c10::make_optional(timeout));
             // Explicitly abort hcclComms here before throwing this timed out
             // exception to users.
             // If throwing timed out excepiton without aborting hccl communicators
@@ -947,7 +947,7 @@ void ProcessGroupHCCL::WorkHCCL::lazyDestroy(std::vector<at::Tensor> tensors)
         (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() != c10_npu::option::ERASE_RECORD_STREAM)) {
         return;
     }
-
+    TORCH_NPU_HCCL_LOGD("Lazy destroy tensors, tensors size: %zu", tensors.size());
     for (const auto i : c10::irange(tensors.size())) {
         lazy_destroy_tensors_.push_back(tensors[i]);
     }
@@ -1024,7 +1024,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
             }
         }
     }
-    ASCEND_LOGI("Set op wait timeout to %u.", kOpWaitTimeout);
+    TORCH_NPU_HCCL_LOGI("Set op wait timeout to %u.", kOpWaitTimeout);
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
     const char* blockingWait = getenv(HCCL_BLOCKING_WAIT);
 
@@ -1136,34 +1136,33 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     if (options_->global_ranks_in_group.empty()) {
         global_ = this;
         if (c10_npu::option::OptionsManager::IsHcclZeroCopyEnable() && c10_npu::NPUCachingAllocator::checkConfigExpandableSegments()) {
-            ASCEND_LOGI("Set the HCCL_ZERO_COPY environment variable in ExpandableSegments. Try to enable the HCCL_ZERO_COPY feature.");
+            TORCH_NPU_HCCL_LOGI("Set the HCCL_ZERO_COPY environment variable in ExpandableSegments. Try to enable the HCCL_ZERO_COPY feature.");
             std::unordered_map<std::string, std::string> envMap = checkEnvVarOrLogWarning();
             if (envMap["enable"] == "true") {
                 auto local_rank = std::stoi(envMap["local_rank"]);
                 if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
-                    ASCEND_LOGW("Device is not initialized, init device %d by rank config.", local_rank);
+                    TORCH_NPU_HCCL_LOGW("Device is not initialized, init device %d by rank config.", local_rank);
                     c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Initialize(local_rank);
                 }
                 int32_t device_id = -1;
                 NPU_CHECK_ERROR(c10_npu::GetDevice(&device_id));
                 if (device_id != local_rank) {
-                    ASCEND_LOGW("Device is %d, set device %d by rank config.", device_id, local_rank);
-                    NPU_CHECK_ERROR(c10_npu::SetDevice(local_rank));
+                    TORCH_NPU_HCCL_LOGW("Device is %d, set device %d by rank config.", device_id, local_rank);
                     device_id = local_rank;
                 }
+                NPU_CHECK_ERROR(c10_npu::SetDevice(device_id));
                 std::vector<std::shared_ptr<HCCLComm>> hcclComms(1);
                 createHCCLCommForZeroCopy(hcclComms, envMap);
                 c10_npu::NPUCachingAllocator::buildServerMemMapForHccl(device_id, hcclComms[0]);
             } else {
-                ASCEND_LOGI("Because the environment variables are not fully configured, the HCCL_ZERO_COPY feature cannot be enabled.");
+                TORCH_NPU_HCCL_LOGI("Because the environment variables are not fully configured, the HCCL_ZERO_COPY feature cannot be enabled.");
             }
         } else {
-            ASCEND_LOGI("The IsHcclZeroCopyEnable function return %d, the checkConfigExpandableSegments function return %d.",
+            TORCH_NPU_HCCL_LOGI("The IsHcclZeroCopyEnable function return %d, the checkConfigExpandableSegments function return %d.",
                 c10_npu::option::OptionsManager::IsHcclZeroCopyEnable(), c10_npu::NPUCachingAllocator::checkConfigExpandableSegments());
         }
     }
-    ASCEND_LOGI("process group created, group id is %s.", options_->group_id.c_str());
-    logger->info("process group created, group id is %s.", options_->group_id.c_str());
+    TORCH_NPU_HCCL_LOGI("process group created, group id is %s.", options_->group_id.c_str());
 }
 
 void ProcessGroupHCCL::setSequenceNumberForGroup() {}
@@ -1264,18 +1263,59 @@ void ProcessGroupHCCL::waitForFutureOrTimeout(
     }
 }
 
-void ProcessGroupHCCL::shutdown(c10::optional<std::string> reason)
+void ProcessGroupHCCL::shutdown()
 {
-    // Don't join threads here since the purpose of this method is to abort all
-    // communicators and signal the threads to exit. Joining on the threads could
-    // potentially block and hence avoid it in this method.
-    terminateProcessGroup_.store(true);
+    LOG(INFO) << logPrefix() << "Starting to destroy process group, flushing operations.";
+    
+    if (terminateProcessGroup_.exchange(true)) {
+        return;
+    }
+    // Synchronize device to wait for all HCCL operations to complete
+    c10_npu::npuSynchronizeDevice();
 
-    // We need to wait for abort to finish before we can safely shut down
-    // heartbeat monitoring thread.
+    if (windowMem_.has_value()) {
+        std::vector<at::Device> devices = {windowMem_->device()};
+        auto comm = getHcclCommByDevices(devices);
+        if (comm && comm->getHcclComm() != nullptr) {
+            auto ret = hcclCommDeregister(comm->getHcclComm(), windowHandle_);
+            if (ret != HCCL_SUCCESS) {
+                TORCH_NPU_HCCL_LOGE("Call HcclCommDeregister failed.");
+            }
+        }
+        windowHandle_ = nullptr;
+        windowMem_ = c10::nullopt;
+    }
+
     terminateHeartbeatMonitorThread_.store(true);
     watchdog_->notify();
     monitorWakeUpCV_.notify_one();
+
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+    watchdog_->join();
+    LOG(INFO) << logPrefix() << "Watchdog thread joined.";
+
+    if (hcclHeartbeatMonitorThread_.joinable()) {
+        hcclHeartbeatMonitorThread_.join();
+        LOG(INFO) << logPrefix() << "Heartbeat monitor thread joined.";
+    }
+#endif
+
+    LOG(INFO) << logPrefix() << "Watchdog joined, destroying HCCL communicators.";
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto& it : devHCCLCommMap_) {
+            auto& hcclComms = it.second;
+            for (const auto& hcclComm : hcclComms) {
+                hcclComm->destroyHcclComm();
+            }
+        }
+        devHCCLCommMap_.clear();
+        devHCCLCommNameMap_.clear();
+        p2pSendRecvKeys_.clear();
+        hcclCommCounter_ = 0;
+    }
+
+    LOG(INFO) << logPrefix() << "Destroy complete.";
 }
 
 void ProcessGroupHCCL::deleteTCPStoreKey()
@@ -1284,13 +1324,17 @@ void ProcessGroupHCCL::deleteTCPStoreKey()
         // all processes in a group may be killed, so delete key 0 as a last resort
         store_->deleteKey("0");
         for (const auto &key : TCPStoreKeyList_) {
+            TORCH_NPU_HCCL_LOGD("Delete TCP store key: %s", key.c_str());
             store_->deleteKey(key);
         }
     } catch(...) {
         // different ranks may delete at the same time, which could cause exception
+        TORCH_NPU_HCCL_LOGE("Delete TCP store key failed.");
         TCPStoreKeyList_.clear();
         return;
     }
+
+    TORCH_NPU_HCCL_LOGI("Delete TCP store key success.");
     
     TCPStoreKeyList_.clear();
 }
@@ -1310,56 +1354,36 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
 {
     LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor entered.";
 
-    if (windowMem_.has_value()) {
-        std::vector<at::Device> devices = {windowMem_->device()};
-        auto comm = getHcclCommByDevices(devices);
-        if (comm->getHcclComm() != nullptr) {
-            auto ret = hcclCommDeregister(comm->getHcclComm(), windowHandle_);
-            if (ret != HCCL_SUCCESS) {
-                ASCEND_LOGE("Call HcclCommDeregister failed.")
-            }
-        }
-        windowHandle_ = nullptr;
-        windowMem_ = c10::nullopt;
-    }
-
     if (options_->global_ranks_in_group.empty()) {
         global_ = nullptr;
     }
 
     if (!terminateProcessGroup_.load()) {
-        // If user haven't explicitly destroy/shutdown process group, destructor
-        // needs to do so
+        // User did not explicitly call destroy_process_group
+        // Use shutdown for complete cleanup
         shutdown();
     }
 
-    LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor entered.";
+    terminateProcessGroup_.store(true);
+    watchdog_->notify();
+
+    terminateHeartbeatMonitorThread_.store(true);
+    monitorWakeUpCV_.notify_one();
 
 #ifdef ENABLE_HCCL_ERROR_CHECKING
     watchdog_->join();
     if (hcclHeartbeatMonitorThread_.joinable()) {
         hcclHeartbeatMonitorThread_.join();
         LOG(INFO) << logPrefix()
-                  << "ProcessGroupHCCL heart beat monitor thread joined.";
+                  << "Heartbeat monitor thread joined in destructor.";
     }
 #endif
-    {
-        // Destropy all HCCL Communicators on Process Group Destruction
-        std::lock_guard<std::mutex> lock(mutex_);
-        for (auto& it : devHCCLCommMap_) {
-            auto& hcclComms = it.second;
 
-            for (const auto& hcclComm : hcclComms) {
-                hcclComm->destroyHcclComm();
-            }
-        }
-        devHCCLCommMap_.clear();
-        p2pSendRecvKeys_.clear();
-    }
-    ASCEND_LOGI("process group destroyed, group id is %s.", options_->group_id.c_str());
-    logger->info("process group destroyed, group id is %s.", options_->group_id.c_str());
+    LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor completed.";
+    TORCH_NPU_HCCL_LOGI("process group destroyed, group id is %s.", options_->group_id.c_str());
 }
 
+#ifndef BUILD_LIBTORCH
 std::future<bool> ProcessGroupHCCL::launchAsyncPythonTracebackDump()
 {
     std::promise<bool> resultPromise;
@@ -1469,6 +1493,7 @@ void ProcessGroupHCCL::dumpTraceAndResetStatus()
     heartbeat_++;
     shouldDump_.store(false);
 }
+#endif
 
 void ProcessGroupHCCL::terminateProcess(std::string errMsg)
 {
@@ -1485,6 +1510,7 @@ int computeDeltaMS(
         .count();
 }
 
+#ifndef BUILD_LIBTORCH
 void ProcessGroupHCCL::heartbeatMonitor()
 {
     uint64_t heartBeatCounter = 0ULL;
@@ -1718,6 +1744,7 @@ void ProcessGroupHCCL::heartbeatMonitor()
         }
     }
 }
+#endif
 
 ProcessGroupHCCL::Watchdog::Watchdog(ProcessGroupHCCL *pg)
 {
@@ -1736,6 +1763,7 @@ void ProcessGroupHCCL::Watchdog::start()
     TORCH_CHECK(
         !hcclCommWatchdogThread_.joinable(), "Watchdog thread already started");
     hcclCommWatchdogThread_ = std::thread(&ProcessGroupHCCL::Watchdog::run, this);
+    TORCH_NPU_HCCL_LOGI("Watchdog thread started.");
 }
 
 void ProcessGroupHCCL::Watchdog::join()
@@ -1751,12 +1779,13 @@ void ProcessGroupHCCL::Watchdog::run()
     c10_npu::SetThreadType(c10_npu::ThreadType::WATCHDOG_THREAD);
     try {
         LOG(INFO) << "[Rank " << rank_ << "] HCCL watchdog thread started!";
+#ifndef BUILD_LIBTORCH
         if (ProcessGroupHCCL::monitorThreadEnabled_.load()) {
             pg_->hcclHeartbeatMonitorThread_ = std::thread(&ProcessGroupHCCL::heartbeatMonitor, pg_);
         }
+#endif
         runLoop();
-        LOG(INFO) << "[Rank " << rank_
-                << "] HCCL watchdog thread terminated normally";
+        LOG(INFO) << "[Rank " << rank_ << "] HCCL watchdog thread terminated normally";
     } catch (std::exception& e) {
         // Append error message reported from workCleanupLoop
         const auto exitMsg = c10::str(
@@ -1913,14 +1942,14 @@ void ProcessGroupHCCL::checkHcclComms()
                     "] checkHcclComms found HcclComms vector ",
                     name,
                     " got ERROR via HcclGetCommAsyncError : ");
-                ASCEND_LOGE("[Rank %d] checkHcclComms found HcclComms vector %s got ERROR via HcclGetCommAsyncError : %s",
+                TORCH_NPU_HCCL_LOGE("[Rank %d] checkHcclComms found HcclComms vector %s got ERROR via HcclGetCommAsyncError : %s",
                     rank_, name.c_str(), getExceptionMsgFromExceptionPtr(exception_ptr).c_str());
                 LOG(ERROR) << exceptionMsg << getExceptionMsgFromExceptionPtr(exception_ptr).c_str();
                 C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.handleException");
 
                 reportedErrorComms_.insert(name);
                 if (SHOULD_TEAR_DOWN(asyncErrorHandling_)) {
-                    ASCEND_LOGE("To avoid data inconsistency, we are taking the entire process down.");
+                    TORCH_NPU_HCCL_LOGE("To avoid data inconsistency, we are taking the entire process down.");
                     LOG(ERROR) << "To avoid data inconsistency, we are taking the entire process down.";
                     std::rethrow_exception(exception_ptr);
                 }
@@ -1929,8 +1958,7 @@ void ProcessGroupHCCL::checkHcclComms()
     }
     for (auto it = reportedErrorComms_.begin(); it != reportedErrorComms_.end();) {
         if (checkErrors.find(*it) == checkErrors.end()) {
-            ASCEND_LOGI("[Rank %d] HcclComms vector %s error status cleared/recovered.", rank_, it->c_str());
-            LOG(INFO) << "[Rank " << rank_ << "] HcclComms vector " << it->c_str() << "error status cleared/recovered.";
+            TORCH_NPU_HCCL_LOGI("[Rank %d] HcclComms vector %s error status cleared/recovered.", rank_, it->c_str());
             it = reportedErrorComms_.erase(it);
         } else {
             ++it;
@@ -1982,13 +2010,13 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                 std::string exceptionMsg = std::string(e.what());
                 std::string device_error = get_device_error(exceptionMsg);
                 if (!device_error.empty()) {
-                    logger->info("Find %s when runloop setDevice.", device_error.c_str());
+                    TORCH_NPU_HCCL_LOGI("Find %s when runloop setDevice.", device_error.c_str());
                     device_error_msg = device_error;
                 }
 
                 if (exceptionMsg.find("FORCE STOP") == std::string::npos) {
                     force_stop_error_flag = true;
-                    logger->info("Find FORCE STOP when runloop setDevice.");
+                    TORCH_NPU_HCCL_LOGI("Find FORCE STOP when runloop setDevice.");
                 }
             }
             
@@ -2085,7 +2113,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
             // Clean up completed work
             if (work.isCompleted()) {
                 if (*(work.is_dispatched) && work.is_reported) {
-                    ASCEND_LOGE("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(work.opType_).c_str(), work.seq_);
+                    TORCH_NPU_HCCL_LOGE("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(work.opType_).c_str(), work.seq_);
                     work.is_reported = false;
                 }
 
@@ -2234,6 +2262,7 @@ void ProcessGroupHCCL::broadcastMasterID(
 void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataVol, const int currRank,
     std::vector<std::shared_ptr<HCCLComm>>& hcclComms)
 {
+    TORCH_NPU_HCCL_LOGD("Record data volume for HCCL op %s, data volume %s, current rank %d.", opName.c_str(), dataVol.c_str(), currRank);
     std::ofstream outfile;
     std::stringstream fileName;
     std::string commName = getHcclCommNameWithoutInit(hcclComms);
@@ -2297,6 +2326,7 @@ void ProcessGroupHCCL::updateStatusOutput()
 
 bool ProcessGroupHCCL::recordHcclStatus(const std::string path, bool end, bool error)
 {
+    TORCH_NPU_HCCL_LOGI("Record HCCL status, path %s, end %d, error %d.", path.c_str(), end, error);
     std::unique_lock<std::mutex> lock(StatusMapmutex_);
     if (!options_->global_ranks_in_group.empty() && !error) {
         return true;
@@ -2314,7 +2344,7 @@ bool ProcessGroupHCCL::recordHcclStatus(const std::string path, bool end, bool e
         static auto master_addr = getenv("MASTER_ADDR");
         if (master_addr == nullptr) {
             master_addr = "127.0.0.1";
-            ASCEND_LOGW("Unable to fetch master IP addr, environment variable is null, it will use 127.0.0.1");
+            TORCH_NPU_HCCL_LOGW("Unable to fetch master IP addr, environment variable is null, it will use 127.0.0.1");
         }
         int global_rank = rank_;
         if (!options_->global_ranks_in_group.empty()) {
@@ -2358,6 +2388,7 @@ bool ProcessGroupHCCL::recordHcclStatus(const std::string path, bool end, bool e
 
 void ProcessGroupHCCL::recordComm(std::string filename, std::string opName, const int currRank, std::vector<std::shared_ptr<HCCLComm>>& hcclComms)
 {
+    TORCH_NPU_HCCL_LOGD("Record HCCL comm, filename %s, opName %s, currRank %d.", filename.c_str(), opName.c_str(), currRank);
     std::ofstream outfile;
     std::string commName = getHcclCommNameWithoutInit(hcclComms);
     if (isFileExists(filename)) {
@@ -2422,7 +2453,7 @@ void ProcessGroupHCCL::setNSLBCommConfig(HcclCommConfig** commConfig)
 {
     const char* envPtr = std::getenv("RANK");
     if (envPtr == nullptr) {
-        ASCEND_LOGI("Failed to get env info for NSLB-DP.");
+        TORCH_NPU_HCCL_LOGI("Failed to get env info for NSLB-DP.");
         return;
     }
     uint32_t worldRankID = std::stoi(std::string(envPtr));
@@ -2452,13 +2483,13 @@ c10_npu::NPUStream ProcessGroupHCCL::getHcclNPUStream(const at::Device &device)
 
     auto stream = getHcclStreamByBufferName(bufferName, device.index());
     if (stream) {
-        ASCEND_LOGD("HCCL use the same steam with bufferName = %s, device_index = %d, stream id = %lu", bufferName.c_str(), device.index(), stream->id());
+        TORCH_NPU_HCCL_LOGD("HCCL use the same steam with bufferName = %s, device_index = %d, stream id = %lu", bufferName.c_str(), device.index(), stream->id());
         return stream.value();
     }
 
     auto newStream = getNPUStreamByCurrentType(device.index());
     auto result = setHcclStreamByBufferName(bufferName, device.index(), newStream);
-    ASCEND_LOGD("HCCL use alloc new stream with bufferName = %s, device_index = %d, stream id = %lu. result = %d", bufferName.c_str(), device.index(), newStream.id(), result);
+    TORCH_NPU_HCCL_LOGD("HCCL use alloc new stream with bufferName = %s, device_index = %d, stream id = %lu. result = %d", bufferName.c_str(), device.index(), newStream.id(), result);
     return newStream;
 }
 
@@ -2521,7 +2552,7 @@ void ProcessGroupHCCL::createHCCLCommOrigin(
     }
     auto endTime = std::chrono::steady_clock::now();
     auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
-    logger->info("Create hccl comm by hcclCommInitRootInfoConfig success, group id is %s, commType is %d, use %d ms.",
+    TORCH_NPU_HCCL_LOGI("Create hccl comm by hcclCommInitRootInfoConfig success, group id is %s, commType is %d, use %d ms.",
         options_->group_id.c_str(), static_cast<int>(commType), timeElapsed.count());
 }
 
@@ -2536,7 +2567,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
 {
     std::string rankTableFile = c10_npu::option::OptionsManager::GetRankTableFilePath();
     if (rankTableFile.empty() || !checkFilePathReadable(rankTableFile)) {
-        ASCEND_LOGI("The rank_table_file is not available, switch to original interface.");
+        TORCH_NPU_HCCL_LOGI("The rank_table_file is not available, switch to original interface.");
         return false;
     }
     if (c10_npu::option::OptionsManager::GetHCCLConnectTimeout() < 300) {
@@ -2544,7 +2575,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             "It is recommended to set the timeout duration of HCCL_CONNECT_TIMEOUT to 300 seconds or more.");
     }
     if (!hcclCommInitClusterInfoConfigExist()) {
-        ASCEND_LOGI("The hcclCommInitClusterInfoConfig is not exist, switch to original interface.");
+        TORCH_NPU_HCCL_LOGI("The hcclCommInitClusterInfoConfig is not exist, switch to original interface.");
         return false;
     }
     c10_npu::OptionalNPUGuard npuGuard;
@@ -2562,7 +2593,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             }
             auto comm = HCCLComm::createGlobalHcclComm(rankTableFile.c_str(), rank, commConfig);
             if (comm == nullptr) {
-                ASCEND_LOGI("Create global hccl comm with ranktable failed, switch to original interface.");
+                TORCH_NPU_HCCL_LOGI("Create global hccl comm with ranktable failed, switch to original interface.");
                 return false;
             }
             hcclComms[i] = comm;
@@ -2571,29 +2602,28 @@ bool ProcessGroupHCCL::createHCCLCommEx(
         }
         auto endTime = std::chrono::steady_clock::now();
         auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
-        ASCEND_LOGI("Create global hccl comm with ranktable success, take %d milliseconds", timeElapsed.count());
-        logger->info("Create global hccl comm with ranktable success, take %d milliseconds", timeElapsed.count());
+        TORCH_NPU_HCCL_LOGI("Create global hccl comm with ranktable success, take %d milliseconds", timeElapsed.count());
         return true;
     }
 
     // sub process group
     if (!hcclCreateSubCommConfigExist()) {
-        ASCEND_LOGI("The hcclCreateSubCommConfig is not exist, switch to original interface.");
+        TORCH_NPU_HCCL_LOGI("The hcclCreateSubCommConfig is not exist, switch to original interface.");
         return false;
     }
     if (global_ == nullptr) {
-        ASCEND_LOGI("The global process group is not exist, switch to original interface.");
+        TORCH_NPU_HCCL_LOGI("The global process group is not exist, switch to original interface.");
         return false;
     }
     std::shared_ptr<HCCLComm> globalHcclComm = nullptr;
     try {
         globalHcclComm = global_->getHcclCommByDevices(devices);
     } catch (const std::exception& e) {
-        ASCEND_LOGI("create the global HCCL Communicator failed, the exception info is %s, switch to original interface.", e.what());
+        TORCH_NPU_HCCL_LOGI("create the global HCCL Communicator failed, the exception info is %s, switch to original interface.", e.what());
         return false;
     }
     if (!globalHcclComm) {
-        ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed, globalHcclComm is nullptr, switch to original interface.");
+        TORCH_NPU_HCCL_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed, globalHcclComm is nullptr, switch to original interface.");
         return false;
     }
 
@@ -2629,17 +2659,27 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             hcclid = (std::hash<string>{}(devicesKey));
             std::string p2pName = "group" + options_->group_id + "_p2p_" + std::to_string(lowRank) + "_" + std::to_string(highRank);
             if (strlen(commConfig->hcclCommName) > 0) {
+#ifndef BUILD_LIBTORCH
                 torch_npu::toolkit::profiler::Utils::safe_strcpy_s(commConfig->hcclCommName, p2pName.c_str(), COMM_NAME_MAX_LENGTH);
+#else
+                strncpy(commConfig->hcclCommName, p2pName.c_str(), COMM_NAME_MAX_LENGTH - 1);
+                commConfig->hcclCommName[COMM_NAME_MAX_LENGTH - 1] = '\0';
+#endif
             }
             if (strlen(commConfig->hcclUdi) > 0) {
+#ifndef BUILD_LIBTORCH
                 torch_npu::toolkit::profiler::Utils::safe_strcpy_s(commConfig->hcclUdi, p2pName.c_str(), UDI_MAX_LENGTH);
+#else
+                strncpy(commConfig->hcclUdi, p2pName.c_str(), COMM_NAME_MAX_LENGTH - 1);
+                commConfig->hcclUdi[COMM_NAME_MAX_LENGTH - 1] = '\0';
+#endif
             }
             subComm = HCCLComm::createSubHcclComm(globalHcclComm, numRanks, p2pRanks.data(), hcclid, rank, commConfig);
         } else {
             subComm = HCCLComm::createSubHcclComm(globalHcclComm, numRanks, options_->global_ranks_in_group.data(), hcclid, rank, commConfig);
         }
         if (subComm == nullptr) {
-            ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed, group id is %s, subCommId is %llu, devicesKey is %s, switch to original interface.",
+            TORCH_NPU_HCCL_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed, group id is %s, subCommId is %llu, devicesKey is %s, switch to original interface.",
                 options_->group_id.c_str(), hcclid, devicesKey.c_str());
             return false;
         }
@@ -2652,9 +2692,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
     }
     auto subEndTime = std::chrono::steady_clock::now();
     auto subTimeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(subEndTime - subStartTime);
-    ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig success, group id is %s, subCommId is %llu, devicesKey is %s, use %d ms.",
-        options_->group_id.c_str(), hcclid, devicesKey.c_str(), subTimeElapsed.count());
-    logger->info("Create sub hccl comm by hcclCreateSubCommConfig success, group id is %s, subCommId is %llu, devicesKey is %s, use %d ms.",
+    TORCH_NPU_HCCL_LOGI("Create sub hccl comm by hcclCreateSubCommConfig success, group id is %s, subCommId is %llu, devicesKey is %s, use %d ms.",
         options_->group_id.c_str(), hcclid, devicesKey.c_str(), subTimeElapsed.count());
     return true;
 }
@@ -2663,7 +2701,7 @@ void ProcessGroupHCCL::createHCCLCommForZeroCopy(
     std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
     std::unordered_map<std::string, std::string> &envMap)
 {
-    ASCEND_LOGI("Rank %s create process group  HCCL communicator for hccl zero copy", envMap["global_rank"].c_str());
+    TORCH_NPU_HCCL_LOGI("Rank %s create process group  HCCL communicator for hccl zero copy", envMap["global_rank"].c_str());
     std::string localRootRank = "0";
     HcclRootInfo hcclID;
 
@@ -2725,6 +2763,8 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::createHCCLComm(
     hcclComms.resize(devices.size());
     std::vector<c10_npu::NPUStream> streamVal;
     streamVal.reserve(devices.size());
+
+    TORCH_NPU_HCCL_LOGI("Create HCCL comm, devicesKey %s, commType %d, p2pRank %d.", devicesKey.c_str(), commType, p2pRank);
 
     // comms have not been initiated yet, but run HcclGroupEnd before, so end it first
     for (const auto i : c10::irange(hcclActiveGroupCounter_)) {
@@ -3080,7 +3120,7 @@ c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> ProcessGroupHCCL::initWork(
 void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> work)
 {
     if (!device_error_msg.empty()) {
-        logger->error("Find %s when workEnqueue, throw %s.", device_error_msg.c_str(), device_error_msg.c_str());
+        TORCH_NPU_HCCL_LOGE("Find %s when workEnqueue, throw %s.", device_error_msg.c_str(), device_error_msg.c_str());
         std::string errorMsg = device_error_msg + " happened with workEnqueue.";
         device_error_msg = "";
         throw std::runtime_error(errorMsg + PTA_ERROR(ErrCode::ACL));
@@ -3088,7 +3128,7 @@ void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL
     }
     if (force_stop_error_flag) {
         force_stop_error_flag = false;
-        logger->error("force_stop_error_flag is true when workEnqueue, throw FORCE STOP.");
+        TORCH_NPU_HCCL_LOGE("force_stop_error_flag is true when workEnqueue, throw FORCE STOP.");
         throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
         return;
     }
@@ -3141,6 +3181,7 @@ int64_t ProcessGroupHCCL::getHcclComm(int rankid)
 
 void ProcessGroupHCCL::resumeHcclComm(int device_id)
 {
+    TORCH_NPU_HCCL_LOGI("resumeHcclComm, device_id %d.", device_id);
     at::Device device = at::Device(c10::DeviceType::PrivateUse1, device_id);
     std::vector<at::Device> devices = {device};
     auto key = getKeyFromDevices(devices);
@@ -3169,7 +3210,7 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
             }
         }
     }
-    ASCEND_LOGI("resumeHcclComm success, group id is %s.", options_->group_id.c_str());
+    TORCH_NPU_HCCL_LOGI("resumeHcclComm success, group id is %s.", options_->group_id.c_str());
 }
 
 bool ProcessGroupHCCL::setCommWorkingDevNic(
@@ -3226,7 +3267,7 @@ bool ProcessGroupHCCL::setCommWorkingDevNic(
     }
     auto ret = hcclCommWorkingDevNicSet(sendComm, sendRanksArr, useBackupArr, sendnRank);
     if (ret != HCCL_SUCCESS) {
-        ASCEND_LOGI("Fail to hcclCommWorkingDevNicSet");
+        TORCH_NPU_HCCL_LOGI("Fail to hcclCommWorkingDevNicSet, ret is %d.", ret);
         return false;
     }
     return true;
@@ -3235,7 +3276,7 @@ bool ProcessGroupHCCL::setCommWorkingDevNic(
 bool ProcessGroupHCCL::setSwitchNicComm(int rankid, int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup)
 {
     if (!hcclCommWorkingDevNicSetExist()) {
-        ASCEND_LOGI("The hcclCommWorkingDevNicSet does not exist. Skip it.");
+        TORCH_NPU_HCCL_LOGI("The hcclCommWorkingDevNicSet does not exist. Skip it.");
         return true;
     }
     at::Device device = getDeviceForRank(rankid);
@@ -3256,7 +3297,7 @@ bool ProcessGroupHCCL::setSwitchNicComm(int rankid, int nranks, std::vector<uint
             return true;
         }
     }
-    ASCEND_LOGI("Succeed to hcclCommWorkingDevNicSet");
+    TORCH_NPU_HCCL_LOGI("Succeed to hcclCommWorkingDevNicSet");
     return true;
 }
 
@@ -3281,6 +3322,7 @@ void ProcessGroupHCCL::setHcclCommName(const std::string& hccl_comm_name)
     TORCH_CHECK(nameSize > 0 && nameSize < COMM_NAME_MAX_LENGTH,
                 "The length of the name must be between 1 and ", COMM_NAME_MAX_LENGTH - 1, ", Invalid hcclCommName:",
                 hccl_comm_name, DIST_ERROR(ErrCode::VALUE));
+    TORCH_NPU_HCCL_LOGI("Set HCCL comm name, hccl_comm_name %s, size %d.", hccl_comm_name.c_str(), nameSize);
     c10::DeviceIndex indexFromCurDevice = c10_npu::current_device();
     at::Device device = at::Device(c10::DeviceType::PrivateUse1, indexFromCurDevice);
     std::vector <at::Device> devices = {device};
@@ -3295,6 +3337,7 @@ void ProcessGroupHCCL::setHcclCommName(const std::string& hccl_comm_name)
 
 std::string ProcessGroupHCCL::getHcclCommName(int rankid, bool init_comm)
 {
+    TORCH_NPU_HCCL_LOGI("Get HCCL comm name, rankid %d, init_comm %d.", rankid, init_comm);
     TORCH_CHECK(rankid >= 0, "Invalid rank ", rankid, DIST_ERROR(ErrCode::VALUE));
     auto numNPUs = c10_npu::device_count();
     TORCH_CHECK(numNPUs > 0, "Invalid device number", numNPUs, DIST_ERROR(ErrCode::VALUE));
@@ -3325,8 +3368,13 @@ std::string ProcessGroupHCCL::getHcclCommName(int rankid, bool init_comm)
         hcclCommName = devHCCLCommNameMap_[key];
     }
     if (!hcclCommName.empty()) {
+#ifndef BUILD_LIBTORCH
         torch_npu::toolkit::profiler::Utils::safe_strcpy_s(config.hcclCommName, hcclCommName.c_str(),
                                                            COMM_NAME_MAX_LENGTH);
+#else
+        strncpy(config.hcclCommName, hcclCommName.c_str(), COMM_NAME_MAX_LENGTH - 1);
+        config.hcclCommName[COMM_NAME_MAX_LENGTH - 1] = '\0';
+#endif
     }
     std::vector <std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
 
@@ -3365,6 +3413,7 @@ std::string mapToJson(const std::unordered_map<std::string, std::string>& map)
     return ss.str();
 }
 
+#ifndef BUILD_LIBTORCH
 std::string ProcessGroupHCCL::getMstxHcclMsg(
     const std::string &opName, uint64_t dataCnt, HcclDataType dataType, HcclComm comm, int64_t streamId,
     int srcRank, int dstRank)
@@ -3384,9 +3433,11 @@ std::string ProcessGroupHCCL::getMstxHcclMsg(
         {HCCL_DATA_TYPE_BFP16, "bfp16"}
     };
     static std::map<HcclComm, std::string> commNames;
+#ifndef BUILD_LIBTORCH
     if (!torch_npu::profiler::mstxEnable()) {
         return "";
     }
+#endif
     std::unordered_map<std::string, std::string> msgDict;
     msgDict["opName"] = opName;
     auto nameIter = commNames.find(comm);
@@ -3415,6 +3466,7 @@ std::string ProcessGroupHCCL::getMstxHcclMsg(
     msgDict["streamId"] = std::to_string(streamId);
     return mapToJson(msgDict);
 }
+#endif
 
 void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
 {
@@ -3456,7 +3508,12 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
     if (isHcclFeatureSupported(HcclCommConfigCapability::HCCL_COMM_CONFIG_COMM_NAME)) {
         // Update group name in hccl comm config when this capability is supported.
         std::string groupName = getGroupName();
+#ifndef BUILD_LIBTORCH
         torch_npu::toolkit::profiler::Utils::safe_strcpy_s(config.hcclCommName, groupName.c_str(), COMM_NAME_MAX_LENGTH);
+#else
+        strncpy(config.hcclCommName, groupName.c_str(), COMM_NAME_MAX_LENGTH - 1);
+        config.hcclCommName[COMM_NAME_MAX_LENGTH - 1] = '\0';
+#endif
     }
 
     if (options_->hccl_config.empty()) {
@@ -3644,16 +3701,19 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     work->outputs_ = std::make_shared<std::vector<at::Tensor>>(outputs);
     c10_npu::OptionalNPUGuard npuGuard;
 
-    // Restore core num from current stream and apply to current thread
-    auto npu_stream = c10_npu::getCurrentNPUStream();
-    uint32_t current_aic_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE);
-    uint32_t current_aiv_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE);
     bool need_update_core_num = false;
-    if (current_aic_num != cached_aic_num || current_aiv_num != cached_aiv_num) {
-        need_update_core_num = true;
-        c10_npu::UseStreamResInCurrentThread(npu_stream);
-        cached_aic_num = current_aic_num;
-        cached_aiv_num = current_aiv_num;
+    uint32_t current_aic_num = 0;
+    uint32_t current_aiv_num = 0;
+    if (c10_npu::is_core_control_enabled()) {
+        auto npu_stream = c10_npu::getCurrentNPUStream();
+        current_aic_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE);
+        current_aiv_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE);
+        if (current_aic_num != cached_aic_num || current_aiv_num != cached_aiv_num) {
+            need_update_core_num = true;
+            c10_npu::UseStreamResInCurrentThread(npu_stream);
+            cached_aic_num = current_aic_num;
+            cached_aiv_num = current_aiv_num;
+        }
     }
 
     if (desyncDebug_ || status_save_enable) {
@@ -3773,7 +3833,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
             // to avoid to much task pushed to the stream, leading to stream overflow
             // insert sync point fluxLimit(key, i)
             c10_npu::NPUStream& hcclStream = hcclStreams[i];
-            // set core num from current npu stream to hccl stream
             if (need_update_core_num) {
                 c10_npu::SetStreamResLimit(hcclStream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE, current_aic_num);
                 c10_npu::SetStreamResLimit(hcclStream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE, current_aiv_num);
@@ -3800,7 +3859,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     for (size_t i = 0; i < inputs.size(); ++i) {
         c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
         (*(work->hcclEndEvents_))[i].record(hcclStream);
-        ASCEND_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[i].event());
+        TORCH_NPU_HCCL_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[i].event());
         work->hcclComms_[i] = hcclComms[i];
     }
     work->blockingWait_ = blockingWait_;
@@ -3851,16 +3910,19 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     // First let HCCL streams wait for input tensors allocation streams
     syncStreams(devices, hcclEvents_[key], hcclStreams);
 
-    // Restore core num from current stream and apply to current thread
-    auto npu_stream = c10_npu::getCurrentNPUStream();
-    uint32_t current_aic_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE);
-    uint32_t current_aiv_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE);
     bool need_update_core_num = false;
-    if (current_aic_num != cached_aic_num || current_aiv_num != cached_aiv_num) {
-        need_update_core_num = true;
-        c10_npu::UseStreamResInCurrentThread(npu_stream);
-        cached_aic_num = current_aic_num;
-        cached_aiv_num = current_aiv_num;
+    uint32_t current_aic_num = 0;
+    uint32_t current_aiv_num = 0;
+    if (c10_npu::is_core_control_enabled()) {
+        auto npu_stream = c10_npu::getCurrentNPUStream();
+        current_aic_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE);
+        current_aiv_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE);
+        if (current_aic_num != cached_aic_num || current_aiv_num != cached_aiv_num) {
+            need_update_core_num = true;
+            c10_npu::UseStreamResInCurrentThread(npu_stream);
+            cached_aic_num = current_aic_num;
+            cached_aiv_num = current_aiv_num;
+        }
     }
 
     // First let HCCL streams wait for input tensors allocation streams
@@ -3994,7 +4056,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
             // to avoid to much task pushed to the stream, leading to stream overflow
             // insert sync point fluxLimit(key, i)
             c10_npu::NPUStream& hcclStream = hcclStreams[0];
-            // set core num from current npu stream to hccl stream
             if (need_update_core_num) {
                 c10_npu::SetStreamResLimit(hcclStream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE, current_aic_num);
                 c10_npu::SetStreamResLimit(hcclStream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE, current_aiv_num);
@@ -4020,7 +4081,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
 
     c10_npu::NPUStream& hcclStream = hcclStreams_[key][0];
     (*(work->hcclEndEvents_))[0].record(hcclStream);
-    ASCEND_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[0].event());
+    TORCH_NPU_HCCL_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[0].event());
     work->hcclComms_[0] = hcclComms[0];
 
     work->blockingWait_ = blockingWait_;
@@ -4200,7 +4261,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         }
     }
     post(hcclStreams_[key], work);
-
+ 
     // Future only needs to be created and marked completed with outputs for
     // recv(), but still create future for use cases such as profiling even for
     // send().
@@ -4211,7 +4272,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             devices);
         work->future_->markCompleted(at::IValue(*work->outputs_));
     }
-
+ 
     // End event should only be recorded after the hcclGroupEnd()
     for (const auto i : c10::irange(tensors.size())) {
         c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
@@ -4224,14 +4285,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
         // as multi-device per process is deprecated
         work->numelIn_ = work->numelOut_ = static_cast<size_t>(tensors[i].numel());
     }
-    
+
     c10_npu::NPUGraph::inc_pending_event_queries();
     if (asyncErrorHandling_ != NoHandling && capture_status == c10_npu::CaptureStatus::None) {
         workEnqueue(work);
     } else {
         c10_npu::NPUGraph::dec_pending_event_queries();
     }
-
+    
     return work;
 }
 
@@ -4293,10 +4354,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
             auto numel = getNumelForHCCL(input);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllreduce", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclAllReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -4310,6 +4375,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
             if (tensors[0].scalar_type() == at::kBool || tensors[0].scalar_type() == at::kByte) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[0]);
                 tensors_cp[0] = at_npu::native::custom_ops::_npu_dtype_cast(tensors[0], at::kInt);
+            }
+            if (opts.reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                const auto* preMulSupplement =
+                    reinterpret_cast<c10d::NCCLPreMulSumSupplement*>(
+                        opts.reduceOp.supplement_.get());
+                auto scale_factor = preMulSupplement->double_factor;
+                for (auto& tensor : tensors_cp) {
+                    tensor.mul_(scale_factor);
+                }
             }
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
@@ -4328,10 +4403,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
         c10d::OpType::ALLREDUCE);
 }
 
-c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv_inner(
     std::vector<std::string>& op_type,
     std::vector<at::Tensor>& tensors,
-    std::vector<uint32_t> remote_rank_list)
+    std::vector<int64_t> remote_rank_list)
 {
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
         at_npu::native::OpHook::GetInstance().PreHook("batch_isend_irecv", tensors);
@@ -4352,7 +4427,18 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
 			    numel_list.push_back(getNumelForHCCL(tensors[i]));
 			    type_list.push_back(getHcclDataType(tensors[i].scalar_type()));
 			}
-			auto hccl_call = [tensor_ptr_list, numel_list, type_list, remote_rank_list, op_type, itemNum, comm, stream, is_dispatched]() -> int {
+
+            std::vector<uint32_t> remote_rank_list_cast;
+            remote_rank_list_cast.reserve(remote_rank_list.size());
+            for (size_t i = 0; i < remote_rank_list.size(); ++i) {
+                if (remote_rank_list[i] < 0 || remote_rank_list[i] > std::numeric_limits<uint32_t>::max()) {
+                    throw std::runtime_error("Value at index " + std::to_string(i) +
+                                            " (" + std::to_string(remote_rank_list[i]) +
+                                            ") is out of uint32_t range" + DIST_ERROR(ErrCode::VALUE));
+                }
+                remote_rank_list_cast.push_back(static_cast<uint32_t>(remote_rank_list[i]));
+            }
+			auto hccl_call = [tensor_ptr_list, numel_list, type_list, remote_rank_list_cast, op_type, itemNum, comm, stream, is_dispatched]() -> int {
 			    HcclSendRecvItem sendRecvInfo[itemNum];
 			    HcclSendRecvType currType;
 			    for (size_t i = 0; i < op_type.size(); ++i) {
@@ -4367,13 +4453,17 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
 			                                           tensor_ptr_list[i],
 			                                           numel_list[i],
 			                                           type_list[i],
-			                                           remote_rank_list[i]
+			                                           remote_rank_list_cast[i]
 			                                           };
 			    }
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclBatchSendRecv", sendRecvInfo[0].count, sendRecvInfo[0].dataType, comm, stream.id(), -1, -1),
                     stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-			    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+			    if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = hcclBatchIsendIrecv(sendRecvInfo, itemNum, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -4397,6 +4487,29 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
         c10d::OpType::UNKNOWN);
 }
 
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
+    std::vector<std::string>& op_type,
+    std::vector<at::Tensor>& tensors,
+    std::vector<int64_t> remote_rank_list)
+{
+    static auto op = c10::Dispatcher::singleton()
+                         .findSchemaOrThrow("npu_custom_dist::wrap_batch_isend_irecv_inner", "")
+                         .typed<c10::intrusive_ptr<::c10d::Work>(
+                             at::TensorList,
+                             std::vector<std::string>,
+                             std::vector<int64_t>,
+                             c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL>)>();
+    auto work = op.call(
+        tensors,
+        op_type,
+        remote_rank_list,
+        c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL>::unsafe_reclaim_from_nonowning(this));
+    for (auto tensor : tensors) {
+        c10d::register_work(tensor, work);
+    }
+    return work;
+}
+
 int g_broadcastID = 100000;
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
     std::vector<at::Tensor>& tensors,
@@ -4418,10 +4531,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, numel, hcclType, root, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclBroadcast", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclBroadcast(inputDataPtr, numel, hcclType, root, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -4467,10 +4584,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
             auto numel = getNumelForHCCL(input);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllreduce", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclAllReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -4485,6 +4606,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
                 if (tensors[i].scalar_type() == at::kBool || tensors[i].scalar_type() == at::kByte) {
                     c10_npu::NPUStreamGuard guard(hcclStreams[0]);
                     tensors_cp[i] = at_npu::native::custom_ops::_npu_dtype_cast(tensors[i], at::kInt);
+                }
+            }
+            if (opts.reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                const auto* preMulSupplement =
+                    reinterpret_cast<c10d::NCCLPreMulSumSupplement*>(
+                        opts.reduceOp.supplement_.get());
+                auto scale_factor = preMulSupplement->double_factor;
+                for (auto& tensor : tensors_cp) {
+                    tensor.mul_(scale_factor);
                 }
             }
         },
@@ -4532,10 +4663,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
             auto numel = getNumelForHCCL(input);
             auto reduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduce", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = hcclReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -4549,6 +4684,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
             if (tensors[0].scalar_type() == at::kBool || tensors[0].scalar_type() == at::kByte) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[0]);
                 tensors_cp[0] = at_npu::native::custom_ops::_npu_dtype_cast(tensors[0], at::kInt);
+            }
+            if (opts.reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                const auto* preMulSupplement =
+                    reinterpret_cast<c10d::NCCLPreMulSumSupplement*>(
+                        opts.reduceOp.supplement_.get());
+                auto scale_factor = preMulSupplement->double_factor;
+                for (auto& tensor : tensors_cp) {
+                    tensor.mul_(scale_factor);
+                }
             }
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
@@ -4593,10 +4738,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
             auto numel = getNumelForHCCL(input);
             auto reduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduce", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = hcclReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -4614,6 +4763,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
             if (outputTensors[0].scalar_type() == at::kBool || outputTensors[0].scalar_type() == at::kByte) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[0]);
                 outputTensors[0] = at_npu::native::custom_ops::_npu_dtype_cast(outputTensors[0], at::kInt);
+            }
+            if (opts.reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                const auto* preMulSupplement =
+                    reinterpret_cast<c10d::NCCLPreMulSumSupplement*>(
+                        opts.reduceOp.supplement_.get());
+                auto scale_factor = preMulSupplement->double_factor;
+                for (auto& tensor : inputTensors) {
+                    tensor.mul_(scale_factor);
+                }
             }
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
@@ -4662,7 +4821,7 @@ at::Tensor ProcessGroupHCCL::byte_alignment(at::Tensor& tensors) const
     return inter_tensors;
 }
 
-c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven_inner(
     at::Tensor& outputTensor,
     at::Tensor& inputTensor,
     std::vector<int64_t>& inputSplitSizes,
@@ -4716,10 +4875,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
                 comm,
                 stream,
                 is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                     torch_npu::profiler::MstxRange range(
                         getMstxHcclMsg("HcclReduceScatterV", numel, hcclType, comm, stream.id(), -1, -1),
                         stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                    if (c10_npu::is_core_control_enabled) {
+                        c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                    }
                     auto hccl_result = hcclReduceScatterV(
                         inputDataPtr,
                         inputCounts.data(),
@@ -4737,7 +4900,18 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
 
             return HCCL_SUCCESS;
         },
-        [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                const auto* preMulSupplement =
+                    reinterpret_cast<c10d::NCCLPreMulSumSupplement*>(
+                        opts.reduceOp.supplement_.get());
+                auto scale_factor = preMulSupplement->double_factor;
+                for (auto& tensor : inputTensors_) {
+                    tensor.mul_(scale_factor);
+                }
+            }
+        },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
             if (opts.reduceOp == c10d::ReduceOp::AVG) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[0]);
@@ -4749,7 +4923,33 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
         c10d::OpType::REDUCE_SCATTER);
 }
 
-c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
+    at::Tensor& outputTensor,
+    at::Tensor& inputTensor,
+    std::vector<int64_t>& inputSplitSizes,
+    const c10d::ReduceScatterOptions& opts)
+{
+    static auto op = c10::Dispatcher::singleton()
+                         .findSchemaOrThrow("npu_custom_dist::wrap_reduce_scatter_base_uneven_inner", "")
+                         .typed<c10::intrusive_ptr<::c10d::Work>(
+                             at::Tensor&,
+                             at::Tensor&,
+                             std::vector<int64_t>,
+                             c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL>,
+                             c10::intrusive_ptr<c10d::ReduceOp>,
+                             int64_t)>();
+    auto work = op.call(
+        outputTensor,
+        inputTensor,
+        inputSplitSizes,
+        c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL>::unsafe_reclaim_from_nonowning(this),
+        c10::make_intrusive<c10d::ReduceOp>(opts.reduceOp),
+        opts.timeout.count());
+    c10d::register_work(outputTensor, work);
+    return work;
+}
+
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven_inner(
     at::Tensor& outputTensor,
     at::Tensor& inputTensor,
     std::vector<int64_t>& outputSplitSizes,
@@ -4801,10 +5001,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
                 comm,
                 stream,
                 is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                     torch_npu::profiler::MstxRange range(
                         getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm, stream.id(), -1, -1),
                         stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                    if (c10_npu::is_core_control_enabled) {
+                        c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                    }
                     auto hccl_result = hcclAllGatherV(
                         inputDataPtr,
                         inputCount,
@@ -4824,6 +5028,30 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         c10d::OpType::ALLGATHER);
+}
+
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
+    at::Tensor& outputTensor,
+    at::Tensor& inputTensor,
+    std::vector<int64_t>& outputSplitSizes,
+    const c10d::AllgatherOptions& opts)
+{
+    static auto op = c10::Dispatcher::singleton()
+                         .findSchemaOrThrow("npu_custom_dist::wrap_allgather_base_uneven_inner", "")
+                         .typed<c10::intrusive_ptr<::c10d::Work>(
+                             at::Tensor&,
+                             at::Tensor&,
+                             std::vector<int64_t>,
+                             c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL>,
+                             int64_t)>();
+    auto work = op.call(
+        outputTensor,
+        inputTensor,
+        outputSplitSizes,
+        c10::intrusive_ptr<c10d_npu::ProcessGroupHCCL>::unsafe_reclaim_from_nonowning(this),
+        opts.timeout.count());
+    c10d::register_work(outputTensor, work);
+    return work;
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
@@ -4873,10 +5101,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                 auto numel = getNumelForHCCL(input);
                 auto hcclType = getHcclDataType(input.scalar_type());
                 auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                     torch_npu::profiler::MstxRange range(
                         getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                         torch_npu::profiler::DOMAIN_COMMUNICATION);
-                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                    if (c10_npu::is_core_control_enabled) {
+                        c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                    }
                     auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                     *is_dispatched = true;
                     return hccl_result;
@@ -4951,10 +5183,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                     comm,
                     stream,
                     is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                         torch_npu::profiler::MstxRange range(
                             getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm, stream.id(), -1, -1),
                             stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                        c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                        if (c10_npu::is_core_control_enabled) {
+                            c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                        }
                         auto hccl_result = hcclAllGatherV(
                             inputDataPtr,
                             inputCount,
@@ -5027,10 +5263,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                 auto inputDataPtr = input.data_ptr();
                 auto numel = getNumelForHCCL(input);
                 auto hcclType = getHcclDataType(input.scalar_type());
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclBroadcast", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
                 auto hccl_result = HcclBroadcast(inputDataPtr, numel, hcclType, root, comm, stream.stream());
                 *is_dispatched = true;
                 return hccl_result;
@@ -5067,10 +5304,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_into_tensor_coalesced
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -5110,10 +5351,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -5161,10 +5406,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -5209,10 +5458,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
             auto numel = getNumelForHCCL(output);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclReduceScatter(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -5246,6 +5499,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                         }
                     }
                     inputFlattened[i][j].copy_(inputTensors[i][j], true);
+                    if (opts.reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+                        const auto* preMulSupplement =
+                            reinterpret_cast<c10d::NCCLPreMulSumSupplement*>(
+                                opts.reduceOp.supplement_.get());
+                        auto scale_factor = preMulSupplement->double_factor;
+                        inputFlattened[i][j].mul_(scale_factor);
+                    }
                 }
             }
         },
@@ -5299,10 +5559,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                     comm,
                     stream,
                     is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                         torch_npu::profiler::MstxRange range(
                             getMstxHcclMsg("HcclReduceScatterV", numel, hcclType, comm, stream.id(), -1, -1),
                             stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                        c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                        if (c10_npu::is_core_control_enabled) {
+                            c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                        }
                         auto hccl_result = hcclReduceScatterV(
                             inputDataPtr,
                             inputCounts.data(),
@@ -5320,7 +5584,18 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
 
                 return HCCL_SUCCESS;
             },
-            [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+            [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+                if (opts.reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+                    c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                    const auto* preMulSupplement =
+                        reinterpret_cast<c10d::NCCLPreMulSumSupplement*>(
+                            opts.reduceOp.supplement_.get());
+                    auto scale_factor = preMulSupplement->double_factor;
+                    for (auto& tensor : inputFlattened) {
+                        tensor.mul_(scale_factor);
+                    }
+                }
+            },
             [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
                 work->lazyDestroy(inputFlattened);
                 work->lazyDestroy(outputFlattened);
@@ -5413,10 +5688,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
             auto numel = getNumelForHCCL(output);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclReduceScatter(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -5426,7 +5705,18 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
 
             return HCCL_SUCCESS;
         },
-        [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                const auto* preMulSupplement =
+                    reinterpret_cast<c10d::NCCLPreMulSumSupplement*>(
+                        opts.reduceOp.supplement_.get());
+                auto scale_factor = preMulSupplement->double_factor;
+                for (auto& tensor : inputs) {
+                    tensor.mul_(scale_factor);
+                }
+            }
+        },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
             if (opts.reduceOp == c10d::ReduceOp::AVG) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[0]);
@@ -5461,10 +5751,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
             auto numel = getNumelForHCCL(output);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclReduceScatter(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -5474,7 +5768,18 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
 
             return HCCL_SUCCESS;
         },
-        [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                const auto* preMulSupplement =
+                    reinterpret_cast<c10d::NCCLPreMulSumSupplement*>(
+                        opts.reduceOp.supplement_.get());
+                auto scale_factor = preMulSupplement->double_factor;
+                for (auto& tensor : inputTensors) {
+                    tensor.mul_(scale_factor);
+                }
+            }
+        },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
             if (opts.reduceOp == c10d::ReduceOp::AVG) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[0]);
@@ -5693,10 +5998,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
             auto numel = getNumelForHCCL(output);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclScatter", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = hcclScatter(inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -5752,9 +6061,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(std::vector<at::Tensor>& t
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, numel, hcclType, dst_rank, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclSend", numel, hcclType, comm, stream.id(), -1, dst_rank), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclSend(inputDataPtr, numel, hcclType, static_cast<uint32_t>(dst_rank), comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -5784,9 +6098,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
             auto numel = getNumelForHCCL(output);
             auto hcclType = getHcclDataType(output.scalar_type());
             auto hccl_call = [outputDataPtr, numel, hcclType, src_rank, comm, stream, is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclRecv", numel, hcclType, comm, stream.id(), src_rank, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = HcclRecv(outputDataPtr, numel, hcclType, static_cast<uint32_t>(src_rank), comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -5874,10 +6193,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                                   comm,
                                   stream,
                                   is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                         torch_npu::profiler::MstxRange range(
                             getMstxHcclMsg("HcclAlltoAll", input_counts, inputhcclDataType, comm, stream.id(), -1, -1),
                             stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                        c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                        if (c10_npu::is_core_control_enabled) {
+                            c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                        }
                         auto hccl_result = hcclAlltoAll(
                             inputDataPtr,
                             input_counts,
@@ -5972,11 +6295,15 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                                   comm,
                                   stream,
                                   is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                     torch_npu::profiler::MstxRange range(
                         getMstxHcclMsg("HcclAlltoAllV", static_cast<uint64_t>(inputCounts.size()),
                                        inputhcclDataType, comm, stream.id(), -1, -1),
                         stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                    if (c10_npu::is_core_control_enabled) {
+                        c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                    }
                     auto hccl_result = hcclAlltoAllV(
                         inputDataPtr,
                         inputCounts.data(),
@@ -6115,11 +6442,15 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                               comm,
                               stream,
                               is_dispatched]() -> int {
+#ifndef BUILD_LIBTORCH
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAlltoAllV", static_cast<uint64_t>(input_counts.size()),
                                    inputhcclDataType, comm, stream.id(), -1, -1),
                     stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+#endif
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 auto hccl_result = hcclAlltoAllV(
                     inputDataPtr,
                     input_counts.data(),

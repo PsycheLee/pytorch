@@ -40,6 +40,7 @@ except ImportError:
     print("Can NOT find torch_mlir, INSTALL it first.")
 
 from ..build_info import ABI_TAG
+from .. import config as anir_config
 
 MLIR_DTYPE_MAPPING = {
     "f32": torch.float32,
@@ -359,6 +360,41 @@ def npu_optimize_fx_graph(gm: torch.fx.GraphModule):
                 
     gm.recompile()
 
+
+def fold_expand(gm: torch.fx.GraphModule) -> None:
+    changed = False
+    graph = gm.graph
+    pointwise_names = {str(op).split('.')[-1] for op in anir_config.POINTWISE_OPS}
+    for node in reversed(graph.nodes):
+        op_name = str(node.target).split('.')[-2] if '.' in str(node.target) else str(node.target)
+        if node.op != 'call_function' or op_name not in pointwise_names:
+            continue
+
+        inp0 = node.args[0] if len(node.args) > 0 else None
+        inp1 = node.args[1] if len(node.args) > 1 else None
+        if (isinstance(inp0, torch.fx.Node) and inp0.op == 'call_function' and 
+            inp0.target == torch.ops.aten.expand.default):
+            if len(inp0.args) > 0:
+                expand_input = inp0.args[0]
+                node.replace_input_with(inp0, expand_input)
+                if len(inp0.users) == 0:
+                    graph.erase_node(inp0)
+                    changed = True
+        elif (isinstance(inp1, torch.fx.Node) and inp1.op == 'call_function' and 
+            inp1.target == torch.ops.aten.expand.default):
+            if len(inp1.args) > 0:
+                expand_input = inp1.args[0]
+                node.replace_input_with(inp1, expand_input)
+                if len(inp1.users) == 0:
+                    graph.erase_node(inp1)
+                    changed = True
+    if changed:
+        graph.lint()
+        graph.eliminate_dead_code()
+    
+    gm.recompile()
+
+
 def get_last_node(gm: torch.fx.GraphModule):
     last_node = None
     for node in gm.graph.nodes:
@@ -423,6 +459,7 @@ def get_num_call_functions(graph):
             break
     return num_call_functions
 
+
 class MLIRProcessor:
     def __init__(self, bisheng_install_path: str = None):
         """
@@ -433,7 +470,7 @@ class MLIRProcessor:
         bisheng_install_path = os.getenv('BISHENG_INSTALL_PATH', '')
         self.bisheng_torch_mlir_path = os.path.join(bisheng_install_path, "bishengir-opt")
         
-    def extract_function(self, module: ir.Module) -> func_dialect.FuncOp:
+    def extract_function(self, module: Any) -> Any:
         """从MLIR模块中提取主函数并添加标记属性"""
         with module.context:
             for func in module.body.operations:
@@ -442,14 +479,14 @@ class MLIRProcessor:
                     return func
         raise ValueError("No valid FuncOp found in module")
     
-    def rebuild_mlir_module(self, module_str: str) -> ir.Module:
+    def rebuild_mlir_module(self, module_str: str) -> Any:
         """从字符串重新构建MLIR模块"""
         with ir.Context() as ctx:
             ctx.allow_unregistered_dialects = True
             torch_mlir.dialects.torch.register_dialect(ctx)
             return ir.Module.parse(module_str)
     
-    def get_signature(self, func: func_dialect.FuncOp) -> tuple:
+    def get_signature(self, func: Any) -> tuple:
         """获取函数的签名信息：类型签名、输出数量和张量维度"""
         func_type = func.type
         signature = {}
@@ -473,7 +510,7 @@ class MLIRProcessor:
         return signature, num_outputs, ranks
     
     def process_mlir(self, 
-                    module: Union[str, ir.Module], 
+                    module: Union[str, Any], 
                     get_sig: bool = True, 
                     dynamic: bool = False) -> tuple:
         """
@@ -505,7 +542,7 @@ class MLIRProcessor:
         return func_str, kernel_info
     
     def get_named_op_str(self,
-                        module: Union[str, ir.Module],
+                        module: Union[str, Any],
                         kernel_name: str,
                         dynamic: bool = False) -> Dict[str, Any]:
         """
