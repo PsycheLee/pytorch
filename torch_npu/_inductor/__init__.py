@@ -44,7 +44,6 @@ else:
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
     from .utils import (
-        get_current_raw_stream,
         patch_is_gpu,
         patch_has_triton,
         disable_foreach,
@@ -141,7 +140,6 @@ else:
     patch_create_device_properties()
     patch_load_cached_autotuning()
     patch_expr_fits_within_32bit()
-
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
