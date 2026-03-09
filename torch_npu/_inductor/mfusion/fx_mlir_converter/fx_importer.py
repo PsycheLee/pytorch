@@ -116,7 +116,7 @@ def import_mlir_module_from_fx(gm: torch.fx.GraphModule) -> ir.Module:
                 if hasattr(torch.ops.aten, "copy"):
                     node.target = torch.ops.aten.copy.default
 
-    # 3. Construct OutputSpecs
+    # 3. Construct OutputSpecs (skip constant None outputs - torch-mlir import_program does not support USER_OUTPUT ConstantArgument with value=None)
     output_specs: List[OutputSpec] = []
     output_node = next((n for n in gm.graph.nodes if n.op == "output"), None)
     if output_node:
@@ -124,7 +124,13 @@ def import_mlir_module_from_fx(gm: torch.fx.GraphModule) -> ir.Module:
         if not isinstance(args, (list, tuple)):
             args = [args]
 
-        for arg in args:
+        # Filter out None outputs to avoid NotImplementedError in torch-mlir import_program
+        valid_args = [a for a in args if a is not None]
+        if len(valid_args) != len(args):
+            output_node.args = (tuple(valid_args),)
+            gm.recompile()
+
+        for arg in valid_args:
             if isinstance(arg, torch.fx.Node):
                 out_arg = TensorArgument(name=arg.name)
                 if "val" in arg.meta and isinstance(
