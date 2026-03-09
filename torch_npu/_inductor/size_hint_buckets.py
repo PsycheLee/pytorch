@@ -144,21 +144,26 @@ def patch_dynamo_compile():
             def patched_call(self, frame, cache_entry, hooks, frame_state, *, skip=0):
                 buckets = NPUSizeHintBuckets.get_buckets()
                 
+                print(f"[NPU_BUCKET] ConvertFrameAssert.__call__ called: buckets={bool(buckets)}, cache_entry={cache_entry is not None}")
+                
                 if buckets:
                     inputs = NPUSizeHintBuckets.get_current_inputs()
                     bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
                     
-                    print(f"[NPU_BUCKET] ConvertFrameAssert.__call__ called: bucket_id={bucket_id}")
+                    print(f"[NPU_BUCKET] bucket_id={bucket_id}, inputs={inputs is not None}")
                     
                     if inputs:
                         for x in inputs:
                             if hasattr(x, "shape"):
                                 for s in x.shape:
+                                    print(f"[NPU_BUCKET] Processing dim: {s}, type: {type(s)}")
                                     if not isinstance(s, int) and hasattr(s, "node"):
                                         shape_env = s.node.shape_env
                                         if shape_env is not None:
                                             real_val = shape_env.size_hint(s)
                                             boundary = NPUSizeHintBuckets.get_boundary(real_val)
+                                            
+                                            print(f"[NPU_BUCKET] real_val={real_val}, boundary={boundary}")
                                             
                                             if boundary != "dyn":
                                                 try:
@@ -174,17 +179,21 @@ def patch_dynamo_compile():
             NPUSizeHintBuckets._dynamo_patched = True
             print("[NPU_BUCKET] Patched Dynamo ConvertFrameAssert.__call__")
     except Exception as e:
+        import traceback
         print(f"[NPU_BUCKET] Failed to patch Dynamo: {e}")
+        traceback.print_exc()
 
 
 def patch_inductor_size_hints():
     global _original_size_hint
     
     if NPUSizeHintBuckets._is_patched:
+        patch_dynamo_compile()
         return
     
     global _original_size_hint
     if _original_size_hint is not None:
+        patch_dynamo_compile()
         return
     
     from torch.fx.experimental.symbolic_shapes import ShapeEnv
