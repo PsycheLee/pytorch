@@ -66,6 +66,26 @@ class TestMgr:
     def load_inductor_ut(self):
         self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/_inductor').rglob('test_*.py')]
 
+    def load_inductor_a5_ut(self):
+        """
+        Load inductor A5 test files from test/_inductor/A5 directory.
+        
+        This method searches for all test_*.py files in the A5 subdirectory
+        of the inductor test directory and adds them to the test files list.
+        
+        Raises:
+            FileNotFoundError: If the A5 directory does not exist.
+        
+        Example:
+            >>> test_mgr = TestMgr()
+            >>> test_mgr.load_inductor_a5_ut()
+            >>> test_files = test_mgr.get_test_files()
+        """
+        a5_dir = BASE_DIR / 'test/_inductor/A5'
+        if not a5_dir.exists():
+            raise FileNotFoundError(f"A5 directory not found: {a5_dir}")
+        self.test_files['ut_files'] += [str(i) for i in a5_dir.rglob('test_*.py')]
+
     def load_op_plugin_ut(self):
         version_path = get_test_torch_version_path()
         file_hash = {}
