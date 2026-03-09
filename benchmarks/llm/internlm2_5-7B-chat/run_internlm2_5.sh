@@ -1,0 +1,18 @@
+export ASCEND_RT_VISIBLE_DEVICES=3
+export TORCH_COMPILE_DEBUG=1
+export TORCHINDUCTOR_CACHE_DIR='./cache'
+rm -rf ./cache/*
+
+python train_internlm.py \
+    --model_path "your model path" \
+    --data_path "dataset path" \
+    --output_dir "./internlm-finetuned" \
+    --num_epochs 3 \
+    --max_steps 100 \
+    --batch_size 1 \
+    --learning_rate 2e-5 \
+    --max_length 512 \
+    --use_lora \
+    --use_bf16 \
+    --enable_profiler \
+    --pad_to_max_length  
