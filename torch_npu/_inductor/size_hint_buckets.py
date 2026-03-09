@@ -136,14 +136,20 @@ def patch_inductor_size_hints():
 
 
 def inject_bucket_guards(example_inputs):
+    print(f"[NPU_BUCKET] inject_bucket_guards called with inputs: {example_inputs}")
+    
     for x in example_inputs:
         if hasattr(x, "shape"):
             for s in x.shape:
+                print(f"[NPU_BUCKET] Processing dimension: {s}, type: {type(s)}")
+                
                 if not isinstance(s, int) and hasattr(s, "node"):
                     shape_env = s.node.shape_env
                     if shape_env is not None:
                         real_val = shape_env.size_hint(s)
                         boundary = NPUSizeHintBuckets.get_boundary(real_val)
+                        
+                        print(f"[NPU_BUCKET] real_val: {real_val}, boundary: {boundary}")
                         
                         if boundary != "dyn":
                             guard_expr = sympy.Le(s, boundary)
