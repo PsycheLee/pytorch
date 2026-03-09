@@ -179,10 +179,10 @@ def patch_inductor_wrapper():
             bucket_id = NPUSizeHintBuckets.compute_bucket_id(shapes)
             current_bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
             
-            print(f"[NPU_BUCKET_DEBUG] new_call: shapes={shapes}, bucket_id={bucket_id}, current_bucket_id={current_bucket_id}")
+            print(f"[NPU_BUCKET] new_call: shapes={shapes}, bucket_id={bucket_id}, current_bucket_id={current_bucket_id}")
             
             if bucket_id is not None and bucket_id != current_bucket_id:
-                print(f"[NPU_BUCKET_DEBUG] Switching bucket: {current_bucket_id} -> {bucket_id}")
+                print(f"[NPU_BUCKET] Switching bucket: {current_bucket_id} -> {bucket_id}")
                 NPUSizeHintBuckets.set_current_bucket_id(bucket_id)
                 setup_bucket_cache_dir(bucket_id)
         
@@ -382,36 +382,7 @@ def patch_builtin_variable():
 
 
 def patch_dynamo_guard_check():
-    try:
-        from torch._dynamo.convert_frame import ConvertFrameAssert
-        original_convert_frame = ConvertFrameAssert.__call__
-        
-        def patched_convert_frame(self, frame, cache_entry, frame_state):
-            from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
-            bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
-            print(f"[NPU_BUCKET_DEBUG] ConvertFrameAssert.__call__ called, bucket_id={bucket_id}")
-            
-            result = original_convert_frame(self, frame, cache_entry, frame_state)
-            
-            if result.guarded_code is not None and bucket_id is not None:
-                original_compile_id = result.guarded_code.compile_id
-                new_compile_id_str = f"{original_compile_id}_{bucket_id}"
-                print(f"[NPU_BUCKET_DEBUG] Modified compile_id: {original_compile_id} -> {new_compile_id_str}")
-                from torch._guards import CompileId
-                new_compile_id = CompileId.from_string(new_compile_id_str)
-                if new_compile_id is None:
-                    new_compile_id = CompileId(
-                        frame_id=original_compile_id.frame_id,
-                        frame_compile_id=original_compile_id.frame_compile_id
-                    )
-                result.guarded_code.compile_id = new_compile_id
-            
-            return result
-        
-        ConvertFrameAssert.__call__ = patched_convert_frame
-        print("[NPU_BUCKET_DEBUG] Patched ConvertFrameAssert.__call__")
-    except Exception as e:
-        print(f"[NPU_BUCKET_DEBUG] patch ConvertFrameAssert.__call__ failed: {e}")
+    pass
 
 
 def add_dynamo_methods():

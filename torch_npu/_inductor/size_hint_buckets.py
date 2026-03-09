@@ -7,6 +7,7 @@ class NPUSizeHintBuckets:
     _buckets = []
     _current_bucket_id = None
     _base_cache_dir = None
+    _original_cache_dir = None
 
     @classmethod
     def set_buckets(cls, buckets):
@@ -83,6 +84,7 @@ class NPUSizeHintBuckets:
         cls._buckets = []
         cls._current_bucket_id = None
         cls._base_cache_dir = None
+        cls._original_cache_dir = None
 
 
 _original_size_hint = None
@@ -101,21 +103,10 @@ def _init_buckets_from_env():
 _init_buckets_from_env()
 
 
-def _get_bucket_bounds(bucket_index, buckets):
-    if bucket_index < 0 or bucket_index > len(buckets):
-        return None, None
-    
-    if bucket_index == 0:
-        lower_bound = 0
-    else:
-        lower_bound = buckets[bucket_index - 1]
-    
-    if bucket_index >= len(buckets):
-        upper_bound = None
-    else:
-        upper_bound = buckets[bucket_index]
-    
-    return lower_bound, upper_bound
+def _get_bucket_upper_bound(bucket_index, buckets):
+    if bucket_index < 0 or bucket_index >= len(buckets):
+        return None
+    return buckets[bucket_index]
 
 
 def patch_inductor_size_hints():
@@ -141,23 +132,15 @@ def patch_inductor_size_hints():
         bucketed_hint = NPUSizeHintBuckets.get_hint(real_hint)
         bucket_index = NPUSizeHintBuckets.get_bucket_index(real_hint)
         
-        print(f"[NPU_BUCKET_DEBUG] size_hint_proxy: expr={expr}, real_hint={real_hint}, bucketed_hint={bucketed_hint}, bucket_index={bucket_index}")
-        
         if bucket_index >= 0:
-            try:
-                lower_bound, upper_bound = _get_bucket_bounds(bucket_index, buckets)
-                
-                if upper_bound is not None:
-                    guard_expr = sympy.Lt(expr, upper_bound)
-                    print(f"[NPU_BUCKET_DEBUG] Adding guard: {expr} < {upper_bound}")
+            upper_bound = _get_bucket_upper_bound(bucket_index, buckets)
+            if upper_bound is not None:
+                try:
+                    guard_expr = sympy.Le(expr, upper_bound)
                     self.evaluate_expr(guard_expr)
-                
-                if lower_bound is not None and lower_bound > 0:
-                    guard_expr = sympy.Ge(expr, lower_bound)
-                    print(f"[NPU_BUCKET_DEBUG] Adding guard: {expr} >= {lower_bound}")
-                    self.evaluate_expr(guard_expr)
-            except Exception as e:
-                print(f"[NPU_BUCKET_DEBUG] Guard injection failed: {e}")
+                    print(f"[NPU_BUCKET] Applied Guard: {expr} <= {upper_bound}")
+                except Exception as e:
+                    print(f"[NPU_BUCKET] Guard injection failed: {e}")
         
         return bucketed_hint
 
@@ -177,23 +160,23 @@ def unpatch_inductor_size_hints():
 
 
 def setup_bucket_cache_dir(bucket_id):
-    print(f"[NPU_BUCKET_DEBUG] setup_bucket_cache_dir called with bucket_id={bucket_id}")
+    print(f"[NPU_BUCKET] setup_bucket_cache_dir called with bucket_id={bucket_id}")
     
     if bucket_id is None:
-        print(f"[NPU_BUCKET_DEBUG] bucket_id is None, returning False")
         return False
     
     bucket_cache_dir = NPUSizeHintBuckets.get_bucket_cache_dir(bucket_id)
-    print(f"[NPU_BUCKET_DEBUG] bucket_cache_dir={bucket_cache_dir}")
+    print(f"[NPU_BUCKET] bucket_cache_dir={bucket_cache_dir}")
     
     if bucket_cache_dir is None:
-        print(f"[NPU_BUCKET_DEBUG] bucket_cache_dir is None, returning False")
         return False
     
     os.makedirs(bucket_cache_dir, exist_ok=True)
-    print(f"[NPU_BUCKET_DEBUG] Created cache directory: {bucket_cache_dir}")
     
     import torch._inductor.config as conf
+    
+    if NPUSizeHintBuckets._original_cache_dir is None:
+        NPUSizeHintBuckets._original_cache_dir = getattr(conf, 'cache_dir', None)
     
     targets = [
         (conf, "cache_dir"),
@@ -204,6 +187,9 @@ def setup_bucket_cache_dir(bucket_id):
     for obj, attr in targets:
         if obj is not None and hasattr(obj, attr):
             setattr(obj, attr, bucket_cache_dir)
-            print(f"[NPU_BUCKET_DEBUG] Set {obj.__name__}.{attr} = {bucket_cache_dir}")
+            print(f"[NPU_BUCKET] Set {obj.__name__}.{attr} = {bucket_cache_dir}")
+    
+    conf.fx_graph_cache = False
+    print(f"[NPU_BUCKET] Set fx_graph_cache = False")
     
     return True
