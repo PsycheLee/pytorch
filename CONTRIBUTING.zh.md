@@ -1,6 +1,6 @@
 # PyTorch贡献指南
 
-感谢您考虑为 PyTorch做出贡献！我们欢迎任何形式的贡献，包括错误修复、功能增强、文档改进等，甚至只是反馈。无论您是经验丰富的开发者还是第一次参与开源项目，您的帮助都是非常宝贵的。
+感谢您考虑为 PyTorch做出贡献!我们欢迎任何形式的贡献,包括错误修复、功能增强、文档改进等，甚至只是反馈。无论您是经验丰富的开发者还是第一次参与开源项目，您的帮助都是非常宝贵的。
 
 您可以通过多种方式支持本项目：
 
@@ -8,7 +8,7 @@
 - 建议或实现新功能。
 - 改进或扩展文档。
 - 审查Pull Request并协助其他贡献者。
-- 传播项目：在博客文章、社交媒体上分享PyTorch，或给仓库点个⭐。
+- 传播项目:在博客文章、社交媒体上分享PyTorch,或给仓库点个⭐。
 
 ## 寻找可贡献的问题  
 
@@ -17,7 +17,6 @@
 ## 贡献流程
 
 -   [贡献者许可协议](#贡献者许可协议)
--   [环境要求](#环境要求)
 -   [开发与测试](#开发与测试)
 
 ### 贡献者许可协议
@@ -26,18 +25,12 @@
 
 对于个人贡献者，详细信息请参考[ICLA 在线文档](https://www.mindspore.cn/icla)。
 
-### 环境要求
-
--  硬件环境请参见《[昇腾产品形态说明](https://www.hiascend.com/document/detail/zh/AscendFAQ/ProduTech/productform/hardwaredesc_0001.html)》
--  需要提前安装CANN开源版本
--  Python 3.10及以上版本
--  CMake 3.11及以上版本
-
 ### 开发与测试
 
 1. 先在GitCode平台点击仓库右上角"Fork"按钮，将仓库克隆到个人账户
 
 2. 克隆到本地：
+
 ```bash
 git clone https://gitcode.com/<your-username>/pytorch.git
 cd pytorch
@@ -47,7 +40,7 @@ cd pytorch
 	代码开发请遵循  **[代码规范](#代码规范)**  
 
 4. 代码测试
-	参见 **[代码测试](#代码测试)**
+	参见 **[代码测试](https://gitcode.com/Ascend/pytorch/blob/master/test/README.md)**
 
 5.  **[门禁异常处理](#门禁异常处理)**  
 
@@ -70,97 +63,6 @@ cd pytorch
 -   重构指南
 
     我们鼓励开发人员重构我们的代码以消除[代码异味](https://en.wikipedia.org/wiki/Code_smell)。所有的代码都应该符合编码风格和测试风格的需求，重构代码也不例外。当您收到警告时，您必须重构要合并的代码。
-
-#### 代码测试
-
-通过具体示例，完成PyTorch的功能测试。
-**单用例测试**
-
-1.  编写测试脚本。
-
-    以add运算为例，在“pytorch/test/test\_network\_ops“路径下编写测试脚本文件： test\_add.py。
-
-    以下示例仅为一个简单的用例实现，供用户参考。具体测试用例的实现，需要根据运算定义进行完整的覆盖才能保证功能的基本正确。
-
-    ```
-    # 引入依赖库
-    import sys
-    import torch
-    import torch_npu
-    import numpy as np
-
-    from torch_npu.testing.testcase import TestCase, run_tests
-    from torch_npu.testing.common_utils import create_common_tensor
-
-    
-    # 定义add测试用例类
-    class TestAdd(TestCase):
-    
-        # 定义CPU的add执行函数
-        def cpu_op_exec(self, input1, input2):
-            output = torch.add(input1, input2, alpha = 1)
-            output = output.numpy()
-            return output
-    
-        # 定义NPU的add执行函数
-        def npu_op_exec_new(self, input1, input2):
-            output = torch.add(input1, input2, alpha = 1)
-            output = output.to("cpu")
-            output = output.numpy()
-            return output
-    
-        # 定义add对应场景通用函数，该函数中负责场景对应输入数据和对比CPU和NPU返回结果
-        def add_result(self, shape_format):
-            for item in shape_format:
-                cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
-                cpu_input2, npu_input2 = create_common_tensor(item, 0, 100)
-                if cpu_input1.dtype == torch.float16:
-                    cpu_input1 = cpu_input1.to(torch.float32)
-                    cpu_input2 = cpu_input2.to(torch.float32)                
-                cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
-                npu_output = self.npu_op_exec_new(npu_input1, npu_input2)
-                cpu_output = cpu_output.astype(npu_output.dtype)            
-                self.assertRtolEqual(cpu_output, npu_output)
-    
-        # 定义具体add场景的测试用例，用例函数需要以test_开头
-        def test_add_shape_format_fp32_2d(self):
-            format_list = [0, 3, 29]
-            shape_format = [
-                [np.float32, i, [5, 256]]  for i in format_list 
-            ]        
-            self.add_result(shape_format)
-    
-    if __name__ == "__main__":
-        run_tests()
-    ```
-
-2.  设置环境变量。
-
-    进入"pytorch"根目录，并执行env.sh脚本。
-
-    ```
-    bash env.sh
-    ```
-
-3.  执行测试用例脚本。
-
-    进入“test\_add.py“所在的目录，执行：
-
-    ```
-    python3.7 test_add.py
-    ```
-**全量用例测试**
-
-```bash
-cd ci
-./build.sh
-```
-
-运行全量测试
-
-```bash
-python assess_control_test.py
-```
 
 #### 门禁异常处理
 
