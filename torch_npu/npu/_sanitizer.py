@@ -1,7 +1,6 @@
 import os
 import atexit
 
-import torch.cuda._sanitizer as csan
 import torch_npu
 import torch_npu.utils._npu_trace as npu_trace
 import torch_npu.npu._stream_check as stream_check
@@ -24,6 +23,9 @@ class NPUSanitizer:
         self.opp_debug_path = os.path.join(os.getcwd(), "opp_debug_path")
         self.opp_debug_kernel_path = os.getenv('ASCEND_OPP_DEBUG_PATH')
         self.enabled = False
+        # record_stream detection is disabled by default, enable with:
+        # TORCH_NPU_SANITIZER_CHECK_RECORD_STREAM=1
+        self.check_record_stream = os.getenv('TORCH_NPU_SANITIZER_CHECK_RECORD_STREAM', '0') == '1'
 
     def enable(self):
         if self.opp_debug_kernel_path:
@@ -55,8 +57,14 @@ class NPUSanitizer:
         return True
 
     def enable_stream_check(self) -> bool:
-        self.event_handler = csan.EventHandler()
-        self.dispatch = stream_check.NPUSanitizerDispatchMode(self.event_handler)
+        # Use our extended NPUEventHandler which inherits from PyTorch's EventHandler
+        self.event_handler = stream_check.NPUEventHandler(
+            check_record_stream=self.check_record_stream
+        )
+        self.dispatch = stream_check.NPUSanitizerDispatchMode(
+            self.event_handler,
+            check_record_stream=self.check_record_stream
+        )
         self.dispatch.__enter__()
         npu_trace.register_callback_for_npu_event_creation(
             self.event_handler._handle_event_creation,
@@ -98,11 +106,20 @@ class NPUSanitizer:
             self.event_handler._handle_event_synchronization,
             "handle_event_synchronization"
         )
+        # Register callback for record_stream (from C++ layer)
+        if self.check_record_stream:
+            npu_trace.register_callback_for_npu_record_stream(
+                self.event_handler._handle_record_stream,
+                "handle_record_stream"
+            )
         return True
 
     def __del__(self):
-        if self.dispatch:
-            self.dispatch.__exit__(None, None, None)
+        try:
+            if self.dispatch:
+                self.dispatch.__exit__(None, None, None)
+        except Exception:
+            pass
 
     def clear_debug_env(self):
         if self.kernel_path_manager:
