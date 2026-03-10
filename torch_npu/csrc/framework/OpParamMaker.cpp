@@ -26,6 +26,33 @@ static bool deterministicaclnn_oldstatus = false;
 static bool aclop_deterministicaclnn_oldstatus = false;
 static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.dispatch");
 
+#ifndef BUILD_LIBTORCH
+namespace {
+class GilReleaseGuard {
+public:
+    GilReleaseGuard()
+    {
+        if (PyGILState_Check() != 0) {
+            state_ = PyEval_SaveThread();
+        }
+    }
+
+    ~GilReleaseGuard()
+    {
+        if (state_ != nullptr) {
+            PyEval_RestoreThread(state_);
+        }
+    }
+
+    GilReleaseGuard(const GilReleaseGuard&) = delete;
+    GilReleaseGuard& operator=(const GilReleaseGuard&) = delete;
+
+private:
+    PyThreadState* state_ = nullptr;
+};
+} // namespace
+#endif
+
 void OpAttrMaker::Set(aclopAttr *attr, const string &name, bool value)
 {
     aclopSetAttrBool(attr, name.c_str(), value);
@@ -141,14 +168,9 @@ void OpCommandImpl::Run(
     ASCEND_LOGD("Op %s Run.", opName.c_str());
     RECORD_FUNCTION(opName, std::vector<c10::IValue>({}));
 #ifndef BUILD_LIBTORCH
-    if (PyGILState_Check() != 0) {
-        // we need to release GIL for NPU to compile op.
-        Py_BEGIN_ALLOW_THREADS;
-        ACL_REQUIRE_OK_OP(InnerRun(opName, execParam, sync, sync_index, outputTensor), opName.c_str());
-        Py_END_ALLOW_THREADS;
-    } else {
-        ACL_REQUIRE_OK_OP(InnerRun(opName, execParam, sync, sync_index, outputTensor), opName.c_str());
-    }
+    // Release GIL while running op compile/launch and always restore it even if InnerRun throws.
+    GilReleaseGuard no_gil;
+    ACL_REQUIRE_OK_OP(InnerRun(opName, execParam, sync, sync_index, outputTensor), opName.c_str());
 #else
     ACL_REQUIRE_OK_OP(InnerRun(opName, execParam, sync, sync_index, outputTensor), opName.c_str());
 #endif
@@ -159,14 +181,9 @@ void OpCommandImpl::RunOpApi(const string &op_name, PROC_FUNC func)
     ASCEND_LOGD("Op %s Run.", op_name.c_str());
     RECORD_FUNCTION(op_name, std::vector<c10::IValue>({}));
 #ifndef BUILD_LIBTORCH
-    if (PyGILState_Check() != 0) {
-        // we need to release GIL for NPU to compile op.
-        Py_BEGIN_ALLOW_THREADS;
-        ACL_REQUIRE_OK_OP(InnerRunOpApi(op_name, func), op_name.c_str());
-        Py_END_ALLOW_THREADS;
-    } else {
-        ACL_REQUIRE_OK_OP(InnerRunOpApi(op_name, func), op_name.c_str());
-    }
+    // Release GIL while running op compile/launch and always restore it even if InnerRunOpApi throws.
+    GilReleaseGuard no_gil;
+    ACL_REQUIRE_OK_OP(InnerRunOpApi(op_name, func), op_name.c_str());
 #else
     ACL_REQUIRE_OK_OP(InnerRunOpApi(op_name, func), op_name.c_str());
 #endif
