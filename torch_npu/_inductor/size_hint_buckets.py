@@ -6,7 +6,6 @@ import functools
 
 
 logger = logging.getLogger("torch_npu.size_hint_buckets")
-logger.setLevel(logging.DEBUG)
 
 
 class NPUSizeHintBuckets:
