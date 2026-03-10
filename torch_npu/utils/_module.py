@@ -18,7 +18,7 @@ from torch.nn.modules.module import Module
 from torch.nn.parallel._functions import _streams
 from torch.utils.data.dataloader import _MultiProcessingDataLoaderIter
 from torch.utils.data._utils import worker, pin_memory
-from torch._utils import _get_device_index, _get_all_device_indices, _get_available_device_type, ExceptionWrapper
+from torch._utils import _get_device_index, _get_all_device_indices, ExceptionWrapper
 from torch.nn.parallel.parallel_apply import get_a_var
 from torch.nn.parallel.scatter_gather import gather, scatter_kwargs
 from torch.nn.parallel.replicate import replicate
@@ -472,7 +472,7 @@ def npu_data_parallel(
     if not isinstance(inputs, tuple):
         inputs = (inputs,) if inputs is not None else ()
 
-    device_type = _get_available_device_type()
+    device_type = torch._utils._get_available_device_type()
 
     if device_type is None:
         raise RuntimeError("device type could not be determined" + pta_error(ErrCode.PARAM))
