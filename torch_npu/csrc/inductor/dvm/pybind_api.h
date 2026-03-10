@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 #include <torch/csrc/THP.h>
@@ -74,7 +75,8 @@ public:
         kernel_.SetNameHint(op_name_.c_str(), op_fullname_.c_str());
     }
 
-    int Launch(void** addr, aclrtStream stream);
+    int LaunchV1(void** addr, aclrtStream stream, void* workspace_ptr);
+    int LaunchV2(void** addr, aclrtStream stream);
     virtual void Setup();
     virtual py::object Run(py::args args);
     virtual py::object Call(py::args args);
@@ -85,6 +87,8 @@ public:
     ShapeRef* SymIntArraytoShapeRef(at::IntArrayRef shape_array);
     py::object CreateOutputs(const at::TensorOptions& options, void** addr);
     void SetupRelocs();
+    std::pair<at::Tensor, void*> AllocWSV1(size_t workspace_size);
+    std::pair<at::Tensor, void*> AllocWSV2(size_t workspace_size, aclrtStream stream);
 
     struct ShapeWithRef : public ShapeRef {
         enum { MAX_SIZE = 8 };
