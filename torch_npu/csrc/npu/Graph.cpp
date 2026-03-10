@@ -59,36 +59,30 @@ public:
     std::vector<std::vector<char*>> ptrArrayPool;
     void processInitOption(const std::string& key, int value)
     {
-        static const std::unordered_map<std::string, std::function<aclskOption(int)>> optionHandlers = {
-            {"preload_code", [](int val) {
-                aclskOption opt = {};
+        static const std::unordered_map<std::string, std::function<void(aclskOption&, int)>> optionHandlers = {
+            {"preload_code", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::PRELOAD_CODE;
                 opt.preload.preloadMode = static_cast<uint32_t>(val);
-                return opt;
             }},
-            {"split_mode", [](int val) {
-                aclskOption opt = {};
+            {"split_mode", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::SPLIT_MODE;
                 opt.splitMode.splitCnt = static_cast<uint32_t>(val);
-                return opt;
             }},
-            {"stream_fusion", [](int val) {
-                aclskOption opt = {};
+            {"stream_fusion", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::STREAM_FUSION;
                 opt.streamFusion.streamFusion = static_cast<uint32_t>(val);
-                return opt;
             }},
-            {"debug_sync_all", [](int val) {
-                aclskOption opt = {};
+            {"debug_sync_all", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::DEBUG_SYNC_ALL;
                 opt.debugSync.debugSyncAll = static_cast<uint32_t>(val);
-                return opt;
             }}
         };
 
         auto it = optionHandlers.find(key);
         if (it != optionHandlers.end()) {
-            optionsVec.push_back(it->second(value));
+            aclskOption opt = {};
+            it->second(opt, value);
+            optionsVec.push_back(opt);
         }
     }
 

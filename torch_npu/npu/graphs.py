@@ -94,18 +94,22 @@ def graph_task_update_end(stream):
     _graph_task_update_end(stream)
 
 
+@torch.library.custom_op("npu::super_kernel_scope_begin", mutates_args=())
 def super_kernel_scope_begin(scope_name: str) -> None:
     _super_kernel_scope_begin(scope_name)
 
 
+@super_kernel_scope_begin.register_fake
 def super_kernel_scope_begin_meta(scope_name):
     return None
 
 
+@torch.library.custom_op("npu::super_kernel_scope_end", mutates_args=())
 def super_kernel_scope_end(scope_name: str) -> None:
     _super_kernel_scope_end(scope_name)
 
 
+@super_kernel_scope_end.register_fake
 def super_kernel_scope_end_meta(scope_name):
     return None
 
