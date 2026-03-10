@@ -42,8 +42,7 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         self.spec_nodes = set()
         if self.ktype == "vector" and self.need_spec():
             self.ktype = "spec"
-        self.code.splice(
-            f'\n"""\n{self.gm.print_readable(print_output=False)}\n"""')
+        self.code.splice(f'\n"""\n{self.gm.print_readable(print_output=False)}\n"""')
         decorator = (
             f"{chr(64)}dvm.kernel(ktype={self.ktype!r}, dyn_shape={self.is_dynamic})"
         )
@@ -53,17 +52,54 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
 
     def need_spec(self) -> bool:
         self.spec_nodes.clear()
+
+        reduce_targets = (
+            aten.sum.default,
+            aten.sum.dim_IntList,
+            aten.amax.default,
+            aten.amin.default,
+        )
+
+        def normalize_dim(dim):
+            if dim is None:
+                return None
+            if isinstance(dim, (list, tuple)):
+                dims = dim
+            else:
+                dims = (dim,)
+            return dims
+
+        def reduce_signature(node: torch.fx.Node):
+            in_val = node.all_input_nodes[0].meta.get("val")
+            input_shape = in_val.shape
+
+            reduce_dim = None
+            keep_dim = False
+            if node.target is not aten.sum.default:
+                if len(node.args) > 1:
+                    reduce_dim = node.args[1]
+                else:
+                    reduce_dim = node.kwargs.get("dim", None)
+                if len(node.args) > 2:
+                    keep_dim = node.args[2]
+                else:
+                    keep_dim = node.kwargs.get("keepdim", False)
+
+            return (input_shape, normalize_dim(reduce_dim), bool(keep_dim))
+
+        last_reduce_node = None
+        last_reduce_sig = None
         for node in self.gm.graph.nodes:
-            if node.op != "call_function":
+            if node.op != "call_function" or node.target not in reduce_targets:
                 continue
-            for input_node in node.all_input_nodes:
-                if input_node.op == "call_function" and input_node.target in [
-                    aten.sum.default,
-                    aten.sum.dim_IntList,
-                    aten.amax.default,
-                    aten.amin.default,
-                ]:
-                    self.spec_nodes.add(input_node)
+
+            current_sig = reduce_signature(node)
+            if last_reduce_node is not None and current_sig != last_reduce_sig:
+                self.spec_nodes.add(last_reduce_node)
+
+            last_reduce_node = node
+            last_reduce_sig = current_sig
+
         return len(self.spec_nodes) > 0
 
     def run_node(self, n: torch.fx.Node) -> Argument:
@@ -131,8 +167,7 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         meta = self.current_node.meta
 
         if target in (aten.mm.default, aten.bmm.default):
-            args = (*args, meta.get("trans_a", False),
-                    meta.get("trans_b", False))
+            args = (*args, meta.get("trans_a", False), meta.get("trans_b", False))
 
         elif target is aten.addmm.default:
             args = (
