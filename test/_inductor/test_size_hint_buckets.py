@@ -4,9 +4,12 @@ from torch.testing._internal.common_utils import (
     TestCase,
     instantiate_parametrized_tests,
     run_tests,
+    skipIfNoNPU,
 )
 import torch_npu
 import torch_npu._inductor
+
+torch._dynamo.config.cache_size_limit = 128
 
 if not torch.npu.is_available():
     raise unittest.SkipTest("NPU is not available")
@@ -132,6 +135,7 @@ class TestPatchMechanism(TestCase):
         self.assertFalse(NPUSizeHintBuckets._in_guard_injection)
 
 
+@skipIfNoNPU
 class TestSizeHintBucketsCompile(TestCase):
     """Test size_hint_buckets with torch.compile"""
 
