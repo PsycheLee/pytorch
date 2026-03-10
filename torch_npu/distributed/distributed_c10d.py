@@ -572,6 +572,20 @@ def _patched_new_process_group_helper(
             extended_api = backend_plugin.extended_api
             backend_type = ProcessGroup.BackendType.CUSTOM
 
+            # Ensure NPU context is set before creating HCCL backend (same as NCCL
+            # requiring CUDA context). Otherwise shutdown() will call
+            # npuSynchronizeDevice() and fail with "context is empty".
+            # Only set when: (1) device_id is provided (use it), or (2) single process
+            # (group_size==1) to avoid overwriting user's set_device(rank) in multi-process.
+            device_type = device.type if isinstance(device, torch.device) else device
+            if backend_str.upper() == "HCCL" and device_type == "npu" and torch.npu.device_count():
+                idx = 0
+                if device_id is not None and device_id.type == "npu" and device_id.index is not None:
+                    idx = device_id.index
+                    torch.npu.set_device(idx)
+                elif group_size == 1:
+                    torch.npu.set_device(idx)
+
             if not extended_api:
                 backend_class = creator_fn(
                     backend_prefix_store, group_rank, group_size, timeout
