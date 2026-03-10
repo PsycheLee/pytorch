@@ -100,7 +100,7 @@ def super_kernel_scope_begin(scope_name: str) -> None:
 
 
 @super_kernel_scope_begin.register_fake
-def super_kernel_scope_begin_meta(scope_name):
+def _super_kernel_scope_begin_meta(scope_name):
     return None
 
 
@@ -110,7 +110,7 @@ def super_kernel_scope_end(scope_name: str) -> None:
 
 
 @super_kernel_scope_end.register_fake
-def super_kernel_scope_end_meta(scope_name):
+def _super_kernel_scope_end_meta(scope_name):
     return None
 
 has_side_effect(torch.ops.npu.super_kernel_scope_begin.default)

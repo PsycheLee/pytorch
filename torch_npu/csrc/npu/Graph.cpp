@@ -106,19 +106,21 @@ private:
     {
         aclskOption opt = {};
         opt.optionType = aclskOptionType::DEBUG_DCCI_DISABLE_ON_KERNEL;
+        opt.disableKernelDcci.kernelCnt = static_cast<int>(values.size());
+        opt.disableKernelDcci.kernelNames = convertStringArray(values);
+        optionsVec.push_back(opt);
+    }
 
+    char** convertStringArray(const std::vector<std::string>& values)
+    {
         std::vector<char*> charPtrs;
         charPtrs.reserve(values.size());
-
         for (const auto& token : values) {
             stringPool.push_back(token);
             charPtrs.push_back(const_cast<char*>(stringPool.back().c_str()));
         }
-
         ptrArrayPool.push_back(std::move(charPtrs));
-        opt.disableKernelDcci.kernelCnt = static_cast<int>(values.size());
-        opt.disableKernelDcci.kernelNames = ptrArrayPool.back().data();
-        optionsVec.push_back(opt);
+        return ptrArrayPool.back().data();
     }
 };
 
