@@ -131,6 +131,7 @@ public:
 protected:
     at::Tensor ws_;
     aclrtStream stream_;
+    void* ext_workspace_ptr_ = nullptr;
 };
 class DynKernelPy : public TorchKernelPy {
 public:
