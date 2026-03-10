@@ -467,8 +467,6 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
     assert out_gm is not None and out_gm is not gm
     gm.graph = out_gm.graph
-    tokens = subgraph_registry.pop_owner_tokens(out_gm)
-    subgraph_registry.attach_tokens(gm, tokens)
     # Restore original output count by padding None at positions that were None (AOT backward expects fixed count)
     if original_output_args is not None and valid_positions is not None:
         out_node = next((n for n in gm.graph.nodes if n.op == "output"), None)
