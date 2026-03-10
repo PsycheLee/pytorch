@@ -9,7 +9,6 @@ from torch.testing._internal.common_utils import (
 )
 from torch_npu._inductor.dvm.graph_fusion import DvmGraphFusionPatch
 
-
 class TestModule(torch.nn.Module):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

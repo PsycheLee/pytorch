@@ -44,13 +44,11 @@ void TORCH_NPU_API THDVM_init(PyObject* module)
         .def("scalar", &DynKernelPy::MakeScalar, "setup", py::arg("dtype") = DataTypePy(kDataTypeEnd));
 
     pybind11::class_<GraphSplitKernelPy, TorchKernelPy, std::shared_ptr<GraphSplitKernelPy> >(dvm_m, "GraphSplitKernel")
-        .def(py::init<>())
-        .def(py::init<const KernelType&, uint32_t>());
+        .def(py::init<>());
 
     pybind11::class_<DynGraphSplitKernelPy, DynKernelPy, std::shared_ptr<DynGraphSplitKernelPy> >(dvm_m,
                                                                                                   "DynGraphSplitKernel")
-        .def(py::init<>())
-        .def(py::init<const KernelType&, uint32_t>());
+        .def(py::init<>());
 }
 
 namespace dvm {

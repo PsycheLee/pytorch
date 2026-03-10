@@ -131,6 +131,7 @@ public:
 protected:
     at::Tensor ws_;
     aclrtStream stream_;
+    void* ext_workspace_ptr_ = nullptr;
 };
 class DynKernelPy : public TorchKernelPy {
 public:
@@ -200,10 +201,6 @@ private:
 class GraphSplitKernelPy : public TorchKernelPy, public GraphSplitBase {
 public:
     GraphSplitKernelPy() : TorchKernelPy(KernelPy::K_SPLIT, KernelPy::F_UWS) {}
-    GraphSplitKernelPy(const KernelType& kernel_type, uint32_t flags)
-        : TorchKernelPy(kernel_type, flags)
-    {
-    }
     void Setup() override;
     py::object Run(py::args inputs) override;
     py::object Call(py::args inputs) override;
@@ -213,10 +210,6 @@ class DynGraphSplitKernelPy : public DynKernelPy, public GraphSplitBase {
 public:
     DynGraphSplitKernelPy()
         : DynKernelPy(KernelPy::K_SPLIT, KernelPy::F_UWS | KernelPy::F_DYN)
-    {
-    }
-    DynGraphSplitKernelPy(const KernelType& kernel_type, uint32_t flags)
-        : DynKernelPy(kernel_type, flags)
     {
     }
     void Setup() override;
