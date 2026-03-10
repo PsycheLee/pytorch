@@ -1,7 +1,25 @@
+"""
+NPU Sanitizer Module for detecting synchronization errors and missing record_stream calls.
+
+This module provides NPUSanitizer which can detect:
+1. Data races (unsynchronized access to the same memory from different streams)
+2. Missing record_stream calls when tensors are used across streams (optional)
+
+Usage:
+    # Enable via environment variable
+    export TORCH_NPU_SANITIZER=1
+
+    # Enable record_stream detection (disabled by default)
+    export TORCH_NPU_SANITIZER_CHECK_RECORD_STREAM=1
+
+    # Or enable programmatically
+    import torch_npu.npu._sanitizer as sanitizer
+    sanitizer.enable_npu_sanitizer()
+"""
+
 import os
 import atexit
 
-import torch.cuda._sanitizer as csan
 import torch_npu
 import torch_npu.utils._npu_trace as npu_trace
 import torch_npu.npu._stream_check as stream_check
@@ -16,6 +34,16 @@ class SanitizerMode:
 
 
 class NPUSanitizer:
+    """NPU Sanitizer for detecting synchronization errors.
+
+    This sanitizer can operate in two modes:
+    1. STREAM mode: Detects data races and optionally missing record_stream calls
+    2. KERNEL mode: Traces ACL operator execution with Python stack traces
+
+    The mode is automatically selected based on environment variables:
+    - If ASCEND_OPP_DEBUG_PATH is set: KERNEL mode
+    - Otherwise: STREAM mode
+    """
 
     def __init__(self):
         self.event_handler = None
@@ -25,8 +53,12 @@ class NPUSanitizer:
         self.opp_debug_path = os.path.join(os.getcwd(), "opp_debug_path")
         self.opp_debug_kernel_path = os.getenv('ASCEND_OPP_DEBUG_PATH')
         self.enabled = False
+        # record_stream detection is disabled by default, enable with:
+        # TORCH_NPU_SANITIZER_CHECK_RECORD_STREAM=1
+        self.check_record_stream = os.getenv('TORCH_NPU_SANITIZER_CHECK_RECORD_STREAM', '0') == '1'
 
     def enable(self):
+        """Enable the NPU sanitizer."""
         if self.opp_debug_kernel_path:
             success = self.enable_kernel_check()
             self.mode = SanitizerMode.KERNEL
@@ -38,6 +70,7 @@ class NPUSanitizer:
             self.enabled = True
 
     def enable_kernel_check(self) -> bool:
+        """Enable kernel execution tracing mode."""
         if not self.opp_debug_kernel_path:
             _print_warn_log("ASCEND_OPP_DEBUG_PATH is not set! TORCH_NPU_SANITIZER takes no effect!")
             return False
@@ -56,8 +89,15 @@ class NPUSanitizer:
         return True
 
     def enable_stream_check(self) -> bool:
-        self.event_handler = csan.EventHandler()
-        self.dispatch = stream_check.NPUSanitizerDispatchMode(self.event_handler)
+        """Enable stream synchronization checking mode with optional record_stream detection."""
+        # Use our extended NPUEventHandler which inherits from PyTorch's EventHandler
+        self.event_handler = stream_check.NPUEventHandler(
+            check_record_stream=self.check_record_stream
+        )
+        self.dispatch = stream_check.NPUSanitizerDispatchMode(
+            self.event_handler,
+            check_record_stream=self.check_record_stream
+        )
         self.dispatch.__enter__()
         npu_trace.register_callback_for_npu_event_creation(
             self.event_handler._handle_event_creation,
@@ -99,6 +139,12 @@ class NPUSanitizer:
             self.event_handler._handle_event_synchronization,
             "handle_event_synchronization"
         )
+        # Register callback for record_stream (from C++ layer)
+        if self.check_record_stream:
+            npu_trace.register_callback_for_npu_record_stream(
+                self.event_handler._handle_record_stream,
+                "handle_record_stream"
+            )
         return True
 
     def __del__(self):
@@ -111,7 +157,20 @@ class NPUSanitizer:
 
 
 def enable_npu_sanitizer():
-    apply_sanitizer_patch()
+    """Enable NPU Sanitizer.
+
+    The sanitizer will begin to analyze low-level NPU calls invoked by torch functions
+    for synchronization errors and optionally missing record_stream calls.
+    All errors found will be printed to the standard error output along with stack traces.
+
+    For best results, the sanitizer should be enabled at the very beginning of the program
+    by setting the TORCH_NPU_SANITIZER environment variable.
+
+    Environment variables:
+        TORCH_NPU_SANITIZER: Set to '1' to enable the sanitizer
+        TORCH_NPU_SANITIZER_CHECK_RECORD_STREAM: Set to '1' to enable record_stream checking (disabled by default)
+        ASCEND_OPP_DEBUG_PATH: Set to enable kernel tracing mode
+    """
     npu_sanitizer.enable()
 
 
