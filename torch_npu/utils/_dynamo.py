@@ -207,13 +207,6 @@ def patch_inductor_wrapper():
                 )
                 NPUSizeHintBuckets.set_buckets(buckets)
                 patch_inductor_size_hints()
-                
-                import torch._inductor.config as inductor_config
-                base_cache_dir = getattr(inductor_config, 'cache_dir', None)
-                if base_cache_dir is None:
-                    import tempfile
-                    base_cache_dir = tempfile.gettempdir()
-                NPUSizeHintBuckets.set_base_cache_dir(base_cache_dir)
         
         src_apply_options(self, options)
 
