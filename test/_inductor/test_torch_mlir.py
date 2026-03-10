@@ -1,6 +1,4 @@
 import os
-import subprocess
-from pathlib import Path
 import torch
 from torch.testing._internal.common_utils import (
     run_tests,
@@ -10,8 +8,6 @@ from torch.testing._internal.common_utils import (
 from unittest import skip
 from testutils import TestUtils
 import torch_npu
-sh_path = Path(__file__).resolve().parent / "torch_mlir.sh"
-subprocess.run(["/bin/bash", str(sh_path)], check=True)
 
 
 class TestAdd(TestUtils):
