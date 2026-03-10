@@ -614,12 +614,6 @@
   "torch_npu.npu.graphs.graph_task_group_begin": {
     "signature": "(stream)"
   },
-  "torch_npu.npu.graphs.super_kernel_scope_begin": {
-    "signature": "(scope_name)"
-  },
-  "torch_npu.npu.graphs.super_kernel_scope_end": {
-    "signature": "(scope_name)"
-  },
   "torch_npu.npu.graphs.NPUGraph": {
     "signature": "()"
   },
@@ -811,12 +805,6 @@
   },
   "torch_npu.npu.graph_task_update_begin": {
     "signature": "(stream, handle)"
-  },
-  "torch_npu.npu.super_kernel_scope_begin": {
-    "signature": "(scope_name)"
-  },
-  "torch_npu.npu.super_kernel_scope_end": {
-    "signature": "(scope_name)"
   },
   "torch_npu.npu.graph_task_update_end": {
     "signature": "(stream)"
