@@ -17,7 +17,7 @@
 
 ## 1. 模型权重
 
-- Hugging Face 模型：**baichuan-inc/qwen3-4B-Chat**  
+- Hugging Face 模型：**qwen3-4B-Base**  
   https://huggingface.co/Qwen/Qwen3-4B-Base
 
 ### 环境提示
