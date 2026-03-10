@@ -18,7 +18,7 @@
 #include <c10/core/SymInt.h>
 #include <cstdint>
 #include <memory>
-#include <mutex>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 #include <torch/csrc/THP.h>
@@ -28,7 +28,6 @@
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "third_party/dvm/dvm/include/dvm.h"
 #include "third_party/dvm/dvm/include/dvm_py.h"
-
 
 namespace dvm {
 struct SplitCloneHelper : public dvm::CloneHelper {
@@ -166,37 +165,18 @@ public:
     };
 
 protected:
-    ParsedCallInputs ParseDynCallInputs(py::args inputs, std::vector<at::Tensor>& tensor_refs) const;
-    DynKernelPy* AcquireExecutor()
-    {
-        std::lock_guard<std::mutex> lock(dyn_executor_mutex_);
-        if (!dyn_executors_.empty()) {
-            auto* executor = dyn_executors_.back();
-            dyn_executors_.pop_back();
-            return executor;
-        }
-        auto new_executor = CloneExecutor();
-        auto* executor = new_executor.get();
-        dyn_owned_executors_.push_back(std::move(new_executor));
-        return executor;
-    }
-    void ReleaseExecutor(DynKernelPy* executor)
-    {
-        std::lock_guard<std::mutex> lock(dyn_executor_mutex_);
-        dyn_executors_.push_back(executor);
-    }
+    std::pair<std::shared_ptr<DynamicInfo>, at::TensorOptions>
+    ParseDynCallInputs(py::args inputs, std::vector<at::Tensor>& tensor_refs) const;
     virtual std::unique_ptr<DynKernelPy> CloneExecutor() const;
     void CloneExecutorStateTo(DynKernelPy& executor) const;
+    void ApplyDynamicInfo(const DynamicInfo& info);
+    DynKernelPy* GetInferKernel();
 
     std::vector<LoadShapeRef*> dyn_load_shapes_;
     std::vector<ScalarRefPyPtr> sym_scalar_input_;
     std::vector<ScalarRefPyPtr> const_input_;
     std::vector<std::vector<ScalarRefPyPtr> > sym_shape_;
-
-private:
-    std::mutex dyn_executor_mutex_;
-    std::vector<DynKernelPy*> dyn_executors_;
-    std::vector<std::unique_ptr<DynKernelPy>> dyn_owned_executors_;
+    std::unique_ptr<DynKernelPy> infer_kernel_;
 };
 
 class GraphSplitKernelPy : public TorchKernelPy, public GraphSplitBase {
@@ -209,10 +189,7 @@ public:
 
 class DynGraphSplitKernelPy : public DynKernelPy, public GraphSplitBase {
 public:
-    DynGraphSplitKernelPy()
-        : DynKernelPy(KernelPy::K_SPLIT, KernelPy::F_UWS | KernelPy::F_DYN)
-    {
-    }
+    DynGraphSplitKernelPy() : DynKernelPy(KernelPy::K_SPLIT, KernelPy::F_UWS | KernelPy::F_DYN) {}
     void Setup() override;
     py::object Run(py::args inputs) override;
     py::object Call(py::args inputs) override;
