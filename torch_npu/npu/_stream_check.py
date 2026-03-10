@@ -2,6 +2,10 @@ import sys
 import logging
 import re
 import functools
+import textwrap
+import traceback
+import inspect
+from dataclasses import dataclass, field
 
 import torch
 import torch.cuda._sanitizer as csan
@@ -16,6 +20,211 @@ logger = logging.getLogger(__name__)
 # the ones we care about.
 FACTORY_FUNCTION_REGEX = re.compile("(new_.*|.*_like)")
 
+
+# =============================================================================
+# Extensions for record_stream detection (minimal changes to PyTorch's EventHandler)
+# =============================================================================
+
+@dataclass
+class NPUTensorInfo(csan.TensorInfo):
+    """Extended TensorInfo to track stream usage and record_stream calls."""
+    allocation_stream: int | None = None
+    recorded_streams: set[int] = field(default_factory=set)
+    used_streams: set[int] = field(default_factory=set)
+
+
+class MissingRecordStreamError(csan.SynchronizationError):
+    """Error for missing record_stream call when tensor is used across streams."""
+
+    def __init__(
+        self,
+        data_ptr: int,
+        allocation_stack_trace: traceback.StackSummary | None,
+        allocation_stream: int,
+        usage_stream: int,
+        usage_access: csan.Access,
+        recorded_streams: set[int],
+    ):
+        self.data_ptr = data_ptr
+        self.allocation_stack_trace = allocation_stack_trace
+        self.allocation_stream = allocation_stream
+        self.usage_stream = usage_stream
+        self.usage_access = usage_access
+        self.recorded_streams = recorded_streams
+
+    def __str__(self):
+        result = textwrap.dedent(
+            f"""\
+            ============================
+            NPUSanitizer detected a missing record_stream call!
+            Tensor with data pointer {self.data_ptr} was used on stream {self.usage_stream}
+            but was allocated on stream {self.allocation_stream} without calling record_stream.
+
+            This can cause memory corruption if the caching allocator reuses the memory
+            before the operation on stream {self.usage_stream} completes.
+
+            Usage during kernel:
+            {self.usage_access.operator}
+            """
+        )
+        result += f"With stack trace:\n{''.join(self.usage_access.stack_trace.format())}\n"
+        if self.recorded_streams:
+            result += f"Streams recorded via record_stream: {self.recorded_streams}\n"
+        else:
+            result += "No streams were recorded via record_stream.\n"
+        if self.allocation_stack_trace:
+            result += (
+                "Tensor was allocated with stack trace:\n"
+                f"{''.join(self.allocation_stack_trace.format())}"
+            )
+        return result
+
+
+class NPUEventHandler(csan.EventHandler):
+    """Extended EventHandler for NPU with record_stream detection.
+
+    Inherits from PyTorch's EventHandler and adds record_stream tracking.
+    """
+
+    def __init__(self, check_record_stream: bool = False) -> None:
+        super().__init__()
+        self.check_record_stream = check_record_stream
+        self._npu_tensors_accessed: dict[int, NPUTensorInfo] = {}
+
+    def _handle_memory_allocation(self, data_ptr: int) -> None:
+        """Override to record allocation stream at allocation time."""
+        # Call parent implementation
+        super()._handle_memory_allocation(data_ptr)
+        
+        # Record the current stream as allocation stream
+        if self.check_record_stream:
+            if data_ptr not in self._npu_tensors_accessed:
+                self._npu_tensors_accessed[data_ptr] = NPUTensorInfo(
+                    self.tensors_accessed.get_allocation_stack_trace(data_ptr)
+                )
+            # Record allocation stream at allocation time
+            try:
+                current_stream = torch_npu.npu.current_stream().npu_stream
+                self._npu_tensors_accessed[data_ptr].allocation_stream = current_stream
+            except RuntimeError:
+                pass  # Ignore if can't get current stream
+
+    def _handle_kernel_launch(
+        self,
+        stream: int,
+        read_only: set[int],
+        read_write: set[int],
+        outputs: set[int],
+        operator: str,
+        tensor_aliases: dict[int, list[str]],
+    ) -> list[csan.SynchronizationError]:
+        # First, run the original data race detection
+        errors = super()._handle_kernel_launch(
+            stream, read_only, read_write, outputs, operator, tensor_aliases
+        )
+
+        # Then, check for missing record_stream if enabled
+        if self.check_record_stream:
+            errors.extend(
+                self._check_record_stream_errors(
+                    stream, read_only, read_write, outputs, operator, tensor_aliases
+                )
+            )
+
+        return errors
+
+    def _check_record_stream_errors(
+        self,
+        stream: int,
+        read_only: set[int],
+        read_write: set[int],
+        outputs: set[int],
+        operator: str,
+        tensor_aliases: dict[int, list[str]],
+    ) -> list[csan.SynchronizationError]:
+        """Check for missing record_stream calls.
+        
+        Note: record_stream is needed whenever a tensor is used on a different stream
+        than where it was created, REGARDLESS of whether the streams are synchronized.
+        
+        - Synchronization solves data race issues
+        - record_stream solves memory reuse issues (caching allocator may reuse memory
+          on the original stream while the other stream is still using it)
+        
+        These are independent problems!
+        """
+        errors = []
+
+        stack_trace = traceback.StackSummary.extract(
+            traceback.walk_stack(inspect.currentframe()), lookup_lines=False
+        )
+        stack_trace.reverse()
+
+        all_accessed = read_only | read_write
+
+        for data_ptr in all_accessed:
+            # Ensure tensor info exists (should already exist from allocation)
+            if data_ptr not in self._npu_tensors_accessed:
+                self._npu_tensors_accessed[data_ptr] = NPUTensorInfo(
+                    self.tensors_accessed.get_allocation_stack_trace(data_ptr)
+                )
+
+            info = self._npu_tensors_accessed[data_ptr]
+            info.used_streams.add(stream)
+
+            # allocation_stream should have been set at allocation time
+            # If not set (e.g., tensor created before sanitizer enabled), skip check
+            if info.allocation_stream is None:
+                continue
+
+            # Check if used on different stream without record_stream
+            # Note: We check this REGARDLESS of synchronization status
+            # because record_stream is about memory reuse, not data races
+            if info.allocation_stream != stream:
+                if stream not in info.recorded_streams:
+                    access = csan.Access(
+                        csan.AccessType.READ if data_ptr in read_only else csan.AccessType.WRITE,
+                        self.seq_num,
+                        stream,
+                        operator,
+                        tensor_aliases.get(data_ptr, []),
+                        data_ptr in outputs,
+                        stack_trace,
+                    )
+                    errors.append(
+                        MissingRecordStreamError(
+                            data_ptr,
+                            info.allocation_stack_trace,
+                            info.allocation_stream,
+                            stream,
+                            access,
+                            info.recorded_streams.copy(),
+                        )
+                    )
+
+        return errors
+
+    def _are_streams_synchronized(self, stream1: int, stream2: int) -> bool:
+        """Check if two streams are synchronized with each other."""
+        try:
+            state1 = self.syncs.current_sync_states.get(stream1, {})
+            state2 = self.syncs.current_sync_states.get(stream2, {})
+            return state1.get(stream2, -1) >= 0 or state2.get(stream1, -1) >= 0
+        except (AttributeError, KeyError):
+            return False
+
+    def _handle_record_stream(self, data_ptr: int, stream: int) -> None:
+        """Handle a record_stream call (from C++ layer)."""
+        if data_ptr not in self._npu_tensors_accessed:
+            self._npu_tensors_accessed[data_ptr] = NPUTensorInfo(
+                self.tensors_accessed.get_allocation_stack_trace(data_ptr)
+            )
+        self._npu_tensors_accessed[data_ptr].recorded_streams.add(stream)
+
+
+# =============================================================================
+# NPU Argument Handler
+# =============================================================================
 
 class NPUArgumentHandler:
     def __init__(self):
@@ -79,12 +288,17 @@ class NPUArgumentHandler:
             )
 
 
+# =============================================================================
+# NPU Sanitizer Dispatch Mode
+# =============================================================================
+
 class NPUSanitizerDispatchMode(TorchDispatchMode):
 
-    def __init__(self, event_handler: csan.EventHandler):
+    def __init__(self, event_handler: csan.EventHandler, check_record_stream: bool = False):
         super().__init__()
         self.event_handler = event_handler
         self.args_handler = None
+        self.check_record_stream = check_record_stream
         self.npu_adjust_autograd = [
             "adaptive_avg_pool2d", "batch_norm",
             "log_softmax", "nll_loss", "to"
@@ -133,7 +347,7 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
             self.args_handler.dataptrs_read - self.args_handler.dataptrs_written,
             self.args_handler.dataptrs_written,
             self.args_handler.outputs,
-            func._schema,
+            str(func._schema),
             self.args_handler.tensor_aliases
         )
         if errors:
