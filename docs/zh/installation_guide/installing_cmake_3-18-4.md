@@ -38,7 +38,7 @@
 
 5. 执行如下命令验证是否安装成功。
 
-    ```shell
+    ```bash
     cmake --version
     ```
 

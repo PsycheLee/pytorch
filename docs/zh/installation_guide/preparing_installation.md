@@ -8,7 +8,7 @@
 
     CANN软件提供进程级环境变量设置脚本，训练或推理场景下使用NPU执行业务代码前需要调用该脚本，否则业务代码将无法执行。
 
-    ```shell
+    ```bash
     source /usr/local/Ascend/cann/set_env.sh
     source /usr/local/Ascend/nnal/atb/set_env.sh
     ```
@@ -20,7 +20,7 @@
 - Python3.11的调度（即下发）性能优于Python3.10，建议用Python3.11及以上。
 - 通过源码编译安装PyTorch框架和torch\_npu插件时，需安装如下环境依赖。
 
-    ```shell
+    ```bash
     pip3 install pyyaml
     pip3 install wheel
     pip3 install setuptools
