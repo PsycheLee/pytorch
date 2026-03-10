@@ -12,7 +12,7 @@
     print(inputs.shape, inputs.dtype) #所需打印参数可根据实际情况变更
     ```
 
-    > [!NOTE] 说明
+    > [!NOTE]
     >
     > 该方法适用于问题定位场景，正式训练可删除。
 
