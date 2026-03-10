@@ -121,6 +121,7 @@ def _gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
     input_tensors = [tensor]
     opts = GatherOptions()
     opts.rootRank = dst
+<<<<<<< HEAD
     use_compatible_impl = False
     if tensor.device.type == 'npu':
         use_compatible_impl = npu.are_compatible_impl_enabled()
@@ -139,6 +140,22 @@ def _gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
                 dist.broadcast_object_list(recv_size_list, dst, group)
                 if not gather_list:
                     gather_list = [torch.empty(tensor_size, dtype=tensor.dtype).npu() for tensor_size in recv_size_list]
+=======
+    _pg = group if (group is not None and group is not GroupMember.WORLD) else _get_default_group()
+    _backend = get_backend(_pg)
+    use_npu_gather_fallback = (
+        tensor.device.type == 'npu' and _backend != "fake"
+    )
+    if group is None or group is GroupMember.WORLD:
+        default_pg = _get_default_group()
+        if use_npu_gather_fallback:
+            if my_rank == dst:
+                warnings.warn("HCCL doesn't support gather at the moment. Implemented with allgather instead.")
+            # To handle tensors of different shape on each rank, update recv shape first.
+            dist.broadcast_object_list(recv_size_list, dst, group)
+            if not gather_list:
+                gather_list = [torch.empty(tensor_size, dtype=tensor.dtype).npu() for tensor_size in recv_size_list]
+>>>>>>> 586496ce6 (fix issue1097)
 
                 output_tensors = [gather_list]
                 _group = default_pg._get_backend(torch.device("npu"))
@@ -148,6 +165,7 @@ def _gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
             default_pg = _get_default_group()
             work = default_pg.gather(output_tensors, input_tensors, opts)
     else:
+<<<<<<< HEAD
         if tensor.device.type == 'npu':
             if use_compatible_impl:
                 output_tensors = [gather_list] if my_rank == dst else []
@@ -160,6 +178,15 @@ def _gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
                 dist.broadcast_object_list(recv_size_list, dst, group)
                 if not gather_list:
                     gather_list = [torch.empty(tensor_size, dtype=tensor.dtype).npu() for tensor_size in recv_size_list]
+=======
+        if use_npu_gather_fallback:
+            if my_rank == dst:
+                warnings.warn("HCCL doesn't support gather at the moment. Implemented with allgather instead.")
+            # To handle tensors of different shape on each rank, update recv shape first.
+            dist.broadcast_object_list(recv_size_list, dst, group)
+            if not gather_list:
+                gather_list = [torch.empty(tensor_size, dtype=tensor.dtype).npu() for tensor_size in recv_size_list]
+>>>>>>> 586496ce6 (fix issue1097)
 
                 output_tensors = [gather_list]
                 _group = group._get_backend(torch.device("npu"))
