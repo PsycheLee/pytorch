@@ -1,7 +1,10 @@
 import inspect
 import sys
-import os	 
+import os
+import logging
 from typing import Dict, List
+
+logger = logging.getLogger("torch_npu.dynamo")
 
 import torch
 from torch._dynamo.utils import tensortype_to_dtype
@@ -168,7 +171,7 @@ def patch_inductor_wrapper():
     def new_call(self, model_, inputs_):
         register_inductor_npu()
         
-        from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets, setup_bucket_cache_dir
+        from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
         buckets = NPUSizeHintBuckets.get_buckets()
         if buckets:
             shapes = []
@@ -179,14 +182,11 @@ def patch_inductor_wrapper():
             bucket_id = NPUSizeHintBuckets.compute_bucket_id(shapes)
             current_bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
             
-            print(f"[NPU_BUCKET] new_call: shapes={shapes}, bucket_id={bucket_id}, current_bucket_id={current_bucket_id}")
-            
-            NPUSizeHintBuckets.set_current_inputs(inputs_)
+            logger.debug(f"new_call: shapes={shapes}, bucket_id={bucket_id}, current_bucket_id={current_bucket_id}")
             
             if bucket_id is not None and bucket_id != current_bucket_id:
-                print(f"[NPU_BUCKET] Switching bucket: {current_bucket_id} -> {bucket_id}")
+                logger.debug(f"Switching bucket: {current_bucket_id} -> {bucket_id}")
                 NPUSizeHintBuckets.set_current_bucket_id(bucket_id)
-                setup_bucket_cache_dir(bucket_id)
         
         return src_call(self, model_, inputs_)
      

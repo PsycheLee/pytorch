@@ -1,30 +1,35 @@
 import os
+import logging
 import torch
 import sympy
 import functools
-import traceback
+
+
+logger = logging.getLogger("torch_npu.size_hint_buckets")
+logger.setLevel(logging.DEBUG)
 
 
 class NPUSizeHintBuckets:
+    """管理 NPU 的档位（Bucket）配置"""
+    
     _buckets = []
     _current_bucket_id = None
-    _base_cache_dir = None
-    _original_cache_dir = None
     _is_patched = False
-    _current_inputs = None
-    _dynamo_patched = False
     _in_guard_injection = False
 
     @classmethod
     def set_buckets(cls, buckets):
+        """设置档位边界"""
         cls._buckets = sorted(buckets) if buckets else []
 
     @classmethod
     def get_buckets(cls):
+        """获取档位边界"""
         return cls._buckets
 
     @classmethod
     def get_boundary(cls, val):
+        """获取档位边界值"""
         if not cls._buckets or not isinstance(val, int):
             return "dyn"
         for b in cls._buckets:
@@ -34,6 +39,7 @@ class NPUSizeHintBuckets:
 
     @classmethod
     def get_hint(cls, real_val):
+        """获取档位对应的 hint 值"""
         if not cls._buckets or not isinstance(real_val, int):
             return real_val
         for b in cls._buckets:
@@ -43,6 +49,7 @@ class NPUSizeHintBuckets:
 
     @classmethod
     def get_bucket_index(cls, real_val):
+        """获取档位索引"""
         if not cls._buckets or not isinstance(real_val, int):
             return -1
         for i, b in enumerate(cls._buckets):
@@ -52,6 +59,7 @@ class NPUSizeHintBuckets:
 
     @classmethod
     def compute_bucket_id(cls, shapes):
+        """计算输入 shape 对应的档位 ID"""
         if not cls._buckets or not shapes:
             return None
         
@@ -69,54 +77,20 @@ class NPUSizeHintBuckets:
 
     @classmethod
     def set_current_bucket_id(cls, bucket_id):
+        """设置当前档位 ID"""
         cls._current_bucket_id = bucket_id
 
     @classmethod
     def get_current_bucket_id(cls):
+        """获取当前档位 ID"""
         return cls._current_bucket_id
-    
-    @classmethod
-    def set_current_inputs(cls, inputs):
-        cls._current_inputs = inputs
-    
-    @classmethod
-    def get_current_inputs(cls):
-        return cls._current_inputs
-    
-    @classmethod
-    def set_current_bucket(cls, bucket_id, inputs, cache_dir):
-        cls._current_bucket_id = bucket_id
-        cls._current_inputs = inputs
-        cls._base_cache_dir = cache_dir
-        print(f"[NPU_BUCKET] Set current bucket: {bucket_id}, cache_dir: {cache_dir}")
-
-    @classmethod
-    def set_base_cache_dir(cls, cache_dir):
-        cls._base_cache_dir = cache_dir
-
-    @classmethod
-    def get_base_cache_dir(cls):
-        return cls._base_cache_dir
-
-    @classmethod
-    def get_bucket_cache_dir(cls, bucket_id):
-        if cls._base_cache_dir is None or bucket_id is None:
-            return None
-        return os.path.join(cls._base_cache_dir, f"npu_bucket_{bucket_id}")
-
-    @classmethod
-    def reset(cls):
-        cls._buckets = []
-        cls._current_bucket_id = None
-        cls._base_cache_dir = None
-        cls._original_cache_dir = None
-        cls._current_inputs = None
 
 
 _original_size_hint = None
 
 
 def _init_buckets_from_env():
+    """从环境变量初始化档位"""
     env_val = os.environ.get("TORCHINDUCTOR_SHAPING_BUCKETS", "")
     if env_val:
         try:
@@ -129,55 +103,11 @@ def _init_buckets_from_env():
 _init_buckets_from_env()
 
 
-def patch_dynamo_compile():
-    """Patch Dynamo 的编译函数，在每次编译时注入 bucket guard"""
-    
-    if NPUSizeHintBuckets._dynamo_patched:
-        return
-    
-    try:
-        import torch._dynamo.convert_frame as convert_frame
-        
-        if not hasattr(convert_frame.ConvertFrameAssert, '_call_orig'):
-            convert_frame.ConvertFrameAssert._call_orig = convert_frame.ConvertFrameAssert.__call__
-            
-            @functools.wraps(convert_frame.ConvertFrameAssert._call_orig)
-            def patched_call(self, frame, cache_entry, hooks, frame_state, *, skip=0):
-                buckets = NPUSizeHintBuckets.get_buckets()
-                
-                print(f"[NPU_BUCKET] ConvertFrameAssert.__call__ called: buckets={bool(buckets)}, cache_entry={cache_entry is not None}")
-                
-                bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
-                
-                if buckets and bucket_id is not None:
-                    try:
-                        import torch._inductor.config as conf
-                        conf.fx_graph_cache = False
-                        print(f"[NPU_BUCKET] Disabled fx_graph_cache for bucket: {bucket_id}")
-                    except Exception as e:
-                        print(f"[NPU_BUCKET] Error disabling fx_graph_cache: {e}")
-                
-                return convert_frame.ConvertFrameAssert._call_orig(self, frame, cache_entry, hooks, frame_state, skip=skip)
-            
-            convert_frame.ConvertFrameAssert.__call__ = patched_call
-            NPUSizeHintBuckets._dynamo_patched = True
-            print("[NPU_BUCKET] Patched Dynamo ConvertFrameAssert.__call__")
-    except Exception as e:
-        import traceback
-        print(f"[NPU_BUCKET] Failed to patch Dynamo: {e}")
-        traceback.print_exc()
-
-
 def patch_inductor_size_hints():
+    """Patch ShapeEnv.size_hint 来注入档位逻辑"""
     global _original_size_hint
     
     if NPUSizeHintBuckets._is_patched:
-        patch_dynamo_compile()
-        return
-    
-    global _original_size_hint
-    if _original_size_hint is not None:
-        patch_dynamo_compile()
         return
     
     from torch.fx.experimental.symbolic_shapes import ShapeEnv
@@ -188,20 +118,20 @@ def patch_inductor_size_hints():
     def npu_size_hint_proxy(self, expr, *args, **kwargs):
         result = _original_size_hint(self, expr, *args, **kwargs)
         
-        print(f"[NPU_BUCKET] size_hint called: expr={expr}, result={result}, type={type(result)}")
-        
-        bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
-        
+        # 防止递归调用
         if NPUSizeHintBuckets._in_guard_injection:
             return result
         
+        bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+        
+        # 处理档位逻辑
         try:
             if hasattr(result, '__int__'):
                 int_result = int(result)
                 if isinstance(int_result, int) and not isinstance(int_result, bool):
                     hint = NPUSizeHintBuckets.get_hint(int_result)
-                    print(f"[NPU_BUCKET] size_hint: {int_result} -> {hint}, bucket_id={bucket_id}")
                     
+                    # 注入 Guard 约束
                     if bucket_id is not None:
                         try:
                             NPUSizeHintBuckets._in_guard_injection = True
@@ -211,58 +141,19 @@ def patch_inductor_size_hints():
                                         boundary = NPUSizeHintBuckets.get_boundary(int_result)
                                         if boundary != "dyn":
                                             guard_expr = sympy.Le(sym, boundary)
-                                            print(f"[NPU_BUCKET] Injecting Guard: {sym} <= {boundary}")
+                                            logger.debug(f"Injecting Guard: {sym} <= {boundary}")
                                             self.evaluate_expr(guard_expr)
-                        except Exception as e:
-                            print(f"[NPU_BUCKET] Guard injection error: {e}")
+                        except Exception:
+                            pass
                         finally:
                             NPUSizeHintBuckets._in_guard_injection = False
                     
                     return sympy.Integer(hint)
-        except Exception as e:
-            print(f"[NPU_BUCKET] size_hint error: {e}")
+        except Exception:
+            pass
         
         return result
 
     ShapeEnv.size_hint = npu_size_hint_proxy
-    
-    patch_dynamo_compile()
-    
     NPUSizeHintBuckets._is_patched = True
-    print("[NPU_BUCKET] ShapeEnv.size_hint has been patched.")
-
-
-def setup_bucket_cache_dir(bucket_id):
-    print(f"[NPU_BUCKET] setup_bucket_cache_dir called with bucket_id={bucket_id}")
-    
-    if bucket_id is None:
-        return False
-    
-    bucket_cache_dir = NPUSizeHintBuckets.get_bucket_cache_dir(bucket_id)
-    print(f"[NPU_BUCKET] bucket_cache_dir={bucket_cache_dir}")
-    
-    if bucket_cache_dir is None:
-        return False
-    
-    os.makedirs(bucket_cache_dir, exist_ok=True)
-    
-    import torch._inductor.config as conf
-    
-    if NPUSizeHintBuckets._original_cache_dir is None:
-        NPUSizeHintBuckets._original_cache_dir = getattr(conf, 'cache_dir', None)
-    
-    targets = [
-        (conf, "cache_dir"),
-        (getattr(conf, 'cpp', None), "cache_dir") if hasattr(conf, 'cpp') else (None, None),
-        (getattr(conf, 'triton', None), "cache_dir") if hasattr(conf, 'triton') else (None, None),
-    ]
-    
-    for obj, attr in targets:
-        if obj is not None and hasattr(obj, attr):
-            setattr(obj, attr, bucket_cache_dir)
-            print(f"[NPU_BUCKET] Set {obj.__name__}.{attr} = {bucket_cache_dir}")
-    
-    conf.fx_graph_cache = False
-    print(f"[NPU_BUCKET] Set fx_graph_cache = False")
-    
-    return True
+    logger.debug("ShapeEnv.size_hint has been patched.")
