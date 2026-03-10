@@ -5,6 +5,9 @@
 #include "torch_npu/csrc/npu/NPUPluggableAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/sanitizer/NPUTrace.h"
+#endif
 
 namespace torch::npu::NPUPluggableAllocator {
 
@@ -251,6 +254,16 @@ void NPUPluggableAllocator::recordStream(
     const c10::DataPtr& ptr,
     streamType stream)
 {
+#ifndef BUILD_LIBTORCH
+    if (ptr.get()) {
+        const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
+        if (C10_UNLIKELY(trigger)) {
+            trigger->traceNpuRecordStream(
+                reinterpret_cast<uintptr_t>(ptr.get()),
+                reinterpret_cast<uintptr_t>(stream.stream()));
+        }
+    }
+#endif
     if (record_stream_fn_) {
         record_stream_fn_(ptr.get(), stream);
     }
