@@ -1,5 +1,6 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h"
@@ -12,6 +13,12 @@ namespace symmetric_memory {
 
 static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
 static NPUStoreExchange storeExchange = NPUStoreExchange("NPUSHMEMSymmetricMemory");
+
+static std::mutex rank_map_mutex;
+static std::unordered_map<std::string, std::vector<int>>
+    rank_to_global_rank_map{};
+// A map from group name to rank-to-global rank device array
+static std::unordered_map<std::string, int*> rank_to_global_rank_dev_map{};
 
 NPUSHMEMAllocation::~NPUSHMEMAllocation()
 {
@@ -44,32 +51,52 @@ NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
     auto store = group_info.store;
     rank_ = group_info.rank;
     world_size_ = group_info.world_size;
+    
     // Exchange rank to global rank mapping for this group.
     // If it is already available, skip the exchange.
-    if (group_info.rank_to_global_rank.empty()) {
-        group_info.rank_to_global_rank =
+    std::lock_guard<std::mutex> rank_map_lock(rank_map_mutex);
+    auto it = rank_to_global_rank_map.find(group_name_);
+    if (it == rank_to_global_rank_map.end()) {
+        auto rank_to_global_rank =
             storeExchange.all_gather(store, rank_, world_size_, global_rank);
         exchanged_n_times++;
         if (rank_ == 0) {
             std::stringstream ss;
-            for (size_t i = 0; i < group_info.rank_to_global_rank.size(); ++i) {
-                ss << group_info.rank_to_global_rank[i];
-                if (i != group_info.rank_to_global_rank.size() - 1) {
+            for (size_t i = 0; i < rank_to_global_rank.size(); ++i) {
+                ss << rank_to_global_rank[i];
+                if (i != rank_to_global_rank.size() - 1) {
                     ss << ", ";
                 }
             }
             logger->debug("[rank %d] rank_to_global_rank: %s, group_name: %s, exchanged_n_times: %d.",
                 rank_, (ss.str()).c_str(), group_name_.c_str(), exchanged_n_times);
         }
+        it = rank_to_global_rank_map.emplace_hint(
+            it, group_name_, rank_to_global_rank);
+
+        auto rank_to_global_rank_dev =
+            reinterpret_cast<int*>(c10_npu::NPUCachingAllocator::raw_alloc(
+                sizeof(int) * world_size_));
+        size_t mem_size = sizeof(int) * world_size_;
+        NPU_CHECK_ERROR(aclrtMemcpy(
+            rank_to_global_rank_dev,
+            mem_size,
+            rank_to_global_rank.data(),
+            mem_size,
+            ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy");
+        rank_to_global_rank_dev_map[group_name_] = rank_to_global_rank_dev;
     }
-    TORCH_INTERNAL_ASSERT(!group_info.rank_to_global_rank.empty());
-    rank_to_global_rank_ = group_info.rank_to_global_rank;
+    auto& rank_to_global_rank = it->second;
+
+    rank_to_global_rank_ = rank_to_global_rank;
+    rank_to_global_rank_dev_ = rank_to_global_rank_dev_map[group_name_];
+    
     for (int r = 0; r < world_size_; ++r) {
-        auto buffer = Aclshmem_ptr(allocation->ptr, rank_to_global_rank_[r]);
+        auto buffer = Aclshmem_ptr(allocation->ptr, rank_to_global_rank[r]);
         TORCH_CHECK(buffer != nullptr, "shmem_ptr return nullptr with ptr ", allocation->ptr, DIST_ERROR(ErrCode::MEMORY));
         buffers_.push_back(buffer);
         logger->debug("[rank %d] NPUSHMEMSymmetricMemory shmem_ptr, r is %d, rank_to_global_rank is %d, ptr is %p, shmem_ptr is %p.",
-            rank_, r, rank_to_global_rank_[r], allocation->ptr, buffer);
+            rank_, r, rank_to_global_rank[r], allocation->ptr, buffer);
     }
 
     // to be done
@@ -166,6 +193,16 @@ int* NPUSHMEMSymmetricMemory::get_rank_to_global_rank_dev()
 c10::Device NPUSHMEMSymmetricMemory::get_device()
 {
     return c10::Device(at::DeviceType::PrivateUse1, device_idx_);
+}
+
+size_t NPUSHMEMSymmetricMemory::get_offset()
+{
+    return 0;
+}
+
+bool NPUSHMEMSymmetricMemory::world_within_direct_access()
+{
+    return true;
 }
 
 void* NPUSHMEMSymmetricMemoryAllocator::alloc(
