@@ -19,7 +19,7 @@ from ..config import log, inductor_indirect_memory_mode
 
 
 def reduction_split_factor(reduction_ranges):
-    ranges = [num for num in reduction_ranges if num > 1]
+    ranges = [V.graph.sizeva.rs.size_hint(num) for num in reduction_ranges if V.graph.sizeva.rs.size_hint(num) > 1]
     if len(ranges) == 0:
         return 1
     return min(ranges)
