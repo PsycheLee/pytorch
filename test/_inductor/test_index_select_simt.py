@@ -1,4 +1,7 @@
-import gc
+import os
+os.environ["INDUCTOR_INDIRECT_MEMORY_MODE"] = "simd_simt_mix"
+
+
 import unittest
 import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
@@ -83,6 +86,7 @@ class TestAtenIndexSelectSimt(BenchmarkTestUtils):
         for dim in dims:
             self.do_single_test(dim, param_info)
 
+    @unittest.skip("Perf benchmark takes too long")
     @parametrize('param_info', IndexSelectParamInfoBenchmark)
     def test_aten_index_select_benchmark(self, param_info):
         table_shape, index_shape, dims, table_dtype, index_dtype, enable_profiling = param_info

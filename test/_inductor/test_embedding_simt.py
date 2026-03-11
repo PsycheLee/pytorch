@@ -1,9 +1,14 @@
+import os
+os.environ["INDUCTOR_INDIRECT_MEMORY_MODE"] = "simd_simt_mix"
+
+
 import unittest
 import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import BenchmarkTestUtils
-from torch_npu._inductor.config import inductor_indirect_memory_mode
+from torch_npu._inductor import config
 from torch_npu._inductor.npu_triton_heuristics import do_bench_using_profiling_npu
+from torch_npu.npu._backends import get_soc_version
 
 
 # table_shape, index_shape
@@ -106,12 +111,15 @@ class TestAtenEmbeddingSimt(BenchmarkTestUtils):
                 "inductor_time": f"{inductor_time:.2f}"
             })
 
+
     @parametrize('param_info', EmbeddingParamInfo)
     @parametrize('index_dtype', IndexDtype)
     @parametrize('table_dtype', TableDtype)
     def test_aten_embedding(self, param_info, index_dtype, table_dtype):
         self.do_single_embedding_test(param_info, index_dtype, table_dtype)
 
+
+    @unittest.skip("Perf benchmark takes too long")
     @parametrize('param_info', EmbeddingParamInfoBenchmark)
     @parametrize('index_dtype', IndexDtype)
     @parametrize('table_dtype', TableDtype)
@@ -216,7 +224,7 @@ class TestAtenEmbeddingSimt(BenchmarkTestUtils):
             sum1 = torch.ops.aten.sum.dim_IntList(embedding1, [1])
             sum2 = torch.ops.aten.sum.dim_IntList(embedding2, [1])
             sum3 = torch.ops.aten.sum.dim_IntList(embedding3, [1])
-            return torch.ops.aten.cat.default([embedding1, embedding2, embedding3], 1)
+            return torch.ops.aten.cat.default([sum1, sum2, sum3], 1)
 
         table_shape = (5000, 8)
         index_shape = (128, 60)
@@ -235,5 +243,5 @@ class TestAtenEmbeddingSimt(BenchmarkTestUtils):
 instantiate_parametrized_tests(TestAtenEmbeddingSimt)
 
 if __name__ == "__main__":
-    if inductor_indirect_memory_mode:
+    if get_soc_version() >= config.Ascend910_9391:
         run_tests()

@@ -1,3 +1,7 @@
+import os
+os.environ["INDUCTOR_INDIRECT_MEMORY_MODE"] = "simd_simt_mix"
+
+
 import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
