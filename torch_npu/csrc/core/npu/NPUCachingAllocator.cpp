@@ -103,6 +103,7 @@ const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version wh
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
 const std::string kCannModule = "CANN";               // cann module name
 constexpr int kPrecision = 4;                         // precision of the memory usage information
+constexpr size_t kLazyQuerySize = 512;                // lazy query event size
 
 static char SHAREABLE_HANDLE_VERSION = 1;
 enum ShareableHandleType : char {
@@ -178,19 +179,6 @@ bool IsMallocPage1GMem(bool is_small_pool)
     }();
 
     return !is_small_pool && is_support_page_size_1g;
-}
-
-size_t AddPadSize()
-{
-    static size_t add_size = -1;
-    if (add_size == -1) {
-        if (GetSocVersion() >= SocVersion::Ascend910_95) {
-            add_size = 0;
-        } else {
-            add_size = 32;
-        }
-    }
-    return add_size;
 }
 
 struct Block;
@@ -1174,7 +1162,7 @@ public:
             TORCH_NPU_MEMORY_LOGD("Using device: %d", device);
         }
 
-        if (C10_LIKELY(captures_underway.empty())) {
+        if (!CachingAllocatorConfig::multi_stream_lazy_reclaim() && C10_LIKELY(captures_underway.empty())) {
             // Processes end-of-life events for outstanding allocations used on
             // multiple streams (checks if their NPU-side uses are complete and
             // recycles their memory if so)
@@ -1206,6 +1194,19 @@ public:
             get_free_block(params) ||
             // Trigger callbacks and retry search
             (trigger_free_memory_callbacks(params) && get_free_block(params));
+        if (CachingAllocatorConfig::multi_stream_lazy_reclaim() && C10_LIKELY(captures_underway.empty())) {
+             // Lazy process events and free memory
+             size_t sum = 0;
+             for (auto it = npu_events.begin(); it != npu_events.end(); ++it) {
+                 sum += it->second.size();
+             }
+             if (!block_found || sum > kLazyQuerySize) {
+                 process_events(context);
+             }
+             if (!block_found) {
+                 block_found = get_free_block(params);
+             }
+         }
         // Can't reuse an existing block; try to get a new one.
         if (!block_found) {
             TORCH_NPU_MEMORY_LOGD("No existing block found on device %d, attempting to allocate new block", device);
@@ -2043,7 +2044,9 @@ public:
 
     static size_t round_size(size_t size)
     {
-        size += AddPadSize();
+        constexpr size_t kPadSize = 32;
+        size += kPadSize;
+
         if (size < kMinBlockSize) {
             return kMinBlockSize;
         } else {
@@ -3487,7 +3490,7 @@ public:
         if (size != 0) {
             if (c10_npu::option::OptionsManager::CheckForceUncached()) {
                 deleteFunc = &uncached_delete;
-                size_t alloc_size = size + AddPadSize();
+                size_t alloc_size = size + 32;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
                     aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
                 TORCH_NPU_MEMORY_LOGD("Without NPUCachingAllocator, malloc by "
@@ -3517,7 +3520,7 @@ public:
         if (size != 0) {
             if (c10_npu::option::OptionsManager::CheckForceUncached()) {
                 deleteFunc = &uncached_delete;
-                size_t alloc_size = size + AddPadSize() + aligned;
+                size_t alloc_size = size + 32 + aligned;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&realPtr, alloc_size,
                                                                  aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
                 TORCH_NPU_MEMORY_LOGD("Without NPUCachingAllocator, malloc by AclrtMallocAlign32: size=%zu", alloc_size);
