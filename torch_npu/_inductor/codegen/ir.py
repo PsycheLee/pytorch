@@ -19,7 +19,7 @@ from ..config import log, inductor_indirect_memory_mode
 
 
 def reduction_split_factor(reduction_ranges):
-    ranges = [V.graph.sizeva.rs.size_hint(num) for num in reduction_ranges if V.graph.sizeva.rs.size_hint(num) > 1]
+    ranges = [V.graph.sizevars.size_hint(num) for num in reduction_ranges if V.graph.sizevars.size_hint(num) > 1]
     if len(ranges) == 0:
         return 1
     return min(ranges)
@@ -61,7 +61,7 @@ def num_splits(
         def inner_reduction_splits(reduction_ranges):
             return 1
 
-    if numel_hint == 1:
+    if _is_static(numel_hint) and numel_hint == 1:
         split = inner_reduction_splits(reduction_ranges)
         return ReductionHint.INNER, split
     return ReductionHint.DEFAULT, 1
@@ -79,11 +79,13 @@ def detect_flattened_dims(kernel, index):
             if length not in new_vars[var]:
                 new_vars[var][length] = [None, None]
 
-        if isinstance(expr, ModularIndexing):
+        if isinstance(expr, (int, Integer)):
+            return
+        elif isinstance(V.graph.sizevars.symbolic_hint(expr), ModularIndexing):
             var, divisor, length = expr.args
             init_new_vars(var, length)
             new_vars[var][length][1] = (expr, divisor, length)
-        elif isinstance(expr, FloorDiv):
+        elif isinstance(V.graph.sizevars.symbolic_hint(expr), FloorDiv):
             var, divisor = expr.args
             init_new_vars(var, divisor)
             # over than 1 node_schedule, var may be deleted in kernel.range_tree_nodes
@@ -98,7 +100,7 @@ def detect_flattened_dims(kernel, index):
 
         else:
             for x in expr.args:
-                detect_flattened_axis(x)
+                detect_flattened_axis(V.graph.sizevars.symbolic_hint(x))
 
     # add
     if isinstance(index, sympy.core.add.Add):
@@ -196,9 +198,9 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
         numel = exprs[0][0]
         expr = exprs[0][1]
         node = kernel.range_tree_nodes[var]
-        if node.length != numel:
+        if V.graph.sizevars.size_hint(node.length) != numel:
             log.debug("sub nodes (expr%s, numel:%d) can not substitute parent node(%s:%d)",
-                      expr, numel, node.symbol(), node.length)
+                      expr, numel, node.symbol(), V.graph.sizevars.size_hint(node.length))
             continue
         for key, index in indexing.items():
             if var in index.free_symbols:
@@ -357,8 +359,8 @@ def calculate_max_remainder(coeff, length, divisor_or_mod):
         maximum remainder value
     """
     # Try to convert coefficient and divisor/modulus to integers
-    coeff_int = int(coeff) if isinstance(coeff, sympy.Integer) else None
-    divisor_int = int(divisor_or_mod) if isinstance(divisor_or_mod, sympy.Integer) else None
+    coeff_int = int(coeff) if isinstance(coeff, sympy.Integer) else coeff
+    divisor_int = int(divisor_or_mod) if isinstance(divisor_or_mod, sympy.Integer) else divisor_or_mod
     
     # If not integers, use conservative estimate
     if coeff_int is None or divisor_int is None:
@@ -571,7 +573,7 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
     # (expr1 % mod) + (expr2 % mod) < mod
     # where mod = upper - lower + 1
     
-    mod = upper - lower + 1
+    mod = V.graph.sizevars.symbolic_hint(upper - lower + 1)
     
     # Calculate the maximum sum of remainders
     add_terms = expr_to_mod.args
@@ -625,7 +627,7 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
             return result
         
         node = range_tree_nodes[symbol]
-        length = node.length
+        length = V.graph.sizevars.size_hint(node.length)
         term_info["length"] = length
         
         # Calculate maximum possible value
@@ -698,7 +700,7 @@ def extract_modular_indexing_coefficient(expr):
         # If a constant coefficient greater than 1 is found
         if coefficient != 1:
             # Calculate modulus range
-            mod_range = upper - lower + 1
+            mod_range = V.graph.sizevars.symbolic_hint(upper - lower + 1)
             
             # Check if coefficient can divide modulus range
             if mod_range % coefficient == 0:
@@ -725,6 +727,8 @@ def extract_modular_indexing_coefficient(expr):
 
 
 def eliminate_zero_term(term):
+    if isinstance(term, Integer):
+        return term
     expr, divisor = term.args
     if not isinstance(expr, sympy.Symbol):
         return term
