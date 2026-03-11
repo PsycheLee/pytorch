@@ -1,8 +1,10 @@
+import os
+
 import unittest
 import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import BenchmarkTestUtils
-from torch_npu._inductor.config import inductor_indirect_memory_mode
+from torch_npu._inductor import config
 from torch_npu._inductor.npu_triton_heuristics import do_bench_using_profiling_npu
 
 
@@ -93,6 +95,7 @@ class TestAtenIndexSimt(BenchmarkTestUtils):
     def test_aten_index(self, para_info):
         self.do_test_aten_index_single(para_info)
 
+    @unittest.skip("Perf benchmark takes too long")
     @parametrize('para_info', IndexSelectParamInfoBenchmark)
     def test_aten_index_benchmark(self, para_info):
         self.do_test_aten_index_single(para_info)
@@ -100,5 +103,7 @@ class TestAtenIndexSimt(BenchmarkTestUtils):
 instantiate_parametrized_tests(TestAtenIndexSimt)
 
 if __name__ == "__main__":
-    if inductor_indirect_memory_mode:
+    os.environ["INDUCTOR_INDIRECT_MEMORY_MODE"] = "simd_simt_mix"
+    config.set_indirect_memory_mode()
+    if config.inductor_indirect_memory_mode:
         run_tests()

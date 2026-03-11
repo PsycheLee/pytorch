@@ -160,7 +160,8 @@ if Ascend910B1 <= get_soc_version() < Ascend310B1 or get_soc_version() >= Ascend
 use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
 max_cat_size_in_per_kernel = 4 * 1024
 inductor_indirect_memory_mode = None
-if get_soc_version() >= Ascend910_9391:
+
+def set_indirect_memory_mode():
     # A5 INDUCTOR_INDIRECT_MEMORY_MODE: fallback, simt_template, simt_only, simd_simt_mix
     inductor_indirect_memory_mode = os.environ.get("INDUCTOR_INDIRECT_MEMORY_MODE", None)
     if os.environ.get("TRITON_EMBEDDING_FUSION", None):
@@ -176,6 +177,9 @@ if get_soc_version() >= Ascend910_9391:
         use_store_in_cat = True
         # simt only or simd_simt_mix only need small size for concat
         max_cat_size_in_per_kernel = 1024
+
+if get_soc_version() >= Ascend910_9391:
+    set_indirect_memory_mode()
 
 # simt default stacksize is 256 * 32 Byte
 simt_default_warp_stacksize = 256 * 32

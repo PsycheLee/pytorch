@@ -1,7 +1,9 @@
+import os
+
 import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
-from torch_npu._inductor.config import inductor_indirect_memory_mode
+from torch_npu._inductor import config 
 from torch_npu._inductor.npu_triton_heuristics import do_bench_using_profiling_npu
 
 
@@ -67,5 +69,7 @@ class TestAtenGatherSimt(TestUtils):
 instantiate_parametrized_tests(TestAtenGatherSimt)
 
 if __name__ == "__main__":
-    if inductor_indirect_memory_mode:
+    os.environ["INDUCTOR_INDIRECT_MEMORY_MODE"] = "simd_simt_mix"
+    config.set_indirect_memory_mode()
+    if config.inductor_indirect_memory_mode:
         run_tests()
