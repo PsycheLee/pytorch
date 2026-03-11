@@ -52,7 +52,26 @@ def _reduce_ex(self, proto):
         backward_hooks: Dict[Any, Any] = OrderedDict()
         if self.device.type == "npu":
             npu_storage_format = torch_npu.get_npu_format(self)
-            tmp_tensor = self.cpu()
+            # copy into pinned CPU memory when requested（use_pinned_memory_for_d2h）.
+            from torch.utils.serialization import config
+
+            acc = torch.accelerator.current_accelerator(check_available=True)
+            if (
+                config.save.use_pinned_memory_for_d2h
+                and acc is not None
+                and acc.type == self.device.type
+            ):
+                tmp_tensor = torch.empty_strided(
+                    tuple(self.size()),
+                    tuple(self.stride()),
+                    dtype=self.dtype,
+                    device="cpu",
+                    pin_memory=True,
+                )
+                tmp_tensor.copy_(self, non_blocking=True)
+                torch.accelerator.current_stream(self.device.index).synchronize()
+            else:
+                tmp_tensor = self.cpu()
             arg_npu = (
                 tmp_tensor.storage() if has_torch_function_unary(tmp_tensor) else tmp_tensor._typed_storage(),
                 tmp_tensor.storage_offset(),
