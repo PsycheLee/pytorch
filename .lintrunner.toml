@@ -1,0 +1,317 @@
+# torch_npu Linter Configuration
+# 基于 PyTorch 官方配置，适配 torch_npu 项目
+
+# =============================================================================
+# Python Linters
+# =============================================================================
+
+[[linter]]
+code = 'FLAKE8'
+include_patterns = ['**/*.py']
+exclude_patterns = [
+    '.git/**',
+    'build/**',
+    'third_party/**',
+    'venv/**',
+    '**/*.pyi',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/flake8_linter.py',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+[[linter]]
+code = 'RUFF'
+include_patterns = ['**/*.py']
+exclude_patterns = [
+    '.git/**',
+    'build/**',
+    'third_party/**',
+    'venv/**',
+    '**/*.pyi',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/ruff_linter.py',
+    '--',
+    '@{{PATHSFILE}}'
+]
+is_formatter = true
+
+
+[[linter]]
+code = 'PYFMT'
+include_patterns = ['**/*.py']
+exclude_patterns = [
+    '.git/**',
+    'build/**',
+    'third_party/**',
+    'venv/**',
+    '**/*.pyi',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/pyfmt_linter.py',
+    '--',
+    '@{{PATHSFILE}}'
+]
+is_formatter = true
+
+
+# =============================================================================
+# C/C++ Linters
+# =============================================================================
+
+[[linter]]
+code = 'CLANGFORMAT'
+include_patterns = [
+    'torch_npu/csrc/**/*.h',
+    'torch_npu/csrc/**/*.hpp',
+    'torch_npu/csrc/**/*.cpp',
+]
+exclude_patterns = [
+    'third_party/**',
+]
+init_command = [
+    'python3',
+    'tools/linter/adapters/s3_init.py',
+    '--config-json=tools/linter/adapters/s3_init_config.json',
+    '--linter=clang-format',
+    '--dry-run={{DRYRUN}}',
+    '--output-dir=.lintbin',
+    '--output-name=clang-format',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/clangformat_linter.py',
+    '--binary=.lintbin/clang-format',
+    '--',
+    '@{{PATHSFILE}}'
+]
+is_formatter = true
+
+
+[[linter]]
+code = 'CLANGTIDY'
+include_patterns = [
+    'torch_npu/csrc/**/*.h',
+    'torch_npu/csrc/**/*.hpp',
+    'torch_npu/csrc/**/*.cpp',
+]
+exclude_patterns = [
+    'third_party/**',
+    '**/generated/**',
+]
+init_command = [
+    'python3',
+    'tools/linter/adapters/s3_init.py',
+    '--config-json=tools/linter/adapters/s3_init_config.json',
+    '--linter=clang-tidy',
+    '--dry-run={{DRYRUN}}',
+    '--output-dir=.lintbin',
+    '--output-name=clang-tidy',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/clangtidy_linter.py',
+    '--binary=.lintbin/clang-tidy',
+    '--build_dir=./build',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+# =============================================================================
+# General Linters
+# =============================================================================
+
+[[linter]]
+code = 'NEWLINE'
+include_patterns = ['**']
+exclude_patterns = [
+    'third_party/**',
+    '**/*.bat',
+    '**/*.expect',
+    '**/*.ipynb',
+    '**/*.ps1',
+    '**/*.png',
+    '**/*.gz',
+    '**/*.patch',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/newlines_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+is_formatter = true
+
+
+[[linter]]
+code = 'SPACES'
+include_patterns = ['**']
+exclude_patterns = [
+    '**/*.diff',
+    '**/*.patch',
+    'third_party/**',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=[[:blank:]]$',
+    '--linter-name=SPACES',
+    '--error-name=trailing spaces',
+    '--replace-pattern=s/[[:blank:]]+$//',
+    '--error-description=This line has trailing spaces; please remove them.',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+[[linter]]
+code = 'TABS'
+include_patterns = ['**']
+exclude_patterns = [
+    '**/*.svg',
+    '**/*Makefile',
+    'third_party/**',
+    '**/.gitattributes',
+    '**/.gitmodules',
+    '.lintrunner.toml',
+    '**/*.patch',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=	',
+    '--linter-name=TABS',
+    '--error-name=saw some tabs',
+    '--replace-pattern=s/\t/    /',
+    '--error-description=This line has tabs; please replace them with spaces.',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+[[linter]]
+code = 'NOQA'
+include_patterns = ['**/*.py', '**/*.pyi']
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=# noqa([^:]|$)',
+    '--linter-name=NOQA',
+    '--error-name=unqualified noqa',
+    '--error-description=This line has an unqualified `noqa`; please convert it to `noqa: XXXX`',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+[[linter]]
+code = 'TYPEIGNORE'
+include_patterns = ['**/*.py', '**/*.pyi']
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=# type:\s*ignore([^\[]|$)',
+    '--linter-name=TYPEIGNORE',
+    '--error-name=unqualified type: ignore',
+    '--error-description=This line has an unqualified `type: ignore`; please convert it to `type: ignore[xxxx]`',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+# =============================================================================
+# CMake Linter
+# =============================================================================
+
+[[linter]]
+code = 'CMAKE'
+include_patterns = [
+    "**/*.cmake",
+    "**/*.cmake.in",
+    "**/CMakeLists.txt",
+]
+exclude_patterns = [
+    'cmake/Modules/**',
+    'third_party/**',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/cmake_linter.py',
+    '--config=.cmakelintrc',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+# =============================================================================
+# Shell Linter
+# =============================================================================
+
+[[linter]]
+code = 'SHELLCHECK'
+include_patterns = [
+    '.ci/**/*.sh',
+    'ci/**/*.sh',
+    'tools/**/*.sh',
+]
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/shellcheck_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+# =============================================================================
+# GitHub Actions Linter
+# =============================================================================
+
+[[linter]]
+code = 'ACTIONLINT'
+include_patterns = [
+    '.github/workflows/*.yml',
+    '.github/workflows/*.yaml',
+]
+exclude_patterns = []
+command = [
+    'python3',
+    'tools/linter/adapters/actionlint_linter.py',
+    '--binary=.lintbin/actionlint',
+    '--',
+    '@{{PATHSFILE}}',
+]
+init_command = [
+    'python3',
+    'tools/linter/adapters/s3_init.py',
+    '--config-json=tools/linter/adapters/s3_init_config.json',
+    '--linter=actionlint',
+    '--dry-run={{DRYRUN}}',
+    '--output-dir=.lintbin',
+    '--output-name=actionlint',
+]

@@ -289,6 +289,30 @@ Ascend Extension for PyTorch版本分支的维护阶段如下：
 | 1.8.1         | 长期支持     | EOL        | 2022/4/10  |                                  | 2023/4/10 |
 | 1.5.0         | 长期支持     | EOL        | 2021/7/29  |                                  | 2022/7/29 |
 
+## 开发指南
+
+### 代码静态检查
+
+本项目集成了完整的代码静态检查系统（与 PyTorch 官方一致），支持 Python 和 C/C++ 代码的质量检查。
+
+**推荐使用 `spin` 命令：**
+
+```bash
+# 安装依赖
+pip install spin uv
+
+# 检查代码
+spin lint
+
+# 自动修复
+spin fixlint
+
+# 快速检查变更文件
+spin quicklint
+```
+
+**详细使用说明：** 请参考 [代码静态检查使用指南](./docs/code_linting_guide.md)
+
 ## 安全声明
 
 [Ascend Extension for PyTorch插件 安全声明](./SECURITYNOTE.md)
