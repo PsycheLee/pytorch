@@ -930,10 +930,17 @@ class NPUIndexTritonKernel(TritonKernel):
             argdefs.append(ArgName(f"{axis.name.upper()}BLOCK", is_constexpr=True))
 
         for axis in self.tiling_axis:
-            if axis.name[0] == 'r' and self.persistent_reduction:
-                continue
             if axis.is_no_loop_axis:
                 continue
+            
+            # For persistent reduction, check if the dimension is dynamic
+            if axis.name[0] == 'r' and self.persistent_reduction:
+                simplified_numel = V.graph.sizevars.simplify(axis.length)
+                # Skip only if the dimension is static (Integer or int)
+                if isinstance(simplified_numel, (sympy.Integer, int)):
+                    continue
+                # For dynamic shape, add R0BLOCK_SUB as parameter
+            
             argdefs.append(ArgName(f"{axis.name.upper()}BLOCK_SUB", is_constexpr=True))
 
     def _get_heuristic(self):
