@@ -11,7 +11,8 @@ torch.compile\(\)包含如下核心组件：
 |组件|定位|作用|
 |--|--|--|
 |Dynamo|前端编译器（代码转换器）|TorchDynamo能够JIT（即时）将用户的eager（动态图）代码编译为FX Graph，进而交给其他lowering编译器（如Inductor）进行编译，最终生成优化过后的底层机器代码，达到加速效果。|
-|Inductor|后端编译器（高效代码生成器）|具备基于triton-ascend自动生成高性能算子的能力，能够显著减少开发者手动设计Tiling、管理内存等工作量。支持算子融合等图优化策略，通过减少内存访问次数来提升性能。|
+|Inductor|后端编译器（高效代码生成器）|具备基于triton-ascend与自动生成高性能算子的能力，能够显著减少开发者手动设计Tiling、管理内存等工作量。支持算子融合等图优化策略，通过减少内存访问次数来提升性能。|
+|MLIR|后端编译器（高效代码生成器）|作为 Inductor-MLIR 的核心层，将 FX Graph 转换为 MLIR 多层级中间表示（IR）；通过跨层级的优化策略（如算子拆分与融合、数据类型优化、计算图化简），兼顾编译灵活性与优化深度，适配不同硬件的编译特性|
 |NPUGraph（aclgraph）|硬件级下沉优化（NPU操作录屏）|捕获一系列NPU操作（如 kernel 调用、内存拷贝）组成静态图缓存在NPU device设备上；一次捕获、多次复跑，避免重复的 kernel 启动开销（kernel launch overhead）。|
 |NPUGraph Tree|动态形状路由与子图管理|管理多个有关联的 NPUGraphs，让 NPUGraph的优化收益能覆盖动态形状场景，而非仅局限于固定形状，优化段图场景多个子图的内存使用。|
 
@@ -20,6 +21,8 @@ torch.compile\(\)包含如下核心组件：
 
 Inductor后端：通过torch.compile(backend="inductor")使能，以降低Python开销和kernel启动开销为核心，通过Dynamo+Inductor协同，在不改变模型逻辑的前提下，自动进行算子融合和生成，提升训练或推理的吞吐量，尤其适合迭代次数多、单步计算量中等的场景。
 
+MLIR后端：通过torch.compile(options={"npu_backend":"mlir"})使能，Inductor-MLIR 是 PyTorch 编译体系对原生 Inductor 后端的扩展升级，在保留 torch.compile 动态图捕获 + 静态图优化 + 高效代码生成的核心逻辑的基础上，借助 MLIR 的多层级、跨架构编译能力，适配多类硬件架构的深度优化需求，显著提升不同算力平台下模型训练与推理的编译灵活性和性能上限。
+
 NPUGraph后端：通过torch.compile(backend="npugraphs")使能，利用NPUGraphs技术，彻底消除NPU任务的启动开销和CPU至NPU同步开销，适合eager模式存在host bound且kernel调用频繁但输入形状固定的场景，整体功能与backend="cudagraphs"一致。
 
 ## 使用指导
@@ -27,6 +30,7 @@ NPUGraph后端：通过torch.compile(backend="npugraphs")使能，利用NPUGraph
 > [!NOTICE]  
 > Inductor后端需安装最新版本的triton-ascend，具体可参考[LINK](https://gitcode.com/Ascend/triton-ascend/blob/master/docs/sources/getting-started/installation.md)。
 
+> MLIR后端需安装最新版本的torch-mlir，获取方式为[LINK](https://repo.oepkgs.net/ascend/pytorch/vllm/torch/)。
 
 接口原型：
 
@@ -96,6 +100,72 @@ def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", m
         optimizer.step()
     
     ```
+-   MLIR后端torch.compile\(options={"npu_backend":"mlir"}\)示例：
+
+MLIR使用方式有三种, 任选一种即可调用
+
+1. config导入（torch.compile之前导入）
+```
+torch._inductor.config.npu_backend == "mlir"
+torch.compile(op_calc)(x)
+```
+
+2. 环境变量导入（npu初始化之前导入）
+
+```
+import os
+os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+torch.compile(op_calc)(x)
+```
+3. options导入
+```
+torch.compile(op_calc,options={"npu_backend":"mlir"})(x)
+```
+## 示例
+
+```
+import os
+# 环境变量调用需要在torch_npu初始化之前
+os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+
+import torch
+import torch_npu
+from torch._inductor.utils import run_and_get_code
+import torch_npu._inductor
+import torch
+import triton
+
+# config导入在compile执行之前
+torch._inductor.config.npu_backend = "mlir"
+
+# 定义模型
+def op_calc (x , y):
+    return x * y
+x = torch.randn((3,), requires_grad=False, dtype=torch.float32, device="npu")
+y = torch.randn((3,), requires_grad=False, dtype=torch.float32, device="npu")
+std_out = op_calc(x, y)
+
+# options调用，修改compile参数
+compile_func = torch.compile(op_calc, options={"npu_backend": "mlir"})
+compile_out, codes = run_and_get_code(compile_func,x,y)
+print(codes[0])
+```
+## 输出mlir融合算子
+codes 为捕获到的 MLIR 输出代码片段，该代码中包含 call 函数与 benchmark_compiled_model 函数，其中 call 函数内部封装了 MLIR 编译生成的算子逻辑。
+```
+def call(args):
+    arg0_1, arg1_1 = args
+    args.clear()
+    with torch.npu.utils.device(0):
+        torch.npu.set_device(0)
+        buf0 = empty_strided((3, ), (1, ), device='npu', dtype=torch.float32)
+        stream0 = get_raw_stream(0)
+        mlir_fused_mul_0.run(arg0_1, arg1_1, buf0, stream=stream0)
+        del arg0_1
+        del arg1_1
+    return (buf0, )
+```
+其中mlir_fused_mul_0.run 是 MLIR 编译生成的核心执行接口，用于在指定 NPU 设备和计算流上执行融合乘法算子计算，接收输入张量并将计算结果写入输出张量，是 MLIR 对原始乘法逻辑优化后的底层实现。
 
 -   NPUGraph后端torch.compile\(backend="npugraphs"\)示例：
 
