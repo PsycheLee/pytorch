@@ -116,6 +116,8 @@ else:
         patch_torch_for_aoti()
 
 
+    # Apply ir patches for dynamic shape support (auto-applied in ir.py)
+    # The patches in ir.py are applied at module import time
     if npu_config.dump_fx_graph:
         from .codegen.ir_fx import _patch_npu_inductor_ir
 
