@@ -210,5 +210,5 @@ def stateless_fx_import(
         fx_importer = FxImporter(context=context, hooks=hooks)
     fx_importer.import_stateless_graph(gm.graph, func_name=model_name, import_symbolic_shape_expressions=import_symbolic_shape_expressions)
     return _module_lowering(
-        enable_ir_printing, OutputType.get(output_type), fx_importer.module
+        False, enable_ir_printing, OutputType.get(output_type), fx_importer.module
     )

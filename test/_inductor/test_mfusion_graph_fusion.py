@@ -28,7 +28,6 @@ class TestMfusionByGraphFusion(TestCase):
             result = mfusion_compiled_model(*inputs)
             self.assertEqual(expect, result, atol=atol, rtol=rtol)
 
-    @skip("mfusion muse-to-torch pass: failed to legalize operation 'muse.aclnn.add'")
     def test_basic_partitioning(self):
         # 不涉及维度broadcast，a, b, c shape完全一致
         class Model(torch.nn.Module):
@@ -44,7 +43,6 @@ class TestMfusionByGraphFusion(TestCase):
         model = Model()
         self._compile_and_check(model, (a, b, c), atol=1e-3, rtol=1e-3)
 
-    @skip("mfusion muse-to-torch pass: failed to legalize operation 'muse.aclnn.add'")
     def test_broadcast_elementwise(self):
         # 覆盖 broadcast + 标量常量 + 简单激活
         class Model(torch.nn.Module):
@@ -59,7 +57,6 @@ class TestMfusionByGraphFusion(TestCase):
         b = torch.randn(1, 1, 128, device="npu", dtype=dtype)
         self._compile_and_check(Model(), (a, b), atol=1e-3, rtol=1e-3)
 
-    @skip('debuging...')
     def test_reduction_and_broadcast(self):
         # 覆盖 reduce/keepdim + broadcast + 常量 eps
         class Model(torch.nn.Module):
@@ -73,7 +70,6 @@ class TestMfusionByGraphFusion(TestCase):
         # reduce 会引入更大的误差空间，适当放宽
         self._compile_and_check(Model(), (x,), atol=2e-3, rtol=2e-3)
 
-    @skip("debugging...")
     def test_linear_gelu_with_params(self):
         # 覆盖 get_attr 参数（weight/bias）+ matmul/add + 激活
         class Model(torch.nn.Module):
