@@ -39,10 +39,10 @@ KERNEL_FACTORY = {
 }
 
 MFUSION_KERNEL_FACTORY = {
-    ("mix", True): partial(DynGraphSplitKernel, KernelType.kMix, _FLAG_DYNAMIC),
-    ("mix", False): partial(GraphSplitKernel, KernelType.kMix, 0),
-    ("vector", True): partial(DynGraphSplitKernel, KernelType.kVector, _FLAG_DYNAMIC),
-    ("vector", False): partial(GraphSplitKernel, KernelType.kVector, 0),
+    ("mix", True): partial(DynGraphSplitKernel, Kernel.K_MIX, Kernel.F_DYN),
+    ("mix", False): partial(GraphSplitKernel, Kernel.K_MIX, 0),
+    ("vector", True): partial(DynGraphSplitKernel, Kernel.K_VEC, Kernel.F_DYN),
+    ("vector", False): partial(GraphSplitKernel, Kernel.K_VEC, 0),
 }
 
 
