@@ -19,7 +19,6 @@ from torch_npu._C.dvm import (
 debug_mode = False
 logger = logging.getLogger(__name__)
 
-
 bool_ = DataType.bool
 float16 = DataType.float16
 bfloat16 = DataType.bfloat16
@@ -31,25 +30,24 @@ _FLAG_UNIFY_WS = KernelFlag.kUnifyWS.value
 _FLAG_SPECULATE = KernelFlag.kSpeculate.value
 
 KERNEL_FACTORY = {
-    ("mix", True): partial(DynKernel, KernelType.kMix, _FLAG_DYNAMIC),
-    ("mix", False): partial(Kernel, KernelType.kMix, 0),
+    ("mix", True): partial(DynKernel, Kernel.K_MIX, Kernel.F_DYN),
+    ("mix", False): partial(Kernel, Kernel.K_MIX, 0),
     ("split", True): DynGraphSplitKernel,
     ("split", False): GraphSplitKernel,
     ("spec", True): partial(
-        DynKernel, KernelType.kVector, _FLAG_DYNAMIC | _FLAG_SPECULATE
+        DynKernel, Kernel.K_VEC, Kernel.F_DYN | Kernel.F_SPEC
     ),
-    ("spec", False): partial(Kernel, KernelType.kVector, _FLAG_SPECULATE),
-    ("vector", True): partial(DynKernel, KernelType.kVector, _FLAG_DYNAMIC),
-    ("vector", False): partial(Kernel, KernelType.kVector, 0),
+    ("spec", False): partial(Kernel, Kernel.K_VEC, Kernel.F_SPEC),
+    ("vector", True): partial(DynKernel, Kernel.K_VEC, Kernel.F_DYN),
+    ("vector", False): partial(Kernel, Kernel.K_VEC, 0),
 }
 
 MFUSION_KERNEL_FACTORY = {
-    ("mix", True): partial(DynGraphSplitKernel, KernelType.kMix, _FLAG_DYNAMIC),
-    ("mix", False): partial(GraphSplitKernel, KernelType.kMix, 0),
-    ("vector", True): partial(DynGraphSplitKernel, KernelType.kVector, _FLAG_DYNAMIC),
-    ("vector", False): partial(GraphSplitKernel, KernelType.kVector, 0),
+    ("mix", True): partial(DynGraphSplitKernel, Kernel.K_MIX, _FLAG_DYNAMIC), 
+    ("mix", False): partial(GraphSplitKernel, Kernel.K_MIX, 0),
+    ("vector", True): partial(DynGraphSplitKernel, Kernel.K_VEC, _FLAG_DYNAMIC), 
+    ("vector", False): partial(GraphSplitKernel, Kernel.K_VEC, 0),
 }
-
 
 def kernel(
     ktype: str = "split",
@@ -131,7 +129,7 @@ def kernel(
             return outputs
 
         def run(*args, **kwargs):
-            kobj(*args)
+            kobj.run(*args)
             if debug_mode:
                 _post_run(args)
 
