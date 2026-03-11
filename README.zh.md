@@ -92,170 +92,14 @@ Ascend Extension for PyTorch插件的安装操作，具体请参见《[Ascend Ex
 
 以CNN模型为例，介绍将其迁移至昇腾NPU上进行训练的方法，具体操作请参见《[Ascend Extension for PyTorch 快速入门](https://gitcode.com/Ascend/pytorch/blob/v2.7.1/docs/zh/quick_start/quick_start.md)》。
 
-## 环境部署
+## 特性介绍
+ 	 
+Ascend Extension for PyTorch插件从内存资源优化、通信性能优化、计算性能优化、辅助报错定位等方面精心打造了一系列独特的特性，具体特性指导请参见《[PyTorch 框架特性指南](docs/zh/framework_feature_guide_pytorch/menu_framework_feature.md)》。
+ 	 
+## API参考
 
-### 使用二进制文件进行安装
-
-我们为用户提供可以快速安装**torch_npu**的whl安装包。在安装**torch_npu**之前，您需要先安装**CANN**软件。[昇腾辅助软件](#昇腾辅助软件)中有更多关于CANN的版本信息。请参考[CANN安装指南](https://www.hiascend.com/cann)获取**CANN**安装包。
-
-1. **安装PyTorch**
-
-   通过 pip 安装 PyTorch。
-
-   **aarch64:**
-
-   ```bash
-   pip3 install torch==2.1.0
-   ```
-
-   **x86:**
-
-   ```bash
-   pip3 install torch==2.1.0+cpu  --index-url https://download.pytorch.org/whl/cpu
-   ```
-
-   若使用pip命令安装失败，请使用下载链接或进入[PyTorch官方网站](https://pytorch.org/)进行查询下载对应版本。
-
-   | 架构      | Python版本   | 下载链接                                                                                                                                                                                          |
-   |---------|------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-   | x86     | Python3.8  | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.1.0%2Bcpu-cp38-cp38-linux_x86_64.whl#sha256=9e5cfd931a65b38d222755a45dabb53b836be31bc620532bc66fee77e3ff67dc)                             |
-   | x86     | Python3.9  | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.1.0%2Bcpu-cp39-cp39-linux_x86_64.whl#sha256=86cc28df491fa84738affe752f9870791026565342f69e4ab63e5b935f00a495)                             |
-   | x86     | Python3.10 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.1.0%2Bcpu-cp310-cp310-linux_x86_64.whl#sha256=5077921fc2b54e69a534f3a9c0b98493c79a5547c49d46f5e77e42da3610e011)                           |
-   | x86     | Python3.11 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.1.0%2Bcpu-cp311-cp311-linux_x86_64.whl#sha256=5954924ce74bc7e6a6c811e3fa4bdda9936d9889f6369fd068420c444bfd1cae)                           |
-   | aarch64 | Python3.8  | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.1.0-cp38-cp38-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=761822761fffaa1c18a62c5deb13abaa780862577d3eadc428f1daa632536905)   |
-   | aarch64 | Python3.9  | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.1.0-cp39-cp39-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=de7d63c6ecece118684415a3dbd4805af4a4c1ee1490cccf7405d8c240a481b4)   |
-   | aarch64 | Python3.10 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.1.0-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=a04a0296d47f28960f51c18c5489a8c3472f624ec3b5bcc8e2096314df8c3342) |
-   | aarch64 | Python3.11 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.1.0-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=8132efb782cd181cc2dcca5e58effbe4217cdb2581206ac71466d535bf778867) |
-
-2. **安装torch_npu依赖**
-
-   运行以下命令安装依赖。
-
-   ```bash
-   pip3 install pyyaml
-   pip3 install setuptools
-   ```
-
-3. **安装torch_npu**
-
-   ```bash
-   pip3 install torch-npu==2.1.0.post17
-   ```
-   如需要保存安装日志，可在pip3 install命令后面加上参数 `--log <PATH>`，并对您指定的目录`<PATH>`做好权限管控。
-
-### 使用源代码进行安装
-
-某些特殊场景下，用户可能需要自行编译**torch_npu**。可以根据[昇腾辅助软件表](#昇腾辅助软件)和[PyTorch与Python版本配套表](#pytorch与python版本配套表)选择合适的分支。
-
-推荐使用Docker镜像编译**torch_npu**，可以通过以下步骤获取（建议只挂载工作路径，并避开系统路径，以降低安全风险）, 生成的.whl文件路径为./dist/。
-
->**须知：**<br>
->如果不使用镜像，编译时请注意gcc版本遵循如下约束。
->   - ARM架构下推荐使用gcc 10.2版本
->   - X86架构下推荐使用gcc 9.3.1
-
-1. **克隆torch_npu代码仓**
-
-   ```
-   git clone https://gitcode.com/ascend/pytorch.git -b v2.1.0-7.2.0 --depth 1
-   ```
-
-2. **构建镜像**
-
-   ```
-   cd pytorch/ci/docker/{arch} # {arch} for X86 or ARM
-   docker build -t manylinux-builder:v1 .
-   ```
-
-3. **进入Docker容器**
-
-   ```
-   docker run -it -v /{code_path}/pytorch:/home/pytorch manylinux-builder:v1 bash
-   # {code_path} is the torch_npu source code path
-   ```
-
-4. **编译torch_npu**
-
-   以**Python 3.8** 为例。
-
-   ```
-   cd /home/pytorch
-   bash ci/build.sh --python=3.8
-   ```
-
- **提示**
- 
-   如果想使用新的C++ ABI编译，请首先运行如下命令，此时推荐和社区torch包相同的编译环境：glibc 2.28, gcc 11.2.1。
-
-   ```
-   export _GLIBCXX_USE_CXX11_ABI=1
-   ```
-
-   同时，我们支持使用如下变量配置-fabi-version，要求和社区torch包ABI版本一致
-
-   ```
-   export _ABI_VERSION=16
-   ```
-
-### 安装后验证
-
-#### 前提
-
-运行以下命令初始化**CANN**环境变量。
-
-```Shell
-# Default path, change it if needed.
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
-```
-
-#### 快速验证
-
- 可以通过以下样例快速体验**昇腾NPU**。
-
-```diff
-import torch
-- import torch_npu # torch_npu2.5.1及以后版本可以不用手动导包
-
-x = torch.randn(2, 2).npu()
-y = torch.randn(2, 2).npu()
-z = x.mm(y)
-
-print(z)
-```
-
-## 卸载
-Pytorch框架训练环境的卸载可以参考[昇腾官方文档](https://www.hiascend.com/document/detail/zh/ModelZoo/pytorchframework/ptes/ptes_00032.html)。
-
-torch_npu的卸载只需执行命令：
-
-  ```bash
-  pip3 uninstall torch_npu
-  ```
-
-如需要保存卸载日志，可在pip3 uninstall命令后面加上参数 `--log <PATH>`，并对您指定的目录`<PATH>`做好权限管控。
-
-
-
-## 硬件配套
-
-昇腾训练设备包含以下型号，都可作为PyTorch模型的训练环境。
-| 产品系列               | 产品型号                         |
-|-----------------------|----------------------------------|
-| Atlas 训练系列产品     | Atlas 800 训练服务器（型号：9000） |
-|                       | Atlas 800 训练服务器（型号：9010） |
-|                       | Atlas 900 PoD（型号：9000）       |
-|                       | Atlas 300T 训练卡（型号：9000）    |
-|                       | Atlas 300T Pro 训练卡（型号：9000）|
-| Atlas A2 训练系列产品  | Atlas 800T A2 训练服务器          |
-|                       | Atlas 900 A2 PoD 集群基础单元     |
-|                       | Atlas 200T A2 Box16 异构子框      |
-| Atlas A3 训练系列产品  | Atlas 800T A3 训练服务器          |
-|                       | Atlas 900 A3 SuperPoD 超节点     |
-
-昇腾推理设备包含以下型号，都可作为大模型的推理环境。
-| 产品系列               | 产品型号                         |
-|-----------------------|----------------------------------|
-| Atlas 800I A2推理产品  | Atlas 800I A2 推理服务器          |
+- 原生PyTorch API在昇腾NPU设备上的支持情况请参见《[PyTorch 原生API支持度](docs/zh/native_apis/menu_pt_native_apis.md)》。
+- Ascend Extension for PyTorch插件提供了部分自定义API接口，具体使用请参见《[Ascend Extension for PyTorch自定义API](https://gitcode.com/Ascend/op-plugin/blob/7.3.0/docs/menu_Pytorch_API.md)》。
 
 ## 建议与交流
 
@@ -292,14 +136,14 @@ Ascend Extension for PyTorch版本分支的维护阶段如下：
 | 1.5.0         | 长期支持     | EOL        | 2021/7/29  |                                  | 2022/7/29 |
 
 ## 贡献指导
-介绍如何向Ascend Extension for PyTorch插件库贡献代码，具体请参见[Ascend Extension for PyTorch插件 贡献指南](doc/zh/CONTRIBUTING.md)。
+介绍如何向Ascend Extension for PyTorch插件库贡献代码，具体请参见[Ascend Extension for PyTorch插件 贡献指南](https://gitcode.com/Ascend/pytorch/blob/v2.7.1/docs/zh/CONTRIBUTING.md)。
 
 ## 联系我们
 
 欢迎大家为社区做贡献。如果有任何疑问或建议，请提交[GitCode Issues](https://gitcode.com/Ascend/pytorch/issues)，我们会尽快回复。感谢您的支持。
 
 ## 安全声明
-Ascend Extension for PyTorch的系统安全加固、运行用户建议和文件权限控制等内容，请参见[Ascend Extension for PyTorch插件 安全声明](doc/zh/SECURITYNOTE.md)。
+Ascend Extension for PyTorch的系统安全加固、运行用户建议和文件权限控制等内容，请参见[Ascend Extension for PyTorch插件 安全声明](https://gitcode.com/Ascend/pytorch/blob/v2.7.1/docs/zh/SECURITYNOTE.md)。
 
 ## 免责声明
 致Ascend Extension for PyTorch插件使用者
