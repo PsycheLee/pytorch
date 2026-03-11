@@ -64,7 +64,6 @@ from typing import (
     Tuple,
     Type,
     TYPE_CHECKING,
-    TypeVar,
     Union,
 )
 
@@ -94,7 +93,7 @@ from torch._inductor.cudagraph_utils import (
     PlaceholderInfo,
     WrappedFunction,
 )
-from torch.multiprocessing.reductions import StorageWeakRef
+from torch._inductor.cudagraph_trees import StorageWeakRefWrapper
 from torch.storage import UntypedStorage
 from torch.utils import _pytree as pytree
 from torch.utils._ordered_set import OrderedSet
@@ -114,7 +113,6 @@ if TYPE_CHECKING:
 StorageWeakRefPointer = int
 StorageDataPtr = int
 NBytes = int
-S = TypeVar("S", bound="StorageWeakRefWrapper")
 log = logging.getLogger("torch_npu.aclgraph")
 
 
@@ -407,80 +405,6 @@ def npugraphify(
     )
 
 
-class StorageWeakRefWrapper:
-    """
-    Wrapper around a storage weak ref. Will deallocate it upon expiration if invoked.
-    """
-
-    __slots__ = ["ref", "_data_ptr", "extra_ref_check"]
-
-    storage_ref: Optional[StorageWeakRef]
-
-    def __init__(
-        self,
-        inp: Union[Tensor, UntypedStorage],
-        extra_ref_check: Optional[Callable[[], bool]] = None,
-    ) -> None:
-        """
-        extra_ref_check is an additional check we need to run to check if the
-        weak ref has expired. in checking storage use count we assume extra_ref_check
-        will hold an additional reference to the storage.
-        """
-        if isinstance(inp, Tensor):
-            stor = inp.untyped_storage()
-        else:
-            if not isinstance(inp, UntypedStorage):
-                raise RuntimeError("check isinstance(inp, UntypedStorage) fail")
-            stor = inp
-        self.ref = StorageWeakRef(stor)
-        self._data_ptr = stor.data_ptr()
-        self.extra_ref_check = extra_ref_check
-
-    @classmethod
-    def from_weakref_and_data_ptr(
-        cls: Type[S],
-        cdata: Any,
-        data_ptr: int,
-        extra_ref_check: Optional[Callable[[], bool]] = None,
-    ) -> StorageWeakRefWrapper:
-        instance = cls.__new__(cls)
-        instance._data_ptr = data_ptr
-        instance.ref = StorageWeakRef.from_weakref(cdata)
-        instance.extra_ref_check = extra_ref_check
-        return instance
-
-    def __call__(self) -> Optional[StorageWeakRefPointer]:
-        if self.expired():
-            return None
-
-        return self.ref.cdata
-
-    def swap_weakref(self, cdata: Any) -> None:
-        self.ref.__del__()
-        self.ref.cdata = cdata
-
-    def data_ptr(self) -> int:
-        "NB: returns the data ptr even if the storage has expired"
-        return self._data_ptr
-
-    def remove_extra_reference(self) -> None:
-        self.extra_ref_check = None
-
-    def expired(self) -> bool:
-        if self.extra_ref_check is not None and not self.extra_ref_check():
-            return False
-
-        # if extra_ref_check is not None we expect an additional reference
-        stor_count = torch_npu._C._storage_Use_Count(self.ref.cdata)
-        return (stor_count - (self.extra_ref_check is not None)) == 0
-
-    def __repr__(self) -> str:
-        if self.ref is None or self.ref.expired():
-            return f"StorageWeakRefWrapper to {self.data_ptr()}; dead"
-        else:
-            return f"StorageWeakRefWrapper to {self.data_ptr()}; alive"
-
-
 def is_live(weak_ref: Optional[StorageWeakRefWrapper]) -> bool:
     return maybe_deref(weak_ref) is not None
 
@@ -635,7 +559,7 @@ class NPUWarmupNode:
             s = storage()
             if s is not None:
                 non_npugraph_inps_storage_ptrs.add(s._cdata)
-    
+
         if not len(new_inputs) == 0:
             raise RuntimeError("check len(new_inputs) == 0 fail")
 
@@ -837,7 +761,7 @@ class NPUGraphNode:
         )
 
         self.non_static_input_idx: LevelList[int] = [
-            i 
+            i
             for i in range(len(inputs))
             if i not in self.static_input_idxs
         ]
@@ -1246,7 +1170,7 @@ class NPUGraphNode:
             static_outputs = model(inputs)
 
         if cpu_tensor is not None:
-            self.graph.update(cpu_update_input=[{"context_lens": cpu_tensor}, 
+            self.graph.update(cpu_update_input=[{"context_lens": cpu_tensor},
                                                 {"actual_seq_lengths_kv": cpu_tensor}])
 
         # running model should reclaim memory
