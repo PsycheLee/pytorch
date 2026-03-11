@@ -7,6 +7,7 @@ import weakref
 import pytest
 import torch
 import torch_npu
+from torch._inductor.cudagraph_trees import StorageWeakRefWrapper
 from torch_npu.npu._graph_tree import (
     check_memory_pool,
     clear_cublass_cache,
@@ -17,7 +18,6 @@ from torch_npu.npu._graph_tree import (
     npugraphify,
     npugraphify_impl,
     TreeManagerContainer,
-    StorageWeakRefWrapper,
     NPUWarmupNode,
     CompilationMode,
     get_container,
@@ -176,20 +176,94 @@ class TestTreeManagerContainer(TestCase):
 
 
 class TestStorageWeakRefWrapper(TestCase):
-    def test_storage_ref(self):
+    def test_init_from_tensor(self):
         tensor = torch.tensor([1], device="npu")
         wrapper = StorageWeakRefWrapper(tensor)
         self.assertEqual(wrapper.data_ptr(), tensor.untyped_storage().data_ptr())
-        del tensor
-        # Storage might still be alive due to Python's ref counting; force GC
-        import gc
+        self.assertFalse(wrapper.expired())
 
+    def test_init_from_untyped_storage(self):
+        tensor = torch.tensor([1], device="npu")
+        storage = tensor.untyped_storage()
+        wrapper = StorageWeakRefWrapper(storage)
+        self.assertEqual(wrapper.data_ptr(), storage.data_ptr())
+        self.assertFalse(wrapper.expired())
+
+    def test_expired_after_delete(self):
+        tensor = torch.tensor([1], device="npu")
+        wrapper = StorageWeakRefWrapper(tensor)
+        del tensor
+        import gc
         gc.collect()
         self.assertTrue(wrapper.expired())
 
+    def test_call_returns_cdata_when_alive(self):
+        tensor = torch.tensor([1], device="npu")
+        wrapper = StorageWeakRefWrapper(tensor)
+        result = wrapper()
+        self.assertIsNotNone(result)
+
+    def test_call_returns_none_when_expired(self):
+        tensor = torch.tensor([1], device="npu")
+        wrapper = StorageWeakRefWrapper(tensor)
+        del tensor
+        import gc
+        gc.collect()
+        self.assertIsNone(wrapper())
+
+    def test_data_ptr_persists_after_expiry(self):
+        tensor = torch.tensor([1], device="npu")
+        expected_ptr = tensor.untyped_storage().data_ptr()
+        wrapper = StorageWeakRefWrapper(tensor)
+        del tensor
+        import gc
+        gc.collect()
+        # data_ptr() must return the original ptr even after storage has expired
+        self.assertEqual(wrapper.data_ptr(), expected_ptr)
+
+    def test_from_weakref_and_data_ptr(self):
+        tensor = torch.tensor([1], device="npu")
+        storage = tensor.untyped_storage()
+        cdata = storage._cdata
+        data_ptr = storage.data_ptr()
+        wrapper = StorageWeakRefWrapper.from_weakref_and_data_ptr(cdata, data_ptr)
+        self.assertEqual(wrapper.data_ptr(), data_ptr)
+        self.assertFalse(wrapper.expired())
+
+    def test_extra_ref_check_prevents_expiry(self):
+        tensor = torch.tensor([1], device="npu")
+        # extra_ref_check returning False means "not expired yet"
+        extra_check = MagicMock(return_value=False)
+        wrapper = StorageWeakRefWrapper(tensor, extra_ref_check=extra_check)
+        self.assertFalse(wrapper.expired())
+        extra_check.assert_called()
+
+    def test_remove_extra_reference(self):
+        tensor = torch.tensor([1], device="npu")
+        extra_check = MagicMock(return_value=False)
+        wrapper = StorageWeakRefWrapper(tensor, extra_ref_check=extra_check)
+        wrapper.remove_extra_reference()
+        self.assertIsNone(wrapper.extra_ref_check)
+
+    def test_repr_alive(self):
+        tensor = torch.tensor([1], device="npu")
+        wrapper = StorageWeakRefWrapper(tensor)
+        r = repr(wrapper)
+        self.assertIn("alive", r)
+        self.assertIn(str(wrapper.data_ptr()), r)
+
+    def test_repr_dead(self):
+        tensor = torch.tensor([1], device="npu")
+        wrapper = StorageWeakRefWrapper(tensor)
+        del tensor
+        import gc
+        gc.collect()
+        r = repr(wrapper)
+        self.assertIn("dead", r)
+
 
 class TestNPUWarmupNode(TestCase):
-    @patch("torch_npu.npu._graph_tree.StorageWeakRefWrapper")
+    @patch("torch._inductor.cudagraph_trees.StorageWeakRefWrapper")
     @patch("torch_npu.npu._graph_tree.check_memory_pool")
     def test_run_captures_outputs(self, mock_check, mock_wrapper):
         mock_model = MagicMock(return_value=[torch.tensor([2], device="npu")])
