@@ -30,7 +30,16 @@ class NPUTensorInfo(csan.TensorInfo):
 
 
 class MissingRecordStreamError(csan.SynchronizationError):
-    """Error for missing record_stream call when tensor is used across streams."""
+    """Error for missing record_stream call when tensor is used across streams.
+    
+    record_stream is needed when:
+    1. A tensor is used on a different stream than where it was allocated
+    2. AND the creation stream has NOT been synchronized to wait for the usage stream
+    
+    According to PyTorch docs, record_stream is NOT needed if:
+    - creation_stream.wait_stream(usage_stream) has been called before deallocation
+    - This ensures the creation stream waits for usage stream to complete
+    """
 
     def __init__(
         self,
@@ -52,12 +61,19 @@ class MissingRecordStreamError(csan.SynchronizationError):
         result = textwrap.dedent(
             f"""\
             ============================
-            NPUSanitizer detected a missing record_stream call!
+            NPUSanitizer detected a potential missing record_stream call!
             Tensor with data pointer {self.data_ptr} was used on stream {self.usage_stream}
-            but was allocated on stream {self.allocation_stream} without calling record_stream.
+            but was allocated on stream {self.allocation_stream}.
 
-            This can cause memory corruption if the caching allocator reuses the memory
-            before the operation on stream {self.usage_stream} completes.
+            This can cause memory corruption if:
+            1. The tensor is deallocated (or goes out of scope) on stream {self.allocation_stream}
+            2. The caching allocator reuses the memory on stream {self.allocation_stream}
+            3. But the operation on stream {self.usage_stream} hasn't completed yet
+
+            Solutions:
+            Option A: Call tensor.record_stream(usage_stream) to let the allocator know
+            Option B: Ensure creation_stream.wait_stream(usage_stream) is called before
+                      the tensor is deallocated (per PyTorch docs)
 
             Usage during kernel:
             {self.usage_access.operator}
@@ -140,14 +156,18 @@ class NPUEventHandler(csan.EventHandler):
     ) -> list[csan.SynchronizationError]:
         """Check for missing record_stream calls.
         
-        Note: record_stream is needed whenever a tensor is used on a different stream
-        than where it was created, REGARDLESS of whether the streams are synchronized.
+        record_stream is needed when:
+        1. A tensor is used on a different stream than where it was allocated
+        2. AND the creation stream has NOT been synchronized to wait for the usage stream
         
-        - Synchronization solves data race issues
-        - record_stream solves memory reuse issues (caching allocator may reuse memory
-          on the original stream while the other stream is still using it)
+        According to PyTorch docs:
+        "You can safely use tensors allocated on side streams without record_stream;
+        you must manually ensure that any non-creation stream uses of a tensor are
+        synced back to the creation stream before you deallocate the tensor."
         
-        These are independent problems!
+        So record_stream is NOT needed if:
+        - creation_stream.wait_stream(usage_stream) has been called
+        - This ensures the creation stream waits for usage stream to complete
         """
         errors = []
 
@@ -174,31 +194,55 @@ class NPUEventHandler(csan.EventHandler):
                 continue
 
             # Check if used on different stream without record_stream
-            # Note: We check this REGARDLESS of synchronization status
-            # because record_stream is about memory reuse, not data races
             if info.allocation_stream != stream:
                 if stream not in info.recorded_streams:
-                    access = csan.Access(
-                        csan.AccessType.READ if data_ptr in read_only else csan.AccessType.WRITE,
-                        self.seq_num,
-                        stream,
-                        operator,
-                        tensor_aliases.get(data_ptr, []),
-                        data_ptr in outputs,
-                        stack_trace,
-                    )
-                    errors.append(
-                        MissingRecordStreamError(
-                            data_ptr,
-                            info.allocation_stack_trace,
-                            info.allocation_stream,
+                    # Check if creation stream has been synced to wait for usage stream
+                    # If creation_stream.wait_stream(usage_stream) was called,
+                    # then record_stream is not needed
+                    if not self._is_creation_stream_synced_to_usage(
+                        info.allocation_stream, stream
+                    ):
+                        access = csan.Access(
+                            csan.AccessType.READ if data_ptr in read_only else csan.AccessType.WRITE,
+                            self.seq_num,
                             stream,
-                            access,
-                            info.recorded_streams.copy(),
+                            operator,
+                            tensor_aliases.get(data_ptr, []),
+                            data_ptr in outputs,
+                            stack_trace,
                         )
-                    )
+                        errors.append(
+                            MissingRecordStreamError(
+                                data_ptr,
+                                info.allocation_stack_trace,
+                                info.allocation_stream,
+                                stream,
+                                access,
+                                info.recorded_streams.copy(),
+                            )
+                        )
 
         return errors
+
+    def _is_creation_stream_synced_to_usage(
+        self, creation_stream: int, usage_stream: int
+    ) -> bool:
+        """Check if creation stream has been synchronized to wait for usage stream.
+        
+        This means: creation_stream.wait_stream(usage_stream) or equivalent was called.
+        
+        If true, record_stream is not needed because:
+        - When tensor is deallocated on creation_stream
+        - The creation_stream will wait for usage_stream to complete
+        - So memory won't be reused prematurely
+        """
+        try:
+            # Check if creation_stream has seen usage_stream's latest operations
+            creation_state = self.syncs.current_sync_states.get(creation_stream, {})
+            # If creation_stream has synced with usage_stream, it's safe
+            return creation_state.get(usage_stream, -1) >= 0
+        except (AttributeError, KeyError):
+            return False
 
 
     def _handle_record_stream(self, data_ptr: int, stream: int) -> None:
