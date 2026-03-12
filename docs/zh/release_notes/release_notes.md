@@ -33,7 +33,7 @@
 </table>
 
 > [!NOTE]  
-> 有关Ascend Extension for PyTorch的版本维护，具体请参见[分支维护策略](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-7.3.0/README.zh.md#%E5%88%86%E6%94%AF%E7%BB%B4%E6%8A%A4%E7%AD%96%E7%95%A5)。
+> 有关Ascend Extension for PyTorch的版本维护，具体请参见[分支维护策略](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-26.0.0/README.zh.md#%E5%88%86%E6%94%AF%E7%BB%B4%E6%8A%A4%E7%AD%96%E7%95%A5)。
 
 ### 相关产品版本配套说明
 
@@ -46,7 +46,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 |商用版：9.0.0<br>社区版：9.0.0|2.7.1|26.0.0|v2.7.1-26.0.0|2.7.1.post2|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
 |商用版：9.0.0<br>社区版：9.0.0|2.8.0|26.0.0|v2.8.0-26.0.0|2.8.0.post2|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
 |商用版：9.0.0<br>社区版：9.0.0|2.9.0|26.0.0|v2.9.0-26.0.0|2.9.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
-|商用版：9.0.0<br>社区版：9.0.0|2.10.0|26.0.0|v7.3.0-26.0.0|2.10.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
+|商用版：9.0.0<br>社区版：9.0.0|2.10.0|26.0.0|v2.10.0-26.0.0|2.10.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
 
 **表 2**  组件间配套表
 
@@ -61,7 +61,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 
 |Ascend Extension for PyTorch版本|CANN版本|网上相关产品版本兼容性|
 |--|--|--|
-|7.3.0|CANN 8.5.0<br>CANN 8.3.RC1<br>CANN 8.2.RC1<br>CANN 8.1.RC1<br>CANN 8.0.0|DrivingSDK 7.3.0兼容CANN 8.1.RC1、CANN 8.2.RC1、CANN 8.3.RC1、CANN 8.5.0|
+|26.0.0|CANN 8.5.0<br>CANN 8.3.RC1<br>CANN 8.2.RC1<br>CANN 8.1.RC1<br>CANN 8.0.0|DrivingSDK 7.3.0兼容CANN 8.1.RC1、CANN 8.2.RC1、CANN 8.3.RC1、CANN 8.5.0|
 |7.2.0|CANN 8.3.RC1<br>CANN 8.2.RC1<br>CANN 8.1.RC1<br>CANN 8.0.0<br>CANN 8.0.RC3<br>CANN 8.0.RC2|DrivingSDK 7.2.RC1兼容CANN 8.1.RC1、CANN 8.2.RC1、CANN 8.3.RC1|
 |7.1.0|CANN 8.3.RC1<br>CANN 8.2.RC1<br>CANN 8.1.RC1<br>CANN 8.0.0<br>CANN 8.0.RC3<br>CANN 8.0.RC2|DrivingSDK 7.1.RC1兼容CANN 8.0.0、CANN 8.1.RC1和CANN 8.2.RC1|
 |7.0.0|CANN 8.3.RC1<br>CANN 8.2.RC1<br>CANN 8.1.RC1<br>CANN 8.0.0<br>CANN 8.0.RC3<br>CANN 8.0.RC2|DrivingSDK 7.0.RC1兼容CANN 8.0.0和CANN 8.1.RC1|
@@ -240,6 +240,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 > Ascend Extension for PyTorch新增部分API支持及特性支持，具体可参考《[Ascend Extension for PyTorch 自定义API参考](https://gitcode.com/Ascend/op-plugin/blob/7.3.0/docs/context/overview.md)》或《[PyTorch 原生API支持度](../native_apis/pytorch_2-9-0/overview.md)》。
 
 ### 已解决问题
+<!-- 26.0.0版本解决的问题需要补充 -->
 
 <table><tbody><tr id="row098217197105"><th class="firstcol" valign="top" width="14.469999999999999%" id="mcps1.1.3.1.1"><p id="p109824198109">问题描述</p>
 </th>
@@ -290,7 +291,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 </tr>
 <tr id="row1298318191109"><th class="firstcol" valign="top" width="14.469999999999999%" id="mcps1.1.3.4.1"><p id="p1798321961013">影响域</p>
 </th>
-<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.4.1 "><p id="p119831219181019"><span id="ph169431461939">Ascend Extension for PyTorch</span> 7.3.0</p>
+<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.4.1 "><p id="p119831219181019"><span id="ph169431461939">Ascend Extension for PyTorch</span> 26.0.0</p>
 </td>
 </tr>
 <tr id="row1198341919103"><th class="firstcol" valign="top" width="14.469999999999999%" id="mcps1.1.3.5.1"><p id="p9983219181017">解决进展</p>
@@ -318,6 +319,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 无
 
 ## 版本配套文档
+<!-- 后期需要补充 -->
 
 |文档名称|内容简介|更新说明|
 |---|---|---|
@@ -333,6 +335,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 ## 病毒扫描及漏洞修补列表
 
 ### 病毒扫描结果
+<!-- 需要补充 -->
 
 |防病毒软件名称|防病毒软件版本|病毒库版本|扫描时间|扫描结果|
 |---|---|---|---|---|
