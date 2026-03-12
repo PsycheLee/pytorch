@@ -46,10 +46,10 @@ using Comparison = bool (*)(const ExpandableBlock *, const ExpandableBlock *);
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b);
 static bool BlockComparatorAddress(const ExpandableBlock *a, const ExpandableBlock *b);
 
-struct BlockPool {
+struct ExpandableBlockPool {
     std::set<ExpandableBlock *, Comparison> blocks;
     std::set<ExpandableBlock *, Comparison> unmapped;
-    BlockPool() : blocks(BlockComparatorSize), unmapped(BlockComparatorAddress) {
+    ExpandableBlockPool() : blocks(BlockComparatorSize), unmapped(BlockComparatorAddress) {
     }
 };
 
@@ -57,7 +57,7 @@ struct ExpandableSegment;
 
 struct ExpandableBlock : at::HostBlock<c10_npu::NPUStream>{
     size_t requested_size{};  // memory originally requested
-    BlockPool *pool{};        // owning memory pool
+    ExpandableBlockPool *pool{};        // owning memory pool
     bool mapped{ true };    // is the virtual address range this Block references
                             // backed by physical pages. Always true when
                             // expandable_segment_ is null. When false
@@ -72,7 +72,7 @@ struct ExpandableBlock : at::HostBlock<c10_npu::NPUStream>{
           next(nullptr)
         {}
 
-    ExpandableBlock(const size_t size, BlockPool *pool, void *ptr)
+    ExpandableBlock(const size_t size, ExpandableBlockPool *pool, void *ptr)
         : HostBlock(size, ptr),
           pool(pool),
           prev(nullptr),
@@ -404,7 +404,7 @@ struct ExpandableSegment {
     // returns the actual range mapped, which may be
     // greater than requested if size is not aligned to segment_size_.
     // return size of 0 indicates OOM
-    SegmentRange map(SegmentRange range, BlockPool *pool)
+    SegmentRange map(SegmentRange range, ExpandableBlockPool *pool)
     {
         auto begin = segmentLeft(range.ptr);
         auto end = segmentRight(range.ptr + range.size);
@@ -543,7 +543,7 @@ private:
 };
 
 struct AllocParams {
-    AllocParams(size_t size, BlockPool *pool)
+    AllocParams(size_t size, ExpandableBlockPool *pool)
         : search_key(size),
           pool(pool),
           err(ACL_ERROR_NONE)
@@ -556,7 +556,7 @@ struct AllocParams {
 
     ExpandableBlock search_key;
 
-    BlockPool *pool;
+    ExpandableBlockPool *pool;
 
     ExpandableBlock *block{};
 
@@ -685,7 +685,7 @@ public:
     }
 
 private:
-    BlockPool blocks_pool;
+    ExpandableBlockPool blocks_pool;
 
     std::mutex mutex;
 
@@ -837,7 +837,7 @@ private:
     }
 
     /* * combine previously split blocks. returns the size of the subsumed block, or 0 on failure. * */
-    size_t try_merge_blocks(ExpandableBlock *dst, ExpandableBlock *src, BlockPool &pool)
+    size_t try_merge_blocks(ExpandableBlock *dst, ExpandableBlock *src, ExpandableBlockPool &pool)
     {
         if (!src || src->allocated_ || src->event_count_ > 0 || !src->streams_.empty() || dst->mapped != src->mapped) {
             return 0;
@@ -885,7 +885,7 @@ private:
         pool.blocks.insert(block);
     }
 
-    void process_events() override
+    void process_events()
     {
         while (true) {
             // Avoid calling cudaEventDestroy while holding a mutex, so move
@@ -970,7 +970,7 @@ private:
 
     bool get_free_expandable_block(AllocParams &p)
     {
-        BlockPool &pool = *p.pool;
+        ExpandableBlockPool &pool = *p.pool;
         auto it = pool.blocks.lower_bound(&p.search_key);
         if (it == pool.blocks.end()) {
             return false;
@@ -1000,7 +1000,7 @@ private:
 
     bool alloc_block(AllocParams &p)
     {
-        p.block = try_allocate_expandable_block(p.pool, p.size());
+        p.block = try_allocate_expandable_block(*p.pool, p.size());
         if (p.block) {
             p.err = ACL_ERROR_NONE;
         } else {
@@ -1012,7 +1012,7 @@ private:
     // returns the smallest possible address in any segment
     // where there is enough free address space to fit size
     // may be composed of free and unmapped segments
-    ExpandableBlock *find_expandable_block(BlockPool *pool, size_t size)
+    ExpandableBlock *find_expandable_block(ExpandableBlockPool &pool, size_t size)
     {
         ExpandableBlock key(0);
 
@@ -1028,7 +1028,7 @@ private:
             }
             return bytes >= size;
         };
-        for (auto it = pool->unmapped.lower_bound(&key); it != pool->unmapped.end(); ++it) {
+        for (auto it = pool.unmapped.lower_bound(&key); it != pool.unmapped.end(); ++it) {
             ExpandableBlock *c = *it;
             // we found the lowest address of an unmapped segment
             // but there might be a free segment we can also use
@@ -1050,22 +1050,22 @@ private:
         expandable_segments_.emplace_back(segment);
 
         ExpandableSegment *es = expandable_segments_.back();
-        ExpandableBlock *candidate = new (std::nothrow) ExpandableBlock(es->size(), pool, es->ptr());
+        ExpandableBlock *candidate = new (std::nothrow) ExpandableBlock(es->size(), &pool, es->ptr());
         if (!candidate) {
             ASCEND_LOGE("Failed to allocate Block.");
             return nullptr;
         }
         candidate->mapped = false;
         candidate->expandable_segment_ = es;
-        pool->unmapped.insert(candidate);
+        pool.unmapped.insert(candidate);
         return candidate;
     }
 
-    bool map_block(ExpandableBlock *to_map, size_t size, BlockPool *map_pool)
+    bool map_block(ExpandableBlock *to_map, size_t size, ExpandableBlockPool &map_pool)
     {
         TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size_, PTA_ERROR(ErrCode::VALUE));
 
-        auto mapped_range = to_map->expandable_segment_->map(SegmentRange{ to_map->ptr_, size }, map_pool);
+        auto mapped_range = to_map->expandable_segment_->map(SegmentRange{ to_map->ptr_, size }, &map_pool);
         // failed to map the memory
         if (mapped_range.size == 0) {
             return false;
@@ -1073,7 +1073,7 @@ private:
         TORCH_INTERNAL_ASSERT(mapped_range.ptr == to_map->ptr_ && mapped_range.size >= size,
             PTA_ERROR(ErrCode::INTERNAL));
 
-        BlockPool &pool = *to_map->pool;
+        ExpandableBlockPool &pool = *to_map->pool;
         pool.unmapped.erase(to_map);
         to_map->mapped = true;
 
@@ -1098,7 +1098,7 @@ private:
         return true;
     }
 
-    ExpandableBlock *try_allocate_expandable_block(BlockPool *pool, size_t size)
+    ExpandableBlock *try_allocate_expandable_block(ExpandableBlockPool &pool, size_t size)
     {
         ExpandableBlock *candidate = find_expandable_block(pool, size);
         // Candidate is now a list free/unmapped blocks with at least size room:
@@ -1125,7 +1125,7 @@ private:
             }
             candidate = new_candidate;
         }
-        pool->blocks.erase(candidate);
+        pool.blocks.erase(candidate);
         auto end = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
         // Update the statistics on the time spent on AclrtMallocPhysical/AclrtMapMem
