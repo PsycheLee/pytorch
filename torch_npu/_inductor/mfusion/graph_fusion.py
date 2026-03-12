@@ -546,9 +546,77 @@ def mfusion_graph_fusion(graph: Graph) -> None:
         else:
             FakeTensorProp(gm).propagate(*example_inputs)
     _propagate_subgraph_meta_from_main(gm)
+    _mfusion_fix_inconsistent_strides(gm)
     gm.recompile()
     _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
 
+
+def _mfusion_fix_inconsistent_strides(gm: GraphModule) -> None:
+    # Workaround for torch_npu meta kernel issues where elementwise ops
+    # are predicted to preserve stride but runtime produces contiguous.
+    # Extend coverage to more elementwise/pointwise ops
+    
+    # Common elementwise ops that may be affected
+    _NPU_POINTWISE_OPS = (
+        torch.ops.aten.sin.default,
+        torch.ops.aten.cos.default,
+        torch.ops.aten.exp.default,
+        torch.ops.aten.log.default,
+        torch.ops.aten.sqrt.default,
+        torch.ops.aten.rsqrt.default,
+        torch.ops.aten.abs.default,
+        torch.ops.aten.neg.default,
+        torch.ops.aten.relu.default,
+        torch.ops.aten.sigmoid.default,
+        torch.ops.aten.tanh.default,
+        torch.ops.aten.ceil.default,
+        torch.ops.aten.floor.default,
+        torch.ops.aten.round.default,
+        torch.ops.aten.add.Tensor,
+        torch.ops.aten.sub.Tensor,
+        torch.ops.aten.mul.Tensor,
+        torch.ops.aten.div.Tensor,
+        torch.ops.aten.pow.Tensor_Tensor,
+        torch.ops.aten.pow.Tensor_Scalar,
+        torch.ops.aten.atan2.default,
+        # Logical
+        torch.ops.aten.eq.Tensor,
+        torch.ops.aten.ne.Tensor,
+        torch.ops.aten.gt.Tensor,
+        torch.ops.aten.ge.Tensor,
+        torch.ops.aten.lt.Tensor,
+        torch.ops.aten.le.Tensor,
+    )
+
+    for node in gm.graph.nodes:
+        if node.op == "call_function" and node.target in _NPU_POINTWISE_OPS:
+            val = node.meta.get("val")
+            if val is not None and isinstance(val, torch.Tensor):
+                 if not val.is_contiguous():
+                     logger.warning(
+                         "[mfusion] Workaround: Forcing contiguous metadata for %s (target=%s, was %s)",
+                         node.name, node.target, val.stride()
+                     )
+                     # Create a contiguous fake tensor
+                     # Use as_strided to force contiguous strides while preserving symbolic information
+                     # .contiguous() might not always behave as expected for FakeTensors in this context
+                     shape = val.size()
+                     # Calculate contiguous strides
+                     stride = [1] * len(shape)
+                     for i in range(len(shape) - 2, -1, -1):
+                         stride[i] = stride[i+1] * shape[i+1]
+                     
+                     try:
+                         new_val = val.as_strided(shape, tuple(stride))
+                         logger.warning(
+                             "[mfusion] Workaround applied: %s forced strides to %s",
+                             node.name, new_val.stride()
+                         )
+                         node.meta["val"] = new_val
+                     except Exception as e:
+                         logger.warning(
+                             "[mfusion] Workaround failed for %s: %s", node.name, e
+                         )
 
 def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule, payload) -> None:
     # payload is already passed in from caller
