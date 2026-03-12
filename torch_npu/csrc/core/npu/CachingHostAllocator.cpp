@@ -573,7 +573,7 @@ public:
 
         std::lock_guard<std::mutex> lock(mutex);
 
-        process_events();
+        process_events(this->default_pool_);
 
         const auto size = round_size(orig_size);
 
@@ -885,7 +885,7 @@ private:
         pool.blocks.insert(block);
     }
 
-    void process_events() override
+    void process_events(at::HostBlockPool<c10_npu::NPUStream, EventPool::Event, ExpandableBlock>&) override
     {
         while (true) {
             // Avoid calling cudaEventDestroy while holding a mutex, so move
@@ -1178,7 +1178,7 @@ private:
     {
         // First ensure that all blocks that can't currently be allocated due to
         // outstanding events are returned to the pool.
-        process_events();
+        process_events(this->default_pool_);
 
         // Free all non-split cached blocks
         release_blocks();
