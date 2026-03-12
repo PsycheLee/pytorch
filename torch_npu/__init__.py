@@ -16,6 +16,8 @@ os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 os.environ["TORCH_WARM_POOL"] = "0"
 
 import torch
+import torch.distributed as dist
+from torch.distributed import ReduceOp
 from torch.distributed.fsdp import sharded_grad_scaler
 from torch.utils.checkpoint import DefaultDeviceType
 import torch_npu
@@ -87,6 +89,7 @@ import torch_npu.op_plugin
 from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
 from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
+from torch_npu.distributed._apply_allgather_base_patch import _apply_allgather_base_patch
 from torch_npu.utils import _cann_package_check, _add_intercept_methods
 from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
@@ -191,7 +194,42 @@ def _apply_class_patches():
     _apply_fsdp_patch()
     _apply_npugraph_tree_methods()
     npu_patch_meta()
+    _apply_allgather_base_patch()
 
+def _apply_allgather_base_patch():
+    """
+    Patch torch.distributed.nn.functional to support HCCL backend on NPU.
+
+    Today torch.distributed.nn.functional._AllGatherBase.backward only supports NCCL.
+    On NPU we use HCCL, so we replace the backend check accordingly.
+    """
+    # Guard in case distributed / nn.functional is unavailable in this build.
+    functional_nn = getattr(getattr(torch.distributed, "nn", None), "functional", None)
+    if functional_nn is None or not hasattr(functional_nn, "_AllGatherBase"):
+        return
+
+    _AllGatherBase = functional_nn._AllGatherBase
+
+    @staticmethod
+    def _allgather_base_backward_hccl(ctx, grad_output):
+        if dist.get_backend(group=ctx.group) in (dist.Backend.NCCL, dist.Backend.HCCL):
+            world_size = dist.get_world_size(group=ctx.group)
+            out_size = list(grad_output.size())
+            if out_size[0] % world_size != 0:
+                raise RuntimeError(
+                    f"Tensor with dimensions: {out_size} does "
+                    f"not have first dimension divisible by world_size: {world_size}"
+                )
+            out_size[0] = out_size[0] // world_size
+            gx = torch.empty(
+                out_size, device=grad_output.device, dtype=grad_output.dtype
+            )
+            dist._reduce_scatter_base(gx, grad_output, ReduceOp.SUM, ctx.group)
+        else:
+            raise RuntimeError("Backend not supported!")
+        return (None, gx, None)
+
+    _AllGatherBase.backward = _allgather_base_backward_hccl
 
 def _apply_distributed_methods_patch():
     torch._C._distributed_c10d._verify_params_across_processes = torch_npu.distributed._verify_params_across_processes
@@ -208,7 +246,7 @@ def _apply_distributed_methods_patch():
     torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
         torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
     torch.distributed._symmetric_memory.enable_symm_mem_for_group = torch_npu.distributed._symmetric_memory._enable_symm_mem_for_group
-
+    _apply_allgather_base_patch()
 
 torch.serialization.add_safe_globals([torch_npu.npu._format.Format])
 torch.utils.rename_privateuse1_backend("npu")
