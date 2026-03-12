@@ -25,13 +25,13 @@
 
         执行如下命令：
 
-        ```
+        ``` bash
         python3 test_add_custom.py
         ```
 
         返回如下回显，表示执行成功。
 
-        ```
+        ``` bash
         Ran 2 tests in 12.524s
          
         OK
@@ -41,13 +41,13 @@
 
         执行如下命令：
 
-        ```
+        ``` bash
         python3 test_add_custom_graph.py
         ```
 
         返回如下回显，表示执行成功。
 
-        ```
+        ``` bash
         Ran 1 test in 9.125s
          
         OK
