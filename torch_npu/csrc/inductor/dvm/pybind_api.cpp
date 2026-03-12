@@ -18,6 +18,8 @@
 #include <torch/csrc/THP.h>
 #include <fstream>
 #include <stdexcept>
+#include <utility>
+#include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
@@ -84,6 +86,56 @@ at::ScalarType DvmDType2TorchDtype(DType dtype)
         default:
             throw std::runtime_error("Unsupported Dtype conversion");
     }
+}
+
+bool IsCurrentStreamCapturing()
+{
+    return static_cast<int>(c10_npu::currentStreamCaptureStatusMayInitCtx()) != 0;
+}
+
+class FakeWsAllocator : public WsAllocator {
+public:
+    explicit FakeWsAllocator(TorchKernelPy* kernel_py) : kernel_py_(kernel_py) {}
+
+    void* Alloc(size_t size) override
+    {
+        kernel_py_->SetWorkspaceSize(size);
+        return nullptr;
+    }
+
+private:
+    TorchKernelPy* kernel_py_ = nullptr;
+};
+
+class ExternalWsAllocator : public WsAllocator {
+public:
+    explicit ExternalWsAllocator(void* workspace_ptr) : workspace_ptr_(workspace_ptr) {}
+
+    void* Alloc(size_t) override { return workspace_ptr_; }
+
+private:
+    void* workspace_ptr_ = nullptr;
+};
+
+inline std::pair<at::Tensor, void*> AllocWorkspaceV1(size_t size)
+{
+    if (size == 0) {
+        return {at::Tensor(), nullptr};
+    }
+    at::TensorOptions options = at::TensorOptions(c10::DeviceType::PrivateUse1);
+    auto workspace_tensor = at::empty({static_cast<int64_t>(size)}, options.dtype(at::kByte));
+    auto workspace_ptr = const_cast<void*>(workspace_tensor.storage().data());
+    return {workspace_tensor, workspace_ptr};
+}
+
+inline std::pair<at::Tensor, void*> AllocWorkspaceV2(size_t size, aclrtStream stream)
+{
+    if (size == 0) {
+        return {at::Tensor(), nullptr};
+    }
+    auto workspace_tensor = at_npu::native::allocate_workspace(size, stream);
+    auto workspace_ptr = const_cast<void*>(workspace_tensor.storage().data());
+    return {workspace_tensor, workspace_ptr};
 }
 
 } // namespace
@@ -251,9 +303,16 @@ py::object TorchKernelPy::Call(py::args args)
     }
 
     aclrtStream stream = c10_npu::getCurrentNPUStream().stream(false);
-    auto dvm_call = [this, addr, stream]() { return Launch(addr->data(), stream); };
-
-    at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
+    if (!IsCurrentStreamCapturing()) {
+        auto dvm_call = [this, addr, stream]() { return LaunchV2(addr->data(), stream); };
+        at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
+    } else {
+        auto [workspace_tensor, workspace_ptr] = AllocWorkspaceV1(ws_size_);
+        auto dvm_call = [this, addr, stream, workspace_ptr]() {
+            return LaunchV1(addr->data(), stream, workspace_ptr);
+        };
+        at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
+    }
 
     for (auto [ori_tensor, cur_tensor] : out_refs) {
         ori_tensor.copy_(cur_tensor);
@@ -288,11 +347,33 @@ void GraphSplitKernelPy::Setup()
 {
     SetupRelocs();
     kernel_.Infer();
+    SetWorkspaceSize(0);
+    FakeWsAllocator fake_alloc(this);
+    kernel_.CodeGen(nullptr, 0, &fake_alloc);
 }
 
 void DynGraphSplitKernelPy::Setup() { SetupRelocs(); }
 
-int GraphSplitBase::Launch(Kernel& kernel, void** addr, aclrtStream stream, std::vector<RelocEntry>& relocs)
+void* GraphSplitBase::Alloc(size_t size)
+{
+    auto [workspace_tensor, workspace_ptr] = AllocWorkspaceV2(size, stream_);
+    ws_ = std::move(workspace_tensor);
+    return workspace_ptr;
+}
+
+int GraphSplitBase::LaunchV1(Kernel& kernel, void** addr, aclrtStream stream, std::vector<RelocEntry>& relocs,
+                             void* workspace_ptr)
+{
+    for (size_t i = 0; i < relocs.size(); ++i) {
+        relocs[i].addr = addr[i];
+    }
+    ExternalWsAllocator allocator(workspace_ptr);
+    kernel.CodeGen(relocs.data(), relocs.size(), &allocator);
+    int ret = kernel.Launch(stream);
+    return ret;
+}
+
+int GraphSplitBase::LaunchV2(Kernel& kernel, void** addr, aclrtStream stream, std::vector<RelocEntry>& relocs)
 {
     stream_ = stream;
     for (size_t i = 0; i < relocs.size(); ++i) {
@@ -317,15 +398,25 @@ py::object GraphSplitKernelPy::Call(py::args inputs)
     auto options = inputs[0].cast<at::Tensor>().options();
     auto ret = CreateOutputs(options, addr->data() + loads_.size());
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
-    auto launch_call = [this, stream, addr]() -> int {
-        return GraphSplitBase::Launch(kernel_, addr->data(), stream, relocs_);
-    };
-    at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
+    if (!IsCurrentStreamCapturing()) {
+        auto launch_call = [this, stream, addr]() -> int {
+            return GraphSplitBase::LaunchV2(kernel_, addr->data(), stream, relocs_);
+        };
+        at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
+    } else {
+        auto [workspace_tensor, workspace_ptr] = AllocWorkspaceV1(ws_size_);
+        auto launch_call = [this, stream, addr, workspace_ptr]() -> int {
+            return GraphSplitBase::LaunchV1(kernel_, addr->data(), stream, relocs_, workspace_ptr);
+        };
+        at_npu::native::OpCommand::RunOpApiV2(op_name_, launch_call);
+    }
     return ret;
 }
 
 py::object DynGraphSplitKernelPy::Call(py::args inputs)
 {
+    TORCH_CHECK(!IsCurrentStreamCapturing(),
+                "DynGraphSplitKernel does not support stream capture: dynamic shape requires runtime Infer.");
     while (entry_cnt_ != exit_cnt_) {
         sleep(0);
     }
@@ -363,7 +454,7 @@ py::object DynGraphSplitKernelPy::Call(py::args inputs)
     auto ret = CreateOutputs(options, addr->data() + loads_.size());
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
     auto launch_call = [this, stream, addr]() -> int {
-        auto ret = GraphSplitBase::Launch(kernel_, addr->data(), stream, relocs_);
+        auto ret = GraphSplitBase::LaunchV2(kernel_, addr->data(), stream, relocs_);
         exit_cnt_++;
         return ret;
     };
@@ -371,14 +462,15 @@ py::object DynGraphSplitKernelPy::Call(py::args inputs)
     return ret;
 }
 
-int TorchKernelPy::Launch(void** addr, aclrtStream stream)
+int TorchKernelPy::LaunchV2(void** addr, aclrtStream stream)
 {
-    void* workspace_ptr = nullptr;
-    at::Tensor workspace_tensor;
-    if (ws_size_ != 0) {
-        workspace_tensor = at_npu::native::allocate_workspace(ws_size_, stream);
-        workspace_ptr = const_cast<void*>(workspace_tensor.storage().data());
-    }
+    auto workspace_pair = AllocWorkspaceV2(ws_size_, stream);
+    auto workspace_ptr = workspace_pair.second;
+    return LaunchV1(addr, stream, workspace_ptr);
+}
+
+int TorchKernelPy::LaunchV1(void** addr, aclrtStream stream, void* workspace_ptr)
+{
     for (size_t i = 0; i < relocs_.size(); ++i) {
         relocs_[i].addr = addr[i];
     }
@@ -416,6 +508,8 @@ void DynKernelPy::Setup() { SetupRelocs(); }
 
 py::object DynKernelPy::Call(py::args args)
 {
+    TORCH_CHECK(!IsCurrentStreamCapturing(),
+                "DynKernel does not support stream capture: dynamic shape requires runtime CodeGen.");
     const auto num_inputs = loads_.size();
     const auto num_outputs = stores_.size();
     const auto num_sym = sym_scalar_input_.size();
@@ -482,7 +576,7 @@ py::object DynKernelPy::Call(py::args args)
         }
         UpdateSymShapeData();
         ws_size_ = kernel_.CodeGen();
-        return Launch(info->addr.data(), stream);
+        return LaunchV2(info->addr.data(), stream);
     };
 
     at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
