@@ -8,14 +8,12 @@ record_stream 的目的是保证内存生命周期安全。当张量在一个流
 在另一个流上使用时：
 
 判断是否需要 record_stream：
-- 如果创建流等待了使用流 → 不需要 record_stream（用户手动保证内存安全）
-- 如果显式调用 wait_stream(creation_stream) → 不需要 record_stream（用户知道跨流使用）
-- 其他情况（wait_event/synchronize）→ 需要 record_stream
+- 如果创建流等待了使用流（wait_stream/wait_event）→ 不需要 record_stream
+- 其他情况 → 需要 record_stream
 
-重要区别：
-- wait_stream(creation_stream)：显式表达"我要使用创建流的数据"，用户知道跨流使用
-- wait_event(event)：只是隐式同步，可能只解决数据竞争
-- synchronize()：设备级同步，不能替代 record_stream
+核心区别：
+- 创建流等待使用流：用户手动控制内存复用，安全
+- 使用流等待创建流：只解决数据竞争，不能替代 record_stream
 
 测试场景矩阵：
 ┌──────────────────────────────────────┬──────────────────┬──────────────────┐
@@ -24,14 +22,13 @@ record_stream 的目的是保证内存生命周期安全。当张量在一个流
 │ 无同步                               │ 数据竞争 + 缺失    │ 数据竞争           │
 │                                      │ record_stream ✓  │                  │
 ├──────────────────────────────────────┼──────────────────┼──────────────────┤
-│ wait_event / synchronize             │ 缺失             │ 正常 ✓           │
-│ (只解决数据竞争，不能替代 record_stream)│ record_stream ✓  │                  │
-├──────────────────────────────────────┼──────────────────┼──────────────────┤
-│ 显式 wait_stream(creation_stream)    │ 正常 ✓           │ 正常 ✓           │
-│ (用户知道跨流使用，会管理内存安全)      │ 不需要record_stream│                  │
+│ 使用流等待创建流                      │ 缺失             │ 正常 ✓           │
+│ (wait_event/wait_stream/synchronize) │ record_stream ✓  │                  │
+│ 只解决数据竞争，不能替代 record_stream │                  │                  │
 ├──────────────────────────────────────┼──────────────────┼──────────────────┤
 │ 创建流等待使用流                      │ 正常 ✓           │ 正常 ✓           │
-│ (用户手动保证内存安全)                │ 不需要record_stream│                  │
+│ (wait_stream/wait_event)             │ 不需要record_stream│                  │
+│ 用户手动控制内存复用，安全             │                  │                  │
 └──────────────────────────────────────┴──────────────────┴──────────────────┘
 """
 
@@ -59,12 +56,9 @@ def setup_sanitizer():
 def reset_sanitizer():
     """重置 sanitizer 状态"""
     import torch_npu.npu._sanitizer as sanitizer
-    # 退出 dispatch mode 并恢复 monkey-patch
+    # 退出 dispatch mode
     if sanitizer.npu_sanitizer.dispatch is not None:
         try:
-            # 先恢复 monkey-patch
-            if hasattr(sanitizer.npu_sanitizer.dispatch, '_unpatch_wait_stream'):
-                sanitizer.npu_sanitizer.dispatch._unpatch_wait_stream()
             sanitizer.npu_sanitizer.dispatch.__exit__(None, None, None)
         except Exception:
             pass
