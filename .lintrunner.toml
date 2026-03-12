@@ -315,3 +315,542 @@ init_command = [
     '--output-dir=.lintbin',
     '--output-name=actionlint',
 ]
+
+
+# =============================================================================
+# YAML Configuration Linters
+# =============================================================================
+
+[[linter]]
+code = 'NATIVEFUNCTIONS'
+include_patterns = ['torch_npu/csrc/aten/npu_native_functions.yaml']
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/nativefunctions_linter.py',
+    '--native-functions-yml=torch_npu/csrc/aten/npu_native_functions.yaml',
+]
+is_formatter = true
+
+
+# =============================================================================
+# Additional Python Linters
+# =============================================================================
+
+[[linter]]
+code = 'CODESPELL'
+include_patterns = ['**']
+exclude_patterns = [
+    '.git/**',
+    'build/**',
+    'third_party/**',
+    'venv/**',
+    '**/*.pyc',
+    '**/*.pyo',
+    '**/*.bin',
+    '**/*.png',
+    '**/*.jpg',
+    '**/*.jpeg',
+    '**/*.gif',
+    '**/*.pdf',
+    '**/*.zip',
+    '**/*.gz',
+    '**/*.tar',
+    '**/*.whl',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/codespell_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+[[linter]]
+code = 'PYREFLY'
+include_patterns = ['**/*.py']
+exclude_patterns = [
+    '.git/**',
+    'build/**',
+    'third_party/**',
+    'venv/**',
+    '**/*.pyi',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/pyrefly_linter.py',
+    '--config=pyrefly.toml',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+[[linter]]
+code = 'IMPORT_LINTER'
+include_patterns = ['torch_npu/**/*.py']
+exclude_patterns = [
+    'third_party/**',
+    '**/*.pyi',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/import_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+[[linter]]
+code = 'DOCSTRING_LINTER'
+include_patterns = ['torch_npu/**/*.py']
+exclude_patterns = [
+    'third_party/**',
+    '**/*.pyi',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/docstring_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+[[linter]]
+code = 'SET_LINTER'
+include_patterns = ['torch_npu/**/*.py']
+exclude_patterns = [
+    'third_party/**',
+    '**/*.pyi',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/set_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+# =============================================================================
+# General Utility Linters
+# =============================================================================
+
+[[linter]]
+code = 'EXEC'
+include_patterns = ['**']
+exclude_patterns = [
+    '.git/**',
+    'third_party/**',
+    '**/*.sh',
+    '**/*.py',
+    '**/*.bat',
+    '**/*.cmd',
+    '**/*.ps1',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/exec_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+[[linter]]
+code = 'LINTRUNNER_VERSION'
+include_patterns = ['.lintrunner.toml']
+command = [
+    'python3',
+    'tools/linter/adapters/lintrunner_version_linter.py',
+]
+
+
+[[linter]]
+code = 'PYPROJECT'
+include_patterns = ['pyproject.toml']
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/pyproject_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+[[linter]]
+code = 'TYPENOSKIP'
+include_patterns = ['**/*.py', '**/*.pyi']
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=# mypy: ignore-errors',
+    '--linter-name=TYPENOSKIP',
+    '--error-name=deprecated mypy skip',
+    '--error-description=This line has a deprecated `# mypy: ignore-errors`; please use `# mypy: disable-error-code` or fix the errors.',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+# =============================================================================
+# CMake Version Linter
+# =============================================================================
+
+[[linter]]
+code = 'CMAKE_MINIMUM_REQUIRED'
+include_patterns = [
+    "**/*.cmake",
+    "**/*.cmake.in",
+    "**/CMakeLists.txt",
+    "pyproject.toml",
+    "*requirements*.txt",
+    "*requirements*.in",
+]
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/cmake_minimum_required_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+# =============================================================================
+# Test Linters
+# =============================================================================
+
+[[linter]]
+code = 'TEST_HAS_MAIN'
+include_patterns = [
+    'test/**/test_*.py',
+    'test/**/*_test.py',
+]
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/test_has_main_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+[[linter]]
+code = 'TESTOWNERS'
+include_patterns = [
+    'test/**/test_*.py',
+    'test/**/*_test.py',
+]
+exclude_patterns = [
+    'third_party/**',
+    'test/run_test.py',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/testowners_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+[[linter]]
+code = 'TEST_DEVICE_BIAS'
+include_patterns = [
+    'test/**/test_*.py',
+    'test/**/*_test.py',
+]
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/test_device_bias_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+# =============================================================================
+# Workflow Linters
+# =============================================================================
+
+[[linter]]
+code = 'WORKFLOWSYNC'
+include_patterns = [
+    '.github/workflows/*.yml',
+    '.github/workflows/*.yaml',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/workflow_consistency_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+[[linter]]
+code = 'NO_WORKFLOWS_ON_FORK'
+include_patterns = [
+    '.github/workflows/*.yml',
+    '.github/workflows/*.yaml',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/no_workflows_on_fork.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+[[linter]]
+code = 'GHA'
+include_patterns = [
+    '.github/workflows/*.yml',
+    '.github/workflows/*.yaml',
+]
+command = [
+    'uv',
+    'run',
+    '--script',
+    'tools/linter/adapters/gha_linter.py',
+    '--',
+    '@{{PATHSFILE}}',
+]
+
+
+# =============================================================================
+# Header Only API Linter
+# =============================================================================
+
+[[linter]]
+code = 'HEADER_ONLY_LINTER'
+include_patterns = ['torch_npu/header_only_apis.txt']
+command = [
+    'python3',
+    'tools/linter/adapters/header_only_linter.py',
+]
+
+
+# =============================================================================
+# Recommended Linters from PyTorch Comparison
+# =============================================================================
+
+# High Priority: PyPI 依赖版本固定检查
+[[linter]]
+code = 'PYPIDEP'
+include_patterns = ['.github/**']
+exclude_patterns = [
+    '**/*.rst',
+    '**/*.py',
+    '**/*.md',
+    '**/*.diff',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=pip install (?!-r)',
+    '--linter-name=PYPIDEP',
+    '--error-name=unpinned pip install',
+    '--error-description=Please use pip install -r requirements.txt with pinned versions.',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+# High Priority: 根日志器使用检查
+[[linter]]
+code = 'ROOT_LOGGING'
+include_patterns = ['torch_npu/**/*.py']
+exclude_patterns = [
+    'tools/**',
+    'test/**',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=logging\.(info|debug|warning|error|critical)\(',
+    '--linter-name=ROOT_LOGGING',
+    '--error-name=root logger used',
+    '--error-description=Please use a named logger via logging.getLogger(__name__) instead of root logger.',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+# Medium Priority: 部署检测方式检查
+[[linter]]
+code = 'DEPLOY_DETECTION'
+include_patterns = ['**/*.py']
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=sys\.executable == .torch_deploy.',
+    '--replace-pattern=s/sys\.executable == .torch_deploy./torch._running_with_deploy\(\)/',
+    '--linter-name=DEPLOY_DETECTION',
+    '--error-name=properly detect deploy runner',
+    '--error-description=Please use torch._running_with_deploy() instead.',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+# Medium Priority: 上下文装饰器检查
+[[linter]]
+code = 'CONTEXT_DECORATOR'
+include_patterns = ['torch_npu/**']
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=@.*(dynamo_timed|preserve_rng_state|clear_frame)',
+    '--linter-name=CONTEXT_DECORATOR',
+    '--error-name=avoid context decorator',
+    '--error-description=This context decorator may cause issues.',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+# Low Priority: 版权声明检查（可选）
+# 注意: grep_linter 不支持反向匹配，暂时禁用。
+# 如需检查缺失版权声明的文件，需要创建专门的 adapter。
+# [[linter]]
+# code = 'COPYRIGHT'
+# include_patterns = ['torch_npu/**', 'tools/**']
+# exclude_patterns = [
+#     'third_party/**',
+#     '**/*.pyc',
+#     '**/*.pyo',
+# ]
+# command = [
+#     'python3',
+#     'tools/linter/adapters/grep_linter.py',
+#     '--pattern=Copyright',
+#     '--linter-name=COPYRIGHT',
+#     '--error-name=missing copyright',
+#     '--error-description=Please add copyright notice.',
+#     '--',
+#     '@{{PATHSFILE}}'
+# ]
+
+
+# Low Priority: c10::once_flag 检查
+[[linter]]
+code = 'ONCE_FLAG'
+include_patterns = ['torch_npu/csrc/**/*.cpp', 'torch_npu/csrc/**/*.h']
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=static c10::once_flag',
+    '--linter-name=ONCE_FLAG',
+    '--error-name=static once_flag',
+    '--error-description=Consider using c10::once_flag with c10::call_once for thread-safe initialization.',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+# Low Priority: c10::call_once 检查
+[[linter]]
+code = 'CALL_ONCE'
+include_patterns = ['torch_npu/csrc/**/*.cpp', 'torch_npu/csrc/**/*.h']
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=c10::call_once\s*\(',
+    '--linter-name=CALL_ONCE',
+    '--error-name=call_once usage',
+    '--error-description=Ensure c10::call_once is used correctly with c10::once_flag.',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+# =============================================================================
+# NPU Ascend Runtime API Linters
+# =============================================================================
+
+# High Priority: 禁止直接调用原生 Ascend 设备管理 API
+[[linter]]
+code = 'RAWNPUDEVICE'
+include_patterns = ['torch_npu/**']
+exclude_patterns = [
+    # 包装实现本身
+    'torch_npu/csrc/core/npu/NPUFunctions.cpp',
+    'torch_npu/csrc/core/npu/NPUCachingAllocator.cpp',
+    'torch_npu/csrc/core/npu/CachingHostAllocator.cpp',
+    'torch_npu/csrc/core/npu/NPUEvent.cpp',
+    'torch_npu/csrc/core/npu/impl/NPUGuardImpl.cpp',
+    'torch_npu/csrc/core/npu/Module.cpp',
+    # 底层初始化
+    'torch_npu/csrc/aten/InitNpuBindings.cpp',
+    # AOTI 运行时（独立部署环境，无法依赖 c10_npu）
+    'torch_npu/csrc/inductor/aoti_runtime/model.h',
+    # 系统控制初始化（在 c10_npu 完全初始化前调用）
+    'torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.cpp',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=(aclrtSetDevice|aclrtGetDevice|aclrtSynchronizeDevice)\(',
+    '--linter-name=RAWNPUDEVICE',
+    '--error-name=raw Ascend API usage',
+    '--error-description=This line calls raw Ascend APIs directly; please use c10_npu wrappers (SetDevice, GetDevice, current_device, device_synchronize) instead.',
+    '--',
+    '@{{PATHSFILE}}'
+]
+
+
+# High Priority: 禁止直接调用原生 Ascend 流同步 API
+[[linter]]
+code = 'RAWNPUSTREAM'
+include_patterns = ['torch_npu/**']
+exclude_patterns = [
+    # 包装实现本身
+    'torch_npu/csrc/core/npu/NPUFunctions.cpp',
+    'torch_npu/csrc/core/npu/NPUStream.cpp',
+    'torch_npu/csrc/core/npu/NPUCachingAllocator.cpp',
+    'torch_npu/csrc/core/npu/CachingHostAllocator.cpp',
+    'torch_npu/csrc/core/npu/NPUEvent.cpp',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=aclrtSynchronizeStream\s*\(',
+    '--linter-name=RAWNPUSTREAM',
+    '--error-name=raw Ascend stream API usage',
+    '--error-description=This line calls raw Ascend stream API directly; please use c10_npu::stream_synchronize() or NPUStream::synchronize() instead.',
+    '--',
+    '@{{PATHSFILE}}'
+]
