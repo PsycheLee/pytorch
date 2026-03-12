@@ -2,16 +2,37 @@
 """
 端到端系统测试：NPU Sanitizer record_stream 检测功能
 
+record_stream 的正确理解（根据 PyTorch 文档）：
+
+record_stream 的目的是保证内存生命周期安全。当张量在一个流上分配，
+在另一个流上使用时：
+
+判断是否需要 record_stream：
+- 如果创建流等待了使用流 → 不需要 record_stream（用户手动保证内存安全）
+- 如果显式调用 wait_stream(creation_stream) → 不需要 record_stream（用户知道跨流使用）
+- 其他情况（wait_event/synchronize）→ 需要 record_stream
+
+重要区别：
+- wait_stream(creation_stream)：显式表达"我要使用创建流的数据"，用户知道跨流使用
+- wait_event(event)：只是隐式同步，可能只解决数据竞争
+- synchronize()：设备级同步，不能替代 record_stream
+
 测试场景矩阵：
-┌─────────────┬──────────────────┬──────────────────┐
-│             │ 无 record_stream │ 有 record_stream  │
-├─────────────┼──────────────────┼──────────────────┤
-│ 无同步       │ 数据竞争 + 缺失    │ 数据竞争           │
-│             │ record_stream    │                  │
-├─────────────┼──────────────────┼──────────────────┤
-│ 有同步       │ 缺失              │ 正常 ✓           │
-│             │ record_stream    │                  │
-└─────────────┴──────────────────┴──────────────────┘
+┌──────────────────────────────────────┬──────────────────┬──────────────────┐
+│                                      │ 无 record_stream │ 有 record_stream │
+├──────────────────────────────────────┼──────────────────┼──────────────────┤
+│ 无同步                               │ 数据竞争 + 缺失    │ 数据竞争           │
+│                                      │ record_stream ✓  │                  │
+├──────────────────────────────────────┼──────────────────┼──────────────────┤
+│ wait_event / synchronize             │ 缺失             │ 正常 ✓           │
+│ (只解决数据竞争，不能替代 record_stream)│ record_stream ✓  │                  │
+├──────────────────────────────────────┼──────────────────┼──────────────────┤
+│ 显式 wait_stream(creation_stream)    │ 正常 ✓           │ 正常 ✓           │
+│ (用户知道跨流使用，会管理内存安全)      │ 不需要record_stream│                  │
+├──────────────────────────────────────┼──────────────────┼──────────────────┤
+│ 创建流等待使用流                      │ 正常 ✓           │ 正常 ✓           │
+│ (用户手动保证内存安全)                │ 不需要record_stream│                  │
+└──────────────────────────────────────┴──────────────────┴──────────────────┘
 """
 
 import os
@@ -38,9 +59,12 @@ def setup_sanitizer():
 def reset_sanitizer():
     """重置 sanitizer 状态"""
     import torch_npu.npu._sanitizer as sanitizer
-    # 退出 dispatch mode
+    # 退出 dispatch mode 并恢复 monkey-patch
     if sanitizer.npu_sanitizer.dispatch is not None:
         try:
+            # 先恢复 monkey-patch
+            if hasattr(sanitizer.npu_sanitizer.dispatch, '_unpatch_wait_stream'):
+                sanitizer.npu_sanitizer.dispatch._unpatch_wait_stream()
             sanitizer.npu_sanitizer.dispatch.__exit__(None, None, None)
         except Exception:
             pass
@@ -209,11 +233,19 @@ class TestMissingRecordStream(TestCase):
     """
     场景：缺少 record_stream
     
-    重要概念：
-    - 同步解决的是数据竞争问题
-    - record_stream 解决的是内存复用问题
+    record_stream 的正确理解：
     
-    这两个是独立的问题！即使有同步，跨流使用张量仍然需要 record_stream。
+    record_stream 的目的是保证内存生命周期安全。当张量在一个流上分配，
+    在另一个流上使用时：
+    
+    - 如果在使用流使用完成后，创建流等待了使用流 → 不需要 record_stream
+      （用户手动保证了内存复用安全）
+    
+    - 如果在使用流使用完成后，创建流没有等待使用流 → 需要 record_stream
+      （需要框架保证内存复用安全）
+    
+    注意：使用流等待创建流只是解决了数据竞争，不能替代 record_stream！
+    因为这只保证了使用流在创建流之后执行，但没有保证创建流会等待使用流完成。
     """
 
     def setUp(self):
@@ -642,6 +674,54 @@ class TestCorrectUsage(TestCase):
         
         self.assertFalse(error_raised, 
             f"同一流上的操作不应报错。stderr: {stderr_output}")
+
+    def test_creation_stream_waits_usage_stream(self):
+        """
+        正确场景：创建流等待使用流，不需要 record_stream
+        
+        关键理解：
+        record_stream 的目的是保证内存生命周期安全。
+        
+        当创建流等待使用流后：
+        - 在张量释放时（通常在创建流上）
+        - 创建流会等待使用流完成
+        - 内存不会被提前复用
+        - 因此不需要 record_stream
+        
+        这是用户手动保证内存安全的方式。
+        """
+        
+        x = torch.randn(100, device='npu')  # 默认流创建
+        
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+        
+        # 使用流等待创建流（解决数据竞争）
+        stream1.wait_stream(default_stream)
+        
+        stderr_capture = io.StringIO()
+        error_raised = False
+        
+        with contextlib.redirect_stderr(stderr_capture):
+            try:
+                # stream1 使用张量
+                with torch_npu.npu.stream(stream1):
+                    y = x + 1
+                    event = torch_npu.npu.Event()
+                    event.record(stream1)
+                
+                # 关键：创建流（默认流）等待使用流（stream1）
+                default_stream.wait_stream(stream1)
+                
+                torch_npu.npu.synchronize()
+            except Exception as e:
+                error_raised = True
+        
+        stderr_output = stderr_capture.getvalue()
+        
+        # 创建流等待使用流后，不需要 record_stream
+        self.assertFalse(error_raised, 
+            f"创建流等待使用流后不需要 record_stream。stderr: {stderr_output}")
 
     def test_correct_complex_scenario(self):
         """
