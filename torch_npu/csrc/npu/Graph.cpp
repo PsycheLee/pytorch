@@ -149,10 +149,10 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
             auto stream = (*py_stream).ptr();
             c10_npu::graph_task_update_end(THNPUtils_PyObject_to_NPUStream(stream));
         })
-        .def("_super_kernel_scope_begin", [](const std::string& scope_name) {
+        .def("_super_kernel_scope_begin", [](const char* scope_name) {
             c10_npu::super_kernel_scope_begin(scope_name);
         })
-        .def("_super_kernel_scope_end", [](const std::string& scope_name) {
+        .def("_super_kernel_scope_end", [](const char* scope_name) {
             c10_npu::super_kernel_scope_end(scope_name);
         })
         .def("_launch_host_func", [](py::object py_stream, py::object py_func, py::object py_data) {

@@ -35,8 +35,8 @@ TORCH_NPU_API void graph_task_group_begin(c10_npu::NPUStream stream);
 TORCH_NPU_API NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream);
 TORCH_NPU_API void graph_task_update_begin(c10_npu::NPUStream stream, NPUTaskGroupHandle handle);
 TORCH_NPU_API void graph_task_update_end(c10_npu::NPUStream stream);
-TORCH_NPU_API void super_kernel_scope_begin(const std::string& scope_name);
-TORCH_NPU_API void super_kernel_scope_end(const std::string& scope_name);
+TORCH_NPU_API void super_kernel_scope_begin(const char* scope_name);
+TORCH_NPU_API void super_kernel_scope_end(const char* scope_name);
 
 TORCH_NPU_API void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnData);
 TORCH_NPU_API void subscribe_report(uint64_t threadId, c10_npu::NPUStream stream);

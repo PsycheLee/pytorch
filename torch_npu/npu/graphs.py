@@ -93,7 +93,12 @@ def graph_task_update_end(stream):
 
 
 @torch.library.custom_op("npu::super_kernel_scope_begin", mutates_args=())
-def super_kernel_scope_begin(scope_name: str) -> None:
+def super_kernel_scope_begin(scope_name: Optional[str]=None) -> None:
+    if scope_name == "":
+        raise RuntimeError(
+            f"scope_name should be None or a non-empty string.",
+            pta_error(ErrCode.PARAM),
+        )
     _super_kernel_scope_begin(scope_name)
 
 
@@ -103,7 +108,12 @@ def _super_kernel_scope_begin_meta(scope_name):
 
 
 @torch.library.custom_op("npu::super_kernel_scope_end", mutates_args=())
-def super_kernel_scope_end(scope_name: str) -> None:
+def super_kernel_scope_end(scope_name: Optional[str]=None) -> None:
+    if scope_name == "":
+        raise RuntimeError(
+            f"scope_name should be None or a non-empty string.",
+            pta_error(ErrCode.PARAM),
+        )
     _super_kernel_scope_end(scope_name)
 
 
