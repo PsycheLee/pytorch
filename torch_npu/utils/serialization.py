@@ -377,6 +377,11 @@ def _npu_save(
 
         zip_file.write_record("byteorder", sys.byteorder, len(sys.byteorder))
 
+    from torch.utils.serialization import config
+    acc = torch.accelerator.current_accelerator(check_available=True)
+    use_pinned_d2h = config.save.use_pinned_memory_for_d2h and acc is not None
+    use_cpu_fallback_pin = use_pinned_d2h and acc.type == "npu"
+
     # Write each tensor to a file named tensor/the_tensor_key in the zip archive
     for key in serialized_storages.keys():
         name = f"data/{key}"
@@ -396,16 +401,8 @@ def _npu_save(
         # this means to that to get tensors serialized, you need to implement
         # .cpu() on the underlying Storage
         if storage.device.type != "cpu":
-            from torch.utils.serialization import config
-
             if (
-                config.save.use_pinned_memory_for_d2h
-                and (
-                    acc := torch.accelerator.current_accelerator(
-                        check_available=True
-                    )
-                )
-                is not None
+                use_pinned_d2h
                 and acc.type == storage.device.type
             ):
                 new_storage = torch.empty(
@@ -416,6 +413,20 @@ def _npu_save(
                 storage = new_storage
             else:
                 storage = storage.cpu()
+        # Fallback for cases where tensor reduce path has already materialized
+        # NPU tensors as CPU storages before reaching _npu_save.
+        if (
+            use_cpu_fallback_pin
+            and storage.device.type == "cpu"
+            and num_bytes > 0
+            and hasattr(storage, "is_pinned")
+            and not storage.is_pinned(device=acc.type)
+        ):
+            new_storage = torch.empty(
+                num_bytes, dtype=torch.uint8, device="cpu", pin_memory=True
+            ).untyped_storage()
+            new_storage.copy_(storage)
+            storage = new_storage
         # Now that it is on the CPU we can directly copy it into the zip file
         zip_file.write_record(name, storage, num_bytes)
 
