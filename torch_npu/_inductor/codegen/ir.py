@@ -230,195 +230,348 @@ def _extract_base_symbol(expr, kernel):
     )
 
 
+def _get_numel_for_var(var, kernel):
+    """
+    Get numel (number of elements) for a variable from range trees.
+    
+    For composite expressions like x0*coeff, this function extracts the base
+    symbol (x0) and returns its numel. This is valid because:
+    1. In flattened dimension scenarios, the composite expression represents
+       the same iteration space as the base symbol
+    2. The numel is used to calculate FloorDiv/ModularIndexing results,
+       which are dimension-independent operations
+    
+    Args:
+        var: Variable (may be simple symbol or composite expression)
+        kernel: NPUKernel instance
+        
+    Returns:
+        Length of the range tree node
+        
+    Raises:
+        RuntimeError: If variable cannot be found in range trees
+    """
+    if var in kernel.range_tree_nodes:
+        return kernel.range_tree_nodes[var].length
+    if var in kernel.range_tree_nodes_removed:
+        return kernel.range_tree_nodes_removed[var].length
+    
+    base_var = _extract_base_symbol(var, kernel)
+    if base_var in kernel.range_tree_nodes:
+        return kernel.range_tree_nodes[base_var].length
+    if base_var in kernel.range_tree_nodes_removed:
+        return kernel.range_tree_nodes_removed[base_var].length
+    
+    raise RuntimeError(
+        f"Variable {var} not found in range trees.\n"
+        f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
+        f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
+    )
+
+
+def _get_parent_axis_for_var(var, kernel):
+    """
+    Get parent axis for a variable from range trees.
+    
+    For composite expressions, returns the base symbol's parent axis.
+    This is valid because the parent axis defines the iteration structure,
+    which is shared between the base symbol and its derived expressions.
+    
+    Args:
+        var: Variable (may be simple symbol or composite expression)
+        kernel: NPUKernel instance
+        
+    Returns:
+        IterationRangesEntry for the variable
+        
+    Raises:
+        RuntimeError: If variable cannot be found in range trees
+    """
+    return _get_range_tree_node(var, kernel)
+
+
 def detect_flattened_dims(kernel, index):
     """
     Detect flattened dimensions from indexing expressions.
-    Enhanced to support dynamic shapes.
+    
+    This function analyzes indexing expressions to find dimensions that were
+    flattened during code generation. It handles both static and dynamic shapes.
+    
+    Process:
+        1. Traverse the expression tree to find FloorDiv/ModularIndexing
+        2. Record each expression in new_vars dictionary
+        3. Ensure FloorDiv and ModularIndexing are paired
+        
+    Args:
+        kernel: NPUKernel instance
+        index: Index expression to analyze
+        
+    Returns:
+        Dictionary mapping variables to their flattened dimension info:
+        {
+            var: {
+                divisor: [FloorDiv_tuple, ModularIndexing_tuple]
+            }
+        }
     """
     new_vars = {}
+    
     if not isinstance(index, (sympy.core.add.Add, ModularIndexing, FloorDiv)):
         return new_vars
 
-    def detect_flattened_axis(expr):
-        def init_new_vars(var, length):
-            if var not in new_vars:
-                new_vars[var] = {length: [None, None]}
-            if length not in new_vars[var]:
-                new_vars[var][length] = [None, None]
+    def init_var_entry(var, key):
+        """Initialize entry for a variable if not exists."""
+        if var not in new_vars:
+            new_vars[var] = {key: [None, None]}
+        if key not in new_vars[var]:
+            new_vars[var][key] = [None, None]
 
+    def process_modular_indexing(expr):
+        """Process ModularIndexing expression."""
+        var, divisor, length = expr.args
+        init_var_entry(var, length)
+        new_vars[var][length][1] = (expr, divisor, length)
+
+    def process_floor_div(expr):
+        """Process FloorDiv expression."""
+        var, divisor = expr.args
+        init_var_entry(var, divisor)
+        
+        numel = _get_numel_for_var(var, kernel)
+        length = expr.eval(numel, divisor)
+        new_vars[var][divisor][0] = (expr, divisor, length)
+
+    def detect_flattened_axis(expr):
+        """Recursively detect flattened axis in expression."""
         if isinstance(expr, (int, Integer)):
             return
-        elif isinstance(V.graph.sizevars.symbolic_hint(expr), ModularIndexing):
-            var, divisor, length = expr.args
-            init_new_vars(var, length)
-            new_vars[var][length][1] = (expr, divisor, length)
-        elif isinstance(V.graph.sizevars.symbolic_hint(expr), FloorDiv):
-            var, divisor = expr.args
-            init_new_vars(var, divisor)
-            # over than 1 node_schedule, var may be deleted in kernel.range_tree_nodes
-            # it shoule be find in range_tree_nodes_removed dict
-            # ========== DYNAMIC SHAPE SUPPORT ==========
-            if (var in kernel.range_tree_nodes):
-                numel = kernel.range_tree_nodes[var].length
-            elif (var in kernel.range_tree_nodes_removed):
-                numel = kernel.range_tree_nodes_removed[var].length
-            else:
-                # Try to extract base_var for composite expressions
-                try:
-                    base_var = _extract_base_symbol(var, kernel)
-                    if base_var in kernel.range_tree_nodes:
-                        numel = kernel.range_tree_nodes[base_var].length
-                    elif base_var in kernel.range_tree_nodes_removed:
-                        numel = kernel.range_tree_nodes_removed[base_var].length
-                    else:
-                        raise RuntimeError(
-                            f"Variable {var} (base_var: {base_var}) not found in range trees.\n"
-                            f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
-                            f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
-                        )
-                except KeyError:
-                    raise RuntimeError(
-                        f"Variable {var} not found in range_tree_nodes or range_tree_nodes_removed.\n"
-                        f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
-                        f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
-                    )
-            # ========== END DYNAMIC SHAPE SUPPORT ==========
-
-            length = expr.eval(numel, divisor)
-            new_vars[var][divisor][0] = (expr, divisor, length)
-
+        
+        hinted_expr = V.graph.sizevars.symbolic_hint(expr)
+        
+        if isinstance(hinted_expr, ModularIndexing):
+            process_modular_indexing(expr)
+        elif isinstance(hinted_expr, FloorDiv):
+            process_floor_div(expr)
         else:
-            for x in expr.args:
-                detect_flattened_axis(V.graph.sizevars.symbolic_hint(x))
+            for arg in expr.args:
+                detect_flattened_axis(V.graph.sizevars.symbolic_hint(arg))
 
-    # add
+    # Traverse expression tree
     if isinstance(index, sympy.core.add.Add):
-        for x in index.args:
-            detect_flattened_axis(x)
+        for arg in index.args:
+            detect_flattened_axis(arg)
     elif isinstance(index, (ModularIndexing, FloorDiv)):
         detect_flattened_axis(index)
-    else:
-        pass
 
-    # make sure FloorDiv, MouldarIndexing must be in-pair
+    # Ensure FloorDiv and ModularIndexing are paired
     for var, divisors in new_vars.items():
-        # ========== DYNAMIC SHAPE SUPPORT ==========
-        if var in kernel.range_tree_nodes:
-            parent_axis = kernel.range_tree_nodes[var]
-        elif var in kernel.range_tree_nodes_removed:
-            parent_axis = kernel.range_tree_nodes_removed[var]
-        else:
-            # Try to extract base_var for composite expressions
-            try:
-                base_var = _extract_base_symbol(var, kernel)
-                if base_var in kernel.range_tree_nodes:
-                    parent_axis = kernel.range_tree_nodes[base_var]
-                elif base_var in kernel.range_tree_nodes_removed:
-                    parent_axis = kernel.range_tree_nodes_removed[base_var]
-                else:
-                    raise RuntimeError(
-                        f"Variable {var} (base_var: {base_var}) not found in range trees.\n"
-                        f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
-                        f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
-                    )
-            except KeyError:
-                raise RuntimeError(
-                    f"Variable {var} not found in range_tree_nodes or range_tree_nodes_removed.\n"
-                    f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
-                    f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
-                )
-        # ========== END DYNAMIC SHAPE SUPPORT ==========
+        parent_axis = _get_parent_axis_for_var(var, kernel)
+        
         for divisor, pair in divisors.items():
-            if not pair[0] and not pair[1]:
-                pass
-            # FloorDiv not inplace
-            elif not pair[0]:
-                _, _, length = pair[1]
+            floor_div, modular_idx = pair
+            
+            # Both missing - nothing to do
+            if floor_div is None and modular_idx is None:
+                continue
+            
+            # FloorDiv missing - create it
+            if floor_div is None:
+                _, _, length = modular_idx
                 expr = FloorDiv(var, length)
                 new_vars[var][divisor][0] = (expr, length, parent_axis.length // length)
-            # ModularIndexing not inplace
-            elif not pair[1]:
+            
+            # ModularIndexing missing - create it
+            elif modular_idx is None:
                 expr = ModularIndexing(var, 1, divisor)
                 new_vars[var][divisor][1] = (expr, 1, divisor)
-            else:
-                pass
 
     return new_vars
 
 
+def _get_range_tree_node(var, kernel):
+    """
+    Get range tree node for a variable, supporting both simple and composite expressions.
+    
+    For composite expressions like x0*coeff, this function returns the base symbol's
+    range tree node. This is semantically correct because:
+    
+    1. **Iteration Space Equivalence**: In flattened dimension scenarios, a composite
+       expression like x0*(((8000*s1 + 59)//60)) represents the same iteration space
+       as the base symbol x0, just with a different stride.
+    
+    2. **Parent Axis Preservation**: The parent axis defines the loop structure and
+       memory access pattern, which is determined by the base symbol's range tree node.
+    
+    3. **Lookup Correctness**: When calling old_node.parent.lookup(divisor, length),
+       the lookup is based on divisor and length, not on the original var expression.
+       The parent's lookup method creates new iteration ranges that are independent
+       of whether var was a simple symbol or composite expression.
+    
+    **Important**: This function should only be used when the composite expression
+    represents a flattened dimension reconstruction scenario, where the base symbol's
+    iteration structure is the correct reference.
+    
+    Args:
+        var: Variable (may be simple symbol or composite expression)
+        kernel: NPUKernel instance
+        
+    Returns:
+        IterationRangesEntry for the variable (or its base symbol for composite expressions)
+        
+    Raises:
+        RuntimeError: If variable cannot be found in range trees
+    """
+    if var in kernel.range_tree_nodes:
+        return kernel.range_tree_nodes[var]
+    if var in kernel.range_tree_nodes_removed:
+        return kernel.range_tree_nodes_removed[var]
+    
+    base_var = _extract_base_symbol(var, kernel)
+    if base_var in kernel.range_tree_nodes:
+        return kernel.range_tree_nodes[base_var]
+    if base_var in kernel.range_tree_nodes_removed:
+        return kernel.range_tree_nodes_removed[base_var]
+    
+    raise RuntimeError(
+        f"Variable {var} not found in range trees.\n"
+        f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
+        f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
+    )
+
+
+def _process_axis_pair(key, index, old_node, pair, var):
+    """
+    Process a single FloorDiv/ModularIndexing pair and update indexing.
+    
+    This function handles the reconstruction of flattened dimensions by:
+    1. Creating new range tree nodes for each axis in the pair
+    2. Substituting the original expressions with new node symbols
+    3. Recording the substitution for later use
+    
+    Args:
+        key: Indexing key (used for debugging)
+        index: Current index expression
+        old_node: Parent range tree node (from _get_range_tree_node)
+        pair: [FloorDiv_tuple, ModularIndexing_tuple] list where:
+            - FloorDiv_tuple: (expr, divisor, length) or None
+            - ModularIndexing_tuple: (expr, divisor, length) or None
+        var: Variable name for substitution tracking (may be composite expression)
+        
+    Returns:
+        Updated index expression after substitution
+        
+    Note:
+        The `var` parameter is used as a key in range_tree_nodes_substituted.
+        For composite expressions, this stores the substitution under the
+        composite expression key, which is correct for later lookup in
+        substituted_dims_in_indexing.
+    """
+    new_var_expr = sympy.Integer(0)
+    origin_axis_length = 0
+    
+    for axis in pair:
+        if axis is None:
+            continue
+            
+        expr, divisor, length = axis
+        
+        # Lookup or create new range tree node
+        # This may raise KeyError if the parent doesn't support the divisor/length
+        try:
+            new_node = old_node.parent.lookup(divisor, length)
+        except Exception as e:
+            raise RuntimeError(
+                f"Failed to lookup range tree node for divisor={divisor}, length={length}.\n"
+                f"Parent node: {old_node}\n"
+                f"Expression: {expr}\n"
+                f"Original error: {e}"
+            ) from e
+        
+        # Substitute expression with new node symbol
+        index = index.subs(expr, new_node.symbol())
+        
+        if isinstance(expr, FloorDiv):
+            new_var_expr = new_var_expr + new_node.symbol() * divisor
+            origin_axis_length = divisor * length
+        elif isinstance(expr, ModularIndexing):
+            new_var_expr = new_var_expr + new_node.symbol()
+        
+        V.kernel.expr_substituted[expr] = new_node.symbol()
+    
+    # Record substitution for later use in substituted_dims_in_indexing
+    if var not in V.kernel.range_tree_nodes_substituted:
+        V.kernel.range_tree_nodes_substituted[var] = []
+    V.kernel.range_tree_nodes_substituted[var].append((origin_axis_length, new_var_expr))
+    
+    return index
+
+
 def rebuild_flattened_dims(indexing):
-    def rebuild_flattened_dim(key, index, old_node, flatten_dim, var):
-        for _, pair in flatten_dim.items():
-            new_var_expr = sympy.Integer(0)
-            origin_axis_length = 0
-            pair_is_valid = True
-            # don't create duplicated axis, e.g. y1:1024, y1 % 1024 is duplicated
-            expr, divisor, length = pair[1]
-            if not old_node.parent.duplicated_check(divisor, length):
-                if expr not in V.kernel.expr_substituted:
-                    V.kernel.expr_substituted[expr] = old_node.symbol()
-                break
-
-            for axis in pair:
-                expr, divisor, length = axis
-                # 3. try to rebuild the axis in kernel
-                new_node = old_node.parent.lookup(divisor, length)
-
-                # 4. substitute div/mod expression in indexing
-                index = index.subs(expr, new_node.symbol())
-                indexing[key] = index
-                if isinstance(expr, FloorDiv):
-                    new_var_expr = new_var_expr + new_node.symbol() * divisor
-                    origin_axis_length = divisor * length
-                elif isinstance(expr, ModularIndexing):
-                    new_var_expr = new_var_expr + new_node.symbol()
-                V.kernel.expr_substituted[expr] = new_node.symbol()
-
-            if var not in V.kernel.range_tree_nodes_substituted:
-                V.kernel.range_tree_nodes_substituted[var] = []
-            V.kernel.range_tree_nodes_substituted[var].append((origin_axis_length, new_var_expr))
-
-    def find_index_in_substitute(index, kernel):
-        return any([index.find(key) for key in kernel.expr_substituted.keys()])
-
+    """
+    Rebuild flattened dimensions in indexing expressions.
+    
+    This function detects and rebuilds dimensions that were flattened during
+    code generation. It handles both static and dynamic shapes.
+    
+    Process:
+        1. Detect flattened dimensions from indexing expressions
+        2. For each flattened dimension, rebuild the original axis structure
+        3. Substitute the expressions in the indexing
+    
+    Args:
+        indexing: Dictionary mapping keys to index expressions
+        
+    Note:
+        The `pair` structure from detect_flattened_dims is:
+        [FloorDiv_tuple, ModularIndexing_tuple]
+        
+        Where each tuple is: (expr, divisor, length)
+        - expr: The FloorDiv or ModularIndexing expression
+        - divisor: The divisor used in the expression
+        - length: The length of the resulting dimension
+        
+        For a flattened dimension like (x // 128) * 128 + (x % 128):
+        - FloorDiv_tuple: (FloorDiv(x, 128), 128, length1)
+        - ModularIndexing_tuple: (ModularIndexing(x, 0, 127), 128, 128)
+    """
     kernel = V.kernel
+    
     for key, index in indexing.items():
-        # 1. try to find out flattened axis from indexing
         flatten_dims = detect_flattened_dims(kernel, index)
-        # 2. try to rebuild these flattened dims
+        
         for var, flatten_dim in flatten_dims.items():
-            # ========== DYNAMIC SHAPE SUPPORT ==========
-            if (var in kernel.range_tree_nodes):
-                old_node = kernel.range_tree_nodes[var]
-            elif (var in kernel.range_tree_nodes_removed):
-                old_node = kernel.range_tree_nodes_removed[var]
-            else:
-                # Try to extract base_var for composite expressions
-                try:
-                    base_var = _extract_base_symbol(var, kernel)
-                    if base_var in kernel.range_tree_nodes:
-                        old_node = kernel.range_tree_nodes[base_var]
-                    elif base_var in kernel.range_tree_nodes_removed:
-                        old_node = kernel.range_tree_nodes_removed[base_var]
-                    else:
-                        raise RuntimeError(
-                            f"Variable {var} found in flatten_dims but not in range trees.\n"
-                            f"This indicates inconsistency between detect_flattened_dims "
-                            f"and rebuild_flattened_dims."
-                        )
-                except KeyError:
-                    raise RuntimeError(
-                        f"Variable {var} found in flatten_dims but not in range trees.\n"
-                        f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
-                        f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
-                    )
-            # ========== END DYNAMIC SHAPE SUPPORT ==========
-
-            rebuild_flattened_dim(key, index, old_node, flatten_dim, var)
-
-        if find_index_in_substitute(index, kernel):
-            new_index = sympy_subs(index, kernel.expr_substituted)
-            indexing[key] = new_index
+            old_node = _get_range_tree_node(var, kernel)
+            
+            for divisor, pair in flatten_dim.items():
+                floor_div, modular_idx = pair
+                
+                # Skip if both are None (shouldn't happen after detect_flattened_dims)
+                if floor_div is None and modular_idx is None:
+                    continue
+                
+                # Use ModularIndexing tuple for duplicated_check
+                # pair[1] is ModularIndexing_tuple: (expr, divisor, length)
+                if modular_idx is not None:
+                    expr, _, length = modular_idx
+                elif floor_div is not None:
+                    # If only FloorDiv exists, use its info
+                    expr, _, length = floor_div
+                else:
+                    continue
+                
+                # Check if this dimension already exists
+                if not old_node.parent.duplicated_check(divisor, length):
+                    if expr not in kernel.expr_substituted:
+                        kernel.expr_substituted[expr] = old_node.symbol()
+                    continue
+                
+                # Process the axis pair
+                index = _process_axis_pair(key, index, old_node, pair, var)
+                indexing[key] = index
+        
+        # Apply all substitutions
+        if any(index.find(k) for k in kernel.expr_substituted.keys()):
+            indexing[key] = sympy_subs(index, kernel.expr_substituted)
 
 
 def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substituted):
