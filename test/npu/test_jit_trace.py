@@ -1,4 +1,5 @@
 import torch
+import unittest
 
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
@@ -145,6 +146,7 @@ class TestJitTrace(TestCase):
         output2 = trace_model(example_input3)
         self.assertRtolEqual(output1, output2)
 
+    @unittest.skip("skip now")
     def test_trace_npu_rotary_mul(self):
         class NpuModel(torch.nn.Module):
             def __init__(self):

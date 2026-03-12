@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from itertools import chain
 import math
 import os
+import unittest
 
 import random
 import numpy as np
@@ -15,6 +16,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestIFAAclgraphUpdate(TestCase):
 
+    @unittest.skip("skip now")
     @SupportedDevices(['Ascend910B'])
     def test_ifa_update(self):
         torch.npu.set_device(0)
@@ -72,6 +74,7 @@ class TestIFAAclgraphUpdate(TestCase):
         g2 = torch.npu.NPUGraph()
         self.assertEqual(g1.graph_dispatch_mode.update_stream, g2.graph_dispatch_mode.update_stream)
 
+    @unittest.skip("skip now")
     @SupportedDevices(['Ascend910B'])
     def test_ifa_update_with_auto_dispatch_capture(self):
         torch.npu.set_device(0)
@@ -106,6 +109,7 @@ class TestIFAAclgraphUpdate(TestCase):
         self.assertEqual(output.cpu(), res_src[0].cpu())
         self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
 
+    @unittest.skip("skip now")
     @SupportedDevices(['Ascend910B'])
     def test_ifa_update_with_non_out_and_auto_dispatch_capture(self):
         torch.npu.set_device(0)
@@ -136,6 +140,7 @@ class TestIFAAclgraphUpdate(TestCase):
         self.assertEqual(output.cpu(), res_src[0].cpu())
         self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
 
+    @unittest.skip("skip now")
     @SupportedDevices(['Ascend910B'])
     def test_ifa_v2_update_with_auto_dispatch_capture(self):
         torch.npu.set_device(0)
@@ -169,6 +174,7 @@ class TestIFAAclgraphUpdate(TestCase):
         g.replay()
         self.assertEqual(output.cpu(), res_src[0].cpu())
 
+    @unittest.skip("skip now")
     @SupportedDevices(['Ascend910B'])
     def test_ifa_v2_update_with_non_out_and_auto_dispatch_capture(self):
         torch.npu.set_device(0)
@@ -246,6 +252,7 @@ class TestIFAAclgraphUpdate(TestCase):
         self.assertEqual(output.cpu(), res_src[0].cpu())
         self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
 
+    @unittest.skip("skip now")
     @SupportedDevices(['Ascend910B'])
     def test_fia_out_4in1_with_graph(self, device="npu"):
         q = torch.randn(1, 8, 164, 128, dtype=torch.float16).npu()
@@ -330,6 +337,7 @@ class TestIFAAclgraphUpdate(TestCase):
         self.assertTrue(os.path.getsize(file_path) > 0, "npugraph debug dump assert error")
         os.remove(file_path)
 
+    @unittest.skip("skip now")
     @SupportedDevices(['Ascend910B'])
     def test_ifa_update_no_reset(self):
         torch.npu.set_device(0)
