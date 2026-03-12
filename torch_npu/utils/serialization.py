@@ -131,6 +131,8 @@ def _update_cpu_remap_info(map_location):
     if isinstance(map_location, (str, torch.device)) and 'cpu' in str(map_location):
         RE_MAP_CPU = True
 
+def _is_path(name_or_buffer) -> TypeGuard[Union[str, os.PathLike]]:
+    return isinstance(name_or_buffer, (str, os.PathLike))
 
 def load(
     f: FileLike,
@@ -238,11 +240,10 @@ def load(
                     opened_file.seek(orig_position)
                     return torch.jit.load(opened_file, map_location=map_location)
                 if mmap:
-                    if not isinstance(f, str):
-                        raise TypeError("f must be a string filename in order to use mmap argument" +
-                                        pta_error(ErrCode.TYPE))
+                    if not _is_path(f):
+                        raise ValueError("f must be a file path in order to use the mmap argument")
                     size = os.path.getsize(f)
-                    overall_storage = torch.UntypedStorage.from_file(f, False, size)
+                    overall_storage = torch.UntypedStorage.from_file(os.fspath(f), False, size)
                 if weights_only:
                     try:
                         return _load(opened_zipfile, map_location, _weights_only_unpickler,
