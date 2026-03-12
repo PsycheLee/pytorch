@@ -9,6 +9,7 @@ on:
 
 jobs:
   lint:
+    if: github.repository_owner == 'pytorch-npu'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -3,9 +3,8 @@ torch_npu Spin Commands
 
 提供 lint 相关的 spin 命令，基于 PyTorch 官方配置适配。
 """
+
 import subprocess
-import sys
-from pathlib import Path
 
 import click
 import spin
@@ -18,6 +17,19 @@ VERY_FAST_LINTERS = {
     "SPACES",
     "TABS",
     "TYPEIGNORE",
+    "EXEC",
+    "TYPENOSKIP",
+    # Recommended linters from PyTorch comparison
+    "PYPIDEP",
+    "ROOT_LOGGING",
+    "DEPLOY_DETECTION",
+    "CONTEXT_DECORATOR",
+    # COPYRIGHT - disabled (grep_linter doesn't support inverse matching)
+    "ONCE_FLAG",
+    "CALL_ONCE",
+    # NPU Ascend Runtime API checkers
+    "RAWNPUDEVICE",
+    "RAWNPUSTREAM",
 }
 
 
@@ -26,6 +38,16 @@ FAST_LINTERS = {
     "CMAKE",
     "RUFF",
     "SHELLCHECK",
+    "CODESPELL",
+    "PYPROJECT",
+    "LINTRUNNER_VERSION",
+    "CMAKE_MINIMUM_REQUIRED",
+    "GHA",
+    "WORKFLOWSYNC",
+    "NO_WORKFLOWS_ON_FORK",
+    "TESTOWNERS",
+    "HEADER_ONLY_LINTER",
+    "NATIVEFUNCTIONS",
 }
 
 
@@ -36,6 +58,12 @@ SLOW_LINTERS = {
     "CLANGTIDY",
     "FLAKE8",
     "PYFMT",
+    "PYREFLY",
+    "IMPORT_LINTER",
+    "DOCSTRING_LINTER",
+    "SET_LINTER",
+    "TEST_HAS_MAIN",
+    "TEST_DEVICE_BIAS",
 }
 
 
@@ -167,3 +195,11 @@ def quicklint(ctx, *, lintrunner_args, apply_patches, **kwargs):
         cmd += ["--apply-patches"]
     cmd += list(lintrunner_args)
     spin.util.run(cmd)
+
+
+@click.command()
+@click.argument("lintrunner_args", metavar="", nargs=-1)
+@click.pass_context
+def quickfix(ctx, *, lintrunner_args, **kwargs):
+    """Autofix changed files."""
+    ctx.invoke(quicklint, apply_patches=True, lintrunner_args=lintrunner_args)

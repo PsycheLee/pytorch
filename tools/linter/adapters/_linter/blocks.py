@@ -70,8 +70,9 @@ def _make_block(pf: PythonFile, begin: int) -> Block:
         elif not end:
             if t.type == token.INDENT:
                 end = pf.indent_to_dedent[i]
-                while is_empty(pf.tokens[end := end - 1]):
-                    pass
+                end = end - 1
+                while is_empty(pf.tokens[end]):
+                    end = end - 1
             elif t.string == "...":
                 end = i
         elif t.type == token.STRING:

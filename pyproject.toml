@@ -133,6 +133,14 @@ keep-runtime-typing = true
 ]
 
 # =============================================================================
+# Codespell Configuration
+# =============================================================================
+
+[tool.codespell]
+ignore-words-list = "alog,cann,coo,froms,hist,nd,nin,tne,shs"
+skip = "*.lock,*.patch,*.svg,package-lock.json"
+
+# =============================================================================
 # Spin Configuration
 # =============================================================================
 
@@ -140,8 +148,9 @@ keep-runtime-typing = true
 package = 'torch_npu'
 
 [tool.spin.commands]
-"Build" = [
+"Lint" = [
     ".spin/cmds.py:lint",
     ".spin/cmds.py:fixlint",
     ".spin/cmds.py:quicklint",
+    ".spin/cmds.py:quickfix",
 ]
