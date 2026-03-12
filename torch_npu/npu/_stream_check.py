@@ -102,20 +102,6 @@ class NPUEventHandler(csan.EventHandler):
         super().__init__()
         self.check_record_stream = check_record_stream
         self._npu_tensors_accessed: dict[int, NPUTensorInfo] = {}
-        # Track streams that have explicitly waited for other streams via wait_stream
-        # Key: stream_id, Value: set of streams it has waited for
-        self._explicit_wait_streams: dict[int, set[int]] = {}
-
-    def _handle_stream_wait(self, waiting_stream: int, target_stream: int) -> None:
-        """Track explicit wait_stream calls.
-        
-        This is called when usage_stream.wait_stream(creation_stream) is invoked.
-        It indicates the user explicitly knows about cross-stream usage and will
-        properly manage memory safety.
-        """
-        if waiting_stream not in self._explicit_wait_streams:
-            self._explicit_wait_streams[waiting_stream] = set()
-        self._explicit_wait_streams[waiting_stream].add(target_stream)
 
     def _handle_memory_allocation(self, data_ptr: int) -> None:
         """Override to record allocation stream at allocation time."""
@@ -217,19 +203,14 @@ class NPUEventHandler(csan.EventHandler):
             if info.allocation_stream != stream:
                 if stream not in info.recorded_streams:
                     # Check if creation stream has been synced to wait for usage stream
-                    # Only THIS can replace record_stream
+                    # This can be done via:
+                    # - creation_stream.wait_stream(usage_stream)
+                    # - creation_stream.wait_event(event)
+                    # Either way, user manually manages memory safety
                     if self._is_creation_stream_synced_to_usage(
                         info.allocation_stream, stream
                     ):
-                        # Creation stream already waits for usage stream, no need for record_stream
-                        continue
-                    
-                    # Check if usage stream has EXPLICITLY waited for creation stream via wait_stream
-                    # This indicates user explicitly knows about cross-stream usage
-                    if self._is_explicit_wait_stream_to_creation(
-                        info.allocation_stream, stream
-                    ):
-                        # User explicitly called wait_stream, they will manage memory safety
+                        # Creation stream waits for usage stream, no need for record_stream
                         continue
                     
                     # No proper synchronization, report error
@@ -260,35 +241,17 @@ class NPUEventHandler(csan.EventHandler):
     ) -> bool:
         """Check if creation stream has been synchronized to wait for usage stream.
         
-        This means: creation_stream.wait_stream(usage_stream) or equivalent was called.
+        This can be done via:
+        - creation_stream.wait_stream(usage_stream)
+        - creation_stream.wait_event(event) where event was recorded on usage_stream
         
-        Only THIS can replace record_stream because:
-        - When tensor is deallocated on creation_stream
-        - The creation_stream will wait for usage_stream to complete
-        - So memory won't be reused prematurely
+        Either way, user manually manages memory safety and record_stream is not needed.
         """
         try:
             creation_state = self.syncs.current_sync_states.get(creation_stream, {})
             return creation_state.get(usage_stream, -1) >= 0
         except (AttributeError, KeyError):
             return False
-
-    def _is_explicit_wait_stream_to_creation(
-        self, creation_stream: int, usage_stream: int
-    ) -> bool:
-        """Check if usage stream has EXPLICITLY waited for creation stream via wait_stream.
-        
-        Note: This only tracks explicit wait_stream() calls, NOT wait_event() or synchronize().
-        
-        When user explicitly calls usage_stream.wait_stream(creation_stream), they are
-        aware of cross-stream usage and will properly manage memory safety (by calling
-        creation_stream.wait_stream(usage_stream) before deallocating).
-        
-        This is different from wait_event() which might just be for data race resolution.
-        """
-        if usage_stream in self._explicit_wait_streams:
-            return creation_stream in self._explicit_wait_streams[usage_stream]
-        return False
 
 
     def _handle_record_stream(self, data_ptr: int, stream: int) -> None:
@@ -373,45 +336,6 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
             "adaptive_avg_pool2d", "batch_norm",
             "log_softmax", "nll_loss", "to"
         ]
-        # Monkey-patch wait_stream to track explicit calls
-        self._original_wait_stream = None
-        if check_record_stream:
-            self._patch_wait_stream()
-
-    def _patch_wait_stream(self):
-        """Monkey-patch Stream.wait_stream to track explicit calls."""
-        import torch_npu.npu.streams as streams
-        
-        original_wait_stream = streams.Stream.wait_stream
-        self._original_wait_stream = original_wait_stream
-        event_handler = self.event_handler
-        
-        def patched_wait_stream(self, stream):
-            # Track the explicit wait_stream call
-            if hasattr(event_handler, '_handle_stream_wait'):
-                try:
-                    waiting_stream = int(self.npu_stream)
-                    target_stream = int(stream.npu_stream)
-                    event_handler._handle_stream_wait(waiting_stream, target_stream)
-                except Exception:
-                    pass
-            # Call original method
-            return original_wait_stream(self, stream)
-        
-        streams.Stream.wait_stream = patched_wait_stream
-
-    def _unpatch_wait_stream(self):
-        """Restore original wait_stream method."""
-        if self._original_wait_stream is not None:
-            import torch_npu.npu.streams as streams
-            streams.Stream.wait_stream = self._original_wait_stream
-            self._original_wait_stream = None
-
-    def __del__(self):
-        try:
-            self._unpatch_wait_stream()
-        except Exception:
-            pass
 
     def enable_autograd(self, aten_api):
         if aten_api in self.npu_adjust_autograd:
