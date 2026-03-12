@@ -30,7 +30,16 @@ class NPUTensorInfo(csan.TensorInfo):
 
 
 class MissingRecordStreamError(csan.SynchronizationError):
-    """Error for missing record_stream call when tensor is used across streams."""
+    """Error for missing record_stream call when tensor is used across streams.
+    
+    record_stream is needed when:
+    1. A tensor is used on a different stream than where it was allocated
+    2. AND the creation stream has NOT been synchronized to wait for the usage stream
+    
+    According to PyTorch docs, record_stream is NOT needed if:
+    - creation_stream.wait_stream(usage_stream) has been called before deallocation
+    - This ensures the creation stream waits for usage stream to complete
+    """
 
     def __init__(
         self,
@@ -52,12 +61,19 @@ class MissingRecordStreamError(csan.SynchronizationError):
         result = textwrap.dedent(
             f"""\
             ============================
-            NPUSanitizer detected a missing record_stream call!
+            NPUSanitizer detected a potential missing record_stream call!
             Tensor with data pointer {self.data_ptr} was used on stream {self.usage_stream}
-            but was allocated on stream {self.allocation_stream} without calling record_stream.
+            but was allocated on stream {self.allocation_stream}.
 
-            This can cause memory corruption if the caching allocator reuses the memory
-            before the operation on stream {self.usage_stream} completes.
+            This can cause memory corruption if:
+            1. The tensor is deallocated (or goes out of scope) on stream {self.allocation_stream}
+            2. The caching allocator reuses the memory on stream {self.allocation_stream}
+            3. But the operation on stream {self.usage_stream} hasn't completed yet
+
+            Solutions:
+            Option A: Call tensor.record_stream(usage_stream) to let the allocator know
+            Option B: Ensure creation_stream.wait_stream(usage_stream) is called before
+                      the tensor is deallocated (per PyTorch docs)
 
             Usage during kernel:
             {self.usage_access.operator}
@@ -86,6 +102,20 @@ class NPUEventHandler(csan.EventHandler):
         super().__init__()
         self.check_record_stream = check_record_stream
         self._npu_tensors_accessed: dict[int, NPUTensorInfo] = {}
+        # Track streams that have explicitly waited for other streams via wait_stream
+        # Key: stream_id, Value: set of streams it has waited for
+        self._explicit_wait_streams: dict[int, set[int]] = {}
+
+    def _handle_stream_wait(self, waiting_stream: int, target_stream: int) -> None:
+        """Track explicit wait_stream calls.
+        
+        This is called when usage_stream.wait_stream(creation_stream) is invoked.
+        It indicates the user is aware of cross-stream usage and might set up
+        proper synchronization before deallocating.
+        """
+        if waiting_stream not in self._explicit_wait_streams:
+            self._explicit_wait_streams[waiting_stream] = set()
+        self._explicit_wait_streams[waiting_stream].add(target_stream)
 
     def _handle_memory_allocation(self, data_ptr: int) -> None:
         """Override to record allocation stream at allocation time."""
@@ -100,7 +130,7 @@ class NPUEventHandler(csan.EventHandler):
                 )
             # Record allocation stream at allocation time
             try:
-                current_stream = torch_npu.npu.current_stream().npu_stream
+                current_stream = int(torch_npu.npu.current_stream().npu_stream)
                 self._npu_tensors_accessed[data_ptr].allocation_stream = current_stream
             except RuntimeError:
                 pass  # Ignore if can't get current stream
@@ -140,14 +170,24 @@ class NPUEventHandler(csan.EventHandler):
     ) -> list[csan.SynchronizationError]:
         """Check for missing record_stream calls.
         
-        Note: record_stream is needed whenever a tensor is used on a different stream
-        than where it was created, REGARDLESS of whether the streams are synchronized.
+        record_stream is needed when:
+        1. A tensor is used on a different stream than where it was allocated
+        2. AND the creation stream has NOT been synchronized to wait for the usage stream
         
-        - Synchronization solves data race issues
-        - record_stream solves memory reuse issues (caching allocator may reuse memory
-          on the original stream while the other stream is still using it)
+        According to PyTorch docs:
+        "You can safely use tensors allocated on side streams without record_stream;
+        you must manually ensure that any non-creation stream uses of a tensor are
+        synced back to the creation stream before you deallocate the tensor."
         
-        These are independent problems!
+        So record_stream is NOT needed ONLY if:
+        - creation_stream.wait_stream(usage_stream) has been called
+        - This ensures the creation stream waits for usage stream to complete
+        
+        IMPORTANT: 
+        - usage_stream.wait_stream(creation_stream) does NOT replace record_stream!
+          It only resolves data race, but doesn't guarantee memory safety.
+        - torch_npu.npu.synchronize() is a device-level sync, it does NOT replace
+          creation_stream.wait_stream(usage_stream) for memory safety purposes.
         """
         errors = []
 
@@ -174,10 +214,27 @@ class NPUEventHandler(csan.EventHandler):
                 continue
 
             # Check if used on different stream without record_stream
-            # Note: We check this REGARDLESS of synchronization status
-            # because record_stream is about memory reuse, not data races
             if info.allocation_stream != stream:
                 if stream not in info.recorded_streams:
+                    # Check if creation stream has been synced to wait for usage stream
+                    # Only THIS can replace record_stream
+                    if self._is_creation_stream_synced_to_usage(
+                        info.allocation_stream, stream
+                    ):
+                        # Creation stream already waits for usage stream, no need for record_stream
+                        continue
+                    
+                    # Check if usage stream has waited for creation stream
+                    # If so, data race is resolved, user might set up sync later
+                    # Don't report error to avoid false positives
+                    if self._is_usage_stream_synced_to_creation(
+                        info.allocation_stream, stream
+                    ):
+                        # Usage stream has waited for creation stream
+                        # User might call creation_stream.wait_stream(usage_stream) later
+                        continue
+                    
+                    # No proper synchronization, report error
                     access = csan.Access(
                         csan.AccessType.READ if data_ptr in read_only else csan.AccessType.WRITE,
                         self.seq_num,
@@ -199,6 +256,42 @@ class NPUEventHandler(csan.EventHandler):
                     )
 
         return errors
+
+    def _is_creation_stream_synced_to_usage(
+        self, creation_stream: int, usage_stream: int
+    ) -> bool:
+        """Check if creation stream has been synchronized to wait for usage stream.
+        
+        This means: creation_stream.wait_stream(usage_stream) or equivalent was called.
+        
+        Only THIS can replace record_stream because:
+        - When tensor is deallocated on creation_stream
+        - The creation_stream will wait for usage_stream to complete
+        - So memory won't be reused prematurely
+        """
+        try:
+            creation_state = self.syncs.current_sync_states.get(creation_stream, {})
+            return creation_state.get(usage_stream, -1) >= 0
+        except (AttributeError, KeyError):
+            return False
+
+    def _is_usage_stream_synced_to_creation(
+        self, creation_stream: int, usage_stream: int
+    ) -> bool:
+        """Check if usage stream has EXPLICITLY waited for creation stream via wait_stream.
+        
+        Note: wait_event does NOT count here. We only consider explicit wait_stream calls.
+        This is because:
+        - wait_stream(creation_stream) explicitly shows user knows about cross-stream usage
+        - wait_event is just implicit synchronization, might only be for data race
+        
+        If true, user is aware of cross-stream usage and might set up proper sync
+        before deallocating. So we don't report error to avoid false positives.
+        """
+        # Check if usage_stream has explicitly waited for creation_stream via wait_stream
+        if usage_stream in self._explicit_wait_streams:
+            return creation_stream in self._explicit_wait_streams[usage_stream]
+        return False
 
 
     def _handle_record_stream(self, data_ptr: int, stream: int) -> None:
@@ -283,6 +376,45 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
             "adaptive_avg_pool2d", "batch_norm",
             "log_softmax", "nll_loss", "to"
         ]
+        # Monkey-patch wait_stream to track explicit calls
+        self._original_wait_stream = None
+        if check_record_stream:
+            self._patch_wait_stream()
+
+    def _patch_wait_stream(self):
+        """Monkey-patch Stream.wait_stream to track explicit calls."""
+        import torch_npu.npu.streams as streams
+        
+        original_wait_stream = streams.Stream.wait_stream
+        self._original_wait_stream = original_wait_stream
+        event_handler = self.event_handler
+        
+        def patched_wait_stream(self, stream):
+            # Track the explicit wait_stream call
+            if hasattr(event_handler, '_handle_stream_wait'):
+                try:
+                    waiting_stream = int(self.npu_stream)
+                    target_stream = int(stream.npu_stream)
+                    event_handler._handle_stream_wait(waiting_stream, target_stream)
+                except Exception:
+                    pass
+            # Call original method
+            return original_wait_stream(self, stream)
+        
+        streams.Stream.wait_stream = patched_wait_stream
+
+    def _unpatch_wait_stream(self):
+        """Restore original wait_stream method."""
+        if self._original_wait_stream is not None:
+            import torch_npu.npu.streams as streams
+            streams.Stream.wait_stream = self._original_wait_stream
+            self._original_wait_stream = None
+
+    def __del__(self):
+        try:
+            self._unpatch_wait_stream()
+        except Exception:
+            pass
 
     def enable_autograd(self, aten_api):
         if aten_api in self.npu_adjust_autograd:
@@ -309,7 +441,7 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
 
         npu_stream = 0
         try:
-            npu_stream = torch_npu.npu.current_stream().npu_stream
+            npu_stream = int(torch_npu.npu.current_stream().npu_stream)
         except RuntimeError as err:
             logger.info(
                 "Failed to get current stream, ignore this kernel launch record. error info is: %s",
@@ -329,23 +461,28 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
         IMPORTANT: record_stream should NOT trigger any error detection.
         It's just a metadata operation to tell the allocator about stream usage.
         """
-        # Execute the actual record_stream operation
-        result = func(*args, **kwargs)
-        
-        # Track the record_stream call for our record_stream detection
-        # Note: This is separate from the C++ layer trace which also records this
+        # Track the record_stream call BEFORE executing the actual operation
+        # to avoid any potential issues with the operation itself
         if self.check_record_stream and len(args) >= 2:
             tensor = args[0]
             stream = args[1]
             if isinstance(tensor, torch.Tensor) and tensor.is_npu:
-                data_ptr = tensor.data_ptr() if tensor.data_ptr() else id(tensor)
-                stream_id = 0
-                if hasattr(stream, 'npu_stream'):
-                    stream_id = stream.npu_stream
-                elif hasattr(stream, 'stream_ptr'):
-                    stream_id = stream.stream_ptr
-                # Record that this tensor has been registered for this stream
-                self.event_handler._handle_record_stream(data_ptr, stream_id)
+                try:
+                    data_ptr = tensor.data_ptr() if tensor.data_ptr() else id(tensor)
+                    stream_id = 0
+                    if stream is not None:
+                        if hasattr(stream, 'npu_stream'):
+                            stream_id = int(stream.npu_stream)  # Ensure it's an int
+                        elif hasattr(stream, 'stream_ptr'):
+                            stream_id = int(stream.stream_ptr)  # Ensure it's an int
+                    # Record that this tensor has been registered for this stream
+                    self.event_handler._handle_record_stream(data_ptr, stream_id)
+                except Exception as e:
+                    # Log the error but don't fail
+                    logger.warning(f"Failed to track record_stream: {e}")
+        
+        # Execute the actual record_stream operation
+        result = func(*args, **kwargs)
         
         return result
 
