@@ -359,15 +359,21 @@ def _register_npu_inductor_fallbacks():
         if len(inputs) == 1:
             return clone(inputs[0])
             
-        new_inputs = []
-        for inp in inputs:
-            if inp.get_dtype() == torch.float64:
-                new_inputs.append(to_dtype(inp, torch.float32))
-            else:
-                new_inputs.append(inp)
-        inputs = new_inputs
+        def _is_dynamic(shape):
+            return any(isinstance(s, (sympy.Symbol, sympy.Expr)) for s in shape)
 
-        return fallback_handler(aten.cat.default)(inputs, dim)
+        is_dynamic = any(_is_dynamic(inp.get_size()) for inp in inputs)
+
+        if is_dynamic or has_fp64:    
+            new_inputs = []
+            for inp in inputs:
+                if inp.get_dtype() == torch.float64:
+                    new_inputs.append(to_dtype(inp, torch.float32))
+                else:
+                    new_inputs.append(inp)
+            inputs = new_inputs
+
+            return fallback_handler(aten.cat.default)(inputs, dim)
 
         if lowering_cat_with_concat_kernel:
             def is_reindex_view(x) -> bool:
