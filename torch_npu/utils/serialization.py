@@ -416,6 +416,24 @@ def _npu_save(
                 storage = new_storage
             else:
                 storage = storage.cpu()
+        # Fallback for cases where tensor reduce path has already materialized
+        # NPU tensors as CPU storages before reaching _npu_save.
+        if storage.device.type == "cpu":
+            from torch.utils.serialization import config
+            acc = torch.accelerator.current_accelerator(check_available=True)
+            if (
+                config.save.use_pinned_memory_for_d2h
+                and acc is not None
+                and acc.type == "npu"
+                and num_bytes > 0
+                and hasattr(storage, "is_pinned")
+                and not storage.is_pinned(device=acc.type)
+            ):
+                new_storage = torch.empty(
+                    num_bytes, dtype=torch.uint8, device="cpu", pin_memory=True
+                ).untyped_storage()
+                new_storage.copy_(storage)
+                storage = new_storage
         # Now that it is on the CPU we can directly copy it into the zip file
         zip_file.write_record(name, storage, num_bytes)
 
