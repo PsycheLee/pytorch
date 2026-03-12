@@ -3,7 +3,7 @@ import os
 import itertools
 from math import gcd
 import sympy
-from sympy import Integer
+from sympy import Integer, Symbol, Mul, Add
 import torch
 from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv, sympy_product)
 from torch._inductor.scheduler import SchedulerNode
@@ -67,7 +67,174 @@ def num_splits(
     return ReductionHint.DEFAULT, 1
 
 
+def _simplify_dynamic_coeff(expr, kernel):
+    """
+    Simplify expressions with dynamic coefficients.
+    
+    Pattern: x0 * ((a*s + b)//c)
+    Where:
+      - x0: base symbol
+      - a: stride (constant)
+      - s: dynamic symbol (e.g., batch size)
+      - b, c: constants
+    
+    Strategy:
+      1. Use size_hint to get concrete value of s
+      2. Calculate ((a*s + b)//c)
+      3. If result is constant, simplify to x0 * constant
+    
+    Args:
+        expr: Sympy expression to simplify
+        kernel: NPUKernel instance
+        
+    Returns:
+        Simplified expression or original if cannot simplify
+    """
+    if not isinstance(expr, Mul):
+        return expr
+    
+    factors = expr.args
+    base_symbol = None
+    coeff_expr = None
+    
+    for factor in factors:
+        if isinstance(factor, Symbol):
+            base_symbol = factor
+        elif isinstance(factor, FloorDiv):
+            coeff_expr = factor
+        elif factor.is_number:
+            return expr
+    
+    if base_symbol is None or coeff_expr is None:
+        return expr
+    
+    if not isinstance(coeff_expr, FloorDiv):
+        return expr
+    
+    inner_expr, divisor = coeff_expr.args
+    
+    if not isinstance(inner_expr, Add):
+        return expr
+    
+    terms = inner_expr.args
+    dynamic_term = None
+    constant_term = None
+    
+    for term in terms:
+        if term.is_number:
+            constant_term = term
+        elif isinstance(term, Mul):
+            dynamic_term = term
+    
+    if dynamic_term is None:
+        return expr
+    
+    dynamic_symbols = dynamic_term.free_symbols
+    if len(dynamic_symbols) != 1:
+        return expr
+    
+    dynamic_sym = list(dynamic_symbols)[0]
+    
+    if V.graph and hasattr(V.graph, 'sizevars'):
+        try:
+            concrete_value = V.graph.sizevars.size_hint(dynamic_sym, fallback=None)
+            if concrete_value is not None:
+                substituted = inner_expr.subs(dynamic_sym, concrete_value)
+                coeff_value = int(sympy.simplify(substituted // divisor))
+                
+                simplified = base_symbol * coeff_value
+                log.info(
+                    "Simplified dynamic coefficient: %s -> %s (using %s = %d)",
+                    expr, simplified, dynamic_sym, concrete_value
+                )
+                return simplified
+        except Exception as e:
+            log.debug("Failed to simplify dynamic coefficient: %s", e)
+    
+    return expr
+
+
+def _extract_base_symbol(expr, kernel):
+    """
+    Extract base symbol from a potentially composite expression.
+    
+    This function implements a four-tier fallback strategy:
+    1. Simplify dynamic coefficient using size_hint
+    2. Simplify using V.graph.sizevars.simplify
+    3. Extract free symbols and find matching symbol
+    4. Use size_hint to match by concrete value
+    
+    Args:
+        expr: Sympy expression (may be simple symbol or composite)
+        kernel: NPUKernel instance with range_tree_nodes and range_tree_nodes_removed
+        
+    Returns:
+        Base symbol if found
+        
+    Raises:
+        KeyError: If base symbol cannot be extracted
+    """
+    if expr in kernel.range_tree_nodes or expr in kernel.range_tree_nodes_removed:
+        log.debug("Base symbol already in dictionary: %s", expr)
+        return expr
+    
+    simplified = _simplify_dynamic_coeff(expr, kernel)
+    if simplified != expr:
+        log.info("Simplified dynamic coefficient: %s -> %s", expr, simplified)
+        return _extract_base_symbol(simplified, kernel)
+    
+    if V.graph and hasattr(V.graph, 'sizevars'):
+        try:
+            simplified = V.graph.sizevars.simplify(expr)
+            if simplified != expr:
+                log.debug("Simplified expression: %s -> %s", expr, simplified)
+                if simplified in kernel.range_tree_nodes_removed:
+                    log.info("Successfully simplified: %s -> %s", expr, simplified)
+                    return simplified
+                if simplified in kernel.range_tree_nodes:
+                    log.info("Successfully simplified: %s -> %s", expr, simplified)
+                    return simplified
+        except Exception as e:
+            log.debug("Simplify failed for %s: %s", expr, e)
+        
+        try:
+            free_symbols = expr.free_symbols
+            for sym in free_symbols:
+                if sym in kernel.range_tree_nodes_removed:
+                    log.info("Extracted base symbol from %s: found %s", expr, sym)
+                    return sym
+                if sym in kernel.range_tree_nodes:
+                    log.info("Extracted base symbol from %s: found %s", expr, sym)
+                    return sym
+        except Exception as e:
+            log.debug("Free symbols extraction failed for %s: %s", expr, e)
+    
+    log.error(
+        "Failed to extract base symbol from composite expression:\n"
+        "  Expression: %s\n"
+        "  Type: %s\n"
+        "  Free symbols: %s\n"
+        "  Available keys in range_tree_nodes: %s\n"
+        "  Available keys in range_tree_nodes_removed: %s",
+        expr,
+        type(expr).__name__,
+        expr.free_symbols if hasattr(expr, 'free_symbols') else 'N/A',
+        list(kernel.range_tree_nodes.keys()),
+        list(kernel.range_tree_nodes_removed.keys())
+    )
+    
+    raise KeyError(
+        f"Cannot extract base symbol from composite expression: {expr}\n"
+        f"Expression type: {type(expr).__name__}\n"
+        f"Free symbols: {expr.free_symbols if hasattr(expr, 'free_symbols') else 'N/A'}"
+    )
+
+
 def detect_flattened_dims(kernel, index):
+    """
+    Detect flattened dimensions from indexing expressions.
+    Enhanced to support dynamic shapes.
+    """
     new_vars = {}
     if not isinstance(index, (sympy.core.add.Add, ModularIndexing, FloorDiv)):
         return new_vars
@@ -90,10 +257,32 @@ def detect_flattened_dims(kernel, index):
             init_new_vars(var, divisor)
             # over than 1 node_schedule, var may be deleted in kernel.range_tree_nodes
             # it shoule be find in range_tree_nodes_removed dict
+            # ========== DYNAMIC SHAPE SUPPORT ==========
             if (var in kernel.range_tree_nodes):
                 numel = kernel.range_tree_nodes[var].length
-            else:
+            elif (var in kernel.range_tree_nodes_removed):
                 numel = kernel.range_tree_nodes_removed[var].length
+            else:
+                # Try to extract base_var for composite expressions
+                try:
+                    base_var = _extract_base_symbol(var, kernel)
+                    if base_var in kernel.range_tree_nodes:
+                        numel = kernel.range_tree_nodes[base_var].length
+                    elif base_var in kernel.range_tree_nodes_removed:
+                        numel = kernel.range_tree_nodes_removed[base_var].length
+                    else:
+                        raise RuntimeError(
+                            f"Variable {var} (base_var: {base_var}) not found in range trees.\n"
+                            f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
+                            f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
+                        )
+                except KeyError:
+                    raise RuntimeError(
+                        f"Variable {var} not found in range_tree_nodes or range_tree_nodes_removed.\n"
+                        f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
+                        f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
+                    )
+            # ========== END DYNAMIC SHAPE SUPPORT ==========
 
             length = expr.eval(numel, divisor)
             new_vars[var][divisor][0] = (expr, divisor, length)
@@ -113,10 +302,32 @@ def detect_flattened_dims(kernel, index):
 
     # make sure FloorDiv, MouldarIndexing must be in-pair
     for var, divisors in new_vars.items():
+        # ========== DYNAMIC SHAPE SUPPORT ==========
         if var in kernel.range_tree_nodes:
             parent_axis = kernel.range_tree_nodes[var]
-        else:
+        elif var in kernel.range_tree_nodes_removed:
             parent_axis = kernel.range_tree_nodes_removed[var]
+        else:
+            # Try to extract base_var for composite expressions
+            try:
+                base_var = _extract_base_symbol(var, kernel)
+                if base_var in kernel.range_tree_nodes:
+                    parent_axis = kernel.range_tree_nodes[base_var]
+                elif base_var in kernel.range_tree_nodes_removed:
+                    parent_axis = kernel.range_tree_nodes_removed[base_var]
+                else:
+                    raise RuntimeError(
+                        f"Variable {var} (base_var: {base_var}) not found in range trees.\n"
+                        f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
+                        f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
+                    )
+            except KeyError:
+                raise RuntimeError(
+                    f"Variable {var} not found in range_tree_nodes or range_tree_nodes_removed.\n"
+                    f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
+                    f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
+                )
+        # ========== END DYNAMIC SHAPE SUPPORT ==========
         for divisor, pair in divisors.items():
             if not pair[0] and not pair[1]:
                 pass
@@ -136,7 +347,7 @@ def detect_flattened_dims(kernel, index):
 
 
 def rebuild_flattened_dims(indexing):
-    def rebuild_flattened_dim(key, index, old_node, flatten_dim):
+    def rebuild_flattened_dim(key, index, old_node, flatten_dim, var):
         for _, pair in flatten_dim.items():
             new_var_expr = sympy.Integer(0)
             origin_axis_length = 0
@@ -176,12 +387,34 @@ def rebuild_flattened_dims(indexing):
         flatten_dims = detect_flattened_dims(kernel, index)
         # 2. try to rebuild these flattened dims
         for var, flatten_dim in flatten_dims.items():
+            # ========== DYNAMIC SHAPE SUPPORT ==========
             if (var in kernel.range_tree_nodes):
                 old_node = kernel.range_tree_nodes[var]
-            else:
+            elif (var in kernel.range_tree_nodes_removed):
                 old_node = kernel.range_tree_nodes_removed[var]
+            else:
+                # Try to extract base_var for composite expressions
+                try:
+                    base_var = _extract_base_symbol(var, kernel)
+                    if base_var in kernel.range_tree_nodes:
+                        old_node = kernel.range_tree_nodes[base_var]
+                    elif base_var in kernel.range_tree_nodes_removed:
+                        old_node = kernel.range_tree_nodes_removed[base_var]
+                    else:
+                        raise RuntimeError(
+                            f"Variable {var} found in flatten_dims but not in range trees.\n"
+                            f"This indicates inconsistency between detect_flattened_dims "
+                            f"and rebuild_flattened_dims."
+                        )
+                except KeyError:
+                    raise RuntimeError(
+                        f"Variable {var} found in flatten_dims but not in range trees.\n"
+                        f"Available keys in range_tree_nodes: {list(kernel.range_tree_nodes.keys())}\n"
+                        f"Available keys in range_tree_nodes_removed: {list(kernel.range_tree_nodes_removed.keys())}"
+                    )
+            # ========== END DYNAMIC SHAPE SUPPORT ==========
 
-            rebuild_flattened_dim(key, index, old_node, flatten_dim)
+            rebuild_flattened_dim(key, index, old_node, flatten_dim, var)
 
         if find_index_in_substitute(index, kernel):
             new_index = sympy_subs(index, kernel.expr_substituted)
