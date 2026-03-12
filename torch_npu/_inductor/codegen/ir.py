@@ -67,91 +67,130 @@ def num_splits(
     return ReductionHint.DEFAULT, 1
 
 
-def _simplify_dynamic_coeff(expr, kernel):
+def _get_sizevars(kernel):
+    """Get sizevars from kernel or V.graph"""
+    if kernel and hasattr(kernel, 'sizevars'):
+        return kernel.sizevars
+    if V.graph and hasattr(V.graph, 'sizevars'):
+        return V.graph.sizevars
+    return None
+
+
+def _try_get_concrete_value(symbol, sizevars):
+    """Try to get concrete value for a symbol using size_hint"""
+    if sizevars is None:
+        return symbol
+    
+    concrete = sizevars.size_hint(symbol, fallback=None)
+    if concrete is not None:
+        log.debug("Got concrete value for %s: %d", symbol, concrete)
+        return Integer(concrete)
+    return symbol
+
+
+def _simplify_mul_expr(expr, sizevars):
+    """Simplify multiplication expression"""
+    args = expr.args
+    new_args = []
+    
+    for arg in args:
+        simplified = _simplify_dynamic_coeff(arg, None)
+        new_args.append(simplified)
+    
+    constant = 1
+    symbol_args = []
+    
+    for arg in new_args:
+        if isinstance(arg, (int, Integer)):
+            constant *= int(arg)
+        else:
+            symbol_args.append(arg)
+    
+    if constant != 1:
+        if symbol_args:
+            return constant * Mul(*symbol_args)
+        return Integer(constant)
+    
+    if len(new_args) == 1:
+        return new_args[0]
+    
+    return Mul(*new_args)
+
+
+def _simplify_floor_div_expr(expr, sizevars):
+    """Simplify floor division expression"""
+    inner_expr, divisor = expr.args
+    
+    simplified_inner = _simplify_dynamic_coeff(inner_expr, None)
+    
+    if isinstance(simplified_inner, (int, Integer)):
+        result = int(simplified_inner) // int(divisor)
+        log.debug("Simplified FloorDiv: %s -> %d", expr, result)
+        return Integer(result)
+    
+    if sizevars is not None:
+        try:
+            inner_value = sizevars.size_hint(simplified_inner, fallback=None)
+            divisor_value = sizevars.size_hint(divisor, fallback=None)
+            
+            if inner_value is not None and divisor_value is not None:
+                result = int(inner_value) // int(divisor_value)
+                log.debug("Simplified FloorDiv with size_hint: %s -> %d", expr, result)
+                return Integer(result)
+        except Exception as e:
+            log.debug("Failed to simplify FloorDiv with size_hint: %s", e)
+    
+    return FloorDiv(simplified_inner, divisor)
+
+
+def _simplify_dynamic_coeff(expr, kernel=None):
     """
     Simplify expressions with dynamic coefficients.
     
-    Pattern: x0 * ((a*s + b)//c)
-    Where:
-      - x0: base symbol
-      - a: stride (constant)
-      - s: dynamic symbol (e.g., batch size)
-      - b, c: constants
+    This function recursively simplifies expressions containing dynamic symbols
+    by using size_hint to get concrete values.
     
-    Strategy:
-      1. Use size_hint to get concrete value of s
-      2. Calculate ((a*s + b)//c)
-      3. If result is constant, simplify to x0 * constant
+    Supported patterns:
+    1. x0 * ((a*s + b)//c) - dynamic coefficient
+    2. x0 * coeff - direct multiplication
+    3. FloorDiv(expr, divisor) - floor division
+    4. Nested expressions - recursive processing
     
     Args:
         expr: Sympy expression to simplify
-        kernel: NPUKernel instance
+        kernel: NPUKernel instance (optional, uses V.graph if None)
         
     Returns:
         Simplified expression or original if cannot simplify
     """
-    if not isinstance(expr, Mul):
-        return expr
-    
-    factors = expr.args
-    base_symbol = None
-    coeff_expr = None
-    
-    for factor in factors:
-        if isinstance(factor, Symbol):
-            base_symbol = factor
-        elif isinstance(factor, FloorDiv):
-            coeff_expr = factor
-        elif factor.is_number:
+    try:
+        sizevars = _get_sizevars(kernel)
+        
+        if isinstance(expr, (int, Integer)):
             return expr
-    
-    if base_symbol is None or coeff_expr is None:
+        
+        if isinstance(expr, Symbol):
+            return _try_get_concrete_value(expr, sizevars)
+        
+        if isinstance(expr, Mul):
+            return _simplify_mul_expr(expr, sizevars)
+        
+        if isinstance(expr, FloorDiv):
+            return _simplify_floor_div_expr(expr, sizevars)
+        
+        if isinstance(expr, Add):
+            new_args = [_simplify_dynamic_coeff(arg, kernel) for arg in expr.args]
+            return expr.func(*new_args)
+        
+        if hasattr(expr, 'args'):
+            new_args = [_simplify_dynamic_coeff(arg, kernel) for arg in expr.args]
+            return expr.func(*new_args)
+        
         return expr
     
-    if not isinstance(coeff_expr, FloorDiv):
+    except Exception as e:
+        log.debug("Failed to simplify dynamic coefficient: %s", e)
         return expr
-    
-    inner_expr, divisor = coeff_expr.args
-    
-    if not isinstance(inner_expr, Add):
-        return expr
-    
-    terms = inner_expr.args
-    dynamic_term = None
-    constant_term = None
-    
-    for term in terms:
-        if term.is_number:
-            constant_term = term
-        elif isinstance(term, Mul):
-            dynamic_term = term
-    
-    if dynamic_term is None:
-        return expr
-    
-    dynamic_symbols = dynamic_term.free_symbols
-    if len(dynamic_symbols) != 1:
-        return expr
-    
-    dynamic_sym = list(dynamic_symbols)[0]
-    
-    if V.graph and hasattr(V.graph, 'sizevars'):
-        try:
-            concrete_value = V.graph.sizevars.size_hint(dynamic_sym, fallback=None)
-            if concrete_value is not None:
-                substituted = inner_expr.subs(dynamic_sym, concrete_value)
-                coeff_value = int(sympy.simplify(substituted // divisor))
-                
-                simplified = base_symbol * coeff_value
-                log.info(
-                    "Simplified dynamic coefficient: %s -> %s (using %s = %d)",
-                    expr, simplified, dynamic_sym, concrete_value
-                )
-                return simplified
-        except Exception as e:
-            log.debug("Failed to simplify dynamic coefficient: %s", e)
-    
-    return expr
 
 
 def _extract_base_symbol(expr, kernel):
@@ -675,6 +714,68 @@ def remove_zero_terms(indexing, var_ranges):
         if expr.has(FloorDiv):
             new_expr = remove_zero_terms_impl(expr, var_ranges)
             indexing[key] = new_expr
+
+
+def simplify_expression_impl(expr):
+    """
+    Recursively simplify a single expression.
+    
+    Applies three simplification rules in order:
+    1. Dynamic coefficient simplification (_simplify_dynamic_coeff)
+    2. Coefficient extraction (extract_modular_indexing_coefficient)
+    3. Range check simplification (eliminate_modular)
+    
+    Args:
+        expr: SymPy expression
+        
+    Returns:
+        Simplified expression
+    """
+    expr = _simplify_dynamic_coeff(expr, V.kernel)
+    
+    if isinstance(expr, ModularIndexing):
+        expr = extract_modular_indexing_coefficient(expr)
+    
+    if isinstance(expr, ModularIndexing):
+        expr = eliminate_modular(expr)
+    
+    if hasattr(expr, 'args'):
+        new_args = [simplify_expression_impl(arg) for arg in expr.args]
+        return expr.func(*new_args)
+    
+    return expr
+
+
+def simplify_all_expressions(indexing):
+    """
+    Simplify all expressions in indexing dictionary.
+    
+    Applies three simplification rules in order:
+    1. Dynamic coefficient simplification
+    2. Coefficient extraction
+    3. Range check simplification
+    
+    Args:
+        indexing: Indexing expression dictionary
+    """
+    for key, expr in indexing.items():
+        indexing[key] = simplify_expression_impl(expr)
+
+
+def simplify_indexing_expressions(indexing, var_ranges):
+    """
+    Main function to simplify indexing expressions.
+    
+    Includes:
+    1. remove_zero_terms: Remove zero terms
+    2. simplify_all_expressions: Simplify all expressions (dynamic coefficient, coefficient extraction, range check)
+    
+    Args:
+        indexing: Indexing expression dictionary
+        var_ranges: Variable range dictionary
+    """
+    remove_zero_terms(indexing, var_ranges)
+    simplify_all_expressions(indexing)
 
 
 def analyze_expression(expr, range_tree_nodes):
@@ -1260,7 +1361,7 @@ def split_expression(expr):
 
 def transform_dims_in_indexing(self, indices):
     if self.indexing is None:
-        remove_zero_terms(self.indexing_exprs, self.var_ranges)
+        simplify_indexing_expressions(self.indexing_exprs, self.var_ranges)
         generate_body_indexing(self, indices)
     
     log.debug(f"[Linear] ori indexing:{self.indexing}\nV.kernel.range_tree_nodes:{V.kernel.range_tree_nodes}")
