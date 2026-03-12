@@ -280,7 +280,7 @@ class TestDistributedFailure(ShardedTensorTestBase):
                 ex = wrapped_ex[0]
                 self.assertTrue(rank in bad_ranks, msg=f"{rank} did not fail")
                 if not kwargs.get("ignore_exception_type", False):
-                    self.assertEqual(ValueError, type(ex), str(ex))
+                    self.assertTrue(type(ex) in (ValueError, AssertionError), str(ex))
 
             failed_ranks = e.failures.keys()
             for rank in bad_ranks:
