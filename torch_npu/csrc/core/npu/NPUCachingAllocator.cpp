@@ -17,7 +17,6 @@
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
-#include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
@@ -1182,7 +1181,7 @@ public:
         auto size = round_size(orig_size);
         auto &pool = get_pool(size, stream);
 
-        // 开环境变量 大池子放1G内存块
+        // 开环境变量 大池子放1G内存�?
         const size_t alloc_size = IsMallocPage1GMem(pool.is_small) ?
             kExtraLargeBuffer * ((size + kExtraLargeBuffer - 1) / kExtraLargeBuffer) :
             get_allocation_size(size);
@@ -1227,8 +1226,12 @@ public:
         }
 
         if (!block_found && C10_LIKELY(captures_underway.empty())) {
-            TORCH_NPU_MEMORY_LOGE(
-                "Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
+            const char* const allocRetryMsg = "Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.";
+            // torch_npu will try to free cached blocks and reallocate memory, so this error can be ignored.
+            // write error message to plog, and tell users that this error log can be ignored.
+            ASCEND_LOGE("%s", allocRetryMsg);
+            // use debug level to avoid printing to screen in default log level.
+            TORCH_NPU_LOGD(GetLoggerMem(), "%s", allocRetryMsg);
             // Free all non-split cached blocks and retry alloc.
             {
                 UnlockGuard guard(lock);
@@ -1888,7 +1891,7 @@ public:
     *                                      |
     *                                      |
     *                                      |
-    *                                      ╰ ---------------> D
+    *                                      �?---------------> D
     */
     RestoreResult setCheckpointPoolState(PrivatePoolState& pps)
     {
@@ -2196,7 +2199,7 @@ private:
         auto custom_segment_size = CachingAllocatorConfig::segment_size_mb();
         auto segment_size = pool->is_small ?
                 kSmallBuffer : (custom_segment_size > 0 ? custom_segment_size : kLargeBuffer);
-        // 此处申请虚拟内存，segment_size是页大小，实际虚拟内存巨大
+        // 此处申请虚拟内存，segment_size是页大小，实际虚拟内存巨�?
         if (IsMallocPage1GMem(pool->is_small)) {
             segment_size = kExtraLargeBuffer;
         }
