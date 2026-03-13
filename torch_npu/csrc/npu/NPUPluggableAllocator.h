@@ -127,7 +127,7 @@ protected:
     std::mutex allocator_mutex_;
     std::function<void(int, c10_npu::MempoolId_t, std::function<bool(aclrtStream)>)> begin_allocate_to_pool_fn_;
     std::function<void(int, c10_npu::MempoolId_t)> end_allocate_to_pool_fn_;
-    std::function<void(int, c10_npu::MempoolId_t)> relase_pool_fn_;
+    std::function<void(int, c10_npu::MempoolId_t)> release_pool_fn_;
     // We do the bookeeping here in order to simplify custom allocators
     std::unordered_map<void*, _AllocationMetadata> allocation_metadata_;
 
