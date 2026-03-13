@@ -5,6 +5,7 @@ from torch._dynamo.testing import same
 import torch_npu
 import torch_npu.npu._graph_tree as _graph_tree
 
+
 class NpuGraphsTests(torch._dynamo.test_case.TestCase):
     def test_inference_mode_does_not_need_mark_step_begin(self):
         # This tests that torch.inference_mode() removes the need for
