@@ -26,6 +26,7 @@ from ..lowering_fx import (
     subtract_graph
 )
 
+from torch_npu._inductor import ir as npu_ir
 
 def _patch_loops_get_name(self):
     return self.node_name
@@ -57,7 +58,7 @@ def _patch_pointwise_constant_to_device(self, device, traced_graph=None, node_na
     loader = self.make_loader()
     loader = patch.object(ir.ConstantBuffer, "override_device", device)(loader)
 
-    r = ir.Pointwise(device, self.dtype, loader, self.ranges)
+    r = ir.Pointwise(device=device, dtype=self.dtype, inner_fn=loader, ranges=self.ranges)
     r._post_init_setattr("traced_graph", traced_graph)
     r._post_init_setattr("node_name", node_name)
     return r
@@ -133,7 +134,9 @@ def _patch_reduction_create(
                 return inner_fn(index, reduction_index)
 
         return ir.Pointwise.create(
-            device=device, dtype=dst_dtype, inner_fn=fn, ranges=ranges
+            device=device, dtype=dst_dtype, inner_fn=fn, ranges=ranges,
+            traced_graph=traced_graph,
+            node_name=node_name
         )
 
     if (
@@ -182,7 +185,7 @@ def _patch_reduction_create(
             raise RuntimeError("assert new_ranges cannot be None")
         if new_reduction_ranges is None:
             raise RuntimeError("assert new_reduction_ranges cannot be None")
-        return cls.create_multilayer_existing_ranges(
+        r = cls.create_multilayer_existing_ranges(
             device,
             dst_dtype,
             src_dtype,
@@ -194,9 +197,14 @@ def _patch_reduction_create(
             reduction_type,
             reduction_hint,
         )
+        r._post_init_setattr("traced_graph", traced_graph)
+        r._post_init_setattr("node_name", node_name)
+        r.data.data._post_init_setattr("traced_graph", traced_graph)
+        r.data.data._post_init_setattr("node_name", node_name)
+        return r
     elif split > 1:
         # triton doesn't support reduce to single element well, so break it up
-        return cls.create_multilayer(
+        r = cls.create_multilayer(
             device,
             dst_dtype,
             src_dtype,
@@ -207,6 +215,11 @@ def _patch_reduction_create(
             split,
             reduction_hint,
         )
+        r._post_init_setattr("traced_graph", traced_graph)
+        r._post_init_setattr("node_name", node_name)
+        r.data.data._post_init_setattr("traced_graph", traced_graph)
+        r.data.data._post_init_setattr("node_name", node_name)
+        return r
 
     r = ir.Reduction(
         device=device,
@@ -258,17 +271,21 @@ def has_buffer(inp):
     return has_buffer(inp.data)
 
 
-def get_buffer(inp):
+def try_get_buffer(inp):
+    if not hasattr(inp, 'data'):
+        return False
     if isinstance(inp.data, ir.Buffer):
         return inp.data
-    return get_buffer(inp.data)
+    return try_get_buffer(inp.data)
 
 
 def _patch_baseview_realize(self):
     if hasattr(self, 'traced_graph') and self.traced_graph is not None:
         r = self.data.realize()
-        buffer = get_buffer(self)
-        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
+        buffer = try_get_buffer(self)
+        if not buffer:
+            return r
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut, ir.MultiTemplateBuffer)):
             return r
         traced_graph = buffer.data.get_traced_graph()
         buf_name = buffer.get_name()
@@ -290,10 +307,10 @@ def _patch_baseview_realize(self):
 def _patch_baseview_realize_hint(self):
     if hasattr(self, 'traced_graph') and self.traced_graph is not None:
         r = self.data.realize_hint()
-        if not has_buffer(self):
+        buffer = try_get_buffer(self)
+        if not buffer:
             return r
-        buffer = get_buffer(self)
-        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut)):
             return r
         traced_graph = buffer.data.get_traced_graph()
         buf_name = buffer.get_name()
@@ -313,28 +330,26 @@ def _patch_baseview_realize_hint(self):
 
 
 def _patch_mark_reuse(self, users):
-    if isinstance(self.data, ir.StorageBox):
-        if self.data.should_realize_on_reuse(users):
-            if hasattr(self, 'traced_graph') and self.traced_graph is not None:
-                r = self.data.realize()
-                buffer = get_buffer(self)
-                if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel)):
-                    return r
-                traced_graph = buffer.data.get_traced_graph()
-                buf_name = buffer.get_name()
-                new_traced_graph, placeholder = subtract_graph(self.traced_graph, traced_graph, node_name=buf_name)
-                if placeholder is not None:
-                    placeholder.name = buf_name
-                    device = buffer.get_device()
-                    dtype = buffer.get_dtype()
-                    size = buffer.get_size()
-                    stride = buffer.get_stride()
-                    fake_input = create_fake_input(size, stride, device, dtype)
-                    placeholder.meta['val'] = fake_input
-                self._post_init_setattr("traced_graph", new_traced_graph)
-                return r
-            else:
-                return self.data.realize()
+    if hasattr(self, 'traced_graph') and self.traced_graph is not None:
+        r = self.data.mark_reuse(users)
+        buffer = try_get_buffer(self)
+        if not buffer:
+            return r
+        if isinstance(buffer, (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut)):
+            return r
+        traced_graph = buffer.data.get_traced_graph()
+        buf_name = buffer.get_name()
+        new_traced_graph, placeholder = subtract_graph(self.traced_graph, traced_graph, node_name=buf_name)
+        if placeholder is not None:
+            placeholder.name = buf_name
+            device = buffer.get_device()
+            dtype = buffer.get_dtype()
+            size = buffer.get_size()
+            stride = buffer.get_stride()
+            fake_input = create_fake_input(size, stride, device, dtype)
+            placeholder.meta['val'] = fake_input
+        self._post_init_setattr("traced_graph", new_traced_graph)
+        return r
     else:
         return self.data.mark_reuse(users)
 
@@ -423,7 +438,7 @@ def _patch_view_create(cls, x, new_size, traced_graph=None, node_name=None):
         def fake_reindex(index):
             return tuple([0] * len(old_size))
 
-        r = cls(x, list(new_size), fake_reindex)
+        r = cls(data=x, size=list(new_size), reindex=fake_reindex)
         r._post_init_setattr("traced_graph", traced_graph)
         r._post_init_setattr("node_name", node_name)
         return r
@@ -616,6 +631,7 @@ def _patch_concatkernel_create(cls, inputs, dim):
     concat_kernel._post_init_setattr("inputs", cls.unwrap_storage(concat_kernel.inputs))
     concat_kernel._post_init_setattr("traced_graph", new_graph)
     concat_kernel._post_init_setattr("node_name", node_name)
+    V.graph.register_operation(concat_kernel)
 
     return kernel
 
@@ -821,7 +837,7 @@ def _patch_mutationlayout_realize_into(cls, src, dst, unsafe_alias=False):
             dtype=src.get_dtype(),
             inner_fn=src.make_loader(),
             ranges=[
-                V.graph.sizevars.check_equals(a, b)
+                V.graph.sizevars.guard_equals(a, b)
                 for a, b in zip(src.get_size(), dst.get_size())
             ],
             traced_graph=new_graph,
