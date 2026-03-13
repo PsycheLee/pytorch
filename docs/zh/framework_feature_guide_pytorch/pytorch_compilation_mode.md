@@ -42,12 +42,15 @@ def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", m
 -   **model**: 必选参数，要编译的模型或者参数。
 -   **fullgraph**：可选参数，是否强制整图编译，默认值为False。
 -   **dynamic**：可选参数，是否需要动态shape编译，默认值为None。
--   **backend**：可选参数，编译后端，支持inductor和npugraphs，默认值为inductor。
+-   **backend**：可选参数，编译后端，支持inductor、npugraphs和npugraph_ex，默认值为inductor。
 -   **mode**：可选参数，编译模式，目前支持None（默认值）和"reduce-overhead"。
--   **options**：可选参数，编译选项。目前支持以下：
-    -   triton.cudagraphs
-    -   trace.enabled
-    -   enable\_shape\_handling
+-   **options**：可选参数，编译选项。
+
+    - inductor和npugraphs支持以下参数：
+      -   triton.cudagraphs
+      -   trace.enabled
+      -   enable\_shape\_handling
+    - npugraph_ex支持的参数和详细使用指导请参考：[PyTorch图模式使用(TorchAir)](https://gitcode.com/Ascend/torchair/docs) - npugraph_ex后端。
 
 -   **disable**：可选参数，是否关闭torch.compile能力，默认值为False。
 
@@ -172,7 +175,6 @@ def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", m
     for _ in range(1000):  # 高迭代次数场景（复跑收益更明显）
         output = compiled_model(input_data)
     ```
-NPUGraph_EX后端详细使用指南请参考：[PyTorch图模式使用(TorchAir)](https://gitcode.com/Ascend/torchair/docs) - npugraph_ex后端
 
 ## 约束说明
 
