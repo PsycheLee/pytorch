@@ -300,40 +300,111 @@ class NPUSizeHintBuckets:
 
 ### 4.3 UML 类图
 
+#### 4.3.1 类图
+
+```mermaid
+classDiagram
+    class NPUSizeHintBuckets {
+        -_buckets: List[int]
+        -_current_bucket_id: Optional[str]
+        -_is_patched: bool
+        -_in_guard_injection: bool
+        +set_buckets(buckets: List[int]) : None
+        +get_buckets() : List[int]
+        +get_hint(real_val: int) : int
+        +get_boundary(val: int) : int | "dyn"
+        +get_bucket_index(real_val: int) : int
+        +compute_bucket_id(shapes: List[Shape]) : str | None
+        +set_current_bucket_id(bucket_id: str) : None
+        +get_current_bucket_id() : str | None
+    }
+
+    class ShapeEnv {
+        <<external>>
+        +size_hint(expr, *args, **kwargs)
+        +evaluate_expr(expr)
+    }
+
+    NPUSizeHintBuckets ..> ShapeEnv : uses
 ```
-+----------------------------------------------------------------------+
-|                        NPUSizeHintBuckets                            |
-+----------------------------------------------------------------------+
-| - _buckets: List[int] = []                                          |
-| - _current_bucket_id: Optional[str] = None                          |
-| - _is_patched: bool = False                                         |
-| - _in_guard_injection: bool = False                                |
-+----------------------------------------------------------------------+
-| + set_buckets(buckets: List[int]): None                             |
-| + get_buckets(): List[int]                                          |
-| + get_hint(real_val: int): int                                      |
-| + get_boundary(val: int): int | "dyn"                               |
-| + get_bucket_index(real_val: int): int                              |
-| + compute_bucket_id(shapes: List[Shape]): str | None               |
-| + set_current_bucket_id(bucket_id: str): None                      |
-| + get_current_bucket_id(): str | None                              |
-+----------------------------------------------------------------------+
-                                |
-                                | uses
-                                v
-+----------------------------------------------------------------------+
-|                     ShapeEnv (PyTorch)                              |
-+----------------------------------------------------------------------+
-| - size_hint(expr, *args, **kwargs)                                  |
-| - evaluate_expr(expr)                                               |
-+----------------------------------------------------------------------+
-                    ^                    ^
-                    | patches            | monitors
-+--------------------+                    +----------------------+
-|                    | npu_size_hint_proxy |                      |
-|                    | (monkey patched)    |                      |
-|                    +---------------------+                      |
-+------------------------------------------------------------------+
+
+#### 4.3.2 时序图
+
+```mermaid
+sequenceDiagram
+    participant User as 用户
+    participant Compile as torch.compile
+    participant Dynamo as Dynamo
+    participant Buckets as NPUSizeHintBuckets
+    participant SizeHint as ShapeEnv.size_hint
+    participant Inductor as Inductor
+
+    Note over User,Inductor: 场景：不同 Bucket 触发不同编译
+
+    User->>Compile: torch.compile(fn, options={shaping_buckets: [128, 512, 1024]})
+    Compile->>Dynamo: new_apply_options(options)
+    Dynamo->>Buckets: set_buckets([128, 512, 1024])
+    Dynamo->>Buckets: patch_inductor_size_hints()
+    Buckets-->>Dynamo: patch 完成
+
+    Note over User,Inductor: 第一次调用：Shape (32, 128)
+
+    Compile->>Dynamo: new_call(fn, inputs)
+    Dynamo->>Buckets: compute_bucket_id([32, 128])
+    Buckets-->>Dynamo: bucket_id = "0_1"
+    Dynamo->>Buckets: set_current_bucket_id("0_1")
+    Dynamo->>Inductor: 触发编译
+
+    Inductor->>SizeHint: size_hint(s0)
+    SizeHint->>Buckets: get_boundary(32)
+    Buckets-->>SizeHint: boundary = 128
+    SizeHint->>SizeHint: evaluate_expr(s0 <= 128)
+    SizeHint->>Buckets: get_hint(32)
+    Buckets-->>SizeHint: hint = 64
+    SizeHint-->>Inductor: 返回 sympy.Integer(64)
+    Inductor-->>Compile: 编译完成，生成 kernel A
+
+    Note over User,Inductor: 第二次调用：Shape (200, 512)，不同 Bucket
+
+    Compile->>Dynamo: new_call(fn, inputs)
+    Dynamo->>Buckets: compute_bucket_id([200, 512])
+    Buckets-->>Dynamo: bucket_id = "1_2" (变化！)
+    Dynamo->>Buckets: set_current_bucket_id("1_2")
+    Dynamo->>Inductor: 触发重新编译
+
+    Inductor->>SizeHint: size_hint(s0)
+    SizeHint->>Buckets: get_boundary(200)
+    Buckets-->>SizeHint: boundary = 512
+    SizeHint->>SizeHint: evaluate_expr(s0 <= 512)
+    SizeHint->>Buckets: get_hint(200)
+    Buckets-->>SizeHint: hint = 256
+    SizeHint-->>Inductor: 返回 sympy.Integer(256)
+    Inductor-->>Compile: 重新编译，生成 kernel B
+
+    Note over User,Inductor: 第三次调用：Shape (32, 128)，复用 bucket 0
+
+    Compile->>Dynamo: new_call(fn, inputs)
+    Dynamo->>Buckets: compute_bucket_id([32, 128])
+    Buckets-->>Dynamo: bucket_id = "0_1" (相同)
+    Dynamo->>Inductor: 复用已编译的 kernel A
+    Inductor-->>Compile: 返回 kernel A 的结果
+```
+
+#### 4.3.3 状态图
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle : 功能未启用
+    Idle --> Patched : 设置 shaping_buckets
+    Patched --> Bucket0 : 输入 Shape 落在 bucket 0
+    Bucket0 --> Bucket1 : 输入 Shape 落在 bucket 1
+    Bucket1 --> Bucket0 : 输入 Shape 落在 bucket 0
+    Bucket0 --> Bucket2 : 输入 Shape 落在 bucket 2
+    Bucket2 --> Bucket1 : 输入 Shape 落在 bucket 1
+    Bucket1 --> Bucket2 : 输入 Shape 落在 bucket 2
+    Bucket0 --> Bucket0 : 输入仍在 bucket 0
+    Bucket1 --> Bucket1 : 输入仍在 bucket 1
+    Bucket2 --> Bucket2 : 输入仍在 bucket 2
 ```
 
 ### 4.4 关键代码路径
