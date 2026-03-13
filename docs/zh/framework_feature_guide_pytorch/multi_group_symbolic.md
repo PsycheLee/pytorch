@@ -464,6 +464,144 @@ def new_apply_options(options):
 | 800    | 1024        | 512     | s0 <= 1024 |
 | 1024   | 1024        | 512     | s0 <= 1024 |
 
+### 4.6 实现接口设计
+
+#### 4.6.1 配置项接口
+
+```python
+# torch_npu/utils/_dynamo.py 中的配置定义
+class _CompileOptions:
+    def __init__(self):
+        self._config = {}
+        ori_dict = self._config
+        if "shaping_buckets" not in ori_dict:
+            ori_dict["shaping_buckets"] = None
+            self._config["shaping_buckets"] = _ConfigEntry(
+                "shaping_buckets",
+                None,
+                lambda x: x if x is None or isinstance(x, list) else [x]
+            )
+```
+
+#### 4.6.2 选项处理接口
+
+```python
+# torch_npu/utils/_dynamo.py 中的 new_apply_options
+def new_apply_options(self, options: Optional[Dict[str, Any]]):
+    # 处理 enable_shape_handling 选项（原有功能）
+    if options is not None and options.get("enable_shape_handling", False):
+        # ... 原有逻辑
+
+    # 处理 shaping_buckets 选项（多组符号化功能）
+    if options is not None and "shaping_buckets" in options:
+        buckets = options.get("shaping_buckets")
+        if buckets is not None:
+            # 初始化 NPU Inductor
+            if not is_inductor_npu_initialized():
+                register_inductor_npu()
+            # 设置 buckets 并 patch
+            from torch_npu._inductor.size_hint_buckets import (
+                NPUSizeHintBuckets,
+                patch_inductor_size_hints
+            )
+            NPUSizeHintBuckets.set_buckets(buckets)
+            patch_inductor_size_hints()
+
+    # 调用原始 apply_options
+    src_apply_options(self, options)
+```
+
+#### 4.6.3 调用入口接口
+
+```python
+# torch_npu/utils/_dynamo.py 中的 new_call
+def new_call(self, model_, inputs_):
+    # 注册 NPU Inductor
+    register_inductor_npu()
+
+    # 获取 buckets 配置
+    from torch_npu._inductor.size_hint_buckets import NPUSizeHintBuckets
+    buckets = NPUSizeHintBuckets.get_buckets()
+
+    if buckets:
+        # 提取输入 shapes
+        shapes = []
+        for inp in inputs_:
+            if hasattr(inp, 'shape'):
+                shapes.append(inp.shape)
+
+        # 计算 bucket_id
+        bucket_id = NPUSizeHintBuckets.compute_bucket_id(shapes)
+        current_bucket_id = NPUSizeHintBuckets.get_current_bucket_id()
+
+        # 如果 bucket 发生变化，更新当前 bucket_id
+        if bucket_id is not None and bucket_id != current_bucket_id:
+            logger.debug(f"Switching bucket: {current_bucket_id} -> {bucket_id}")
+            NPUSizeHintBuckets.set_current_bucket_id(bucket_id)
+
+    # 调用原始 call
+    return src_call(self, model_, inputs_)
+```
+
+#### 4.6.4 环境变量接口
+
+```python
+# torch_npu/_inductor/size_hint_buckets.py
+def _init_buckets_from_env():
+    """从环境变量初始化档位"""
+    env_val = os.environ.get("TORCHINDUCTOR_SHAPING_BUCKETS", "")
+    if env_val:
+        try:
+            # 支持格式： "128,512,1024" 或 "128, 512, 1024"
+            buckets = [int(x.strip()) for x in env_val.split(",") if x.strip()]
+            NPUSizeHintBuckets.set_buckets(buckets)
+        except ValueError:
+            pass
+
+# 模块加载时自动初始化
+_init_buckets_from_env()
+```
+
+#### 4.6.5 接口调用流程
+
+```mermaid
+sequenceDiagram
+    participant User as 用户代码
+    participant Compile as torch.compile
+    participant Options as _CompileOptions
+    participant Dynamo as DynamoWrapper
+    participant Buckets as NPUSizeHintBuckets
+    participant Env as 环境变量
+
+    User->>Compile: torch.compile(fn, options={shaping_buckets: [128, 512, 1024]})
+
+    Compile->>Options: __init__()
+    Options->>Options: 初始化 _config["shaping_buckets"]
+
+    Compile->>Dynamo: compile()
+    Dynamo->>Dynamo: new_apply_options(options)
+
+    alt 通过 options 参数传入
+        Dynamo->>Buckets: set_buckets([128, 512, 1024])
+        Dynamo->>Buckets: patch_inductor_size_hints()
+    else 通过环境变量传入
+        Env->>Buckets: TORCHINDUCTOR_SHAPING_BUCKETS=128,512,1024
+        Buckets->>Buckets: _init_buckets_from_env()
+        Buckets->>Buckets: set_buckets([128, 512, 1024])
+    end
+
+    Note over Buckets: patch 已完成，后续调用自动生效
+```
+
+#### 4.6.6 接口约束
+
+| 接口名称 | 约束类型 | 约束说明 |
+|----------|----------|----------|
+| `shaping_buckets` | 类型约束 | 必须是 `List[int]` 或 `None` |
+| `shaping_buckets` | 值约束 | 列表元素必须是正整数 |
+| `shaping_buckets` | 顺序约束 | 列表应按升序排列 |
+| 环境变量 | 格式约束 | 逗号分隔的整数列表，如 "128,512,1024" |
+
 ---
 
 ## 5. 用户接口设计
