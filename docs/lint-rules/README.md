@@ -4,7 +4,7 @@
 
 ## 概述
 
-pytorch-npu 基于 lintrunner 框架实现代码静态检查，除了继承 PyTorch 官方的 Linter 规则外，还新增了针对 Ascend NPU 的专用规则。
+pytorch-npu 基于 lintrunner 框架实现代码静态检查，除了继承 PyTorch 官方的 Linter 规则外，还新增了针对 Ascend NPU 的专用规则，并从 PyTorch 迁移了部分 C++ 现代化检查规则。
 
 ## 规则列表
 
@@ -15,7 +15,15 @@ pytorch-npu 基于 lintrunner 框架实现代码静态检查，除了继承 PyTo
 | [RAWNPUDEVICE](./RAWNPUDEVICE.md) | 禁止直接调用原生 Ascend 设备管理 API | 高 |
 | [RAWNPUSTREAM](./RAWNPUSTREAM.md) | 禁止直接调用原生 Ascend 流同步 API | 高 |
 
+### C++ 现代化属性检查
+
+| 规则 | 说明 | 优先级 |
+|------|------|--------|
+| [C10_NODISCARD](./C10_NODISCARD.md) | 推动使用 C++17 标准 `[[nodiscard]]` 属性 | 高 |
+
 ## 与 PyTorch 官方规则对比
+
+### Ascend Runtime API 检查
 
 | PyTorch 官方规则 | 检测的 CUDA API | pytorch-npu 对应规则 | 检测的 Ascend API |
 |-----------------|----------------|---------------------|------------------|
@@ -23,6 +31,13 @@ pytorch-npu 基于 lintrunner 框架实现代码静态检查，除了继承 PyTo
 | RAWCUDADEVICE | `cudaSetDevice`, `cudaGetDevice` | RAWNPUDEVICE | `aclrtSetDevice`, `aclrtGetDevice`, `aclrtSynchronizeDevice` |
 
 **pytorch-npu 额外覆盖**：`aclrtSynchronizeDevice` 比 PyTorch 官方规则更全面。
+
+### C++ 现代化属性检查
+
+| PyTorch 官方规则 | 检测内容 | pytorch-npu 状态 |
+|-----------------|---------|-----------------|
+| C10_NODISCARD | 使用 `C10_NODISCARD` 宏替代 `[[nodiscard]]` | ✅ 已迁移 |
+| C10_UNUSED | 使用 `C10_UNUSED` 宏替代 `[[maybe_unused]]` | 未迁移（pytorch-npu 不独立维护 c10） |
 
 ## 规则设计原则
 
@@ -59,6 +74,9 @@ lintrunner
 
 # 只运行 NPU 相关规则
 lintrunner --take RAWNPUDEVICE,RAWNPUSTREAM
+
+# 只运行 C++ 现代化检查
+lintrunner --take C10_NODISCARD
 
 # 自动修复可修复的问题
 lintrunner -a

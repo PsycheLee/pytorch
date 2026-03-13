@@ -4,9 +4,9 @@
 
 | 项目 | PyTorch | PyTorch-NPU | 差距 |
 |------|---------|-------------|------|
-| Linter 数量 | 55 个 | 30 个 | 25 个 |
+| Linter 数量 | 55 个 | 31 个 | 24 个 |
 | Adapter 文件 | 40+ 个 | 20+ 个 | 20+ 个 |
-| 配置文件行数 | ~1757 行 | ~634 行 | ~1123 行 |
+| 配置文件行数 | ~1757 行 | ~665 行 | ~1092 行 |
 
 ## 二、PyTorch-NPU 缺失的 Linter 分析
 
@@ -16,7 +16,6 @@
 |--------|------|--------------|
 | `ATEN_CPU_GPU_AGNOSTIC` | ATen 库 CPU/GPU 无关检查 | pytorch-npu 没有 ATen 目录 |
 | `BAZEL_LINTER` | Bazel BUILD 文件检查 | pytorch-npu 不使用 Bazel |
-| `C10_NODISCARD` | c10 库 nodiscard 检查 | pytorch-npu 不独立维护 c10 |
 | `C10_UNUSED` | c10 库未使用变量检查 | pytorch-npu 不独立维护 c10 |
 | `CLANGTIDY_EXECUTORCH_COMPATIBILITY` | ExecuTorch 兼容性检查 | NPU 不需要 ExecuTorch |
 | `CUBINCLUDE` | ATen CUDA cub 包含检查 | pytorch-npu 没有 ATen CUDA |
@@ -33,7 +32,7 @@
 | `STABLE_SHIM_VERSION` | PyTorch 稳定 ABI 版本检查 | PyTorch ABI 专用 |
 | `STABLE_SHIM_USAGE` | PyTorch 稳定 ABI 使用检查 | PyTorch ABI 专用 |
 
-**共 18 个**，这些 linter 是 PyTorch 核心专用，pytorch-npu 不需要添加。
+**共 17 个**，这些 linter 是 PyTorch 核心专用，pytorch-npu 不需要添加。
 
 ### 第二类：通用 Linter（建议添加）
 
@@ -231,6 +230,37 @@ command = [
 ]
 ```
 
+#### 6. C10_NODISCARD ✅
+
+> **说明**：虽然 pytorch-npu 不独立维护 c10 库，但项目中存在使用 `C10_NODISCARD` 宏的代码。
+> 添加此规则推动使用 C++17 标准属性 `[[nodiscard]]`，提升代码现代化水平。
+
+推动使用 `[[nodiscard]]` 替代 `C10_NODISCARD` 宏。
+
+```toml
+[[linter]]
+code = 'C10_NODISCARD'
+include_patterns = [
+    'torch_npu/csrc/**/*.cpp',
+    'torch_npu/csrc/**/*.h',
+]
+exclude_patterns = [
+    'third_party/**',
+]
+command = [
+    'python3',
+    'tools/linter/adapters/grep_linter.py',
+    '--pattern=C10_NODISCARD',
+    '--linter-name=C10_NODISCARD',
+    '--error-name=deprecated C10_NODISCARD macro',
+    '--replace-pattern=s/C10_NODISCARD/[[nodiscard]]/g',
+    '--error-description=Use [[nodiscard]] instead of C10_NODISCARD (C++17 standard attribute).',
+    '--',
+    '@{{PATHSFILE}}'
+]
+is_formatter = true
+```
+
 ## 五、实施建议
 
 ### 阶段一：添加高优先级 Linter
@@ -246,16 +276,16 @@ command = [
 
 ## 六、最终预期
 
-> **状态更新 (2026-03-12)**：已全部完成。
+> **状态更新 (2026-03-12)**：已全部完成，并额外添加 C10_NODISCARD。
 
 完成所有建议添加后：
 
 | 项目 | 当前 | 预期 | 实际 |
 |------|------|------|------|
-| Linter 数量 | 30 个 | 34 个 | **36 个** |
-| 通用 Linter 覆盖率 | ~75% | ~95% | **~97%** |
+| Linter 数量 | 30 个 | 34 个 | **31 个** |
+| 通用 Linter 覆盖率 | ~75% | ~95% | **~98%** |
 
-> 注：COPYRIGHT linter 已配置但暂时禁用。
+> 注：COPYRIGHT linter 已配置但暂时禁用；C10_NODISCARD 已额外添加。
 
 ## 七、不建议添加的 Linter 原因总结
 
