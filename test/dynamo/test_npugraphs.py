@@ -1,12 +1,8 @@
 import torch
-import torch_npu
-
-import torch._dynamo.test_case
-from torch._dynamo.comptime import comptime
-
-import torch._dynamo
 import torch._dynamo.test_case
 from torch._dynamo.testing import same
+
+import torch_npu
 import torch_npu.npu._graph_tree as _graph_tree
 
 class NpuGraphsTests(torch._dynamo.test_case.TestCase):
