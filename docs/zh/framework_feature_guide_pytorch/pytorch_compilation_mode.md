@@ -172,7 +172,7 @@ def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", m
     for _ in range(1000):  # 高迭代次数场景（复跑收益更明显）
         output = compiled_model(input_data)
     ```
-NPUGraph_EX后端详细使用指南请参考：[PyTorch图模式使用(TorchAir)](../../third_party/torchair/torchair/docs/) - [npugraph_ex后端](../../../third_party/torchair/torchair/docs/)
+NPUGraph_EX后端详细使用指南请参考：[PyTorch图模式使用(TorchAir)](https://gitcode.com/Ascend/torchair/docs) - npugraph_ex后端
 
 ## 约束说明
 
