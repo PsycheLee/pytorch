@@ -6,7 +6,7 @@
 2.  下载示例代码。
 
     ```
-    # 下载op仓代码
+    # 下载op-plugin仓库代码
     git clone https://gitcode.com/Ascend/op-plugin.git
     # 进入代码目录
     cd examples/framwork_cpp_extension
