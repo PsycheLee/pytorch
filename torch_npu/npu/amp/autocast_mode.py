@@ -1,3 +1,6 @@
+__all__ = ["autocast", "custom_fwd", "custom_bwd"]
+
+
 import functools
 import collections
 from typing import Any
@@ -13,9 +16,6 @@ except ModuleNotFoundError:
 import torch
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
-
-
-__all__ = ["autocast", "custom_fwd", "custom_bwd"]
 
 
 class autocast(torch.amp.autocast_mode.autocast):
