@@ -495,13 +495,11 @@ bool IsGteCANNVersion(const std::string version, const std::string module)
     
     std::vector<std::string> tokensVersion = SplitVersionStr(version);
     std::vector<std::string> tokensBaseVersion = SplitVersionStr(baseVersion);
-    if (tokensVersion.size() < tokenNum2 || !isDigits(tokensVersion[index0]))
-    {
+    if (tokensVersion.size() < tokenNum2 || !isDigits(tokensVersion[index0])) {
         ASCEND_LOGW("The version: %s is invalid.", version.c_str());
         return false;
     }
-    if(ExtractNumFromStr(tokensVersion[index0]) <= ExtractNumFromStr(tokensBaseVersion[index0]))
-    {
+    if (ExtractNumFromStr(tokensVersion[index0]) <= ExtractNumFromStr(tokensBaseVersion[index0])) {
         if (version.compare(baseVersion) < 0) {
                 TORCH_CHECK(false, "When the version " + version + " is less than \"8.1.RC1\", GetCANNVersion is not supported. ", PTA_ERROR(ErrCode::VALUE));
             }
