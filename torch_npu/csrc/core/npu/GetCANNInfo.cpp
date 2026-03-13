@@ -17,6 +17,7 @@ constexpr size_t kVersionIndex2 = 2;
 constexpr size_t kVersionIndex3 = 3;
 constexpr size_t kVersionIndex4 = 4;
 
+constexpr size_t tokenNum2 = 2;
 constexpr size_t tokenNum3 = 3;
 constexpr size_t tokenNum4 = 4;
 constexpr size_t tokenNum5 = 5;
@@ -493,11 +494,14 @@ bool IsGteCANNVersion(const std::string version, const std::string module)
     }
     
     std::vector<std::string> tokensVersion = SplitVersionStr(version);
-    if (tokensVersion.size() < 2 || !isDigits(tokensVersion[index0])){
+    std::vector<std::string> tokensBaseVersion = SplitVersionStr(baseVersion);
+    if (tokensVersion.size() < tokenNum2 || !isDigits(tokensVersion[index0]))
+    {
         ASCEND_LOGW("The version: %s is invalid.", version.c_str());
         return false;
     }
-    if(ExtractNumFromStr(tokensVersion[index0]) < 9){
+    if(ExtractNumFromStr(tokensVersion[index0]) <= ExtractNumFromStr(tokensBaseVersion[index0]))
+    {
         if (version.compare(baseVersion) < 0) {
                 TORCH_CHECK(false, "When the version " + version + " is less than \"8.1.RC1\", GetCANNVersion is not supported. ", PTA_ERROR(ErrCode::VALUE));
             }
@@ -509,7 +513,7 @@ bool IsGteCANNVersion(const std::string version, const std::string module)
     int64_t current_num = 0;
     int64_t boundary_num = 0;
     bool isInvalid = false;
-    if (tokensCurrentVersion.size() > 2 && tokensVersion.size() > 2) {
+    if (tokensCurrentVersion.size() > tokenNum2 && tokensVersion.size() > tokenNum2) {
         if (isDigits(tokensCurrentVersion[index0]) && isDigits(tokensCurrentVersion[index1]) && isDigits(tokensVersion[index0]) && isDigits(tokensVersion[index1])) {
             int64_t major1 = ExtractNumFromStr(tokensCurrentVersion[index0]);
             int64_t minor1 = ExtractNumFromStr(tokensCurrentVersion[index1]);
