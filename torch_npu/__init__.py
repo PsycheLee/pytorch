@@ -207,6 +207,9 @@ def _apply_distributed_methods_patch():
         torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
 
 
+if hasattr(torch.serialization, "add_safe_globals"):
+    torch.serialization.add_safe_globals([torch_npu.npu._format.Format])
+    torch.serialization.add_safe_globals([torch_npu.utils.storage._rebuild_npu_tensor])
 torch.utils.rename_privateuse1_backend("npu")
 # rename device name to 'npu' and register funcs
 torch._register_device_module('npu', torch_npu.npu)
