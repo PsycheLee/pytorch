@@ -8,7 +8,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestAclgraphSuperKernelScope(TestCase):
 
-    @SkipIfNotGteCANNVersion("10.0.0")
+    @SkipIfNotGteCANNVersion("9.9.0")
     def test_super_kernel_scope_begin_end_basic(self):
         """Test basic usage of super_kernel_scope_begin and super_kernel_scope_end"""
         torch.npu.set_device(0)
@@ -27,7 +27,7 @@ class TestAclgraphSuperKernelScope(TestCase):
         expected = torch.matmul(x, y)
         self.assertTrue(torch.allclose(z, expected, rtol=1e-3, atol=1e-3))
 
-    @SkipIfNotGteCANNVersion("10.0.0")
+    @SkipIfNotGteCANNVersion("9.9.0")
     def test_super_kernel_scope_begin_end_without_name(self):
         """Test super_kernel_scope_begin and super_kernel_scope_end without scope name"""
         torch.npu.set_device(0)
@@ -46,7 +46,7 @@ class TestAclgraphSuperKernelScope(TestCase):
         expected = x + y
         self.assertTrue(torch.allclose(z, expected, rtol=1e-3, atol=1e-3))
 
-    @SkipIfNotGteCANNVersion("10.0.0")
+    @SkipIfNotGteCANNVersion("9.9.0")
     def test_super_kernel_scope_begin_end_nested(self):
         """Test nested usage of super_kernel_scope_begin and super_kernel_scope_end"""
         torch.npu.set_device(0)
@@ -84,7 +84,7 @@ class TestAclgraphSuperKernelScope(TestCase):
 
 class TestAclgraphSuperKernelOptimize(TestCase):
 
-    @SkipIfNotGteCANNVersion("10.0.0")
+    @SkipIfNotGteCANNVersion("9.9.0")
     def test_super_kernel_optimize_basic(self):
         """Test basic super_kernel_optimize functionality"""
         torch.npu.set_device(0)
@@ -155,7 +155,7 @@ class TestAclgraphSuperKernelOptimize(TestCase):
 
 class TestAclgraphSuperKernelIntegration(TestCase):
 
-    @SkipIfNotGteCANNVersion("10.0.0")
+    @SkipIfNotGteCANNVersion("9.9.0")
     def test_super_kernel_scope_and_optimize_integration(self):
         """Test integration of super_kernel_scope and super_kernel_optimize"""
         torch.npu.set_device(0)
@@ -183,7 +183,7 @@ class TestAclgraphSuperKernelIntegration(TestCase):
         expected_w = torch.relu(expected_z)
         self.assertTrue(torch.allclose(w, expected_w, rtol=1e-3, atol=1e-3))
 
-    @SkipIfNotGteCANNVersion("10.0.0")
+    @SkipIfNotGteCANNVersion("9.9.0")
     def test_super_kernel_with_nn_module(self):
         """Test super_kernel features with nn.Module"""
         torch.npu.set_device(0)
