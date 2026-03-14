@@ -1,66 +1,29 @@
-import functools
-import re
 import dataclasses
 import os
 import sys
 from itertools import chain, count, zip_longest
-from typing import Any, Callable, List, Optional, Tuple, TYPE_CHECKING, Union, Self
+from typing import Any, Optional, TYPE_CHECKING, Union
+from typing_extensions import Self
 import sympy
 import torch
 from torch import dtype as torch_dtype
 from torch._inductor import config
-from torch._inductor.codecache import CudaKernelParamCache
-from torch._inductor.codecache import get_cpp_wrapper_cubin_path_name
 from torch._inductor.codegen.aoti_hipify_utils import maybe_hipify_code_wrapper
-from torch._inductor.codegen.common import get_device_op_overrides
 from torch._inductor.codegen.cpp_utils import cexpr, DTYPE_TO_CPP, DEVICE_TO_ATEN
-from torch._inductor.codegen.cpp_wrapper_gpu import CppWrapperGpu, DeferredTritonCallWrapper
-from torch._inductor.codegen.triton_utils import should_unwrap_unspec_arg
-from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
-from torch._inductor.codegen.multi_kernel import MultiKernelCall
-from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg, pexpr
-from torch._inductor.ir import IRNode, TensorBox, GraphPartitionSignature
+from torch._inductor.codegen.cpp_wrapper_gpu import CppWrapperGpu, DeferredTritonCallWrapper, UnwrapUnspecArg
+from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg
+from torch._inductor.ir import GraphPartitionSignature
 from torch._inductor.runtime.runtime_utils import dynamo_timed
-from torch._inductor.utils import DeferredLineBase, IndentedBuffer
+from torch._inductor.utils import IndentedBuffer
 from torch._inductor.virtualized import V
-from torch._inductor.utils import _align, ALIGN_BYTES
+from torch._inductor.utils import ALIGN_BYTES
 
-from .. import config as npu_config
-from ..config import npu_block as NPU_ALIGN_BYTES
-from ..npu_triton_heuristics import GridExprNpu
-from ..utils import triton_support_ffts
+from .common import get_device_op_overrides
+from ..runtime.triton_heuristics import GridExprNpu
+from ..utils import triton_support_ffts, NPU_ALIGN_BYTES
 
 if TYPE_CHECKING:
     from torch._inductor.graph import GraphLowering
-
-
-def checkIfTrue(value, msg):
-    if not value:
-        raise RuntimeError(msg)
-
-
-_cpp_string_literal_escapes = {
-    "\\": "\\\\",
-    '"': '\\"',
-    "\n": "\\n",
-    "\t": "\\t",
-    "\r": "\\r",
-}
-_cpp_string_literal_pattern = re.compile(r'["\\\n\t\r]')
-
-
-def cpp_string_literal(s: str) -> str:
-    escaped = _cpp_string_literal_pattern.sub(
-        lambda match: _cpp_string_literal_escapes[match.group(0)], s
-    )
-    return f'"{escaped}"'
-
-
-@dataclasses.dataclass
-class UnwrapUnspecArg:
-    """Marker that we need to call .item() on the tensor"""
-
-    dtype: torch_dtype
 
 
 @dataclasses.dataclass
@@ -259,17 +222,15 @@ class CppWrapperNpu(CppWrapperGpu):
         self.header.splice("#include <torch_npu/csrc/framework/OpCommand.h>")
         self.header.splice("#include <runtime/runtime/rt.h>")
 
-    # generate numel expr for range_tree_node
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
         expr = f"{kernel_name}_{node.name}_numel"
 
         if (expr, V.graph) not in self.kernel_numel_expr:
             # declare expr once in each graph (scope)
             self.kernel_numel_expr.add((expr, V.graph))
-            self.writeline(f"int64_t {expr} = {pexpr(numel_expr)};")
+            self.writeline(f"int64_t {expr} = {cexpr(numel_expr)};")
         else:
-            self.writeline(f"{expr} = {pexpr(numel_expr)};")
-
+            self.writeline(f"{expr} = {cexpr(numel_expr)};")
         return SymbolicCallArg(expr, numel_expr)
 
 

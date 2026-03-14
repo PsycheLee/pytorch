@@ -32,13 +32,6 @@ from torch._inductor.runtime.runtime_utils import (
     next_power_of_2,
 )
 
-# used for wrapper, do not remove this
-from torch._inductor.runtime.triton_heuristics import (
-    user_autotune,
-    foreach,
-    template
-)
-
 from torch._inductor.utils import triton_version_uses_attrs_dict
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.runtime.triton_heuristics import (
@@ -57,8 +50,19 @@ from torch._inductor.runtime.triton_heuristics import (
     TritonCompileResult,
     GridExpr,
     config_to_dict,
-    config_from_dict
+    config_from_dict,
+    FixedGrid,
+    PrecomputedGrid
 )
+
+# used for wrapper codegen, do not remove this
+from torch._inductor.runtime.triton_heuristics import (
+    fixed_config,
+    user_autotune,
+    foreach,
+    template
+)
+
 from torch._inductor.runtime.runtime_utils import triton_hash_to_path_key
 from triton.compiler import CompiledKernel
 from torch._inductor.triton_bundler import TritonBundler
@@ -75,11 +79,11 @@ except ImportError:
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
 
-from .codegen.tile_generator import TileGenerator
-from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
-from .config import log
-from . import config as npu_config
-from .profiler import simple_trace_handler, mspti_batch_benchmark
+from ..codegen.tile_generator import TileGenerator
+from ..codegen.triton_utils import NPUKernelType
+from ..config import log
+from .. import config as npu_config
+from ..profiler import simple_trace_handler, mspti_batch_benchmark
 
 kernel_idx = count()
 
@@ -217,39 +221,6 @@ class GridNpu(GridExpr):
         self.z_grid = grid_fn(2)
 
 
-@dataclasses.dataclass
-class FixedGridNpu(GridExpr):
-    """Fixed grid for kernels that use precomputed grid values like flex attention"""
-
-    def generate(self, meta: dict[str, int]) -> None:
-        """Generate grid from fixed_grid in inductor_meta"""
-        self.x_grid, self.y_grid, self.z_grid = self.inductor_meta["fixed_grid"]
-
-    @staticmethod
-    def setup_grid_as_args() -> dict[str, Any]:
-        """Inductor meta so that launcher takes three extra grid arguments"""
-        return {
-            "grid_type": FixedGridNpu.__name__,
-            "fixed_grid": ["_grid_0", "_grid_1", "_grid_2"],
-            "extra_launcher_args": ["_grid_0", "_grid_1", "_grid_2"],
-        }
-
-
-@dataclasses.dataclass
-class PrecomputedGridNpu(GridNpu):
-    def __init__(self, *, inductor_meta, mode="python", **kwargs):
-        super().__init__(inductor_meta=inductor_meta, mode=mode, numels=kwargs.get("numels"))
-    
-    def generate(self, meta: dict[str, int]) -> None:
-        for candidate in self.inductor_meta["precomputed_grids"]:
-            if all(meta.get(k) == v for k, v in candidate["config"].items()):
-                self.x_grid, self.y_grid, self.z_grid = candidate[self.mode]
-                return
-        raise AssertionError(
-            f"Precomputed grid not found for {meta} in {self.inductor_meta['precomputed_grids']}"
-        )
-        
-
 def is_namedtuple_isinstance(obj):
     return (
         isinstance(obj, tuple) and 
@@ -269,24 +240,11 @@ class GridExprNpu(GridExpr):
     ) -> GridExpr:
         grid_type = inductor_meta["grid_type"]
 
-        # Map FixedGrid to FixedGridNpu
-        if grid_type == "FixedGrid":
-            grid_cls = FixedGridNpu
-        else:
-            grid_cls = globals().get(grid_type)
-            if grid_cls is None:
-                raise AssertionError(f"Unknown grid_type: {grid_type}")
-
-        # Handle FixedGridNpu (does not inherit from GridNpu)
-        if grid_cls is FixedGridNpu:
-            grid = grid_cls(inductor_meta=inductor_meta, mode=mode)
-        elif issubclass(grid_cls, GridNpu):
+        grid_cls = globals().get(grid_type)
+        if issubclass(grid_cls, GridNpu):
             grid = grid_cls(inductor_meta=inductor_meta, mode=mode, numels=numels)
         else:
-            raise AssertionError(
-                f"grid_type in inductor_meta must be subclass of GridNpu or FixedGridNpu"
-                f"but got {inductor_meta['grid_type']}"
-            )
+            grid = grid_cls(inductor_meta=inductor_meta, mode=mode)
 
         if isinstance(cfg, Config):
             cfg = config_to_dict(cfg)
@@ -322,7 +280,9 @@ class TritonCompileResultNpu(TritonCompileResult):
                 # num_warps/num_stages are special implicit args that are not in the signature
                 # see test_triton_kernel_special_params
                 def_args = [
-                    arg for arg in def_args if arg not in ("num_warps", "num_stages")
+                    arg
+                    for arg in def_args
+                    if arg not in ("num_warps", "num_stages")
                 ]
                 repl = {
                     k: str(compile_meta["constants"].get(k))
@@ -417,15 +377,11 @@ class TritonCompileResultNpu(TritonCompileResult):
         if "extra_launcher_args" in self.inductor_meta:
             def_args = [*def_args, *self.inductor_meta["extra_launcher_args"]]
 
-        # FixedGridNpu does not need numels parameter
-        if self.inductor_meta.get("grid_type") == "FixedGridNpu":
-            numels = []
-        else:
-            numels = [
-                arg
-                for arg in fn.arg_names
-                if "_numel" in arg
-            ]
+        numels = [
+            arg
+            for arg in fn.arg_names
+            if "_numel" in arg
+        ]
         grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels)
         # grid.prefix is usually empty, grid.x_grid is something like `-(xnumel//-1024)`
         lines = [
@@ -1229,6 +1185,10 @@ def cached_autotune(
     return decorator
 
 
+def patch_triton_heuristics_cached_autotune():
+    torch._inductor.runtime.triton_heuristics.cached_autotune = cached_autotune
+
+
 # split:sizeof split, xblock:axis1 length, rblock:axis2 length
 def triton_config_npu_index(
         size_hints,
@@ -1531,26 +1491,3 @@ def precompile_parallel(
     self._precompile_worker_parallel()
     self._make_launchers()
     log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - start_time}s")
-
-
-def user_autotune_npu(
-        configs,
-        triton_meta,
-        filename=None,
-        inductor_meta=None,
-        custom_kernel=False,
-):
-   
-    if len(configs) == 0:
-        configs = [triton.Config({})]
-    else:
-        configs = [*map(config_from_dict, configs)]
-    return cached_autotune(
-        None,
-        configs,
-        triton_meta=triton_meta,
-        heuristic_type=HeuristicType.USER_AUTOTUNE,
-        filename=filename,
-        inductor_meta=inductor_meta,
-        custom_kernel=custom_kernel,
-    )
