@@ -1,27 +1,17 @@
-import os
 import copy
-from typing import Any, Callable, Optional, TYPE_CHECKING, Union
-import hashlib
-import sympy
-
-import torch
+from typing import Optional
 from torch._inductor import config
 from torch._inductor.codegen.wrapper import (
     PythonWrapperCodegen,
     SymbolicCallArg,
-    SubgraphPythonWrapperCodegen,
     pexpr,
 )
-from torch._inductor.runtime import triton_heuristics
 from torch._inductor.utils import (
     cache_on_self,
 )
 from torch._inductor.virtualized import V
-from torch._subclasses.fake_tensor import FakeTensor, FakeTensorMode
-from torch.utils._sympy.singleton_int import SingletonInt
 from torch._inductor.ir import GraphPartitionSignature
 
-from torch_npu._inductor import config as npu_config
 import torch_npu.npu.aclnn
 
 
@@ -45,11 +35,11 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         super().write_triton_header_once()
         if config.triton.autotune_at_compile_time:
             self.kernel_autotune_calls.splice(
-                "import torch_npu._inductor.npu_triton_heuristics as triton_heuristics"
+                "import torch_npu._inductor.runtime.triton_heuristics as triton_heuristics"
             )
         if not V.graph.cpp_wrapper:
             self.imports.splice(
-                "import torch_npu._inductor.npu_triton_heuristics as triton_heuristics"
+                "import torch_npu._inductor.runtime.triton_heuristics as triton_heuristics"
             )
 
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):

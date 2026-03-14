@@ -505,10 +505,10 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.fractional_max_pool3d.output,
     aten.fractional_max_pool3d_backward.default,
     aten.fractional_max_pool3d_backward.grad_input,
-    aten.frexp,
-    aten.frexp.Tensor,
-    aten.frexp.Tensor_out,
-    aten.frexp.default,
+    # aten.frexp,
+    # aten.frexp.Tensor,
+    # aten.frexp.Tensor_out,
+    # aten.frexp.default,
     aten.full_like,
     # aten.gather,                                  # indirect_mem
     # aten.gather.default,                          # indirect_mem
