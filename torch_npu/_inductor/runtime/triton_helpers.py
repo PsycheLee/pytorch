@@ -3,7 +3,7 @@ import triton.language as tl
 
 from torch._inductor.runtime import triton_helpers
 
-from .config import logging
+from ..config import logging
 
 try:
     extension = tl.extra.cann.extension
