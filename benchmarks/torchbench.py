@@ -37,22 +37,14 @@ import re
 import sys
 import warnings
 from os.path import abspath, exists
-
 import torch
-
 from common import BenchmarkRunner, main
-
 from torch._dynamo.testing import collect_results, reduce_to_scalar_loss
 from torch._dynamo.utils import clone_inputs
-
 try:
     import torch_npu
-    os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
-    from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.utils import logger
 except ImportError:
-    # ignore the error if torch_npu is not installed
     pass
-
 from benchmark.userbenchmark.dynamo.dynamobench.torchbench import (
     USE_SMALL_BATCH_SIZE, ONLY_TRAINING_MODE, REQUIRE_HIGHER_TOLERANCE, REQUIRE_EVEN_HIGHER_TOLERANCE,
     NONDETERMINISTIC, VERY_SLOW_BENCHMARKS, SLOW_BENCHMARKS, DONT_CHANGE_BATCH_SIZE,
