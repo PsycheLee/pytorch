@@ -51,7 +51,6 @@ empty_json = "{}"
 
 log = logging.getLogger("torch._inductor")
 
-
 @contextlib.contextmanager
 def lock_context(key):
     from filelock import FileLock
@@ -59,7 +58,6 @@ def lock_context(key):
     lock = FileLock(os.path.join(lock_dir, key + ".lock"), timeout=LOCK_TIMEOUT)
     with lock:
         yield
-
 
 
 def patch_cache_base_get_system():
