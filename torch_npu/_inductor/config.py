@@ -19,17 +19,12 @@ enable_inplace_buffers = os.environ.get('ENABLE_INPLACE_BUFFERS', '1').lower() i
 if not enable_inplace_buffers:
     inductor_config.inplace_buffers = False
 
-enable_npu_indexing = True
-
-config.triton.unique_kernel_names = True
-# avoid test_opensora_cases_model_16_forward  reinterpre_tensor issue
-config.allow_buffer_reuse = False
 # inductor debug switch
 config.trace.enabled = True
 
 config.fallback_random = True
 
-# npu hardware params from trion
+# npu hardware params from triton
 target = driver.active.get_current_target()
 device = driver.active.get_current_device()
 prop = driver.active.utils.get_device_properties(device)
@@ -40,8 +35,6 @@ num_vector_core = prop["num_aicore"]
 Ascend910B1 = 220
 Ascend310B1 = 240
 Ascend910_9391 = 250
-# unit byte 
-npu_block = 32
 
 
 class catlass:
@@ -235,13 +228,6 @@ if fasta_autotune:
 max_precompiled_thread_num = os.cpu_count() // 2 # default precompile max thread num is half of the cpu count
 if "TORCHNPU_PRECOMPILE_THREADS" in os.environ:
     max_precompiled_thread_num = int(os.environ["TORCHNPU_PRECOMPILE_THREADS"])
-
-
-def set_compile_threads():
-    if "TORCHINDUCTOR_COMPILE_THREADS" in os.environ:
-        torchinductor_compile_threads = int(os.environ["TORCHINDUCTOR_COMPILE_THREADS"])
-        if torchinductor_compile_threads == 1:
-            return
 
 
 def disable_comprehensive_padding():
