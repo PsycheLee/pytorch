@@ -1,0 +1,136 @@
+import torch
+import time
+
+from transformers import TrainerCallback
+
+class TimingCallback(TrainerCallback):
+    """记录每个 step 的耗时"""
+    
+    def __init__(self, profiler=None, mod='eager'):
+        self.step_start_time = None
+        self.step_times = []
+        self.epoch_start_time = None
+        self.profiler = profiler
+        self.mod = mod
+    
+    def on_epoch_begin(self, args, state, control, **kwargs):
+        self.epoch_start_time = time.time()
+        print(f"\n{'='*60}")
+        print(f"Epoch {state.epoch + 1 if state.epoch else 1} 开始")
+        print(f"{'='*60}")
+    
+    def on_epoch_end(self, args, state, control, **kwargs):
+        epoch_time = time.time() - self.epoch_start_time
+        print(f"\n{'='*60}")
+        print(f"Epoch {int(state.epoch)} 结束, 耗时: {epoch_time:.2f}s")
+        print(f"{'='*60}\n")
+    
+    def on_step_begin(self, args, state, control, **kwargs):
+        self.step_start_time = time.time()
+    
+    def on_step_end(self, args, state, control, **kwargs):
+        if self.profiler is not None:
+            try:
+                self.profiler.step()
+            except (AssertionError, StopIteration):
+                self.profiler = None
+                print("Profiler 已完成采集")
+
+        step_time = (time.time() - self.step_start_time) * 1000 
+        self.step_times.append(step_time)
+        
+        print(f"[{self.mod}] step {state.global_step:4d}  "
+              f"step_time: {step_time:.3f}ms  "
+              f"loss: {state.log_history[-1].get('loss', 'N/A') if state.log_history else 'N/A'}")
+    
+    def on_train_begin(self, args, state, control, **kwargs):
+        print("============= training begin =============")
+        if self.profiler is not None:
+            self.profiler.start()
+
+    def on_train_end(self, args, state, control, **kwargs):
+        if self.profiler is not None:
+            self.profiler.stop()
+        if self.step_times:
+            valid_steps = self.step_times[10:] if len(self.step_times) > 10 else self.step_times
+            avg_time = sum(valid_steps) / len(valid_steps)
+            total_time = sum(valid_steps)
+           
+            print(f"\n{'='*60}")
+            print("Step 耗时统计(除去前10个step)")
+            print(f"[{self.mod}] total step:{len(valid_steps)}"
+                  f" total steps time:{total_time:.2f}ms,"
+                  f" avg step time:{avg_time:.3f}ms")
+            print(f"{'='*60}")
+
+
+def detect_device_type():
+    """检测可用的设备类型"""
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return "cuda"
+        try:
+            import torch_npu
+            import os
+            os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+            if torch.npu.is_available():
+                return "npu"
+        except ImportError:
+            pass
+    except ImportError:
+        pass
+    return "cpu"
+
+
+def get_profile(profiler_start_step: int, profiler_end_step: int, profiling_save_path: str):
+    warm_step = profiler_start_step
+    active_step = profiler_end_step - warm_step +1
+    print(f"[Profile INFO]: warm_step: {warm_step}, active_step: {active_step}, profiling_save_path: {profiling_save_path}")
+    device_type = detect_device_type()
+    try:
+        if device_type == "cuda":
+            from torch.profiler import profile, schedule, tensorboard_trace_handler, ProfilerActivity
+            return profile(
+                activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],
+                schedule=schedule(wait=0, warmup=warm_step, active=active_step, repeat=1),
+                on_trace_ready=tensorboard_trace_handler(profiling_save_path),
+                record_shapes=False,
+                profile_memory=False,
+            )
+        elif device_type == "npu":
+            import torch_npu
+            exp_config = torch_npu.profiler._ExperimentalConfig(
+                export_type=[
+                    torch_npu.profiler.ExportType.Text,
+                    torch_npu.profiler.ExportType.Db
+                ],
+                profiler_level=torch_npu.profiler.ProfilerLevel.Level2,
+                msprof_tx=False,
+                aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
+                l2_cache=False,
+                op_attr=False,
+                data_simplification=False,
+                record_op_args=False,
+                gc_detect_threshold=None
+            )
+            return torch_npu.profiler.profile(
+                activities=[
+                    torch_npu.profiler.ProfilerActivity.CPU,
+                    torch_npu.profiler.ProfilerActivity.NPU
+                ],
+                schedule=torch_npu.profiler.schedule(wait=0, warmup=warm_step, active=active_step, repeat=1),
+                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profiling_save_path),
+                record_shapes=False,
+                profile_memory=False,
+                with_stack=False,
+                with_modules=False,
+                with_flops=False,
+                experimental_config=exp_config
+            )
+        else:
+            print(f"警告: 未检测到支持的加速设备 (CUDA/NPU), profiler将被禁用")
+            return None
+    except ImportError as e:
+        print(f"警告: 无法导入profiler所需的模块: {e}")
+        return None
