@@ -1,6 +1,6 @@
-# qwen3-4B-Chat 微调训练
+# qwen3-4B-Base 微调训练
 
-本 README 说明如何使用 **qwen3-4B-Chat** 模型权重，结合 **LlamaFactory** 提供的 `alpaca_zh_demo.json` 示例数据，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
+本 README 说明如何使用 **qwen3-4B-Base** 模型权重，结合 **LlamaFactory** 提供的 `c4_demo.jsonl` 示例数据，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
 
 ---
 
@@ -12,6 +12,7 @@
 - [4. 模型训练](#4-模型训练)
   - [4.1 eager mode（默认）](#41-eager-mode默认)
   - [4.2 启用 torchcompile（可选）](#42-启用-torchcompile可选)
+  - [4.3 采集profile文件（可选）](#43-采集profile文件可选)
 
 ---
 
