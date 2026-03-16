@@ -777,16 +777,16 @@ void setPrevStream(aclrtStream stream)
 
 bool check_enqueue_need_use(aclrtStream stream)
 {
-    uint32_t value1 = GetStreamResLimit(stream, 0);
-    uint32_t value2 = GetStreamResLimit(stream, 1);
+    uint32_t value1 = c10_npu::GetStreamResLimit(stream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE);
+    uint32_t value2 = c10_npu::GetStreamResLimit(stream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE);
     ASCEND_LOGI("check_enqueue_need_use - stream: %p, value1 is %u, value2 is %u", stream, value1, value2);
     return true;
 }
 
 bool check_dequeue_need_use(aclrtStream stream)
 {
-    uint32_t value1 = GetStreamResLimit(stream, 0);
-    uint32_t value2 = GetStreamResLimit(stream, 1);
+    uint32_t value1 = c10_npu::GetStreamResLimit(stream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE);
+    uint32_t value2 = c10_npu::GetStreamResLimit(stream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE);
     ASCEND_LOGI("check_dequeue_need_use - stream: %p, value1 is %u, value2 is %u", stream, value1, value2);
     return true;
 }
