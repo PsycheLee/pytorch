@@ -182,7 +182,7 @@ def _patch_reduction_create(
     # reuse the passed hint if available
     if reduction_hint == ir.ReductionHint.DEFAULT:
         reduction_hint = hint
-    if split == -1:
+    if isinstance(split, (int, sympy.Integer)) and split == -1:
         if input_node is None:
             raise RuntimeError("assert input_node cannot be None")
         new_ranges, new_reduction_ranges = ir.extract_input_node_reduction_ranges(
@@ -207,8 +207,9 @@ def _patch_reduction_create(
         r._post_init_setattr("traced_graph", traced_graph)
         r._post_init_setattr("node_name", node_name)
         return r
-    elif split > 1:
+    elif (isinstance(split, (int, sympy.Integer)) and split > 1) or isinstance(split, sympy.Symbol):
         # triton doesn't support reduce to single element well, so break it up
+        # For dynamic shape (split is Symbol), also do multilayer split
         r = cls.create_multilayer(
             device,
             dst_dtype,

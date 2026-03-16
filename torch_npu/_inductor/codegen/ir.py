@@ -19,13 +19,20 @@ from ..config import log, inductor_indirect_memory_mode
 
 
 def reduction_split_factor(reduction_ranges):
-    ranges = [V.graph.sizevars.size_hint(num) for num in reduction_ranges if V.graph.sizevars.size_hint(num) > 1]
+    ranges = []
+    for num in reduction_ranges:
+        hint = V.graph.sizevars.size_hint(num)
+        if hint > 1:
+            ranges.append(num)
     if len(ranges) == 0:
         return 1
-    return min(ranges)
+    simplified_ranges = [V.graph.sizevars.simplify(r) for r in ranges]
+    if all(isinstance(r, (int, sympy.Integer)) for r in simplified_ranges):
+        return min(int(r) for r in simplified_ranges)
+    return simplified_ranges[0]
 
 
-def num_splits(
+def _patch_num_splits(
     device,
     dst_dtype,
     src_dtype,
@@ -36,14 +43,17 @@ def num_splits(
     reduction_numel,
     input_node=None,
 ):
+    """
+    Patched version of Reduction.num_splits to handle dynamic shape.
+    """
     def _is_static(x: object) -> bool:
         return isinstance(x, (int, Integer))
 
     reduction_numel_hint = V.graph.sizevars.symbolic_hint(reduction_numel)
     numel_hint = V.graph.sizevars.symbolic_hint(sympy_product(ranges))
-    if not (_is_static(reduction_numel_hint) and _is_static(numel_hint)):
-        # We don't support unbacked symints
-        return ReductionHint.DEFAULT, 1
+    
+    # Removed early return for dynamic shape
+    # Let dynamic shape also continue to execute inner_reduction_splits
 
     should_split = reduction_type == "scan" or (
         not V.graph.has_feature(device, BackendFeature.REDUCE_TO_SINGLE_ELEMENT)
@@ -61,10 +71,17 @@ def num_splits(
         def inner_reduction_splits(reduction_ranges):
             return 1
 
-    if _is_static(numel_hint) and numel_hint == 1:
+    # For dynamic shape, also call inner_reduction_splits
+    # numel_hint == 1 means no non-reduction dimensions
+    if numel_hint == 1:
         split = inner_reduction_splits(reduction_ranges)
         return ReductionHint.INNER, split
+    
     return ReductionHint.DEFAULT, 1
+
+
+# Keep backward compatibility for imports
+num_splits = _patch_num_splits
 
 
 def _get_sizevars(kernel):
@@ -1677,3 +1694,240 @@ def loop_body_block_cat_store(self, dst, src, size, store_offset_index, output_b
 
 def simplify_indexing_cat_store(self, dst, src, size, store_offset_index, output_buffer_index):
     return self._inner.cat_store(dst, src, size, self._simplify(store_offset_index), self._simplify(output_buffer_index))
+
+
+# ============================================================================
+# Patch functions for dynamic shape support
+# ============================================================================
+
+from torch._inductor import ir as torch_ir
+from torch._inductor.virtualized import ops
+
+
+@classmethod
+def _patch_reduction_create(
+        cls,
+        device: torch.device,
+        dst_dtype: torch.dtype,
+        src_dtype: torch.dtype,
+        inner_fn,
+        ranges,
+        reduction_ranges,
+        reduction_type: str,
+        reduction_hint: torch_ir.ReductionHint = torch_ir.ReductionHint.DEFAULT,
+        input_node=None,
+):
+    """
+    Patched version of Reduction.create to handle dynamic shape (split is Symbol).
+    """
+    reduction_numel = V.graph.sizevars.simplify(sympy_product(reduction_ranges))
+
+    if reduction_numel == 0:
+        # N.B. This is a hack to generate the literal of the given type
+        # Ideally, we should be fixing `def constant` in triton.py
+        # but it breaks due to hardcoded dtypes in other places
+        def py_cnst(val: object):
+            if dst_dtype == torch.bool:
+                return bool(val)
+            elif dst_dtype.is_floating_point:
+                return float(val)
+            else:
+                return int(val)
+
+        rtypes_to_inits = {
+            "sum": py_cnst(0),
+            "xor_sum": py_cnst(0),
+            "prod": py_cnst(1),
+            "any": py_cnst(0),
+            # "all" is desugared to `!any(!val)`
+        }
+
+        assert reduction_type in rtypes_to_inits.keys(), (
+            f"{reduction_type} not supported for zero-dimension tensors!"
+        )
+
+        def const_fn(index: int):
+            return ops.constant(rtypes_to_inits[reduction_type], dst_dtype)
+
+        return torch_ir.Pointwise.create(
+            device=device,
+            dtype=src_dtype,
+            inner_fn=const_fn,
+            ranges=list(ranges),
+        )
+
+    if reduction_numel == 1:
+        # this reduction is actually a pointwise op
+        if reduction_type in ("argmin", "argmax"):
+
+            def fn(index: int):
+                return ops.constant(0, dst_dtype)
+
+        else:
+
+            def fn(index: int):
+                reduction_index = [sympy.S.Zero for _ in reduction_ranges]
+                return inner_fn(index, reduction_index)
+
+        return torch_ir.Pointwise.create(
+            device=device, dtype=dst_dtype, inner_fn=fn, ranges=ranges
+        )
+
+    if (
+        isinstance(reduction_numel, Integer)
+        and V.graph.sizevars.size_hint(reduction_numel)
+        < config.unroll_reductions_threshold
+        and (sympy_product(ranges) != 1 or torch_ir.is_gpu(device.type))
+    ):
+        # NB: This works around `https://github.com/pytorch/pytorch/issues/140457`
+        # since turning reductions into pointwise ops can exacerbate this problem
+        return torch_ir.Pointwise.create(
+            device=device,
+            dtype=dst_dtype,
+            inner_fn=cls._unroll_reduction_fn(
+                inner_fn, reduction_ranges, reduction_type, src_dtype
+            ),
+            ranges=ranges,
+        )
+
+    # triton doesn't support reduce to single element well, so break it up
+    hint, split = cls.num_splits(
+        device,
+        dst_dtype,
+        src_dtype,
+        inner_fn,
+        ranges,
+        reduction_ranges,
+        reduction_type,
+        reduction_numel,
+        input_node,
+    )
+    # intermediate reduction in split can contain complex indexing,
+    # and num_splits will fail to correctly set the hint
+    # reuse the passed hint if available
+    if reduction_hint == ReductionHint.DEFAULT:
+        reduction_hint = hint
+    if split == -1:
+        assert input_node is not None
+        new_ranges, new_reduction_ranges = torch_ir.extract_input_node_reduction_ranges(
+            input_node
+        )
+        assert new_ranges is not None
+        assert new_reduction_ranges is not None
+        return cls.create_multilayer_existing_ranges(
+            device,
+            dst_dtype,
+            src_dtype,
+            inner_fn,
+            ranges,
+            reduction_ranges,
+            new_ranges,
+            new_reduction_ranges,
+            reduction_type,
+            reduction_hint,
+        )
+    elif (isinstance(split, (int, sympy.Integer)) and split > 1) or isinstance(split, sympy.Symbol):
+        # triton doesn't support reduce to single element well, so break it up
+        return cls.create_multilayer(
+            device,
+            dst_dtype,
+            src_dtype,
+            inner_fn,
+            ranges,
+            reduction_ranges,
+            reduction_type,
+            split,
+            reduction_hint,
+        )
+
+    return torch_ir.TensorBox.create(
+        torch_ir.Reduction(
+            device=device,
+            dtype=dst_dtype,
+            inner_fn=inner_fn,
+            ranges=ranges,
+            reduction_ranges=reduction_ranges,
+            reduction_type=reduction_type,
+            src_dtype=src_dtype,
+            reduction_hint=reduction_hint,
+        )
+    )
+
+
+@staticmethod
+def _patch_multilayer_second_step_hint(
+    split, numel_hint: int, reduction_hint
+):
+    """
+    Patched version to handle dynamic shape (split is Symbol).
+    """
+    if isinstance(split, sympy.Symbol):
+        return reduction_hint
+    
+    if split == -1:
+        return reduction_hint
+    if split <= 512 and numel_hint <= 512 and reduction_hint == torch_ir.ReductionHint.OUTER:
+        return torch_ir.ReductionHint.OUTER_TINY
+    if (
+        split <= 1024
+        and numel_hint <= 256
+        and reduction_hint == torch_ir.ReductionHint.OUTER
+    ):
+        return torch_ir.ReductionHint.OUTER_TINY
+
+    return reduction_hint
+
+
+@classmethod
+def _patch_multilayer_wrap_loader(
+    cls,
+    loader,
+    reduction_ranges,
+    reduction_numel,
+    split,
+    block_size,
+    default,
+):
+    """
+    Patched version to handle dynamic shape (split is Symbol).
+    """
+    reindex = torch_ir.View.dynamic_reshape_indexer(reduction_ranges, [reduction_numel])
+    
+    if isinstance(split, sympy.Symbol):
+        need_mask = True
+    else:
+        need_mask = not V.graph.sizevars.is_expr_static_and_true(
+            sympy.Eq(reduction_numel % split, 0)
+        )
+
+    def wrapper_fn(index, reduction_index):
+        (reduction_index,) = reduction_index
+        *new_index, reduction_block = index
+        indices = block_size * reduction_block + reduction_index
+
+        def body():
+            return loader(new_index, reindex([indices]))
+
+        if need_mask:
+            mask = ops.lt(
+                ops.index_expr(indices, torch.int32),
+                ops.index_expr(reduction_numel, torch.int32),
+            )
+            return ops.masked(mask, body, default)
+        else:
+            return body()
+
+    return wrapper_fn
+
+
+# Apply patches at module load time
+def _apply_dynamic_shape_patches():
+    """Apply patches for dynamic shape support."""
+    torch_ir.Reduction.num_splits = staticmethod(_patch_num_splits)
+    torch_ir.Reduction.create = _patch_reduction_create
+    torch_ir.Reduction._multilayer_second_step_hint = _patch_multilayer_second_step_hint
+    torch_ir.Reduction._multilayer_wrap_loader = _patch_multilayer_wrap_loader
+
+
+# Auto-apply patches when module is imported
+_apply_dynamic_shape_patches()
