@@ -91,7 +91,7 @@ void NPUPluggableAllocator::set_reset_peak_status_fn(
     reset_peak_status_fn_ = std::move(reset_peak_status_fn);
 }
 
-void NPUPluggableAllocator::set_begin_allocate_to_pool_fn(
+void NPUPluggableAllocator::set_begin_allocate_to_pool(
     std::function<void(int, c10_npu::MempoolId_t, std::function<bool(aclrtStream)>)> capture_begin_fn)
 {
     begin_allocate_to_pool_fn_ = std::move(capture_begin_fn);
@@ -103,7 +103,7 @@ void NPUPluggableAllocator::set_end_allocate_to_pool_fn(
     end_allocate_to_pool_fn_ = std::move(capture_about_to_end_fn);
 }
 
-void NPUPluggableAllocator::set_release_pool_fn(
+void NPUPluggableAllocator::set_release_pool(
     std::function<void(int, c10_npu::MempoolId_t)> capture_destroy_fn)
 {
     release_pool_fn_ = std::move(capture_destroy_fn);
@@ -322,8 +322,6 @@ void NPUPluggableAllocator::beginAllocateToPool(
 {
     if (begin_allocate_to_pool_fn_) {
         begin_allocate_to_pool_fn_(device, mempool_id, std::move(filter));
-    } else {
-        TORCH_CHECK(false, "begin_allocate_to_pool_fn_ is not defined, please set by set_begin_allocate_to_pool_fn");
     }
 }
 
@@ -333,8 +331,6 @@ void NPUPluggableAllocator::endAllocateToPool(
 {
     if (end_allocate_to_pool_fn_) {
         end_allocate_to_pool_fn_(device, mempool_id);
-    } else {
-        TORCH_CHECK(false, "end_allocate_to_pool_fn_ is not defined, please set by set_end_allocate_to_pool_fn");
     }
 }
 
@@ -344,8 +340,6 @@ void NPUPluggableAllocator::releasePool(
 {
     if (release_pool_fn_) {
         release_pool_fn_(device, mempool_id);
-    } else {
-        TORCH_CHECK(false, "release_pool_fn_ is not defined, please set by set_release_pool_fn");
     }
 }
 
