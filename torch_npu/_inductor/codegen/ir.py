@@ -739,9 +739,21 @@ def simplify_expression_impl(expr):
     if isinstance(expr, ModularIndexing):
         expr = eliminate_modular(expr)
     
-    if hasattr(expr, 'args'):
+    # Base case: Symbol types should be returned directly
+    if isinstance(expr, Symbol):
+        return expr
+    
+    # Base case: Integer types should be returned directly
+    if isinstance(expr, (int, Integer)):
+        return expr
+    
+    # Recursive case: process child expressions
+    if hasattr(expr, 'args') and expr.args:
         new_args = [simplify_expression_impl(arg) for arg in expr.args]
-        return expr.func(*new_args)
+        try:
+            return expr.func(*new_args)
+        except TypeError:
+            return expr
     
     return expr
 
@@ -750,6 +762,7 @@ def simplify_all_expressions(indexing):
     """
     Simplify all expressions in indexing dictionary.
     
+    Only processes expressions that contain FloorDiv or ModularIndexing.
     Applies three simplification rules in order:
     1. Dynamic coefficient simplification
     2. Coefficient extraction
@@ -759,7 +772,9 @@ def simplify_all_expressions(indexing):
         indexing: Indexing expression dictionary
     """
     for key, expr in indexing.items():
-        indexing[key] = simplify_expression_impl(expr)
+        # Only process expressions that contain FloorDiv or ModularIndexing
+        if expr.has(FloorDiv) or expr.has(ModularIndexing):
+            indexing[key] = simplify_expression_impl(expr)
 
 
 def simplify_indexing_expressions(indexing, var_ranges):
@@ -1237,6 +1252,9 @@ def eliminate_modular(term):
     When ModularIndexing(expr, lower, upper) has the same range as the entire range,
     it can be simplified to expr itself.
     
+    Simplification condition:
+    - If expr's length <= (upper - lower + 1), then ModularIndexing(expr, lower, upper) = expr
+    
     Parameters:
         term: ModularIndexing expression
         
@@ -1250,21 +1268,30 @@ def eliminate_modular(term):
     # Get arguments
     expr, lower, upper = term.args
     
+    # Calculate modulus = upper - lower + 1
+    modulus = upper - lower + 1
+    
     # Get symbol's length information
     def get_symbol_length(symbol: sympy.Symbol) -> Optional[int]:
-        """Get symbol's length (from range tree)"""
+        """Get symbol's length (from range tree), using size_hint to convert to constant"""
+        node = None
         if symbol in V.kernel.range_tree_nodes:
-            return V.kernel.range_tree_nodes[symbol].length
+            node = V.kernel.range_tree_nodes[symbol]
         elif symbol in V.kernel.range_tree_nodes_removed:
-            return V.kernel.range_tree_nodes_removed[symbol].length
+            node = V.kernel.range_tree_nodes_removed[symbol]
+        
+        if node is not None:
+            # Use size_hint to convert dynamic length to constant value
+            length = V.graph.sizevars.size_hint(node.length, fallback=None)
+            return length
         return None
     
     # Handle symbol expression
     if isinstance(expr, sympy.Symbol):
         numel = get_symbol_length(expr)
         if numel is not None:
-            length = term.eval(numel, lower, upper)
-            if length == numel:
+            # Check if numel <= modulus
+            if numel <= modulus:
                 return expr
     
     # Handle multiplication expression
@@ -1285,8 +1312,8 @@ def eliminate_modular(term):
         if var is not None:
             numel = get_symbol_length(var)
             if numel is not None:
-                length = term.eval(numel, lower, upper)
-                if length == numel:
+                # Check if coeff * numel <= modulus
+                if coeff * numel <= modulus:
                     return expr  # Return entire multiplication expression
     
     # Unsupported cases, return original expression
