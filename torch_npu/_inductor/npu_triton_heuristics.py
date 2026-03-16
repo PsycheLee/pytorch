@@ -185,6 +185,39 @@ class GridNpu(GridExpr):
         self.z_grid = grid_fn(2)
 
 
+@dataclasses.dataclass
+class FixedGridNpu(GridExpr):
+    """Fixed grid for kernels that use precomputed grid values like flex attention"""
+
+    def generate(self, meta: dict[str, int]) -> None:
+        """Generate grid from fixed_grid in inductor_meta"""
+        self.x_grid, self.y_grid, self.z_grid = self.inductor_meta["fixed_grid"]
+
+    @staticmethod
+    def setup_grid_as_args() -> dict[str, Any]:
+        """Inductor meta so that launcher takes three extra grid arguments"""
+        return {
+            "grid_type": FixedGridNpu.__name__,
+            "fixed_grid": ["_grid_0", "_grid_1", "_grid_2"],
+            "extra_launcher_args": ["_grid_0", "_grid_1", "_grid_2"],
+        }
+
+
+@dataclasses.dataclass
+class PrecomputedGridNpu(GridNpu):
+    def __init__(self, *, inductor_meta, mode="python", **kwargs):
+        super().__init__(inductor_meta=inductor_meta, mode=mode, numels=kwargs.get("numels"))
+
+    def generate(self, meta: dict[str, int]) -> None:
+        for candidate in self.inductor_meta["precomputed_grids"]:
+            if all(meta.get(k) == v for k, v in candidate["config"].items()):
+                self.x_grid, self.y_grid, self.z_grid = candidate[self.mode]
+                return
+        raise AssertionError(
+            f"Precomputed grid not found for {meta} in {self.inductor_meta['precomputed_grids']}"
+        )
+
+
 class GridExprNpu(GridExpr):
     @staticmethod
     def from_meta_and_set_numel(
