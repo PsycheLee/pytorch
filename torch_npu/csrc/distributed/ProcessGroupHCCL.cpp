@@ -57,9 +57,7 @@
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
-#endif
 
-#ifndef BUILD_LIBTORCH
 namespace py = pybind11;
 using namespace py::literals;
 #endif
@@ -1110,7 +1108,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         asyncErrorHandling_ = TearDown;
         }
     }
-
+    globalRank();
     // Initialize the heartbeat monitor/watchdog instance. This has to be done
     // before the corresponding thread is launched to avoid the error.
     watchdog_ = std::make_unique<Watchdog>(this);
@@ -3456,11 +3454,9 @@ std::string ProcessGroupHCCL::getMstxHcclMsg(
         {HCCL_DATA_TYPE_BFP16, "bfp16"}
     };
     static std::map<HcclComm, std::string> commNames;
-#ifndef BUILD_LIBTORCH
     if (!torch_npu::profiler::mstxEnable()) {
         return "";
     }
-#endif
     std::unordered_map<std::string, std::string> msgDict;
     msgDict["opName"] = opName;
     auto nameIter = commNames.find(comm);
@@ -6046,7 +6042,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(
             const auto root = static_cast<int32_t>(opts.rootRank);
 
             groupStart();
-
+            if (c10_npu::is_core_control_enabled) {
+                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+            }
             if (getRank() == root) {
                 for (const auto r : c10::irange(static_cast<int>(size_))) {
                     if (r != root) {
@@ -6201,7 +6199,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                 }
 
                 groupStart();
-
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 if (getRank() == root) {
                     for (const auto r : c10::irange(static_cast<int>(size_))) {
                         if (r != root) {
@@ -6272,7 +6272,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                         getMstxHcclMsg("HcclScatter", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                         torch_npu::profiler::DOMAIN_COMMUNICATION);
 #endif
-                c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                    if (c10_npu::is_core_control_enabled) {
+                        c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                    }
                     auto hccl_result = hcclScatter(inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream.stream(false));
                     *is_dispatched = true;
                     return hccl_result;
@@ -6705,7 +6707,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                 RECORD_FUNCTION("HcclAlltoAll_SendRecv", std::vector<c10::IValue>({}));
 
                 groupStart();
-
+                if (c10_npu::is_core_control_enabled) {
+                    c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                }
                 for (const int r : c10::irange(static_cast<int>(input_tensors.size()))) {
                     int64_t input_offset = (r > 0) ? input_spl[r] : 0;
                     int64_t input_count = input_counts[r];
@@ -6783,6 +6787,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                                        inputhcclDataType, comm, stream.id(), -1, -1),
                         stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
 #endif
+                    if (c10_npu::is_core_control_enabled) {
+                        c10_npu::UseStreamResInCurrentThread(stream.stream(false));
+                    }
                     auto hccl_result = hcclAlltoAllV(
                         inputDataPtr,
                         input_counts.data(),
