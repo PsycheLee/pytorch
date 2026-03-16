@@ -1224,6 +1224,31 @@ def foreach(triton_meta, num_warps, filename=None, inductor_meta=None):
     )
 
 
+def user_autotune_npu(
+        configs,
+        triton_meta,
+        filename=None,
+        inductor_meta=None,
+        custom_kernel=False,
+):
+    """
+    Compile a user defined triton kernel for NPU backend.
+    """
+    if len(configs) == 0:
+        configs = [triton.Config({})]
+    else:
+        configs = [*map(config_from_dict, configs)]
+    return cached_autotune(
+        None,
+        configs,
+        triton_meta=triton_meta,
+        heuristic_type=HeuristicType.USER_AUTOTUNE,
+        filename=filename,
+        inductor_meta=inductor_meta,
+        custom_kernel=custom_kernel,
+    )
+
+
 @dynamo_timed
 def benchmark_all_configs(self, *args, input_grid, **kwargs):
     print(f"candidate launcher count = {len(self.launchers)}")
