@@ -190,6 +190,7 @@ def patch_inductor_wrapper():
             from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
                 npu_inductor_plugin,
             )
+            
 
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.__init__ = new_init
