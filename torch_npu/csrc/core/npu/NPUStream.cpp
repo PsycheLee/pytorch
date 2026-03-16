@@ -778,30 +778,11 @@ void setPrevStream(aclrtStream stream)
 bool check_enqueue_need_use(aclrtStream stream)
 {
     return true;
-    if (!enable_core_control.load(std::memory_order_relaxed)) {
-        return false;
-    }
-
-    if (tls_prev_stream != stream) {
-        tls_prev_stream = stream;
-        return true;
-    }
-    return false;
 }
 
 bool check_dequeue_need_use(aclrtStream stream)
 {
     return true;
-    if (!enable_core_control.load(std::memory_order_relaxed)) {
-        return false;
-    }
-
-    aclrtStream prev_stream = getPrevStream();
-    if (prev_stream != stream) {
-        setPrevStream(stream);
-        return true;
-    }
-    return false;
 }
 
 bool is_core_control_enabled()
