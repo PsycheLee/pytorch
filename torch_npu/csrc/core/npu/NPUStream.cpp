@@ -777,11 +777,18 @@ void setPrevStream(aclrtStream stream)
 
 bool check_enqueue_need_use(aclrtStream stream)
 {
+    uint32_t value1 = GetStreamResLimit(stream, 0);
+    uint32_t value2 = GetStreamResLimit(stream, 1);
+    std::cout << "check_enqueue_need_use - stream: " << stream << ", value1: " << value1 << ", value2: " << value2 << std::endl;
+    
     return true;
 }
 
 bool check_dequeue_need_use(aclrtStream stream)
 {
+    uint32_t value1 = GetStreamResLimit(stream, 0);
+    uint32_t value2 = GetStreamResLimit(stream, 1);
+    std::cout << "check_dequeue_need_use - stream: " << stream << ", value1: " << value1 << ", value2: " << value2 << std::endl;
     return true;
 }
 
