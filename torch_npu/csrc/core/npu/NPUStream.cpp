@@ -781,14 +781,13 @@ bool check_enqueue_need_use(aclrtStream stream)
     c10_npu::acl::AclrtGetStreamResLimit(stream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE, &value1);
     uint32_t value2;
     c10_npu::acl::AclrtGetStreamResLimit(stream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE, &value2);
-
     ASCEND_LOGI("check_enqueue_need_use - stream: %p, value1 is %u, value2 is %u", stream, value1, value2);
     return true;
 }
 
 bool check_dequeue_need_use(aclrtStream stream)
 {
-     uint32_t value1;
+    uint32_t value1;
     c10_npu::acl::AclrtGetStreamResLimit(stream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE, &value1);
     uint32_t value2;
     c10_npu::acl::AclrtGetStreamResLimit(stream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE, &value2);
