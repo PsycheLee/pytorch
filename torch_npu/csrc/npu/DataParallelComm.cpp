@@ -44,7 +44,7 @@ struct HcclCommList {
     int ndevices;
     explicit HcclCommList(const std::vector<int>& devices): comms(new HcclComm[devices.size()]), ndevices(devices.size())
     {
-        HCCL_CHECK_ERROR(HcclCommInitAll(devices.size(), const_cast<int32_t*>(devices.data()), comms.get()));
+        HCCL_CHECK_ERROR(c10d_npu::hcclCommInitAll(devices.size(), const_cast<int32_t*>(devices.data()), comms.get()));
     }
     HcclCommList(HcclCommList&& foo) = default;
     HcclCommList& operator=(HcclCommList&& foo) = default;
@@ -61,7 +61,7 @@ struct HcclCommList {
                     In these cases, skip hcclCommDestroy */
                     return;
                 }
-                HcclCommDestroy(comms[i]);
+                c10d_npu::hcclCommDestroy(comms[i]);
             }
         }
     }
