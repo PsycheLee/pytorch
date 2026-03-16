@@ -48,7 +48,8 @@ from torch._inductor.runtime.triton_heuristics import (
     NoTritonConfigsError,
     TritonCompileResult,
     GridExpr,
-    config_to_dict
+    config_to_dict,
+    config_from_dict,
 )
 from torch._inductor.runtime.runtime_utils import triton_hash_to_path_key
 from triton.compiler import CompiledKernel
@@ -183,6 +184,31 @@ class GridNpu(GridExpr):
         self.x_grid = grid_fn(0)
         self.y_grid = grid_fn(1)
         self.z_grid = grid_fn(2)
+
+
+class FixedGrid(GridNpu):
+    @staticmethod
+    def setup_grid_as_args() -> dict[str, Any]:
+        """Inductor meta so the launcher takes three extra grid arguments"""
+        return {
+            "grid_type": FixedGrid.__name__,
+            "fixed_grid": ["_grid_0", "_grid_1", "_grid_2"],
+            "extra_launcher_args": ["_grid_0", "_grid_1", "_grid_2"],
+        }
+
+    def generate(self, meta: dict[str, int]) -> None:
+        self.x_grid, self.y_grid, self.z_grid = self.inductor_meta["fixed_grid"]
+
+
+class PrecomputedGrid(GridNpu):
+    def generate(self, meta: dict[str, int]) -> None:
+        for candidate in self.inductor_meta["precomputed_grids"]:
+            if all(meta.get(k) == v for k, v in candidate["config"].items()):
+                self.x_grid, self.y_grid, self.z_grid = candidate[self.mode]
+                return
+        raise AssertionError(
+            f"Precomputed grid not found for {meta} in {self.inductor_meta['precomputed_grids']}"
+        )
 
 
 class GridExprNpu(GridExpr):
@@ -631,6 +657,9 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         def kernel_call():
             cloned_args, cloned_kwargs = self.clone_args(*args, **kwargs)
+            # reset-to-zero before evaluating any config (avoid autotune contamination)
+            self.reset_to_zero_args(*args, **kwargs)
+            self.reset_to_zero_args(*cloned_args, **cloned_kwargs)
             launcher(
                 *cloned_args,
                 **cloned_kwargs,
@@ -1224,6 +1253,31 @@ def foreach(triton_meta, num_warps, filename=None, inductor_meta=None):
     )
 
 
+def user_autotune_npu(
+        configs,
+        triton_meta,
+        filename=None,
+        inductor_meta=None,
+        custom_kernel=False,
+):
+    """
+    Compile a user defined triton kernel for NPU backend.
+    """
+    if len(configs) == 0:
+        configs = [triton.Config({})]
+    else:
+        configs = [*map(config_from_dict, configs)]
+    return cached_autotune(
+        None,
+        configs,
+        triton_meta=triton_meta,
+        heuristic_type=HeuristicType.USER_AUTOTUNE,
+        filename=filename,
+        inductor_meta=inductor_meta,
+        custom_kernel=custom_kernel,
+    )
+
+
 @dynamo_timed
 def benchmark_all_configs(self, *args, input_grid, **kwargs):
     print(f"candidate launcher count = {len(self.launchers)}")
@@ -1237,6 +1291,9 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
                     {**dict(zip(self.arg_names, args)), **launcher.config.kwargs}
                 )
             cloned_args, cloned_kwargs = self.clone_args(*args, **kwargs)
+            # reset-to-zero before each run (avoid autotune contamination)
+            self.reset_to_zero_args(*args, **kwargs)
+            self.reset_to_zero_args(*cloned_args, **cloned_kwargs)
             launcher(
                 *cloned_args,
                 **cloned_kwargs,
@@ -1337,4 +1394,6 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
                 k.n_spills,
                 k.shared,
             )
+    # reset-to-zero after benchmarking (so real run starts clean)
+    self.reset_to_zero_args(*args, **kwargs)
     return timings
