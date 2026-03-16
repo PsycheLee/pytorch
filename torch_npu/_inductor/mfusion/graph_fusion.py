@@ -470,6 +470,14 @@ def _graph_output_has_none(gm: GraphModule) -> bool:
 
 
 def mfusion_graph_fusion(graph: Graph) -> None:
+    # Ensure Inductor decomposition table excludes rms_norm (decomps_to_exclude_npu) so
+    # that graphs entering MFusion still contain aten.rms_norm when model uses F.rms_norm.
+    try:
+        from torch_npu._inductor.dvm.decomp import patch_decomp
+        patch_decomp()
+    except Exception:
+        pass
+
     from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
         import_mlir_module_from_fx,
     )
