@@ -378,6 +378,20 @@ def patch_user_defined_class_variable():
     UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes    
 
 
+def patch_rng_prims_device():
+    from torch._prims import rng_prims
+    src_get_device = rng_prims.get_device
+
+    def new_patch_device(args, kwargs):
+        device = src_get_device(args, kwargs)
+        if device is None:
+            devices = {arg.device.type for arg in args if isinstance(arg, torch.Tensor)}
+            if any(dev == "npu" for dev in devices):
+                return "npu"
+        return device
+    rng_prims.get_device = new_patch_device
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -393,4 +407,5 @@ def add_dynamo_methods():
     patch_npu_stream_context()
     patch_record_stream()
     patch_user_defined_class_variable()
+    patch_rng_prims_device()
 
