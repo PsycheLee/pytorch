@@ -13,9 +13,7 @@ from torch import Tensor
 
 from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
 
-from torch.utils import  _triton
-_triton.has_triton = lambda: False
-_triton.has_triton_package = lambda: False
+from torch.utils import _triton
 
 from typing import (
     Set,
@@ -46,14 +44,13 @@ from torch._decomp import (
     decomposition_table,
 )
 
-from . import npu_patch_deprecated, torch_mlir_patch
-from .npu_meta import npu_patch_meta
+from . import npu_patch_deprecated
+
+_triton.has_triton = lambda: False
+_triton.has_triton_package = lambda: False
 
 # Fix Error: Exit earlier than child process.
 atexit.register(shutdown_compile_workers)
-
-# new npu meta registration.
-npu_patch_meta()
 
 from torch._dynamo import config as dynamo_config
 dynamo_config.fake_tensor_cache_enabled = False
