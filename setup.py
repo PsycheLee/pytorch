@@ -238,11 +238,12 @@ def generate_dbg_files_and_strip():
 
 
 def patchelf_dynamic_library():
-    library_dir = Path(BASE_DIR).joinpath("build/packages/torch_npu/lib")
+    library_dir = Path(BASE_DIR).joinpath("build/packages/torch_npu/")
     library_files = [str(i) for i in library_dir.rglob('*.so')]
-    for library_file in library_files:
+    for library_file in library_files:  
         subprocess.check_call(["patchelf", "--remove-needed", "libgomp.so.1", library_file], cwd=BASE_DIR)  # Compliant
-
+        subprocess.check_call(["patchelf", "--remove-needed", "libhccl.so", library_file], cwd=BASE_DIR)  # Compliant
+ 
 
 def CppExtension(name, sources, *args, **kwargs):
     r'''
