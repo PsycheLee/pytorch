@@ -7,6 +7,8 @@ SUPPORTED_PY_VERSION=(3.9 3.10 3.11 3.12 3.13)
 # Default supported python version is 3.9
 PY_VERSION="3.9"
 
+DEBUG=TRUE
+
 # Parse arguments inside script
 function parse_script_args() {
     local args_num=0
