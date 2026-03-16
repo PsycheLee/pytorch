@@ -76,7 +76,7 @@ from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
     _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
     add_optim_method, _inductor_register_device_op_overrides, \
-    _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch
+    _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch, npu_patch_meta
 from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
 from torch_npu.npu._format import _apply_npu_format_patch
 import torch_npu.utils._afd_ops
@@ -190,6 +190,7 @@ def _apply_class_patches():
     _apply_npu_format_patch()
     _apply_fsdp_patch()
     _apply_npugraph_tree_methods()
+    npu_patch_meta()
 
 
 def _apply_distributed_methods_patch():
@@ -265,7 +266,7 @@ def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
 def _patch_backend_register_for_npu():
     """
     Patch Backend.register_backend to automatically add 'npu' device support
-    for backends that support 'cuda'. This ensures compatibility with PyTorch's
+    for 'fake' backend. This ensures compatibility with PyTorch's
     testing infrastructure (e.g., fake process group) without modifying PyTorch source.
     """
     Backend = torch.distributed.Backend
@@ -279,7 +280,7 @@ def _patch_backend_register_for_npu():
                 devices = [devices]
             else:
                 devices = list(devices)  # Make a copy to avoid modifying original
-            if 'cuda' in devices and 'npu' not in devices:
+            if backend_name == 'fake' and 'npu' not in devices:
                 devices.append('npu')
         # Call original register_backend
         return _original_register_backend(cls, backend_name, func, extended_api=extended_api, devices=devices)
@@ -288,7 +289,7 @@ def _patch_backend_register_for_npu():
 
     # Also patch already registered backends that support 'cuda' but not 'npu'
     for backend_name, supported_devices in Backend.backend_capability.items():
-        if 'cuda' in supported_devices and 'npu' not in supported_devices:
+        if backend_name == 'fake' and 'npu' not in supported_devices:
             Backend.backend_capability[backend_name].append('npu')
 
 

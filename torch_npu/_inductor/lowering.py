@@ -358,6 +358,14 @@ def _register_npu_inductor_fallbacks():
     def cat(inputs, dim=0):
         if len(inputs) == 1:
             return clone(inputs[0])
+            
+        def _is_dynamic(shape):
+            return any((isinstance(s, (sympy.Symbol, sympy.Expr)) and len(s.free_symbols) > 0) for s in shape)
+
+        is_dynamic = any(_is_dynamic(inp.get_size()) for inp in inputs)
+
+        if is_dynamic:
+            return fallback_handler(aten.cat.default)(inputs, dim)
 
         if lowering_cat_with_concat_kernel:
             def is_reindex_view(x) -> bool:
