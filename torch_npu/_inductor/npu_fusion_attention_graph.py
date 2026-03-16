@@ -1,9 +1,6 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2023-2023. All rights reserved.
 import functools
-from typing import (
-    Optional,
-)
 import sympy
 
 import torch
@@ -12,6 +9,7 @@ from torch.autograd import Function
 from torch.library import Library, impl
 from torch._inductor.pattern_matcher import init_once_fakemode
 import torch_npu
+from . import runtime
 
 npu_def = Library("npu_graph", "DEF")
 npu_lib = Library("npu_graph", "IMPL", "PrivateUse1")
