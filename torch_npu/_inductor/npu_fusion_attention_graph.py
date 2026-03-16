@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2023-2023. All rights reserved.
 import functools
-from typing import Optional, Dict, Union
+from typing import (
+    Optional,
+)
 import sympy
 
 import torch
