@@ -166,10 +166,23 @@ class IOCaptor(ABC):
             )
 
             if input_indices is not None:
-                input_tensors = [args[i].detach().clone() for i in input_indices]
+                # Clone tensors on CPU to avoid NPU graph memory pool issues
+                input_tensors = []
+                for i in input_indices:
+                    t = args[i]
+                    if t.device.type == "npu":
+                        input_tensors.append(t.detach().cpu().clone())
+                    else:
+                        input_tensors.append(t.detach().clone())
                 raw_args = tuple(args)
                 result = original_run(autotuner_self, *args, **kwargs)
-                output_tensors = [args[i].detach().clone() for i in output_indices]
+                output_tensors = []
+                for i in output_indices:
+                    t = args[i]
+                    if t.device.type == "npu":
+                        output_tensors.append(t.detach().cpu().clone())
+                    else:
+                        output_tensors.append(t.detach().clone())
                 _dbg_cap(
                     f"[IOCaptor] kernel={kernel_name}: "
                     f"{len(input_tensors)} inputs (idx={input_indices}), "
@@ -183,17 +196,29 @@ class IOCaptor(ABC):
                 for i, arg in enumerate(args):
                     if isinstance(arg, torch.Tensor):
                         tensor_indices.append(i)
-                        pre_clones[i] = arg.detach().clone()
+                        # Clone on CPU to avoid NPU graph memory pool issues
+                        if arg.device.type == "npu":
+                            pre_clones[i] = arg.detach().cpu().clone()
+                        else:
+                            pre_clones[i] = arg.detach().clone()
 
                 result = original_run(autotuner_self, *args, **kwargs)
 
                 input_tensors = []
                 output_tensors = []
                 for i in tensor_indices:
-                    if torch.equal(pre_clones[i], args[i]):
+                    # Need to move pre_clones back to original device for comparison
+                    pre = pre_clones[i]
+                    if pre.device != args[i].device:
+                        pre = pre.to(args[i].device)
+                    if torch.equal(pre, args[i]):
                         input_tensors.append(pre_clones[i])
                     else:
-                        output_tensors.append(args[i].detach().clone())
+                        # Clone on CPU to avoid NPU graph memory pool issues
+                        if args[i].device.type == "npu":
+                            output_tensors.append(args[i].detach().cpu().clone())
+                        else:
+                            output_tensors.append(args[i].detach().clone())
 
             captor._record_capture(
                 kernel_name, input_tensors, output_tensors,
