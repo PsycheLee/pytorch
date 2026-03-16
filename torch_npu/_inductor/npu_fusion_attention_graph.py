@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2023-2023. All rights reserved.
 import functools
-import sympy
 from typing import Optional
-
+import sympy
 import torch
 import torch.nn.functional as F
 from torch.autograd import Function
