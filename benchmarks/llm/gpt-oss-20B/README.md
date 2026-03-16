@@ -1,0 +1,84 @@
+# gpt-oss-20B 微调训练
+
+本 README 说明如何使用 **gpt-oss-20B** 模型权重，结合 **LlamaFactory** 提供的 `c4_demo.jsonl` 示例数据，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
+
+---
+
+## 目录
+
+- [1. 模型权重](#1-模型权重)
+- [2. 数据获取](#2-数据获取)
+- [3. 数据预处理](#3-数据预处理)
+- [4. 模型训练](#4-模型训练)
+  - [4.1 eager mode（默认）](#41-eager-mode默认)
+  - [4.2 启用 torchcompile（可选）](#42-启用-torchcompile可选)
+  - [4.3 采集profile文件（可选）](#43-采集profile文件可选)
+---
+
+## 1. 模型权重
+
+- Hugging Face 模型：**gpt-oss-20B**  
+  https://huggingface.co/openai/gpt-oss-20b
+
+### 环境提示
+
+本项目依赖已整理到 `requirements.txt`，可直接安装：
+
+```bash
+pip install -r ../utils/requirements.txt
+```
+
+## 2. 数据获取
+
+训练数据集来自 LlamaFactory 仓库示例数据：
+
+- `c4_demo.json`  
+  https://github.com/hiyouga/LlamaFactory/blob/main/data/c4_demo.jsonl
+
+建议直接下载 raw 文件到本地：
+
+```bash
+wget -O c4_demo.json \
+https://github.com/hiyouga/LlamaFactory/blob/main/data/c4_demo.jsonl
+```
+
+## 3. 数据预处理
+
+在`train_gpt-oss_4B.py`中已经对数据进行了处理
+
+
+## 4. 模型训练
+
+训练脚本：`run_gpt-oss.sh`
+
+开始训练前，请修改脚本中的路径参数：
+
+- 模型权重路径
+- 训练数据路径
+
+### 4.1 eager mode（默认）
+
+```bash
+bash run_gpt-oss.sh
+```
+
+### 4.2 启用 `torch.compile`（可选）
+
+脚本已支持 `--enable_compile` 这样的开关，开启方式为：
+
+```bash
+bash run_gpt-oss.sh \
+  --enable_compile
+```
+
+### 4.3 采集profile文件（可选）
+
+脚本已支持 `--enable_profiler` 这样的开关，开启方式为：
+
+```bash
+bash run_gpt-oss.sh \
+  --enable_profiler \
+  --profiler_start_step 5 \
+  --profiler_end_step 6 \
+```
+可以通过 `--profiler_start_step ` 和 `--profiler_end_step` 分别设置profile开始和结束步数。

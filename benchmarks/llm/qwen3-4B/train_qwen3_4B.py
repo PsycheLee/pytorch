@@ -95,9 +95,7 @@ class Qwen3Trainer:
         
         self.model = get_peft_model(self.model, lora_config)
         self.model.print_trainable_parameters()
-        
-        if self.args.enable_compile:
-            self.model = torch.compile(self.model, dynamic=False)
+
         
     def get_lora_target_modules(self):
         target_modules = [
@@ -265,6 +263,9 @@ class Qwen3Trainer:
         if self.args.use_lora:
             self.apply_lora()
         
+        if self.args.enable_compile:
+            self.model = torch.compile(self.model, dynamic=False)
+
         dataset = self.load_and_preprocess_data()
         
         if self.args.validation_split > 0:

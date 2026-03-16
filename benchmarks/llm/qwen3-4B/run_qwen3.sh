@@ -17,5 +17,4 @@ python train_qwen3_4B.py \
     --enable_profiler \
     --profiler_start_step 5 \
     --profiler_end_step 6 \
-    --enable_compile \
     --pad_to_max_length > logs/train_qwen.log 2>&1

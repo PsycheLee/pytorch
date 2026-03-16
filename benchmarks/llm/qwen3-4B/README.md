@@ -1,6 +1,6 @@
-# qwen3-4B-Chat 微调训练（Alpaca-ZH Demo）
+# qwen3-4B-Base 微调训练
 
-本 README 说明如何使用 **qwen3-4B-Chat** 模型权重，结合 **LlamaFactory** 提供的 `alpaca_zh_demo.json` 示例数据，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
+本 README 说明如何使用 **qwen3-4B-Base** 模型权重，结合 **LlamaFactory** 提供的 `c4_demo.jsonl` 示例数据，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
 
 ---
 
@@ -53,7 +53,7 @@ https://github.com/hiyouga/LlamaFactory/blob/main/data/c4_demo.jsonl
 
 开始训练前，请修改脚本中的路径参数：
 
-- 模型权重路径（本地目录）
+- 模型权重路径
 - 训练数据路径
 
 ### 4.1 eager mode（默认）
@@ -81,4 +81,4 @@ bash run_qwen3.sh \
   --profiler_start_step 5 \
   --profiler_end_step 6 \
 ```
-可以通过 `--profiler_start_step ` 和 `--profiler_end_step` 分别设置profile文件开始和结束步数。
+可以通过 `--profiler_start_step ` 和 `--profiler_end_step` 分别设置profile开始和结束步数。
