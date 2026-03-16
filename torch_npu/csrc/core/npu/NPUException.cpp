@@ -241,7 +241,7 @@ std::string cacheDeviceErrorVerboseMsg(const std::string& device_error_msg)
     if (device < 0) {
         return "";
     }
-    int32_t device = static_cast<int32_t> (c10_npu::current_device());
+    device = static_cast<int32_t> (c10_npu::current_device());
     DeviceErrorInfo cacheInfo;
     cacheInfo.device = device;
     auto ret = c10_npu::acl::AclrtGetErrorVerbose(device, &cacheInfo.info);
