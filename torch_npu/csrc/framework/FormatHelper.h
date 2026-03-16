@@ -12,7 +12,7 @@ namespace native {
 using baseFormatConverter =
     std::function<FormatShape(c10::IntArrayRef storage_dims, c10::IntArrayRef base_dims, size_t itemsize)>;
 // helper function of storage format
-class FormatHelper {
+class TORCH_NPU_API FormatHelper {
 public:
     // helper function of copy, because of padding will change the physical size.
     static bool IsPadded(const at::Tensor *tensor);

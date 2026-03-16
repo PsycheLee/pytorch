@@ -5,7 +5,7 @@
 
 namespace torch_npu {
 
-class NPUBridge {
+class TORCH_NPU_API NPUBridge {
 public:
   // at::tensor to NPUStorageImpl
   static NPUStorageImpl* GetNpuStorageImpl(const at::Tensor &tensor);

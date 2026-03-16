@@ -7,7 +7,7 @@
 namespace at_npu {
 namespace native {
 
-class OpPreparation {
+class TORCH_NPU_API OpPreparation {
 public:
     static UnifiedResult binary_op_check(at::Tensor &out, const at::Tensor &a, const at::Tensor &b,
                                          bool check_mem_overlap);
