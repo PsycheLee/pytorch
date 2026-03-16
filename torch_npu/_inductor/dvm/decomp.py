@@ -35,6 +35,7 @@ decomps_to_exclude_npu = [
     aten.nll_loss_forward,
     aten.reflection_pad2d,
     aten.reflection_pad2d_backward,
+    aten.rms_norm,
     aten.slice.Tensor,
     aten.triu,
     aten.upsample_bilinear2d,
