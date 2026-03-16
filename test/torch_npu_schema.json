@@ -1163,6 +1163,9 @@
   "torch_npu.npu.set_option": {
     "signature": "(option)"
   },
+  "torch_npu.npu.get_per_process_memory_fraction": {
+    "signature": "(device=None) -> float"
+  },
   "torch_npu.npu.set_per_process_memory_fraction": {
     "signature": "(fraction, device=None) -> None"
   },
@@ -1375,6 +1378,9 @@
   },
   "torch_npu.npu.memory.reset_peak_memory_stats": {
     "signature": "(device=None)"
+  },
+  "torch_npu.npu.memory.get_per_process_memory_fraction": {
+    "signature": "(device=None) -> float"
   },
   "torch_npu.npu.memory.set_per_process_memory_fraction": {
     "signature": "(fraction, device=None) -> None"
@@ -1719,7 +1725,7 @@
     "signature": "()"
   },
   "torch_npu.profiler._ExperimentalConfig": {
-    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_PIPE_UTILIZATION', l2_cache: bool = False, msprof_tx: bool = False, mstx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, gc_detect_threshold: float = None, export_type: Union[str, list] = None, host_sys: list = None, sys_io: bool = False, sys_interconnection: bool = False, mstx_domain_include: list = None, mstx_domain_exclude: list = None)"
+    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_PIPE_UTILIZATION', l2_cache: bool = False, msprof_tx: bool = False, mstx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, gc_detect_threshold: float = None, export_type: Union[str, list] = 'text', host_sys: list = None, sys_io: bool = False, sys_interconnection: bool = False, mstx_domain_include: list = None, mstx_domain_exclude: list = None)"
   },
   "torch_npu.profiler.profile": {
     "signature": "(*, activities: Optional[Iterable[torch_npu._C._profiler.ProfilerActivity]] = None, schedule: Optional[Callable[[int], torch_npu.profiler.scheduler.ProfilerAction]] = None, on_trace_ready: Optional[Callable[..., Any]] = None, record_shapes: bool = False, profile_memory: bool = False, with_stack: bool = False, with_flops: bool = False, with_modules: bool = False, experimental_config: Optional[torch_npu.profiler.experimental_config._ExperimentalConfig] = None, use_cuda: Optional[bool] = None)"
@@ -1776,7 +1782,7 @@
     "signature": "()"
   },
   "torch_npu.profiler.experimental_config._ExperimentalConfig": {
-    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_PIPE_UTILIZATION', l2_cache: bool = False, msprof_tx: bool = False, mstx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, gc_detect_threshold: float = None, export_type: Union[str, list] = None, host_sys: list = None, sys_io: bool = False, sys_interconnection: bool = False, mstx_domain_include: list = None, mstx_domain_exclude: list = None)"
+    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_PIPE_UTILIZATION', l2_cache: bool = False, msprof_tx: bool = False, mstx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, gc_detect_threshold: float = None, export_type: Union[str, list] = 'text', host_sys: list = None, sys_io: bool = False, sys_interconnection: bool = False, mstx_domain_include: list = None, mstx_domain_exclude: list = None)"
   },
   "torch_npu.profiler.experimental_config.supported_ai_core_metrics": {
     "signature": "()"
@@ -2234,47 +2240,35 @@
   "torch_npu.utils.reset_thread_affinity": {
     "signature": "()"
   },
-  "torch_npu.npu.npugraph_ex.experimental.inference.use_internal_format_weight": {
-    "signature": "(model: torch.nn.modules.module.Module)"
-  },
   "torch_npu.npu.npugraph_ex.inference.cache_compile": {
     "signature": "(func, *, dynamic: bool = True, cache_dir=None, global_rank=None, tp_rank=None, pp_rank=None, **kwargs)"
   },
   "torch_npu.npu.npugraph_ex.inference.readable_cache": {
     "signature": "(cache_bin, print_output=True, file=None)"
   },
-  "torch_npu.npu.npugraph_ex.ops.npu_create_tagged_event": {
-    "signature": "(tag: str)"
-  },
-  "torch_npu.npu.npugraph_ex.ops.npu_record_tagged_stream": {
-    "signature": "(input: torch.Tensor, tagged_stream: str)"
-  },
-  "torch_npu.npu.npugraph_ex.ops.npu_tagged_event_record": {
-    "signature": "(event)"
-  },
-  "torch_npu.npu.npugraph_ex.ops.npu_tagged_event_wait": {
-    "signature": "(event)"
-  },
-  "torch_npu.npu.npugraph_ex.ops.record": {
-    "signature": ""
-  },
-  "torch_npu.npu.npugraph_ex.ops.wait": {
-    "signature": "(tensors: list)"
-  },
-  "torch_npu.npu.npugraph_ex.scope.npu_stream_switch": {
-    "signature": "(stream_tag: str)"
-  },
-  "torch_npu.npu.npugraph_ex.scope.npu_wait_tensor": {
-    "signature": "(self: torch.Tensor, dependency: torch.Tensor)"
-  },
-  "torch_npu.npu.npugraph_ex.scope.limit_core_num": {
-    "signature": "(op_aicore_num: int, op_vectorcore_num: int)"
-  },
   "torch_npu.npu.npugraph_ex.compile_fx": {
  	"signature": "(options: dict = None)"
   },
   "torch_npu.npu.npugraph_ex.register_replacement": {
     "signature": "(search_fn, replace_fn, example_inputs, trace_fn=<function fwd_only>, extra_check=<function _return_true>, search_fn_pattern=None, scalar_workaround=None, skip_duplicates=False)"
+  },
+  "torch_npu.npu.register_npu_graph_handler": {
+    "signature": "(op_names)"
+  },
+  "torch_npu.npu.NpuGraphOpHandler": {
+    "signature": "()"
+  },
+  "torch_npu.npu.NpuGraphOpHandler.prepare_capture": {
+    "signature": "(func, args, kwargs)"
+  },
+  "torch_npu.npu.NpuGraphOpHandler.postprocess_result": {
+    "signature": "(result, kwargs)"
+  },
+  "torch_npu.npu.NpuGraphOpHandler.update_args": {
+    "signature": "(dispatch_record, update_input)"
+  },
+  "torch_npu.npu.NpuGraphOpHandler.record_wrap_kwarg": {
+    "signature": "(key, value, tensor_param_names)"
   },
   "torch_npu.distributed.run.parse_args": {
     "signature": "(args)"
@@ -2850,7 +2844,7 @@
     "file": "torch_npu/csrc/core/npu/NPUFunctions.h"
   },
   "torch_c_func: batch_isend_irecv": {
-    "signature": "(std::vector<std::string>& op_type, std::vector<at::Tensor>& tensors, std::vector<uint32_t> remote_rank_list) -> c10::intrusive_ptr<c10d::Work>",
+    "signature": "(std::vector<std::string>& op_type, std::vector<at::Tensor>& tensors, std::vector<int64_t> remote_rank_list) -> c10::intrusive_ptr<c10d::Work>",
     "file": "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
   }
 }

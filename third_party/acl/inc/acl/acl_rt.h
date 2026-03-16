@@ -428,6 +428,7 @@ typedef union {
 typedef enum {
     ACL_DEV_ATTR_AICPU_CORE_NUM  = 1,    // aicpu number
     ACL_DEV_ATTR_AICORE_CORE_NUM = 101,  // aicore number
+
     ACL_DEV_ATTR_VECTOR_CORE_NUM = 201,  // vector core number
 } aclrtDevAttr;
 
