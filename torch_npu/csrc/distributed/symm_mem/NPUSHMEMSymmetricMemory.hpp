@@ -46,7 +46,6 @@ public:
     c10::Device get_device() override;
 
     const std::vector<int>& get_rank_to_global_rank() override;
-    int* get_rank_to_global_rank_dev() override;
 
 private:
     std::shared_ptr<NPUSHMEMAllocation> allocation_;
@@ -59,9 +58,6 @@ private:
     void** buffers_dev_;
     void** signal_pads_dev_;
     std::string group_name_;
-
-    std::vector<int> rank_to_global_rank_;
-    int* rank_to_global_rank_dev_;
 };
 
 class NPUSHMEMSymmetricMemoryAllocator : public SymmetricMemoryAllocator {
