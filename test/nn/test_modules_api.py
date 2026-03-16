@@ -1,3 +1,9 @@
+"""
+补充torch.nn.models系列API的NPU环境验证用例说明：
+1、test目录下test_modules.py继承自PyTorch社区，但存在部分API验证不充分情况，故新增此文件。
+2、当前文件新增torch.nn.Module、torch.nn.Module.state_dict、torch.nn.ModuleDict、torch.nn.ModuleList的单独验证（API可以扩充）。
+"""
+
 import torch
 import torch.nn as nn
 from torch.testing._internal.common_utils import run_tests, TestCase
