@@ -790,8 +790,15 @@ class BenchmarkRunner:
             try:
                 model_copy = self.deepcopy_and_maybe_ddp(model)
                 self.init_optimizer(name, current_device, model_copy.parameters(), lr)
+                if self.args.enable_validator:
+                    import validator
+                    validator.enable(accelerator="npu_triton", atol=1e-3, rtol=1e-3)
+                    validator.start_capture()
                 optimized_model = optimize_ctx(model_copy)
                 new_result = self.run_n_iterations(optimized_model, example_inputs, "compile")
+                if self.args.enable_validator:
+                    validator.stop_capture()
+                    validator.disable()
             except Exception as e:
                 log.exception(e)
                 print(
@@ -1154,6 +1161,12 @@ def parse_args(args=None):
         "--dump-compile-time",
         action="store_true",
         help="dump compile time",
+    )
+
+    parser.add_argument(
+        "--enable-validator",
+        action="store_true",
+        help="enable kernel-level precision validation using validator framework",
     )
 
     group_prec = parser.add_mutually_exclusive_group()

@@ -1,0 +1,957 @@
+from __future__ import annotations
+
+import datetime
+import os
+import torch
+import torch.fx as fx
+from typing import Any, Callable, TYPE_CHECKING
+from collections import defaultdict, deque
+
+from .schema import Patcher, CompileSession, GraphContext, GlobalContext, _GLOBAL_CTX, \
+    KernelInfo, ComparisonResult, ValidationReport, CaptureRecord
+from .comparator import TensorComparator
+from .report import ConsoleReporter
+
+if TYPE_CHECKING:
+    from .backends import BackendAdapter
+    from .captors import IOCaptor
+    from .report import Reporter
+
+
+def _is_debug() -> bool:
+    return os.environ.get("VALIDATOR_DEBUG", "0") in ("1", "true", "True", "yes")
+
+
+def _dbg(*args, **kwargs):
+    if _is_debug():
+        print("[DEBUG]", *args, **kwargs)
+
+    
+def _tensor_summary(t: torch.Tensor) -> str:
+    try:
+        tf = t.float()
+        return (
+            f"shape={list(t.shape)}, dtype={t.dtype}, device={t.device}, "
+            f"numel={t.numel()}, "
+            f"min={tf.min().item():.6e}, max={tf.max().item():.6e}, "
+            f"mean={tf.mean().item():.6e}"
+        )
+    except Exception:
+        return f"shape={list(t.shape)}, dtype={t.dtype}, device={t.device}"
+    
+
+class PrecisionSession:
+    """Orchestrates kernel-level precision validation.
+
+    Usage::
+
+        with PrecisionSession() as session:
+            compiled_model = torch.compile(model, backend="inductor")
+            compiled_model(x)
+
+            report = session.validate(compiled_model, x)
+    """
+    def __init__(
+            self,
+            accelerator: str | BackendAdapter | None = None,
+            reporters: list[Reporter] | None = None,
+            atol: float = 1e-5,
+            rtol: float = 1e-5,
+            verbose: bool = False,
+    ):
+        self._accelerator_spec = accelerator
+        self._reporters = reporters or [ConsoleReporter()]
+        self.atol = atol
+        self.rtol = rtol
+
+        if verbose:
+            os.environ["VALIDATOR_DEBUG"] = "1"
+
+        self._accelerator: BackendAdapter | None = None
+        self._compile_session: CompileSession | None = None
+        self._patcher = Patcher()
+        self._comparator = TensorComparator(atol=atol, rtol=rtol)
+    
+    # ------------------------------------------------------------------
+    # Context manager
+    # ------------------------------------------------------------------
+
+    def __enter__(self):
+        self._accelerator = self._resolve_accelerator()
+        self._compile_session = CompileSession()
+        _GLOBAL_CTX.session = self._compile_session
+        _GLOBAL_CTX.current_graph = None
+
+        # self._disable_inductor_cache()
+        self._install_graph_hook()
+
+        callback = self._build_define_kernel_callback()
+        self._accelerator.install_scheduling_hook(
+            self._patcher, self._compile_session, on_define_kernel=callback
+        )
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self._patcher.restore()
+        # self._restore_inductor_cache()
+        _GLOBAL_CTX.session = None
+        _GLOBAL_CTX.current_graph = None
+
+        if self._compile_session:
+            self._print_compile_summary()
+
+    # ------------------------------------------------------------------
+    # Validation entry points
+    # ------------------------------------------------------------------
+
+    def validate(
+        self,
+        compiled_fn: Callable,
+        *args: Any,
+        loss_fn: Callable | None = None,
+        **kwargs: Any,
+    ) -> ValidationReport:
+        """Run the compiled model, capture I/O, compare with eager references.
+
+        Each kernel is validated in isolation: its inputs are replaced with
+        clean eager reference values before re-execution, so precision errors
+        from upstream kernels do not propagate.
+
+        Args:
+            compiled_fn: ``torch.compile``-d callable.
+            *args, **kwargs: Inputs forwarded to ``compiled_fn``.
+            loss_fn: Optional callable ``(output) -> scalar`` to trigger
+                backward pass for backward kernel validation.
+        """
+        assert self._compile_session is not None, "Must be called inside PrecisionSession context"
+
+        runtime_patcher = Patcher()
+        captor = self._accelerator.create_io_captor()
+        captor.reset()
+
+        if not captor.install(runtime_patcher):
+            print("[PrecisionSession] Failed to install I/O captor")
+            return self._empty_report()
+
+        captor.active = True
+        try:
+            compiled_output = compiled_fn(*args, **kwargs)
+            if loss_fn is not None:
+                loss = loss_fn(compiled_output)
+                loss.backward()
+        finally:
+            captor.active = False
+            runtime_patcher.restore()
+
+        return self.validate_captures(captor)
+    
+    def validate_captures(self, captor: IOCaptor) -> ValidationReport:
+        """Validate using pre-captured I/O data without re-running the model.
+
+        This is the shared validation core used by both ``validate()`` (which
+        captures I/O internally) and the ``validator.enable()`` / ``capture()``
+        / ``report()`` auto API (which captures I/O externally).
+
+        Args:
+            captor: An ``IOCaptor`` instance whose ``captures`` list has been
+                populated by a previous forward (and optionally backward) pass.
+        """
+        assert self._compile_session is not None, (
+            "No compile session — call within PrecisionSession context "
+            "or after validator.enable()"
+        )
+
+        all_kernels = self._compile_session.all_kernels
+
+        print(
+            f"\n[Validator] Captured {len(captor.captures)} runtime kernel calls, "
+            f"{len(all_kernels)} compile-time KernelInfo schemas"
+        )
+
+        kernel_results = self._match_and_validate(
+            all_kernels, captor.captures, captor
+        )
+
+        report = ValidationReport(
+            accelerator=self._accelerator.name,
+            timestamp=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            atol=self.atol,
+            rtol=self.rtol,
+            kernel_results=kernel_results,
+        )
+        report.update_summary()
+
+        for reporter in self._reporters:
+            reporter.report(report)
+
+        return report
+    
+    # ------------------------------------------------------------------
+    # Internal: hook installation
+    # ------------------------------------------------------------------
+
+    def _install_graph_hook(self):
+        """Hook ``GraphLowering.__init__`` and ``run_node`` to:
+        1. Create GraphContext with graph_type metadata
+        2. Run eager Interpreter for forward/inference graphs
+        3. Map new buffers to eager values via buffer_to_value_spec
+        """
+        try:
+            from torch._inductor.graph import GraphLowering
+        except ImportError:
+            print("[PrecisionSession] Cannot import GraphLowering, graph hook skipped")
+            return
+        
+        real_args_queue: deque[list] = deque()
+        
+        # --- Hook aot_module_simplified to capture real flat args ---
+        try:
+            import torch._functorch.aot_autograd as _aot_mod
+            import torch._dynamo.backends.common as _dynamo_common
+            original_ams = _dynamo_common.aot_module_simplified
+
+            def patched_ams(mod, args, **kw):
+                if _GLOBAL_CTX.session is not None:
+                    real_args_queue.append(list(args))
+                    _dbg(f"[aot_module_simplified] captured {len(args)} real_flat_args")
+                return original_ams(mod, args, **kw)
+
+            self._patcher.patch(_aot_mod, "aot_module_simplified", patched_ams)
+            self._patcher.patch(_dynamo_common, "aot_module_simplified", patched_ams)
+        except (ImportError, AttributeError):
+            pass
+
+        # --- Hook GraphLowering.__init__ ---
+        original_init = GraphLowering.__init__
+
+        def patched_init(gl_self, gm, *init_args, **init_kwargs):
+            original_init(gl_self, gm, *init_args, **init_kwargs)
+            session = _GLOBAL_CTX.session
+            if session is None:
+                return
+
+            g_ctx = session.create_graph()
+            _GLOBAL_CTX.current_graph = g_ctx
+            g_ctx.graph_module = gm
+            g_ctx.is_backward = gl_self.is_backward
+            g_ctx.is_inference = getattr(gl_self, "is_inference", False)
+            g_ctx.graph_type = gl_self.get_training_phase()
+
+            _dbg(
+                f"[GraphLowering.__init__] graph_id={g_ctx.graph_id}, "
+                f"type={g_ctx.graph_type}, nodes={sum(1 for _ in gm.graph.nodes)}"
+            )
+
+            if real_args_queue:
+                g_ctx.real_flat_args = real_args_queue.popleft()
+
+            # For forward/inference graphs: run eager interpreter immediately
+            if not g_ctx.is_backward and g_ctx.real_flat_args:
+                self._run_eager_interpreter(g_ctx)
+
+        self._patcher.patch(GraphLowering, "__init__", patched_init)
+
+# --- Hook GraphLowering.run_node to build buffer mappings + extract eager values ---
+        original_run_node = GraphLowering.run_node
+
+        def patched_run_node(gl_self, node):
+            g_ctx = _GLOBAL_CTX.current_graph
+            buffers_before = (
+                set(gl_self.name_to_buffer.keys()) if g_ctx else set()
+            )
+            result = original_run_node(gl_self, node)
+            if g_ctx is not None:
+                buffers_after = set(gl_self.name_to_buffer.keys())
+                new_bufs = buffers_after - buffers_before
+
+                mapper = g_ctx._buffer_mapper
+                if mapper is None:
+                    from .buffer_mapping import BufferFxMapper
+                    mapper = BufferFxMapper()
+                    g_ctx._buffer_mapper = mapper
+                if new_bufs:
+                    _dbg(f"[run_node] {node.op}:{node.name} → new buffers: {sorted(new_bufs)}")
+
+                # Collect buffer origins for auto-realized upstream buffers.
+                # Each ComputedBuffer records which FX node(s) created the
+                # original lazy IR — this may differ from the current node
+                # when auto-realization materializes an upstream computation.
+                buf_origins: dict[str, Any] = {}
+                for buf_name in new_bufs:
+                    buf = gl_self.name_to_buffer.get(buf_name)
+                    if buf is not None and hasattr(buf, "origins"):
+                        buf_origins[buf_name] = buf.origins
+
+                mapper.on_run_node(node, result, new_bufs, buf_origins)
+                g_ctx.buffer_to_fx_node = mapper.buffer_to_fx_node
+                g_ctx.buffer_to_value_spec = mapper.buffer_to_value_spec
+
+                # Extract eager values for new buffers
+                if g_ctx._eager_env is not None and new_bufs:
+                    for buf_name in new_bufs:
+                        self._extract_buffer_eager_value(g_ctx, buf_name)
+            return result
+        
+        self._patcher.patch(GraphLowering, "run_node", patched_run_node)
+
+    @staticmethod
+    def _run_eager_interpreter(g_ctx: GraphContext):
+        """Run the full G1 graph eagerly via fx.Interpreter, storing all
+        node values in ``g_ctx._eager_env``.
+
+        Also stores placeholder (primals) values in ``buffer_values`` so
+        that kernels reading model parameters / user inputs can be
+        re-executed with clean eager references.
+        """
+        gm = g_ctx.graph_module
+        real_args = g_ctx.real_flat_args
+        if gm is None or real_args is None:
+            return
+
+        cloned = [
+            a.detach().clone() if isinstance(a, torch.Tensor) else a
+            for a in real_args
+        ]
+
+        try:
+            interp = fx.Interpreter(gm, garbage_collect_values=False)
+            with torch.no_grad():
+                interp.run(*cloned)
+            g_ctx._eager_env = dict(interp.env)
+
+            # Store placeholder values (primals) in buffer_values
+            for node in gm.graph.nodes:
+                if node.op == "placeholder":
+                    val = g_ctx._eager_env.get(node)
+                    if isinstance(val, torch.Tensor):
+                        g_ctx.buffer_values[node.name] = val.detach().clone()
+                        _dbg(f"[EagerVal] {node.name} → placeholder")
+
+            _dbg(
+                f"[EagerInterp] graph {g_ctx.graph_id}: "
+                f"env has {len(g_ctx._eager_env)} entries, "
+                f"{len(g_ctx.buffer_values)} buffer values (incl. primals)"
+            )
+        except Exception as e:
+            print(f"[EagerInterp] Failed on graph {g_ctx.graph_id}: {e}")
+            g_ctx._eager_env = None
+
+    @staticmethod
+    def _extract_buffer_eager_value(g_ctx: GraphContext, buf_name: str):
+        """Look up the eager value for a buffer from ``_eager_env`` via
+        ``buffer_to_value_spec`` and store it in ``buffer_values``.
+
+        When ``buffer_to_value_spec`` has no entry for *buf_name* but
+        ``buffer_to_fx_node`` does, the buffer might be an internal
+        intermediate of a decomposed FX node (e.g. conv-without-bias
+        from a convolution that was split into conv + bias-add).  In
+        that case the FX node's eager value does NOT match the buffer's
+        actual content, so we skip the extraction rather than store a
+        wrong value.
+        """
+        eager_env = g_ctx._eager_env
+        if eager_env is None:
+            return
+        
+        spec = g_ctx.buffer_to_value_spec.get(buf_name)
+        if spec is None:
+            fx_node = g_ctx.buffer_to_fx_node.get(buf_name)
+            if fx_node is not None:
+                # Guard 1: buffer was flagged as an internal intermediate
+                # during on_run_node (it was created during a run_node call
+                # but did NOT appear in the return value — e.g. conv-without-
+                # bias when Inductor decomposes aten.convolution on GPU).
+                mapper = g_ctx._buffer_mapper
+                if mapper and buf_name in mapper.internal_intermediates:
+                    _dbg(
+                        f"[EagerVal] {buf_name} → SKIP: internal intermediate "
+                        f"(not in return value of {fx_node.name})"
+                    )
+                    return
+                
+                # Guard 2: if the same FX node already has OTHER buffers
+                # registered in buffer_to_value_spec, then this buffer
+                # is an internal intermediate whose value does NOT equal
+                # the FX node's output.
+                has_sibling_in_spec = any(
+                    n is fx_node
+                    for n, _ in g_ctx.buffer_to_value_spec.values()
+                )
+                if has_sibling_in_spec:
+                    _dbg(
+                        f"[EagerVal] {buf_name} → SKIP: sibling in spec "
+                        f"for decomposed node {fx_node.name}"
+                    )
+                    return
+                
+                val = eager_env.get(fx_node)
+                if isinstance(val, torch.Tensor):
+                    g_ctx.buffer_values[buf_name] = val.detach().clone()
+                    _dbg(f"[EagerVal] {buf_name} → direct fx_node {fx_node.name}")
+            return
+        
+        node, path = spec
+        val = eager_env.get(node)
+        if val is None:
+            return
+
+        if path is not None:
+            try:
+                for idx in path:
+                    val = val[idx]
+            except (IndexError, TypeError, KeyError):
+                return
+
+        if isinstance(val, torch.Tensor):
+            g_ctx.buffer_values[buf_name] = val.detach().clone()
+            _dbg(f"[EagerVal] {buf_name} → {node.name} path={path}")
+
+    # ------------------------------------------------------------------
+    # define_kernel callback (metadata only, no subgraph extraction)
+    # ------------------------------------------------------------------
+
+    def _build_define_kernel_callback(self) -> Callable:
+        """Create the callback for ``BackendAdapter.install_scheduling_hook``.
+
+        Records kernel metadata (buffer names, arg_to_buffer) without
+        performing any subgraph extraction or ref_func construction.
+        """
+
+        def on_define_kernel(node_schedule, kernel_name, graph_context,
+                            arg_fx_mapping=None, triton_kernel=None,
+                            arg_to_buffer=None):
+            try:
+                sched_nodes = [
+                    item for item in node_schedule if hasattr(item, "node")
+                ]
+                if not sched_nodes:
+                    return
+
+                raw_output_buf_names = []
+                for snode in sched_nodes:
+                    if hasattr(snode, "get_outputs"):
+                        for buf in snode.get_outputs():
+                            raw_output_buf_names.append(buf.get_name())
+
+                # Filter: keep only buffers that appear as values in
+                # arg_to_buffer.  Scheduler nodes may list intermediate
+                # buffers (e.g. buf1) that are physically reused by an
+                # in-place alias (e.g. buf3 via reinterpret_tensor) and
+                # therefore have no corresponding kernel argument.
+                if arg_to_buffer:
+                    mapped_bufs = set(arg_to_buffer.values())
+                    output_buf_names = [
+                        b for b in raw_output_buf_names if b in mapped_bufs
+                    ]
+                else:
+                    output_buf_names = raw_output_buf_names
+
+                input_buf_names = []
+                output_set = set(output_buf_names)
+                for item in node_schedule:
+                    if not hasattr(item, "node"):
+                        continue
+                    rw = getattr(item, "read_writes", None)
+                    if rw is None:
+                        continue
+                    for dep in getattr(rw, "reads", []):
+                        dep_name = getattr(dep, "name", None)
+                        if isinstance(dep_name, str) and dep_name not in output_set and dep_name not in input_buf_names:
+                            input_buf_names.append(dep_name)
+
+                inplace_input_map: dict[str, str] = {}
+                if triton_kernel is not None:
+                    from .backends import build_inplace_input_mapping
+                    inplace_input_map = build_inplace_input_mapping(
+                        triton_kernel, input_buf_names
+                    )
+
+                kernel = KernelInfo(
+                    kernel_id=f"kernel_{graph_context.graph_id}_{graph_context.kernel_count}",
+                    kernel_name=kernel_name,
+                    _output_buffer_names=output_buf_names,
+                    _input_buffer_names=input_buf_names,
+                    _arg_to_buffer=arg_to_buffer or {},
+                    _inplace_input_map=inplace_input_map,
+                )
+
+                graph_context.add_kernel(kernel)
+                if _GLOBAL_CTX.session:
+                    _GLOBAL_CTX.session.kernel_count += 1
+                _dbg(
+                    f"[DefineKernel] {kernel.kernel_id} (name={kernel_name}): "
+                    f"in_bufs={input_buf_names}, out_bufs={output_buf_names}"
+                )
+
+            except Exception as e:
+                print(f"[DefineKernel] Failed for {kernel_name}: {e}")
+                import traceback
+                traceback.print_exc()
+
+        return on_define_kernel
+    
+    # ------------------------------------------------------------------
+    # Kernel-level matching & validation
+    # ------------------------------------------------------------------
+
+    def _match_and_validate(
+        self,
+        all_kernels: list[KernelInfo],
+        captures: list[CaptureRecord],
+        captor: Any,
+    ) -> list[ComparisonResult]:
+        """Match runtime captures to compile-time KernelInfos by kernel_name,
+        then validate each kernel in isolation via input replacement + re-execution."""
+
+        kernel_queues: dict[str, deque[KernelInfo]] = defaultdict(deque)
+        for kernel in all_kernels:
+            name = kernel.kernel_name or ""
+            kernel_queues[name].append(kernel)
+
+        results: list[ComparisonResult] = []
+        matched_count = 0
+        unmatched_captures: list[CaptureRecord] = []
+
+        for capture in captures:
+            name = capture.kernel_name
+            queue = kernel_queues.get(name)
+
+            if queue:
+                kernel = queue.popleft()
+                matched_count += 1
+                _dbg(
+                    f"[Match] capture '{name}' → {kernel.kernel_id} "
+                    f"(in={len(capture.input_tensors)}, out={len(capture.output_tensors)})"
+                )
+
+                g_ctx = self._find_graph_context(kernel)
+                kernel_cmp = self._validate_kernel(kernel, capture, g_ctx, captor)
+                results.extend(kernel_cmp)
+            else:
+                unmatched_captures.append(capture)
+
+        if unmatched_captures:
+            seen: set[str] = set()
+            for cap in unmatched_captures:
+                if cap.kernel_name not in seen:
+                    seen.add(cap.kernel_name)
+
+        unmatched_kernels = [k for q in kernel_queues.values() for k in q]
+
+        print(
+            f"[PrecisionSession] Matched {matched_count}/{len(captures)} "
+            f"runtime captures to {matched_count}/{len(all_kernels)} KernelInfos"
+        )
+        if unmatched_captures:
+            print(f"  {len(unmatched_captures)} captures unmatched (template/extern kernels)")
+        if unmatched_kernels:
+            print(f"  {len(unmatched_kernels)} KernelInfos never executed")
+
+        return results
+    
+    def _validate_kernel(
+        self,
+        kernel: KernelInfo,
+        capture: CaptureRecord,
+        g_ctx: GraphContext | None,
+        captor: Any,
+    ) -> list[ComparisonResult]:
+        """Validate a single kernel via input replacement + re-execution.
+
+        Supports partial input replacement: inputs with eager references are
+        replaced with clean values; inputs without references keep their
+        runtime captured values.  When partial replacement is used, a warning
+        is attached to each comparison result.
+        """
+        kernel_name = kernel.kernel_name or ""
+        results: list[ComparisonResult] = []
+
+        if g_ctx is None or not g_ctx.buffer_values:
+            results.append(ComparisonResult(
+                kernel_id=kernel.kernel_id, output_idx=0,
+                ref_provider="eager_buffer", status="SKIP",
+                kernel_name=kernel_name,
+                reason="no buffer values available",
+            ))
+            return results
+
+        arg_to_buffer = kernel._arg_to_buffer
+        if not arg_to_buffer:
+            results.append(ComparisonResult(
+                kernel_id=kernel.kernel_id, output_idx=0,
+                ref_provider="eager_buffer", status="SKIP",
+                kernel_name=kernel_name,
+                reason="no arg_to_buffer mapping",
+            ))
+            return results
+
+        reexec_result = self._reexecute_with_eager_inputs(
+            kernel, capture, g_ctx, captor
+        )
+
+        if reexec_result is not None:
+            reexec_outputs, unreplaced_bufs = reexec_result
+
+            warning: str | None = None
+            if unreplaced_bufs:
+                warning = (
+                    f"partial input replacement: buffers {unreplaced_bufs} "
+                    f"kept runtime values (upstream error may propagate)"
+                )
+
+            for buf_name, reexec_tensor in reexec_outputs.items():
+                ref = g_ctx.buffer_values.get(buf_name)
+                if ref is None:
+                    results.append(ComparisonResult(
+                        kernel_id=kernel.kernel_id,
+                        output_idx=len(results),
+                        ref_provider="eager_buffer", status="SKIP",
+                        kernel_name=kernel_name,
+                        reason=f"no eager ref for output buffer {buf_name}",
+                    ))
+                    continue
+
+                actual = reexec_tensor
+                if ref.numel() != actual.numel():
+                    results.append(ComparisonResult(
+                        kernel_id=kernel.kernel_id,
+                        output_idx=len(results),
+                        ref_provider="eager_buffer", status="SKIP",
+                        kernel_name=kernel_name,
+                        reason=f"numel mismatch: ref={ref.numel()} actual={actual.numel()}",
+                    ))
+                    continue
+
+                if ref.shape != actual.shape:
+                    actual = actual.reshape(ref.shape)
+
+                cmp = self._comparator.compare(
+                    ref, actual,
+                    kernel.kernel_id, len(results),
+                    ref_provider="eager_buffer",
+                    kernel_name=kernel_name,
+                )
+                cmp.warning = warning
+                results.append(cmp)
+        else:
+            # Fallback: direct comparison without re-execution
+            results.extend(
+                self._direct_compare(kernel, capture, g_ctx)
+            )
+
+        if not results:
+            results.append(ComparisonResult(
+                kernel_id=kernel.kernel_id, output_idx=0,
+                ref_provider="eager_buffer", status="SKIP",
+                kernel_name=kernel_name,
+                reason="no output buffers to compare",
+            ))
+
+        return results
+    
+    def _reexecute_with_eager_inputs(
+        self,
+        kernel: KernelInfo,
+        capture: CaptureRecord,
+        g_ctx: GraphContext,
+        captor: Any,
+    ) -> tuple[dict[str, torch.Tensor], list[str]] | None:
+        """Re-execute a kernel with eager reference values as inputs.
+
+        Supports **partial replacement**: inputs that have eager references
+        are replaced; those without keep their original runtime values.
+
+        Returns ``(output_dict, unreplaced_bufs)`` on success, or ``None``
+        if re-execution infrastructure is unavailable.
+        ``unreplaced_bufs`` lists input buffer names that were NOT replaced.
+        """
+        if (
+            capture._raw_args is None
+            or capture.input_indices is None
+            or capture.output_indices is None
+            or capture.input_arg_names is None
+            or captor is None
+            or captor._original_run_fn is None
+        ):
+            _dbg(f"[ReExec] {kernel.kernel_id}: missing capture data, skipping")
+            return None
+
+        arg_to_buffer = kernel._arg_to_buffer
+        inplace_input_map = kernel._inplace_input_map
+        buffer_values = g_ctx.buffer_values
+        try:
+            new_args = list(capture._raw_args)
+            unreplaced_bufs: list[str] = []
+
+            for j, arg_name in enumerate(capture.input_arg_names):
+                # For in_out_ptr* args, use the inplace input mapping
+                # (points to the INPUT buffer, not the output buffer)
+                input_buf = inplace_input_map.get(arg_name)
+                buf_name = input_buf if input_buf is not None else arg_to_buffer.get(arg_name)
+
+                idx = capture.input_indices[j]
+                raw_arg = capture._raw_args[idx]
+
+                if not isinstance(raw_arg, torch.Tensor):
+                    continue
+
+                if buf_name is None or buf_name not in buffer_values:
+                    unreplaced_bufs.append(buf_name or f"?({arg_name})")
+                    _dbg(
+                        f"[ReExec] {kernel.kernel_id}: input {arg_name} "
+                        f"→ buf={buf_name}, no eager ref, keeping runtime value"
+                    )
+                    # For in_out_ptr* args, _raw_args holds a reference
+                    # to the tensor that was mutated IN-PLACE during the
+                    # original kernel execution.  Cloning _raw_args would
+                    # give the POST-mutation value, which is wrong.  Use
+                    # the pre-mutation clone from input_tensors instead.
+                    if j < len(capture.input_tensors):
+                        new_args[idx] = capture.input_tensors[j].clone()
+                    else:
+                        new_args[idx] = raw_arg.clone()
+                    continue
+
+                eager_t = buffer_values[buf_name]
+
+                if eager_t.dtype != raw_arg.dtype:
+                    unreplaced_bufs.append(buf_name)
+                    _dbg(
+                        f"[ReExec] {kernel.kernel_id}: input {arg_name} "
+                        f"dtype mismatch eager={eager_t.dtype} raw={raw_arg.dtype}, keeping runtime"
+                    )
+                    new_args[idx] = raw_arg.clone()
+                    continue
+
+                if eager_t.numel() != raw_arg.numel():
+                    unreplaced_bufs.append(buf_name)
+                    _dbg(
+                        f"[ReExec] {kernel.kernel_id}: input {arg_name} "
+                        f"numel mismatch eager={eager_t.numel()} raw={raw_arg.numel()}, keeping runtime"
+                    )
+                    new_args[idx] = raw_arg.clone()
+                    continue
+
+                src = eager_t
+                if src.shape != raw_arg.shape:
+                    src = src.reshape(raw_arg.shape)
+
+                target = torch.empty_strided(
+                    raw_arg.size(), raw_arg.stride(),
+                    dtype=raw_arg.dtype, device=raw_arg.device,
+                )
+                target.copy_(src)
+                new_args[idx] = target
+
+            # Create fresh output buffers
+            input_idx_set = set(capture.input_indices)
+            for k, out_idx in enumerate(capture.output_indices):
+                if out_idx not in input_idx_set:
+                    raw_out = capture._raw_args[out_idx]
+                    if isinstance(raw_out, torch.Tensor):
+                        new_args[out_idx] = torch.empty_strided(
+                            raw_out.size(), raw_out.stride(),
+                            dtype=raw_out.dtype, device=raw_out.device,
+                        )
+
+            # Re-execute the kernel
+            reexec_kwargs = capture._raw_kwargs or {}
+            with torch.no_grad():
+                captor._original_run_fn(
+                    capture.autotuner_ref, *new_args, **reexec_kwargs
+                )
+
+            # Collect output tensors by buffer name
+            result: dict[str, torch.Tensor] = {}
+            idx_to_arg_name = self._build_idx_to_arg_name(capture)
+
+            for out_idx in capture.output_indices:
+                arg_name = idx_to_arg_name.get(out_idx)
+                if arg_name:
+                    buf_name = arg_to_buffer.get(arg_name)
+                    if buf_name:
+                        result[buf_name] = new_args[out_idx].detach().clone()
+
+            if not result:
+                return None
+
+            if unreplaced_bufs:
+                _dbg(
+                    f"[ReExec] {kernel.kernel_id}: partial replacement, "
+                    f"unreplaced={unreplaced_bufs}"
+                )
+
+            return result, unreplaced_bufs
+
+        except Exception as e:
+            _dbg(f"[ReExec] {kernel.kernel_id}: failed: {e}")
+            return None
+        
+    def _direct_compare(
+        self,
+        kernel: KernelInfo,
+        capture: CaptureRecord,
+        g_ctx: GraphContext,
+    ) -> list[ComparisonResult]:
+        """Fallback: compare captured outputs directly against eager refs
+        (without input replacement). Used when re-execution infra is missing."""
+        results: list[ComparisonResult] = []
+        kernel_name = kernel.kernel_name or ""
+        arg_to_buffer = kernel._arg_to_buffer
+
+        captured_output_by_buf = self._map_captured_outputs(capture, arg_to_buffer)
+
+        for buf_name in kernel._output_buffer_names:
+            ref = g_ctx.buffer_values.get(buf_name)
+            actual = captured_output_by_buf.get(buf_name)
+
+            if ref is None or actual is None:
+                continue
+
+            if ref.numel() != actual.numel():
+                continue
+
+            if ref.shape != actual.shape:
+                actual = actual.reshape(ref.shape)
+
+            cmp = self._comparator.compare(
+                ref, actual,
+                kernel.kernel_id, len(results),
+                ref_provider="eager_buffer",
+                kernel_name=kernel_name,
+            )
+            cmp.warning = "no input replacement (re-execution unavailable), upstream errors may propagate"
+            results.append(cmp)
+
+        return results
+    
+    # ------------------------------------------------------------------
+    # Output mapping helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _build_idx_to_arg_name(capture: CaptureRecord) -> dict[int, str]:
+        """Build runtime_index → arg_name mapping from triton signature."""
+        if capture.autotuner_ref is None:
+            return {}
+
+        triton_meta = getattr(capture.autotuner_ref, "triton_meta", None)
+        if not triton_meta or "signature" not in triton_meta:
+            return {}
+
+        fn = getattr(capture.autotuner_ref, "fn", None)
+        arg_names_list: list[str] | None = getattr(fn, "arg_names", None) if fn else None
+
+        sig = triton_meta["signature"]
+        result: dict[int, str] = {}
+        runtime_idx = 0
+        for param_key, param_type in sig.items():
+            if param_type == "constexpr":
+                continue
+            if isinstance(param_key, str):
+                pname = param_key
+            elif arg_names_list and isinstance(param_key, int) and param_key < len(arg_names_list):
+                pname = arg_names_list[param_key]
+            else:
+                pname = str(param_key)
+            result[runtime_idx] = pname
+            runtime_idx += 1
+        return result
+    
+    @staticmethod
+    def _map_captured_outputs(
+        capture: CaptureRecord, arg_to_buffer: dict[str, str]
+    ) -> dict[str, torch.Tensor]:
+        """Map captured output tensors to buffer names."""
+        result: dict[str, torch.Tensor] = {}
+        if capture.output_indices is None or capture.autotuner_ref is None:
+            return result
+
+        idx_to_name = PrecisionSession._build_idx_to_arg_name(capture)
+        for k, out_idx in enumerate(capture.output_indices):
+            arg_name = idx_to_name.get(out_idx)
+            if arg_name and k < len(capture.output_tensors):
+                buf_name = arg_to_buffer.get(arg_name)
+                if buf_name:
+                    result[buf_name] = capture.output_tensors[k]
+        return result
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+
+    def _find_graph_context(self, kernel: KernelInfo) -> GraphContext | None:
+        if self._compile_session is None:
+            return None
+        for g in self._compile_session.graphs:
+            if kernel in g.kernels:
+                return g
+        return None
+    
+    def _resolve_accelerator(self) -> BackendAdapter:
+        from .backends import BACKEND_REGISTRY
+
+        if self._accelerator_spec is None:
+            detection_order = ["gpu_triton", "npu_triton"]
+            for name in detection_order:
+                if name in BACKEND_REGISTRY:
+                    adapter = BACKEND_REGISTRY[name]()
+                    if adapter.is_available():
+                        return adapter
+            raise RuntimeError(
+                "No available backend found. "
+                f"Checked: {detection_order}"
+            )
+
+        if isinstance(self._accelerator_spec, str):
+            if self._accelerator_spec not in BACKEND_REGISTRY:
+                raise ValueError(
+                    f"Unknown accelerator '{self._accelerator_spec}'. "
+                    f"Available: {list(BACKEND_REGISTRY.keys())}"
+                )
+            return BACKEND_REGISTRY[self._accelerator_spec]()
+        return self._accelerator_spec
+    
+    def _print_compile_summary(self):
+        session = self._compile_session
+        if session is None:
+            return
+        print("\n=== Compile-Time Analysis Complete ===")
+        for g_ctx in session.graphs:
+            buf_count = len(g_ctx.buffer_values)
+            print(
+                f"Graph {g_ctx.graph_id} ({g_ctx.graph_type}): "
+                f"{len(g_ctx.kernels)} kernels, {buf_count} buffer values"
+            )
+            for kernel in g_ctx.kernels:
+                print(
+                    f"  - {kernel.kernel_id}: "
+                    f"in_bufs={kernel._input_buffer_names} "
+                    f"out_bufs={kernel._output_buffer_names}"
+                )
+
+    def _disable_inductor_cache(self):
+        try:
+            from torch._inductor import config as inductor_config
+            self._saved_cache_cfg = {
+                "force_disable_caches": getattr(inductor_config, "force_disable_caches", False),
+            }
+            inductor_config.force_disable_caches = True
+        except ImportError:
+            self._saved_cache_cfg = {}
+
+    def _restore_inductor_cache(self):
+        try:
+            from torch._inductor import config as inductor_config
+            for key, val in self._saved_cache_cfg.items():
+                setattr(inductor_config, key, val)
+        except ImportError:
+            pass
+
+    def _empty_report(self) -> ValidationReport:
+        return ValidationReport(
+            accelerator=self._accelerator.name if self._accelerator else "unknown",
+            timestamp=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            atol=self.atol,
+            rtol=self.rtol,
+        )
