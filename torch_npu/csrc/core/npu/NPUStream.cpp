@@ -777,6 +777,7 @@ void setPrevStream(aclrtStream stream)
 
 bool check_enqueue_need_use(aclrtStream stream)
 {
+    return true;
     if (!enable_core_control.load(std::memory_order_relaxed)) {
         return false;
     }
@@ -790,6 +791,7 @@ bool check_enqueue_need_use(aclrtStream stream)
 
 bool check_dequeue_need_use(aclrtStream stream)
 {
+    return true;
     if (!enable_core_control.load(std::memory_order_relaxed)) {
         return false;
     }
