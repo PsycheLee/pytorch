@@ -779,8 +779,7 @@ bool check_enqueue_need_use(aclrtStream stream)
 {
     uint32_t value1 = GetStreamResLimit(stream, 0);
     uint32_t value2 = GetStreamResLimit(stream, 1);
-    std::cout << "check_enqueue_need_use - stream: " << stream << ", value1: " << value1 << ", value2: " << value2 << std::endl;
-    
+    ASCEND_LOGI("check_enqueue_need_use - stream: %p, value1 is %u, value2 is %u", stream, value1, value2);
     return true;
 }
 
@@ -788,7 +787,7 @@ bool check_dequeue_need_use(aclrtStream stream)
 {
     uint32_t value1 = GetStreamResLimit(stream, 0);
     uint32_t value2 = GetStreamResLimit(stream, 1);
-    std::cout << "check_dequeue_need_use - stream: " << stream << ", value1: " << value1 << ", value2: " << value2 << std::endl;
+    ASCEND_LOGI("check_dequeue_need_use - stream: %p, value1 is %u, value2 is %u", stream, value1, value2);
     return true;
 }
 
