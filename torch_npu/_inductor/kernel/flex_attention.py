@@ -57,9 +57,10 @@ from torch._inductor.kernel.flex_attention import (
     infer_dense_strides,
     validate_joint_graph,
     process_joint_outputs,
-    build_subgraph_buffer,
+    build_subgraph_buffer as original_build_subgraph_buffer,
     flex_attention_backward_grid,
-    create_num_blocks_fake_generator
+    create_num_blocks_fake_generator,
+    SubgraphResults,
 )
 from torch_npu._inductor.select_algorithm import NPUTritonTemplate
 aten = torch.ops.aten
@@ -79,6 +80,65 @@ def _use_flex_decoding(query, kernel_options):
 
 def _validate_device(query, key, value):
     return
+
+
+def build_subgraph_buffer(args, subgraph):
+    """NPU version of build_subgraph_buffer that handles index.Tensor fallback.
+
+    This is needed because the NPU backend may fallback to FallbackKernel for
+    certain operations like index.Tensor, which requires buffer creation. We need
+    to allow this in the PointwiseSubgraphLowering.
+    """
+    from torch._inductor.kernel.flex_attention import (
+        zeros_and_scatter_lowering,
+    )
+    from ..subgraph_lowering import PointwiseSubgraphLowering
+
+    pw_subgraph = PointwiseSubgraphLowering(
+        subgraph.graph_module,
+        root_graph_lowering=V.graph,
+        allowed_mutations=OrderedSet([
+            torch.ops.flex_lib.zeros_and_scatter.default,
+            aten.index.Tensor,  # Allow index.Tensor to create buffers in NPU
+        ]),
+        additional_lowerings={
+            torch.ops.flex_lib.zeros_and_scatter.default: zeros_and_scatter_lowering,
+        },
+    )
+    with V.set_graph_handler(pw_subgraph):  # type: ignore[arg-type]
+        pw_subgraph.run(*args)
+
+    # Since we are allowing mutations/buffer creation, we need to register any fresh buffers
+    # creating during the pointwise subgraph lowering
+    if len(pw_subgraph.buffers) > 0:
+        for buffer in pw_subgraph.buffers:
+            V.graph.register_buffer(buffer)
+
+    def convert_output_node_to_buffer(output_buffer):
+        if output_buffer is None:
+            return None
+        if isinstance(output_buffer, ComputedBuffer):
+            return output_buffer
+        assert isinstance(output_buffer, TensorBox), (
+            "The output node for flex attention's subgraph must be a TensorBox, but got: ",
+            type(output_buffer),
+        )
+        assert isinstance(output_buffer.data, StorageBox), (
+            "The output node for the flex attention subgraph must be a StorageBox, but got: ",
+            type(output_buffer.data),
+        )
+        subgraph_buffer = ComputedBuffer(
+            name=None,
+            layout=FlexibleLayout(
+                device=output_buffer.data.get_device(),
+                dtype=output_buffer.data.get_dtype(),
+                size=output_buffer.data.get_size(),
+            ),
+            data=output_buffer.data.data,
+        )
+        return subgraph_buffer
+
+    return tree_map(convert_output_node_to_buffer, pw_subgraph.graph_outputs)
 
 
 # Inner Triton functions shared by flex_attention & split-k decoding kernels.
