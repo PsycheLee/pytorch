@@ -57,9 +57,7 @@
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
-#endif
 
-#ifndef BUILD_LIBTORCH
 namespace py = pybind11;
 using namespace py::literals;
 #endif
@@ -511,6 +509,7 @@ std::string get_device_error(const std::string& error_msg)
         "HBM MULTI BIT ECC ERROR",
         "SUSPECT MEM ERROR",
         "HCCS LINK ERROR",
+        "UB LINK ERROR",
         "HCCL OP RETRY FAILED",
         "SUSPECT REMOTE ERROR"
     };
@@ -1103,7 +1102,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         asyncErrorHandling_ = TearDown;
         }
     }
-
+    globalRank();
     // Initialize the heartbeat monitor/watchdog instance. This has to be done
     // before the corresponding thread is launched to avoid the error.
     watchdog_ = std::make_unique<Watchdog>(this);
@@ -3412,11 +3411,9 @@ std::string ProcessGroupHCCL::getMstxHcclMsg(
         {HCCL_DATA_TYPE_BFP16, "bfp16"}
     };
     static std::map<HcclComm, std::string> commNames;
-#ifndef BUILD_LIBTORCH
     if (!torch_npu::profiler::mstxEnable()) {
         return "";
     }
-#endif
     std::unordered_map<std::string, std::string> msgDict;
     msgDict["opName"] = opName;
     auto nameIter = commNames.find(comm);
