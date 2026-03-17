@@ -74,7 +74,7 @@ skip_functions_npu = dict.fromkeys(
         "torch.npu.amp.autocast_mode.custom_bwd",
         "torch.npu.amp.autocast_mode.custom_fwd",
         "torch_npu._C._npu_resetAccumulatedMemoryStats",
-        
+        "torch_npu._C._npu_setStream",
     ],
     SkipFunctionVariable
 )
