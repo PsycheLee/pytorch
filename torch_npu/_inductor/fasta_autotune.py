@@ -27,6 +27,7 @@ from .config import log
 from .runtime.triton_heuristics import NPUCachingAutotuner, write_to_csv, collect_autotune_stats
 from . import config as npu_config
 from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
+from .config_optimizer import optimize_configs
 from .profiler import simple_trace_handler
 
 
@@ -1317,6 +1318,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 get_circle_num=tiling_axis_num))
 
         self.configs = need_compile_configs
+        self.configs = optimize_configs(self.configs)
         self.add_mutibuffer_config()
         self.profiling_config_num += len(self.configs)
         self.precompile()
@@ -1361,6 +1363,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 break
 
             self.configs = need_compile_configs
+            self.configs = optimize_configs(self.configs)
             self.add_mutibuffer_config()
             self.profiling_config_num += len(self.configs)
             ans = self.precompile()
