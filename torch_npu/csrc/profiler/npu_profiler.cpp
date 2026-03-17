@@ -160,6 +160,7 @@ void initNpuProfiler(const std::string &path, const std::set<NpuActivityType> &a
     if (path.empty()) {
         return;
     }
+
     std::string absPath = Utils::RelativeToAbsPath(path);
     if (Utils::IsSoftLink(absPath)) {
         ASCEND_LOGE("Path %s is soft link.", absPath.c_str());
