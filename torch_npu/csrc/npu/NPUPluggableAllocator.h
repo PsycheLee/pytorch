@@ -70,10 +70,10 @@ struct NPUPluggableAllocator
     void eraseStreamWithBlockPtr(void* block_ptr, c10_npu::NPUStream stream, void* work_ptr) override;
     void* getBlockPtr(const c10::DataPtr& ptr) override;
     void recordHcclWorkForBlock(void* block_ptr, void* work_ptr) override;
-    c10_npu::NPUCachingAllocator::DeviceStats getDeviceStats(
-        int device) override;
-    void resetAccumulatedStats(int device) override;
-    void resetPeakStats(int device) override;
+    c10_npu::NPUCachingAllocator::DeviceStats getNPUDeviceStats(
+        c10::DeviceIndex device) override;
+    void resetAccumulatedStats(c10::DeviceIndex device) override;
+    void resetPeakStats(c10::DeviceIndex device) override;
     c10_npu::NPUCachingAllocator::SnapshotInfo snapshot() override;
 
     // CUDAGraph interactions

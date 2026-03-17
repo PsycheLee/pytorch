@@ -1,6 +1,6 @@
 #pragma once
 
-#include <c10/core/Allocator.h>
+#include <c10/core/CachingDeviceAllocator.h>
 #include <c10/util/Registry.h>
 #include <c10/util/SmallVector.h>
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
@@ -86,6 +86,15 @@ struct DeviceStats {
 
     // COUNT: total number of OOMs (i.e. failed calls to NPU after cache flush)
     int64_t num_ooms = 0;
+
+    // COUNT: total number of synchronize_and_free_events() calls
+    int64_t num_sync_all_streams = 0;
+
+    // COUNT: total number of device memory allocation calls.
+    int64_t num_device_alloc = 0;
+
+    // COUNT: total number of device memory deallocation calls.
+    int64_t num_device_free = 0;
 
     // COUNT: total number of oversize blocks allocated from pool
     Stat oversize_allocations;
@@ -193,7 +202,49 @@ struct ShareableHandle {
     std::string handle;
 };
 
-class NPUAllocator : public c10::Allocator {
+inline c10::CachingAllocator::Stat toCachingStat(const Stat& stat)
+{
+    c10::CachingAllocator::Stat out;
+    out.current = stat.current;
+    out.peak = stat.peak;
+    out.allocated = stat.allocated;
+    out.freed = stat.freed;
+    return out;
+}
+
+inline c10::CachingAllocator::StatArray toCachingStatArray(const StatArray& stat_array)
+{
+    c10::CachingAllocator::StatArray out;
+    for (size_t i = 0; i < out.size(); ++i) {
+        out[i] = toCachingStat(stat_array[i]);
+    }
+    return out;
+}
+
+inline c10::CachingDeviceAllocator::DeviceStats toCachingDeviceStats(const DeviceStats& stats)
+{
+    c10::CachingDeviceAllocator::DeviceStats out;
+    out.allocation = toCachingStatArray(stats.allocation);
+    out.segment = toCachingStatArray(stats.segment);
+    out.active = toCachingStatArray(stats.active);
+    out.inactive_split = toCachingStatArray(stats.inactive_split);
+    out.allocated_bytes = toCachingStatArray(stats.allocated_bytes);
+    out.reserved_bytes = toCachingStatArray(stats.reserved_bytes);
+    out.active_bytes = toCachingStatArray(stats.active_bytes);
+    out.inactive_split_bytes = toCachingStatArray(stats.inactive_split_bytes);
+    out.requested_bytes = toCachingStatArray(stats.requested_bytes);
+    out.num_alloc_retries = stats.num_alloc_retries;
+    out.num_ooms = stats.num_ooms;
+    out.num_sync_all_streams = stats.num_sync_all_streams;
+    out.num_device_alloc = stats.num_device_alloc;
+    out.num_device_free = stats.num_device_free;
+    out.oversize_allocations = toCachingStat(stats.oversize_allocations);
+    out.oversize_segments = toCachingStat(stats.oversize_segments);
+    out.max_split_size = stats.max_split_size;
+    return out;
+}
+
+class NPUAllocator : public c10::DeviceAllocator {
 public:
     virtual c10::DataPtr allocate_with_aligned(size_t size, size_t aligned) const = 0;
     virtual void* raw_alloc(size_t nbytes) = 0;
@@ -205,17 +256,34 @@ public:
     virtual void setMemoryFraction(double fraction, int device) = 0;
     virtual void emptyCacheImpl(bool check_error, bool free_physical) = 0;
     virtual void emptyCache(bool check_error) = 0;
+    void emptyCache(c10::MempoolId_t mempool_id = {0, 0}) override final
+    {
+        (void)mempool_id;
+        emptyCache(true);
+    }
     virtual void emptyVirtAddrCache(bool check_error) = 0;
     virtual void cacheInfo(int dev_id, size_t* cachedAndFree, size_t* largestBlock) = 0;
     virtual void* getBaseAllocation(void* ptr, size_t* size) = 0;
     virtual void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) = 0;
+    void recordStream(const c10::DataPtr& ptr, c10::Stream stream) override final
+    {
+        TORCH_CHECK(
+            stream.device_type() == c10::DeviceType::PrivateUse1,
+            "Expected an NPU stream for NPU allocator, but got device type ",
+            stream.device_type());
+        recordStream(ptr, c10_npu::NPUStream(c10_npu::NPUStream::UNCHECKED, stream));
+    }
     virtual void eraseStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) = 0;
     virtual void eraseStreamWithBlockPtr(void* block_ptr, c10_npu::NPUStream stream, void* work_ptr) = 0;
     virtual void* getBlockPtr(const c10::DataPtr& ptr) = 0;
     virtual void recordHcclWorkForBlock(void* block_ptr, void* work_ptr) = 0;
-    virtual DeviceStats getDeviceStats(int device) = 0;
-    virtual void resetAccumulatedStats(int device) = 0;
-    virtual void resetPeakStats(int device) = 0;
+    virtual DeviceStats getNPUDeviceStats(c10::DeviceIndex device) = 0;
+    c10::CachingDeviceAllocator::DeviceStats getDeviceStats(c10::DeviceIndex device) override final
+    {
+        return toCachingDeviceStats(getNPUDeviceStats(device));
+    }
+    virtual void resetAccumulatedStats(c10::DeviceIndex device) = 0;
+    virtual void resetPeakStats(c10::DeviceIndex device) = 0;
     virtual SnapshotInfo snapshot() = 0;
 
     // CUDAGraph interactions
@@ -368,7 +436,7 @@ inline void recordHcclWorkForBlock(void* block_ptr, void* work_ptr)
 
 inline DeviceStats getDeviceStats(int device)
 {
-    return get()->getDeviceStats(device);
+    return get()->getNPUDeviceStats(device);
 }
 
 inline void resetAccumulatedStats(int device)
