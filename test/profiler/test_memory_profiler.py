@@ -1496,6 +1496,7 @@ class TestMemoryProfilerE2E(TestCase):
 
         memory_profile = prof._memory_profile()
 
+
         expected = [
             # x
             (_memory_profiler.Action.PREEXISTING, 4096),
