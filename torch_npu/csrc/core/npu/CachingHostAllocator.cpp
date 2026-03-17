@@ -2,6 +2,7 @@
 #include <c10/util/llvmMathExtras.h>
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include <c10/util/Logging.h>
+#include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
@@ -176,7 +177,7 @@ struct HostAllocator {
                 return err;
             }
         }
-
+        TORCH_NPU_MEMORY_LOGD("CachingHostAllocator malloc by aclrtMallocHost ptr=%p", ptr);
         TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_register.count(*ptr) == 0);
         use_host_register[*ptr] = host_registered;
         blocks.insert({*ptr, Block(roundSize, *ptr, true)});
@@ -299,7 +300,7 @@ struct HostAllocator {
             if (use_register) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtHostUnregister(ptr), "aclrtHostUnregister");
             }
-
+            TORCH_NPU_MEMORY_LOGD("CachingHostAllocator free ptr=%p", ptr);
             aclError err = aclrtFreeHost(ptr);
             if (err != ACL_ERROR_NONE) {
                 CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);

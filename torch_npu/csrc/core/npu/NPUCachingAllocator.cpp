@@ -1406,9 +1406,9 @@ public:
             update_stat(stats.oversize_allocations, 1);
         }
 
-        TORCH_NPU_MEMORY_LOGD("PTA CachingAllocator malloc: malloc = %zu, cached = %lu, allocated = %lu", block->size,
+        TORCH_NPU_MEMORY_LOGD("PTA CachingAllocator malloc: malloc = %zu, cached = %lu, allocated = %lu, ptr=%p", block->size,
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
+            stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current, block->ptr);
 
 #ifndef BUILD_LIBTORCH
         if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
@@ -1473,9 +1473,9 @@ public:
             free_block(block, context, allocator_type);
         }
 
-        TORCH_NPU_MEMORY_LOGD("PTA CachingAllocator free: free = %zu, cached = %lu, allocated = %lu", orig_block_size,
+        TORCH_NPU_MEMORY_LOGD("PTA CachingAllocator free: free = %zu, cached = %lu, allocated = %lu, ptr=%p", orig_block_size,
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
+            stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current, orig_block_ptr);
 #ifndef BUILD_LIBTORCH
         if (torch_npu::profiler::MstxMgr::GetInstance()->isMsleaksEnable()) {
             mstxDomainHandle_t msleaksDomain = torch_npu::profiler::MstxMgr::GetInstance()->createLeaksDomain(
@@ -2650,7 +2650,7 @@ private:
             }
         }
 
-        TORCH_NPU_MEMORY_LOGD("NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu", size);
+        TORCH_NPU_MEMORY_LOGD("NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu, ptr=%p", size, ptr);
 
         if (p.pool->owner_PrivatePool) {
             // The block is for a NPU graph's PrivatePool.
@@ -2666,7 +2666,7 @@ private:
         if (size >= CachingAllocatorConfig::max_split_size()) {
             update_stat(stats.oversize_segments, 1);
         }
-        TORCH_NPU_MEMORY_LOGD("pta_memory acl_malloc: malloc = %zu, ret = %d", size, p.err);
+        TORCH_NPU_MEMORY_LOGD("pta_memory acl_malloc: malloc = %zu, ret = %d, ptr=%p", size, p.err, p.block->ptr);
 
         // p.block came from new, not npuMalloc. It should not be nullptr here.
         TORCH_INTERNAL_ASSERT(p.block != nullptr && p.block->ptr != nullptr);
