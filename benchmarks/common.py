@@ -798,6 +798,7 @@ class BenchmarkRunner:
                 new_result = self.run_n_iterations(optimized_model, example_inputs, "compile")
                 if self.args.enable_validator:
                     validator.stop_capture()
+                    report = validator.report()
                     validator.disable()
             except Exception as e:
                 log.exception(e)
@@ -1402,9 +1403,11 @@ def run(runner, args, original_dir=None):
         else:
             output_filename = f"speedup_{args.backend}.csv"
 
-    if args.only is not None and args.only not in {"hf_Bart", "torch_multimodal_clip", "timm_vision_transformer"}:
-        if args.inductor or args.backend == "inductor" or args.export_aot_inductor:
-            inductor_config.triton.cudagraphs = not args.disable_cudagraphs
+    # disable aclgraph when validator is enable
+    if not args.enable_validator:
+        if args.only is not None and args.only not in {"hf_Bart", "torch_multimodal_clip", "timm_vision_transformer"}:
+            if args.inductor or args.backend == "inductor" or args.export_aot_inductor:
+                inductor_config.triton.cudagraphs = not args.disable_cudagraphs
 
     runner.setup_amp()
 
