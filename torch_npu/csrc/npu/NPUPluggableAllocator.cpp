@@ -267,16 +267,17 @@ c10_npu::NPUCachingAllocator::DeviceStats NPUPluggableAllocator::getDeviceStats(
         return get_device_stats_fn_(device);
     } else {
         TORCH_NPU_WARN("get_device_stats_fn_ is not define, please set by set_get_device_stats_fn");
+        return {};
     }
 }
 
-void NPUPluggableAllocator::resetAccumulatedStats(int device)
+void NPUPluggableAllocator::resetAccumulatedStats(c10::DeviceIndex device)
 {
     TORCH_NPU_WARN("NPUPluggableAllocator does not yet support resetAccumulatedStats. "
                   "If you need it, please file an issue describing your use case.");
 }
 
-void NPUPluggableAllocator::resetPeakStats(int device)
+void NPUPluggableAllocator::resetPeakStats(c10::DeviceIndex device)
 {
     if (reset_peak_status_fn_) {
         reset_peak_status_fn_(device);

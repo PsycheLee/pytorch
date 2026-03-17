@@ -3587,13 +3587,13 @@ public:
         return device_allocator[device]->getStats();
     }
 
-    void resetAccumulatedStats(int device) override
+    void resetAccumulatedStats(c10::DeviceIndex device) override
     {
         assertValidDevice(device);
         device_allocator[device]->resetAccumulatedStats();
     }
 
-    void resetPeakStats(int device) override
+    void resetPeakStats(c10::DeviceIndex device) override
     {
         assertValidDevice(device);
         device_allocator[device]->resetPeakStats();
