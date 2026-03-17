@@ -251,7 +251,14 @@ class ReductionAnalysis:
         return shape_str
 
     def dense_size_list(self) -> List[str]:
-        sizes = [f"{x.name.upper()}BLOCK_SUB" for x in self.kernel.golden_var_list]
+        seen = set()
+        unique_vars = []
+        for x in self.kernel.golden_var_list:
+            x_key = x.name if hasattr(x, 'name') else str(x)
+            if x_key not in seen:
+                seen.add(x_key)
+                unique_vars.append(x)
+        sizes = [f"{x.name.upper()}BLOCK_SUB" for x in unique_vars]
         sizes = list(reversed(sizes))
         return sizes
 
