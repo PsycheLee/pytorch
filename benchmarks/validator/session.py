@@ -351,6 +351,57 @@ class PrecisionSession:
         return src.reshape(target.shape)
 
     @staticmethod
+    def _debug_input_similarity(
+        kernel_id: str,
+        arg_name: str,
+        buf_name: str | None,
+        runtime_input: torch.Tensor,
+        eager_replacement: torch.Tensor,
+    ):
+        """In debug mode, compare the runtime input tensor with the eager
+        replacement tensor and print similarity metrics.  This helps verify
+        that buffer mapping is correct and detect upstream error propagation."""
+        if not _is_debug():
+            return
+        try:
+            rt = runtime_input.float()
+            eg = eager_replacement.float()
+
+            if rt.shape != eg.shape:
+                if rt.numel() == eg.numel():
+                    eg = eg.reshape(rt.shape)
+                else:
+                    _dbg(
+                        f"[InputSim] {kernel_id} {arg_name}({buf_name}): "
+                        f"numel mismatch runtime={rt.numel()} eager={eg.numel()}"
+                    )
+                    return
+
+            abs_diff = (rt - eg).abs()
+            max_abs = abs_diff.max().item()
+            mean_abs = abs_diff.mean().item()
+
+            denom = eg.abs().clamp(min=1e-12)
+            max_rel = (abs_diff / denom).max().item()
+
+            cos_sim = torch.nn.functional.cosine_similarity(
+                rt.flatten().unsqueeze(0),
+                eg.flatten().unsqueeze(0),
+            ).item()
+
+            allclose = torch.allclose(rt, eg, atol=1e-5, rtol=1e-5)
+            status = "MATCH" if allclose else "DIFF"
+
+            _dbg(
+                f"[InputSim] {kernel_id} {arg_name}({buf_name}): [{status}] "
+                f"shape={list(rt.shape)}, "
+                f"max_abs_diff={max_abs:.6e}, mean_abs_diff={mean_abs:.6e}, "
+                f"max_rel_diff={max_rel:.6e}, cosine_sim={cos_sim:.6f}"
+            )
+        except Exception as e:
+            _dbg(f"[InputSim] {kernel_id} {arg_name}({buf_name}): error: {e}")
+
+    @staticmethod
     def _run_eager_interpreter(g_ctx: GraphContext):
         """Run the full G1 graph eagerly via fx.Interpreter, storing all
         node values in ``g_ctx._eager_env``.
@@ -712,6 +763,13 @@ class PrecisionSession:
                     continue
 
                 actual = reexec_tensor
+                orig_strides = g_ctx._buffer_orig_strides.get(buf_name)
+                _dbg(
+                    f"[OutputCmp] {kernel.kernel_id} {buf_name}: "
+                    f"actual shape={list(actual.shape)} stride={list(actual.stride())} "
+                    f"ref shape={list(ref.shape)} stride={list(ref.stride())} "
+                    f"orig_strides={orig_strides}"
+                )
                 if ref.numel() != actual.numel():
                     results.append(ComparisonResult(
                         kernel_id=kernel.kernel_id,
@@ -724,7 +782,18 @@ class PrecisionSession:
 
                 if ref.shape != actual.shape:
                     if ref.numel() == actual.numel():
-                        actual = PrecisionSession._match_shape(actual, ref)
+                        # Both represent the same buffer data viewed with
+                        # different shape/stride (reinterpret_tensor).
+                        # Match actual to ref by copying raw storage into
+                        # a tensor with ref's shape and stride.
+                        matched = torch.empty_strided(
+                            ref.shape, ref.stride(),
+                            dtype=actual.dtype, device=actual.device,
+                        )
+                        matched.as_strided([matched.numel()], [1]).copy_(
+                            actual.as_strided([actual.numel()], [1])
+                        )
+                        actual = matched
 
                 cmp = self._comparator.compare(
                     ref, actual,
@@ -851,13 +920,28 @@ class PrecisionSession:
                         f"shape mismatch eager={list(src.shape)} "
                         f"raw={list(raw_arg.shape)} stride={list(raw_arg.stride())}"
                     )
-                    src = self._match_shape(src, raw_arg)
+                    # The eager value and kernel arg represent the same buffer
+                    # viewed with different shape/stride (reinterpret_tensor).
+                    # Copy the raw storage to preserve the data layout.
+                    target = torch.empty_strided(
+                        raw_arg.size(), raw_arg.stride(),
+                        dtype=raw_arg.dtype, device=raw_arg.device,
+                    )
+                    target.as_strided([target.numel()], [1]).copy_(
+                        src.as_strided([src.numel()], [1])
+                    )
+                else:
+                    target = torch.empty_strided(
+                        raw_arg.size(), raw_arg.stride(),
+                        dtype=raw_arg.dtype, device=raw_arg.device,
+                    )
+                    target.copy_(src)
 
-                target = torch.empty_strided(
-                    raw_arg.size(), raw_arg.stride(),
-                    dtype=raw_arg.dtype, device=raw_arg.device,
+                self._debug_input_similarity(
+                    kernel.kernel_id, arg_name, buf_name,
+                    capture.input_tensors[j] if j < len(capture.input_tensors) else raw_arg,
+                    target,
                 )
-                target.copy_(src)
                 new_args[idx] = target
 
             # Create fresh output buffers (zero-initialized).
@@ -869,10 +953,16 @@ class PrecisionSession:
                 if out_idx not in input_idx_set:
                     raw_out = capture._raw_args[out_idx]
                     if isinstance(raw_out, torch.Tensor):
-                        new_args[out_idx] = torch.zeros_strided(
+                        _dbg(
+                            f"[ReExec] {kernel.kernel_id}: output buf idx={out_idx} "
+                            f"shape={list(raw_out.shape)} stride={list(raw_out.stride())}"
+                        )
+                        out_buf = torch.empty_strided(
                             raw_out.size(), raw_out.stride(),
                             dtype=raw_out.dtype, device=raw_out.device,
                         )
+                        out_buf.zero_()
+                        new_args[out_idx] = out_buf
 
             # Re-execute the kernel
             reexec_kwargs = capture._raw_kwargs or {}
@@ -932,7 +1022,14 @@ class PrecisionSession:
                 continue
 
             if ref.shape != actual.shape:
-                actual = actual.reshape(ref.shape)
+                matched = torch.empty_strided(
+                    ref.shape, ref.stride(),
+                    dtype=actual.dtype, device=actual.device,
+                )
+                matched.as_strided([matched.numel()], [1]).copy_(
+                    actual.as_strided([actual.numel()], [1])
+                )
+                actual = matched
 
             cmp = self._comparator.compare(
                 ref, actual,

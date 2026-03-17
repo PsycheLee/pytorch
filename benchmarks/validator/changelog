@@ -1,0 +1,20 @@
+根本原因分析
+问题的根源是 Inductor 的内存复用（memory reuse）导致的隐式别名关系。
+
+具体来说：
+
+Kernel 结构：这类 fused kernel 有多个输入指针和一个 in_out_ptr0。在 Inductor 的运行时中，由于内存池复用，in_out_ptr0 指向的存储区域可能与某些 in_ptr* 输入 物理上重叠（指向同一块 GPU 内存的不同或相同偏移）。
+
+原始执行：当 kernel 向 in_out_ptr0 写入 threshold_backward 结果时，这个写入同时改变了与之重叠的 in_ptr* 指针所看到的数据。Triton kernel 的代码是基于这种别名关系编译的——它知道这些指针可能重叠，并据此安排了加载和存储的顺序。
+
+重执行：验证框架为每个输入创建了 独立的张量（各自拥有独立的 storage）。这打破了原始的内存别名关系。当 kernel 写入 in_out_ptr0 时，不再影响其他 in_ptr* 的数据。如果 kernel 的代码依赖于这种别名行为（例如，在写入 in_out_ptr0 之后通过另一个 in_ptr 读取已修改的值），重执行就会产生不同的结果。
+
+证据：
+
+从模型 8 的日志可以看到，in_out_ptr0(buf7) 与 in_ptr1(buf1) 来源于同一个 backward graph 的不同计算节点，但在 Inductor 内存池中可能共享存储
+in_out_ptr0 在原始执行中存储了 embedding 值，然后被 kernel 就地覆盖为 threshold_backward 的梯度——这两个值完全不同（嵌入值 vs 梯度值）
+独立输出 out_ptr0（scatter 到 embedding table）通过了验证，因为它通过 atomic_add 写入一个 独立的零初始化缓冲区，不涉及别名关系
+总结
+这两个 FAIL 并 不是 shape/stride mismatch 的问题（上轮修复已解决该类问题），而是一个更深层的问题：重执行框架没有保留 Inductor 运行时的内存别名关系。当 fused kernel 的多个输入/输出指针在物理上共享内存时，独立重建的张量会打破这些隐式依赖，导致 kernel 行为不一致。
+
+这需要在验证框架中增加 别名检测和保留机制——检测原始 kernel 调用中哪些参数共享 storage，并在重执行时复制这种 storage 共享关系。这是一个需要设计讨论的功能增强，是否需要我继续实现？
