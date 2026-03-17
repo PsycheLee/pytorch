@@ -29,6 +29,7 @@ class KernelInfo:
 
     kernel_id: str
     kernel_name: str | None = None
+    graph_type: str = "forward"
     source_code: str = ""
     input_names: list[str] = field(default_factory=list)
     output_names: list[str] = field(default_factory=list)
@@ -109,6 +110,7 @@ class ComparisonResult:
     rtol: float = 0.0
 
     kernel_name: str = ""
+    graph_type: str = ""
     error: str | None = None
     reason: str | None = None
     warning: str | None = None
@@ -154,6 +156,8 @@ class GraphContext:
         self._buffer_mapper: Any | None = None
 
         self.buffer_values: dict[str, torch.Tensor] = {}
+        self._primals_input_values: dict[str, torch.Tensor] = {}
+        self._buffer_orig_strides: dict[str, tuple[int, ...]] = {}
         self._eager_env: dict | None = None
         self.is_backward: bool = False
         self.is_inference: bool = False

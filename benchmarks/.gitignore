@@ -47,3 +47,4 @@ Thumbs.db
 # and not in other locations.
 /benchmark/
 /torchbenchmark/
+/FineCat

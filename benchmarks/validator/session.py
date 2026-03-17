@@ -271,6 +271,8 @@ class PrecisionSession:
                     g_ctx._buffer_mapper = mapper
                 if new_bufs:
                     _dbg(f"[run_node] {node.op}:{node.name} → new buffers: {sorted(new_bufs)}")
+                else:
+                    _dbg(f"[run_node] {node.op}:{node.name} → no new buffers")
 
                 # Collect buffer origins for auto-realized upstream buffers.
                 # Each ComputedBuffer records which FX node(s) created the
@@ -294,14 +296,76 @@ class PrecisionSession:
         
         self._patcher.patch(GraphLowering, "run_node", patched_run_node)
 
+        # --- Hook GraphLowering.compile_to_module for backward input capture ---
+        original_ctm = GraphLowering.compile_to_module
+
+        def patched_compile_to_module(gl_self):
+            mod = original_ctm(gl_self)
+            g_ctx = _GLOBAL_CTX.current_graph
+            if g_ctx and g_ctx.is_backward and g_ctx.graph_module is not None:
+                bw_ctx = g_ctx
+                original_call = mod.call
+
+                def wrapped_call(args):
+                    if bw_ctx.real_flat_args is None:
+                        _dbg(
+                            f"[BwdCapture] graph {bw_ctx.graph_id}: "
+                            f"capturing {len(args)} backward real_flat_args"
+                        )
+                        bw_ctx.real_flat_args = [
+                            a.detach().clone() if isinstance(a, torch.Tensor) else a
+                            for a in args
+                        ]
+                        PrecisionSession._run_eager_interpreter(bw_ctx)
+                        # Extract buffer eager values for all mapped buffers
+                        # (run_node already built the mappings, but _eager_env
+                        # was None at that time so extraction was skipped)
+                        if bw_ctx._eager_env is not None:
+                            for buf_name in list(bw_ctx.buffer_to_fx_node.keys()):
+                                if buf_name not in bw_ctx.buffer_values:
+                                    PrecisionSession._extract_buffer_eager_value(
+                                        bw_ctx, buf_name
+                                    )
+                            _dbg(
+                                f"[BwdCapture] graph {bw_ctx.graph_id}: "
+                                f"extracted {len(bw_ctx.buffer_values)} buffer values"
+                            )
+                    return original_call(args)
+
+                mod.call = wrapped_call
+            return mod
+
+        self._patcher.patch(GraphLowering, "compile_to_module", patched_compile_to_module)
+
+    @staticmethod
+    def _store_buffer_value(g_ctx: GraphContext, buf_name: str, val: torch.Tensor):
+        """Store a buffer's eager value, preserving original stride metadata."""
+        g_ctx._buffer_orig_strides[buf_name] = tuple(val.stride())
+        g_ctx.buffer_values[buf_name] = val.detach().clone()
+
+    @staticmethod
+    def _match_shape(src: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+        """Reshape src to match target's shape, preserving strides if possible."""
+        if src.shape == target.shape:
+            return src
+        return src.reshape(target.shape)
+
     @staticmethod
     def _run_eager_interpreter(g_ctx: GraphContext):
         """Run the full G1 graph eagerly via fx.Interpreter, storing all
         node values in ``g_ctx._eager_env``.
 
-        Also stores placeholder (primals) values in ``buffer_values`` so
-        that kernels reading model parameters / user inputs can be
-        re-executed with clean eager references.
+        Stores placeholder values in two separate dicts:
+
+        * ``_primals_input_values``: pre-mutation originals, used for
+          input replacement during kernel re-execution.  These reflect
+          the values that Inductor kernels *actually receive* at runtime.
+
+        * ``buffer_values``: post-mutation values (after copy_ nodes),
+          used as eager *output references* for comparison.  When a
+          primals buffer is mutated by the graph (e.g. BatchNorm running
+          stats updated via copy_), the post-mutation value is the correct
+          reference for the kernel output that writes back to that primals.
         """
         gm = g_ctx.graph_module
         real_args = g_ctx.real_flat_args
@@ -313,19 +377,37 @@ class PrecisionSession:
             for a in real_args
         ]
 
+        # Snapshot placeholder values BEFORE running the interpreter.
+        # copy_ nodes in the FX graph will mutate the cloned tensors
+        # in-place; _primals_input_values preserves the pre-mutation
+        # originals for accurate kernel re-execution.
+        placeholder_idx = 0
+        for node in gm.graph.nodes:
+            if node.op == "placeholder":
+                if placeholder_idx < len(cloned):
+                    val = cloned[placeholder_idx]
+                    if isinstance(val, torch.Tensor):
+                        g_ctx._buffer_orig_strides[node.name] = tuple(val.stride())
+                        g_ctx._primals_input_values[node.name] = val.detach().clone()
+                        _dbg(f"[EagerVal] {node.name} → primals_input (pre-interp)")
+                placeholder_idx += 1
+
         try:
             interp = fx.Interpreter(gm, garbage_collect_values=False)
             with torch.no_grad():
                 interp.run(*cloned)
             g_ctx._eager_env = dict(interp.env)
 
-            # Store placeholder values (primals) in buffer_values
+            # Store placeholder values AFTER the interpreter ran.
+            # For mutated primals (e.g. running_mean after copy_), this
+            # gives the post-mutation value — the correct eager reference
+            # for output comparison.
             for node in gm.graph.nodes:
                 if node.op == "placeholder":
                     val = g_ctx._eager_env.get(node)
                     if isinstance(val, torch.Tensor):
                         g_ctx.buffer_values[node.name] = val.detach().clone()
-                        _dbg(f"[EagerVal] {node.name} → placeholder")
+                        _dbg(f"[EagerVal] {node.name} → placeholder (post-interp)")
 
             _dbg(
                 f"[EagerInterp] graph {g_ctx.graph_id}: "
@@ -386,10 +468,11 @@ class PrecisionSession:
                 
                 val = eager_env.get(fx_node)
                 if isinstance(val, torch.Tensor):
+                    g_ctx._buffer_orig_strides[buf_name] = tuple(val.stride())
                     g_ctx.buffer_values[buf_name] = val.detach().clone()
                     _dbg(f"[EagerVal] {buf_name} → direct fx_node {fx_node.name}")
             return
-        
+
         node, path = spec
         val = eager_env.get(node)
         if val is None:
@@ -403,6 +486,7 @@ class PrecisionSession:
                 return
 
         if isinstance(val, torch.Tensor):
+            g_ctx._buffer_orig_strides[buf_name] = tuple(val.stride())
             g_ctx.buffer_values[buf_name] = val.detach().clone()
             _dbg(f"[EagerVal] {buf_name} → {node.name} path={path}")
 
@@ -469,6 +553,7 @@ class PrecisionSession:
                 kernel = KernelInfo(
                     kernel_id=f"kernel_{graph_context.graph_id}_{graph_context.kernel_count}",
                     kernel_name=kernel_name,
+                    graph_type=graph_context.graph_type,
                     _output_buffer_names=output_buf_names,
                     _input_buffer_names=input_buf_names,
                     _arg_to_buffer=arg_to_buffer or {},
@@ -564,13 +649,14 @@ class PrecisionSession:
         is attached to each comparison result.
         """
         kernel_name = kernel.kernel_name or ""
+        graph_type = kernel.graph_type
         results: list[ComparisonResult] = []
 
         if g_ctx is None or not g_ctx.buffer_values:
             results.append(ComparisonResult(
                 kernel_id=kernel.kernel_id, output_idx=0,
                 ref_provider="eager_buffer", status="SKIP",
-                kernel_name=kernel_name,
+                kernel_name=kernel_name, graph_type=graph_type,
                 reason="no buffer values available",
             ))
             return results
@@ -580,8 +666,22 @@ class PrecisionSession:
             results.append(ComparisonResult(
                 kernel_id=kernel.kernel_id, output_idx=0,
                 ref_provider="eager_buffer", status="SKIP",
-                kernel_name=kernel_name,
+                kernel_name=kernel_name, graph_type=graph_type,
                 reason="no arg_to_buffer mapping",
+            ))
+            return results
+
+        # Skip validation for pure initialization kernels (no input buffers).
+        # These kernels produce deterministic constant outputs (typically
+        # zeros for embedding_dense_backward fill) that are overwritten
+        # by a subsequent in-place kernel.  Their eager references point
+        # to the post-overwrite value, not the initialization constant.
+        if not kernel._input_buffer_names:
+            results.append(ComparisonResult(
+                kernel_id=kernel.kernel_id, output_idx=0,
+                ref_provider="eager_buffer", status="SKIP",
+                kernel_name=kernel_name, graph_type=graph_type,
+                reason="initialization kernel (no input buffers)",
             ))
             return results
 
@@ -606,7 +706,7 @@ class PrecisionSession:
                         kernel_id=kernel.kernel_id,
                         output_idx=len(results),
                         ref_provider="eager_buffer", status="SKIP",
-                        kernel_name=kernel_name,
+                        kernel_name=kernel_name, graph_type=graph_type,
                         reason=f"no eager ref for output buffer {buf_name}",
                     ))
                     continue
@@ -617,13 +717,14 @@ class PrecisionSession:
                         kernel_id=kernel.kernel_id,
                         output_idx=len(results),
                         ref_provider="eager_buffer", status="SKIP",
-                        kernel_name=kernel_name,
+                        kernel_name=kernel_name, graph_type=graph_type,
                         reason=f"numel mismatch: ref={ref.numel()} actual={actual.numel()}",
                     ))
                     continue
 
                 if ref.shape != actual.shape:
-                    actual = actual.reshape(ref.shape)
+                    if ref.numel() == actual.numel():
+                        actual = PrecisionSession._match_shape(actual, ref)
 
                 cmp = self._comparator.compare(
                     ref, actual,
@@ -631,6 +732,7 @@ class PrecisionSession:
                     ref_provider="eager_buffer",
                     kernel_name=kernel_name,
                 )
+                cmp.graph_type = graph_type
                 cmp.warning = warning
                 results.append(cmp)
         else:
@@ -643,7 +745,7 @@ class PrecisionSession:
             results.append(ComparisonResult(
                 kernel_id=kernel.kernel_id, output_idx=0,
                 ref_provider="eager_buffer", status="SKIP",
-                kernel_name=kernel_name,
+                kernel_name=kernel_name, graph_type=graph_type,
                 reason="no output buffers to compare",
             ))
 
@@ -679,6 +781,7 @@ class PrecisionSession:
         arg_to_buffer = kernel._arg_to_buffer
         inplace_input_map = kernel._inplace_input_map
         buffer_values = g_ctx.buffer_values
+        primals_input = g_ctx._primals_input_values
         try:
             new_args = list(capture._raw_args)
             unreplaced_bufs: list[str] = []
@@ -695,7 +798,16 @@ class PrecisionSession:
                 if not isinstance(raw_arg, torch.Tensor):
                     continue
 
-                if buf_name is None or buf_name not in buffer_values:
+                # For primals (model params), prefer pre-mutation values
+                # from _primals_input_values — these are what the Inductor
+                # kernels actually receive at runtime, before any copy_
+                # mutations modify them.
+                if buf_name is not None and buf_name in primals_input:
+                    effective_values = primals_input
+                else:
+                    effective_values = buffer_values
+
+                if buf_name is None or buf_name not in effective_values:
                     unreplaced_bufs.append(buf_name or f"?({arg_name})")
                     _dbg(
                         f"[ReExec] {kernel.kernel_id}: input {arg_name} "
@@ -712,7 +824,7 @@ class PrecisionSession:
                         new_args[idx] = raw_arg.clone()
                     continue
 
-                eager_t = buffer_values[buf_name]
+                eager_t = effective_values[buf_name]
 
                 if eager_t.dtype != raw_arg.dtype:
                     unreplaced_bufs.append(buf_name)
@@ -734,7 +846,12 @@ class PrecisionSession:
 
                 src = eager_t
                 if src.shape != raw_arg.shape:
-                    src = src.reshape(raw_arg.shape)
+                    _dbg(
+                        f"[ReExec] {kernel.kernel_id}: {arg_name} "
+                        f"shape mismatch eager={list(src.shape)} "
+                        f"raw={list(raw_arg.shape)} stride={list(raw_arg.stride())}"
+                    )
+                    src = self._match_shape(src, raw_arg)
 
                 target = torch.empty_strided(
                     raw_arg.size(), raw_arg.stride(),
@@ -743,13 +860,16 @@ class PrecisionSession:
                 target.copy_(src)
                 new_args[idx] = target
 
-            # Create fresh output buffers
+            # Create fresh output buffers (zero-initialized).
+            # Zero initialization is required for scatter-type kernels
+            # (e.g. embedding_dense_backward) that only write to a subset
+            # of output positions — unwritten positions must be zero.
             input_idx_set = set(capture.input_indices)
             for k, out_idx in enumerate(capture.output_indices):
                 if out_idx not in input_idx_set:
                     raw_out = capture._raw_args[out_idx]
                     if isinstance(raw_out, torch.Tensor):
-                        new_args[out_idx] = torch.empty_strided(
+                        new_args[out_idx] = torch.zeros_strided(
                             raw_out.size(), raw_out.stride(),
                             dtype=raw_out.dtype, device=raw_out.device,
                         )

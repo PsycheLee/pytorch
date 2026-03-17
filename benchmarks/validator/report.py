@@ -50,7 +50,8 @@ class ConsoleReporter(Reporter):
             current_graph: str | None = None
             for r in vr.kernel_results:
                 graph_id = r.kernel_id.split("_")[1] if "_" in r.kernel_id else "?"
-                graph_key = f"Graph {graph_id}"
+                gtype = r.graph_type if r.graph_type else "forward"
+                graph_key = f"Graph {graph_id} ({gtype})"
                 if graph_key != current_graph:
                     current_graph = graph_key
                     print(f"  {current_graph}:")

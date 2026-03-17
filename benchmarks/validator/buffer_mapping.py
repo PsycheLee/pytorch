@@ -108,7 +108,8 @@ class BufferFxMapper:
 
         # --- Strategy 3: return-value decomposition ---
         if node.op not in ("placeholder", "output"):
-            self._decompose_return_value(node, ir_result)
+            self._decompose_return_value(node, ir_result,
+                                         new_buffer_names=new_buffer_names)
 
         # --- Detect internal intermediates ---
         # After Strategy 3, new buffers that did NOT appear in the return
@@ -148,6 +149,7 @@ class BufferFxMapper:
         node: fx.Node,
         ir_result: Any,
         path: tuple[int, ...] = (),
+        new_buffer_names: set[str] | None = None,
     ) -> None:
         """Recursively decompose *ir_result* to populate ``buffer_to_value_spec``.
 
@@ -160,14 +162,37 @@ class BufferFxMapper:
         Single-value returns get ``path = None``.
         Internal intermediates not present in the return value are simply
         not recorded.
+
+        View operations (``permute``, ``view``, ``reshape``, …) return an
+        IR ``ReinterpretView`` that references the **same** underlying
+        buffer.  Without a guard, Strategy 3 would overwrite the spec set
+        by the node that *created* the buffer with the view node, causing
+        ``_extract_buffer_eager_value`` to store a value with the wrong
+        shape / strides.  We skip the overwrite when the buffer already
+        has a spec, was not newly created during this ``run_node`` call,
+        and the current node is not a ``getitem`` refinement.
         """
         if isinstance(ir_result, (tuple, list)):
             for i, item in enumerate(ir_result):
-                self._decompose_return_value(node, item, path + (i,))
+                self._decompose_return_value(node, item, path + (i,),
+                                             new_buffer_names=new_buffer_names)
         else:
             buf_name = self._extract_buffer_name(ir_result)
             if buf_name is not None:
                 final_path = path if path else None
+                if buf_name in self.buffer_to_value_spec:
+                    is_getitem = (
+                        node.op == "call_function"
+                        and node.target is operator.getitem
+                    )
+                    is_new = (new_buffer_names is not None
+                              and buf_name in new_buffer_names)
+                    if not is_getitem and not is_new:
+                        _dbg_mapper(
+                            f"[BufferMapper] S3(skip-view): {buf_name} "
+                            f"already mapped, skipping {node.name}"
+                        )
+                        return
                 self.buffer_to_value_spec[buf_name] = (node, final_path)
                 _dbg_mapper(
                     f"[BufferMapper] S3(decompose): {buf_name} → "
