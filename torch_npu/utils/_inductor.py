@@ -203,7 +203,43 @@ def patch_register_run_with_rng_state_op():
     ] = backend_select_with_npu
 
 
+def patch_cuda_rng_state_helper():
+    """Patch CUDARngStateHelper to make functionalize_rng_ops work with NPU.
+
+    The functorch/aot_autograd code path uses CUDARngStateHelper.get_torch_state_as_tuple()
+    to get seed and offset for RNG functionalization. On NPU, we need to map this to
+    torch_npu.npu functions instead of torch.cuda functions.
+    """
+    from torch._prims_common import CUDARngStateHelper
+    from torch._prims.rng_prims import CUDARngStateHelper as RngPrimsRngStateHelper
+
+    original_get_torch_state_as_tuple = CUDARngStateHelper.get_torch_state_as_tuple
+
+    def npu_get_torch_state_as_tuple(fake_mode=None):
+        """Get RNG state as (seed, offset) tuple, using NPU functions when available."""
+        import torch
+        import torch_npu
+        from contextlib import nullcontext
+
+        if fake_mode is None:
+            fake_mode = nullcontext()
+
+        # If NPU is available and has been initialized, use NPU RNG functions
+        if torch_npu.npu.is_available():
+            with fake_mode:
+                seed = torch.tensor(torch_npu.npu.initial_seed())
+                offset = torch.tensor(torch_npu.npu._get_rng_state_offset())
+                return seed, offset
+        # Fallback to original cuda logic
+        return original_get_torch_state_as_tuple(fake_mode)
+
+    # Apply the patch to both instances
+    CUDARngStateHelper.get_torch_state_as_tuple = staticmethod(npu_get_torch_state_as_tuple)
+    RngPrimsRngStateHelper.get_torch_state_as_tuple = staticmethod(npu_get_torch_state_as_tuple)
+
+
 patch_register_run_and_save_rng_state_op()
 patch_register_run_with_rng_state_op()
 patch_philox_rand_offset()
 patch_register_philox_rand()
+patch_cuda_rng_state_helper()
