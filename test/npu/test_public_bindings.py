@@ -13,7 +13,7 @@ from pathlib import Path
 import pkgutil
 import torch
 from torch.testing._internal.common_utils import TestCase, run_tests, IS_JETSON, IS_WINDOWS, IS_MACOS, skipIfTorchDynamo
-from torch._utils_internal import get_file_path_2
+from torch._utils_internal import get_file_path_2  
 import torch_npu
 import torch_npu.testing
 
