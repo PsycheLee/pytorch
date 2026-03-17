@@ -706,13 +706,8 @@ class PrecisionSession:
                     # original kernel execution.  Cloning _raw_args would
                     # give the POST-mutation value, which is wrong.  Use
                     # the pre-mutation clone from input_tensors instead.
-                    # Note: capture.input_tensors may be on CPU (to avoid NPU graph issues),
-                    # so we need to move it to the correct device before cloning.
                     if j < len(capture.input_tensors):
-                        src = capture.input_tensors[j]
-                        if src.device != raw_arg.device:
-                            src = src.to(raw_arg.device)
-                        new_args[idx] = src.clone()
+                        new_args[idx] = capture.input_tensors[j].clone()
                     else:
                         new_args[idx] = raw_arg.clone()
                     continue
