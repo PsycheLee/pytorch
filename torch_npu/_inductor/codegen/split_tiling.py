@@ -110,11 +110,17 @@ class SplitTiling:
             if count > 10:
                 break
 
+        # Fallback: try to select a non-reduction axis as split axis
+        # According to Split Principle 3: reduction axis should not be selected as split axis
         if not self.kernel.split_axis and self.kernel.sorted_axis:
-            self.kernel.split_axis.append(self.kernel.sorted_axis[0])
-            # todo: improve or remove this condition check
-            if not self.kernel.contains_cat_node():
-                self.kernel.sorted_axis[0].is_split_axis = True
+            for axis in self.kernel.sorted_axis:
+                if axis.prefix != "r":
+                    self.kernel.split_axis.append(axis)
+                    if not self.kernel.contains_cat_node():
+                        axis.is_split_axis = True
+                    break
+            # If all axes are reduction axes, keep split_axis empty
+            # In this case, grid will be (1, 1, 1), meaning only one program instance
 
         self.kernel.split_axis.sort(reverse=True, key=self.key)
         for i, x in enumerate(self.kernel.split_axis):
