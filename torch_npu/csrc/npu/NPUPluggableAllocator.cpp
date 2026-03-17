@@ -43,7 +43,7 @@ NPUPluggableAllocator::NPUPluggableAllocator(NPUPluggableAllocator& other)
       reset_peak_status_fn_(other.reset_peak_status_fn_),
       begin_allocate_to_pool_fn_(other.begin_allocate_to_pool_fn_),
       end_allocate_to_pool_fn_(other.end_allocate_to_pool_fn_),
-      release_pool_fn_(other.relase_pool_fn_) {}
+      release_pool_fn_(other.release_pool_fn_) {}
 
 void NPUPluggableAllocator::set_init_fn(std::function<void(int)> init_fn)
 {
