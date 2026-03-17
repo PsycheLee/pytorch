@@ -50,7 +50,7 @@ prims = torch.ops.prims
 # aten.log1p: 6, aten.sin: 7, aten.cos: 7
 # indirect_mem: 11, lowering_override: 6
 # mkl: 12, onednn: 10
-FALLBACK_LIST = [
+NPU_EXTRA_FALLBACK_LIST = [
     _c10d_functional.all_gather_into_tensor,
     _c10d_functional.all_gather_into_tensor.default,
     _c10d_functional.all_gather_into_tensor_coalesced,
@@ -1161,6 +1161,8 @@ FALLBACK_LIST = [
     while_loop,
     with_effects,
 ]
+
+FALLBACK_LIST = NPU_EXTRA_FALLBACK_LIST
 
 INDIRECT_MEM_FALLBACK_LIST = [
     aten.embedding,
