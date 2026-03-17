@@ -26,6 +26,8 @@
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/distributed/Init.h"
+#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
+#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h"
 
 
 namespace {
@@ -578,6 +580,31 @@ Example::
           Returns:
               Stringified pickle work traces.
               Default settings return everything - i.e. contains HCCL comm dumps and collective traces.
+        )");
+
+    // SHMEM related bindings
+    module.def("_is_shmem_available",
+        []() -> bool {
+            return c10d::symmetric_memory::Aclshmemx_get_uniqueid_exist();
+        },
+        R"(
+          Check if SHMEM functionality is available.
+          Returns:
+              bool: True if shmem is available, False otherwise.
+        )");
+
+    module.def("_finalize_shmem",
+        []() -> bool {
+            if (c10d::symmetric_memory::Aclshmem_finalize_exist()) {
+                int ret = c10d::symmetric_memory::Aclshmem_finalize();
+                return ret == 0;
+            }
+            return true;
+        },
+        R"(
+          Finalize and cleanup SHMEM resources.
+          Returns:
+              bool: True if finalization succeeded, False otherwise.
         )");
 
     Py_RETURN_TRUE;

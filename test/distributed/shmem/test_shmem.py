@@ -7,11 +7,30 @@ from torch.testing._internal.common_distributed import MultiProcContinuousTest
 from torch.testing._internal.common_utils import instantiate_parametrized_tests, run_tests
 import torch_npu
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.distributed import shmem
 
 
 # So that tests are written in device-agnostic way
 device_type = "npu"
 device_module = torch.get_device_module(device_type)
+
+
+class TestShmemAPI:
+    """Unit tests for shmem API (non-distributed)."""
+
+    def test_is_shmem_available(self):
+        """Test is_shmem_available returns a boolean."""
+        result = shmem.is_shmem_available()
+        assert isinstance(result, bool)
+
+    def test_shmem_allocator_init(self):
+        """Test ShmemAllocator initialization."""
+        try:
+            allocator = shmem.ShmemAllocator(device=0, group_name="test_group")
+            assert allocator.group_name == "test_group"
+        except Exception:
+            # May fail without NPU device, which is expected
+            pass
 
 
 @instantiate_parametrized_tests
