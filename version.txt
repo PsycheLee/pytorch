@@ -227,3 +227,34 @@ op_plugin/OpInterface.cpp:35:    bool hidden_bias_base_format = at_npu::native::
 op_plugin/OpInterface.cpp:47:    bool self_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(self);
 op_plugin/OpInterface.cpp:59:    bool grad_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(grad);
 op_plugin/OpInterface.cpp:60:    bool self_base_format = at_npu::native::FormatHelper::IsOpInputBaseFormat(self);
+
+
+ERROR[0.158s]:test_verbose (_main_.TestUtilityFuns_opset_9) Traceback （most recent call last):
+File"/opt/_internal/cpython-3.10.16/lib/python3.10/site-packages/torch/testing/_internal/common_utils.py",line 3191,in wrapp method(*args,**kwargs)
+File"***//coDE/test/onnx/test_utility_funs.py",line 748,in test_verbose self.assertTrue(is_model_stripped(io.BytesIo()))
+File "***//coDE/test/onnx/test_utility_funs.py", line 744, in is_model_stripped onnx.helper.strip_doc_string(model_strip)
+File"/opt/_internal/cpython-3.10.16/lib/python3.10/site-packages/onnx/helper.py",1ine 1578,in strip_doc_string
+ifdes
+lahel
+des
+LAREIREDEATED
+AttributeError:'google._upb._message.FieldDescriptor'object has no attribute‘label To execute this test,run the following from the base repo dir:
+python test/onnx/test_utility_funs.py TestutilityFuns_opset_9.test_verbose This message can be suppressed by setting PYTORCH_PRINT_REPRO_ON_FAILURE=0
+
+
+Docs:https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+== short test summary info
+FAILED profiler/test_memory_profiler.py::TestMemoryProfilerE2E::test_categories_e2e_sequential fwd-AssertionError:
+aten::detach[536chars] ???'!=
+->5（ACTIVATION)\n
+hars]
+[441chars]
+->6（A.
+FAILED profiler/test_memory_profiler.py::TestMemoryProfilerE2E::test_categories_e2e_sequential_fwd _bwd -AssertionErr
+aten::detach [4703 chars] ???'!=
+75chars]->6（ACTIVATION)\n
+[675chars]->7
+FAIlED profiler/test_memory_profiler.py::TestMemoryProfilerE2E::test_memory_timeline-AttributeError:'Key'
+objecth
+bute'storage'
+FAILED profiler/test_memory_profiler.py::TestMemoryProfilerE2E::test_memory_timeline_no_id - AssertionError:The leng equences mismatch:4!=6
