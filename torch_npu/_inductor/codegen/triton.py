@@ -264,7 +264,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
 
     # axis mask
     def _codegen_mask(self):
-        codegen_mask = self.is_tiling_axis and not self.is_no_loop_axis
+        codegen_mask = self.is_tiling_axis
         if V.kernel.is_unified_simt_kernel():
             codegen_mask = self.is_tiling_axis
         if codegen_mask:
@@ -1456,7 +1456,7 @@ class NPUIndexTritonKernel(TritonKernel):
         return res
 
     def all_tiling_in_var_list(self, var_list):
-        return all([x in var_list for x in self.tiling_axis])
+        return all([x.symbol() in var_list for x in self.tiling_axis])
 
     def select_golden_varlist(self):
         longest = None
@@ -1473,11 +1473,24 @@ class NPUIndexTritonKernel(TritonKernel):
 
         if not longest:
             if self.find_reduction_node is not None and self.load_store_index_in_all_tiling_list() is False:
-                self.golden_var_list = self.parse_golden_from_load_store_index()
+                parsed_list = self.parse_golden_from_load_store_index()
+                tiling_axis_symbols = [x.symbol() for x in self.tiling_axis]
+                tiling_axis_set = set(tiling_axis_symbols)
+                filtered_list = [x for x in parsed_list if x in tiling_axis_set]
+                for x in tiling_axis_symbols:
+                    if x not in filtered_list:
+                        filtered_list.append(x)
+                self.golden_var_list = tuple(filtered_list)
             else:
                 self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis]) if self.tiling_axis else []
         else:
-            self.golden_var_list = tuple([x for x in longest if x in self.tiling_axis]) if self.tiling_axis else []
+            tiling_axis_symbols = [x.symbol() for x in self.tiling_axis]
+            tiling_axis_set = set(tiling_axis_symbols)
+            filtered_list = [x for x in longest if x in tiling_axis_set]
+            for x in tiling_axis_symbols:
+                if x not in filtered_list:
+                    filtered_list.append(x)
+            self.golden_var_list = tuple(filtered_list) if self.tiling_axis else []
         if self.golden_var_list is None:
             raise RuntimeError("assert self.golden_var_list is None")
 
@@ -1490,6 +1503,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     self.reduce_analysis = ReductionAnalysis(self)
                 if self.is_contiguous_reduction():
                     return self.reduce_analysis.dense_post_reduction_list()
+                
                 return self.reduce_analysis.dense_size_list()
 
         if not self.golden_var_list:
@@ -1498,6 +1512,24 @@ class NPUIndexTritonKernel(TritonKernel):
         golden_var_list = self.golden_var_list if self.golden_var_list else [x.symbol() for x in self.tiling_axis]
         if golden_var_list is None:
             raise RuntimeError("assert golden_var_list is None")
+
+        tiling_axis_symbols = [x.symbol() for x in self.tiling_axis] if self.tiling_axis else []
+        tiling_axis_set = set(tiling_axis_symbols)
+        golden_var_symbols = set(str(v) for v in golden_var_list)
+        if not golden_var_symbols.issubset(tiling_axis_set) or len(golden_var_list) != len(tiling_axis_symbols):
+            golden_var_list = tiling_axis_symbols
+        else:
+            golden_var_list = list(golden_var_list)
+
+        unique_vars = []
+        seen = set()
+        for v in golden_var_list:
+            v_key = v.name if hasattr(v, 'name') else str(v)
+            if v_key not in seen:
+                seen.add(v_key)
+                unique_vars.append(v)
+        golden_var_list = unique_vars
+
         sizes = [None for _ in golden_var_list]
         for i, var in enumerate(reversed(golden_var_list)):
             axis = self.range_tree_nodes[var]
@@ -1529,12 +1561,15 @@ class NPUIndexTritonKernel(TritonKernel):
             if self.find_reduction_node() is not None:
                 if not self.reduce_analysis:
                     self.reduce_analysis = ReductionAnalysis(self)
-                return self.reduce_analysis.dense_size_str()
-            # Scan fallback: generate dense shape directly.
+                sizes = self.dense_size_list()
+                result = f"[{', '.join(sizes)}]"
+                return result
             sizes = self.dense_size_list()
-            return f"[{', '.join(sizes)}]"
+            result = f"[{', '.join(sizes)}]"
+            return result
         sizes = self.dense_size_list()
-        return f"[{', '.join(sizes)}]"
+        result = f"[{', '.join(sizes)}]"
+        return result
 
     # and add to shape to value
     def reduction_resize(self, value, dim):
@@ -1581,8 +1616,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     continue
             else:
                 if ((not node.is_tiling_axis) or
-                    is_persistent_reduction_axis or
-                    node.is_no_loop_axis):
+                    is_persistent_reduction_axis):
                     continue
 
             if save_variable_mask and node.name in subblock_axis:
@@ -1643,21 +1677,10 @@ class NPUIndexTritonKernel(TritonKernel):
         if not self.reduce_analysis:
             self.reduce_analysis = ReductionAnalysis(self)
 
-        dense_size_str = self.dense_size_str()
-        axis_list = []
-        for index in self.load_store_indexing:
-            for axis in V.kernel.range_tree_nodes.keys():
-                if str(axis) in str(index) and (axis not in axis_list):
-                    axis_list.append(axis)
+        dense_size_list = self.dense_size_list()
+        dense_size_str = f"[{', '.join(dense_size_list)}]"
 
-        if len(axis_list) < len(self.dense_size_list()):
-            value = self._map_tuple_or_scalar(
-                lambda v: self.cse.generate(
-                    self.compute, f"tl.broadcast_to({v}, {dense_size_str})", dtype=v.dtype,
-                ),
-                value,
-            )
-        if len(dense_size_str) > 2 and (not self.persistent_reduction or self.numof_reduction_axis() != 1):
+        if len(dense_size_list) > 2 and (not self.persistent_reduction or self.numof_reduction_axis() != 1):
             value = self._map_tuple_or_scalar(
                 lambda v: self.cse.generate(
                     self.compute, f"tl.reshape({v}, {dense_size_str})", dtype=v.dtype,
