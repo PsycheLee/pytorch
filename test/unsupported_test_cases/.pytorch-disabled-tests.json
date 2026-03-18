@@ -32100,8 +32100,5 @@
   "test_floordiv_float_int (__main__.TestFloorDiv)": ["", [""]],
   "test_floordiv_simplify (__main__.TestFloorDiv)": ["", [""]],
   "test_floordiv_simplify_rational (__main__.TestFloorDiv)": ["", [""]],
-  "test_floordiv_zero_base (__main__.TestFloorDiv)": ["", [""]],
-  "test_addmm_shape_format_fp16 (__main__.TestAddmm)": ["", [""]],
-  "test_random_toIsNone_int8 (__main__.TestRandom)": ["", [""]],
-  "test_random_toIsNone_uint8 (__main__.TestRandom)": ["", [""]]
+  "test_floordiv_zero_base (__main__.TestFloorDiv)": ["", [""]]
 }
