@@ -162,7 +162,7 @@ prims = torch.ops.prims
 npu = torch.ops.npu
 
 
-def _init_set(input_list, output_set):
+def _add_overload(input_list, output_set):
     for fn in input_list:
         output_set.add(fn)
         if isinstance(fn, torch._ops.OpOverloadPacket):
@@ -183,7 +183,7 @@ def _register_npu_inductor_fallbacks():
             
     # 把需要overload的op在lowering里删除
     overload_op_set = set()
-    _init_set(LOWERING_OVERRIDE_OP, overload_op_set)
+    _add_overload(LOWERING_OVERRIDE_OP, overload_op_set)
 
     for op in overload_op_set:
         if op in lowerings:
