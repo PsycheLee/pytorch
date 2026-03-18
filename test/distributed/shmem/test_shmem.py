@@ -71,14 +71,26 @@ class NPUSHMEMSymmetricMemoryTest(MultiProcContinuousTest):
         dtype = torch.float
         numel = 1024
 
+        # Test 1: Allocate and rendezvous in a function scope
         def foo():
             inp = symm_mem.empty(numel, dtype=dtype, device=self.device)
             symm_mem.rendezvous(inp, group=group_name)
+            # Verify the allocated tensor properties
+            assert inp.numel() == numel, f"Expected numel {numel}, got {inp.numel()}"
+            assert inp.dtype == dtype, f"Expected dtype {dtype}, got {inp.dtype}"
+            assert inp.device.type == device_type, f"Expected device type {device_type}, got {inp.device.type}"
 
         foo()
 
+        # Test 2: Allocate and rendezvous in outer scope
         out = symm_mem.empty(numel, dtype=dtype, device=self.device)
         symm_mem.rendezvous(out, group=group_name)
+        
+        # Verify the allocated tensor properties
+        assert out.numel() == numel, f"Expected numel {numel}, got {out.numel()}"
+        assert out.dtype == dtype, f"Expected dtype {dtype}, got {out.dtype}"
+        assert out.device.type == device_type, f"Expected device type {device_type}, got {out.device.type}"
+        assert out.is_contiguous(), "Expected contiguous tensor"
 
     @skipIfUnsupportMultiNPU(2)
     def test_alloc_free(self) -> None:
