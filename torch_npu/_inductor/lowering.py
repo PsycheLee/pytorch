@@ -51,7 +51,7 @@ from .. import npu_dtype_cast, _npu_dtype_cast
 from . import ir as npu_ir
 from .codegen.triton_utils import NPUKernelType
 from .ir import IndexputTemplate, ScatterTemplate
-from .lowering_op_list import LOWERING_OVERLOAD_OP
+from .lowering_override_list import LOWERING_OVERRIDE_OP
 from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel, log, Ascend910_9391
 
 from .lowering_fallback_list import FALLBACK_LIST, NPU_EXTRA_FALLBACK_LIST
@@ -183,7 +183,7 @@ def _register_npu_inductor_fallbacks():
             
     # 把需要overload的op在lowering里删除
     overload_op_set = set()
-    _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
+    _init_set(LOWERING_OVERRIDE_OP, overload_op_set)
 
     for op in overload_op_set:
         if op in lowerings:

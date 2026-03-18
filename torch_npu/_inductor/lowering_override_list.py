@@ -1,5 +1,4 @@
 import torch
-from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from .config import inductor_indirect_memory_mode
 
 aten = torch.ops.aten
@@ -8,9 +7,9 @@ prims = torch.ops.prims
 npu = torch.ops.npu
 
 
-# Delete these op in lowering list and then update lowering list with new lowering,
-# otherwise, it will not use npu overload lowering.
-LOWERING_OVERLOAD_OP = [
+# in lowering.py, we will remove the following op's default lowering function, 
+# and register its new override-lowering-function.
+LOWERING_OVERRIDE_OP = [
     aten.cumsum,
     aten.mean,
     aten.max,
@@ -31,7 +30,7 @@ LOWERING_OVERLOAD_OP = [
     torch.ops.higher_order.flex_attention_backward,
 ]
 
-INDIRECT_MEM_OVERLOAD_LIST = [
+INDIRECT_MEM_OVERRIDE_LIST = [
     aten.embedding,
     aten.gather,
     aten.index,
@@ -45,6 +44,5 @@ INDIRECT_MEM_OVERLOAD_LIST = [
     aten.scatter_reduce_,
 ]
 
-if inductor_indirect_memory_mode:
-    if inductor_indirect_memory_mode == "simt_template":
-        LOWERING_OVERLOAD_OP += INDIRECT_MEM_OVERLOAD_LIST
+if inductor_indirect_memory_mode == "simt_template":
+    LOWERING_OVERRIDE_OP += INDIRECT_MEM_OVERRIDE_LIST
