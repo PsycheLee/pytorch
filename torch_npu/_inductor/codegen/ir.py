@@ -930,6 +930,89 @@ def calculate_max_remainder(coeff, length, divisor_or_mod):
             return best_remainder
 
 
+def calculate_max_quotient_mod(coeff, length, divisor, modulus):
+    """
+    Calculate max((coeff * symbol // divisor) % modulus)
+    where symbol ∈ [0, length-1]
+    
+    Optimized version with better performance and safety guards.
+    Uses early exit, number theory optimizations, and iteration limits to reduce
+    compilation time overhead.
+    
+    Parameters:
+        coeff: coefficient
+        length: symbol's value range length (symbol ∈ [0, length-1])
+        divisor: divisor for floor division
+        modulus: modulus for modular operation
+        
+    Returns:
+        maximum value of (coeff * symbol // divisor) % modulus
+    """
+    # Try to convert to integers for precise calculation
+    try:
+        coeff_int = int(coeff)
+        divisor_int = int(divisor)
+        modulus_int = int(modulus)
+    except:
+        # Fallback for symbolic values
+        # If we can't evaluate concretely, we use a conservative estimate.
+        # max((c*s // d) % m) <= min(m-1, max(c*s // d))
+        max_symbol = length - 1
+        max_term_value = coeff * max_symbol
+        max_quotient = max_term_value // divisor
+        return min(modulus - 1, max_quotient)
+    
+    max_symbol = length - 1
+    max_term_value = coeff_int * max_symbol
+    max_quotient = max_term_value // divisor_int
+    
+    # Fast path 1: If max quotient is less than modulus, the modulo operation is a no-op
+    if max_quotient < modulus_int:
+        return max_quotient
+    
+    # Fast path 2: GCD Optimization
+    # If coeff is a multiple of (divisor * modulus), the result is always 0.
+    if coeff_int % (divisor_int * modulus_int) == 0:
+        return 0
+    
+    # Check if we can reach modulus-1 using number theory
+    # The condition for reaching modulus-1 is related to the period and range.
+    # The expression (coeff * k // divisor) % modulus has a period of at most modulus * divisor.
+    
+    period = modulus_int * divisor_int
+    worst_case_offset = (modulus_int - 1) * divisor_int + (divisor_int - 1)
+    
+    # Simplified check: if max_term_value is large enough to cover the worst-case offset
+    if max_term_value >= worst_case_offset:
+        return modulus_int - 1
+    
+    # Safety Guard: Limit the number of iterations to prevent compiler hangs
+    # in case of large periods (e.g., large primes)
+    MAX_ITERATIONS = 10000
+    
+    # Otherwise, we need to check a limited range
+    # The pattern repeats every period, so we only need to check up to period
+    check_limit = min(max_symbol + 1, period)
+    
+    # If the range is too large, fallback to conservative estimate
+    if check_limit > MAX_ITERATIONS:
+         # Conservative fallback: we know it's < modulus.
+         return modulus_int - 1
+
+    max_mod = 0
+    
+    for k in range(check_limit):
+        quotient = (coeff_int * k) // divisor_int
+        mod_val = quotient % modulus_int
+        if mod_val > max_mod:
+            max_mod = mod_val
+            # Early exit if we reach the maximum
+            if max_mod == modulus_int - 1:
+                break
+    
+    return max_mod
+
+
 def analyze_floordiv_expression(expr, range_tree_nodes: Dict) -> Dict:
     result = {
         "expression": str(expr),
@@ -1043,6 +1126,14 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
     """
     Analyze a single ModularIndexing expression
     
+    ModularIndexing(expr, divisor, modulus) = (expr // divisor) % modulus
+    
+    Split condition for ModularIndexing(a + b, divisor, modulus):
+    1. No carry in floor division: max(a % divisor) + max(b % divisor) < divisor
+    2. No overflow in modular: max((a // divisor) % modulus) + max((b // divisor) % modulus) < modulus
+    
+    These two conditions are NECESSARY and SUFFICIENT.
+    
     Parameters:
         expr: ModularIndexing expression
         range_tree_nodes: dictionary mapping symbols to range nodes
@@ -1065,15 +1156,15 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
         result["reason"] = f"ModularIndexing must have 3 args, but {len(args)} found"
         return result
     
-    expr_to_mod, lower, upper = args
+    expr_to_mod, divisor, modulus = args
     
     # Check free symbols in expr_to_mod
     free_symbols = expr_to_mod.free_symbols
     num_symbols = len(free_symbols)
     
     result["details"]["expr_to_mod"] = expr_to_mod
-    result["details"]["lower"] = lower
-    result["details"]["upper"] = upper
+    result["details"]["divisor"] = divisor
+    result["details"]["modulus"] = modulus
     result["details"]["num_symbols"] = num_symbols
     result["details"]["symbols"] = list(free_symbols)
     
@@ -1088,16 +1179,16 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
         result["reason"] = f"expr {expr_to_mod} not sympy.Add expression, no need split"
         return result
     
-    # For ModularIndexing, the split condition is:
-    # (expr1 % mod) + (expr2 % mod) < mod
-    # where mod = upper - lower + 1
+    # Get concrete values for divisor and modulus
+    divisor_val = V.graph.sizevars.symbolic_hint(divisor)
+    modulus_val = V.graph.sizevars.symbolic_hint(modulus)
     
-    mod = V.graph.sizevars.symbolic_hint(upper - lower + 1)
-    
-    # Calculate the maximum sum of remainders
+    # Calculate the maximum values for both conditions
     add_terms = expr_to_mod.args
-    max_remainder_sum = 0
     term_details = []
+    
+    max_remainder_sum = 0        # For condition 1: max(expr % divisor)
+    max_quotient_mod_sum = 0     # For condition 2: max((expr // divisor) % modulus)
     
     for term in add_terms:
         term_info = {
@@ -1106,9 +1197,9 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
             "symbol": None,
             "length": None,
             "max_value": None,
-            "max_remainder": None,
-            "gcd_val": None,
-            "period": None
+            "max_remainder": None,        # max(term % divisor)
+            "max_floor_div": None,        # max(term // divisor)
+            "max_quotient_mod": None      # max((term // divisor) % modulus)
         }
         term_details.append(term_info)
 
@@ -1153,36 +1244,51 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
         max_term_value = coeff * (length - 1)
         term_info["max_value"] = max_term_value
         
-        if coeff is not None and mod is not None:
-            gcd_val = gcd(coeff, mod)
-            term_info["gcd_val"] = gcd_val
-            
-            # Remainder period
-            period = mod // gcd_val
-            term_info["period"] = period
-        
-        max_remainder = calculate_max_remainder(coeff, length, mod)
+        # Condition 1 - Calculate max(term % divisor)
+        # Use divisor_val, NOT (modulus - divisor + 1)
+        max_remainder = calculate_max_remainder(coeff, length, divisor_val)
         term_info["max_remainder"] = max_remainder
         
+        # Condition 2 - Calculate max((term // divisor) % modulus)
+        # Use precise calculation
+        max_quotient_mod = calculate_max_quotient_mod(
+            coeff, length, divisor_val, modulus_val
+        )
+        term_info["max_quotient_mod"] = max_quotient_mod
+        
         max_remainder_sum += max_remainder
+        max_quotient_mod_sum += max_quotient_mod
     
     result["details"]["term_details"] = term_details
     result["details"]["max_remainder_sum"] = max_remainder_sum
-    result["details"]["mod"] = mod
+    result["details"]["max_quotient_mod_sum"] = max_quotient_mod_sum
+    result["details"]["divisor_val"] = divisor_val
+    result["details"]["modulus_val"] = modulus_val
     
-    # Determine if it can be split
-    if max_remainder_sum < mod:
+    # Check both necessary and sufficient conditions
+    condition1 = max_remainder_sum < divisor_val      # Condition 1: no carry
+    condition2 = max_quotient_mod_sum < modulus_val   # Condition 2: no overflow
+    
+    if condition1 and condition2:
         result["can_split"] = True
-        result["reason"] = f"expr can split, max_remainder_sum {max_remainder_sum} < mod {mod}"
+        result["reason"] = (
+            f"expr can split: no carry ({max_remainder_sum} < {divisor_val}) "
+            f"and no overflow ({max_quotient_mod_sum} < {modulus_val})"
+        )
         
         # Generate the split expression form
         split_terms = []
         for term in add_terms:
-            split_terms.append(f"ModularIndexing({term}, {lower}, {upper})")
+            split_terms.append(f"ModularIndexing({term}, {divisor}, {modulus})")
         
         result["split_form"] = " + ".join(split_terms)
     else:
-        result["reason"] = f"expr can not split, max_remainder_sum {max_remainder_sum} >= mod {mod}"
+        reasons = []
+        if not condition1:
+            reasons.append(f"carry in floor div: {max_remainder_sum} >= {divisor_val}")
+        if not condition2:
+            reasons.append(f"overflow in modular: {max_quotient_mod_sum} >= {modulus_val}")
+        result["reason"] = f"expr can not split: {', '.join(reasons)}"
     
     return result
 
