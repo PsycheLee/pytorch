@@ -11,7 +11,6 @@ from torch._inductor.utils import sympy_product
 from torch._prims_common import (
     is_boolean_dtype,
     is_integer_dtype,
-    is_float_dtype,
     get_computation_dtype,
     ELEMENTWISE_TYPE_PROMOTION_KIND,
     Number
@@ -370,7 +369,7 @@ def _register_npu_inductor_fallbacks():
     @register_lowering(aten.pow, broadcast=True)
     def pow(a, b):
         dtype = next(x.get_dtype() for x in (a, b) if isinstance(x, ir.TensorBox))
-        is_fp64_pow = is_float_dtype(dtype) and (dtype == torch.float64)
+        is_fp64_pow = (dtype == torch.float64)
 
         if is_fp64_pow:
             if isinstance(a, Number):
