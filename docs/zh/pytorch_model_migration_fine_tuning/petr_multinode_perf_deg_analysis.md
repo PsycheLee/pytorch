@@ -62,12 +62,47 @@ Stream PETR模型，DP Size为8，在节点数量提高后，多任务训练耗�
 
 **表 2** 优化类型与措施
 
-|优化类型|分析|优化措施|实验结果|
-|--|--|--|--|
-|算子优化|syncbn基于torch原生代码，为使能路径3，加入过patch；若去掉patch，在当前版本上会走到路径5。|去掉syncbn上为NPU适配的patch|&#8226;  1节点，单步耗时 2.25s -> 2.165s<br>&#8226; 5节点，单步耗时从3.03s -> 2.68s|
-|消除transdata。|torch_npu.config.allow_internal_format = False|2.55s -> 2.53s|
-|模型优化|资源抢占问题。|建议关闭gc|5节点，2.68s -> 2.6s|
-|小算子太多，下发频繁，性能不好。当前NUMA为8，需要额外尝试绑核。|绑核|5节点，2.6s -> 2.555s|
-|融合优化器。|使能融合优化器|2.53s -> 2.49s|
-
-
+<table>
+  <thead align="left">
+    <tr>
+      <th>优化类型</th>
+      <th>分析</th>
+      <th>优化措施</th>
+      <th>实验结果</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td rowspan="2">算子优化</td>
+      <td>syncbn基于torch原生代码，为使能路径3，加入过patch；若去掉patch，在当前版本上会走到路径5。</td>
+      <td>去掉syncbn上为NPU适配的patch</td>
+      <td>
+        <ul>
+          <li>1节点，单步耗时 2.25s -> 2.165s</li>
+          <li>5节点，单步耗时从3.03s -> 2.68s</li>
+        </ul>
+      </td>
+    </tr>
+    <tr>
+      <td>消除transdata。</td>
+      <td>torch_npu.config.allow_internal_format = False</td>
+      <td>2.55s -> 2.53s</td>
+    </tr>
+    <tr>
+      <td rowspan="3">模型优化</td>
+      <td>资源抢占问题。</td>
+      <td>建议关闭gc</td>
+      <td>5节点，2.68s -> 2.6s</td>
+    </tr>
+    <tr>
+      <td>小算子太多，下发频繁，性能不好。当前NUMA为8，需要额外尝试绑核。</td>
+      <td>绑核</td>
+      <td>5节点，2.6s -> 2.555s</td>
+    </tr>
+    <tr>
+      <td>融合优化器。</td>
+      <td>使能融合优化器</td>
+      <td>2.53s -> 2.49s</td>
+    </tr>
+  </tbody>
+</table>

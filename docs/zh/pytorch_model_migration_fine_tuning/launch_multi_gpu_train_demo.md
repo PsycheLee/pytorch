@@ -210,7 +210,7 @@ if __name__ == "__main__":
     bash start_train_8p.sh   # 根据实际命名进行修改
     ```
 
-## 拉起单机八卡训练（mp.spawn方式）
+## 拉起单机八卡训练（mp.spawn方式）<a id="suctom-anchor02"></a>
 
 1.  修改模型脚本，脚本名称为`_train_8p_spawn.py_`，`_train_8p_spawn.py_`仅为示例。
     1.  导入torch.multiprocessing。
@@ -271,7 +271,7 @@ if __name__ == "__main__":
     python train_8p_spawn.py
     ```
 
-## 拉起单机八卡训练（torch.distributed.launch方式）
+## 拉起单机八卡训练（torch.distributed.launch方式）<a id="suctom-anchor03"></a>
 
 1.  修改模型脚本，脚本名称为`_train_8p_torch_distributed_launch.py_`，`_train_8p_torch_distributed_launch.py_`仅为示例。
     1.  修改get\_train\_args\(\)函数。
@@ -300,7 +300,7 @@ if __name__ == "__main__":
     python -m torch.distributed.launch --nproc_per_node 8 --master_addr localhost --master_port 12345 train_8p_torch_distributed_launch.py
     ```
 
-## 拉起单机八卡训练（torchrun方式）
+## 拉起单机八卡训练（torchrun方式）<a id="suctom-anchor04"></a>
 
 1.  [模型脚本示例](#custom-anchor)以torchrun方式为例，模型脚本无需修改。脚本名称为`_train_8p_torchrun.py_`，`_train_8p_torchrun.py_`仅为示例。
 2.  运行训练脚本。
@@ -309,7 +309,7 @@ if __name__ == "__main__":
     torchrun --nproc_per_node 8 --master_addr localhost --master_port 12345 train_8p_torchrun.py
     ```
 
-## 拉起单机八卡训练（torch\_npu\_run方式）
+## 拉起单机八卡训练（torch\_npu\_run方式）<a id="suctom-anchor05"></a>
 
 1.  修改模型脚本，脚本名称为_train\_8p\_torch\_npu\_run.py_，_train\_8p\_torch\_npu\_run.py_仅为示例。
     1.  修改get\_train\_args\(\)函数。
@@ -339,7 +339,7 @@ if __name__ == "__main__":
     torch_npu_run --rdzv_backend parallel --master_addr xxxx --master_port 12345 --nproc_per_node 8 train_8p_torch_npu_run.py  # 将xxxx改为本机IP地址
     ```
 
-## 拉起双机16卡训练（shell脚本方式）
+## 拉起双机16卡训练（shell脚本方式）<a id="suctom-anchor06"></a>
 
 1.  修改模型脚本，脚本名称为`_train_16p_shell.py_`，`t_rain_16p_shell.py_`仅为示例。
     1.  修改train\(\)函数。
@@ -423,7 +423,7 @@ if __name__ == "__main__":
         bash start_train_16p_slave_node.sh  # 根据实际命名进行修改
         ```
 
-## 拉起双机16卡训练（mp.spawn方式）
+## 拉起双机16卡训练（mp.spawn方式）<a id="suctom-anchor07"></a>
 
 1.  修改模型脚本，脚本名称为`_train_16p_spawn.py_`，`_train_16p_spawn.py_`仅为示例。
     1.  导入torch.multiprocessing。
@@ -520,7 +520,7 @@ if __name__ == "__main__":
         python train_16p_spawn.py --nnodes 2 --node_rank 1
         ```
 
-## 拉起双机16卡训练（torch.distributed.launch方式）
+## 拉起双机16卡训练（torch.distributed.launch方式）<a id="suctom-anchor08"></a>
 
 1.  修改模型脚本，脚本名称为`_train_16p_python.py_`，`_train_16p_python.py_`仅为示例。
     1.  修改get\_train\_args\(\)函数。
@@ -579,7 +579,7 @@ if __name__ == "__main__":
         python -m torch.distributed.launch --nnodes 2 --nproc_per_node 8 --node_rank 1 --master_addr xxxx --master_port 12345 train_16p_python.py
         ```
 
-## 拉起双机16卡训练（torchrun方式）
+## 拉起双机16卡训练（torchrun方式）<a id="suctom-anchor09"></a>
 
 1.  修改模型脚本，脚本名称为`_train_16p_torchrun.py_`，`_train_16p_torchrun.py_`仅为示例。
     1.  修改train\(\)函数。
@@ -618,7 +618,7 @@ if __name__ == "__main__":
         torchrun --nnodes 2 --nproc_per_node 8 --node_rank 1 --master_addr xxxx --master_port 12345 train_16p_torchrun.py
         ```
 
-## 拉起双机16卡训练（torch\_npu\_run方式）
+## 拉起双机16卡训练（torch\_npu\_run方式）<a id="suctom-anchor10"></a>
 
 1.  修改模型脚本，脚本名称为`_train_16p_torch_npu_run.py_`，`_train_16p_torch_npu_run.py_`仅为示例。
     1.  修改get\_train\_args\(\)函数。

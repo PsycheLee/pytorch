@@ -70,10 +70,10 @@
 有5种脚本启动方式可拉起多卡训练：
 
 -   [shell脚本方式](launch_multi_gpu_train_demo.md#suctom-anchor01)
--   [mp.spawn方式](launch_multi_gpu_train_demo.md#section115358519516)
--   [torch.distributed.launch方式](launch_multi_gpu_train_demo.md#section1252222311714)
--   [torchrun方式](launch_multi_gpu_train_demo.md#section3952435870)
--   [torch\_npu\_run方式](launch_multi_gpu_train_demo.md#section53631541720)**（集群场景推荐）**：此方式是torchrun在大集群场景的改进版，提升集群建链性能。
+-   [mp.spawn方式](launch_multi_gpu_train_demo.md#suctom-anchor02)
+-   [torch.distributed.launch方式](launch_multi_gpu_train_demo.md#suctom-anchor03)
+-   [torchrun方式](launch_multi_gpu_train_demo.md#suctom-anchor04)
+-   [torch\_npu\_run方式](launch_multi_gpu_train_demo.md#suctom-anchor05)**（集群场景推荐）**：此方式是torchrun在大集群场景的改进版，提升集群建链性能。
 
 附录[拉起多卡训练脚本示例](launch_multi_gpu_train_demo.md)中，以一个简单模型脚本为样例，展示了每种拉起方式脚本代码的修改方法以及各种拉起方式的适配方法，用户可以参考学习。
 

@@ -18,7 +18,6 @@
 |tmpfs使用大页|支持|不支持|否|
 |glibc动态库大页|不支持|支持|否|
 
-
 > [!CAUTION]
 >
 > 标准大页（HugePages）技术于Linux Kernel 2.6版本被引入到内核，可通过`uname -r`命令确认当前内核版本是否大于2.6。
