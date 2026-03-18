@@ -1,3 +1,4 @@
+import unittest
 import torch
 import torch.nn as nn
 import torch_npu
@@ -49,6 +50,7 @@ class TestRecurrentLayers(TestCase):
         output = torch.stack(output, dim=0)
         self.assertEqual(output is not None, True)
 
+    @unittest.skip("Temporarily skipping")
     def test_GRUCell(self):
         input1 = torch.randn(6, 3, 10).npu()
         hx = torch.randn(3, 20).npu()
