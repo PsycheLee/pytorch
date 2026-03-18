@@ -2,6 +2,7 @@ import os
 import warnings
 import json
 import collections
+from collections.abc import Sequence
 import importlib.metadata
 import logging as logger
 import functools
@@ -178,8 +179,10 @@ def _wrapper_cuda(fn):
                 if device is not None:
                     _replace_cuda_to_npu_in_kwargs(kwargs, device_arg, device)
             device_ids = kwargs.get('device_ids', None)
-            if type(device_ids) == list:
-                device_ids = _replace_cuda_to_npu_in_list(device_ids, replace_int)
+            if isinstance(device_ids, Sequence) and not isinstance(device_ids, str):
+                device_ids_list = list(device_ids)
+                device_ids = _replace_cuda_to_npu_in_list(device_ids_list, replace_int)
+                kwargs['device_ids'] = device_ids
         return fn(*args, **kwargs)
 
     return decorated
