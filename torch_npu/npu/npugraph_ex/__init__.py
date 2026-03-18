@@ -1,10 +1,12 @@
 __all__ = ["compile_fx", "register_replacement"]
 
 from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
-from typing import Any, Callable, NoReturn, Optional, Protocol, TypeVar, Union, Match
+from typing import Any, Callable, NoReturn, Optional, Protocol, TypeVar, Union, Match, List
 
 try:
     from torch._inductor.pattern_matcher import fwd_only, SearchFn, ReplaceFn, TraceFn, PatternExpr
+    from torch import Tensor
+    from torch.fx import GraphModule
 except ImportError:
     from torch._inductor.pattern_matcher import inference_graph as fwd_only
 
@@ -12,14 +14,15 @@ from . import inference
 from . import scope
 
 
-def compile_fx(options: dict = None):
+def compile_fx(gm: GraphModule, example_inputs: List[Tensor] = None, options: dict = None):
     import npugraph_ex
     from npugraph_ex.configs import npugraphex_config
 
     compiler_config = npugraph_ex.CompilerConfig()
     compiler_config.mode = "npugraph_ex"
     npugraphex_config._process_kwargs_options(compiler_config, {"options": {} if options is None else options})
-    return npugraph_ex.get_compiler(compiler_config)
+    compiler = npugraph_ex.get_compiler(compiler_config)
+    return compiler(gm, example_inputs)
 
 
 def _return_true(match: Match):
