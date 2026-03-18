@@ -1,3 +1,4 @@
+#test
 __all__ = ["erase_stream", "matmul_checksum", "HiFloat8Tensor"]
 
 import os
