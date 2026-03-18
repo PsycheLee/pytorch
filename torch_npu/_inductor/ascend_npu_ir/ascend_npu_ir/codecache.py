@@ -270,7 +270,7 @@ class CustomAsyncCompile(AsyncCompile):
     def akg_auto_fallback(
         self, kernel_name: str, source_code: str, kernel_meta: Dict[str, Any]) -> Callable:
         _compile_start()
-        kernel = AkgCompiler(kernel_meta=kernel_meta)
+        kernel = AkgCompiler(kernel_name, kernel_meta=kernel_meta)
         kernel.compile(source_code)
         return kernel
 
