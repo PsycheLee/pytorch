@@ -72,8 +72,8 @@ struct NPUPluggableAllocator
     void recordHcclWorkForBlock(void* block_ptr, void* work_ptr) override;
     c10_npu::NPUCachingAllocator::DeviceStats getDeviceStats(
         int device) override;
-    void resetAccumulatedStats(int device) override;
-    void resetPeakStats(int device) override;
+    void resetAccumulatedStats(c10::DeviceIndex device) override;
+    void resetPeakStats(c10::DeviceIndex device) override;
     c10_npu::NPUCachingAllocator::SnapshotInfo snapshot() override;
 
     // CUDAGraph interactions
