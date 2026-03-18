@@ -113,6 +113,7 @@ LOWERING_OVERLOAD_OP = [
     aten.var_mean,
     aten.var,
 
+    aten.pow,
     aten.cat,
     aten.mm,
     aten.bmm,
