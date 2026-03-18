@@ -1,5 +1,5 @@
 { 
-  "test_models_quantized_onnxruntime (test.onnx.test_models_quantized_onnxruntime.TestQuantizedModelsONNXRuntime)": ["", [""]],
+  "test_models_quantized_onnxruntime (__main__.TestQuantizedModelsONNXRuntime)": ["", [""]],
   "test_verbose (__main__.TestUtilityFuns_opset_9)": ["", [""]],
   "test_verbose (__main__.TestUtilityFuns_opset_10)": ["", [""]],
   "test_verbose (__main__.TestUtilityFuns_opset_11)": ["", [""]],
