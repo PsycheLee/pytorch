@@ -324,6 +324,88 @@ def _patch_OverlappingCpuLoader_init_(self, resolve_fun: Callable, stream: Optio
         self.stream.wait_stream(self.device_module.current_stream())
 
 
+class _AclCudart:
+    def __init__(self):
+        import ctypes
+        from ctypes.util import find_library
+
+        lib_names = []
+        for cand in ("ascendcl", "acl"):
+            name = find_library(cand)
+            if name:
+                lib_names.append(name)
+        lib_names += ["libascendcl.so", "libacl.so"]
+
+        last_err = None
+        lib = None
+        for name in lib_names:
+            try:
+                lib = ctypes.CDLL(name)
+                break
+            except OSError as e:
+                last_err = e
+        if lib is None:
+            raise RuntimeError(f"Failed to load AscendCL library for host register: {last_err}")
+
+        self._ctypes = ctypes
+        self._lib = lib
+
+        # aclError aclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type, void **devPtr);
+        self._lib.aclrtHostRegister.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint64,
+            ctypes.c_int,  # aclrtHostRegisterType
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        self._lib.aclrtHostRegister.restype = ctypes.c_int
+        # aclError aclrtHostUnregister(void *ptr);
+        self._lib.aclrtHostUnregister.argtypes = [ctypes.c_void_p]
+        self._lib.aclrtHostUnregister.restype = ctypes.c_int
+
+    def aclrt_host_register(self, ptr, size, register_type: int = 0):
+        dev_ptr = self._ctypes.c_void_p()
+        return int(
+            self._lib.aclrtHostRegister(
+                self._ctypes.c_void_p(int(ptr)),
+                int(size),
+                int(register_type),
+                self._ctypes.byref(dev_ptr),
+            )
+        )
+
+    def aclrt_host_unregister(self, ptr):
+        return int(self._lib.aclrtHostUnregister(self._ctypes.c_void_p(int(ptr))))
+
+    # Compatibility entrypoints for upstream codepaths that expect CUDA-style cudart APIs.
+    def cudaHostRegister(self, ptr, size, flags=0):
+        # Upstream passes 1 to indicate 'cudaHostRegisterPortable'. AscendCL's
+        # aclrtHostRegister takes a register type instead of flags; currently we
+        # map to ACL_HOST_REGISTER_MAPPED (0).
+        return self.aclrt_host_register(ptr, size, register_type=0)
+
+    def cudaHostUnregister(self, ptr):
+        return self.aclrt_host_unregister(ptr)
+
+
+def _patch_cuda_cudart():
+    cudart_fn = getattr(torch.cuda, "cudart", None)
+    if cudart_fn is None or not callable(cudart_fn):
+        return
+
+    @wraps(cudart_fn)
+    def _wrapped_cudart(*args, **kwargs):
+        ret = cudart_fn(*args, **kwargs)
+        if ret is not None:
+            return ret
+        # NPU environments may have torch.cuda.cudart() returning None; provide a real
+        # implementation backed by AscendCL host register APIs.
+        if torch.npu.is_available():
+            return _AclCudart()
+        return ret
+
+    torch.cuda.cudart = _wrapped_cudart
+
+
 def _patch_cuda():
     patchs = [
         ['cuda', torch_npu.npu], ['cuda.amp', torch_npu.npu.amp],
@@ -423,6 +505,7 @@ def _init():
     _patch_cuda()
     _device_wrapper(torch.cuda, torch_cuda_fn_white_list)
     torch.cuda.device.__init__ = _wrapper_cuda(torch.cuda.device.__init__)
+    _patch_cuda_cudart()
 
     # torch.cuda.memory.*
     _device_wrapper(torch.npu.memory, ['_record_memory_history', '_snapshot'])
