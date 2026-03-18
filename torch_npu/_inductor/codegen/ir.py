@@ -733,6 +733,79 @@ def remove_zero_terms(indexing, var_ranges):
             indexing[key] = new_expr
 
 
+def remove_zero_modular_indexing_impl(expr, var_ranges):
+    """
+    Eliminate ModularIndexing expressions that are statically known to be zero.
+    
+    A ModularIndexing(expr, divisor, modulus) can be simplified to 0 when:
+    max(expr) < divisor, because (expr // divisor) = 0 for all possible values.
+    
+    Args:
+        expr: The sympy expression containing ModularIndexing terms
+        var_ranges: Dictionary mapping variable names to their upper bounds
+        
+    Returns:
+        The simplified expression with zero-valued ModularIndexing terms replaced
+    """
+    shape_env = V.graph.sizevars.shape_env
+    var_to_range = dict(shape_env.var_to_range)
+    var_to_range.update(
+        {
+            k: ValueRanges(
+                0, max(0, v - 1) if not has_free_symbols([v]) else IntInfinity()
+            )
+            for k, v in var_ranges.items()
+        }
+    )
+    for var in expr.free_symbols:
+        if var not in var_to_range:
+            var_to_range[var] = ValueRanges(0, IntInfinity())
+
+    var_to_range_tuple = cast(
+        tuple[tuple[sympy.Symbol, ValueRanges[sympy.Expr]]],
+        tuple(var_to_range.items()),
+    )
+
+    axioms = []
+    for var, upper_bound in var_ranges.items():
+        axioms.append(0 <= var)
+        axioms.append(var < upper_bound)
+    axioms = tuple(axioms) + shape_env.get_axioms()
+
+    def statically_known(inner_expr):
+        evaluated = shape_env._maybe_evaluate_static(
+            inner_expr,
+            axioms=axioms,
+            var_to_range=var_to_range_tuple,
+        )
+        return bool(evaluated)
+
+    replacements = {}
+    for sub_expr in expr.atoms(ModularIndexing):
+        expr_to_mod, divisor, modulus = sub_expr.args
+        if statically_known(expr_to_mod < divisor):
+            replacements[sub_expr] = sympy.Integer(0)
+    
+    if replacements:
+        expr = expr.xreplace(replacements)
+    
+    return expr
+
+
+def remove_zero_modular_indexing(indexing, var_ranges):
+    """
+    Entry point to eliminate zero-valued ModularIndexing terms from indexing dict.
+    
+    Args:
+        indexing: Dictionary of index expressions
+        var_ranges: Dictionary mapping variable names to their upper bounds
+    """
+    for key, expr in indexing.items():
+        if expr.has(ModularIndexing):
+            new_expr = remove_zero_modular_indexing_impl(expr, var_ranges)
+            indexing[key] = new_expr
+
+
 def simplify_expression_impl(expr):
     """
     Recursively simplify a single expression.
@@ -980,11 +1053,6 @@ def calculate_max_quotient_mod(coeff, length, divisor, modulus):
     # The expression (coeff * k // divisor) % modulus has a period of at most modulus * divisor.
     
     period = modulus_int * divisor_int
-    worst_case_offset = (modulus_int - 1) * divisor_int + (divisor_int - 1)
-    
-    # Simplified check: if max_term_value is large enough to cover the worst-case offset
-    if max_term_value >= worst_case_offset:
-        return modulus_int - 1
     
     # Safety Guard: Limit the number of iterations to prevent compiler hangs
     # in case of large periods (e.g., large primes)
@@ -1523,6 +1591,10 @@ def transform_dims_in_indexing(self, indices):
                              f"\nrange_tree_nodes:{V.kernel.range_tree_nodes}"\
                              f"\nanalyse_res:{analyse_res}")
         self.indexing[key] = split_expression(index_expr)
+    print(f'[Linear] after split indexing:{self.indexing}')
+    
+    remove_zero_modular_indexing(self.indexing, self.var_ranges)
+    print(f'[Linear] after remove_zero_modular_indexing:{self.indexing}')
 
     if V.kernel is not None and isinstance(V.kernel, NPUIndexTritonKernel):
         rebuild_flattened_dims(self.indexing)
