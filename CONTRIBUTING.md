@@ -36,11 +36,13 @@ git clone https://gitcode.com/<your-username>/pytorch.git
 cd pytorch
 
 ```
-3. 在个人仓库进行代码开发
+3. 代码开发
+
 	代码开发请遵循  **[代码规范](#代码规范)**  
 
 4. 代码测试
-	参见 **[代码测试](https://gitcode.com/Ascend/pytorch/blob/master/test/README.md)**
+
+	测试用例的贡献规范及验证方式，详情参见 **[代码测试](test/README.md)**
 
 5.  **[门禁异常处理](#门禁异常处理)**  
 

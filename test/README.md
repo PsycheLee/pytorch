@@ -11,6 +11,80 @@ cd test
 bash get_synchronized_files.sh
 ```
 通过以上操作，会自动补齐testfiles_synchronized.txt和testfolder_synchronized.txt中的文件或文件夹。
+## 编写测试脚本
+
+以add运算为例，在“pytorch/test/test\_network\_ops“路径下编写测试脚本文件： test\_add.py。
+
+以下示例仅为一个简单的用例实现，供用户参考。具体测试用例的实现，需要根据运算定义进行完整的覆盖才能保证功能的基本正确。
+
+```
+# 引入依赖库
+import sys
+import torch
+import torch_npu
+import numpy as np
+
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
+
+
+# 定义add测试用例类
+class TestAdd(TestCase):
+
+    # 定义CPU的add执行函数
+    def cpu_op_exec(self, input1, input2):
+        output = torch.add(input1, input2, alpha = 1)
+        output = output.numpy()
+        return output
+
+    # 定义NPU的add执行函数
+    def npu_op_exec_new(self, input1, input2):
+        output = torch.add(input1, input2, alpha = 1)
+        output = output.to("cpu")
+        output = output.numpy()
+        return output
+
+    # 定义add对应场景通用函数，该函数中负责场景对应输入数据和对比CPU和NPU返回结果
+    def add_result(self, shape_format):
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item, 0, 100)
+            if cpu_input1.dtype == torch.float16:
+                cpu_input1 = cpu_input1.to(torch.float32)
+                cpu_input2 = cpu_input2.to(torch.float32)                
+            cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_exec_new(npu_input1, npu_input2)
+            cpu_output = cpu_output.astype(npu_output.dtype)            
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    # 定义具体add场景的测试用例，用例函数需要以test_开头
+    def test_add_shape_format_fp32_2d(self):
+        format_list = [0, 3, 29]
+        shape_format = [
+            [np.float32, i, [5, 256]]  for i in format_list 
+        ]        
+        self.add_result(shape_format)
+
+if __name__ == "__main__":
+    run_tests()
+```
+
+2.  设置环境变量。
+
+    进入"pytorch"根目录，并执行env.sh脚本。
+
+    ```
+    bash env.sh
+    ```
+
+3.  执行测试用例脚本。
+
+    进入“test\_add.py“所在的目录，执行：
+
+    ```
+    python3.7 test_add.py
+    ```
+    
 ## 跳过失败用例
 `export DISABLED_TESTS_FILE=./unsupported_test_cases/.pytorch-disabled-tests.json`
 
