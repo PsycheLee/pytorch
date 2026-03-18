@@ -1,8 +1,10 @@
 import os
 import sys
 import functools
-from typing import Callable, Dict, Any, Union, List, Tuple, Iterator
+from typing import Callable, Dict, Any, Union, List, Tuple, Iterator, Optional
 from itertools import count
+from pathlib import Path
+import re
 import importlib
 import tempfile
 import subprocess
@@ -24,7 +26,14 @@ from .utils import (
 from .. import config as anir_config
 from ..cache import get_cache_manager
 from .codegen.cpp_wrapper import cpp_launcher
+from .meta_compiler import MetaCompiler
 
+akg_spec = importlib.util.find_spec("akg")
+if akg_spec is not None:
+    import getpass
+    from akg.kernel import Kernel as MlirKernel
+
+FORCE_FALLBACK_KERNELS = {}
 
 reinterpret_tensor = torch.ops.inductor._reinterpret_tensor
 global_cache = set()
@@ -699,3 +708,87 @@ class NpuMlirCompiler:
 
         del contiguous_outputs
         return output
+
+class AkgCompiler(MetaCompiler):
+    def __init__(
+        self,
+        kernel_name: str = "",
+        multiprocess_compile: bool = False,
+        no_more_compile: bool = False,
+        kernel_meta: Optional[Dict[str, Any]] = None,
+        autotune: bool = True,
+    ):
+        super().__init__(
+            kernel_name=kernel_name,
+            multiprocess_compile=multiprocess_compile,
+            no_more_compile=no_more_compile,
+            kernel_meta=kernel_meta,
+            autotune=autotune,
+        )
+        self.kernel = MlirKernel(self.kernel_name, self.kernel_meta)
+
+    def force_fallback(self, kernel_name: str) -> bool:
+        k = self.kernel_name
+        if not k:
+            return False
+        return k in FORCE_FALLBACK_KERNELS
+
+    def compile(self, input_mlir: str):
+        if self.force_fallback(self.kernel_name):
+            self.compile_success = False
+            self._fallback_call = self.build_fx_fallback()
+            logger.warning(
+                f"AKG compile skipped for {self.kernel_name}, forced fallback to FX."
+            )
+            return
+
+        try:
+            import torch_mlir
+            from torch_mlir import ir
+            from torch_mlir.compiler_utils import run_pipeline_with_repro_report
+
+            ctx = ir.Context()
+            torch_mlir.dialects.torch.register_dialect(ctx)
+            mlir_module = ir.Module.parse(input_mlir, context=ctx)
+            run_pipeline_with_repro_report(
+                mlir_module,
+                "builtin.module(torch-backend-to-linalg-on-tensors-backend-pipeline)",
+                "Lowering Torch Backend IR -> Linalg-on-Tensors Backend IR",
+            )
+            self.kernel.compile(str(mlir_module))
+            self.compile_success = True
+        except Exception as e:
+            self.compile_success = False
+            self._fallback_call = self.build_fx_fallback()
+            logger.warning(
+                f"AKG compile failed for {self.kernel_name}, fallback to FX. reason: {e}"
+            )
+
+    def _run_compiled(self, *args, **kwargs):
+        return self.kernel.run(*args, **kwargs)
+
+    def _load_traced_graph_model(self) -> torch.nn.Module:
+        cache_dir = os.environ.get("TORCHINDUCTOR_CACHE_DIR")
+        if cache_dir is None:
+            sanitized_username = re.sub(r'[\/:*?"<>|]', "", getpass.getuser())
+            cache_dir = os.path.join(tempfile.gettempdir(), "torchinductor" + sanitized_username)
+            os.environ["TORCHINDUCTOR_CACHE_DIR"] = cache_dir
+        Path(cache_dir).mkdir(parents=True, exist_ok=True)
+
+        traced_graph_hash = self.kernel_meta.get("traced_graph_hash")
+
+        traced_graph_cache = os.path.join(
+            cache_dir, self.kernel_meta.get("traced_graph_cache") or "traced_graph_cache"
+        )
+
+        device_index = self.kernel_meta.get('device_index')
+        dump_path = os.path.join(traced_graph_cache, str(self.device_index), traced_graph_hash)
+
+        sys.path.append(dump_path)
+        module = importlib.import_module(traced_graph_hash)
+        sys.path.remove(dump_path)
+
+        Model = getattr(module, traced_graph_hash, None)
+        if Model is None:
+            raise RuntimeError("Cannot find valid graph module!")
+        return Model()
