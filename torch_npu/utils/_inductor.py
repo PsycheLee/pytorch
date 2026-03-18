@@ -217,7 +217,6 @@ def patch_cuda_rng_state_helper():
 
     def npu_get_torch_state_as_tuple(fake_mode=None):
         """Get RNG state as (seed, offset) tuple, using NPU functions when available."""
-        import torch
         import torch_npu
         from contextlib import nullcontext
 
