@@ -264,7 +264,8 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
 
     # axis mask
     def _codegen_mask(self):
-        codegen_mask = self.is_tiling_axis and not self.is_no_loop_axis
+        is_static = isinstance(self.length, sympy.Integer)
+        codegen_mask = self.is_tiling_axis and (not self.is_no_loop_axis or not is_static)
         if V.kernel.is_unified_simt_kernel():
             codegen_mask = self.is_tiling_axis
         if codegen_mask:
@@ -1604,13 +1605,14 @@ class NPUIndexTritonKernel(TritonKernel):
 
         for node in self.sorted_axis:
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
+            is_static = isinstance(node.length, sympy.Integer)
             if self.is_unified_simt_kernel():
                 if not node.is_tiling_axis:
                     continue
             else:
                 if ((not node.is_tiling_axis) or
                     is_persistent_reduction_axis or
-					node.is_no_loop_axis):
+                    (node.is_no_loop_axis and is_static)):
                     continue
 
             if save_variable_mask and node.name in subblock_axis:
