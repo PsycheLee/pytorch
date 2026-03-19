@@ -525,12 +525,12 @@ def _process_axis_pair(key, index, old_node, pair, var):
     new_var_expr = sympy.Integer(0)
     origin_axis_length = 0
     
-    for axis in pair:
+    for is_high_dim, axis in enumerate(pair):
         if axis is None:
             continue
-            
+
         expr, divisor, length = axis
-        
+
         # Lookup or create new range tree node
         # This may raise KeyError if the parent doesn't support the divisor/length
         try:
@@ -542,16 +542,16 @@ def _process_axis_pair(key, index, old_node, pair, var):
                 f"Expression: {expr}\n"
                 f"Original error: {e}"
             ) from e
-        
+
         # Substitute expression with new node symbol
         index = index.subs(expr, new_node.symbol())
-        
-        if isinstance(expr, FloorDiv):
+
+        if is_high_dim == 0:  # High dimension (FloorDiv or Parent ModularIndexing)
             new_var_expr = new_var_expr + new_node.symbol() * divisor
             origin_axis_length = divisor * length
-        elif isinstance(expr, ModularIndexing):
+        else:                 # Low dimension (ModularIndexing or Child ModularIndexing)
             new_var_expr = new_var_expr + new_node.symbol()
-        
+
         V.kernel.expr_substituted[expr] = new_node.symbol()
     
     # Record substitution for later use in substituted_dims_in_indexing
@@ -559,6 +559,151 @@ def _process_axis_pair(key, index, old_node, pair, var):
         V.kernel.range_tree_nodes_substituted[var] = []
     V.kernel.range_tree_nodes_substituted[var].append((origin_axis_length, new_var_expr))
     
+    return index
+
+
+def detect_chain_relations(kernel, index):
+    """
+    Detect chain relationships between ModularIndexing expressions.
+    
+    Chain relationship: ModularIndexing(expr, d1, m1) and ModularIndexing(expr, d2, m2)
+    where d2 = d1 * m1 and the input expressions are IDENTICAL.
+    
+    Example:
+        ModularIndexing(y1, 1, 4) and ModularIndexing(y1, 4, 100)
+        Here: d1=1, m1=4, d2=4, m2=100
+        Relationship: d2 = d1 * m1 = 1 * 4 = 4 ✓
+    
+    IMPORTANT: We use STRICT expression matching (not base variable extraction).
+    Only ModularIndexing expressions with IDENTICAL input expressions can form chains.
+    This prevents incorrect associations like:
+        - ModularIndexing(y1, 1, 4) and ModularIndexing(x + y1, 4, 100)
+        - These should NOT be linked even though they share y1
+    
+    Args:
+        kernel: NPUKernel instance
+        index: Index expression to analyze
+        
+    Returns:
+        Dict mapping expr to chain groups:
+        {
+            y1: [
+                {
+                    'parent': ModularIndexing(y1, 4, 100),  # d=4, m=100
+                    'child': ModularIndexing(y1, 1, 4),     # d=1, m=4
+                    'intermediate_divisor': 4,              # = d1 * m1
+                    'intermediate_length': 100,             # m2
+                    'expr': y1,                             # input expression
+                }
+            ]
+        }
+    """
+    chains = {}
+    
+    # Collect all ModularIndexing expressions by EXACT expression (not base variable)
+    # This prevents incorrect associations between expressions like x+y1 and y1
+    mod_by_expr = {}
+    for mod_expr in index.atoms(ModularIndexing):
+        expr, divisor, modulus = mod_expr.args
+        # Use the exact expression as key, not extracted base variable
+        if expr not in mod_by_expr:
+            mod_by_expr[expr] = []
+        mod_by_expr[expr].append((mod_expr, divisor, modulus))
+    
+    # Detect chain relationships
+    for expr, mod_list in mod_by_expr.items():
+        if len(mod_list) < 2:
+            continue
+        
+        var_chains = []
+        for i, (mod_expr1, d1, m1) in enumerate(mod_list):
+            for mod_expr2, d2, m2 in mod_list[i+1:]:
+                # Check if d2 = d1 * m1 (mod_expr2 is parent of mod_expr1)
+                if d2 == d1 * m1:
+                    var_chains.append({
+                        'parent': mod_expr2,  # ModularIndexing(y1, 4, 100)
+                        'child': mod_expr1,   # ModularIndexing(y1, 1, 4)
+                        'intermediate_divisor': d2,  # 4
+                        'intermediate_length': m2,   # 100
+                        'expr': expr,               # y1 (exact input expression)
+                    })
+                # Check if d1 = d2 * m2 (mod_expr1 is parent of mod_expr2)
+                elif d1 == d2 * m2:
+                    var_chains.append({
+                        'parent': mod_expr1,  # ModularIndexing(y1, 4, 100)
+                        'child': mod_expr2,   # ModularIndexing(y1, 1, 4)
+                        'intermediate_divisor': d1,  # 4
+                        'intermediate_length': m1,   # 100
+                        'expr': expr,
+                    })
+        
+        if var_chains:
+            chains[expr] = var_chains
+    
+    return chains
+
+
+def process_chain_relations(kernel, index, key, chains):
+    """
+    Process chain relationships by creating intermediate variables using lookup.
+
+    For the example:
+        ModularIndexing(y1, 1, 4) + ModularIndexing(y1, 4, 100)
+
+    Process:
+        1. Get y1's range tree node
+        2. Create a pair compatible with _process_axis_pair:
+           [ (ModularIndexing(y1, 4, 100), 4, 100),  # Acts as FloorDiv (High dim)
+             (ModularIndexing(y1, 1, 4), 1, 4) ]     # Acts as ModularIndexing (Low dim)
+        3. Delegate to _process_axis_pair to create variables and record substitution
+
+    IMPORTANT: 
+    - Only process when input expression is a simple Symbol (not complex expression)
+    - Store Symbol in expr_substituted, not expression
+    - Apply substitutions to index and return the modified index
+    
+    Args:
+        kernel: NPUKernel instance
+        index: Current index expression
+        key: The key from the indexing dictionary
+        chains: Chain relationships from detect_chain_relations
+        
+    Returns:
+        Modified index expression with substitutions applied
+    """
+    for expr, var_chains in chains.items():
+        # Only process simple symbol expressions, skip complex expressions like x2 + 8*y1
+        # This is because lookup creates variable based on the range tree node's parent,
+        # which may not correctly represent complex expressions
+        if not isinstance(expr, sympy.Symbol):
+            log.debug(f"Skipping chain relation for complex expression: {expr}")
+            continue
+        
+        # Get the range tree node for the input expression
+        old_node = kernel.range_tree_nodes.get(expr, None)
+        if old_node is None:
+            continue
+        
+        for chain in var_chains:
+            parent_expr = chain['parent']
+            child_expr = chain['child']
+            
+            # Skip if already processed
+            if parent_expr in kernel.expr_substituted or child_expr in kernel.expr_substituted:
+                continue
+            
+            _, child_div, child_mod = child_expr.args
+            _, parent_div, parent_mod = parent_expr.args
+            
+            # Create a pair identical to what detect_flattened_dims returns
+            pair = [
+                (parent_expr, parent_div, parent_mod), # Acts as FloorDiv (Index 0)
+                (child_expr, child_div, child_mod)     # Acts as ModularIndexing (Index 1)
+            ]
+            
+            # Delegate entirely to _process_axis_pair
+            index = _process_axis_pair(key, index, old_node, pair, expr)
+            
     return index
 
 
@@ -572,7 +717,8 @@ def rebuild_flattened_dims(indexing):
     Process:
         1. Detect flattened dimensions from indexing expressions
         2. For each flattened dimension, rebuild the original axis structure
-        3. Substitute the expressions in the indexing
+        3. Detect and process chain relations between ModularIndexing expressions
+        4. Substitute the expressions in the indexing
     
     Args:
         indexing: Dictionary mapping keys to index expressions
@@ -593,10 +739,27 @@ def rebuild_flattened_dims(indexing):
     kernel = V.kernel
     
     for key, index in indexing.items():
+        # Step 1: Detect and process chain relations (NEW - must be before detect_flattened_dims)
+        # This is a Fallback mechanism for ModularIndexing expressions that are not
+        # handled by detect_flattened_dims
+        # Note: process_chain_relations modifies kernel.expr_substituted in place,
+        # the actual substitution will be applied by sympy_subs at the end
+        chains = detect_chain_relations(kernel, index)
+        print(f'[chain] :{chains}')
+        if chains:
+            print(f"[Chain] Detected chain relations: {chains} index:{index}")
+            index = process_chain_relations(kernel, index, key, chains)
+            indexing[key] = index
+            print(f"[Chain] After process chain relations index: {index}")
+        
+        # Step 2: Detect flattened dimensions (existing)
         flatten_dims = detect_flattened_dims(kernel, index)
         
+        # Step 3: Process flattened dimensions (existing)
         for var, flatten_dim in flatten_dims.items():
             old_node = _get_range_tree_node(var, kernel)
+            if old_node is None:
+                continue
             
             for divisor, pair in flatten_dim.items():
                 floor_div, modular_idx = pair
@@ -625,7 +788,7 @@ def rebuild_flattened_dims(indexing):
                 index = _process_axis_pair(key, index, old_node, pair, var)
                 indexing[key] = index
         
-        # Apply all substitutions
+        # Step 4: Apply all substitutions (existing)
         if any(index.find(k) for k in kernel.expr_substituted.keys()):
             indexing[key] = sympy_subs(index, kernel.expr_substituted)
 
@@ -635,7 +798,7 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
     for var, candidates in range_tree_nodes_substituted.items():
         if not (len(candidates) > 0):
             raise RuntimeError("assert len(candidates) > 0, candidates")
-        exprs = sorted(candidates, reverse=True, key=lambda x: x[0])
+        exprs = sorted(candidates, reverse=True, key=lambda x: V.graph.sizevars.size_hint(x[0]))
         # the best candidate is with the longest numel
         numel = exprs[0][0]
         expr = exprs[0][1]
@@ -1039,8 +1202,10 @@ def calculate_max_quotient_mod(coeff, length, divisor, modulus):
     max_term_value = coeff_int * max_symbol
     max_quotient = max_term_value // divisor_int
     
-    # Fast path 1: If max quotient is less than modulus, the modulo operation is a no-op
-    if max_quotient < modulus_int:
+    # Fast path 1: If max quotient is less than modulus and non-negative, the modulo operation is a no-op
+    # Note: If max_quotient is negative, the modulo operation will wrap around to a positive number in Python
+    # (e.g., -297 % 100 = 3), so we cannot simply return max_quotient.
+    if 0 <= max_quotient < modulus_int:
         return max_quotient
     
     # Fast path 2: GCD Optimization
@@ -1363,10 +1528,26 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
 
 def extract_modular_indexing_coefficient(expr):
     """
-    Extract coefficient from ModularIndexing expression
+    Extract coefficient from ModularIndexing expression.
     
-    Convert ModularIndexing(k*x, lower, upper) to k * ModularIndexing(x, lower, upper/k)
-    Condition: k is a constant and can divide (upper - lower + 1)
+    Mathematical Identities for ModularIndexing(k*x, divisor, modulus):
+    ModularIndexing(k*x, divisor, modulus) = (k*x // divisor) % modulus
+    
+    Case 1: Divisor simplification (divisor % k == 0)
+    (k*x // (k*d)) % modulus = (x // d) % modulus
+    
+    Case 2: Multiplier simplification (k % divisor == 0)
+    ( (c*d)*x // d ) % modulus = (c*x) % modulus
+    Note: The coefficient 'c' cannot be extracted outside the modulo unless modulus % c == 0!
+    
+    Case 3: Coefficient extraction (modulus % k == 0)
+    (k*x // divisor) % (k*m) = k * ((x // divisor) % m)
+    
+    Args:
+        expr: ModularIndexing expression
+        
+    Returns:
+        Simplified expression with coefficient extracted or simplified
     """
     if not isinstance(expr, ModularIndexing):
         return expr
@@ -1375,7 +1556,7 @@ def extract_modular_indexing_coefficient(expr):
     if len(args) != 3:
         return expr
     
-    expr_to_mod, lower, upper = args
+    expr_to_mod, divisor, modulus = args
     
     # Check if expr_to_mod is a multiplication expression
     if isinstance(expr_to_mod, sympy.Mul):
@@ -1392,29 +1573,46 @@ def extract_modular_indexing_coefficient(expr):
         
         # If a constant coefficient greater than 1 is found
         if coefficient != 1:
-            # Calculate modulus range
-            mod_range = V.graph.sizevars.symbolic_hint(upper - lower + 1)
+            # Get integer values for modulus and divisor
+            modulus_val = V.graph.sizevars.symbolic_hint(modulus)
+            if isinstance(modulus_val, sympy.Integer):
+                modulus_val = int(modulus_val)
             
-            # Check if coefficient can divide modulus range
-            if mod_range % coefficient == 0:
-                # Construct new ModularIndexing arguments
-                if other_factors:
-                    if len(other_factors) == 1:
-                        new_expr = other_factors[0]
-                    else:
-                        new_expr = sympy.Mul(*other_factors)
+            divisor_int = int(divisor) if isinstance(divisor, sympy.Integer) else divisor
+            coefficient_int = int(coefficient) if isinstance(coefficient, sympy.Integer) else coefficient
+            
+            if not (isinstance(modulus_val, int) and isinstance(divisor_int, int) and isinstance(coefficient_int, int)):
+                return expr
+                
+            if other_factors:
+                if len(other_factors) == 1:
+                    new_expr = other_factors[0]
                 else:
-                    # If no other factors, use 1
-                    new_expr = sympy.Integer(1)
-                
-                # Calculate new upper bound
-                new_upper = lower + mod_range // coefficient - 1
-                
-                # Create new ModularIndexing
-                new_mod = ModularIndexing(new_expr, lower, new_upper)
-                
-                # Return coefficient multiplied by new ModularIndexing
-                return coefficient * new_mod
+                    new_expr = sympy.Mul(*other_factors)
+            else:
+                new_expr = sympy.Integer(1)
+            
+            # Case 1: Divisor simplification (divisor % coefficient == 0)
+            # (k*x // (k*d)) % m = (x // d) % m
+            if divisor_int != 1 and divisor_int % coefficient_int == 0:
+                new_divisor = divisor_int // coefficient_int
+                # Recursively call in case it triggers Case 3 now that coefficient is 1
+                return extract_modular_indexing_coefficient(ModularIndexing(new_expr, new_divisor, modulus_val))
+            
+            # Case 2: Multiplier simplification (coefficient % divisor == 0)
+            # ( (c*d)*x // d ) % m = (c*x) % m
+            if divisor_int != 1 and coefficient_int % divisor_int == 0:
+                new_coeff = coefficient_int // divisor_int
+                new_expr_with_coeff = sympy.Integer(new_coeff) * new_expr
+                # Recursively call to see if new_coeff can be extracted (Case 3)
+                return extract_modular_indexing_coefficient(ModularIndexing(new_expr_with_coeff, 1, modulus_val))
+            
+            # Case 3: Coefficient extraction (modulus % coefficient == 0)
+            # (k*x // d) % (k*m) = k * ((x // d) % m)
+            if modulus_val % coefficient_int == 0:
+                new_modulus = modulus_val // coefficient_int
+                new_mod = ModularIndexing(new_expr, divisor_int, new_modulus)
+                return coefficient_int * new_mod
     
     return expr
 
@@ -1436,78 +1634,125 @@ def eliminate_zero_term(term):
     return term
 
 
+def _get_symbol_length(symbol: sympy.Symbol) -> Optional[int]:
+    """
+    Get symbol's length from range tree, using size_hint to convert to constant.
+    
+    Args:
+        symbol: Symbol to get length for
+        
+    Returns:
+        Length as integer or None if not found
+    """
+    node = None
+    if symbol in V.kernel.range_tree_nodes:
+        node = V.kernel.range_tree_nodes[symbol]
+    elif symbol in V.kernel.range_tree_nodes_removed:
+        node = V.kernel.range_tree_nodes_removed[symbol]
+    
+    if node is not None:
+        length = V.graph.sizevars.size_hint(node.length, fallback=None)
+        return length
+    return None
+
+
 def eliminate_modular(term):
     """
-    Eliminate unnecessary ModularIndexing expressions
+    Eliminate unnecessary ModularIndexing expressions.
     
-    When ModularIndexing(expr, lower, upper) has the same range as the entire range,
-    it can be simplified to expr itself.
+    ModularIndexing(expr, divisor, modulus) = (expr // divisor) % modulus
     
-    Simplification condition:
-    - If expr's length <= (upper - lower + 1), then ModularIndexing(expr, lower, upper) = expr
+    Simplification rules:
+    1. If expr.length <= divisor: result = 0 (since expr // divisor = 0)
+    2. If divisor == 1 and expr.length <= modulus: result = expr
     
-    Parameters:
+    Args:
         term: ModularIndexing expression
         
     Returns:
         Simplified expression or original expression
     """
-    # If not a ModularIndexing expression, return directly
-    if not isinstance(term, sympy.Function) or term.func.__name__ != 'ModularIndexing':
+    # Check if it's a ModularIndexing - use proper type check
+    if not isinstance(term, ModularIndexing):
         return term
     
     # Get arguments
-    expr, lower, upper = term.args
+    expr, divisor, modulus = term.args
     
-    # Calculate modulus = upper - lower + 1
-    modulus = upper - lower + 1
-    
-    # Get symbol's length information
-    def get_symbol_length(symbol: sympy.Symbol) -> Optional[int]:
-        """Get symbol's length (from range tree), using size_hint to convert to constant"""
-        node = None
-        if symbol in V.kernel.range_tree_nodes:
-            node = V.kernel.range_tree_nodes[symbol]
-        elif symbol in V.kernel.range_tree_nodes_removed:
-            node = V.kernel.range_tree_nodes_removed[symbol]
+    # Helper function to extract coefficient and variable from expression
+    def extract_coeff_and_var(expr_to_mod):
+        """
+        Extract coefficient and variable from expression.
         
-        if node is not None:
-            # Use size_hint to convert dynamic length to constant value
-            length = V.graph.sizevars.size_hint(node.length, fallback=None)
-            return length
-        return None
-    
-    # Handle symbol expression
-    if isinstance(expr, sympy.Symbol):
-        numel = get_symbol_length(expr)
-        if numel is not None:
-            # Check if numel <= modulus
-            if numel <= modulus:
-                return expr
-    
-    # Handle multiplication expression
-    elif isinstance(expr, sympy.Mul):
-        # Try to extract coefficient and variable
-        coeff = 1
+        For k*s*x where k is integer constant, s is dynamic shape, x is index variable:
+        - int_coeff: k (integer constant)
+        - shape_coeff: size_hint(s) if s is dynamic shape
+        - var: x (index variable)
+        
+        Returns: (total_coeff, var) or (None, None) if cannot extract
+        """
+        int_coeff = 1
+        shape_coeff = 1
         var = None
         
-        for arg in expr.args:
-            if isinstance(arg, sympy.Symbol):
-                var = arg
+        for arg in expr_to_mod.args:
+            # Check if it's an integer constant
+            if isinstance(arg, sympy.Integer) and arg.is_constant():
+                int_coeff *= int(arg)
+            # Check if it's a dynamic shape symbol (s0, s1, etc.)
+            elif isinstance(arg, sympy.Symbol):
+                # Check if it's a shape symbol by checking naming convention
+                # Shape symbols typically start with 's' or 'u'
+                name = str(arg)
+                if name.startswith(('s', 'u')):
+                    # Try to get concrete value via size_hint
+                    hint = V.graph.sizevars.size_hint(arg, fallback=None)
+                    if hint is not None:
+                        shape_coeff *= hint
+                    else:
+                        # Cannot determine shape value, give up
+                        return None, None
+                else:
+                    # It's an index variable
+                    if var is None:
+                        var = arg
+                    else:
+                        # Multiple index variables, cannot simplify
+                        return None, None
             elif arg.is_number:
-                coeff *= arg
+                int_coeff *= int(arg)
             else:
-                # Contains complex cases with non-symbols and non-numbers, not supported yet
-                return term
+                # Complex expression, cannot simplify
+                return None, None
         
-        if var is not None:
-            numel = get_symbol_length(var)
-            if numel is not None:
-                # Check if coeff * numel <= modulus
-                if coeff * numel <= modulus:
-                    return expr  # Return entire multiplication expression
+        total_coeff = int_coeff * shape_coeff
+        return total_coeff, var
     
-    # Unsupported cases, return original expression
+    # Handle symbol expression: ModularIndexing(x, divisor, modulus)
+    if isinstance(expr, sympy.Symbol):
+        numel = _get_symbol_length(expr)
+        if numel is not None:
+            # Rule 1: If numel <= divisor, result is 0
+            if numel <= divisor:
+                return sympy.Integer(0)
+            # Rule 2: If divisor == 1 and numel <= modulus, result is expr
+            if divisor == 1 and numel <= modulus:
+                return expr
+    
+    # Handle multiplication expression: ModularIndexing(k*x, divisor, modulus)
+    elif isinstance(expr, sympy.Mul):
+        coeff, var = extract_coeff_and_var(expr)
+        if coeff is not None and var is not None:
+            numel = _get_symbol_length(var)
+            if numel is not None:
+                total_length = coeff * numel
+                # Rule 1: If total_length <= divisor, result is 0
+                if total_length <= divisor:
+                    return sympy.Integer(0)
+                # Rule 2: If divisor == 1 and total_length <= modulus, result is expr
+                if divisor == 1 and total_length <= modulus:
+                    return expr
+    
     return term
 
 
@@ -1582,7 +1827,7 @@ def transform_dims_in_indexing(self, indices):
         simplify_indexing_expressions(self.indexing_exprs, self.var_ranges)
         generate_body_indexing(self, indices)
     
-    log.debug(f"[Linear] ori indexing:{self.indexing}\nV.kernel.range_tree_nodes:{V.kernel.range_tree_nodes}")
+    print(f"[Linear] ori indexing:{self.indexing}\nV.kernel.range_tree_nodes:{V.kernel.range_tree_nodes}")
     for key, index_expr in self.indexing.items():
         analyse_res = analyze_expression(index_expr, V.kernel.range_tree_nodes)
         log.debug(f"[Linear] linear analyse res:{analyse_res}")
@@ -1593,7 +1838,11 @@ def transform_dims_in_indexing(self, indices):
         self.indexing[key] = split_expression(index_expr)
     print(f'[Linear] after split indexing:{self.indexing}')
     
-    remove_zero_modular_indexing(self.indexing, self.var_ranges)
+    var_ranges = {}
+    for symbol in V.kernel.range_tree_nodes:
+        node = V.kernel.range_tree_nodes[symbol]
+        var_ranges[symbol] = V.graph.sizevars.size_hint(node.length)
+    remove_zero_modular_indexing(self.indexing, var_ranges)
     print(f'[Linear] after remove_zero_modular_indexing:{self.indexing}')
 
     if V.kernel is not None and isinstance(V.kernel, NPUIndexTritonKernel):
