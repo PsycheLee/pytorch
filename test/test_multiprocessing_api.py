@@ -1,3 +1,18 @@
+"""
+Add validation cases for torch.multiprocessing APIs on NPU:
+1. test/test_multiprocessing.py from PyTorch community lacks sufficient API validations, so this file is added.
+2. This file validates:
+    torch.multiprocessing.Array,
+    torch.multiprocessing.Value,
+    torch.multiprocessing.Manager,
+    torch.multiprocessing.Pipe,
+    torch.multiprocessing.get_start_method,
+    torch.multiprocessing.set_start_method,
+    torch.multiprocessing.reductions.init_reductions,
+    torch.multiprocessing.reductions.reduce_tensor
+    (extendable).
+"""
+
 import os
 import sys
 import time
