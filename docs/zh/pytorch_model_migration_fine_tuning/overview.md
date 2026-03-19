@@ -41,8 +41,7 @@ PyTorch作为当前深度学习领域中广泛采用的框架之一，经过Asce
 <table>
   <tbody align="left">
     <tr>
-      <th>类别</th>
-      <th></th>
+      <th colspan="2">类别</th>
       <th>组件名称</th>
       <th>迁移指导</th>
     </tr>
@@ -73,7 +72,7 @@ PyTorch作为当前深度学习领域中广泛采用的框架之一，经过Asce
       <td>请参见<a href="https://gitcode.com/Ascend/MindSpeed-MM/blob/2.3.0/docs/user-guide/model-migration.md">《MindSpeed MM迁移调优指南》</a>。</td>
     </tr>
     <tr>
-      <td>自动驾驶模型</td>
+      <td rowspan="2">自动驾驶模型</td>
       <td></td>
       <td>Driving SDK自动驾驶加速库</td>
       <td>请参见<a href="https://gitcode.com/Ascend/DrivingSDK/blob/branch_v7.3.0/docs/get_started/model_optimization.md">《自驾模型迁移优化指导》</a>。</td>
