@@ -434,7 +434,8 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     # 2.graph fusion
     from mfusion.torch.inductor import fuse_and_optimize
 
-    fused_mlir_str = fuse_and_optimize(mlir_str)
+    use_akg = os.getenv("TORCHINDUCTOR_USE_AKG", "0") == "1"
+    fused_mlir_str = fuse_and_optimize(mlir_str, kernel_generator="akg" if use_akg else "dvm")
     assert fused_mlir_str is not None, "mfusion fuse output must not be None"
     assert isinstance(fused_mlir_str, str), "mfusion fuse output must be a string"
 
