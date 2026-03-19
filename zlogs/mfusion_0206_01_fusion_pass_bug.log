@@ -1,0 +1,297 @@
+sssssssV0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code] TRACED GRAPH
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]  ===== pre insert_deferred_runtime_asserts __compiled_fn_1 =====
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]  <eval_with_key>.8 class GraphModule(torch.nn.Module):
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]     def forward(self, L_a_: "f16[2, 2]", L_b_: "f16[2, 2]"):
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         l_a_ = L_a_
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         l_b_ = L_b_
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:158 in forward, code: c = a * b
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         c: "f16[2, 2]" = l_a_ * l_b_
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:159 in forward, code: d = c * c
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         d: "f16[2, 2]" = c * c;  c = None
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:161 in forward, code: e = a - b
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         e: "f16[2, 2]" = l_a_ - l_b_;  l_a_ = l_b_ = None
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:162 in forward, code: f = e * e
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         f: "f16[2, 2]" = e * e;  e = None
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:163 in forward, code: return d * f
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         mul_3: "f16[2, 2]" = d * f;  d = f = None
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         return (mul_3,)
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code]         
+V0206 20:18:02.435000 14850 torch/fx/passes/runtime_assert.py:118] [0/0] [__graph_code] 
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code] TRACED GRAPH
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]  ===== __compiled_fn_1 =====
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]  /usr/local/lib64/python3.11/site-packages/torch/fx/_lazy_graph_module.py class GraphModule(torch.nn.Module):
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]     def forward(self, L_a_: "f16[2, 2][2, 1]npu:0", L_b_: "f16[2, 2][2, 1]npu:0"):
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         l_a_ = L_a_
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         l_b_ = L_b_
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:158 in forward, code: c = a * b
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         c: "f16[2, 2][2, 1]npu:0" = l_a_ * l_b_
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:159 in forward, code: d = c * c
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         d: "f16[2, 2][2, 1]npu:0" = c * c;  c = None
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:161 in forward, code: e = a - b
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         e: "f16[2, 2][2, 1]npu:0" = l_a_ - l_b_;  l_a_ = l_b_ = None
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:162 in forward, code: f = e * e
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         f: "f16[2, 2][2, 1]npu:0" = e * e;  e = None
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:163 in forward, code: return d * f
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         mul_3: "f16[2, 2][2, 1]npu:0" = d * f;  d = f = None
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         return (mul_3,)
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code]         
+V0206 20:18:02.437000 14850 torch/_dynamo/output_graph.py:1408] [0/0] [__graph_code] 
+V0206 20:18:02.463000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:123] [0/0] [__aot_graphs] aot_config id: 1, fw_metadata=ViewAndMutationMeta(input_info=[InputAliasInfo(is_leaf=True, mutates_data=False, mutates_metadata=False, mutations_hidden_from_autograd=True, mutations_under_no_grad_or_inference_mode=False, mutation_inductor_storage_resize=False, mutates_storage_metadata=False, requires_grad=False, keep_input_mutations=True), InputAliasInfo(is_leaf=True, mutates_data=False, mutates_metadata=False, mutations_hidden_from_autograd=True, mutations_under_no_grad_or_inference_mode=False, mutation_inductor_storage_resize=False, mutates_storage_metadata=False, requires_grad=False, keep_input_mutations=True)], output_info=[OutputAliasInfo(output_type=<OutputType.non_alias: 1>, raw_type=<class 'torch._subclasses.functional_tensor.FunctionalTensor'>, base_idx=None, dynamic_dims=set(), requires_grad=False, functional_tensor=None)], num_intermediate_bases=0, keep_input_mutations=True, traced_tangents=[], subclass_inp_meta=[PlainTensorMeta(unwrapped_idx=0, memory_format=None), PlainTensorMeta(unwrapped_idx=1, memory_format=None)], subclass_fw_graph_out_meta=[PlainTensorMeta(unwrapped_idx=0, memory_format=None)], subclass_tangent_meta=[], is_train=False, traced_tangent_metas=None, num_symints_saved_for_bw=None, grad_enabled_mutation=None, deterministic=None, static_input_indices=[], tokens={}, indices_of_inputs_that_requires_grad_with_mutations_in_bw=[], bw_donated_idxs=None, num_backward_tokens=0, num_graphsafe_rng_states=0, graphsafe_rng_state_index=None),subclass_metadata=None
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs] TRACED GRAPH
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]  ===== Forward graph 1 =====
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]  /usr/local/lib64/python3.11/site-packages/torch/fx/_lazy_graph_module.py class <lambda>(torch.nn.Module):
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]     def forward(self, arg0_1: "f16[2, 2][2, 1]npu:0", arg1_1: "f16[2, 2][2, 1]npu:0"):
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:158 in forward, code: c = a * b
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         mul: "f16[2, 2][2, 1]npu:0" = torch.ops.aten.mul.Tensor(arg0_1, arg1_1)
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:159 in forward, code: d = c * c
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         mul_1: "f16[2, 2][2, 1]npu:0" = torch.ops.aten.mul.Tensor(mul, mul);  mul = None
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:161 in forward, code: e = a - b
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         sub: "f16[2, 2][2, 1]npu:0" = torch.ops.aten.sub.Tensor(arg0_1, arg1_1);  arg0_1 = arg1_1 = None
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:162 in forward, code: f = e * e
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         mul_2: "f16[2, 2][2, 1]npu:0" = torch.ops.aten.mul.Tensor(sub, sub);  sub = None
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:163 in forward, code: return d * f
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         mul_3: "f16[2, 2][2, 1]npu:0" = torch.ops.aten.mul.Tensor(mul_1, mul_2);  mul_1 = mul_2 = None
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         return (mul_3,)
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs]         
+I0206 20:18:02.485000 14850 torch/_functorch/_aot_autograd/dispatch_and_compile_graph.py:202] [0/0] [__aot_graphs] 
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code] TRACED GRAPH
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]  ===== tensorify_python_scalars =====
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]  /usr/local/lib64/python3.11/site-packages/torch/fx/_lazy_graph_module.py class <lambda>(torch.nn.Module):
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]     def forward(self, arg0_1: "f16[2, 2]", arg1_1: "f16[2, 2]"):
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:158 in forward, code: c = a * b
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         mul: "f16[2, 2]" = torch.ops.aten.mul.Tensor(arg0_1, arg1_1)
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:159 in forward, code: d = c * c
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         mul_1: "f16[2, 2]" = torch.ops.aten.mul.Tensor(mul, mul);  mul = None
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:161 in forward, code: e = a - b
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         sub: "f16[2, 2]" = torch.ops.aten.sub.Tensor(arg0_1, arg1_1);  arg0_1 = arg1_1 = None
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:162 in forward, code: f = e * e
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         mul_2: "f16[2, 2]" = torch.ops.aten.mul.Tensor(sub, sub);  sub = None
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]          # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:163 in forward, code: return d * f
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         mul_3: "f16[2, 2]" = torch.ops.aten.mul.Tensor(mul_1, mul_2);  mul_1 = mul_2 = None
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         return (mul_3,)
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code]         
+V0206 20:18:02.489000 14850 torch/fx/passes/_tensorify_python_scalars.py:364] [0/0] [__graph_code] 
+====================================================================================================
+# Before torch-mlir -> fx, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1: "f16[2, 2]", arg1_1: "f16[2, 2]"):
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:158 in forward, code: c = a * b
+        mul: "f16[2, 2]" = torch.ops.aten.mul.Tensor(arg0_1, arg1_1)
+        
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:159 in forward, code: d = c * c
+        mul_1: "f16[2, 2]" = torch.ops.aten.mul.Tensor(mul, mul);  mul = None
+        
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:161 in forward, code: e = a - b
+        sub: "f16[2, 2]" = torch.ops.aten.sub.Tensor(arg0_1, arg1_1);  arg0_1 = arg1_1 = None
+        
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:162 in forward, code: f = e * e
+        mul_2: "f16[2, 2]" = torch.ops.aten.mul.Tensor(sub, sub);  sub = None
+        
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:163 in forward, code: return d * f
+        mul_3: "f16[2, 2]" = torch.ops.aten.mul.Tensor(mul_1, mul_2);  mul_1 = mul_2 = None
+        return (mul_3,)
+        
+opcode         name    target           args              kwargs
+-------------  ------  ---------------  ----------------  --------
+placeholder    arg0_1  arg0_1           ()                {}
+placeholder    arg1_1  arg1_1           ()                {}
+call_function  mul     aten.mul.Tensor  (arg0_1, arg1_1)  {}
+call_function  mul_1   aten.mul.Tensor  (mul, mul)        {}
+call_function  sub     aten.sub.Tensor  (arg0_1, arg1_1)  {}
+call_function  mul_2   aten.mul.Tensor  (sub, sub)        {}
+call_function  mul_3   aten.mul.Tensor  (mul_1, mul_2)    {}
+output         output  output           ((mul_3,),)       {}
+====================================================================================================
+====================================================================================================
+# After torch-mlir -> fx, MLIR Module:
+====================================================================================================
+module {
+  func.func @main(%arg0: !torch.vtensor<[2,2],f16>, %arg1: !torch.vtensor<[2,2],f16>) -> !torch.vtensor<[2,2],f16> attributes {torch.assume_strict_symbolic_shapes} {
+    %0 = torch.aten.mul.Tensor %arg0, %arg1 : !torch.vtensor<[2,2],f16>, !torch.vtensor<[2,2],f16> -> !torch.vtensor<[2,2],f16>
+    %1 = torch.aten.mul.Tensor %0, %0 : !torch.vtensor<[2,2],f16>, !torch.vtensor<[2,2],f16> -> !torch.vtensor<[2,2],f16>
+    %int1 = torch.constant.int 1
+    %2 = torch.aten.sub.Tensor %arg0, %arg1, %int1 : !torch.vtensor<[2,2],f16>, !torch.vtensor<[2,2],f16>, !torch.int -> !torch.vtensor<[2,2],f16>
+    %3 = torch.aten.mul.Tensor %2, %2 : !torch.vtensor<[2,2],f16>, !torch.vtensor<[2,2],f16> -> !torch.vtensor<[2,2],f16>
+    %4 = torch.aten.mul.Tensor %1, %3 : !torch.vtensor<[2,2],f16>, !torch.vtensor<[2,2],f16> -> !torch.vtensor<[2,2],f16>
+    return %4 : !torch.vtensor<[2,2],f16>
+  }
+}
+
+====================================================================================================
+W0206 20:18:03.078000 14850 torch/_inductor/debug.py:454] [0/0] model__1_inference_3 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_02_06_20_18_02_831827-pid_14850/torchinductor/model__1_inference_3.0
+Ess
+======================================================================
+ERROR: test_mul_mul_fusion_x2 (_inductor.test_mfusion_graph_fusion.TestMfusionByGraphFusion.test_mul_mul_fusion_x2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/local/lib64/python3.11/site-packages/torch/testing/_internal/common_utils.py", line 3153, in wrapper
+    method(*args, **kwargs)
+  File "/root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py", line 167, in test_mul_mul_fusion_x2
+    self._compile_and_check(Model(), (a, b), atol=1e-3, rtol=1e-3)
+  File "/root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py", line 28, in _compile_and_check
+    result = mfusion_compiled_model(*inputs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/nn/modules/module.py", line 1751, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/nn/modules/module.py", line 1762, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/eval_frame.py", line 663, in _fn
+    raise e.remove_dynamo_frames() from None  # see TORCHDYNAMO_VERBOSE=1
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/output_graph.py", line 1544, in _call_user_compiler
+    raise BackendCompilerFailed(
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/output_graph.py", line 1519, in _call_user_compiler
+    compiled_fn = compiler_fn(gm, self.example_inputs())
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/repro/after_dynamo.py", line 150, in __call__
+    compiled_gm = compiler_fn(gm, example_inputs)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/repro/after_dynamo.py", line 150, in __call__
+    compiled_gm = compiler_fn(gm, example_inputs)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/autodl-tmp/repos/pytorch/build/packages/torch_npu/utils/_dynamo.py", line 167, in new_call
+    return src_call(self, model_, inputs_)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/__init__.py", line 2347, in __call__
+    return compile_fx(model_, inputs_, config_patches=self.config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 2088, in compile_fx
+    return aot_autograd(
+           ^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/backends/common.py", line 101, in __call__
+    cg = aot_module_simplified(gm, example_inputs, **self.kwargs)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py", line 1168, in aot_module_simplified
+    compiled_fn = AOTAutogradCache.load(
+                  ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/_aot_autograd/autograd_cache.py", line 775, in load
+    compiled_fn = dispatch_and_compile()
+                  ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py", line 1153, in dispatch_and_compile
+    compiled_fn, _ = create_aot_dispatcher_function(
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py", line 570, in create_aot_dispatcher_function
+    return _create_aot_dispatcher_function(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py", line 820, in _create_aot_dispatcher_function
+    compiled_fn, fw_metadata = compiler_fn(
+                               ^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/_aot_autograd/jit_compile_runtime_wrappers.py", line 219, in aot_dispatch_base
+    compiled_fw = compiler(fw_module, updated_flat_args)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py", line 479, in __call__
+    return self.compiler_fn(gm, example_inputs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 1943, in fw_compiler_base
+    return inner_compile(
+           ^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 628, in compile_fx_inner
+    return wrap_compiler_debug(_compile_fx_inner, compiler_name="inductor")(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/repro/after_aot.py", line 124, in debug_wrapper
+    inner_compiled_fn = compiler_fn(gm, example_inputs)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 735, in _compile_fx_inner
+    mb_compiled_graph = fx_codegen_and_compile(
+                        ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 1295, in fx_codegen_and_compile
+    return scheme.codegen_and_compile(gm, example_inputs, inputs_to_check, graph_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 1006, in codegen_and_compile
+    _recursive_post_grad_passes(gm, is_inference=is_inference)
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 379, in _recursive_post_grad_passes
+    post_grad_passes(gm, is_inference)
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/fx_passes/post_grad.py", line 177, in post_grad_passes
+    GraphTransformObserver(gm, "post_grad_custom_post_pass").apply_graph_pass(
+  File "/usr/local/lib64/python3.11/site-packages/torch/fx/passes/graph_transform_observer.py", line 85, in apply_graph_pass
+    return pass_fn(self.gm.graph)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/autodl-tmp/repos/pytorch/build/packages/torch_npu/_inductor/mfusion/graph_fusion.py", line 434, in mfusion_graph_fusion
+    fused_mlir_str = fuse_and_optimize(mlir_str)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/mfusion/torch/inductor.py", line 67, in fuse_and_optimize
+    _run_pipeline(module,
+  File "/usr/local/lib64/python3.11/site-packages/mfusion/torch/inductor.py", line 52, in _run_pipeline
+    pm.run(module.operation)
+torch._dynamo.exc.BackendCompilerFailed: backend='inductor' raised:
+MLIRError: Failure while executing pass pipeline:
+error: "-":3:10: operand #2 does not dominate this use
+ note: "-":3:10: see current operation: 
+  %0 = "muse.fused"(<<UNKNOWN SSA VALUE>>, <<UNKNOWN SSA VALUE>>, <<UNKNOWN SSA VALUE>>) <{fusion_type = "dvm"}> ({
+  ^bb0(%arg0: tensor<2x2xf16>, %arg1: tensor<2x2xf16>, %arg2: tensor<2x2xf16>):
+    %1 = "muse.mul"(%arg0, %arg1) : (tensor<2x2xf16>, tensor<2x2xf16>) -> tensor<2x2xf16>
+    %2 = "muse.mul"(%1, %1) : (tensor<2x2xf16>, tensor<2x2xf16>) -> tensor<2x2xf16>
+    %3 = "muse.mul"(%arg2, %arg2) : (tensor<2x2xf16>, tensor<2x2xf16>) -> tensor<2x2xf16>
+    %4 = "muse.mul"(%2, %3) : (tensor<2x2xf16>, tensor<2x2xf16>) -> tensor<2x2xf16>
+    "muse.yield"(%4) : (tensor<2x2xf16>) -> ()
+  }) : (tensor<2x2xf16>, tensor<2x2xf16>, tensor<2x2xf16>) -> tensor<2x2xf16>
+ note: "-":6:10: operand defined here (op in the same block)
+
+Set TORCHDYNAMO_VERBOSE=1 for the internal stack trace (please do this especially if you're reporting a bug to PyTorch). For even more developer context, set TORCH_LOGS="+dynamo"
+
+
+To execute this test, run the following from the base repo dir:
+    python test/_inductor/test_mfusion_graph_fusion.py TestMfusionByGraphFusion.test_mul_mul_fusion_x2
+
+This message can be suppressed by setting PYTORCH_PRINT_REPRO_ON_FAILURE=0
+
+----------------------------------------------------------------------
+Ran 10 tests in 1.002s
+
+FAILED (errors=1, skipped=9)
+================================================================================
+Original MLIR Module
+================================================================================
+module {
+  func.func @main(%arg0: !torch.vtensor<[2,2],f16>, %arg1: !torch.vtensor<[2,2],f16>) -> !torch.vtensor<[2,2],f16> attributes {torch.assume_strict_symbolic_shapes} {
+    %0 = torch.aten.mul.Tensor %arg0, %arg1 : !torch.vtensor<[2,2],f16>, !torch.vtensor<[2,2],f16> -> !torch.vtensor<[2,2],f16>
+    %1 = torch.aten.mul.Tensor %0, %0 : !torch.vtensor<[2,2],f16>, !torch.vtensor<[2,2],f16> -> !torch.vtensor<[2,2],f16>
+    %int1 = torch.constant.int 1
+    %2 = torch.aten.sub.Tensor %arg0, %arg1, %int1 : !torch.vtensor<[2,2],f16>, !torch.vtensor<[2,2],f16>, !torch.int -> !torch.vtensor<[2,2],f16>
+    %3 = torch.aten.mul.Tensor %2, %2 : !torch.vtensor<[2,2],f16>, !torch.vtensor<[2,2],f16> -> !torch.vtensor<[2,2],f16>
+    %4 = torch.aten.mul.Tensor %1, %3 : !torch.vtensor<[2,2],f16>, !torch.vtensor<[2,2],f16> -> !torch.vtensor<[2,2],f16>
+    return %4 : !torch.vtensor<[2,2],f16>
+  }
+}
+
+
+================================================================================
+Convert Torch to Muse Dialect Module
+================================================================================
+module {
+  func.func @main(%arg0: !torch.vtensor<[2,2],f16>, %arg1: !torch.vtensor<[2,2],f16>) -> !torch.vtensor<[2,2],f16> attributes {torch.assume_strict_symbolic_shapes} {
+    %cst = arith.constant dense<1> : tensor<i64>
+    %0 = builtin.unrealized_conversion_cast %arg1 : !torch.vtensor<[2,2],f16> to tensor<2x2xf16>
+    %1 = builtin.unrealized_conversion_cast %arg0 : !torch.vtensor<[2,2],f16> to tensor<2x2xf16>
+    %2 = muse.mul %1, %0 : (tensor<2x2xf16>, tensor<2x2xf16>) -> tensor<2x2xf16>
+    %3 = muse.mul %2, %2 : (tensor<2x2xf16>, tensor<2x2xf16>) -> tensor<2x2xf16>
+    %4 = muse.aclnn.sub %1, %0, %cst : (tensor<2x2xf16>, tensor<2x2xf16>, tensor<i64>) -> tensor<2x2xf16>
+    %5 = muse.mul %4, %4 : (tensor<2x2xf16>, tensor<2x2xf16>) -> tensor<2x2xf16>
+    %6 = muse.mul %3, %5 : (tensor<2x2xf16>, tensor<2x2xf16>) -> tensor<2x2xf16>
+    %7 = builtin.unrealized_conversion_cast %6 : tensor<2x2xf16> to !torch.vtensor<[2,2],f16>
+    return %7 : !torch.vtensor<[2,2],f16>
+  }
+}
+
+
