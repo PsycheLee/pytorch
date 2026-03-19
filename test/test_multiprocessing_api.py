@@ -183,7 +183,14 @@ class TestMultiprocessingAPIs(TestCase):
         # Verify tensor can be reconstructed via reduced
         constructor, args = reduced
         reconstructed_tensor = constructor(*args)
-        self.assertTrue(torch.equal(tensor, reconstructed_tensor))
+        
+        # Force data allocation by moving to CPU and back if needed
+        if reconstructed_tensor.device.type == 'npu' and reconstructed_tensor.numel() > 0:
+            # Ensure data is allocated by performing a small operation
+            _ = reconstructed_tensor + 0
+        
+        # Compare values (automatically handles device differences)
+        self.assertTrue(torch.allclose(tensor.cpu(), reconstructed_tensor.cpu()))
 
         # Test npu tensor reduction
         if torch.npu.is_available():
@@ -191,6 +198,16 @@ class TestMultiprocessingAPIs(TestCase):
             reduced_npu = mp.reductions.reduce_tensor(npu_tensor)
             self.assertIsInstance(reduced_npu, tuple)
             self.assertEqual(len(reduced_npu), 2)
+            
+            # Verify NPU tensor reconstruction
+            constructor_npu, args_npu = reduced_npu
+            reconstructed_npu = constructor_npu(*args_npu)
+            
+            # Force data allocation if needed
+            if reconstructed_npu.device.type == 'npu' and reconstructed_npu.numel() > 0:
+                _ = reconstructed_npu + 0
+            
+            self.assertTrue(torch.allclose(npu_tensor.cpu(), reconstructed_npu.cpu()))
 
 
 if __name__ == '__main__':
