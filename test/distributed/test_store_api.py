@@ -1,3 +1,18 @@
+"""
+    Add validation cases for torch.distributed APIs on NPU:
+ 	1. test/distributed/test_store.py from PyTorch community lacks sufficient API validations, so this file is added.
+ 	2. This file validates 
+        torch.distributed.FileStore.path
+        torch.distributed.Store
+        torch.distributed.Store.__init__
+        torch.distributed.Store.add
+        torch.distributed.Store.timeout
+        torch.distributed.TCPStore.__init__
+        torch.distributed.TCPStore.host
+        torch.distributed.TCPStore.libuvBackend
+        torch.distributed.TCPStore.port (extendable).
+"""
+
 import os
 import unittest
 import socket
@@ -9,9 +24,6 @@ import torch.distributed as dist
 from torch.testing._internal.common_utils import TestCase, run_tests
 
 import torch_npu
-
-# 关闭 NPU JIT 编译，减少 CI 耗时
-torch_npu.npu.set_compile_mode(jit_compile=False)
 
 
 def find_free_port() -> int:
