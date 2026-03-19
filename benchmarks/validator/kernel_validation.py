@@ -1,0 +1,612 @@
+"""Kernel-level matching, re-execution, and precision comparison.
+
+Contains the core validation logic: matching runtime captures to
+compile-time KernelInfo objects, re-executing kernels with eager
+reference inputs, and comparing outputs.
+"""
+
+from __future__ import annotations
+
+import torch
+from typing import Any, Callable
+from collections import defaultdict, deque
+
+from .schema import (
+    CompileSession, GraphContext, KernelInfo,
+    ComparisonResult, CaptureRecord,
+)
+from .comparator import TensorComparator
+from .eager import migrate_capture_to_device, debug_input_similarity
+from ._utils import dbg
+
+
+# ------------------------------------------------------------------
+# Matching & orchestration
+# ------------------------------------------------------------------
+
+def match_and_validate(
+    compile_session: CompileSession | None,
+    all_kernels: list[KernelInfo],
+    captures: list[CaptureRecord],
+    captor: Any,
+    comparator: TensorComparator,
+    cpu_offload: bool,
+    find_graph_fn: Callable[[KernelInfo], GraphContext | None],
+) -> list[ComparisonResult]:
+    """Match runtime captures to compile-time KernelInfos by kernel_name,
+    then validate each kernel in isolation via input replacement + re-execution.
+
+    In dynamic mode a single compiled kernel may be invoked multiple times
+    (with different shapes).  When the FIFO queue for a kernel name is
+    exhausted, we refill it from the original list so the same KernelInfo
+    can be reused for subsequent invocations.
+    """
+
+    kernel_queues: dict[str, deque[KernelInfo]] = defaultdict(deque)
+    for kernel in all_kernels:
+        name = kernel.kernel_name or ""
+        kernel_queues[name].append(kernel)
+
+    is_dynamic = any(
+        g.is_dynamic
+        for g in (compile_session.graphs if compile_session else [])
+    )
+    original_queues: dict[str, list[KernelInfo]] | None = None
+    if is_dynamic:
+        original_queues = {k: list(v) for k, v in kernel_queues.items()}
+
+    results: list[ComparisonResult] = []
+    matched_count = 0
+    unmatched_captures: list[CaptureRecord] = []
+
+    for capture in captures:
+        name = capture.kernel_name
+        queue = kernel_queues.get(name)
+
+        if not queue and original_queues is not None and name in original_queues:
+            kernel_queues[name] = deque(original_queues[name])
+            queue = kernel_queues[name]
+
+        if queue:
+            kernel = queue.popleft()
+            matched_count += 1
+            dbg(
+                f"[Match] capture '{name}' → {kernel.kernel_id} "
+                f"(in={len(capture.input_tensors)}, out={len(capture.output_tensors)})"
+            )
+
+            g_ctx = find_graph_fn(kernel)
+            kernel_cmp = validate_kernel(
+                kernel, capture, g_ctx, captor, comparator, cpu_offload
+            )
+            results.extend(kernel_cmp)
+        else:
+            unmatched_captures.append(capture)
+
+    if unmatched_captures:
+        seen: set[str] = set()
+        for cap in unmatched_captures:
+            if cap.kernel_name not in seen:
+                seen.add(cap.kernel_name)
+
+    unmatched_kernels = [k for q in kernel_queues.values() for k in q]
+
+    print(
+        f"[PrecisionSession] Matched {matched_count}/{len(captures)} "
+        f"runtime captures to {matched_count}/{len(all_kernels)} KernelInfos"
+    )
+    if unmatched_captures:
+        print(f"  {len(unmatched_captures)} captures unmatched (template/extern kernels)")
+    if unmatched_kernels:
+        print(f"  {len(unmatched_kernels)} KernelInfos never executed")
+
+    return results
+
+
+# ------------------------------------------------------------------
+# Single-kernel validation
+# ------------------------------------------------------------------
+
+def validate_kernel(
+    kernel: KernelInfo,
+    capture: CaptureRecord,
+    g_ctx: GraphContext | None,
+    captor: Any,
+    comparator: TensorComparator,
+    cpu_offload: bool,
+) -> list[ComparisonResult]:
+    """Validate a single kernel via input replacement + re-execution."""
+    kernel_name = kernel.kernel_name or ""
+    graph_type = kernel.graph_type
+    results: list[ComparisonResult] = []
+
+    if g_ctx is None or not g_ctx.buffer_values:
+        results.append(ComparisonResult(
+            kernel_id=kernel.kernel_id, output_idx=0,
+            ref_provider="eager_buffer", status="SKIP",
+            kernel_name=kernel_name, graph_type=graph_type,
+            reason="no buffer values available",
+        ))
+        return results
+
+    arg_to_buffer = kernel._arg_to_buffer
+    if not arg_to_buffer:
+        results.append(ComparisonResult(
+            kernel_id=kernel.kernel_id, output_idx=0,
+            ref_provider="eager_buffer", status="SKIP",
+            kernel_name=kernel_name, graph_type=graph_type,
+            reason="no arg_to_buffer mapping",
+        ))
+        return results
+
+    if not kernel._input_buffer_names:
+        results.append(ComparisonResult(
+            kernel_id=kernel.kernel_id, output_idx=0,
+            ref_provider="eager_buffer", status="SKIP",
+            kernel_name=kernel_name, graph_type=graph_type,
+            reason="initialization kernel (no input buffers)",
+        ))
+        return results
+
+    if cpu_offload:
+        migrate_capture_to_device(capture, g_ctx)
+
+    reexec_result = reexecute_with_eager_inputs(
+        kernel, capture, g_ctx, captor
+    )
+
+    if reexec_result is not None:
+        reexec_outputs, unreplaced_bufs, inout_output_bufs = reexec_result
+
+        warning: str | None = None
+        if unreplaced_bufs:
+            warning = (
+                f"partial input replacement: buffers {unreplaced_bufs} "
+                f"kept runtime values (upstream error may propagate)"
+            )
+
+        for buf_name, reexec_tensor in reexec_outputs.items():
+            if (
+                buf_name in inout_output_bufs
+                and "embedding_dense_backward" in (kernel_name or "")
+            ):
+                results.append(ComparisonResult(
+                    kernel_id=kernel.kernel_id,
+                    output_idx=len(results),
+                    ref_provider="eager_buffer",
+                    status="SKIP",
+                    kernel_name=kernel_name,
+                    graph_type=graph_type,
+                    reason=(
+                        "skip in_out output for embedding_dense_backward-style "
+                        "kernel (stateful in-place accumulation is not replay-stable)"
+                    ),
+                ))
+                continue
+
+            ref = g_ctx.buffer_values.get(buf_name)
+            if ref is None:
+                results.append(ComparisonResult(
+                    kernel_id=kernel.kernel_id,
+                    output_idx=len(results),
+                    ref_provider="eager_buffer", status="SKIP",
+                    kernel_name=kernel_name, graph_type=graph_type,
+                    reason=f"no eager ref for output buffer {buf_name}",
+                ))
+                continue
+
+            actual = reexec_tensor
+            orig_strides = g_ctx._buffer_orig_strides.get(buf_name)
+            dbg(
+                f"[OutputCmp] {kernel.kernel_id} {buf_name}: "
+                f"actual shape={list(actual.shape)} stride={list(actual.stride())} "
+                f"ref shape={list(ref.shape)} stride={list(ref.stride())} "
+                f"orig_strides={orig_strides}"
+            )
+            if ref.numel() != actual.numel():
+                results.append(ComparisonResult(
+                    kernel_id=kernel.kernel_id,
+                    output_idx=len(results),
+                    ref_provider="eager_buffer", status="SKIP",
+                    kernel_name=kernel_name, graph_type=graph_type,
+                    reason=f"numel mismatch: ref={ref.numel()} actual={actual.numel()}",
+                ))
+                continue
+
+            if ref.shape != actual.shape:
+                if ref.numel() == actual.numel():
+                    matched = torch.empty_strided(
+                        ref.shape, ref.stride(),
+                        dtype=actual.dtype, device=actual.device,
+                    )
+                    matched.as_strided([matched.numel()], [1]).copy_(
+                        actual.as_strided([actual.numel()], [1])
+                    )
+                    actual = matched
+
+            cmp = comparator.compare(
+                ref, actual,
+                kernel.kernel_id, len(results),
+                ref_provider="eager_buffer",
+                kernel_name=kernel_name,
+            )
+            cmp.graph_type = graph_type
+            cmp.warning = warning
+            results.append(cmp)
+    else:
+        results.extend(
+            direct_compare(kernel, capture, g_ctx, comparator)
+        )
+
+    if not results:
+        results.append(ComparisonResult(
+            kernel_id=kernel.kernel_id, output_idx=0,
+            ref_provider="eager_buffer", status="SKIP",
+            kernel_name=kernel_name, graph_type=graph_type,
+            reason="no output buffers to compare",
+        ))
+
+    return results
+
+
+# ------------------------------------------------------------------
+# Re-execution with eager inputs
+# ------------------------------------------------------------------
+
+def reexecute_with_eager_inputs(
+    kernel: KernelInfo,
+    capture: CaptureRecord,
+    g_ctx: GraphContext,
+    captor: Any,
+) -> tuple[dict[str, torch.Tensor], list[str], set[str]] | None:
+    """Re-execute a kernel with eager reference values as inputs.
+
+    Returns ``(output_dict, unreplaced_bufs, inout_output_bufs)`` on success,
+    or ``None`` if re-execution infrastructure is unavailable.
+    """
+    if (
+        capture._raw_args is None
+        or capture.input_indices is None
+        or capture.output_indices is None
+        or capture.input_arg_names is None
+        or captor is None
+        or captor._original_run_fn is None
+    ):
+        dbg(f"[ReExec] {kernel.kernel_id}: missing capture data, skipping")
+        return None
+
+    arg_to_buffer = kernel._arg_to_buffer
+    inplace_input_map = kernel._inplace_input_map
+    buffer_values = g_ctx.buffer_values
+    primals_input = g_ctx._primals_input_values
+
+    def _storage_key(t: torch.Tensor) -> tuple | None:
+        try:
+            st = t.untyped_storage()
+            return (str(t.device), st.data_ptr(), t.dtype)
+        except Exception:
+            return None
+
+    def _collect_alias_groups(raw_args: tuple, candidate_indices: set[int]) -> list[list[int]]:
+        groups: dict[tuple, list[int]] = {}
+        for idx in sorted(candidate_indices):
+            if idx >= len(raw_args):
+                continue
+            arg = raw_args[idx]
+            if not isinstance(arg, torch.Tensor):
+                continue
+            key = _storage_key(arg)
+            if key is None:
+                continue
+            groups.setdefault(key, []).append(idx)
+        return [g for g in groups.values() if len(g) > 1]
+
+    def _make_alias_view(
+        shared_base: torch.Tensor,
+        raw_template: torch.Tensor,
+    ) -> torch.Tensor:
+        return shared_base.as_strided(
+            raw_template.size(),
+            raw_template.stride(),
+            raw_template.storage_offset(),
+        )
+
+    def _apply_storage_aliases(
+        new_args: list,
+        raw_args: tuple,
+        candidate_indices: set[int],
+        idx_to_name: dict[int, str],
+    ) -> None:
+        alias_groups = _collect_alias_groups(raw_args, candidate_indices)
+        for group in alias_groups:
+            typed_group = [
+                i for i in group
+                if i < len(raw_args) and isinstance(raw_args[i], torch.Tensor)
+            ]
+            if not typed_group:
+                continue
+            exemplar: torch.Tensor = raw_args[typed_group[0]]
+            storage_elems = exemplar.untyped_storage().nbytes() // exemplar.element_size()
+            shared_base = torch.empty(
+                storage_elems,
+                dtype=exemplar.dtype,
+                device=exemplar.device,
+            )
+
+            for idx in typed_group:
+                raw_t = raw_args[idx]
+                view = _make_alias_view(shared_base, raw_t)
+                view.copy_(raw_t)
+
+            canonical_idx = None
+            for idx in typed_group:
+                name = idx_to_name.get(idx, "")
+                if isinstance(name, str) and name.startswith("in_out_ptr"):
+                    canonical_idx = idx
+                    break
+            if canonical_idx is None:
+                canonical_idx = typed_group[0]
+
+            raw_canonical = raw_args[canonical_idx]
+            canonical_view = _make_alias_view(shared_base, raw_canonical)
+            src = (
+                new_args[canonical_idx]
+                if isinstance(new_args[canonical_idx], torch.Tensor)
+                else raw_canonical
+            )
+            if src.dtype == canonical_view.dtype and src.numel() == canonical_view.numel():
+                if src.shape != canonical_view.shape or src.stride() != canonical_view.stride():
+                    adapted = torch.empty_strided(
+                        canonical_view.size(),
+                        canonical_view.stride(),
+                        dtype=canonical_view.dtype,
+                        device=canonical_view.device,
+                    )
+                    adapted.as_strided([adapted.numel()], [1]).copy_(
+                        src.as_strided([src.numel()], [1])
+                    )
+                    src = adapted
+                canonical_view.copy_(src)
+
+            for idx in typed_group:
+                raw_t = raw_args[idx]
+                view = _make_alias_view(shared_base, raw_t)
+                new_args[idx] = view
+
+            dbg(
+                f"[ReExec] {kernel.kernel_id}: preserved storage alias "
+                f"indices {typed_group}, canonical={canonical_idx}"
+            )
+
+    try:
+        new_args = list(capture._raw_args)
+        unreplaced_bufs: list[str] = []
+
+        for j, arg_name in enumerate(capture.input_arg_names):
+            input_buf = inplace_input_map.get(arg_name)
+            buf_name = input_buf if input_buf is not None else arg_to_buffer.get(arg_name)
+
+            idx = capture.input_indices[j]
+            raw_arg = capture._raw_args[idx]
+
+            if not isinstance(raw_arg, torch.Tensor):
+                continue
+
+            if buf_name is not None and buf_name in primals_input:
+                effective_values = primals_input
+            else:
+                effective_values = buffer_values
+
+            if buf_name is None or buf_name not in effective_values:
+                unreplaced_bufs.append(buf_name or f"?({arg_name})")
+                dbg(
+                    f"[ReExec] {kernel.kernel_id}: input {arg_name} "
+                    f"→ buf={buf_name}, no eager ref, keeping runtime value"
+                )
+                if j < len(capture.input_tensors):
+                    new_args[idx] = capture.input_tensors[j].clone()
+                else:
+                    new_args[idx] = raw_arg.clone()
+                continue
+
+            eager_t = effective_values[buf_name]
+
+            if eager_t.dtype != raw_arg.dtype:
+                unreplaced_bufs.append(buf_name)
+                dbg(
+                    f"[ReExec] {kernel.kernel_id}: input {arg_name} "
+                    f"dtype mismatch eager={eager_t.dtype} raw={raw_arg.dtype}, keeping runtime"
+                )
+                new_args[idx] = raw_arg.clone()
+                continue
+
+            if eager_t.numel() != raw_arg.numel():
+                unreplaced_bufs.append(buf_name)
+                dbg(
+                    f"[ReExec] {kernel.kernel_id}: input {arg_name} "
+                    f"numel mismatch eager={eager_t.numel()} raw={raw_arg.numel()}, keeping runtime"
+                )
+                new_args[idx] = raw_arg.clone()
+                continue
+
+            src = eager_t
+            if src.shape != raw_arg.shape:
+                dbg(
+                    f"[ReExec] {kernel.kernel_id}: {arg_name} "
+                    f"shape mismatch eager={list(src.shape)} "
+                    f"raw={list(raw_arg.shape)} stride={list(raw_arg.stride())}"
+                )
+                target = torch.empty_strided(
+                    raw_arg.size(), raw_arg.stride(),
+                    dtype=raw_arg.dtype, device=raw_arg.device,
+                )
+                target.as_strided([target.numel()], [1]).copy_(
+                    src.as_strided([src.numel()], [1])
+                )
+            else:
+                target = torch.empty_strided(
+                    raw_arg.size(), raw_arg.stride(),
+                    dtype=raw_arg.dtype, device=raw_arg.device,
+                )
+                target.copy_(src)
+
+            debug_input_similarity(
+                kernel.kernel_id, arg_name, buf_name,
+                capture.input_tensors[j] if j < len(capture.input_tensors) else raw_arg,
+                target,
+            )
+            new_args[idx] = target
+
+        input_idx_set = set(capture.input_indices)
+        for k, out_idx in enumerate(capture.output_indices):
+            if out_idx not in input_idx_set:
+                raw_out = capture._raw_args[out_idx]
+                if isinstance(raw_out, torch.Tensor):
+                    dbg(
+                        f"[ReExec] {kernel.kernel_id}: output buf idx={out_idx} "
+                        f"shape={list(raw_out.shape)} stride={list(raw_out.stride())}"
+                    )
+                    out_buf = torch.empty_strided(
+                        raw_out.size(), raw_out.stride(),
+                        dtype=raw_out.dtype, device=raw_out.device,
+                    )
+                    out_buf.zero_()
+                    new_args[out_idx] = out_buf
+
+        idx_to_name = build_idx_to_arg_name(capture)
+        pointer_arg_indices = set(idx_to_name.keys())
+        _apply_storage_aliases(new_args, capture._raw_args, pointer_arg_indices, idx_to_name)
+
+        reexec_kwargs = capture._raw_kwargs or {}
+        with torch.no_grad():
+            captor._original_run_fn(
+                capture.autotuner_ref, *new_args, **reexec_kwargs
+            )
+
+        result: dict[str, torch.Tensor] = {}
+        inout_output_bufs: set[str] = set()
+
+        for out_idx in capture.output_indices:
+            arg_name = idx_to_name.get(out_idx)
+            if arg_name:
+                buf_name = arg_to_buffer.get(arg_name)
+                if buf_name:
+                    result[buf_name] = new_args[out_idx].detach().clone()
+                    if isinstance(arg_name, str) and arg_name.startswith("in_out_ptr"):
+                        inout_output_bufs.add(buf_name)
+
+        if not result:
+            return None
+
+        if unreplaced_bufs:
+            dbg(
+                f"[ReExec] {kernel.kernel_id}: partial replacement, "
+                f"unreplaced={unreplaced_bufs}"
+            )
+
+        return result, unreplaced_bufs, inout_output_bufs
+
+    except Exception as e:
+        dbg(f"[ReExec] {kernel.kernel_id}: failed: {e}")
+        return None
+
+
+# ------------------------------------------------------------------
+# Direct comparison (fallback)
+# ------------------------------------------------------------------
+
+def direct_compare(
+    kernel: KernelInfo,
+    capture: CaptureRecord,
+    g_ctx: GraphContext,
+    comparator: TensorComparator,
+) -> list[ComparisonResult]:
+    """Fallback: compare captured outputs directly against eager refs
+    (without input replacement). Used when re-execution infra is missing."""
+    results: list[ComparisonResult] = []
+    kernel_name = kernel.kernel_name or ""
+    arg_to_buffer = kernel._arg_to_buffer
+
+    captured_output_by_buf = map_captured_outputs(capture, arg_to_buffer)
+
+    for buf_name in kernel._output_buffer_names:
+        ref = g_ctx.buffer_values.get(buf_name)
+        actual = captured_output_by_buf.get(buf_name)
+
+        if ref is None or actual is None:
+            continue
+
+        if ref.numel() != actual.numel():
+            continue
+
+        if ref.shape != actual.shape:
+            matched = torch.empty_strided(
+                ref.shape, ref.stride(),
+                dtype=actual.dtype, device=actual.device,
+            )
+            matched.as_strided([matched.numel()], [1]).copy_(
+                actual.as_strided([actual.numel()], [1])
+            )
+            actual = matched
+
+        cmp = comparator.compare(
+            ref, actual,
+            kernel.kernel_id, len(results),
+            ref_provider="eager_buffer",
+            kernel_name=kernel_name,
+        )
+        cmp.warning = "no input replacement (re-execution unavailable), upstream errors may propagate"
+        results.append(cmp)
+
+    return results
+
+
+# ------------------------------------------------------------------
+# Output mapping helpers
+# ------------------------------------------------------------------
+
+def build_idx_to_arg_name(capture: CaptureRecord) -> dict[int, str]:
+    """Build runtime_index -> arg_name mapping from triton signature."""
+    if capture.autotuner_ref is None:
+        return {}
+
+    triton_meta = getattr(capture.autotuner_ref, "triton_meta", None)
+    if not triton_meta or "signature" not in triton_meta:
+        return {}
+
+    fn = getattr(capture.autotuner_ref, "fn", None)
+    arg_names_list: list[str] | None = getattr(fn, "arg_names", None) if fn else None
+
+    sig = triton_meta["signature"]
+    result: dict[int, str] = {}
+    runtime_idx = 0
+    for param_key, param_type in sig.items():
+        if param_type == "constexpr":
+            continue
+        if isinstance(param_key, str):
+            pname = param_key
+        elif arg_names_list and isinstance(param_key, int) and param_key < len(arg_names_list):
+            pname = arg_names_list[param_key]
+        else:
+            pname = str(param_key)
+        result[runtime_idx] = pname
+        runtime_idx += 1
+    return result
+
+
+def map_captured_outputs(
+    capture: CaptureRecord, arg_to_buffer: dict[str, str]
+) -> dict[str, torch.Tensor]:
+    """Map captured output tensors to buffer names."""
+    result: dict[str, torch.Tensor] = {}
+    if capture.output_indices is None or capture.autotuner_ref is None:
+        return result
+
+    idx_to_name = build_idx_to_arg_name(capture)
+    for k, out_idx in enumerate(capture.output_indices):
+        arg_name = idx_to_name.get(out_idx)
+        if arg_name and k < len(capture.output_tensors):
+            buf_name = arg_to_buffer.get(arg_name)
+            if buf_name:
+                result[buf_name] = capture.output_tensors[k]
+    return result
