@@ -164,5 +164,48 @@ class NPUTritonAdapter(BackendAdapter):
         return NPUTritonIOCaptor()
 
 
+class GPUTritonAdapter(BackendAdapter):
+    """Backend adapter for GPU Triton (TritonScheduling + CachingAutotuner)."""
+
+    name = "gpu_triton"
+
+    def is_available(self) -> bool:
+        import torch
+        return torch.cuda.is_available()
+
+    def install_scheduling_hook(
+        self,
+        patcher: Patcher,
+        session: CompileSession,
+        on_define_kernel: Callable | None = None,
+    ) -> None:
+        try:
+            from torch._inductor.codegen.triton import TritonScheduling
+        except ImportError:
+            print("[GPUTritonAdapter] Cannot import TritonScheduling, scheduling hook skipped")
+            return
+
+        original_define_kernel = TritonScheduling.define_kernel
+
+        def patched_define_kernel(self_sched, src_code, node_schedule, kernel):
+            kernel_name = original_define_kernel(self_sched, src_code, node_schedule, kernel)
+            if on_define_kernel is not None and _GLOBAL_CTX.current_graph is not None:
+                arg_to_buf = build_arg_to_buffer(kernel)
+                on_define_kernel(
+                    node_schedule, kernel_name,
+                    _GLOBAL_CTX.current_graph,
+                    arg_to_buffer=arg_to_buf,
+                    triton_kernel=kernel,
+                )
+            return kernel_name
+
+        patcher.patch(TritonScheduling, "define_kernel", patched_define_kernel)
+
+    def create_io_captor(self) -> IOCaptor:
+        from .captors import GPUTritonIOCaptor
+        return GPUTritonIOCaptor()
+
+
 BACKEND_REGISTRY: dict[str, type[BackendAdapter]] = {}
 BACKEND_REGISTRY["npu_triton"] = NPUTritonAdapter
+BACKEND_REGISTRY["gpu_triton"] = GPUTritonAdapter

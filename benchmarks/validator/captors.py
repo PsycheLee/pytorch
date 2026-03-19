@@ -226,3 +226,19 @@ class NPUTritonIOCaptor(IOCaptor):
         hooked_run = self._build_hooked_run(NPUCachingAutotuner.run)
         patcher.patch(NPUCachingAutotuner, "run", hooked_run)
         return True
+
+
+class GPUTritonIOCaptor(IOCaptor):
+    """I/O captor for GPU Triton kernels via ``CachingAutotuner.run()``."""
+
+    def install(self, patcher: Patcher) -> bool:
+        try:
+            from torch._inductor.runtime.triton_heuristics import CachingAutotuner
+        except ImportError:
+            print("[GPUTritonIOCaptor] Cannot import CachingAutotuner, hook skipped")
+            return False
+
+        hooked_run = self._build_hooked_run(CachingAutotuner.run)
+        patcher.patch(CachingAutotuner, "run", hooked_run)
+        return True
+        

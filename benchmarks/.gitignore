@@ -48,3 +48,4 @@ Thumbs.db
 /benchmark/
 /torchbenchmark/
 /FineCat
+/torch_compile_debug/
