@@ -384,5 +384,40 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
             py::arg("debug_path"))
         .def(
             "enable_debug_mode",
-            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::enable_debug_mode));
+            torch::wrap_pybind_function_no_gil(&c10_npu::NPUGraph::enable_debug_mode))
+        .def(
+            "super_kernel_optimize",
+            [](c10_npu::NPUGraph& self,
+               py::object optimize_options,
+               py::object debug_options) {
+                AclSkOptionHelper helper;
+                if (!optimize_options.is_none()) {
+                    auto opts = optimize_options.cast<py::dict>();
+                    for (auto item : opts) {
+                        std::string key = py::str(item.first);
+                        if (py::isinstance<py::int_>(item.second)) {
+                            helper.processInitOption(key, item.second.cast<int>());
+                        }
+                    }
+                }
+
+                if (!debug_options.is_none()) {
+                    auto opts = debug_options.cast<py::dict>();
+                    for (auto item : opts) {
+                        std::string key = py::str(item.first);
+                        if (py::isinstance<py::int_>(item.second)) {
+                            helper.processInitOption(key, item.second.cast<int>());
+                        } else if (py::isinstance<py::list>(item.second)) {
+                            helper.processStringArrayOption(key, item.second.cast<std::vector<std::string>>());
+                        }
+                    }
+                }
+                aclskOptions options = helper.getStruct();
+                {
+                    py::gil_scoped_release release;
+                    return self.super_kernel_optimize(&options);
+                }
+            },
+            py::arg("optimize_options"),
+            py::arg("debug_options"));
 }
