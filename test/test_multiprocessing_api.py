@@ -195,7 +195,13 @@ class TestMultiprocessingAPIs(TestCase):
             reconstructed_tensor = reconstructed_tensor.contiguous()
         
         # Copy to CPU first for comparison
-        tensor_cpu = tensor.cpu()
+        try:
+            tensor_cpu = tensor.cpu()
+        except RuntimeError as e:
+            if "ACL stream synchronize failed" in str(e):
+                # 清理NPU缓存并重试
+                torch.npu.empty_cache()
+                tensor_cpu = tensor.cpu()
         reconstructed_cpu = reconstructed_tensor.cpu()
         
         # Ensure CPU tensors are contiguous
