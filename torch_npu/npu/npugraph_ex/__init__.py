@@ -5,7 +5,6 @@ from typing import Any, Callable, NoReturn, Optional, Protocol, TypeVar, Union, 
 
 try:
     from torch._inductor.pattern_matcher import fwd_only, SearchFn, ReplaceFn, TraceFn, PatternExpr
-    from torch import Tensor
     from torch.fx import GraphModule
 except ImportError:
     from torch._inductor.pattern_matcher import inference_graph as fwd_only
@@ -14,7 +13,7 @@ from . import inference
 from . import scope
 
 
-def compile_fx(gm: GraphModule, example_inputs: List[Tensor] = None, options: dict = None):
+def compile_fx(gm: GraphModule, example_inputs: List = None, options: dict = None):
     import npugraph_ex
     from npugraph_ex.configs import npugraphex_config
 
