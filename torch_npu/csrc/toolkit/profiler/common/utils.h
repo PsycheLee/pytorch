@@ -12,6 +12,11 @@
 #include <string>
 #include "torch_npu/csrc/framework/interface/LibAscendHal.h"
 
+#include <time.h>
+#ifndef CLOCK_MONOTONIC_RAW
+#define CLOCK_MONOTONIC_RAW 4
+#endif
+
 namespace torch_npu {
 namespace toolkit {
 namespace profiler {

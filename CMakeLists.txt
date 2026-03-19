@@ -246,6 +246,7 @@ endif()
 
 if (DEFINED BUILD_LIBTORCH)
   set(NPU_CPP_LIBS_SRCS)
+  set(NPU_LIBTORCH_SRCS)
 endif()
 
 add_subdirectory(${TORCHNPU_ROOT}/aten)
@@ -259,9 +260,10 @@ add_subdirectory(${TORCHNPU_ROOT}/inductor)
 # Always include distributed module for ProcessGroupHCCL support
 add_subdirectory(${TORCHNPU_ROOT}/distributed)
 add_subdirectory(${TORCHNPU_ROOT}/utils)
+# Always include npu module for PluggableAllocator support
+add_subdirectory(${TORCHNPU_ROOT}/npu)
 
 if (NOT DEFINED BUILD_LIBTORCH)
-  add_subdirectory(${TORCHNPU_ROOT}/npu)
   add_subdirectory(${TORCHNPU_ROOT}/profiler)
   add_subdirectory(${TORCHNPU_ROOT}/ipc)
   add_subdirectory(${TORCHNPU_ROOT}/sanitizer)
@@ -285,7 +287,7 @@ if (DEFINED BUILD_TENSORPIPE)
 endif()
 
 if (DEFINED BUILD_LIBTORCH)
-  set(CPP_SRCS ${ATEN_SRCS} ${INDUCTOR_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${DIST_SRCS} ${UTILS_SRCS} ${FLOP_SRCS} ${CUS_DTYPE_SRCS} ${FRAMEWORK_SRCS} ${LOGGING_SRCS} ${NPU_CPP_LIBS_SRCS})
+  set(CPP_SRCS ${ATEN_SRCS} ${INDUCTOR_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${DIST_SRCS} ${UTILS_SRCS} ${NPU_LIBTORCH_SRCS} ${FLOP_SRCS} ${CUS_DTYPE_SRCS} ${FRAMEWORK_SRCS} ${LOGGING_SRCS} ${NPU_CPP_LIBS_SRCS})
 else()
 # Compile code with pybind11
   set(CPP_SRCS ${ATEN_SRCS} ${INDUCTOR_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${DIST_SRCS} ${FLOP_SRCS} ${CUS_DTYPE_SRCS} ${LOGGING_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS} ${IPC_SRCS} ${UTILS_SRCS} ${SAN_SRCS} ${AFD_SRCS})
