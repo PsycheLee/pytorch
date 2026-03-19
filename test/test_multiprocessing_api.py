@@ -84,8 +84,8 @@ class TestMultiprocessingAPIs(TestCase):
         """Test Array API"""
         # Test Array with basic types
         def func(arr):
-            for item in arr:
-                item += 1
+            for i,_ in  enumerate(arr):
+                arr[i] += 1
 
         arr = mp.Array('i', [0, 1, 2, 3, 4])
         self.assertEqual(list(arr), [0, 1, 2, 3, 4])
