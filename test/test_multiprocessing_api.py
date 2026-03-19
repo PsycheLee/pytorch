@@ -18,9 +18,10 @@ import sys
 import time
 import unittest
 import torch
-import torch_npu
 import torch.multiprocessing as mp
-from torch.testing._internal.common_utils import TestCase,run_tests
+from torch.testing._internal.common_utils import TestCase, run_tests
+import torch_npu
+
 
 
 class TestMultiprocessingAPIs(TestCase):
@@ -83,8 +84,8 @@ class TestMultiprocessingAPIs(TestCase):
         """Test Array API"""
         # Test Array with basic types
         def func(arr):
-            for i in range(len(arr)):
-                arr[i] += 1
+            for item in arr:
+                item += 1
 
         arr = mp.Array('i', [0, 1, 2, 3, 4])
         self.assertEqual(list(arr), [0, 1, 2, 3, 4])
