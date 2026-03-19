@@ -33,6 +33,7 @@
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
@@ -6023,6 +6024,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(
         inputFlattened = flatten_for_scatter_gather(outputTensorsForFlatten, inputTensors, size_);
     }
 
+    // only A2, A3
+    bool is_compatible_soc = ((GetSocVersion() >= SocVersion::Ascend910B1) &&
+        (GetSocVersion() < SocVersion::Ascend310B1)) ||
+        ((GetSocVersion() >= SocVersion::Ascend910_9391) &&
+        (GetSocVersion() < SocVersion::Ascend910_95));
+
     bool use_compatible_impl = at_npu::native::env::CheckCompatibleImpl();
     if (!use_compatible_impl) {
         throw std::runtime_error("ProcessGroupHCCL does not support gather" + DIST_ERROR(ErrCode::NOT_SUPPORT));
@@ -6031,9 +6038,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(
     return collective(
         inputFlattened,
         inputFlattened,  // just to fit the collective interface
-        [this, opts, outputs, use_compatible_impl, inputTensors]
+        [this, opts, outputs, use_compatible_impl, is_compatible_soc, inputTensors]
         (at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
-            if (!use_compatible_impl) {
+            if (!use_compatible_impl || !is_compatible_soc) {
                 return HCCL_E_INTERNAL;
             }
 
@@ -6183,12 +6190,17 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
 
     bool use_compatible_impl = at_npu::native::env::CheckCompatibleImpl();
 
+    bool is_compatible_soc = ((GetSocVersion() >= SocVersion::Ascend910B1) &&
+        (GetSocVersion() < SocVersion::Ascend310B1)) ||
+        ((GetSocVersion() >= SocVersion::Ascend910_9391) &&
+        (GetSocVersion() < SocVersion::Ascend910_95));
+
     return collective(
         inputFlattened,
         outputTensors,
-        [this, opts, use_compatible_impl, inputTensors]
+        [this, opts, use_compatible_impl, inputTensors, is_compatible_soc]
         (at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
-            if (use_compatible_impl) {
+            if (use_compatible_impl && is_compatible_soc) {
                 // Compatibility Mode
                 RECORD_FUNCTION("HcclScatter_SendRecv", std::vector<c10::IValue>({}));
 
@@ -6697,12 +6709,17 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
 
     bool use_compatible_impl = at_npu::native::env::CheckCompatibleImpl();
 
+    bool is_compatible_soc = ((GetSocVersion() >= SocVersion::Ascend910B1) &&
+        (GetSocVersion() < SocVersion::Ascend310B1)) ||
+        ((GetSocVersion() >= SocVersion::Ascend910_9391) &&
+        (GetSocVersion() < SocVersion::Ascend910_95));
+
     return collective(
         input_tensors_,
         output_tensors_,
-        [this, input_tensors, output_tensors, input_counts, input_spl, output_counts, output_spl, use_compatible_impl]
+        [this, input_tensors, output_tensors, input_counts, input_spl, output_counts, output_spl, use_compatible_impl, is_compatible_soc]
         (at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
-            if (use_compatible_impl) {
+            if (use_compatible_impl && is_compatible_soc) {
                 // Compatibility Mode
                 RECORD_FUNCTION("HcclAlltoAll_SendRecv", std::vector<c10::IValue>({}));
 
