@@ -175,10 +175,8 @@ class TestMultiprocessingAPIs(TestCase):
         # Test reduce_tensor
         tensor = torch.tensor([1, 2, 3, 4]).npu()
         
-        # Ensure original tensor is allocated and synchronized
-        if tensor.device.type == 'npu':
-            tensor = tensor + 0
-            torch.npu.synchronize()  
+        # Avoid unnecessary synchronization
+        tensor = tensor + 0
         
         reduced = mp.reductions.reduce_tensor(tensor)
         
@@ -190,10 +188,9 @@ class TestMultiprocessingAPIs(TestCase):
         constructor, args = reduced
         reconstructed_tensor = constructor(*args)
         
-        # Ensure reconstructed tensor is allocated
+        # Ensure reconstructed tensor is properly initialized
         if reconstructed_tensor.device.type == 'npu' and reconstructed_tensor.numel() > 0:
             reconstructed_tensor = reconstructed_tensor.clone()
-            torch.npu.synchronize()
         elif reconstructed_tensor.device.type == 'cpu':
             reconstructed_tensor = reconstructed_tensor.contiguous()
         
@@ -212,9 +209,8 @@ class TestMultiprocessingAPIs(TestCase):
         if torch.npu.is_available():
             npu_tensor = torch.tensor([1, 2, 3, 4], device='npu')
             
-            # Ensure NPU tensor is allocated
+            # Avoid unnecessary synchronization
             npu_tensor = npu_tensor + 0
-            torch.npu.synchronize()
             
             reduced_npu = mp.reductions.reduce_tensor(npu_tensor)
             self.assertIsInstance(reduced_npu, tuple)
@@ -224,10 +220,9 @@ class TestMultiprocessingAPIs(TestCase):
             constructor_npu, args_npu = reduced_npu
             reconstructed_npu = constructor_npu(*args_npu)
             
-            # Ensure reconstructed NPU tensor is allocated
+            # Ensure reconstructed NPU tensor is properly initialized
             if reconstructed_npu.device.type == 'npu' and reconstructed_npu.numel() > 0:
                 reconstructed_npu = reconstructed_npu.clone()
-                torch.npu.synchronize()
             
             # Copy to CPU before comparison
             npu_tensor_cpu = npu_tensor.cpu().contiguous()
