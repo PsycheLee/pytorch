@@ -4,7 +4,7 @@
 
 本手册的内容章节是根据迁移阶段与其对应任务设计的，如表1所示。
 
-![](./figures/mig_flow_fig_01.png)
+![](./figures/migration_process_fig_01.png)
 
 **表 1**  迁移阶段任务表
 
