@@ -1,4 +1,5 @@
 { 
+  "test_mobilenet_v3 (__main__.TestQuantizedModelsONNXRuntime_is_script_True)": ["", [""]],
   "test_mobilenet_v3 (__main__.TestQuantizedModelsONNXRuntime_is_script_False)": ["", [""]],
   "test_models_quantized_onnxruntime (__main__.TestQuantizedModelsONNXRuntime)": ["", [""]],
   "test_verbose (__main__.TestUtilityFuns_opset_9)": ["", [""]],
