@@ -264,7 +264,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
 
     # axis mask
     def _codegen_mask(self):
-        codegen_mask = self.is_tiling_axis
+        codegen_mask = self.is_tiling_axis and not self.is_no_loop_axis
         if V.kernel.is_unified_simt_kernel():
             codegen_mask = self.is_tiling_axis
         if codegen_mask:
@@ -1609,7 +1609,8 @@ class NPUIndexTritonKernel(TritonKernel):
                     continue
             else:
                 if ((not node.is_tiling_axis) or
-                    is_persistent_reduction_axis):
+                    is_persistent_reduction_axis or
+					node.is_no_loop_axis):
                     continue
 
             if save_variable_mask and node.name in subblock_axis:
