@@ -1,28 +1,13 @@
 import os
 import textwrap
-import torch
-import torch.fx
-
 from itertools import count
 
 from typing import List, Union, Optional, Tuple, Any, Dict
 
+import torch
+import torch.fx
+
 from torch._functorch.aot_autograd import set_model_name, get_aot_compilation_context
-from ..torch_mlir_patch import stateless_fx_import
-from ...npu.utils import (
-    MLIRProcessor,
-    parse_fx_example_inputs,
-    fx_graph_op_types,
-    npu_cast_to_prim_cast,
-    get_fx_graph_code,
-    scalarize_tensor_ops_on_scalars,
-    to_folder,
-    modify_gm_for_acc_comp,
-    get_num_call_functions,
-    is_fx_dynamic,
-    view_to_reshape
-)
-from ... import config as anir_config
 from torch._inductor.codegen.simd import (
     log,
     OrderedSet,
@@ -53,6 +38,22 @@ from torch._inductor.scheduler import BaseSchedulerNode, Scheduler, WhyNoFuse
 
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch._dynamo.device_interface import get_interface_for_device
+from ..torch_mlir_patch import stateless_fx_import
+from ...npu.utils import (
+    MLIRProcessor,
+    parse_fx_example_inputs,
+    fx_graph_op_types,
+    npu_cast_to_prim_cast,
+    get_fx_graph_code,
+    scalarize_tensor_ops_on_scalars,
+    to_folder,
+    modify_gm_for_acc_comp,
+    get_num_call_functions,
+    is_fx_dynamic,
+    view_to_reshape
+)
+from ... import config as anir_config
+
 
 id_iter = count()
 
@@ -61,12 +62,14 @@ def _nc_key(nc):
         return (tuple(nc.get("inputs", [])), tuple(nc.get("outputs", [])))
     return tuple(nc)
 
+
 def find_common_positions(list1, list2):
     common_elements = set(list1) & set(list2)
     merged_list = list1 + list2
     positions = [index for index, element in enumerate(merged_list) if element in common_elements]
 
     return merged_list, positions
+
 
 def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode], triton_kernel: TritonKernel):
     call_inputs = []
@@ -104,6 +107,7 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode],
     orig_module = torch.nn.Module()
     gm = torch.fx.GraphModule(orig_module, traced_graph.graph)
     gm.recompile()
+
     def runnable_gm(*args):
         return torch.fx.Interpreter(gm).run(*args)
     with V.graph.fake_mode: 
@@ -113,11 +117,11 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode],
                                          if not V.graph.try_get_buffer(call_output).layout.is_contiguous()]
     return (gm, call_args, {"num_outputs": num_outputs, 
                             "non_contiguous_indices": non_contiguous_indices, 
-                            "mutated_indices": mutated_indices,})
+                            "mutated_indices": mutated_indices, })
 
 
 class NpuMetaKernel(Kernel):
-    def __init__(self, gm: torch.fx.GraphModule, snodes: list[scheduler.SchedulerNode], call_args: list[str], non_contiguous_indices: list[int], num_outputs: list[int]=None, mutated_indices: list[int]=None):
+    def __init__(self, gm: torch.fx.GraphModule, snodes: list[scheduler.SchedulerNode], call_args: list[str], non_contiguous_indices: list[int], num_outputs: list[int] = None, mutated_indices: list[int] = None):
         super().__init__()
         if gm is None:
             self._gm = None
@@ -216,10 +220,12 @@ class NpuMetaKernel(Kernel):
         fd.write(f"        fn = lambda: mod({call_args_str})\n")
         fd.write(f"        print_performance(fn, times=10, repeat=10)\n")
 
+
 class NpuMetaScheduling(SIMDScheduling):
     kernel_type = SIMDKernel 
-    def __init__(self, scheduler: Scheduler):
-        super().__init__(scheduler)
+
+    def __init__(self, sched: Scheduler):
+        super().__init__(sched)
         self.orig_fnode_name_to_fnode = {}
 
     def create_kernel_choices(self, kernel_features: SIMDKernelFeatures, tilings, kwargs):
@@ -390,7 +396,6 @@ class NpuMetaScheduling(SIMDScheduling):
         return "auto_fallback"
 
     def _dump_fx_graph_for_fallback(self, mlir_kernel, device, graph_hash, kernel_name, compile_code):
-        from ..utils import get_fx_graph_code
         
         cache_root = os.getenv("TORCHINDUCTOR_CACHE_DIR")
         dump_path = os.path.join(

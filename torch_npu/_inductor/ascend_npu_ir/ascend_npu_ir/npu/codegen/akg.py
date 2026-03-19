@@ -5,10 +5,10 @@ import re
 import tempfile
 import getpass
 import sympy
-import torch
 import sys
 import importlib
 from pathlib import Path
+import torch
 from torch._functorch.aot_autograd import (
     get_aot_compilation_context,
     set_model_name,
@@ -51,9 +51,11 @@ id_iter = count()
 
 FORCE_FALLBACK_KERNELS = {}
 
+
 def default_cache_dir() -> str:
     sanitized_username = re.sub(r'[\/:*?"<>|]', "", getpass.getuser())
     return os.path.join(tempfile.gettempdir(), "torchinductor" + sanitized_username)
+
 
 def ensure_cache_dir() -> str:
     cache_dir = os.environ.get("TORCHINDUCTOR_CACHE_DIR")
@@ -62,6 +64,7 @@ def ensure_cache_dir() -> str:
         os.environ["TORCHINDUCTOR_CACHE_DIR"] = cache_dir
     Path(cache_dir).mkdir(parents=True, exist_ok=True)
     return cache_dir
+
 
 class AkgCompiler:
     def __init__(self, kernel_meta=None):
@@ -189,7 +192,6 @@ class AkgScheduling(NpuMetaScheduling):
     def _handle_auto_fallback_mode(self, compile_wrapper, src_code, name, subs_name, meta, wrapper, metadata_comment, mlir_kernel=None):
         src_code = src_code.replace("MODEL_NAME", name)
         
-        from torch._inductor.codecache import get_path
         _basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
         
         compile_wrapper.writeline(f"async_compile.{self._get_compile_api()}({subs_name!r}, '''")
@@ -198,13 +200,11 @@ class AkgScheduling(NpuMetaScheduling):
 
         metadata_comment = f"# kernel path: {kernel_path}"
 
-        from torch._inductor.utils import get_kernel_metadata
         origins, detailed_origins = get_kernel_metadata(mlir_kernel._snodes, wrapper)
         metadata_comment += "\n" + origins + "\n" + detailed_origins
         
         wrapper.define_kernel(name, compile_wrapper.getvalue(), metadata_comment)
 
-        from torch._inductor import metrics
         if metrics.is_metric_table_enabled("kernel_metadata"):
             metrics.log_kernel_metadata(name, kernel_path, src_code)
 
