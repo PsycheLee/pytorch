@@ -47,9 +47,7 @@ class TestNpuGraphEx(TestCase):
         
         def custom_compiler_with_options(gm: torch.fx.GraphModule, example_inputs):
             test_kwargs = {
-            "options": {
                 "clone_input": False
-                }
             }
             compiled_graph = torch.npu.npugraph_ex.compile_fx(gm, example_inputs, test_kwargs)
             return compiled_graph
