@@ -1,16 +1,17 @@
 """
-    Add validation cases for torch.distributed APIs on NPU:
- 	1. test/distributed/test_store.py from PyTorch community lacks sufficient API validations, so this file is added.
- 	2. This file validates 
-        torch.distributed.FileStore.path
-        torch.distributed.Store
-        torch.distributed.Store.__init__
-        torch.distributed.Store.add
-        torch.distributed.Store.timeout
-        torch.distributed.TCPStore.__init__
-        torch.distributed.TCPStore.host
-        torch.distributed.TCPStore.libuvBackend
-        torch.distributed.TCPStore.port (extendable).
+Add validation cases for torch.distributed APIs on NPU:
+1. test/distributed/test_store.py from PyTorch community lacks sufficient API validations, so this file is added.
+2. This file validates 
+torch.distributed.FileStore.path
+torch.distributed.Store
+torch.distributed.Store.__init__
+torch.distributed.Store.add
+torch.distributed.Store.timeout
+torch.distributed.TCPStore.__init__
+torch.distributed.TCPStore.host
+torch.distributed.TCPStore.libuvBackend
+torch.distributed.TCPStore.port
+(extendable).
 """
 
 import os
