@@ -1,5 +1,36 @@
 # Validator Changelog
 
+## 2026-03-19 - 延迟 Eager 执行 + Dynamic Shape 支持
+
+### 核心改动
+将 eager 参考值计算从编译时延迟到验证阶段 (`validate_captures`)，统一解决
+`dynamic=True` 适配和大模型 OOM 两个问题。
+
+- **编译时**: 只保存 `graph_module` 引用和 buffer 映射元数据，不再运行
+  `fx.Interpreter`，零额外 GPU 显存开销。
+- **运行时**: 通过 `mod.call` hook 保存每个图的实际输入 (`_saved_call_args`)，
+  支持 dynamic 模式下不同 shape 的输入。
+- **验证时**: 新增 `_run_deferred_eager()` 阶段，用运行时捕获的实际输入运行
+  eager interpreter 并提取 buffer 参考值，用完即释放。
+
+### 具体变更
+- `schema.py`: `GraphContext` 新增 `is_dynamic`、`_saved_call_args`、
+  `_reset_eager_state()`；`GlobalContext` 新增 `capture_active`。
+- `session.py`:
+  - `patched_init` 不再调用 `_run_eager_interpreter`，增加 `_detect_dynamic`。
+  - `patched_compile_to_module` 改为对所有图统一 hook `mod.call`，只保存输入。
+  - `validate_captures` 开头调用 `_run_deferred_eager()`。
+  - `_match_and_validate` 支持 dynamic 模式下 KernelInfo 复用（队列耗尽时
+    从原始列表重填）。
+  - `PrecisionSession.__init__` 新增 `cpu_offload` 参数。
+- `auto.py`: `capture()` / `start_capture()` / `stop_capture()` / `disable()`
+  联动 `_GLOBAL_CTX.capture_active`；`enable()` 新增 `cpu_offload` 参数。
+- `captors.py`: `IOCaptor` 新增 `cpu_offload` 选项，支持将捕获的 tensor
+  立即转移到 CPU。
+- `backends.py`: `create_io_captor` 传递 `cpu_offload` 参数。
+
+---
+
 ## 2026-03-19 - 修复 `test_ctr_train.py` 第 8/9 个模型误报 FAIL
 
 ### 背景

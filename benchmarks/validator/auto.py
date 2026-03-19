@@ -34,7 +34,7 @@ import os
 from contextlib import contextmanager
 from typing import Any, TYPE_CHECKING
 
-from validator.schema import Patcher, ValidationReport
+from validator.schema import Patcher, ValidationReport, _GLOBAL_CTX
 
 if TYPE_CHECKING:
     from validator.session import PrecisionSession
@@ -75,13 +75,14 @@ def enable(
     rtol: float = 1e-5,
     reporters: list[Reporter] | None = None,
     verbose: bool = False,
+    cpu_offload: bool = False,
 ) -> None:
     """Install all compile-time hooks globally.
 
     After this call, any ``torch.compile`` invocation will be automatically
     instrumented: compile-time metadata is extracted (subgraph info, buffer
-    mappings, kernel metadata) and an eager interpreter runs to produce
-    reference values.
+    mappings, kernel metadata).  Eager reference values are computed lazily
+    at validation time to reduce peak GPU memory usage.
 
     I/O capture is **not** activated by this call — use ``capture()`` or
     ``start_capture()`` to control when runtime kernel I/O is recorded.
@@ -93,6 +94,8 @@ def enable(
         rtol: Relative tolerance for ``torch.allclose``.
         reporters: Reporter instances.  Default: ``[ConsoleReporter()]``.
         verbose: Enable detailed debug output (same as ``VALIDATOR_DEBUG=1``).
+        cpu_offload: If True, captured tensors and saved graph inputs are
+            moved to CPU immediately, reducing GPU memory during execution.
     """
     state = _STATE
     if state.enabled:
@@ -107,10 +110,11 @@ def enable(
         rtol=rtol,
         reporters=reporters,
         verbose=verbose,
+        cpu_offload=cpu_offload,
     )
     session.__enter__()
 
-    captor = session._accelerator.create_io_captor()
+    captor = session._accelerator.create_io_captor(cpu_offload=cpu_offload)
     captor.reset()
     captor.active = False
     if not captor.install(state.captor_patcher):
@@ -123,6 +127,7 @@ def enable(
     print(
         f"[Validator] Enabled — accelerator={session._accelerator.name}, "
         f"atol={atol}, rtol={rtol}"
+        f"{', cpu_offload=True' if cpu_offload else ''}"
     )
 
 
@@ -134,6 +139,7 @@ def disable() -> None:
 
     if state.captor is not None:
         state.captor.active = False
+    _GLOBAL_CTX.capture_active = False
     state.captor_patcher.restore()
 
     if state.session is not None:
@@ -168,11 +174,13 @@ def capture():
         )
     state.captor.reset()
     state.captor.active = True
+    _GLOBAL_CTX.capture_active = True
     state.last_report = None
     try:
         yield
     finally:
         state.captor.active = False
+        _GLOBAL_CTX.capture_active = False
 
 
 def start_capture() -> None:
@@ -191,6 +199,7 @@ def start_capture() -> None:
         )
     state.captor.reset()
     state.captor.active = True
+    _GLOBAL_CTX.capture_active = True
     state.last_report = None
 
 
@@ -199,6 +208,7 @@ def stop_capture() -> None:
     state = _STATE
     if state.captor is not None:
         state.captor.active = False
+    _GLOBAL_CTX.capture_active = False
 
 
 def report() -> ValidationReport | None:

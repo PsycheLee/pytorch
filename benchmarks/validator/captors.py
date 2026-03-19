@@ -45,9 +45,10 @@ def _extract_kernel_name(autotuner_self) -> str:
 class IOCaptor(ABC):
     """Abstract base class for runtime kernel I/O capture."""
 
-    def __init__(self):
+    def __init__(self, cpu_offload: bool = False):
         self.captures: list[CaptureRecord] = []
         self.active: bool = False
+        self.cpu_offload: bool = cpu_offload
         self._call_idx: int = 0
         self._original_run_fn = None
 
@@ -72,6 +73,15 @@ class IOCaptor(ABC):
         raw_kwargs: dict | None = None,
         input_arg_names: list[str] | None = None,
     ):
+        if self.cpu_offload:
+            input_tensors = [t.to("cpu") for t in input_tensors]
+            output_tensors = [t.to("cpu") for t in output_tensors]
+            if raw_args is not None:
+                raw_args = tuple(
+                    a.detach().to("cpu") if isinstance(a, torch.Tensor) else a
+                    for a in raw_args
+                )
+
         record = CaptureRecord(
             call_idx=self._call_idx,
             kernel_name=kernel_name,

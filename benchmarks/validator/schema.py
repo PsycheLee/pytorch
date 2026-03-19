@@ -161,7 +161,16 @@ class GraphContext:
         self._eager_env: dict | None = None
         self.is_backward: bool = False
         self.is_inference: bool = False
+        self.is_dynamic: bool = False
         self.graph_type: str = "forward"  # "forward" | "backward" | "inference"
+        self._saved_call_args: list | None = None
+
+    def _reset_eager_state(self):
+        """Clear all eager-related state for re-computation (e.g. dynamic shapes)."""
+        self.buffer_values.clear()
+        self._primals_input_values.clear()
+        self._buffer_orig_strides.clear()
+        self._eager_env = None
 
     def add_kernel(self, kernel: KernelInfo):
         self.kernels.append(kernel)
@@ -212,6 +221,7 @@ class GlobalContext:
 
     session: CompileSession | None = None
     current_graph: GraphContext | None = None
+    capture_active: bool = False
 
 
 _GLOBAL_CTX = GlobalContext()

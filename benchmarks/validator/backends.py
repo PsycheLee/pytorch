@@ -30,7 +30,7 @@ class BackendAdapter(ABC):
         ...
 
     @abstractmethod
-    def create_io_captor(self) -> IOCaptor:
+    def create_io_captor(self, cpu_offload: bool = False) -> IOCaptor:
         ...
 
 
@@ -159,9 +159,9 @@ class NPUTritonAdapter(BackendAdapter):
         
         patcher.patch(NPUTritonScheduling, "define_kernel", patched_define_kernel)
     
-    def create_io_captor(self) -> IOCaptor:
+    def create_io_captor(self, cpu_offload: bool = False) -> IOCaptor:
         from .captors import NPUTritonIOCaptor
-        return NPUTritonIOCaptor()
+        return NPUTritonIOCaptor(cpu_offload=cpu_offload)
 
 
 class GPUTritonAdapter(BackendAdapter):
@@ -201,9 +201,9 @@ class GPUTritonAdapter(BackendAdapter):
 
         patcher.patch(TritonScheduling, "define_kernel", patched_define_kernel)
 
-    def create_io_captor(self) -> IOCaptor:
+    def create_io_captor(self, cpu_offload: bool = False) -> IOCaptor:
         from .captors import GPUTritonIOCaptor
-        return GPUTritonIOCaptor()
+        return GPUTritonIOCaptor(cpu_offload=cpu_offload)
 
 
 BACKEND_REGISTRY: dict[str, type[BackendAdapter]] = {}

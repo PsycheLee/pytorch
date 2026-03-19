@@ -58,11 +58,13 @@ class PrecisionSession:
             atol: float = 1e-5,
             rtol: float = 1e-5,
             verbose: bool = False,
+            cpu_offload: bool = False,
     ):
         self._accelerator_spec = accelerator
         self._reporters = reporters or [ConsoleReporter()]
         self.atol = atol
         self.rtol = rtol
+        self.cpu_offload = cpu_offload
 
         if verbose:
             os.environ["VALIDATOR_DEBUG"] = "1"
@@ -82,7 +84,7 @@ class PrecisionSession:
         _GLOBAL_CTX.session = self._compile_session
         _GLOBAL_CTX.current_graph = None
 
-        # self._disable_inductor_cache()
+        self._disable_inductor_cache()
         self._install_graph_hook()
 
         callback = self._build_define_kernel_callback()
@@ -93,9 +95,10 @@ class PrecisionSession:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self._patcher.restore()
-        # self._restore_inductor_cache()
+        self._restore_inductor_cache()
         _GLOBAL_CTX.session = None
         _GLOBAL_CTX.current_graph = None
+        _GLOBAL_CTX.capture_active = False
 
         if self._compile_session:
             self._print_compile_summary()
@@ -126,7 +129,7 @@ class PrecisionSession:
         assert self._compile_session is not None, "Must be called inside PrecisionSession context"
 
         runtime_patcher = Patcher()
-        captor = self._accelerator.create_io_captor()
+        captor = self._accelerator.create_io_captor(cpu_offload=self.cpu_offload)
         captor.reset()
 
         if not captor.install(runtime_patcher):
@@ -134,6 +137,7 @@ class PrecisionSession:
             return self._empty_report()
 
         captor.active = True
+        _GLOBAL_CTX.capture_active = True
         try:
             compiled_output = compiled_fn(*args, **kwargs)
             if loss_fn is not None:
@@ -141,6 +145,7 @@ class PrecisionSession:
                 loss.backward()
         finally:
             captor.active = False
+            _GLOBAL_CTX.capture_active = False
             runtime_patcher.restore()
 
         return self.validate_captures(captor)
@@ -160,6 +165,8 @@ class PrecisionSession:
             "No compile session — call within PrecisionSession context "
             "or after validator.enable()"
         )
+
+        self._run_deferred_eager()
 
         all_kernels = self._compile_session.all_kernels
 
@@ -242,12 +249,13 @@ class PrecisionSession:
                 f"type={g_ctx.graph_type}, nodes={sum(1 for _ in gm.graph.nodes)}"
             )
 
+            g_ctx.is_dynamic = self._detect_dynamic(gm)
+
             if real_args_queue:
                 g_ctx.real_flat_args = real_args_queue.popleft()
 
-            # For forward/inference graphs: run eager interpreter immediately
-            if not g_ctx.is_backward and g_ctx.real_flat_args:
-                self._run_eager_interpreter(g_ctx)
+            # Eager interpreter is deferred to validate_captures() to
+            # reduce peak GPU memory and support dynamic shapes.
 
         self._patcher.patch(GraphLowering, "__init__", patched_init)
 
@@ -296,46 +304,58 @@ class PrecisionSession:
         
         self._patcher.patch(GraphLowering, "run_node", patched_run_node)
 
-        # --- Hook GraphLowering.compile_to_module for backward input capture ---
+        # --- Hook GraphLowering.compile_to_module to capture runtime call args ---
+        # For ALL graphs (forward, backward, inference): save the actual
+        # call args at runtime so that the eager interpreter can run with
+        # the correct (possibly dynamic-shaped) inputs at validation time.
         original_ctm = GraphLowering.compile_to_module
+        offload_to_cpu = self.cpu_offload
 
         def patched_compile_to_module(gl_self):
             mod = original_ctm(gl_self)
             g_ctx = _GLOBAL_CTX.current_graph
-            if g_ctx and g_ctx.is_backward and g_ctx.graph_module is not None:
-                bw_ctx = g_ctx
-                original_call = mod.call
+            if g_ctx is None or g_ctx.graph_module is None:
+                return mod
 
-                def wrapped_call(args):
-                    if bw_ctx.real_flat_args is None:
-                        _dbg(
-                            f"[BwdCapture] graph {bw_ctx.graph_id}: "
-                            f"capturing {len(args)} backward real_flat_args"
-                        )
-                        bw_ctx.real_flat_args = [
+            target_ctx = g_ctx
+            original_call = mod.call
+
+            def wrapped_call(args):
+                if _GLOBAL_CTX.capture_active:
+                    if offload_to_cpu:
+                        target_ctx._saved_call_args = [
+                            a.detach().clone().to("cpu") if isinstance(a, torch.Tensor) else a
+                            for a in args
+                        ]
+                    else:
+                        target_ctx._saved_call_args = [
                             a.detach().clone() if isinstance(a, torch.Tensor) else a
                             for a in args
                         ]
-                        PrecisionSession._run_eager_interpreter(bw_ctx)
-                        # Extract buffer eager values for all mapped buffers
-                        # (run_node already built the mappings, but _eager_env
-                        # was None at that time so extraction was skipped)
-                        if bw_ctx._eager_env is not None:
-                            for buf_name in list(bw_ctx.buffer_to_fx_node.keys()):
-                                if buf_name not in bw_ctx.buffer_values:
-                                    PrecisionSession._extract_buffer_eager_value(
-                                        bw_ctx, buf_name
-                                    )
-                            _dbg(
-                                f"[BwdCapture] graph {bw_ctx.graph_id}: "
-                                f"extracted {len(bw_ctx.buffer_values)} buffer values"
-                            )
-                    return original_call(args)
+                    _dbg(
+                        f"[CallCapture] graph {target_ctx.graph_id} "
+                        f"({target_ctx.graph_type}): saved {len(args)} call args"
+                        f"{' (cpu offloaded)' if offload_to_cpu else ''}"
+                    )
+                return original_call(args)
 
-                mod.call = wrapped_call
+            mod.call = wrapped_call
             return mod
 
         self._patcher.patch(GraphLowering, "compile_to_module", patched_compile_to_module)
+
+    @staticmethod
+    def _detect_dynamic(gm) -> bool:
+        """Return True if *gm* was traced with symbolic (dynamic) shapes."""
+        for node in gm.graph.nodes:
+            if node.op == "placeholder":
+                example = node.meta.get("val")
+                if example is None:
+                    example = node.meta.get("example_value")
+                if isinstance(example, torch.Tensor):
+                    if any(not isinstance(s, int) for s in example.shape):
+                        return True
+        return False
 
     @staticmethod
     def _store_buffer_value(g_ctx: GraphContext, buf_name: str, val: torch.Tensor):
@@ -542,6 +562,102 @@ class PrecisionSession:
             _dbg(f"[EagerVal] {buf_name} → {node.name} path={path}")
 
     # ------------------------------------------------------------------
+    # Deferred eager execution
+    # ------------------------------------------------------------------
+
+    def _run_deferred_eager(self):
+        """Run eager interpreters for all graphs that have not been evaluated yet.
+
+        Called from ``validate_captures`` AFTER model execution is complete, so
+        GPU memory consumed by the model can be released first.  For each graph:
+
+        1. Prefer runtime-captured ``_saved_call_args`` (supports dynamic shapes)
+           over compile-time ``real_flat_args``.
+        2. If args were CPU-offloaded, move them back to the original device.
+        3. Run ``fx.Interpreter`` to produce all node values.
+        4. Extract buffer-level eager reference values.
+        5. Release ``_eager_env`` to free intermediate memory.
+        """
+        if self._compile_session is None:
+            return
+
+        for g_ctx in self._compile_session.graphs:
+            if g_ctx._saved_call_args is not None:
+                g_ctx.real_flat_args = g_ctx._saved_call_args
+                g_ctx._saved_call_args = None
+                g_ctx._reset_eager_state()
+
+            if g_ctx.buffer_values:
+                continue
+
+            if g_ctx.real_flat_args is None:
+                _dbg(f"[DeferredEager] graph {g_ctx.graph_id}: no args available, skipping")
+                continue
+
+            # Move CPU-offloaded args back to the device indicated by the
+            # graph_module's parameter metadata (first tensor device found).
+            if self.cpu_offload:
+                target_device = self._infer_device(g_ctx)
+                if target_device is not None:
+                    g_ctx.real_flat_args = [
+                        a.to(target_device) if isinstance(a, torch.Tensor) else a
+                        for a in g_ctx.real_flat_args
+                    ]
+
+            _dbg(
+                f"[DeferredEager] graph {g_ctx.graph_id} ({g_ctx.graph_type}): "
+                f"running eager interpreter with {len(g_ctx.real_flat_args)} args"
+            )
+
+            self._run_eager_interpreter(g_ctx)
+
+            if g_ctx._eager_env is not None:
+                for buf_name in list(g_ctx.buffer_to_fx_node.keys()):
+                    if buf_name not in g_ctx.buffer_values:
+                        self._extract_buffer_eager_value(g_ctx, buf_name)
+
+                _dbg(
+                    f"[DeferredEager] graph {g_ctx.graph_id}: "
+                    f"extracted {len(g_ctx.buffer_values)} buffer values"
+                )
+
+                g_ctx._eager_env = None
+
+    @staticmethod
+    def _infer_device(g_ctx: GraphContext):
+        """Infer the target device from the graph module's placeholder metadata."""
+        if g_ctx.graph_module is None:
+            return None
+        for node in g_ctx.graph_module.graph.nodes:
+            if node.op == "placeholder":
+                example = node.meta.get("val")
+                if example is None:
+                    example = node.meta.get("example_value")
+                if isinstance(example, torch.Tensor):
+                    return example.device
+        return None
+
+    @staticmethod
+    def _migrate_capture_to_device(capture: CaptureRecord, g_ctx: GraphContext):
+        """Move CPU-offloaded capture tensors back to the compute device."""
+        target = PrecisionSession._infer_device(g_ctx)
+        if target is None:
+            return
+        if capture._raw_args is not None:
+            capture._raw_args = tuple(
+                a.to(target) if isinstance(a, torch.Tensor) else a
+                for a in capture._raw_args
+            )
+        capture.input_tensors = [
+            t.to(target) if isinstance(t, torch.Tensor) else t
+            for t in capture.input_tensors
+        ]
+        capture.output_tensors = [
+            t.to(target) if isinstance(t, torch.Tensor) else t
+            for t in capture.output_tensors
+        ]
+
+    # ------------------------------------------------------------------
     # define_kernel callback (metadata only, no subgraph extraction)
     # ------------------------------------------------------------------
 
@@ -637,12 +753,26 @@ class PrecisionSession:
         captor: Any,
     ) -> list[ComparisonResult]:
         """Match runtime captures to compile-time KernelInfos by kernel_name,
-        then validate each kernel in isolation via input replacement + re-execution."""
+        then validate each kernel in isolation via input replacement + re-execution.
+
+        In dynamic mode a single compiled kernel may be invoked multiple times
+        (with different shapes).  When the FIFO queue for a kernel name is
+        exhausted, we refill it from the original list so the same KernelInfo
+        can be reused for subsequent invocations.
+        """
 
         kernel_queues: dict[str, deque[KernelInfo]] = defaultdict(deque)
         for kernel in all_kernels:
             name = kernel.kernel_name or ""
             kernel_queues[name].append(kernel)
+
+        is_dynamic = any(
+            g.is_dynamic
+            for g in (self._compile_session.graphs if self._compile_session else [])
+        )
+        original_queues: dict[str, list[KernelInfo]] | None = None
+        if is_dynamic:
+            original_queues = {k: list(v) for k, v in kernel_queues.items()}
 
         results: list[ComparisonResult] = []
         matched_count = 0
@@ -651,6 +781,10 @@ class PrecisionSession:
         for capture in captures:
             name = capture.kernel_name
             queue = kernel_queues.get(name)
+
+            if not queue and original_queues is not None and name in original_queues:
+                kernel_queues[name] = deque(original_queues[name])
+                queue = kernel_queues[name]
 
             if queue:
                 kernel = queue.popleft()
@@ -735,6 +869,9 @@ class PrecisionSession:
                 reason="initialization kernel (no input buffers)",
             ))
             return results
+
+        if self.cpu_offload:
+            self._migrate_capture_to_device(capture, g_ctx)
 
         reexec_result = self._reexecute_with_eager_inputs(
             kernel, capture, g_ctx, captor
