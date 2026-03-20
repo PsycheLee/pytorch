@@ -185,6 +185,10 @@ def _register_npu_inductor_fallbacks():
     overload_op_set = set()
     _add_overload(LOWERING_OVERRIDE_OP, overload_op_set)
 
+    if npu_config.dump_fx_graph:
+        from .lowering_fx import DUMP_FX_GRAPH_LOWERING_OPS
+        _add_overload(DUMP_FX_GRAPH_LOWERING_OPS, overload_op_set)
+
     for op in overload_op_set:
         if op in lowerings:
             del lowerings[op]
