@@ -57,9 +57,7 @@
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
-#endif
 
-#ifndef BUILD_LIBTORCH
 namespace py = pybind11;
 using namespace py::literals;
 #endif
@@ -511,6 +509,7 @@ std::string get_device_error(const std::string& error_msg)
         "HBM MULTI BIT ECC ERROR",
         "SUSPECT MEM ERROR",
         "HCCS LINK ERROR",
+        "UB LINK ERROR",
         "HCCL OP RETRY FAILED",
         "SUSPECT REMOTE ERROR"
     };
@@ -805,11 +804,11 @@ void ProcessGroupHCCL::WorkHCCL::checkDispatch()
         auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(currentTimepoint - workStartTime_);
         if (timeElapsed > dispatchTimeout_) {
             std::string repo_info = c10_npu::getRepoInfo();
-            TORCH_NPU_HCCL_LOGE("Process group work %s, seq_num %u dispatch timeout. %s", opTypeToString(opType_).c_str(), seq_, repo_info.c_str());
+            TORCH_NPU_HCCL_LOGW("Process group work %s, seq_num %u dispatch timeout. %s", opTypeToString(opType_).c_str(), seq_, repo_info.c_str());
             is_reported = true;
         }
     } else if (*is_dispatched && is_reported) {
-        TORCH_NPU_HCCL_LOGE("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(opType_).c_str(), seq_);
+        TORCH_NPU_HCCL_LOGW("Process group work %s, seq_num %u dispatch success. This warning log can be ignored.", opTypeToString(opType_).c_str(), seq_);
         is_reported = false;
     }
 }
@@ -1109,7 +1108,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         asyncErrorHandling_ = TearDown;
         }
     }
-
+    globalRank();
     // Initialize the heartbeat monitor/watchdog instance. This has to be done
     // before the corresponding thread is launched to avoid the error.
     watchdog_ = std::make_unique<Watchdog>(this);
@@ -2119,7 +2118,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
             // Clean up completed work
             if (work.isCompleted()) {
                 if (*(work.is_dispatched) && work.is_reported) {
-                    TORCH_NPU_HCCL_LOGE("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(work.opType_).c_str(), work.seq_);
+                    TORCH_NPU_HCCL_LOGW("Process group work %s, seq_num %u dispatch success. This warning log can be ignored.", opTypeToString(work.opType_).c_str(), work.seq_);
                     work.is_reported = false;
                 }
                 if (!work.stashed_for_allocator_safety_->empty()) {
@@ -3455,11 +3454,9 @@ std::string ProcessGroupHCCL::getMstxHcclMsg(
         {HCCL_DATA_TYPE_BFP16, "bfp16"}
     };
     static std::map<HcclComm, std::string> commNames;
-#ifndef BUILD_LIBTORCH
     if (!torch_npu::profiler::mstxEnable()) {
         return "";
     }
-#endif
     std::unordered_map<std::string, std::string> msgDict;
     msgDict["opName"] = opName;
     auto nameIter = commNames.find(comm);
