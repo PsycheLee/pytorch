@@ -25,6 +25,7 @@
 | PyTorch2.7.1  | Python3.9.x, Python3.10.x, Python 3.11.x, Python 3.12.x      |
 | PyTorch2.8.0  | Python3.9.x, Python3.10.x, Python 3.11.x, Python 3.12.x      |
 | PyTorch2.9.0  | Python3.10.x, Python 3.11.x, Python 3.12.x                   |
+| PyTorch2.9.1  | Python3.10.x, Python 3.11.x, Python 3.12.x                   |
 
 
 
@@ -107,25 +108,25 @@
    **aarch64:**
 
    ```bash
-   pip3 install torch==2.9.0
+   pip3 install torch==2.9.1
    ```
 
    **x86:**
 
    ```bash
-   pip3 install torch==2.9.0+cpu  --index-url https://download.pytorch.org/whl/cpu
+   pip3 install torch==2.9.1+cpu  --index-url https://download.pytorch.org/whl/cpu
    ```
 
    若使用pip命令安装失败，请使用下载链接或进入[PyTorch官方网站](https://pytorch.org/)进行查询下载对应版本。
 
    | 架构      | Python版本   | 下载链接   |
    |---------|------------|---------------------------------------------------------------------------------------------------------------------|
-   | x86     | Python3.10 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp310-cp310-manylinux_2_28_x86_64.whl#sha256=bd2a257e670ede9fc01c6d76dccdc473040913b8e9328169bf177dbdc38e2484)  |
-   | x86     | Python3.11 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=add3e93ecc1eeaa6853f6a973ce60ffb3cb14ed2e80f5055e139b09385dce0a7)  |
-   | x86     | Python3.12 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=28f6eb31b08180a5c5e98d5bc14eef6909c9f5a1dbff9632c3e02a8773449349)  |
-   | aarch64 | Python3.10 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp310-cp310-manylinux_2_28_aarch64.whl#sha256=b224792ea567b52c7f1ce1d789567f6920e06fd3b339fa1e1b05948845f783ad)  |
-   | aarch64 | Python3.11 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=add3e93ecc1eeaa6853f6a973ce60ffb3cb14ed2e80f5055e139b09385dce0a7)  |
-   | aarch64 | Python3.12 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl#sha256=3a651434ae1248b0568c12b5f9e3acc8942eb28378d9d04a79302938b68c6f24)  |
+   | x86     | Python3.10 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp310-cp310-manylinux_2_28_x86_64.whl#sha256=7210713b66943fdbfcc237b2e782871b649123ac5d29f548ce8c85be4223ab38)  |
+   | x86     | Python3.11 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=3de2adb9b4443dc9210ef1f1b16da3647ace53553166d6360bbbd7edd6f16e4d)  |
+   | x86     | Python3.12 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=7417d8c565f219d3455654cb431c6d892a3eb40246055e14d645422de13b9ea1)  |
+   | aarch64 | Python3.10 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp310-cp310-manylinux_2_28_aarch64.whl#sha256=10866c8a48c4aa5ae3f48538dc8a055b99c57d9c6af2bf5dd715374d9d6ddca3)  |
+   | aarch64 | Python3.11 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl#sha256=0e611cfb16724e62252b67d31073bc5c490cb83e92ecdc1192762535e0e44487)  |
+   | aarch64 | Python3.12 | [下载链接](https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl#sha256=3bf9b442a51a2948e41216a76d7ab00f0694cfcaaa51b6f9bcab57b7f89843e6)  |
 
 2. **安装torch_npu依赖**
 
@@ -139,7 +140,7 @@
 3. **安装torch_npu**
 
    ```bash
-   pip3 install torch-npu==2.9.0
+   pip3 install torch-npu==2.9.1
    ```
    如需要保存安装日志，可在pip3 install命令后面加上参数 `--log <PATH>`，并对您指定的目录`<PATH>`做好权限管控。
 
@@ -155,7 +156,7 @@
 1. **克隆torch_npu代码仓**
 
    ```
-   git clone https://gitcode.com/ascend/pytorch.git -b v2.9.0-7.3.0 --depth 1
+   git clone https://gitcode.com/ascend/pytorch.git -b v2.9.1 --depth 1
    ```
 
 2. **构建镜像**
