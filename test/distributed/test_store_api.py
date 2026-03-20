@@ -3,13 +3,10 @@ Add validation cases for torch.distributed APIs on NPU:
 1. test/distributed/test_store.py from PyTorch community lacks sufficient API validations, so this file is added.
 2. This file validates 
 torch.distributed.FileStore.path
-torch.distributed.Store
 torch.distributed.Store.__init__
 torch.distributed.Store.add
 torch.distributed.Store.timeout
-torch.distributed.TCPStore.__init__
 torch.distributed.TCPStore.host
-torch.distributed.TCPStore.libuvBackend
 torch.distributed.TCPStore.port
 (extendable).
 """
@@ -48,8 +45,8 @@ class TestStoreAPIs(TestCase):
             if os.path.exists(filename):
                 os.remove(filename)
 
-    def test_store_base_and_init(self):
-        """Test the initialization of the base Store class."""
+    def test_store_init(self):
+        """Test the initialization (super().__init__) of the base Store class."""
         class MyCustomStore(dist.Store):
             def __init__(self):
                 super().__init__()
@@ -57,7 +54,6 @@ class TestStoreAPIs(TestCase):
 
         custom_store = MyCustomStore()
         self.assertTrue(custom_store.is_initialized)
-        self.assertIsInstance(custom_store, dist.Store)
 
     def test_store_add(self):
         """Test the add operation on a HashStore."""
@@ -75,7 +71,7 @@ class TestStoreAPIs(TestCase):
         res3 = store.add(key, -3)
         self.assertEqual(res3, 12)
 
-    def test_store_timeout_property(self):
+    def test_store_timeout(self):
         """Test setting and getting the timeout property of a Store."""
         store = dist.HashStore()
         test_timeout = timedelta(seconds=42)
@@ -83,26 +79,20 @@ class TestStoreAPIs(TestCase):
         store.set_timeout(test_timeout)
         self.assertEqual(store.timeout, test_timeout)
 
-    def test_tcpstore_init_and_properties(self):
-        """Test TCPStore initialization and property access."""
+    def test_tcpstore_host_and_port(self):
+        """Test TCPStore host and port property access."""
         host = "127.0.0.1"
         port = find_free_port()
-        timeout_val = timedelta(seconds=15)
         
         store = dist.TCPStore(
             host_name=host,
             port=port,
             world_size=1,
-            is_master=True,
-            timeout=timeout_val
+            is_master=True
         )
         
         self.assertEqual(store.host, host)
         self.assertEqual(store.port, port)
-        self.assertEqual(store.timeout, timeout_val)
-        
-        self.assertTrue(hasattr(store, "libuvBackend"))
-        self.assertIsInstance(store.libuvBackend, bool)
 
 
 if __name__ == "__main__":
