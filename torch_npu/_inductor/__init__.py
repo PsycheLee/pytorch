@@ -35,7 +35,7 @@ else:
     from . import codegen
     from .npu_fusion_attention_graph import register_fa_pass
     from .config import (
-        aggresive_autotune, num_vector_core, set_compile_threads, 
+        profiler_autotune, num_vector_core, set_compile_threads, 
         disable_comprehensive_padding, max_precompiled_thread_num
     )
     from .config import log as npulog
@@ -151,7 +151,7 @@ else:
         NPUCachingAutotuner.precompile = precompile_parallel
 
 
-    if (aggresive_autotune):
+    if (profiler_autotune):
         _replace_benchmark_all_configs()
 
     if (max_precompiled_thread_num > 1):

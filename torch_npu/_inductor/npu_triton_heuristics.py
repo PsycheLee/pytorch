@@ -815,9 +815,6 @@ class NPUCachingAutotuner(CachingAutotuner):
                 stream=stream,
             )
 
-        if self.inductor_meta.get("profile_bandwidth_with_do_bench_using_profiling", False):
-            return do_bench_using_profiling_npu(kernel_call, rep=1)
-
         return benchmarker.benchmark_gpu(kernel_call, rep=1)
 
     def autotune_to_one_config(self, *args, **kwargs):
