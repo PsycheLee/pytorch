@@ -9,7 +9,7 @@ FlashAttentionScore算子新增torch\_npu接口，支持torch\_npu接口调用�
 |算子名称|FlashAttentionScore|
 |-------|-------------------|
 |torch_npu api接口|torch_npu.npu_fusion_attention|
-|支持的torch_npu版本|2.6.0, 2.7.1|
+|支持的torch_npu版本|2.7.1, 26.0.0|
 |支持的芯片类型|<term>Atlas A2 训练系列产品</term>|
 |支持的数据类型|float16, bfloat16|
 
@@ -20,7 +20,7 @@ FlashAttentionScore算子支持原生SDPA接口调用。
 |算子名称|FlashAttentionScore|
 |-------|-------------------|
 |torch_npu api接口|torch.nn.functional.scaled_dot_product_attention|
-|支持的torch_npu版本|2.6.0, 2.7.1|
+|支持的torch_npu版本|2.7.1, 26.0.0|
 |支持的芯片类型|<term>Atlas A2 训练系列产品</term>|
 |支持的数据类型|float16, bfloat16|
 
