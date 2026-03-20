@@ -267,12 +267,12 @@ class ReductionAnalysis:
         return shape_str
 
     def dense_size_list(self) -> List[str]:
-        from torch_npu import config as inductor_npu_config
         unique_vars = _deduplicate_vars(self.kernel.golden_var_list)
         sizes = []
         for x in unique_vars:
             axis = self.kernel.range_tree_nodes.get(x)
-            if axis and axis.is_no_loop_axis and inductor_npu_config.inductor_static_mode:
+            is_static = isinstance(axis.length, sympy.Integer) and len(sympy.free_symbols(axis.length)) == 0 if axis else True
+            if axis and axis.is_no_loop_axis and is_static:
                 sizes.append(f"{x.name}_numel")
             else:
                 sizes.append(f"{x.name.upper()}BLOCK_SUB")

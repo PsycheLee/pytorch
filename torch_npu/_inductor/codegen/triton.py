@@ -264,8 +264,9 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
 
     # axis mask
     def _codegen_mask(self):
+        is_static = isinstance(self.length, sympy.Integer) and len(sympy.free_symbols(self.length)) == 0
         if self.is_no_loop_axis:
-            codegen_mask = self.is_tiling_axis and not inductor_npu_config.inductor_static_mode
+            codegen_mask = self.is_tiling_axis and not is_static
         else:
             codegen_mask = self.is_tiling_axis
         if V.kernel.is_unified_simt_kernel():
@@ -1529,7 +1530,8 @@ class NPUIndexTritonKernel(TritonKernel):
         sizes = [None for _ in golden_var_list]
         for i, var in enumerate(reversed(golden_var_list)):
             axis = self.range_tree_nodes[var]
-            if axis.is_no_loop_axis and inductor_npu_config.inductor_static_mode:
+            is_static = isinstance(axis.length, sympy.Integer) and len(sympy.free_symbols(axis.length)) == 0
+            if axis.is_no_loop_axis and is_static:
                 sizes[i] = f"{axis.name}_numel"
             else:
                 sizes[i] = f"{axis.name.upper()}BLOCK_SUB"
@@ -1610,13 +1612,14 @@ class NPUIndexTritonKernel(TritonKernel):
 
         for node in self.sorted_axis:
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
+            is_static = isinstance(node.length, sympy.Integer) and len(sympy.free_symbols(node.length)) == 0
             if self.is_unified_simt_kernel():
                 if not node.is_tiling_axis:
                     continue
             else:
                 if ((not node.is_tiling_axis) or
                     is_persistent_reduction_axis or
-                    (node.is_no_loop_axis and inductor_npu_config.inductor_static_mode)):
+                    (node.is_no_loop_axis and is_static)):
                     continue
 
             if save_variable_mask and node.name in subblock_axis:
