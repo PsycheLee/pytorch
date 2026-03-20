@@ -19,13 +19,13 @@ Install **PyTorch** through pip.
 **For Aarch64:**
 
 ```bash
-pip3 install torch==2.9.0
+pip3 install torch==2.9.1
 ```
 
 **For x86:**
 
 ```bash
-pip3 install torch==2.9.0+cpu  --index-url https://download.pytorch.org/whl/cpu
+pip3 install torch==2.9.1+cpu  --index-url https://download.pytorch.org/whl/cpu
 ```
 
 2. **Install torch-npu dependencies**
@@ -41,15 +41,15 @@ If the installation fails, use the download link or visit the [PyTorch official 
 
 | OS arch | Python version | link                                                                                                                                                                          |
 |---------|----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| x86     | Python3.10     | [link](https://download.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp310-cp310-manylinux_2_28_x86_64.whl#sha256=bd2a257e670ede9fc01c6d76dccdc473040913b8e9328169bf177dbdc38e2484)  |
-| x86     | Python3.11     | [link](https://download.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=add3e93ecc1eeaa6853f6a973ce60ffb3cb14ed2e80f5055e139b09385dce0a7)  |
-| aarch64 | Python3.10     | [link](https://download.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp310-cp310-manylinux_2_28_aarch64.whl#sha256=b224792ea567b52c7f1ce1d789567f6920e06fd3b339fa1e1b05948845f783ad) |
-| aarch64 | Python3.11     | [link](https://download.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl#sha256=da77341ccaba31762d9238b0942c165c4582a26818f3045b052b39cebdd7ad9d) |
+| x86     | Python3.10     | [link](https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp310-cp310-manylinux_2_28_x86_64.whl#sha256=7210713b66943fdbfcc237b2e782871b649123ac5d29f548ce8c85be4223ab38)  |
+| x86     | Python3.11     | [link](https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=3de2adb9b4443dc9210ef1f1b16da3647ace53553166d6360bbbd7edd6f16e4d)  |
+| aarch64 | Python3.10     | [link](https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp310-cp310-manylinux_2_28_aarch64.whl#sha256=10866c8a48c4aa5ae3f48538dc8a055b99c57d9c6af2bf5dd715374d9d6ddca3) |
+| aarch64 | Python3.11     | [link](https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl#sha256=0e611cfb16724e62252b67d31073bc5c490cb83e92ecdc1192762535e0e44487) |
 
 3. **Install torch-npu**
 
 ```
-pip3 install torch-npu==2.9.0rc1
+pip3 install torch-npu==2.9.1
 
 ```
 
@@ -60,7 +60,7 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
 1. **Clone torch-npu**
 
    ```
-   git clone https://gitcode.com/Ascend/pytorch.git -b v2.9.0-7.3.0 --depth 1
+   git clone https://gitcode.com/Ascend/pytorch.git -b v2.9.1 --depth 1
    ```
 
 2. **Build Docker Image**
@@ -144,6 +144,7 @@ Refer to [API of Ascend Extension for PyTorch](docs/api/torch_npu_apis.md) for m
 | PyTorch2.7.1    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 | PyTorch2.8.0    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 | PyTorch2.9.0    | Python3.10.x,Python3.11.x                                 |
+| PyTorch2.9.1    | Python3.10.x,Python3.11.x                                 |
 
 
 ## Ascend Auxiliary Software
