@@ -16,9 +16,9 @@ import torch
 from typing import Any, Callable, TYPE_CHECKING
 
 from .schema import Patcher, CompileSession, GraphContext, _GLOBAL_CTX, \
-    KernelInfo, ValidationReport
+    KernelInfo, ValidationReport, GraphReport
 from .comparator import TensorComparator
-from .report import ConsoleReporter
+from .report import ConsoleReporter, build_annotated_gm_source
 from . import hooks as _hooks
 from . import eager as _eager
 from . import kernel_validation as _kv
@@ -89,9 +89,6 @@ class PrecisionSession:
         _GLOBAL_CTX.current_graph = None
         _GLOBAL_CTX.capture_active = False
 
-        if self._compile_session:
-            self._print_compile_summary()
-
     # ------------------------------------------------------------------
     # Validation entry points
     # ------------------------------------------------------------------
@@ -160,7 +157,7 @@ class PrecisionSession:
             f"{len(all_kernels)} compile-time KernelInfo schemas"
         )
 
-        kernel_results = _kv.match_and_validate(
+        kernel_reports = _kv.match_and_validate(
             self._compile_session,
             all_kernels,
             captor.captures,
@@ -170,12 +167,37 @@ class PrecisionSession:
             self._find_graph_context,
         )
 
+        kernel_by_graph: dict[int, list] = {}
+        for kr in kernel_reports:
+            graph_id = self._graph_id_for_kernel_id(kr.kernel_id)
+            kernel_by_graph.setdefault(graph_id, []).append(kr)
+
+        graph_reports: list[GraphReport] = []
+        for g_ctx in self._compile_session.graphs:
+            gm_source = build_annotated_gm_source(g_ctx)
+            g_kernel_reports = kernel_by_graph.get(g_ctx.graph_id, [])
+            graph_reports.append(GraphReport(
+                graph_id=g_ctx.graph_id,
+                graph_name=g_ctx.graph_name,
+                graph_type=g_ctx.graph_type,
+                kernel_count=len(g_ctx.kernels),
+                annotated_gm_source=gm_source,
+                kernel_reports=g_kernel_reports,
+            ))
+
+        flat_results = []
+        for kr in kernel_reports:
+            for oc in kr.output_comparisons:
+                oc.warning = kr.warning
+                flat_results.append(oc)
+
         report = ValidationReport(
             accelerator=self._accelerator.name,
             timestamp=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             atol=self.atol,
             rtol=self.rtol,
-            kernel_results=kernel_results,
+            kernel_results=flat_results,
+            graph_reports=graph_reports,
         )
         report.update_summary()
 
@@ -220,23 +242,16 @@ class PrecisionSession:
             return BACKEND_REGISTRY[self._accelerator_spec]()
         return self._accelerator_spec
 
-    def _print_compile_summary(self):
-        session = self._compile_session
-        if session is None:
-            return
-        print("\n=== Compile-Time Analysis Complete ===")
-        for g_ctx in session.graphs:
-            buf_count = len(g_ctx.buffer_values)
-            print(
-                f"Graph {g_ctx.graph_id} ({g_ctx.graph_type}): "
-                f"{len(g_ctx.kernels)} kernels, {buf_count} buffer values"
-            )
-            for kernel in g_ctx.kernels:
-                print(
-                    f"  - {kernel.kernel_id}: "
-                    f"in_bufs={kernel._input_buffer_names} "
-                    f"out_bufs={kernel._output_buffer_names}"
-                )
+    @staticmethod
+    def _graph_id_for_kernel_id(kernel_id: str) -> int:
+        """Extract graph_id from kernel_id like 'kernel_0_3'."""
+        parts = kernel_id.split("_")
+        if len(parts) >= 2:
+            try:
+                return int(parts[1])
+            except ValueError:
+                pass
+        return 0
 
     def _disable_inductor_cache(self):
         try:

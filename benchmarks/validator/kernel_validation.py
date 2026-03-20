@@ -14,6 +14,7 @@ from collections import defaultdict, deque
 from .schema import (
     CompileSession, GraphContext, KernelInfo,
     ComparisonResult, CaptureRecord,
+    InputComparisonResult, KernelReport,
 )
 from .comparator import TensorComparator
 from .eager import migrate_capture_to_device, debug_input_similarity
@@ -32,7 +33,7 @@ def match_and_validate(
     comparator: TensorComparator,
     cpu_offload: bool,
     find_graph_fn: Callable[[KernelInfo], GraphContext | None],
-) -> list[ComparisonResult]:
+) -> list[KernelReport]:
     """Match runtime captures to compile-time KernelInfos by kernel_name,
     then validate each kernel in isolation via input replacement + re-execution.
 
@@ -55,7 +56,7 @@ def match_and_validate(
     if is_dynamic:
         original_queues = {k: list(v) for k, v in kernel_queues.items()}
 
-    results: list[ComparisonResult] = []
+    kernel_reports: list[KernelReport] = []
     matched_count = 0
     unmatched_captures: list[CaptureRecord] = []
 
@@ -76,10 +77,10 @@ def match_and_validate(
             )
 
             g_ctx = find_graph_fn(kernel)
-            kernel_cmp = validate_kernel(
+            kr = validate_kernel(
                 kernel, capture, g_ctx, captor, comparator, cpu_offload
             )
-            results.extend(kernel_cmp)
+            kernel_reports.append(kr)
         else:
             unmatched_captures.append(capture)
 
@@ -100,7 +101,7 @@ def match_and_validate(
     if unmatched_kernels:
         print(f"  {len(unmatched_kernels)} KernelInfos never executed")
 
-    return results
+    return kernel_reports
 
 
 # ------------------------------------------------------------------
@@ -114,39 +115,39 @@ def validate_kernel(
     captor: Any,
     comparator: TensorComparator,
     cpu_offload: bool,
-) -> list[ComparisonResult]:
+) -> KernelReport:
     """Validate a single kernel via input replacement + re-execution."""
     kernel_name = kernel.kernel_name or ""
     graph_type = kernel.graph_type
-    results: list[ComparisonResult] = []
+    output_results: list[ComparisonResult] = []
+    input_cmps: list[InputComparisonResult] = []
 
-    if g_ctx is None or not g_ctx.buffer_values:
-        results.append(ComparisonResult(
+    def _make_skip_report(reason: str) -> KernelReport:
+        skip_cmp = ComparisonResult(
             kernel_id=kernel.kernel_id, output_idx=0,
             ref_provider="eager_buffer", status="SKIP",
             kernel_name=kernel_name, graph_type=graph_type,
-            reason="no buffer values available",
-        ))
-        return results
+            reason=reason,
+        )
+        return KernelReport(
+            kernel_id=kernel.kernel_id,
+            kernel_name=kernel_name,
+            graph_type=graph_type,
+            in_bufs=list(kernel._input_buffer_names),
+            out_bufs=list(kernel._output_buffer_names),
+            output_comparisons=[skip_cmp],
+            status="SKIP",
+        )
+
+    if g_ctx is None or not g_ctx.buffer_values:
+        return _make_skip_report("no buffer values available")
 
     arg_to_buffer = kernel._arg_to_buffer
     if not arg_to_buffer:
-        results.append(ComparisonResult(
-            kernel_id=kernel.kernel_id, output_idx=0,
-            ref_provider="eager_buffer", status="SKIP",
-            kernel_name=kernel_name, graph_type=graph_type,
-            reason="no arg_to_buffer mapping",
-        ))
-        return results
+        return _make_skip_report("no arg_to_buffer mapping")
 
     if not kernel._input_buffer_names:
-        results.append(ComparisonResult(
-            kernel_id=kernel.kernel_id, output_idx=0,
-            ref_provider="eager_buffer", status="SKIP",
-            kernel_name=kernel_name, graph_type=graph_type,
-            reason="initialization kernel (no input buffers)",
-        ))
-        return results
+        return _make_skip_report("initialization kernel (no input buffers)")
 
     if cpu_offload:
         migrate_capture_to_device(capture, g_ctx)
@@ -155,10 +156,11 @@ def validate_kernel(
         kernel, capture, g_ctx, captor
     )
 
-    if reexec_result is not None:
-        reexec_outputs, unreplaced_bufs, inout_output_bufs = reexec_result
+    warning: str | None = None
 
-        warning: str | None = None
+    if reexec_result is not None:
+        reexec_outputs, unreplaced_bufs, inout_output_bufs, input_cmps = reexec_result
+
         if unreplaced_bufs:
             warning = (
                 f"partial input replacement: buffers {unreplaced_bufs} "
@@ -170,9 +172,9 @@ def validate_kernel(
                 buf_name in inout_output_bufs
                 and "embedding_dense_backward" in (kernel_name or "")
             ):
-                results.append(ComparisonResult(
+                output_results.append(ComparisonResult(
                     kernel_id=kernel.kernel_id,
-                    output_idx=len(results),
+                    output_idx=len(output_results),
                     ref_provider="eager_buffer",
                     status="SKIP",
                     kernel_name=kernel_name,
@@ -186,9 +188,9 @@ def validate_kernel(
 
             ref = g_ctx.buffer_values.get(buf_name)
             if ref is None:
-                results.append(ComparisonResult(
+                output_results.append(ComparisonResult(
                     kernel_id=kernel.kernel_id,
-                    output_idx=len(results),
+                    output_idx=len(output_results),
                     ref_provider="eager_buffer", status="SKIP",
                     kernel_name=kernel_name, graph_type=graph_type,
                     reason=f"no eager ref for output buffer {buf_name}",
@@ -204,9 +206,9 @@ def validate_kernel(
                 f"orig_strides={orig_strides}"
             )
             if ref.numel() != actual.numel():
-                results.append(ComparisonResult(
+                output_results.append(ComparisonResult(
                     kernel_id=kernel.kernel_id,
-                    output_idx=len(results),
+                    output_idx=len(output_results),
                     ref_provider="eager_buffer", status="SKIP",
                     kernel_name=kernel_name, graph_type=graph_type,
                     reason=f"numel mismatch: ref={ref.numel()} actual={actual.numel()}",
@@ -226,27 +228,49 @@ def validate_kernel(
 
             cmp = comparator.compare(
                 ref, actual,
-                kernel.kernel_id, len(results),
+                kernel.kernel_id, len(output_results),
                 ref_provider="eager_buffer",
                 kernel_name=kernel_name,
             )
             cmp.graph_type = graph_type
-            cmp.warning = warning
-            results.append(cmp)
+            output_results.append(cmp)
     else:
-        results.extend(
+        output_results.extend(
             direct_compare(kernel, capture, g_ctx, comparator)
         )
 
-    if not results:
-        results.append(ComparisonResult(
+    if not output_results:
+        output_results.append(ComparisonResult(
             kernel_id=kernel.kernel_id, output_idx=0,
             ref_provider="eager_buffer", status="SKIP",
             kernel_name=kernel_name, graph_type=graph_type,
             reason="no output buffers to compare",
         ))
 
-    return results
+    overall = _derive_kernel_status(output_results)
+
+    return KernelReport(
+        kernel_id=kernel.kernel_id,
+        kernel_name=kernel_name,
+        graph_type=graph_type,
+        in_bufs=list(kernel._input_buffer_names),
+        out_bufs=list(kernel._output_buffer_names),
+        input_comparisons=input_cmps,
+        output_comparisons=output_results,
+        warning=warning,
+        status=overall,
+    )
+
+
+def _derive_kernel_status(results: list[ComparisonResult]) -> str:
+    """Derive overall kernel status from individual output comparison results."""
+    if any(r.status == "FAIL" for r in results):
+        return "FAIL"
+    if any(r.status == "ERROR" for r in results):
+        return "ERROR"
+    if all(r.status == "SKIP" for r in results):
+        return "SKIP"
+    return "PASS"
 
 
 # ------------------------------------------------------------------
@@ -258,11 +282,11 @@ def reexecute_with_eager_inputs(
     capture: CaptureRecord,
     g_ctx: GraphContext,
     captor: Any,
-) -> tuple[dict[str, torch.Tensor], list[str], set[str]] | None:
+) -> tuple[dict[str, torch.Tensor], list[str], set[str], list[InputComparisonResult]] | None:
     """Re-execute a kernel with eager reference values as inputs.
 
-    Returns ``(output_dict, unreplaced_bufs, inout_output_bufs)`` on success,
-    or ``None`` if re-execution infrastructure is unavailable.
+    Returns ``(output_dict, unreplaced_bufs, inout_output_bufs, input_comparisons)``
+    on success, or ``None`` if re-execution infrastructure is unavailable.
     """
     if (
         capture._raw_args is None
@@ -381,6 +405,7 @@ def reexecute_with_eager_inputs(
     try:
         new_args = list(capture._raw_args)
         unreplaced_bufs: list[str] = []
+        input_comparisons: list[InputComparisonResult] = []
 
         for j, arg_name in enumerate(capture.input_arg_names):
             input_buf = inplace_input_map.get(arg_name)
@@ -403,6 +428,13 @@ def reexecute_with_eager_inputs(
                     f"[ReExec] {kernel.kernel_id}: input {arg_name} "
                     f"→ buf={buf_name}, no eager ref, keeping runtime value"
                 )
+                input_comparisons.append(InputComparisonResult(
+                    arg_name=arg_name,
+                    buf_name=buf_name,
+                    shape=list(raw_arg.shape),
+                    dtype=str(raw_arg.dtype),
+                    status="kept_runtime",
+                ))
                 if j < len(capture.input_tensors):
                     new_args[idx] = capture.input_tensors[j].clone()
                 else:
@@ -417,6 +449,13 @@ def reexecute_with_eager_inputs(
                     f"[ReExec] {kernel.kernel_id}: input {arg_name} "
                     f"dtype mismatch eager={eager_t.dtype} raw={raw_arg.dtype}, keeping runtime"
                 )
+                input_comparisons.append(InputComparisonResult(
+                    arg_name=arg_name,
+                    buf_name=buf_name,
+                    shape=list(raw_arg.shape),
+                    dtype=str(raw_arg.dtype),
+                    status="kept_runtime",
+                ))
                 new_args[idx] = raw_arg.clone()
                 continue
 
@@ -426,6 +465,13 @@ def reexecute_with_eager_inputs(
                     f"[ReExec] {kernel.kernel_id}: input {arg_name} "
                     f"numel mismatch eager={eager_t.numel()} raw={raw_arg.numel()}, keeping runtime"
                 )
+                input_comparisons.append(InputComparisonResult(
+                    arg_name=arg_name,
+                    buf_name=buf_name,
+                    shape=list(raw_arg.shape),
+                    dtype=str(raw_arg.dtype),
+                    status="kept_runtime",
+                ))
                 new_args[idx] = raw_arg.clone()
                 continue
 
@@ -450,10 +496,18 @@ def reexecute_with_eager_inputs(
                 )
                 target.copy_(src)
 
+            runtime_t = (
+                capture.input_tensors[j] if j < len(capture.input_tensors)
+                else raw_arg
+            )
+            icmp = _compute_input_comparison(
+                arg_name, buf_name, runtime_t, target
+            )
+            input_comparisons.append(icmp)
+
             debug_input_similarity(
                 kernel.kernel_id, arg_name, buf_name,
-                capture.input_tensors[j] if j < len(capture.input_tensors) else raw_arg,
-                target,
+                runtime_t, target,
             )
             new_args[idx] = target
 
@@ -504,11 +558,58 @@ def reexecute_with_eager_inputs(
                 f"unreplaced={unreplaced_bufs}"
             )
 
-        return result, unreplaced_bufs, inout_output_bufs
+        return result, unreplaced_bufs, inout_output_bufs, input_comparisons
 
     except Exception as e:
         dbg(f"[ReExec] {kernel.kernel_id}: failed: {e}")
         return None
+
+
+# ------------------------------------------------------------------
+# Input comparison helper
+# ------------------------------------------------------------------
+
+def _compute_input_comparison(
+    arg_name: str,
+    buf_name: str | None,
+    runtime_input: torch.Tensor,
+    eager_replacement: torch.Tensor,
+) -> InputComparisonResult:
+    """Compute comparison metrics between runtime input and eager replacement."""
+    try:
+        rt = runtime_input.float()
+        eg = eager_replacement.float()
+        if rt.shape != eg.shape:
+            if rt.numel() == eg.numel():
+                eg = eg.reshape(rt.shape)
+            else:
+                return InputComparisonResult(
+                    arg_name=arg_name, buf_name=buf_name,
+                    shape=list(runtime_input.shape),
+                    dtype=str(runtime_input.dtype),
+                    status="replaced",
+                )
+        diff = (rt - eg).abs()
+        max_abs = diff.max().item()
+        mean_abs = diff.mean().item()
+        denom = eg.abs().clamp(min=1e-12)
+        max_rel = (diff / denom).max().item()
+        return InputComparisonResult(
+            arg_name=arg_name, buf_name=buf_name,
+            shape=list(runtime_input.shape),
+            dtype=str(runtime_input.dtype),
+            max_abs_diff=max_abs,
+            mean_abs_diff=mean_abs,
+            max_rel_diff=max_rel,
+            status="replaced",
+        )
+    except Exception:
+        return InputComparisonResult(
+            arg_name=arg_name, buf_name=buf_name,
+            shape=list(runtime_input.shape),
+            dtype=str(runtime_input.dtype),
+            status="replaced",
+        )
 
 
 # ------------------------------------------------------------------

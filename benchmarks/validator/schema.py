@@ -117,6 +117,47 @@ class ComparisonResult:
 
 
 @dataclass
+class InputComparisonResult:
+    """Comparison result for a single kernel input tensor (eager vs runtime)."""
+
+    arg_name: str
+    buf_name: str | None = None
+    shape: list[int] = field(default_factory=list)
+    dtype: str = ""
+    max_abs_diff: float = 0.0
+    mean_abs_diff: float = 0.0
+    max_rel_diff: float = 0.0
+    status: str = "replaced"  # "replaced" | "kept_runtime"
+
+
+@dataclass
+class KernelReport:
+    """Aggregated report for a single kernel (all inputs + outputs)."""
+
+    kernel_id: str
+    kernel_name: str
+    graph_type: str
+    in_bufs: list[str] = field(default_factory=list)
+    out_bufs: list[str] = field(default_factory=list)
+    input_comparisons: list[InputComparisonResult] = field(default_factory=list)
+    output_comparisons: list[ComparisonResult] = field(default_factory=list)
+    warning: str | None = None
+    status: str = "PASS"  # PASS / FAIL / SKIP / ERROR
+
+
+@dataclass
+class GraphReport:
+    """Report for a single computation graph (metadata + kernel reports)."""
+
+    graph_id: int
+    graph_name: str | None
+    graph_type: str
+    kernel_count: int
+    annotated_gm_source: str
+    kernel_reports: list[KernelReport] = field(default_factory=list)
+
+
+@dataclass
 class ValidationReport:
     """Complete validation report containing all comparison results."""
 
@@ -126,6 +167,7 @@ class ValidationReport:
     rtol: float
 
     kernel_results: list[ComparisonResult] = field(default_factory=list)
+    graph_reports: list[GraphReport] = field(default_factory=list)
 
     total: int = 0
     passed: int = 0
@@ -146,6 +188,7 @@ class GraphContext:
 
     def __init__(self, graph_id: int):
         self.graph_id = graph_id
+        self.graph_name: str | None = None
         self.kernels: list[KernelInfo] = []
         self.kernel_count: int = 0
         self.graph_module: Any | None = None

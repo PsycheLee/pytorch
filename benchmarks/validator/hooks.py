@@ -68,6 +68,13 @@ def install_graph_hook(patcher: Patcher, cpu_offload: bool):
         g_ctx.is_inference = getattr(gl_self, "is_inference", False)
         g_ctx.graph_type = gl_self.get_training_phase()
 
+        graph_name = getattr(gl_self, "name", None)
+        aot_id = getattr(gl_self, "aot_id", None)
+        if graph_name is not None and aot_id is not None:
+            g_ctx.graph_name = f"{graph_name}.{aot_id}"
+        elif graph_name is not None:
+            g_ctx.graph_name = graph_name
+
         dbg(
             f"[GraphLowering.__init__] graph_id={g_ctx.graph_id}, "
             f"type={g_ctx.graph_type}, nodes={sum(1 for _ in gm.graph.nodes)}"
