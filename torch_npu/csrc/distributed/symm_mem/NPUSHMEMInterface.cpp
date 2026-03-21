@@ -10,7 +10,7 @@ namespace symmetric_memory {
   REGISTER_FUNCTION(libshmem, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName)           \
-  GET_FUNCTION(libshmem, funcName)
+  TORCH_NPU_GET_FUNCTION(libshmem, funcName)
 
 REGISTER_LIBRARY(libshmem)
 LOAD_FUNCTION(aclshmemx_set_conf_store_tls)

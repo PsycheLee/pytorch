@@ -16,7 +16,7 @@ namespace at_npu
   REGISTER_FUNCTION(libacl_op_compiler, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName) \
-  GET_FUNCTION(libacl_op_compiler, funcName)
+  TORCH_NPU_GET_FUNCTION(libacl_op_compiler, funcName)
 
     REGISTER_LIBRARY(libacl_op_compiler)
     LOAD_FUNCTION(aclSetCompileopt)
@@ -172,7 +172,7 @@ aclError AclrtSetSysParamOpt(aclSysParamOpt opt, int64_t value)
 
 #undef GET_OPBASE_FUNC
 #define GET_OPBASE_FUNC(funcName) \
-  GET_FUNCTION(libnnopbase, funcName)
+  TORCH_NPU_GET_FUNCTION(libnnopbase, funcName)
 
 REGISTER_LIBRARY(libnnopbase)
 LOAD_OPBASE_FUNCTION(aclDestroyAclOpExecutor)

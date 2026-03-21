@@ -21,7 +21,7 @@ namespace acl {
     REGISTER_FUNCTION(libascendcl, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName)           \
-    GET_FUNCTION(libascendcl, funcName)
+    TORCH_NPU_GET_FUNCTION(libascendcl, funcName)
 
 REGISTER_LIBRARY(libascendcl)
 LOAD_FUNCTION(aclGetRecentErrMsg)

@@ -23,28 +23,28 @@ void ValidPathCheck(const std::string& file_path)
     }
 }
 
-REGISTER_OPTION_HOOK(autotune, [](const std::string& val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(autotune, [](const std::string& val) {
   if (val == "enable") {
     at_npu::native::aoe::aoe_manager().EnableAoe();
   }
 })
 
-REGISTER_OPTION_HOOK(autotunegraphdumppath, [](const std::string& val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(autotunegraphdumppath, [](const std::string& val) {
     ValidPathCheck(val);
     at_npu::native::aoe::aoe_manager().SetDumpGraphPath(val);
 })
 
-REGISTER_OPTION_INIT_BY_ENV(bmmv2_enable)
-REGISTER_OPTION_BOOL_FUNCTION(CheckBmmV2Enable, bmmv2_enable, "0", "1")
+TORCH_NPU_REGISTER_OPTION_INIT_BY_ENV(bmmv2_enable)
+TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION(CheckBmmV2Enable, bmmv2_enable, "0", "1")
 
-REGISTER_OPTION_HOOK(mdldumpswitch, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(mdldumpswitch, [](const std::string &val) {
   if (val == "enable") {
     aclmdlInitDump();
   } else {
     aclmdlFinalizeDump();
   }
 })
-REGISTER_OPTION_HOOK(mdldumpconfigpath, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(mdldumpconfigpath, [](const std::string &val) {
   aclmdlSetDump(val.c_str());
 })
 
@@ -65,8 +65,8 @@ bool CheckJitDisableInner()
     return false;
 }
 
-REGISTER_OPTION_CACHE(bool, isJitDisable, CheckJitDisableInner)
-REGISTER_OPTION_HOOK(jitCompile, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_CACHE(bool, isJitDisable, CheckJitDisableInner)
+TORCH_NPU_REGISTER_OPTION_HOOK(jitCompile, [](const std::string &val) {
     auto acl_op_init_mode = c10_npu::option::OptionsManager::GetAclOpInitMode();
     if (acl_op_init_mode == 0) {
         NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, val.c_str()));
@@ -80,7 +80,7 @@ REGISTER_OPTION_HOOK(jitCompile, [](const std::string &val) {
     SET_OPTION_WITH_CACHE(isJitDisable, ("disable" == val) ? true : false);
 })
 
-REGISTER_OPTION_HOOK(jitCompileInit, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(jitCompileInit, [](const std::string &val) {
     SET_OPTION_WITH_CACHE(isJitDisable, ("disable" == val) ? true : false);
 })
 
@@ -89,26 +89,26 @@ bool CheckJitDisable()
     return GET_OPTION_WITH_CACHE(isJitDisable);
 }
 
-REGISTER_OPTION_HOOK(ACL_OP_DEBUG_LEVEL, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ACL_OP_DEBUG_LEVEL, [](const std::string &val) {
   NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_OP_DEBUG_LEVEL, val.c_str()));
 })
-REGISTER_OPTION_HOOK(ACL_DEBUG_DIR, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ACL_DEBUG_DIR, [](const std::string &val) {
   NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_DEBUG_DIR, val.c_str()));
 })
 
-REGISTER_OPTION_HOOK(ACL_OP_COMPILER_CACHE_MODE, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ACL_OP_COMPILER_CACHE_MODE, [](const std::string &val) {
   NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_OP_COMPILER_CACHE_MODE, val.c_str()));
 })
 
-REGISTER_OPTION_HOOK(ACL_OP_COMPILER_CACHE_DIR, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ACL_OP_COMPILER_CACHE_DIR, [](const std::string &val) {
   NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_OP_COMPILER_CACHE_DIR, val.c_str()));
 })
 
-REGISTER_OPTION_HOOK(ACL_AICORE_NUM, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ACL_AICORE_NUM, [](const std::string &val) {
   NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_AICORE_NUM, val.c_str()));
 })
 
-REGISTER_OPTION_HOOK(ACL_PRECISION_MODE, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ACL_PRECISION_MODE, [](const std::string &val) {
   NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, val.c_str()));
 })
 
@@ -133,25 +133,25 @@ bool IsAllowFP32ToFP16()
     return is_allow_fp32_to_fp16;
 }
 
-REGISTER_OPTION_HOOK(ACL_OP_SELECT_IMPL_MODE, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ACL_OP_SELECT_IMPL_MODE, [](const std::string &val) {
   NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_OP_SELECT_IMPL_MODE, val.c_str()));
 })
 
-REGISTER_OPTION_HOOK(ACL_OPTYPELIST_FOR_IMPLMODE, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ACL_OPTYPELIST_FOR_IMPLMODE, [](const std::string &val) {
   NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_OPTYPELIST_FOR_IMPLMODE, val.c_str()));
 })
 
-REGISTER_OPTION_HOOK(NPU_FUZZY_COMPILE_BLACKLIST, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(NPU_FUZZY_COMPILE_BLACKLIST, [](const std::string &val) {
   ForceJitCompileList::GetInstance().RegisterJitlist(val);
 })
 
-REGISTER_OPTION_HOOK(FORCE_ACLNN_OP_LIST, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(FORCE_ACLNN_OP_LIST, [](const std::string &val) {
   ForceAclnn::GetInstance().RegisterOp(val);
 })
 
-REGISTER_OPTION_BOOL_FUNCTION(CheckOpHookEnableInner, OP_HOOK_ENABLE, "disable", "enable")
-REGISTER_OPTION_CACHE(bool, isOpHookEnable, CheckOpHookEnableInner)
-REGISTER_OPTION_HOOK(OP_HOOK_ENABLE, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION(CheckOpHookEnableInner, OP_HOOK_ENABLE, "disable", "enable")
+TORCH_NPU_REGISTER_OPTION_CACHE(bool, isOpHookEnable, CheckOpHookEnableInner)
+TORCH_NPU_REGISTER_OPTION_HOOK(OP_HOOK_ENABLE, [](const std::string &val) {
     SET_OPTION_WITH_CACHE(isOpHookEnable, "enable" == val);
 })
 
@@ -160,19 +160,19 @@ bool CheckOpHookEnable()
     return GET_OPTION_WITH_CACHE(isOpHookEnable);
 }
 
-REGISTER_OPTION(MM_BMM_ND_ENABLE)
-REGISTER_OPTION_BOOL_FUNCTION_UNIQ(CheckMmBmmNDDisable, MM_BMM_ND_ENABLE, "enable", "disable")
+TORCH_NPU_REGISTER_OPTION(MM_BMM_ND_ENABLE)
+TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION_UNIQ(CheckMmBmmNDDisable, MM_BMM_ND_ENABLE, "enable", "disable")
 
-REGISTER_OPTION(ALLOW_INTERNAL_FORMAT)
-REGISTER_OPTION_BOOL_FUNCTION(CheckForbidInternalFormat, ALLOW_INTERNAL_FORMAT, "enable", "disable")
+TORCH_NPU_REGISTER_OPTION(ALLOW_INTERNAL_FORMAT)
+TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION(CheckForbidInternalFormat, ALLOW_INTERNAL_FORMAT, "enable", "disable")
 
-REGISTER_OPTION(STRONG_CONSISTENCY)
-REGISTER_OPTION_BOOL_FUNCTION(CheckStrongConsistency, STRONG_CONSISTENCY, "disable", "enable")
+TORCH_NPU_REGISTER_OPTION(STRONG_CONSISTENCY)
+TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION(CheckStrongConsistency, STRONG_CONSISTENCY, "disable", "enable")
 
-REGISTER_OPTION_INIT_BY_ENV(TORCH_NPU_USE_COMPATIBLE_IMPL)
-REGISTER_OPTION_BOOL_FUNCTION(CheckCompatibleImpl, TORCH_NPU_USE_COMPATIBLE_IMPL, "0", "1")
+TORCH_NPU_REGISTER_OPTION_INIT_BY_ENV(TORCH_NPU_USE_COMPATIBLE_IMPL)
+TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION(CheckCompatibleImpl, TORCH_NPU_USE_COMPATIBLE_IMPL, "0", "1")
 
-REGISTER_OPTION_HOOK(ALLOW_CONV_HF32, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ALLOW_CONV_HF32, [](const std::string &val) {
   static const std::string mm_hf32_option_name = "ALLOW_MATMUL_HF32";
   auto mm_hf32_val = c10_npu::option::GetOption(mm_hf32_option_name);
   // default value is False;
@@ -186,9 +186,9 @@ REGISTER_OPTION_HOOK(ALLOW_CONV_HF32, [](const std::string &val) {
   NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_ALLOW_HF32, allow_hf32.c_str()));
   ASCEND_LOGD("Set ACL option ACL_ALLOW_HF32 value to %s.", allow_hf32.c_str());
 })
-REGISTER_OPTION_BOOL_FUNCTION_ALL_CASE(IsAllowConvHF32, ALLOW_CONV_HF32, "enable", "disable", "enable")
+TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION_ALL_CASE(IsAllowConvHF32, ALLOW_CONV_HF32, "enable", "disable", "enable")
 
-REGISTER_OPTION_HOOK(ALLOW_MATMUL_HF32, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ALLOW_MATMUL_HF32, [](const std::string &val) {
   static const std::string conv_hf32_option_name = "ALLOW_CONV_HF32";
   auto conv_hf32_val = c10_npu::option::GetOption(conv_hf32_option_name);
   // default value is True;
@@ -202,15 +202,15 @@ REGISTER_OPTION_HOOK(ALLOW_MATMUL_HF32, [](const std::string &val) {
   NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_ALLOW_HF32, allow_hf32.c_str()));
   ASCEND_LOGD("Set ACL option ACL_ALLOW_HF32 value to %s.", allow_hf32.c_str());
 })
-REGISTER_OPTION_BOOL_FUNCTION(IsAllowMatmulHF32, ALLOW_MATMUL_HF32, "disable", "enable")
+TORCH_NPU_REGISTER_OPTION_BOOL_FUNCTION(IsAllowMatmulHF32, ALLOW_MATMUL_HF32, "disable", "enable")
 
-REGISTER_OPTION_HOOK(ACL_OP_DEBUG_OPTION, [](const std::string &val) {
+TORCH_NPU_REGISTER_OPTION_HOOK(ACL_OP_DEBUG_OPTION, [](const std::string &val) {
     NPU_CHECK_ERROR(at_npu::aclops::LazyAclopSet::LazyAclSetCompileopt(aclCompileOpt::ACL_OP_DEBUG_OPTION, val.c_str()));
     NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_ENABLE_DEBUG_KERNEL, 1));
     ASCEND_LOGD("Set ACL option ACL_OP_DEBUG_OPTION.");
 })
 
-REGISTER_OPTION(CUBE_MATH_TYPE)
+TORCH_NPU_REGISTER_OPTION(CUBE_MATH_TYPE)
 
 } // namespace env
 } // namespace native

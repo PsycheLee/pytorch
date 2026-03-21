@@ -14,7 +14,7 @@ namespace lccl {
   REGISTER_FUNCTION(liblcal, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName) \
-  GET_FUNCTION(liblcal, funcName)
+  TORCH_NPU_GET_FUNCTION(liblcal, funcName)
 
 REGISTER_LIBRARY(liblcal)
 LOAD_FUNCTION(LcalCommInitRankLocal)

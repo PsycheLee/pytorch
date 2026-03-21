@@ -93,7 +93,7 @@ public:
     static c10_npu::option::register_function::FunctionRegisterBuilder                             \
         register_function_##funcName(#soName, #funcName);
 
-#define GET_FUNCTION(soName, funcName)                                              \
+#define TORCH_NPU_GET_FUNCTION(soName, funcName)                                              \
     c10_npu::option::register_function::FunctionRegister::GetInstance()->Get(#soName, #funcName);
 
 } // namespace option

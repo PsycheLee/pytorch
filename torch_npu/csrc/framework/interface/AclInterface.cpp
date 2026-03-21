@@ -10,7 +10,7 @@ namespace native {
   REGISTER_FUNCTION(libascendcl, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName)              \
-  GET_FUNCTION(libascendcl, funcName)
+  TORCH_NPU_GET_FUNCTION(libascendcl, funcName)
 
 REGISTER_LIBRARY(libascendcl)
 LOAD_FUNCTION(aclGetRecentErrMsg)
@@ -176,7 +176,7 @@ aclError AclProfilingDestroyConfig(const aclprofConfig *profilerConfig)
 
 #undef GET_ASCEND_DUMP_FUNC
 #define GET_ASCEND_DUMP_FUNC(funcName) \
-  GET_FUNCTION(libascend_dump, funcName)
+  TORCH_NPU_GET_FUNCTION(libascend_dump, funcName)
 
 REGISTER_LIBRARY(libascend_dump)
 LOAD_ASCEND_DUMP_FUNCTION(aclopStartDumpArgs)

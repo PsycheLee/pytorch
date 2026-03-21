@@ -10,7 +10,7 @@ namespace opapi {
   REGISTER_FUNCTION(libopapi, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName)           \
-  GET_FUNCTION(libopapi, funcName)
+  TORCH_NPU_GET_FUNCTION(libopapi, funcName)
 
 REGISTER_LIBRARY(libopapi)
 LOAD_FUNCTION(aclnnSilentCheck)

@@ -10,7 +10,7 @@ namespace amlapi {
     REGISTER_FUNCTION(libascend_ml, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName)           \
-    GET_FUNCTION(libascend_ml, funcName)
+    TORCH_NPU_GET_FUNCTION(libascend_ml, funcName)
 
 REGISTER_LIBRARY(libascend_ml)
 LOAD_FUNCTION(AmlAicoreDetectOnline)

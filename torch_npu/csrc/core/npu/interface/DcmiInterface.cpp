@@ -11,7 +11,7 @@ namespace dcmi {
     REGISTER_FUNCTION(libdcmi, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName) \
-    GET_FUNCTION(libdcmi, funcName)
+    TORCH_NPU_GET_FUNCTION(libdcmi, funcName)
 
 REGISTER_LIBRARY(libdcmi)
 LOAD_FUNCTION(dcmi_get_affinity_cpu_info_by_device_id)
