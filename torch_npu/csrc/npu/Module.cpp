@@ -201,7 +201,14 @@ void initDeviceProperty(int64_t deviceid)
     } else {
         device_properties[deviceid].name = std::string(device_name);
     }
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    static const bool is_cann_900beta2 = IsGteCANNVersion("9.0.0.beta2", "CANN");
+    if (is_cann_900beta2) {
+        int64_t tmp_device_total = 0;
+        NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetDeviceInfo(static_cast<uint32_t>(deviceid), ACL_DEV_ATTR_TOTAL_GLOBAL_MEM_SIZE, &tmp_device_total));
+        device_total = static_cast<size_t>(tmp_device_total);
+    } else {
+        NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    }
     device_properties[deviceid].totalGlobalMem = device_total;
 
     NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_AI_CORE_NUM, &cube_core_num));
@@ -212,6 +219,15 @@ void initDeviceProperty(int64_t deviceid)
 
     NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_L2_SIZE, &L2_cache_size));
     device_properties[deviceid].L2_cache_size = L2_cache_size;
+
+    // Set multi_processor_count to vector_core_num for compatibility with DataParallel balance check
+    // Use vector_core_num as it represents the number of processing units similar to CUDA's multi_processor_count
+    if (vector_core_num > 0) {
+        device_properties[deviceid].multi_processor_count = static_cast<int>(vector_core_num);
+    } else if (cube_core_num > 0) {
+        // Fallback to cube_core_num if vector_core_num is not available
+        device_properties[deviceid].multi_processor_count = static_cast<int>(cube_core_num);
+    }
 
     if (c10_npu::acl::IsExistDeviceGetUuid()) {
         aclError err = c10_npu::acl::AclrtDeviceGetUuid(deviceid, &uuid);
@@ -417,6 +433,33 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             std::function<FuncType> func =
                 reinterpret_cast<FuncType*>(func_ptr);
             self.set_reset_peak_status_fn(func);
+        })
+        .def(
+        "set_begin_allocate_to_pool",
+        [](torch::npu::NPUPluggableAllocator::NPUPluggableAllocator& self,
+            uint64_t func_ptr) {
+            using FuncType = void(int, c10_npu::MempoolId_t, std::function<bool(aclrtStream)>);
+            std::function<FuncType> func =
+                 reinterpret_cast<FuncType*>(func_ptr);
+            self.set_begin_allocate_to_pool(func);
+        })
+        .def(
+        "set_end_allocate_to_pool_fn",
+        [](torch::npu::NPUPluggableAllocator::NPUPluggableAllocator& self,
+            uint64_t func_ptr) {
+            using FuncType = void(int, c10_npu::MempoolId_t);
+            std::function<FuncType> func =
+                 reinterpret_cast<FuncType*>(func_ptr);
+            self.set_end_allocate_to_pool_fn(func);
+        })
+        .def(
+        "set_release_pool",
+        [](torch::npu::NPUPluggableAllocator::NPUPluggableAllocator& self,
+            uint64_t func_ptr) {
+            using FuncType = void(int, c10_npu::MempoolId_t);
+            std::function<FuncType> func =
+                 reinterpret_cast<FuncType*>(func_ptr);
+            self.set_release_pool(func);
         });
 
     m.def(
@@ -439,6 +482,16 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             c10_npu::NPUCachingAllocator::beginAllocateToPool(
                 device, mempool_id, [stream](aclrtStream target) {
                 return target == stream;
+            });
+        });
+    m.def(
+        "_npu_beginAllocateCurrentThreadToPool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+            auto tid = std::this_thread::get_id();
+            c10_npu::NPUCachingAllocator::beginAllocateToPool(
+                device, mempool_id, [=](aclrtStream) {
+                    auto current_tid = std::this_thread::get_id();
+                    return current_tid == tid;
             });
         });
     m.def(
@@ -805,6 +858,10 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
     }
 
     c10_npu::clear_mem_uce_info();
+    if (c10_npu::ShouldAppendDeviceErrorVerbose()) {
+        (void)c10_npu::repair_device_error();
+        c10_npu::clear_device_error_info();
+    }
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::INIT);
     c10_npu::NPUCachingAllocator::cleanEvent();
     loggerRecovery->info("NPU restart device end, device is %d.", device);
@@ -1101,6 +1158,24 @@ PyObject *THNPModule_is_jit_compile_false_wrap(PyObject *self, PyObject *noargs)
             Py_RETURN_FALSE;
         }
     }
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_getMemoryFraction(PyObject* _unused, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    PyObject* device_o = nullptr;
+    if (!PyArg_ParseTuple(args, "O", &device_o)) {
+        THPUtils_invalidArguments(
+            args,
+            nullptr,
+            "get_memory_fraction",
+            1,
+            "(int device);");
+        return nullptr;
+    }
+    int64_t device_index = PyLong_AsLongLong(device_o);
+    return PyFloat_FromDouble(c10_npu::NPUCachingAllocator::getMemoryFraction(device_index));
     END_HANDLE_TH_ERRORS
 }
 
@@ -2268,6 +2343,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_eraseStream", (PyCFunction)THNPModule_npu_eraseStream_wrap, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_isCurrentStreamCapturing", (PyCFunction)THNPModule_isCurrentStreamCapturing_wrap, METH_NOARGS, nullptr},
     {"_npu_is_jit_compile_false", (PyCFunction)THNPModule_is_jit_compile_false_wrap, METH_NOARGS, nullptr},
+    {"_npu_getMemoryFraction", (PyCFunction) THNPModule_getMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
     {"_npu_hostEmptyCache", (PyCFunction) THNPModule_npu_hostEmptyCache, METH_NOARGS, nullptr},

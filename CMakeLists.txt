@@ -11,6 +11,7 @@ else()
 endif()
 
 project(TORCHNPU CXX C)
+add_compile_options(-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=)
 
 set(LINUX TRUE)
 set(CMAKE_INSTALL_MESSAGE NEVER)
@@ -119,8 +120,6 @@ endif()
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=pedantic")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=redundant-decls")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=old-style-cast")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -D__FILENAME__='\"$(notdir $(abspath $<))\"'")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-builtin-macro-redefined -D__FILE__='\"$(subst $(realpath ${CMAKE_SOURCE_DIR})/,,$(abspath $<))\"'")
 
 # These flags are not available in GCC-4.8.5. Set only when using clang.
 if ("${CMAKE_CXX_COMPILER_ID}" MATCHES "Clang")
@@ -231,9 +230,9 @@ set(CORE_SRCS)
 set(FRAMEWORK_SRCS)
 set(LOGGING_SRCS)
 set(INDUCTOR_SRCS)
+set(DIST_SRCS)
 
 if (NOT DEFINED BUILD_LIBTORCH)
-  set(DIST_SRCS)
   set(FLOP_SRCS)
   set(NPU_SRCS)
   set(PROF_SRCS)
@@ -254,9 +253,9 @@ add_subdirectory(${TORCHNPU_ROOT}/flopcount)
 add_subdirectory(${TORCHNPU_ROOT}/logging)
 add_subdirectory(${TORCHNPU_ROOT}/custom_dtype)
 add_subdirectory(${TORCHNPU_ROOT}/inductor)
+add_subdirectory(${TORCHNPU_ROOT}/distributed)
 
 if (NOT DEFINED BUILD_LIBTORCH)
-  add_subdirectory(${TORCHNPU_ROOT}/distributed)
   add_subdirectory(${TORCHNPU_ROOT}/npu)
   add_subdirectory(${TORCHNPU_ROOT}/profiler)
   add_subdirectory(${TORCHNPU_ROOT}/ipc)
@@ -282,7 +281,7 @@ if (DEFINED BUILD_TENSORPIPE)
 endif()
 
 if (DEFINED BUILD_LIBTORCH)
-  set(CPP_SRCS ${ATEN_SRCS} ${INDUCTOR_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${FLOP_SRCS} ${CUS_DTYPE_SRCS} ${FRAMEWORK_SRCS} ${LOGGING_SRCS} ${NPU_CPP_LIBS_SRCS})
+  set(CPP_SRCS ${ATEN_SRCS} ${INDUCTOR_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${DIST_SRCS} ${FLOP_SRCS} ${CUS_DTYPE_SRCS} ${FRAMEWORK_SRCS} ${LOGGING_SRCS} ${NPU_CPP_LIBS_SRCS} )
 else()
 # Compile code with pybind11
   set(CPP_SRCS ${ATEN_SRCS} ${INDUCTOR_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${DIST_SRCS} ${FLOP_SRCS} ${CUS_DTYPE_SRCS} ${LOGGING_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS} ${IPC_SRCS} ${UTILS_SRCS} ${SAN_SRCS} ${AFD_SRCS})
@@ -310,8 +309,6 @@ target_link_libraries(${PLUGIN_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/third_party/d
 
 link_directories(${PYTORCH_INSTALL_DIR}/lib)
 link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
-
-target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libhccl.so)
 
 if (NOT DEFINED BUILD_LIBTORCH)
   target_link_libraries(${PLUGIN_NAME} PUBLIC ${PYTORCH_INSTALL_DIR}/lib/libtorch_python.so)
