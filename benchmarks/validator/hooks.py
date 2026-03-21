@@ -190,15 +190,34 @@ def build_define_kernel_callback() -> Callable:
 
     Records kernel metadata (buffer names, arg_to_buffer) without
     performing any subgraph extraction or ref_func construction.
+
+    Supports both Triton backends (which pass ``node_schedule`` and
+    ``triton_kernel``) and MLIR/DVM backends (which pass
+    ``mlir_kernel`` and may cache ``node_schedule`` via the adapter).
     """
 
     def on_define_kernel(node_schedule, kernel_name, graph_context,
                         arg_fx_mapping=None, triton_kernel=None,
-                        arg_to_buffer=None):
+                        arg_to_buffer=None, mlir_kernel=None):
         try:
-            sched_nodes = [
-                item for item in node_schedule if hasattr(item, "node")
-            ]
+            # ----------------------------------------------------------
+            # Extract buffer names from node_schedule (works for all
+            # backends when node_schedule is available).
+            # ----------------------------------------------------------
+            if node_schedule is not None:
+                sched_nodes = [
+                    item for item in node_schedule if hasattr(item, "node")
+                ]
+            else:
+                sched_nodes = []
+
+            # Fallback: if node_schedule was not available but we have an
+            # mlir_kernel, extract scheduler nodes from it.
+            if not sched_nodes and mlir_kernel is not None:
+                snodes = getattr(mlir_kernel, "_snodes", None)
+                if snodes:
+                    sched_nodes = [s for s in snodes if hasattr(s, "node")]
+
             if not sched_nodes:
                 return
 
@@ -216,9 +235,13 @@ def build_define_kernel_callback() -> Callable:
             else:
                 output_buf_names = raw_output_buf_names
 
-            input_buf_names = []
+            # Use node_schedule if available; otherwise fall back to
+            # sched_nodes extracted from mlir_kernel._snodes.
+            schedule_items = node_schedule if node_schedule is not None else sched_nodes
+
+            input_buf_names: list[str] = []
             output_set = set(output_buf_names)
-            for item in node_schedule:
+            for item in schedule_items:
                 if not hasattr(item, "node"):
                     continue
                 rw = getattr(item, "read_writes", None)
@@ -235,6 +258,17 @@ def build_define_kernel_callback() -> Callable:
                 inplace_input_map = build_inplace_input_mapping(
                     triton_kernel, input_buf_names
                 )
+            elif mlir_kernel is not None:
+                mutated = getattr(mlir_kernel, "mutated_indices", None) or []
+                call_args = getattr(mlir_kernel, "_call_args", None) or []
+                num_outputs = getattr(mlir_kernel, "num_outputs", 0) or 0
+                num_inputs = len(call_args) - num_outputs
+                for idx in mutated:
+                    if idx < num_inputs and idx < len(call_args):
+                        arg_key = f"arg_{idx}"
+                        buf_name = call_args[idx]
+                        if isinstance(buf_name, str) and buf_name in set(input_buf_names):
+                            inplace_input_map[arg_key] = buf_name
 
             kernel = KernelInfo(
                 kernel_id=f"kernel_{graph_context.graph_id}_{graph_context.kernel_count}",

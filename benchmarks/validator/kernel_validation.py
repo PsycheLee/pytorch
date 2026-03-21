@@ -667,13 +667,21 @@ def direct_compare(
 # ------------------------------------------------------------------
 
 def build_idx_to_arg_name(capture: CaptureRecord) -> dict[int, str]:
-    """Build runtime_index -> arg_name mapping from triton signature."""
+    """Build runtime_index -> arg_name mapping.
+
+    For Triton backends, uses ``triton_meta['signature']`` to resolve
+    parameter names (``in_ptr0``, ``out_ptr0``, etc.).
+
+    For MLIR/DVM backends (no ``triton_meta``), falls back to positional
+    names ``arg_0``, ``arg_1``, ... derived from ``input_indices`` and
+    ``output_indices`` stored in the capture record.
+    """
     if capture.autotuner_ref is None:
-        return {}
+        return _build_positional_idx_to_name(capture)
 
     triton_meta = getattr(capture.autotuner_ref, "triton_meta", None)
     if not triton_meta or "signature" not in triton_meta:
-        return {}
+        return _build_positional_idx_to_name(capture)
 
     fn = getattr(capture.autotuner_ref, "fn", None)
     arg_names_list: list[str] | None = getattr(fn, "arg_names", None) if fn else None
@@ -692,6 +700,23 @@ def build_idx_to_arg_name(capture: CaptureRecord) -> dict[int, str]:
             pname = str(param_key)
         result[runtime_idx] = pname
         runtime_idx += 1
+    return result
+
+
+def _build_positional_idx_to_name(capture: CaptureRecord) -> dict[int, str]:
+    """Fallback for non-Triton backends: map every known index to ``arg_N``."""
+    result: dict[int, str] = {}
+    all_indices: set[int] = set()
+    if capture.input_indices:
+        all_indices.update(capture.input_indices)
+    if capture.output_indices:
+        all_indices.update(capture.output_indices)
+    if capture.input_arg_names and capture.input_indices:
+        for idx, name in zip(capture.input_indices, capture.input_arg_names):
+            result[idx] = name
+    for idx in all_indices:
+        if idx not in result:
+            result[idx] = f"arg_{idx}"
     return result
 
 

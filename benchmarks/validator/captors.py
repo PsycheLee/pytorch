@@ -252,3 +252,289 @@ class GPUTritonIOCaptor(IOCaptor):
         patcher.patch(CachingAutotuner, "run", hooked_run)
         return True
         
+
+class NPUMlirIOCaptor(IOCaptor):
+    """I/O captor for NPU MLIR kernels via ``NpuMlirCompiler.run()``.
+
+    Unlike Triton, MLIR packs args as ``[input_0, ..., output_0, ...]``
+    with ``self.num_outputs`` outputs at the tail.  Mutated (in-place)
+    buffers are tracked via ``self.mutated_indices``.
+    """
+
+    def install(self, patcher: Patcher) -> bool:
+        try:
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.mlir_compiler import (
+                NpuMlirCompiler,
+            )
+        except ImportError:
+            print("[NPUMlirIOCaptor] Cannot import NpuMlirCompiler, hook skipped")
+            return False
+
+        hooked_run = self._build_mlir_hooked_run(NpuMlirCompiler.run)
+        patcher.patch(NpuMlirCompiler, "run", hooked_run)
+        return True
+
+    def _build_mlir_hooked_run(self, original_run):
+        captor = self
+        captor._original_run_fn = original_run
+
+        def hooked_run(compiler_self, *args, **kwargs):
+            if not captor.active:
+                return original_run(compiler_self, *args, **kwargs)
+
+            kernel_name = getattr(compiler_self, "kernel_name", "unknown")
+            num_outputs = getattr(compiler_self, "num_outputs", 0)
+            mutated_indices = getattr(compiler_self, "mutated_indices", set()) or set()
+
+            if num_outputs > 0 and len(args) >= num_outputs:
+                num_inputs = len(args) - num_outputs
+                input_indices = list(range(num_inputs))
+                output_indices = list(range(num_inputs, len(args)))
+
+                input_tensors = [
+                    args[i].detach().clone()
+                    for i in input_indices
+                    if isinstance(args[i], torch.Tensor)
+                ]
+                input_arg_names = [f"arg_{i}" for i in input_indices if isinstance(args[i], torch.Tensor)]
+
+                for idx in mutated_indices:
+                    if idx < num_inputs and isinstance(args[idx], torch.Tensor):
+                        if idx not in output_indices:
+                            output_indices.append(idx)
+
+                raw_args = tuple(args)
+                result = original_run(compiler_self, *args, **kwargs)
+
+                output_tensors = [
+                    args[i].detach().clone()
+                    for i in output_indices
+                    if isinstance(args[i], torch.Tensor)
+                ]
+            else:
+                raw_args = None
+                tensor_indices = []
+                pre_clones = {}
+                for i, arg in enumerate(args):
+                    if isinstance(arg, torch.Tensor):
+                        tensor_indices.append(i)
+                        pre_clones[i] = arg.detach().clone()
+
+                result = original_run(compiler_self, *args, **kwargs)
+
+                input_tensors = []
+                output_tensors = []
+                input_arg_names = []
+                input_indices = []
+                output_indices = []
+                for i in tensor_indices:
+                    if torch.equal(pre_clones[i], args[i]):
+                        input_tensors.append(pre_clones[i])
+                        input_arg_names.append(f"arg_{i}")
+                        input_indices.append(i)
+                    else:
+                        output_tensors.append(args[i].detach().clone())
+                        output_indices.append(i)
+
+            _dbg_cap(
+                f"[NPUMlirIOCaptor] kernel={kernel_name}: "
+                f"{len(input_tensors)} inputs, {len(output_tensors)} outputs"
+            )
+
+            captor._record_capture(
+                kernel_name,
+                input_tensors,
+                output_tensors,
+                autotuner_ref=compiler_self,
+                input_indices=input_indices,
+                output_indices=output_indices,
+                raw_args=raw_args,
+                raw_kwargs=dict(kwargs) if kwargs else None,
+                input_arg_names=input_arg_names,
+            )
+            return result
+
+        return hooked_run
+
+
+class NPUDvmIOCaptor(IOCaptor):
+    """I/O captor for NPU DVM kernels.
+
+    DVM has two execution paths:
+
+    1. **Pure DVM** (``@dvm.kernel``): the decorated function's ``run()``
+       is called with ``[inputs..., outputs...]``, or ``__call__`` with
+       inputs only (outputs returned).
+    2. **FX fallback**: falls back to ``NpuMlirCompiler.run()``.
+
+    This captor hooks the ``dvm.kernel`` decorator to wrap both paths,
+    and also hooks ``NpuMlirCompiler.run`` for the fallback path.
+    """
+
+    def install(self, patcher: Patcher) -> bool:
+        installed = False
+
+        # Hook NpuMlirCompiler.run for FX-fallback DVM kernels
+        try:
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.mlir_compiler import (
+                NpuMlirCompiler,
+            )
+            mlir_hook = self._build_mlir_fallback_hooked_run(NpuMlirCompiler.run)
+            patcher.patch(NpuMlirCompiler, "run", mlir_hook)
+            installed = True
+        except ImportError:
+            _dbg_cap("[NPUDvmIOCaptor] NpuMlirCompiler not available, FX-fallback hook skipped")
+
+        # Hook dvm.kernel decorator for pure-DVM kernels
+        try:
+            import torch_npu._inductor.dvm as _dvm_mod
+            original_kernel_deco = _dvm_mod.kernel
+            captor = self
+
+            def patched_kernel_deco(*deco_args, **deco_kwargs):
+                original_decorator = original_kernel_deco(*deco_args, **deco_kwargs)
+
+                def wrapping_decorator(builder):
+                    fn = original_decorator(builder)
+                    kobj = getattr(fn, "kobj", None)
+                    fn_name = getattr(builder, "__name__", "unknown_dvm")
+
+                    original_fn = fn
+                    original_run = getattr(fn, "run", None)
+
+                    def hooked_call(*args, **kwargs):
+                        if not captor.active:
+                            return original_fn(*args, **kwargs)
+                        k_name = captor._resolve_dvm_kernel_name(kobj, fn_name)
+                        input_tensors = [
+                            a.detach().clone() for a in args if isinstance(a, torch.Tensor)
+                        ]
+                        outputs = original_fn(*args, **kwargs)
+                        if isinstance(outputs, torch.Tensor):
+                            output_tensors = [outputs.detach().clone()]
+                        elif isinstance(outputs, (tuple, list)):
+                            output_tensors = [
+                                o.detach().clone() for o in outputs if isinstance(o, torch.Tensor)
+                            ]
+                        else:
+                            output_tensors = []
+                        captor._record_capture(
+                            k_name, input_tensors, output_tensors,
+                            autotuner_ref=kobj,
+                        )
+                        return outputs
+
+                    def hooked_run(*args, **kwargs):
+                        if not captor.active:
+                            return original_run(*args, **kwargs)
+                        k_name = captor._resolve_dvm_kernel_name(kobj, fn_name)
+                        tensor_indices = []
+                        pre_clones = {}
+                        for i, arg in enumerate(args):
+                            if isinstance(arg, torch.Tensor):
+                                tensor_indices.append(i)
+                                pre_clones[i] = arg.detach().clone()
+
+                        original_run(*args, **kwargs)
+
+                        input_tensors = []
+                        output_tensors = []
+                        input_indices = []
+                        output_indices = []
+                        for i in tensor_indices:
+                            if torch.equal(pre_clones[i], args[i]):
+                                input_tensors.append(pre_clones[i])
+                                input_indices.append(i)
+                            else:
+                                output_tensors.append(args[i].detach().clone())
+                                output_indices.append(i)
+
+                        captor._record_capture(
+                            k_name, input_tensors, output_tensors,
+                            autotuner_ref=kobj,
+                            input_indices=input_indices,
+                            output_indices=output_indices,
+                        )
+
+                    hooked_call.run = hooked_run
+                    hooked_call.kobj = kobj
+                    return hooked_call
+
+                return wrapping_decorator
+
+            patcher.patch(_dvm_mod, "kernel", patched_kernel_deco)
+            installed = True
+        except ImportError:
+            _dbg_cap("[NPUDvmIOCaptor] dvm module not available, decorator hook skipped")
+
+        if not installed:
+            print("[NPUDvmIOCaptor] No hooks could be installed")
+        return installed
+
+    def _build_mlir_fallback_hooked_run(self, original_run):
+        """Reuse the MLIR-style hooked run for FX-fallback DVM kernels."""
+        captor = self
+        captor._original_run_fn = original_run
+
+        def hooked_run(compiler_self, *args, **kwargs):
+            if not captor.active:
+                return original_run(compiler_self, *args, **kwargs)
+
+            kernel_name = getattr(compiler_self, "kernel_name", "unknown")
+            num_outputs = getattr(compiler_self, "num_outputs", 0)
+
+            if num_outputs > 0 and len(args) >= num_outputs:
+                num_inputs = len(args) - num_outputs
+                input_tensors = [
+                    args[i].detach().clone()
+                    for i in range(num_inputs)
+                    if isinstance(args[i], torch.Tensor)
+                ]
+                raw_args = tuple(args)
+                result = original_run(compiler_self, *args, **kwargs)
+                output_tensors = [
+                    args[num_inputs + i].detach().clone()
+                    for i in range(num_outputs)
+                    if isinstance(args[num_inputs + i], torch.Tensor)
+                ]
+            else:
+                raw_args = None
+                tensor_indices = []
+                pre_clones = {}
+                for i, arg in enumerate(args):
+                    if isinstance(arg, torch.Tensor):
+                        tensor_indices.append(i)
+                        pre_clones[i] = arg.detach().clone()
+                result = original_run(compiler_self, *args, **kwargs)
+                input_tensors = []
+                output_tensors = []
+                for i in tensor_indices:
+                    if torch.equal(pre_clones[i], args[i]):
+                        input_tensors.append(pre_clones[i])
+                    else:
+                        output_tensors.append(args[i].detach().clone())
+
+            captor._record_capture(
+                kernel_name, input_tensors, output_tensors,
+                autotuner_ref=compiler_self,
+                raw_args=raw_args,
+            )
+            return result
+
+        return hooked_run
+
+    @staticmethod
+    def _resolve_dvm_kernel_name(kobj, fallback_name: str) -> str:
+        if kobj is not None:
+            # kernel_fullname carries the indexed name (e.g. "dvm_fused_sum_0")
+            # which matches the compile-time define_kernel name.
+            # kernel_name is the *short* name without numeric suffix
+            # (e.g. "dvm_fused_sum") and must NOT be used for matching.
+            fullname = getattr(kobj, "kernel_fullname", None)
+            if fullname:
+                return fullname
+        # DVM builder functions are named "{kernel_fullname}_build";
+        # strip the suffix so the runtime name matches compile-time.
+        if fallback_name.endswith("_build"):
+            return fallback_name[:-6]
+        return fallback_name

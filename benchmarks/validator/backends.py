@@ -67,6 +67,25 @@ def build_arg_to_buffer(triton_kernel) -> dict[str, str]:
     return mapping
 
 
+def build_mlir_arg_to_buffer(mlir_kernel) -> dict[str, str]:
+    """Build positional arg -> buffer name mapping from an NpuMlirKernel.
+
+    Unlike Triton kernels which use named args (``in_ptr0``, ``out_ptr0``),
+    MLIR kernels store buffer names in ``_call_args`` positionally:
+    ``[input_buf_0, ..., output_buf_0, ...]``.
+
+    Example return: ``{"arg_0": "buf3", "arg_1": "buf7"}``.
+    """
+    mapping: dict[str, str] = {}
+    call_args = getattr(mlir_kernel, "_call_args", None)
+    if not call_args:
+        return mapping
+    for i, buf_name in enumerate(call_args):
+        if isinstance(buf_name, str):
+            mapping[f"arg_{i}"] = buf_name
+    return mapping
+
+
 def build_inplace_input_mapping(
     triton_kernel,
     input_buffer_names: list[str],
@@ -206,6 +225,138 @@ class GPUTritonAdapter(BackendAdapter):
         return GPUTritonIOCaptor(cpu_offload=cpu_offload)
 
 
+class NPUMlirAdapter(BackendAdapter):
+    """Backend adapter for NPU MLIR (NpuMlirScheduling + NpuMlirCompiler).
+
+    Hooks ``codegen_node_schedule`` to cache ``node_schedule`` (which is NOT
+    passed to MLIR's ``define_kernel``), then hooks ``define_kernel`` to
+    extract kernel metadata using the cached schedule.
+    """
+
+    name = "npu_mlir"
+
+    def is_available(self) -> bool:
+        try:
+            import torch_npu  # noqa: F401
+            npu_backend = os.environ.get("TORCHINDUCTOR_NPU_BACKEND", "").lower()
+            return npu_backend in ("mlir", "")
+        except ImportError:
+            return False
+
+    def install_scheduling_hook(
+        self,
+        patcher: Patcher,
+        session: CompileSession,
+        on_define_kernel: Callable | None = None,
+    ) -> None:
+        try:
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.codegen.mlir import (
+                NpuMlirScheduling,
+            )
+        except ImportError:
+            print("[NPUMlirAdapter] Cannot import NpuMlirScheduling, scheduling hook skipped")
+            return
+
+        original_codegen = NpuMlirScheduling.codegen_node_schedule
+
+        def patched_codegen(self_sched, kernel_features, nodes):
+            self_sched._validator_node_schedule = kernel_features.node_schedule
+            return original_codegen(self_sched, kernel_features, nodes)
+
+        patcher.patch(NpuMlirScheduling, "codegen_node_schedule", patched_codegen)
+
+        original_define_kernel = NpuMlirScheduling.define_kernel
+
+        def patched_define_kernel(self_sched, src_code, mlir_kernel, traced_graph, mode=None):
+            kernel_name = original_define_kernel(
+                self_sched, src_code, mlir_kernel, traced_graph, mode,
+            )
+            if on_define_kernel is not None and _GLOBAL_CTX.current_graph is not None:
+                node_schedule = getattr(self_sched, "_validator_node_schedule", None)
+                arg_to_buf = build_mlir_arg_to_buffer(mlir_kernel)
+                on_define_kernel(
+                    node_schedule,
+                    kernel_name,
+                    _GLOBAL_CTX.current_graph,
+                    arg_to_buffer=arg_to_buf,
+                    mlir_kernel=mlir_kernel,
+                )
+            return kernel_name
+
+        patcher.patch(NpuMlirScheduling, "define_kernel", patched_define_kernel)
+
+    def create_io_captor(self, cpu_offload: bool = False) -> IOCaptor:
+        from .captors import NPUMlirIOCaptor
+        return NPUMlirIOCaptor(cpu_offload=cpu_offload)
+
+
+class NPUDvmAdapter(BackendAdapter):
+    """Backend adapter for NPU DVM (DvmMlirFusionPatch on NpuMlirScheduling).
+
+    DVM monkey-patches ``NpuMlirScheduling.define_kernel`` to
+    ``_define_dvm_kernel`` at import time.  We hook **after** that patch so
+    the ``original_define_kernel`` captured here is the DVM version.
+    """
+
+    name = "npu_dvm"
+
+    def is_available(self) -> bool:
+        try:
+            import torch_npu  # noqa: F401
+            npu_backend = os.environ.get("TORCHINDUCTOR_NPU_BACKEND", "").lower()
+            return npu_backend == "dvm"
+        except ImportError:
+            return False
+
+    def install_scheduling_hook(
+        self,
+        patcher: Patcher,
+        session: CompileSession,
+        on_define_kernel: Callable | None = None,
+    ) -> None:
+        try:
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.codegen.mlir import (
+                NpuMlirScheduling,
+            )
+        except ImportError:
+            print("[NPUDvmAdapter] Cannot import NpuMlirScheduling, scheduling hook skipped")
+            return
+
+        original_codegen = NpuMlirScheduling.codegen_node_schedule
+
+        def patched_codegen(self_sched, kernel_features, nodes):
+            self_sched._validator_node_schedule = kernel_features.node_schedule
+            return original_codegen(self_sched, kernel_features, nodes)
+
+        patcher.patch(NpuMlirScheduling, "codegen_node_schedule", patched_codegen)
+
+        original_define_kernel = NpuMlirScheduling.define_kernel
+
+        def patched_define_kernel(self_sched, src_code, mlir_kernel, traced_graph, mode=None):
+            kernel_name = original_define_kernel(
+                self_sched, src_code, mlir_kernel, traced_graph, mode,
+            )
+            if on_define_kernel is not None and _GLOBAL_CTX.current_graph is not None:
+                node_schedule = getattr(self_sched, "_validator_node_schedule", None)
+                arg_to_buf = build_mlir_arg_to_buffer(mlir_kernel)
+                on_define_kernel(
+                    node_schedule,
+                    kernel_name,
+                    _GLOBAL_CTX.current_graph,
+                    arg_to_buffer=arg_to_buf,
+                    mlir_kernel=mlir_kernel,
+                )
+            return kernel_name
+
+        patcher.patch(NpuMlirScheduling, "define_kernel", patched_define_kernel)
+
+    def create_io_captor(self, cpu_offload: bool = False) -> IOCaptor:
+        from .captors import NPUDvmIOCaptor
+        return NPUDvmIOCaptor(cpu_offload=cpu_offload)
+
+
 BACKEND_REGISTRY: dict[str, type[BackendAdapter]] = {}
 BACKEND_REGISTRY["npu_triton"] = NPUTritonAdapter
 BACKEND_REGISTRY["gpu_triton"] = GPUTritonAdapter
+BACKEND_REGISTRY["npu_mlir"] = NPUMlirAdapter
+BACKEND_REGISTRY["npu_dvm"] = NPUDvmAdapter

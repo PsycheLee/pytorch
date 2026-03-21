@@ -222,7 +222,7 @@ class PrecisionSession:
         from .backends import BACKEND_REGISTRY
 
         if self._accelerator_spec is None:
-            detection_order = ["gpu_triton", "npu_triton"]
+            detection_order = ["gpu_triton", "npu_triton", "npu_mlir", "npu_dvm"]
             for name in detection_order:
                 if name in BACKEND_REGISTRY:
                     adapter = BACKEND_REGISTRY[name]()
