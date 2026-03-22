@@ -30,6 +30,14 @@ from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
 from .config_optimizer import optimize_configs
 from .profiler import simple_trace_handler
 
+KernelMonitor = None
+
+FASTA_MSPTI_EN = int(os.environ.get('FASTA_MSPTI_EN', '0'))
+FASTA_SHUFFLE_EN = int(os.environ.get('FASTA_SHUFFLE_EN', '0'))
+
+# benchmark accumulator — reset each process, survives across kernels within one run
+_BENCH_ACCUMULATOR = {'n_kernels': 0, 'total_wall_ns': 0, 'total_func_ns': 0}
+_BENCH_FAILURES = []  # list of (kernel_name, expected, got, backend) for timing/launcher mismatches
 
 def fast_a_log_message(content, tag='autotuner', level='debug'):
     full_content = '[fastA {}] '.format(tag) + content
@@ -1497,6 +1505,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
 
         def do_batch_benchmark_kernel_isolate(this_tilling_kernel_list, this_active_num):
+            exp_timing = {'func_total_ns': 0}
             this_stream = torch.npu.current_stream()
 
             tiling_length = len(this_tilling_kernel_list)
@@ -1549,22 +1558,167 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         time_sem[tiling_index] = time_std[tiling_index] / math.sqrt(len(data_list))
                     if not stats.enabled:
                         delete_file(torch_path)
-                    return time_cost, time_sem, time_std
+                    else:
+                        exp_timing['func_total_ns'] = time.perf_counter_ns() - t0
+                    return time_cost, time_sem, time_std, exp_timing
 
             delete_file(torch_path)
-            return [], [], []
+            return [], [], [], {}
+        
+        def do_batch_benchmark_mspti(this_tilling_kernel_list, this_active_num):
+            """mspti-based benchmarking, same return type as do_batch_benchmark_kernel_isolate."""
+            from collections import defaultdict
 
+            fn_name = self.get_fn_name() if hasattr(self, 'get_fn_name') else 'unknown'
+            tiling_length = len(this_tilling_kernel_list)
+            WARMUP = 2
+            ACTIVE = this_active_num
+            exp_timing = {'func_total_ns': 0}
+
+            raw_records = []
+            def callback(data):
+                raw_records.append((data.name, data.start, data.end))
+
+            t0 = time.perf_counter_ns()
+            monitor = KernelMonitor()
+            torch.npu.synchronize()
+            monitor.start(callback)
+
+
+            l2_cache_size = 192 * (1 << 20)
+            buffer = torch.empty(l2_cache_size // 4, dtype=torch.int, device="npu")
+
+            _failed_positions = set()
+            for _pos, fn in enumerate(this_tilling_kernel_list):
+                buffer.zero_()
+                try:
+                    for _ in range(WARMUP + ACTIVE):
+                        fn()
+                except Exception as _e:
+                    _failed_positions.add(_pos)
+                    fast_a_log_message(
+                        content=f"[BENCH_FAIL] {fn_name} config {_pos}/{tiling_length}: {type(_e).__name__}",
+                        tag='benchmark profiling', level='warning')
+            torch.npu.synchronize()
+            monitor.stop()
+
+
+            # group by unique kernel name
+            durations_by_name = defaultdict(list)
+            ordered_triton_names = []
+            for name, start_ns, end_ns in raw_records:
+                if name.startswith('triton_'):
+                    if name not in durations_by_name:
+                        ordered_triton_names.append(name)
+                    durations_by_name[name].append(end_ns - start_ns)
+
+            # compute per-config stats from the names that produced callbacks
+            time_cost = []
+            time_sem = []
+            time_std = []
+            for name in ordered_triton_names:
+                durs = durations_by_name[name]
+                active_ns = durs[WARMUP:] if len(durs) > WARMUP else durs
+                active_us = [d / 1000.0 for d in active_ns]
+                avg = np.mean(active_us)
+                std = np.std(active_us) if len(active_us) > 1 else 0.0
+                sem = std / math.sqrt(len(active_us)) if len(active_us) > 1 else 0.0
+                time_cost.append(float(avg))
+                time_sem.append(float(sem))
+                time_std.append(float(std))
+
+            # track mismatches: caught exceptions + silent drops
+            n_failed = len(_failed_positions)
+            n_got = len(ordered_triton_names)
+            if n_got != tiling_length:
+                _BENCH_FAILURES.append((fn_name, tiling_length, n_got, 'mspti'))
+                fast_a_log_message(
+                    content=f"[BENCH_MISMATCH] {fn_name}: expected={tiling_length} got={n_got} "
+                            f"exceptions={n_failed}",
+                    tag='benchmark profiling', level='warning')
+
+            exp_timing['func_total_ns'] = time.perf_counter_ns() - t0
+            return time_cost, time_sem, time_std, exp_timing
+
+            if stats.enabled: 
+                # wall time measurement
+                _bench_wall_start = benchtime.perf_counter()
         try:
-            if stats.enabled: bench_start_time = time.perf_counter()
-            this_benchmark_fun = do_batch_benchmark_kernel_isolate
-            timing_list, timing_sem_list, timing_std_list = this_benchmark_fun(tilling_kernel_list,
-                                                                               this_active_num=profiler_active_num)
+            # shuffle kernel order to reduce position-dependent thermal/cache bias
+            _shuffle_idx = None
+            if FASTA_SHUFFLE_EN:
+                _n = len(tilling_kernel_list)
+                _shuffle_idx = np.random.permutation(_n)
+                tilling_kernel_list = [tilling_kernel_list[i] for i in _shuffle_idx]
+                self.launchers = [self.launchers[i] for i in _shuffle_idx]
+
+                # select benchmark backend
+            if FASTA_MSPTI_EN:
+                global KernelMonitor
+                if KernelMonitor is None:
+                    try:
+                        from mspti import KernelMonitor
+                    except ImportError:
+                        pass
+            if FASTA_MSPTI_EN and KernelMonitor is not None:
+                this_benchmark_fun = do_batch_benchmark_mspti
+            else:
+                this_benchmark_fun = do_batch_benchmark_kernel_isolate
+
+            if stats.enabled: 
+                bench_start_time = time.perf_counter()
+
+            result = this_benchmark_fun(tilling_kernel_list, this_active_num=profiler_active_num)
+
             if stats.enabled:
                 stats.write("duration-stats",
                             [self.get_fn_name(), "Benchmark configs", (time.perf_counter() - bench_start_time) * 1000, len(self.launchers), None, None])
+            
+            timing_list = result[0] if isinstance(result, tuple) and len(result) >= 4 else result[0]
+            timing_sem_list = result[1] if isinstance(result, tuple) and len(result) >= 4 else result[1]
+            timing_std_list = result[2] if isinstance(result, tuple) and len(result) >= 4 else result[2]
+            _bench_exp_timing = result[3] if isinstance(result, tuple) and len(result) >= 4 else {}
+
+            # unshuffle results back to original launcher order
+            if _shuffle_idx is not None:
+                _inv = np.argsort(_shuffle_idx)
+                timing_list = [timing_list[i] for i in _inv]
+                timing_sem_list = [timing_sem_list[i] for i in _inv]
+                timing_std_list = [timing_std_list[i] for i in _inv]
+                self.launchers = [self.launchers[i] for i in _inv]
+
+            if len(timing_list) != len(self.launchers):
+                _BENCH_FAILURES.append((self.get_fn_name(), len(self.launchers), len(timing_list),
+                                        'mspti' if (FASTA_MSPTI_EN and KernelMonitor is not None) else 'msprof'))
+                fast_a_log_message(
+                    content=f"[BENCH_MISMATCH] {self.get_fn_name()}: launchers={len(self.launchers)} "
+                            f"timings={len(timing_list)}",
+                    tag='benchmark profiling', level='warning')
+                # truncate to shorter length so zip doesn't silently drop
+                _min_len = min(len(timing_list), len(self.launchers))
+                timing_list = timing_list[:_min_len]
+                timing_sem_list = timing_sem_list[:_min_len]
+                timing_std_list = timing_std_list[:_min_len]
+                self.launchers = self.launchers[:_min_len]
+            if stats.enabled: 
+                # accumulate benchmark wall time
+                _bench_wall_ns = time.perf_counter_ns() - _bench_wall_start
+                _BENCH_ACCUMULATOR['n_kernels'] += 1
+                _BENCH_ACCUMULATOR['total_wall_ns'] += _bench_wall_ns
+                if _bench_exp_timing:
+                    _BENCH_ACCUMULATOR['total_func_ns'] += _bench_exp_timing.get('func_total_ns', 0)
+
+                # log per-kernel benchmark stats
+                _backend = 'mspti' if (FASTA_MSPTI_EN and KernelMonitor is not None) else 'msprof'
+                fast_a_log_message(
+                    content=f"[STATS] benchmark kernel={self.get_fn_name()} backend={_backend} "
+                            f"launchers={len(timing_list)} wall={_bench_wall_ns/1e6:.1f}ms",
+                    tag='stats', level='info')
+            
 
             if not len(timing_list) == len(self.launchers):
                 raise RuntimeError(f"not {len(timing_list)} == {len(self.launchers)}")
+
             timing_infos = {}
             for launcher, timing, sem, std in zip(self.launchers, timing_list, timing_sem_list, timing_std_list):
                 timing_infos[launcher] = [timing, sem, std]
@@ -1586,7 +1740,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                         need_test_index.append(idx)
                 if need_test_index:
                     need_test_times = min(10 * (need_test_times + 10 - 1) // 10,
-                                          FASTA_SETTING.re_profiling_max_times)
+                                        FASTA_SETTING.re_profiling_max_times)
                     fast_a_log_message(
                         content="need re_profiling times is ({}) for index {}".format(
                             need_test_times, need_test_index), tag='re_profiling')
@@ -1597,7 +1751,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                                                                                                 this_active_num=profiler_active_num)
                     for idx, re_i in enumerate(need_test_index):
                         timing_infos[self.launchers[re_i]] = [re_timing_list[idx], re_timing_sem_list[idx],
-                                                              re_timing_std_list[idx]]
+                                                            re_timing_std_list[idx]]
 
         except Exception as e:
             fast_a_log_message(
