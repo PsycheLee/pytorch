@@ -1326,7 +1326,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 get_circle_num=tiling_axis_num))
 
         self.configs = need_compile_configs
+        log.info(f"Configs len before optimization = {len(self.configs)}")
         self.configs = optimize_configs(self.configs)
+        log.info(f"Configs len after optimization = {len(self.configs)}")
         self.add_mutibuffer_config()
         self.profiling_config_num += len(self.configs)
         self.precompile()
@@ -1371,7 +1373,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 break
 
             self.configs = need_compile_configs
+            log.info(f"Configs len before optimization = {len(self.configs)}")
             self.configs = optimize_configs(self.configs)
+            log.info(f"Configs len after optimization = {len(self.configs)}")
             self.add_mutibuffer_config()
             self.profiling_config_num += len(self.configs)
             ans = self.precompile()
@@ -1505,6 +1509,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
 
         def do_batch_benchmark_kernel_isolate(this_tilling_kernel_list, this_active_num):
+            log.info(f"Running do_batch_benchmark_kernel_isolate")
             exp_timing = {'func_total_ns': 0}
             this_stream = torch.npu.current_stream()
 
@@ -1569,6 +1574,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             """mspti-based benchmarking, same return type as do_batch_benchmark_kernel_isolate."""
             from collections import defaultdict
 
+            log.info(f"Running do_batch_benchmark_mspti")
             fn_name = self.get_fn_name() if hasattr(self, 'get_fn_name') else 'unknown'
             tiling_length = len(this_tilling_kernel_list)
             WARMUP = 2
