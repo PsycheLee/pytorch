@@ -638,6 +638,7 @@ class NpuMlirCompiler:
         (launcher,) = self.launchers
         (is_fallback_kernel, ) = self.is_fallback_kernels
 
+        # acc_compare_and_dump only support contiguous input and output
         need_acc_comp_dump = anir_config.fx_subgraph_dump_path \
                    and anir_config.online_acc_comp \
                    and self.num_call_functions > 1 \
