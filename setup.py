@@ -32,6 +32,9 @@ from torchnpugen.utils import PathManager
 
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
 THIRD_PARTY_PATH = os.path.join(BASE_DIR, "third_party")
+TENSORPIPE_PATH = os.path.join(THIRD_PARTY_PATH, "Tensorpipe")
+LIBUV_SUBMODULE_NAME = "submodule.third_party/libuv.url"
+GITCODE_LIBUV_URL = "https://gitcode.com/gh_mirrors/li/libuv.git"
 PathManager.check_directory_path_readable(os.path.join(BASE_DIR, "version.txt"))
 with open(os.path.join(BASE_DIR, "version.txt")) as version_f:
     VERSION = version_f.read().strip()
@@ -88,14 +91,29 @@ def check_submodules():
             print(" --- Trying to initialize submodules")
             start = time.time()
             subprocess.check_call(
-                [sys.executable, "tools/sync_submodule_urls.py"], cwd=BASE_DIR
+                ["git", "submodule", "update", "--init", "third_party/Tensorpipe"],
+                cwd=BASE_DIR,
+            )  # Compliant
+            subprocess.check_call(
+                ["git", "config", LIBUV_SUBMODULE_NAME, GITCODE_LIBUV_URL],
+                cwd=TENSORPIPE_PATH,
+            )  # Compliant
+            subprocess.check_call(
+                ["git", "submodule", "sync", "--", "third_party/libuv"],
+                cwd=TENSORPIPE_PATH,
             )  # Compliant
             subprocess.check_call(["git", "submodule", "update", "--init", "--recursive"], cwd=BASE_DIR)  # Compliant
             end = time.time()
             print(f" --- Submodule initialization took {end - start:.2f} sec")
         except Exception:
             print(" --- Submodule initalization failed")
-            print("Please run:\n\tgit submodule init && git submodule update")
+            print(
+                "Please run:\n"
+                "\tgit submodule update --init third_party/Tensorpipe\n"
+                f"\tgit -C third_party/Tensorpipe config {LIBUV_SUBMODULE_NAME} {GITCODE_LIBUV_URL}\n"
+                "\tgit -C third_party/Tensorpipe submodule sync -- third_party/libuv\n"
+                "\tgit submodule update --init --recursive"
+            )
             sys.exit(1)
 
 

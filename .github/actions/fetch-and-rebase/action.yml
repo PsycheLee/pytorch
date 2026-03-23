@@ -32,7 +32,9 @@ runs:
           pushd ${REPO_PATH} &&
           git fetch --all &&
           git rebase ${REMOTE_BRANCH} &&
-          python3 tools/sync_submodule_urls.py &&
+          git submodule update --init third_party/Tensorpipe &&
+          git -C third_party/Tensorpipe config submodule.third_party/libuv.url https://gitcode.com/gh_mirrors/li/libuv.git &&
+          git -C third_party/Tensorpipe submodule sync -- third_party/libuv &&
           git submodule sync &&
           git submodule update --init --recursive &&
           git reset --hard HEAD &&
