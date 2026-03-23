@@ -63,8 +63,10 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
 1. **Clone torch-npu**
 
    ```
-   git clone https://github.com/ascend/pytorch.git -b 2.1.0-7.2.0 --depth 1
+   git clone https://gitcode.com/Ascend/pytorch.git -b <branch-from-ascend-auxiliary-software-table> --depth 1
    ```
+
+   Use the branch name from table [Ascend Auxiliary Software](#ascend-auxiliary-software) exactly as listed. The branch names include the leading `v`, for example `v2.1.0-7.2.0`.
 
 2. **Build Docker Image**
 
@@ -72,6 +74,8 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
    cd pytorch/ci/docker/{arch} # {arch} for X86 or ARM
    docker build -t manylinux-builder:v1 .
    ```
+
+   Use the Dockerfiles provided in this repository directly. For ARM builds, `ci/docker/ARM/Dockerfile` currently uses `quay.io/pypa/manylinux2014_aarch64:2023-10-07-c1e05d1` as the base image.
 
 3. **Enter Docker Container**
 
@@ -82,11 +86,11 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
 
 4. **Compile torch-npu**
 
-   Take **Python 3.8** as an example.
+   Take **Python 3.9** as an example. Use a Python version supported by the current branch `ci/build.sh`.
 
    ```
    cd /home/pytorch
-   bash ci/build.sh --python=3.8
+   bash ci/build.sh --python=3.9
    ```
 
 **Tips**
