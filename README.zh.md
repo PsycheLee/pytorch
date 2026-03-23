@@ -148,6 +148,10 @@
 
    ```
    git clone https://gitee.com/ascend/pytorch.git -b v2.1.0-7.1.0 --depth 1
+   cd pytorch
+   python3 tools/sync_submodule_urls.py
+   git submodule sync
+   git submodule update --init --recursive
    ```
 
 2. **构建镜像**

@@ -64,6 +64,10 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
 
    ```
    git clone https://github.com/ascend/pytorch.git -b 2.1.0-7.1.0 --depth 1
+   cd pytorch
+   python3 tools/sync_submodule_urls.py
+   git submodule sync
+   git submodule update --init --recursive
    ```
 
 2. **Build Docker Image**

@@ -87,6 +87,9 @@ def check_submodules():
         try:
             print(" --- Trying to initialize submodules")
             start = time.time()
+            subprocess.check_call(
+                [sys.executable, "tools/sync_submodule_urls.py"], cwd=BASE_DIR
+            )  # Compliant
             subprocess.check_call(["git", "submodule", "update", "--init", "--recursive"], cwd=BASE_DIR)  # Compliant
             end = time.time()
             print(f" --- Submodule initialization took {end - start:.2f} sec")
