@@ -104,6 +104,7 @@ if npu_config.dump_fx_graph:
         clone,
         to_dtype
     )
+    LOWERING_OVERRIDE_OP = list(set(LOWERING_OVERRIDE_OP) | set(DUMP_FX_GRAPH_LOWERING_OPS))
 
     Scheduler.compute_ancestors = npu_compute_ancestors
     scheduler._prune_redundant_deps = _npu_prune_redundant_deps
