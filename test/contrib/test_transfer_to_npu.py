@@ -221,6 +221,24 @@ class TestTransferToNpu(TestCase):
 
         self.assertFalse(test_function())
 
+    def test_wrapper_cuda_rewrites_list_device_ids_in_kwargs(self):
+        @transfer_to_npu._wrapper_cuda
+        def mock_function(*args, **kwargs):
+            return kwargs
+
+        result = mock_function(device_ids=[0, 1])
+
+        self.assertEqual(result["device_ids"], ['npu:0', 'npu:1'])
+
+    def test_wrapper_cuda_rewrites_tuple_device_ids_in_kwargs(self):
+        @transfer_to_npu._wrapper_cuda
+        def mock_function(*args, **kwargs):
+            return kwargs
+
+        result = mock_function(device_ids=(0, 1))
+
+        self.assertEqual(result["device_ids"], ('npu:0', 'npu:1'))
+
     def test_replace_cuda_to_npu_in_dict(self):
         input_dict = {
             "device": "cuda:0",
