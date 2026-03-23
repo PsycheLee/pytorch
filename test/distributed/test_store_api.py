@@ -12,7 +12,7 @@ torch.distributed.TCPStore.port
 """
 
 import os
-import unittest
+import time
 import socket
 import tempfile
 from datetime import timedelta
@@ -31,16 +31,22 @@ def find_free_port() -> int:
 
 
 class TestStoreAPIs(TestCase):
-    """Test cases for specific undocumented or untested Store APIs."""
+    """Test cases for specific behavioral validations of Store APIs."""
 
-    def test_filestore_path(self):
-        """Test if FileStore.path correctly returns the file path."""
+    def test_filestore_path_behavior(self):
+        """Test if FileStore actually uses the specified path for data exchange."""
         with tempfile.NamedTemporaryFile(delete=False) as f:
             filename = f.name
         
         try:
-            store = dist.FileStore(filename, 1)
-            self.assertEqual(store.path, filename)
+            store_master = dist.FileStore(filename, 2)
+            self.assertEqual(store_master.path, filename)
+            store_master.set("shared_key", "npu_data")
+
+            store_worker = dist.FileStore(filename, 2)
+            val = store_worker.get("shared_key")
+            
+            self.assertEqual(val, b"npu_data")
         finally:
             if os.path.exists(filename):
                 os.remove(filename)
@@ -54,9 +60,10 @@ class TestStoreAPIs(TestCase):
 
         custom_store = MyCustomStore()
         self.assertTrue(custom_store.is_initialized)
+        self.assertIsInstance(custom_store, dist.Store)
 
-    def test_store_add(self):
-        """Test the add operation on a HashStore."""
+    def test_store_add_behavior(self):
+        """Test the add operation mathematically on a HashStore."""
         store = dist.HashStore()
         key = "test_add_key"
         
@@ -71,28 +78,53 @@ class TestStoreAPIs(TestCase):
         res3 = store.add(key, -3)
         self.assertEqual(res3, 12)
 
-    def test_store_timeout(self):
-        """Test setting and getting the timeout property of a Store."""
+    def test_store_timeout_behavior(self):
+        """Test if the timeout property actively interrupts blocking operations."""
         store = dist.HashStore()
-        test_timeout = timedelta(seconds=42)
         
+        timeout_seconds = 1
+        test_timeout = timedelta(seconds=timeout_seconds)
         store.set_timeout(test_timeout)
         self.assertEqual(store.timeout, test_timeout)
 
-    def test_tcpstore_host_and_port(self):
-        """Test TCPStore host and port property access."""
+        start_time = time.time()
+        with self.assertRaises(RuntimeError) as context:
+            store.wait(["non_existent_key"])
+        elapsed_time = time.time() - start_time
+
+        self.assertTrue("Timeout" in str(context.exception) or "Wait timeout" in str(context.exception))
+        
+        self.assertTrue(0.8 <= elapsed_time <= 2.0, f"Actual wait time {elapsed_time} did not respect the {timeout_seconds}s timeout.")
+
+    def test_tcpstore_host_and_port_behavior(self):
+        """Test TCPStore host and port by establishing an actual Client-Server connection."""
         host = "127.0.0.1"
         port = find_free_port()
         
-        store = dist.TCPStore(
+        server_store = dist.TCPStore(
             host_name=host,
             port=port,
-            world_size=1,
-            is_master=True
+            world_size=2,
+            is_master=True,
+            timeout=timedelta(seconds=5),
+            wait_for_workers=False  
         )
         
-        self.assertEqual(store.host, host)
-        self.assertEqual(store.port, port)
+        self.assertEqual(server_store.host, host)
+        self.assertEqual(server_store.port, port)
+        
+        server_store.set("tcp_key", "tcp_value")
+
+        client_store = dist.TCPStore(
+            host_name=host,
+            port=port,
+            world_size=2,
+            is_master=False,
+            timeout=timedelta(seconds=5)
+        )
+        
+        val = client_store.get("tcp_key")
+        self.assertEqual(val, b"tcp_value")
 
 
 if __name__ == "__main__":
