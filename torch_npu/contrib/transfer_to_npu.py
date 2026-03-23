@@ -178,8 +178,9 @@ def _wrapper_cuda(fn):
                 if device is not None:
                     _replace_cuda_to_npu_in_kwargs(kwargs, device_arg, device)
             device_ids = kwargs.get('device_ids', None)
-            if type(device_ids) == list:
-                device_ids = _replace_cuda_to_npu_in_list(device_ids, replace_int)
+            if isinstance(device_ids, (list, tuple)):
+                replaced_device_ids = _replace_cuda_to_npu_in_list(list(device_ids), True)
+                kwargs['device_ids'] = type(device_ids)(replaced_device_ids)
         return fn(*args, **kwargs)
 
     return decorated

@@ -1,3 +1,5 @@
+# 通知: 本项目已经正式迁移至 [Gitcode](https://gitcode.com/Ascend/pytorch) 平台
+
 # Ascend Extension for PyTorch插件
 
 ## 简介
