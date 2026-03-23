@@ -2,7 +2,6 @@ import glob
 import multiprocessing
 import multiprocessing.pool
 import os
-import re
 import shutil
 import stat
 import subprocess

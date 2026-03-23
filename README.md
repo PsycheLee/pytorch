@@ -63,7 +63,7 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
  1. **Clone torch-npu**
  
     ```
-    git clone https://github.com/ascend/pytorch.git -b 2.1.0-7.2.0 --depth 1
+    git clone https://gitcode.com/Ascend/pytorch.git -b 2.1.0-7.2.0 --depth 1
     cd pytorch
     git submodule update --init third_party/Tensorpipe
     git -C third_party/Tensorpipe config submodule.third_party/libuv.url https://gitcode.com/gh_mirrors/li/libuv.git
