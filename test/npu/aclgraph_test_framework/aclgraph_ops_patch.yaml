@@ -1,28 +1,10 @@
-# aclgraph_ops_patch.yaml
-# 手工校正条目，覆盖 aclgraph_ops.yaml 中由 parse_ops.py 自动生成的值。
-# 以 name 字段为 key，patch 中的每个条目完全替换主 yaml 中的同名条目。
-# parse_ops.py 重新生成主 yaml 后，此文件的修正仍然有效。
-#
-# 条目格式与 aclgraph_ops.yaml 相同。
-# --- Phase 3 修复（形状错误、缺少必要 kwargs） ---
-# --- Phase 3.5 修复（_skip_specific 中解封的算子） ---
-
 ops:
-
-# ──────────────────────────────────────────────
-# Phase 3：形状 / kwargs 修复（已写入主 yaml，此处备份确保重新生成后仍有效）
-# ──────────────────────────────────────────────
-
-- name: aten::_prelu_kernel
+- dtype:
+  - float16
   func: _prelu_kernel(Tensor self, Tensor weight) -> Tensor
-  source: official
-  has_opinfo: false
   has_backward: false
   has_kwargs: false
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     self:
       shape:
@@ -31,187 +13,177 @@ ops:
     weight:
       shape:
       - 1
-
-- name: aten::clamp
+  name: aten::_prelu_kernel
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
   func: clamp(Tensor self, Scalar? min=None, Scalar? max=None) -> Tensor
-  source: official
-  has_opinfo: true
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
     self:
+      dtype: float32
       shape:
       - 5
       - 10
       - 5
-      dtype: float32
   kwargs:
-    min: -1.0
     max: 1.0
+    min: -1.0
+  name: aten::clamp
   op_func: torch.clamp
-
-- name: aten::index_add
-  func: index_add(Tensor self, int dim, Tensor index, Tensor source, *, Scalar alpha=1) -> Tensor
   source: official
-  has_opinfo: true
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: index_add(Tensor self, int dim, Tensor index, Tensor source, *, Scalar alpha=1) -> Tensor
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
+    index:
+      dtype: int64
+      shape:
+      - 3
     self:
+      dtype: float32
       shape:
       - 10
       - 5
-      dtype: float32
-    index:
-      shape:
-      - 3
-      dtype: int64
     source:
+      dtype: float32
       shape:
       - 3
       - 5
-      dtype: float32
+  name: aten::index_add
   non_tensor_args:
   - 0
   op_func: torch.index_add
-
-- name: aten::index_fill.int_Scalar
-  func: index_fill.int_Scalar(Tensor self, int dim, Tensor index, Scalar value) -> Tensor
   source: official
-  has_opinfo: true
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: index_fill.int_Scalar(Tensor self, int dim, Tensor index, Scalar value) -> Tensor
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
+    index:
+      dtype: int64
+      shape:
+      - 3
     self:
+      dtype: float32
       shape:
       - 10
       - 5
-      dtype: float32
-    index:
-      shape:
-      - 3
-      dtype: int64
+  name: aten::index_fill.int_Scalar
   non_tensor_args:
   - 0
   - -1.0
   op_func: torch.index_fill
-
-- name: aten::index_fill.int_Tensor
-  func: index_fill.int_Tensor(Tensor self, int dim, Tensor index, Tensor value) -> Tensor
   source: official
-  has_opinfo: true
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: index_fill.int_Tensor(Tensor self, int dim, Tensor index, Tensor value) -> Tensor
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
+    index:
+      dtype: int64
+      shape:
+      - 3
     self:
+      dtype: float32
       shape:
       - 10
       - 5
-      dtype: float32
-    index:
-      shape:
-      - 3
-      dtype: int64
     value:
-      shape: []
       dtype: float32
+      shape: []
+  name: aten::index_fill.int_Tensor
   non_tensor_args:
   - 0
   op_func: torch.index_fill
-
-- name: aten::index_select
-  func: index_select(Tensor self, int dim, Tensor index) -> Tensor
   source: official
-  has_opinfo: true
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: index_select(Tensor self, int dim, Tensor index) -> Tensor
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
+    index:
+      dtype: int64
+      shape:
+      - 3
     self:
+      dtype: float32
       shape:
       - 10
       - 5
-      dtype: float32
-    index:
-      shape:
-      - 3
-      dtype: int64
+  name: aten::index_select
   non_tensor_args:
   - 0
   op_func: torch.index_select
-
-- name: aten::inverse
-  func: inverse(Tensor self) -> Tensor
   source: official
-  has_opinfo: false
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: inverse(Tensor self) -> Tensor
   has_backward: true
   has_kwargs: false
-  test_mode: make_graphed
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     self:
       shape:
       - 5
       - 5
-
-- name: aten::native_batch_norm
-  func: native_batch_norm(Tensor input, Tensor? weight, Tensor? bias, Tensor? running_mean,
-    Tensor? running_var, bool training, float momentum, float eps) -> (Tensor, Tensor,
-    Tensor)
+  name: aten::inverse
   source: official
-  has_opinfo: true
+  status: enabled
+  test_mode: make_graphed
+- dtype:
+  - float16
+  func: native_batch_norm(Tensor input, Tensor? weight, Tensor? bias, Tensor? running_mean, Tensor? running_var, bool training, float momentum, float eps) -> (Tensor, Tensor, Tensor)
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
     input:
+      dtype: float32
       shape:
       - 5
       - 5
       - 5
-      dtype: float32
+  kwargs:
+    training: true
+  name: aten::native_batch_norm
   non_tensor_args:
   - true
   - 0.5
   - 0.6
-  kwargs:
-    training: true
   op_func: torch.native_batch_norm
-
-- name: aten::native_dropout
-  func: native_dropout(Tensor input, float p, bool? train) -> (Tensor, Tensor)
   source: official
-  has_opinfo: false
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: native_dropout(Tensor input, float p, bool? train) -> (Tensor, Tensor)
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     input:
       shape:
@@ -220,42 +192,37 @@ ops:
   kwargs:
     p: 0.5
     train: false
-
-- name: aten::native_group_norm
-  func: native_group_norm(Tensor input, Tensor? weight, Tensor? bias, int N, int C,
-    int HxW, int group, float eps) -> (Tensor, Tensor, Tensor)
+  name: aten::native_dropout
   source: official
-  has_opinfo: false
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: native_group_norm(Tensor input, Tensor? weight, Tensor? bias, int N, int C, int HxW, int group, float eps) -> (Tensor, Tensor, Tensor)
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     input:
       shape:
       - 4
       - 16
   kwargs:
-    N: 4
     C: 16
     HxW: 1
+    N: 4
+    eps: 1.0e-05
     group: 4
-    eps: 1.0e-5
-
-- name: aten::_native_batch_norm_legit_no_training
-  func: _native_batch_norm_legit_no_training(Tensor input, Tensor? weight, Tensor?
-    bias, Tensor running_mean, Tensor running_var, float momentum, float eps) -> (Tensor,
-    Tensor, Tensor)
-  source: aten_composite
-  has_opinfo: false
+  name: aten::native_group_norm
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: _native_batch_norm_legit_no_training(Tensor input, Tensor? weight, Tensor? bias, Tensor running_mean, Tensor running_var, float momentum, float eps) -> (Tensor, Tensor, Tensor)
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     input:
       shape:
@@ -267,510 +234,428 @@ ops:
     running_var:
       shape:
       - 16
-
-- name: aten::one_hot
+  name: aten::_native_batch_norm_legit_no_training
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
   func: one_hot(Tensor self, int num_classes=-1) -> Tensor
-  source: official
-  has_opinfo: false
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     self:
+      dtype: int64
       shape:
       - 4
-      dtype: int64
   kwargs:
     num_classes: 10
-
-- name: aten::slogdet
-  func: slogdet(Tensor self) -> (Tensor sign, Tensor logabsdet)
+  name: aten::one_hot
   source: official
-  has_opinfo: false
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: slogdet(Tensor self) -> (Tensor sign, Tensor logabsdet)
   has_backward: false
   has_kwargs: false
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     self:
       shape:
       - 5
       - 5
-
-- name: aten::linalg_lstsq
-  func: linalg_lstsq(Tensor self, Tensor b, float? rcond=None, *, str? driver=None)
-    -> (Tensor solution, Tensor residuals, Tensor rank, Tensor singular_values)
-  source: aten_composite
-  has_opinfo: true
+  name: aten::slogdet
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: linalg_lstsq(Tensor self, Tensor b, float? rcond=None, *, str? driver=None) -> (Tensor solution, Tensor residuals, Tensor rank, Tensor singular_values)
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
-  input_gen:
-    self:
-      shape:
-      - 2
-      - 3
-      dtype: float32
-    b:
-      shape:
-      - 2
-      - 3
-      dtype: float32
-  op_func: torch._C._linalg.linalg_lstsq
-
-# ──────────────────────────────────────────────
-# Phase 3.5：解封 _skip_specific 中的算子
-# ──────────────────────────────────────────────
-
-- name: aten::fill.Tensor
-  # 原问题：kwargs: {value: true} 导致 value 参数被传两次（同时作为位置 Tensor 和关键字）
-  # 修复：删除 kwargs，改为在 input_gen 中提供 0-dim float32 tensor
-  func: fill.Tensor(Tensor self, Tensor value) -> Tensor
-  source: aten_composite
   has_opinfo: true
+  input_gen:
+    b:
+      dtype: float32
+      shape:
+      - 2
+      - 3
+    self:
+      dtype: float32
+      shape:
+      - 2
+      - 3
+  name: aten::linalg_lstsq
+  op_func: torch._C._linalg.linalg_lstsq
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: fill.Tensor(Tensor self, Tensor value) -> Tensor
   has_backward: true
   has_kwargs: false
-  test_mode: make_graphed
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
     self:
+      dtype: float32
       shape:
       - 20
-      dtype: float32
     value:
-      shape: []
       dtype: float32
+      shape: []
+  name: aten::fill.Tensor
   op_func: torch.fill
-
-- name: aten::masked_fill.Tensor
-  # 原问题：non_tensor_args: [10] 对签名无效（所有参数均为 Tensor），且 value 形状默认 [4,16]
-  # 修复：删除 non_tensor_args，在 input_gen 中提供 0-dim float32 value tensor
-  func: masked_fill.Tensor(Tensor self, Tensor mask, Tensor value) -> Tensor
   source: aten_composite
-  has_opinfo: true
+  status: enabled
+  test_mode: make_graphed
+- dtype:
+  - float16
+  func: masked_fill.Tensor(Tensor self, Tensor mask, Tensor value) -> Tensor
   has_backward: true
   has_kwargs: false
-  test_mode: make_graphed
-  dtype:
-  - float16
-  status: enabled
-  input_gen:
-    self:
-      shape:
-      - 5
-      - 5
-      dtype: float32
-    mask:
-      shape:
-      - 5
-      - 5
-      dtype: bool
-    value:
-      shape: []
-      dtype: float32
-  op_func: torch.masked_fill
-
-- name: aten::index_copy
-  # 原问题：self=[1]，randint(0,10) 极大概率越界（index[j] >= self.size(0)=1）
-  # 修复：self=[10,5]，index=[3]（值域 0-9 < 10），source=[3,5]
-  func: index_copy(Tensor self, int dim, Tensor index, Tensor source) -> Tensor
-  source: official
   has_opinfo: true
+  input_gen:
+    mask:
+      dtype: bool
+      shape:
+      - 5
+      - 5
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 5
+    value:
+      dtype: float32
+      shape: []
+  name: aten::masked_fill.Tensor
+  op_func: torch.masked_fill
+  source: aten_composite
+  status: enabled
+  test_mode: make_graphed
+- dtype:
+  - float16
+  func: index_copy(Tensor self, int dim, Tensor index, Tensor source) -> Tensor
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
+    index:
+      dtype: int64
+      shape:
+      - 3
     self:
+      dtype: float32
       shape:
       - 10
       - 5
-      dtype: float32
-    index:
-      shape:
-      - 3
-      dtype: int64
     source:
+      dtype: float32
       shape:
       - 3
       - 5
-      dtype: float32
+  name: aten::index_copy
   non_tensor_args:
   - 0
   op_func: torch.index_copy
-
-- name: aten::linalg_vander
-  # 原问题：x=[1] 单元素，N 默认=1，部分版本 PyTorch 要求 N>1
-  # 修复：x=[3]，N 默认为 x.size(-1)=3，满足 N>=2 约束
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
   func: linalg_vander(Tensor x, *, SymInt? N=None) -> Tensor
-  source: aten_composite
-  has_opinfo: true
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
     x:
+      dtype: float32
       shape:
       - 3
-      dtype: float32
+  name: aten::linalg_vander
   op_func: torch._C._linalg.linalg_vander
-
-- name: aten::tensor_split.sections
-  # 原问题：sections 默认推导为 0（SymInt 无默认值），split(0) 报错
-  # 修复：non_tensor_args: [2] 使 sections=2
-  func: tensor_split.sections(Tensor(a -> *) self, SymInt sections, int dim=0) ->
-    Tensor(a)[]
   source: aten_composite
-  has_opinfo: true
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: tensor_split.sections(Tensor(a -> *) self, SymInt sections, int dim=0) -> Tensor(a)[]
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
     self:
+      dtype: float32
       shape:
       - 5
       - 5
       - 5
-      dtype: float32
+  name: aten::tensor_split.sections
   non_tensor_args:
   - 2
   op_func: torch.tensor_split
-
-- name: aten::where.self
-  # 原问题：OpInfo 中 condition/self dtype 互换（condition=float32, self=bool）
-  # 修复：condition=bool, self=float32, other=float32
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
   func: where.self(Tensor condition, Tensor self, Tensor other) -> Tensor
-  source: official
-  has_opinfo: true
   has_backward: true
   has_kwargs: false
-  test_mode: make_graphed
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
     condition:
-      shape:
-      - 10
-      - 10
       dtype: bool
-    self:
       shape:
       - 10
       - 10
-      dtype: float32
     other:
+      dtype: float32
       shape:
       - 10
       - 10
+    self:
       dtype: float32
+      shape:
+      - 10
+      - 10
+  name: aten::where.self
   op_func: torch.where
-
-- name: aten::bincount
-  # 原问题：self dtype=float32，bincount 要求整数（int64）类型输入
-  # 修复：self dtype=int64
-  func: bincount(Tensor self, Tensor? weights=None, int minlength=0) -> Tensor
   source: official
-  has_opinfo: true
+  status: enabled
+  test_mode: make_graphed
+- dtype:
+  - float16
+  func: bincount(Tensor self, Tensor? weights=None, int minlength=0) -> Tensor
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
     self:
+      dtype: int64
       shape:
       - 5
-      dtype: int64
   kwargs:
-    weights: null
     minlength: 0
+    weights: null
+  name: aten::bincount
   op_func: torch.bincount
-
-- name: aten::narrow.Tensor
-  # 原问题：start 参数形状默认 [4,16] float32，应为 0-dim int64 scalar tensor
-  # 修复：self=[20,5,5]，start={shape:[],dtype:int64}，dim=0，length=2
-  #       start ∈ [0,9]，start+length ≤ 9+2=11 ≤ 20，不会越界
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
   func: narrow.Tensor(Tensor(a) self, int dim, Tensor start, SymInt length) -> Tensor(a)
-  source: aten_composite
-  has_opinfo: true
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
     self:
+      dtype: float32
       shape:
       - 20
       - 5
       - 5
-      dtype: float32
     start:
-      shape: []
+      create_func: zeros
       dtype: int64
+      shape: []
+  name: aten::narrow.Tensor
   non_tensor_args:
   - 0
   - 2
   op_func: torch.narrow
-
-- name: aten::lerp.Tensor
-  # 原问题：weight 参数缺少 input_gen 条目（形状默认 [4,16]），与 self=[5,5] 不匹配
-  #         non_tensor_args: [0.4] 对签名无效（weight 是必选 Tensor，非标量）
-  # 修复：添加 weight={shape:[5,5],dtype:float32}，删除 non_tensor_args
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
   func: lerp.Tensor(Tensor self, Tensor end, Tensor weight) -> Tensor
-  source: official
-  has_opinfo: true
   has_backward: true
   has_kwargs: false
-  test_mode: make_graphed
-  dtype:
-  - float16
-  status: enabled
-  input_gen:
-    self:
-      shape:
-      - 5
-      - 5
-      dtype: float32
-    end:
-      shape:
-      - 5
-      - 5
-      dtype: float32
-    weight:
-      shape:
-      - 5
-      - 5
-      dtype: float32
-  op_func: torch.lerp
-
-# ──────────────────────────────────────────────
-# yaml 重新生成后的回归修复
-# ──────────────────────────────────────────────
-
-- name: aten::channel_shuffle
-  # 原问题：groups 无默认值，_default_for_type("int", None) → 0，非法
-  # 修复：non_tensor_args 指定 groups=4（SHAPE_OVERRIDE 给 self=[1,4,4,4]，4 整除 C=4）
-  func: channel_shuffle(Tensor self, int groups) -> Tensor
-  source: official
-  has_opinfo: false
-  has_backward: false
-  has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
-  input_gen:
-    self:
-      shape:
-      - 1
-      - 4
-      - 4
-      - 4
-  non_tensor_args:
-  - 4
-
-- name: aten::native_channel_shuffle
-  # 同上，CIA 版本；groups=4 整除 C=4
-  # 修复：native_channel_shuffle 无反向导数实现（非可微），改为前向测试
-  func: native_channel_shuffle(Tensor self, SymInt groups) -> Tensor
-  source: aten_composite
-  has_opinfo: false
-  has_backward: false
-  has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
-  input_gen:
-    self:
-      shape:
-      - 1
-      - 4
-      - 4
-      - 4
-  non_tensor_args:
-  - 4
-
-- name: aten::nll_loss
-  # 原问题：target 形状 [4,16]（2D float），nll_loss 要求 target 为 1D int64（类别索引）
-  # 修复：self=[4,16]（N=4,C=16），target=[4] int64（randint 0~9 < 16，不越界）
-  func: nll_loss(Tensor self, Tensor target, Tensor? weight=None, int reduction=Mean,
-    SymInt ignore_index=-100) -> Tensor
-  source: aten_composite
-  has_opinfo: false
-  has_backward: true
-  has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
-  input_gen:
-    self:
-      shape:
-      - 4
-      - 16
-      dtype: float32
-    target:
-      shape:
-      - 4
-      dtype: int64
-
-- name: aten::nll_loss_nd
-  # 同 nll_loss：target 需为 1D int64
-  func: nll_loss_nd(Tensor self, Tensor target, Tensor? weight=None, int reduction=Mean,
-    SymInt ignore_index=-100) -> Tensor
-  source: aten_composite
-  has_opinfo: false
-  has_backward: true
-  has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
-  input_gen:
-    self:
-      shape:
-      - 4
-      - 16
-      dtype: float32
-    target:
-      shape:
-      - 4
-      dtype: int64
-
-- name: aten::nll_loss2d
-  # 原问题：target [4,16]（2D float），nll_loss2d 要求 target 为 [N,H,W] int64（空间类别图）
-  # 修复：self=[4,16,4,4]（N=4,C=16,H=4,W=4），target=[4,4,4] int64（randint 0~9 < 16，不越界）
-  func: nll_loss2d(Tensor self, Tensor target, Tensor? weight=None, int reduction=Mean,
-    SymInt ignore_index=-100) -> Tensor
-  source: aten_composite
-  has_opinfo: false
-  has_backward: true
-  has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
-  input_gen:
-    self:
-      shape:
-      - 4
-      - 16
-      - 4
-      - 4
-      dtype: float32
-    target:
-      shape:
-      - 4
-      - 4
-      - 4
-      dtype: int64
-
-- name: aten::argsort.stable
-  # 原问题：stable/dim/descending 在 ATen schema 中是位置参数，但 Python API
-  #         torch.argsort 接受它们为关键字参数，直接位置传参会顺序错误
-  # 修复：通过 kwargs 强制使用关键字传参路径
-  func: argsort.stable(Tensor self, bool stable=False, int dim=-1, bool descending=False)
-    -> Tensor
-  source: official
   has_opinfo: true
+  input_gen:
+    end:
+      dtype: float32
+      shape:
+      - 5
+      - 5
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 5
+    weight:
+      dtype: float32
+      shape:
+      - 5
+      - 5
+  name: aten::lerp.Tensor
+  op_func: torch.lerp
+  source: official
+  status: enabled
+  test_mode: make_graphed
+- dtype:
+  - float16
+  func: channel_shuffle(Tensor self, int groups) -> Tensor
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     self:
+      shape:
+      - 1
+      - 4
+      - 4
+      - 4
+  name: aten::channel_shuffle
+  non_tensor_args:
+  - 4
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: native_channel_shuffle(Tensor self, SymInt groups) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      shape:
+      - 1
+      - 4
+      - 4
+      - 4
+  name: aten::native_channel_shuffle
+  non_tensor_args:
+  - 4
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: nll_loss(Tensor self, Tensor target, Tensor? weight=None, int reduction=Mean, SymInt ignore_index=-100) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+    target:
+      dtype: int64
+      shape:
+      - 4
+  name: aten::nll_loss
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: nll_loss_nd(Tensor self, Tensor target, Tensor? weight=None, int reduction=Mean, SymInt ignore_index=-100) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+    target:
+      dtype: int64
+      shape:
+      - 4
+  name: aten::nll_loss_nd
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: nll_loss2d(Tensor self, Tensor target, Tensor? weight=None, int reduction=Mean, SymInt ignore_index=-100) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+      - 4
+      - 4
+    target:
+      dtype: int64
+      shape:
+      - 4
+      - 4
+      - 4
+  name: aten::nll_loss2d
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: argsort.stable(Tensor self, bool stable=False, int dim=-1, bool descending=False) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
       shape:
       - 8000
-      dtype: float32
   kwargs:
-    stable: false
-    dim: -1
     descending: false
+    dim: -1
+    stable: false
+  name: aten::argsort.stable
   op_func: torch.argsort
-
-# ──────────────────────────────────────────────
-# Phase 4：CPU backward 测试修复
-# 修复分类：
-#   Group 1 - 非可微算子（PyTorch 未实现 derivative）：_unique/_unique2/unique_consecutive/unique_dim/remainder.Scalar_Tensor/native_channel_shuffle
-#   Group 2 - 特殊语义（leaf variable moved into graph interior）：lift/lift_fresh
-#   Group 3 - 特定参数不能有 requires_grad：rrelu_with_noise(noise)/soft_margin_loss(target)
-# ──────────────────────────────────────────────
-
-# --- Group 1：非可微算子 ---
-
-- name: aten::_unique
-  # PyTorch 未实现 _unique 的反向导数（unique 操作本质上不可微）
-  # 修复：has_backward: false，改为纯前向测试
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
   func: _unique(Tensor self, bool sorted=True, bool return_inverse=False) -> (Tensor, Tensor)
-  source: official
-  has_opinfo: false
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     self:
       shape:
       - 4
       - 16
-
-- name: aten::_unique2
-  # 同 _unique，未实现反向导数
-  func: _unique2(Tensor self, bool sorted=True, bool return_inverse=False, bool return_counts=False)
-    -> (Tensor, Tensor, Tensor)
+  name: aten::_unique
   source: official
-  has_opinfo: false
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: _unique2(Tensor self, bool sorted=True, bool return_inverse=False, bool return_counts=False) -> (Tensor, Tensor, Tensor)
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     self:
       shape:
       - 4
       - 16
-
-- name: aten::unique_consecutive
-  # PyTorch derivatives.yaml 中 unique_consecutive 无梯度公式
-  func: unique_consecutive(Tensor self, bool return_inverse=False, bool return_counts=False,
-    int? dim=None) -> (Tensor, Tensor, Tensor)
+  name: aten::_unique2
   source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: unique_consecutive(Tensor self, bool return_inverse=False, bool return_counts=False, int? dim=None) -> (Tensor, Tensor, Tensor)
+  has_backward: false
+  has_kwargs: true
   has_opinfo: true
-  has_backward: false
-  has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
   input_gen:
     self:
       dtype: float32
@@ -780,120 +665,98 @@ ops:
     dim: null
     return_counts: false
     return_inverse: false
+  name: aten::unique_consecutive
   op_func: torch.functional.unique_consecutive
-
-- name: aten::unique_dim
-  # 同 unique_consecutive，无梯度公式
-  func: unique_dim(Tensor self, int dim, bool sorted=True, bool return_inverse=False,
-    bool return_counts=False) -> (Tensor, Tensor, Tensor)
   source: official
-  has_opinfo: false
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: unique_dim(Tensor self, int dim, bool sorted=True, bool return_inverse=False, bool return_counts=False) -> (Tensor, Tensor, Tensor)
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     self:
       shape:
       - 4
       - 16
-
-- name: aten::remainder.Scalar_Tensor
-  # remainder.Scalar_Tensor(Scalar self, Tensor other)：对 other 无导数公式
-  # （remainder 对除数不可微），修复：改为前向测试
-  func: remainder.Scalar_Tensor(Scalar self, Tensor other) -> Tensor
+  name: aten::unique_dim
   source: official
-  has_opinfo: true
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: remainder.Scalar_Tensor(Scalar self, Tensor other) -> Tensor
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
     other:
       dtype: float32
       shape:
       - 5
       - 1
+  name: aten::remainder.Scalar_Tensor
   op_func: torch.remainder
-
-# --- Group 2：特殊语义（lift/lift_fresh 将 leaf variable 移入 graph interior） ---
-
-- name: aten::lift
-  # lift 将 leaf variable 标记为 requires_grad=False 以防止自动微分追踪
-  # 若输入 requires_grad=True 则 forward 本身报错，改为前向测试
-  func: lift(Tensor self) -> Tensor
-  source: aten_composite
-  has_opinfo: false
-  has_backward: false
-  has_kwargs: false
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
-  input_gen:
-    self:
-      shape:
-      - 4
-      - 16
-
-- name: aten::lift_fresh
-  # 同 lift，requires_grad=True 输入时 forward 报错
-  func: lift_fresh(Tensor(a) self) -> Tensor(a)
-  source: aten_composite
-  has_opinfo: false
-  has_backward: false
-  has_kwargs: false
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
-  input_gen:
-    self:
-      shape:
-      - 4
-      - 16
-
-# --- Group 3：特定参数不能有 requires_grad ---
-
-- name: aten::rrelu_with_noise
-  # noise 参数不允许 requires_grad=True（PyTorch 内部约束）
-  # 修复：has_backward: false，所有参数不设 requires_grad
-  func: rrelu_with_noise(Tensor self, Tensor noise, Scalar lower=0.125, Scalar upper=0.3333333333333333,
-    bool training=False, Generator? generator=None) -> Tensor
   source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: lift(Tensor self) -> Tensor
+  has_backward: false
+  has_kwargs: false
   has_opinfo: false
+  input_gen:
+    self:
+      shape:
+      - 4
+      - 16
+  name: aten::lift
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: lift_fresh(Tensor(a) self) -> Tensor(a)
+  has_backward: false
+  has_kwargs: false
+  has_opinfo: false
+  input_gen:
+    self:
+      shape:
+      - 4
+      - 16
+  name: aten::lift_fresh
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: rrelu_with_noise(Tensor self, Tensor noise, Scalar lower=0.125, Scalar upper=0.3333333333333333, bool training=False, Generator? generator=None) -> Tensor
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
-    self:
-      shape:
-      - 4
-      - 16
     noise:
       shape:
       - 4
       - 16
-
-- name: aten::soft_margin_loss
-  # target 参数是类别标签（±1），不应有 requires_grad=True
-  # 修复：has_backward: false，避免 target 被错误设置 requires_grad
-  func: soft_margin_loss(Tensor self, Tensor target, int reduction=Mean) -> Tensor
+    self:
+      shape:
+      - 4
+      - 16
+  name: aten::rrelu_with_noise
   source: official
-  has_opinfo: false
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: soft_margin_loss(Tensor self, Tensor target, int reduction=Mean) -> Tensor
   has_backward: false
   has_kwargs: true
-  test_mode: graph_capture
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: false
   input_gen:
     self:
       shape:
@@ -903,86 +766,1960 @@ ops:
       shape:
       - 4
       - 16
-
-# --- Group 4：输入定义域约束 → 用 create_func: rand 确保相关参数恒为正数 ---
-# 这类算子的梯度公式含有 log(x)，当 x ≤ 0 时梯度为 NaN。
-# 修复：在 input_gen 中对涉及 log 的参数设置 create_func: rand（均匀分布 (0,1)，恒正）。
-# 同时修复 CPU 和 NPU 测试，使两端使用合法输入。
-
-- name: aten::pow.Tensor_Tensor
-  # grad(exponent) = self^exponent * log(self)，self ≤ 0 时 log(self) = NaN
-  # 修复：self 使用 create_func: rand（恒 > 0），梯度 log(self) 合法
-  func: pow.Tensor_Tensor(Tensor self, Tensor exponent) -> Tensor
+  name: aten::soft_margin_loss
   source: official
-  has_opinfo: true
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: pow.Tensor_Tensor(Tensor self, Tensor exponent) -> Tensor
   has_backward: true
   has_kwargs: false
-  test_mode: make_graphed
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
-    self:
-      dtype: float32
-      shape:
-      - 5
-      - 1
-      create_func: rand
     exponent:
       dtype: float32
       shape:
       - 5
+    self:
+      create_func: rand
+      dtype: float32
+      shape:
+      - 5
+      - 1
+  name: aten::pow.Tensor_Tensor
   op_func: torch.pow
-
-- name: aten::xlogy.Tensor
-  # grad(self) = log(other)，other ≤ 0 时 log(other) = NaN
-  # 修复：other 使用 create_func: rand（恒 > 0），梯度 log(other) 合法
-  func: xlogy.Tensor(Tensor self, Tensor other) -> Tensor
   source: official
-  has_opinfo: true
+  status: enabled
+  test_mode: make_graphed
+- dtype:
+  - float16
+  func: xlogy.Tensor(Tensor self, Tensor other) -> Tensor
   has_backward: true
   has_kwargs: false
-  test_mode: make_graphed
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
+    other:
+      create_func: rand
+      dtype: float32
+      shape:
+      - 5
     self:
       dtype: float32
       shape:
       - 5
       - 1
-    other:
-      dtype: float32
-      shape:
-      - 5
-      create_func: rand
+  name: aten::xlogy.Tensor
   op_func: torch.xlogy
-
-- name: aten::xlogy.OutTensor
-  # 同 xlogy.Tensor，out 变体；other ≤ 0 时 grad(self) = log(other) = NaN
-  func: xlogy.OutTensor(Tensor self, Tensor other, *, Tensor(a!) out) -> Tensor(a!)
   source: official
-  has_opinfo: true
+  status: enabled
+  test_mode: make_graphed
+- dtype:
+  - float16
+  func: xlogy.OutTensor(Tensor self, Tensor other, *, Tensor(a!) out) -> Tensor(a!)
   has_backward: true
   has_kwargs: true
-  test_mode: graph_capture_bwd
-  dtype:
-  - float16
-  status: enabled
+  has_opinfo: true
   input_gen:
-    self:
-      dtype: float32
-      shape:
-      - 5
-      - 1
     other:
+      create_func: rand
       dtype: float32
       shape:
       - 5
-      create_func: rand
     out:
       dtype: float32
       shape:
       - 5
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 1
+  name: aten::xlogy.OutTensor
   op_func: torch.xlogy
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
+  func: fft_fft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim: 1
+    n: 10
+    norm: ortho
+  name: aten::fft_fft
+  op_func: torch._C._fft.fft_fft
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_ifft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim: 1
+    n: 10
+    norm: ortho
+  name: aten::fft_ifft
+  op_func: torch._C._fft.fft_ifft
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_irfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim: 1
+    n: 10
+    norm: ortho
+  name: aten::fft_irfft
+  op_func: torch._C._fft.fft_irfft
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_hfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim: 1
+    n: 10
+    norm: ortho
+  name: aten::fft_hfft
+  op_func: torch._C._fft.fft_hfft
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_ihfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim: 1
+    n: 10
+    norm: ortho
+  name: aten::fft_ihfft
+  op_func: torch._C._fft.fft_ihfft
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_fft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_fft2
+  op_func: torch._C._fft.fft_fft2
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_ifft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_ifft2
+  op_func: torch._C._fft.fft_ifft2
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_irfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_irfft2
+  op_func: torch._C._fft.fft_irfft2
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_hfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_hfft2
+  op_func: torch._C._fft.fft_hfft2
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_ihfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_ihfft2
+  op_func: torch._C._fft.fft_ihfft2
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_fftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_fftn
+  op_func: torch._C._fft.fft_fftn
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_ifftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_ifftn
+  op_func: torch._C._fft.fft_ifftn
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_hfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_hfftn
+  op_func: torch._C._fft.fft_hfftn
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_ihfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_ihfftn
+  op_func: torch._C._fft.fft_ihfftn
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: _pdist_forward(Tensor self, float p=2) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::_pdist_forward
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
+  func: cholesky_solve(Tensor self, Tensor input2, bool upper=False) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    input2:
+      dtype: float32
+      shape:
+      - 5
+      - 5
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 5
+  name: aten::cholesky_solve
+  op_func: torch.cholesky_solve
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: _upsample_bicubic2d_aa(Tensor self, SymInt[2] output_size, bool align_corners, float? scales_h=None, float? scales_w=None) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 3
+      - 8
+      - 8
+  name: aten::_upsample_bicubic2d_aa
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
+  func: fft_rfft(Tensor self, SymInt? n=None, int dim=-1, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim: 1
+    n: 10
+    norm: ortho
+  name: aten::fft_rfft
+  op_func: torch._C._fft.fft_rfft
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_rfft2(Tensor self, SymInt[1]? s=None, int[1] dim=[-2,-1], str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_rfft2
+  op_func: torch._C._fft.fft_rfft2
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_rfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_rfftn
+  op_func: torch._C._fft.fft_rfftn
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: fft_irfftn(Tensor self, SymInt[1]? s=None, int[1]? dim=None, str? norm=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 6
+      - 7
+  kwargs:
+    dim:
+    - 1
+    - 2
+    norm: ortho
+    s:
+    - 3
+    - 10
+  name: aten::fft_irfftn
+  op_func: torch._C._fft.fft_irfftn
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: stft(Tensor self, int n_fft, int? hop_length=None, int? win_length=None, Tensor? window=None, bool normalized=False, bool? onesided=None, bool? return_complex=None) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 100
+  kwargs:
+    n_fft: 10
+    return_complex: true
+  name: aten::stft
+  op_func: torch.functional.stft
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
+  func: special_zeta.self_scalar(Scalar self, Tensor other) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    other:
+      dtype: float32
+      shape:
+      - 5
+      - 1
+  name: aten::special_zeta.self_scalar
+  op_func: torch._C._special.special_zeta
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
+  func: special_chebyshev_polynomial_t.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_chebyshev_polynomial_t.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_chebyshev_polynomial_t.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_chebyshev_polynomial_t.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_chebyshev_polynomial_u.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_chebyshev_polynomial_u.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_chebyshev_polynomial_u.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_chebyshev_polynomial_u.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_chebyshev_polynomial_v.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_chebyshev_polynomial_v.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_chebyshev_polynomial_v.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_chebyshev_polynomial_v.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_chebyshev_polynomial_w.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_chebyshev_polynomial_w.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_chebyshev_polynomial_w.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_chebyshev_polynomial_w.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_hermite_polynomial_h.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_hermite_polynomial_h.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_hermite_polynomial_h.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_hermite_polynomial_h.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_hermite_polynomial_he.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_hermite_polynomial_he.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_hermite_polynomial_he.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_hermite_polynomial_he.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_laguerre_polynomial_l.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_laguerre_polynomial_l.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_laguerre_polynomial_l.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_laguerre_polynomial_l.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_legendre_polynomial_p.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_legendre_polynomial_p.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_legendre_polynomial_p.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_legendre_polynomial_p.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_shifted_chebyshev_polynomial_t.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_shifted_chebyshev_polynomial_t.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_shifted_chebyshev_polynomial_t.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_shifted_chebyshev_polynomial_t.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_shifted_chebyshev_polynomial_u.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_shifted_chebyshev_polynomial_u.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_shifted_chebyshev_polynomial_u.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_shifted_chebyshev_polynomial_u.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_shifted_chebyshev_polynomial_v.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_shifted_chebyshev_polynomial_v.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_shifted_chebyshev_polynomial_v.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_shifted_chebyshev_polynomial_v.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_shifted_chebyshev_polynomial_w.x_scalar(Scalar x, Tensor n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    n:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_shifted_chebyshev_polynomial_w.x_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: special_shifted_chebyshev_polynomial_w.n_scalar(Tensor x, Scalar n) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    x:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::special_shifted_chebyshev_polynomial_w.n_scalar
+  source: aten_composite
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: max_pool2d_with_indices(Tensor self, int[2] kernel_size, int[2] stride=[], int[2] padding=0, int[2] dilation=1, bool ceil_mode=False) -> (Tensor, Tensor)
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 1
+      - 8
+      - 8
+  name: aten::max_pool2d_with_indices
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: max_pool3d_with_indices(Tensor self, int[3] kernel_size, int[3] stride=[], int[3] padding=0, int[3] dilation=1, bool ceil_mode=False) -> (Tensor, Tensor)
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 1
+      - 4
+      - 8
+      - 8
+  name: aten::max_pool3d_with_indices
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: reflection_pad2d(Tensor self, SymInt[4] padding) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 1
+      - 6
+      - 6
+  name: aten::reflection_pad2d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: reflection_pad3d(Tensor self, SymInt[6] padding) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 1
+      - 6
+      - 6
+      - 6
+  name: aten::reflection_pad3d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: replication_pad2d(Tensor self, SymInt[4] padding) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 1
+      - 8
+      - 8
+  name: aten::replication_pad2d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: replication_pad3d(Tensor self, SymInt[6] padding) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 1
+      - 4
+      - 8
+      - 8
+  name: aten::replication_pad3d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
+  func: _linalg_svd.U(Tensor A, bool full_matrices=False, bool compute_uv=True, *, str? driver=None, Tensor(a!) U, Tensor(b!) S, Tensor(c!) Vh) -> (Tensor(a!) U, Tensor(b!) S, Tensor(c!) Vh)
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    A:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::_linalg_svd.U
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
+  func: linalg_qr(Tensor self, str mode='reduced') -> (Tensor Q, Tensor R)
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 5
+  name: aten::linalg_qr
+  op_func: torch._C._linalg.linalg_qr
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
+  func: linalg_solve_triangular(Tensor self, Tensor B, *, bool upper, bool left=True, bool unitriangular=False) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    B:
+      dtype: float32
+      shape:
+      - 3
+      - 1
+    self:
+      dtype: float32
+      shape:
+      - 3
+      - 3
+  kwargs:
+    left: true
+    unitriangular: true
+    upper: true
+  name: aten::linalg_solve_triangular
+  op_func: torch._C._linalg.linalg_solve_triangular
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
+  func: slogdet(Tensor self) -> (Tensor sign, Tensor logabsdet)
+  has_backward: false
+  has_kwargs: false
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 5
+  name: aten::slogdet
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: triangular_solve.X(Tensor self, Tensor A, bool upper=True, bool transpose=False, bool unitriangular=False, *, Tensor(a!) X, Tensor(b!) M) -> (Tensor(a!) solution, Tensor(b!) cloned_coefficient)
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    A:
+      dtype: float32
+      shape:
+      - 5
+      - 5
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 1
+  name: aten::triangular_solve.X
+  op_func: torch.triangular_solve
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float32
+  func: _fft_r2c(Tensor self, int[] dim, int normalization, bool onesided) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 4
+      - 16
+  name: aten::_fft_r2c
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: complex(Tensor real, Tensor imag) -> Tensor
+  has_backward: false
+  has_kwargs: false
+  has_opinfo: true
+  input_gen:
+    imag:
+      dtype: float32
+      shape:
+      - 5
+    real:
+      dtype: float32
+      shape:
+      - 5
+      - 1
+  name: aten::complex
+  op_func: torch.complex
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: stft(Tensor self, int n_fft, int? hop_length=None, int? win_length=None, Tensor? window=None, bool normalized=False, bool? onesided=None, bool? return_complex=None) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 100
+  kwargs:
+    n_fft: 10
+    return_complex: true
+  name: aten::stft
+  op_func: torch.functional.stft
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: view_as_complex(Tensor(a) self) -> Tensor(a)
+  has_backward: false
+  has_kwargs: false
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 5
+      - 2
+  name: aten::view_as_complex
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float32
+  func: polar(Tensor abs, Tensor angle) -> Tensor
+  has_backward: false
+  has_kwargs: false
+  has_opinfo: true
+  input_gen:
+    abs:
+      dtype: float32
+      shape:
+      - 5
+      - 1
+    angle:
+      dtype: float32
+      shape:
+      - 5
+  name: aten::polar
+  op_func: torch.polar
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: upsample_bilinear2d(Tensor self, SymInt[2] output_size, bool align_corners, float? scales_h=None, float? scales_w=None) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 3
+      - 8
+      - 8
+  name: aten::upsample_bilinear2d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: upsample_linear1d(Tensor self, SymInt[1] output_size, bool align_corners, float? scales=None) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 3
+      - 8
+  name: aten::upsample_linear1d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: upsample_nearest1d(Tensor self, SymInt[1] output_size, float? scales=None) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 3
+      - 8
+  name: aten::upsample_nearest1d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: upsample_nearest2d(Tensor self, SymInt[2] output_size, float? scales_h=None, float? scales_w=None) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 3
+      - 8
+      - 8
+  name: aten::upsample_nearest2d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: upsample_nearest3d(Tensor self, SymInt[3] output_size, float? scales_d=None, float? scales_h=None, float? scales_w=None) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 3
+      - 4
+      - 8
+      - 8
+  name: aten::upsample_nearest3d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: upsample_trilinear3d(Tensor self, SymInt[3] output_size, bool align_corners, float? scales_d=None, float? scales_h=None, float? scales_w=None) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 3
+      - 4
+      - 8
+      - 8
+  name: aten::upsample_trilinear3d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- dtype:
+  - float16
+  func: bincount(Tensor self, Tensor? weights=None, int minlength=0) -> Tensor
+  has_backward: false
+  has_kwargs: true
+  has_opinfo: true
+  input_gen:
+    self:
+      dtype: int64
+      shape:
+      - 5
+  kwargs:
+    minlength: 15
+    weights: null
+  name: aten::bincount
+  op_func: torch.bincount
+  source: official
+  status: enabled
+  test_mode: graph_capture
+- dtype:
+  - float16
+  func: upsample_bicubic2d(Tensor self, SymInt[2] output_size, bool align_corners, float? scales_h=None, float? scales_w=None) -> Tensor
+  has_backward: true
+  has_kwargs: true
+  has_opinfo: false
+  input_gen:
+    self:
+      dtype: float32
+      shape:
+      - 1
+      - 3
+      - 8
+      - 8
+  name: aten::upsample_bicubic2d
+  source: official
+  status: enabled
+  test_mode: graph_capture_bwd
+- name: npu::npu_slice
+  status: skip:aclop_incompatible
+- name: npu::npu_softmax_cross_entropy_with_logits_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_softmax_cross_entropy_with_logits
+  status: skip:aclop_incompatible
+- name: npu::npu_sort_v2
+  status: skip:aclop_incompatible
+- name: npu::npu_sparse_flash_attention
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::npu_sparse_flash_attention_grad
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::npu_sparse_lightning_indexer_grad_kl_loss
+  status: skip:eager_fail_param_error_truncated
+- name: npu::npu_stride_add
+  status: skip:aclop_incompatible
+- name: npu::npu_sub_sample
+  status: skip:eager_fail_tbe_subprocess_crash
+- name: npu::npu_top_k_top_p
+  status: enabled
+- name: npu::npu_top_k_top_p_sample
+  status: skip:unknown_error
+- name: npu::npu_transpose_batchmatmul
+  status: enabled
+- name: npu::npu_transpose
+  status: skip:aclop_incompatible
+- name: npu::npu_transpose_quant_batchmatmul
+  status: skip:eager_fail_need_ascend910_95
+- name: npu::npu_view_copy
+  status: skip:aclop_incompatible
+- name: npu::npu_weight_quant_batchmatmul
+  status: enabled
+- name: npu::obfuscation_calculate
+  status: skip:eager_fail_missing_libopapi
+- name: npu::repeat_interleave_backward_tensor
+  status: skip:graph_capture_result_mismatch_flaky
+- name: npu::reverse
+  status: skip:eager_fail_op_not_registered
+- name: npu::npu_convolution_transpose
+  status: skip:aclop_incompatible
+- name: npu::npu_cross_entropy_loss_backward
+  status: enabled
+- name: npu::npu_deep_norm_backward
+  status: enabled
+- name: npu::npu_dense_lightning_indexer_grad_kl_loss
+  status: skip:eager_fail_param_error_truncated
+- name: npu::npu_dense_lightning_indexer_softmax_lse
+  status: skip:eager_fail_kernel_config_561002
+- name: npu::npu_dequant_rope_quant_kvcache
+  status: skip:eager_fail_param_error_truncated
+- name: npu::npu_dequant_swiglu_quant
+  status: skip:kernel_error
+- name: npu::npu_diou_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_diou
+  status: skip:kernel_error_inner
+- name: npu::npu_dropout_do_mask
+  status: skip:kernel_error_inner
+- name: npu::npu_dropout_with_add_softmax_backward
+  status: skip:kernel_error_inner
+- name: npu::npu_dual_level_quant_matmul
+  status: skip:eager_fail_need_ascend950
+- name: npu::npu_dynamic_dual_level_mx_quant
+  status: skip:eager_fail_kernel_not_found_161001
+- name: npu::npu_dynamic_mx_quant
+  status: skip:eager_fail_kernel_not_found_161001
+- name: npu::npu_dynamic_mx_quant_with_dual_axis
+  status: skip:eager_fail_kernel_not_found_161001
+- name: npu::npu_ffn_worker_batching
+  status: skip:eager_fail_timeout_aicore_abnormal
+- name: npu::npu_fused_attention_layernorm_qkv_fwd
+  status: skip:eager_fail_param_error_truncated
+- name: npu::npu_fused_attention_qkv_grad
+  status: skip:eager_fail_backward_needs_forward_output
+- name: npu::npu_fused_attention_score_grad
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_fused_floyd_attention_backward
+  status: skip:eager_fail_backward_needs_forward_output
+- name: npu::npu_fused_floyd_attention
+  status: skip:eager_fail_crash_or_timeout
+- name: npu::npu_fused_matmul
+  status: skip:eager_fail_need_ascend910_95_or_ascend950
+- name: npu::npu_fusion_attention_grad
+  status: skip:kernel_error_161
+- name: npu::_dropout_with_byte_mask
+  status: skip:aclop_incompatible
+- name: npu::_npu_ciou
+  status: skip:kernel_error_inner
+- name: npu::_npu_distribute_barrier
+  status: skip:eager_fail_kernel_not_found_161001
+- name: npu::_npu_dropout_gen_mask.Tensor
+  status: skip:kernel_error_inner
+- name: npu::_npu_fused_infer_attention_score_get_max_workspace
+  status: enabled
+- name: npu::_npu_fused_infer_attention_score_v2_get_max_workspace
+  status: enabled
+- name: npu::_npu_moe_token_unpermute_with_routing_map
+  status: enabled
+  skip_output_indices: [1, 2]
+- name: npu::_npu_silent_check
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::_npu_silent_check_v2
+  status: skip:eager_fail_param_error_161002
+- name: npu::_npu_silent_check_v3
+  status: skip:kernel_error
+- name: npu::attention_worker_scheduler
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::batch_norm_reduce
+  status: skip:aclop_incompatible
+- name: npu::crop_and_resize
+  status: skip:eager_fail_op_not_registered
+- name: npu::decode_jpeg
+  status: skip:eager_fail_op_not_registered
+- name: npu::ffn_worker_scheduler
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::fft_r2c_backward
+  status: enabled
+- name: npu::fused_linear_cross_entropy_loss_with_max_sum_grad
+  status: skip:EZ1001_kernel_param_error
+- name: npu::fused_linear_online_max_sum
+  status: enabled
+- name: npu::image_normalize
+  status: skip:eager_fail_op_not_registered
+- name: npu::img_to_tensor
+  status: skip:eager_fail_op_not_registered
+- name: npu::npu_add_layer_norm
+  status: skip:graph_capture_result_mismatch
+- name: npu::npu_add_quant_gmm
+  status: skip:eager_fail_runtime_error
+- name: npu::npu_add_quant_matmul
+  status: skip:eager_fail_param_error_161002
+- name: npu::npu_add_rms_norm_dynamic_quant
+  status: skip:graph_capture_result_mismatch
+- name: npu::npu_add_rms_norm_quant
+  status: skip:unknown_error
+- name: npu::npu_add_rms_norm_v2
+  status: skip:graph_capture_result_mismatch
+- name: npu::npu_all_gather_base_mm
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_all_gather_quant_mm
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_moe_gating_top_k
+  status: skip:graph_capture_result_mismatch
+- name: npu::npu_moe_init_routing_quant
+  status: enabled
+- name: npu::npu_moe_init_routing_v2
+  status: skip:unknown_error
+- name: npu::npu_moe_re_routing
+  status: enabled
+  skip_output_indices:
+  - 1
+- name: npu::npu_moe_token_permute_grad
+  status: enabled
+- name: npu::npu_moe_token_permute_with_routing_map
+  status: skip:graph_capture_result_mismatch
+- name: npu::npu_moe_token_permute_with_routing_map_grad
+  status: enabled
+- name: npu::npu_moe_token_unpermute_grad
+  status: enabled
+  skip_output_indices:
+  - 1
+- name: npu::npu_moe_token_unpermute_with_routing_map
+  status: enabled
+- name: npu::npu_moe_token_unpermute_with_routing_map_grad
+  status: skip:unknown_error
+- name: npu::npu_moe_update_expert
+  status: skip:eager_fail_kernel_not_found_161001
+- name: npu::npu_mrope
+  status: enabled
+- name: npu::npu_nms_rotated
+  status: skip:aclop_incompatible
+- name: npu::npu_nms_v4
+  status: skip:kernel_error_inner
+- name: npu::npu_nms_with_mask
+  status: skip:aclop_incompatible
+- name: npu::npu_nsa_compress_grad
+  status: enabled
+- name: npu::npu_nsa_select_attention_grad
+  status: skip:eager_fail_backward_needs_forward_output
+- name: npu::npu_one_hot
+  status: skip:kernel_error_inner
+- name: npu::npu_pad
+  status: skip:aclop_incompatible
+- name: npu::npu_ps_roi_pooling
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_ptiou
+  status: skip:aclop_incompatible
+- name: npu::npu_qkv_rms_norm_rope_cache_functional
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::npu_qkv_rms_norm_rope_cache
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::npu_kv_rmsnorm_rope_cache_v2
+  status: skip:kernel_error
+- name: npu::npu_layernorm_grad
+  status: skip:unknown_error
+- name: npu::npu_lightning_indexer
+  status: skip:timeout_hang
+- name: npu::npu_lightning_indexer_grad
+  status: enabled
+- name: npu::npu_lstm_backward
+  status: skip:eager_fail_backward_needs_forward_output
+- name: npu::npu_lstm_cell
+  status: skip:aclop_incompatible
+- name: npu::npu_lstm_data_backward
+  status: skip:eager_fail_backward_needs_forward_output
+- name: npu::npu_masked_fill_range
+  status: skip:kernel_error_561
+- name: npu::npu_matmul_all_to_all
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_max_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_max.dim
+  status: skip:aclop_incompatible
+- name: npu::npu_max.names_dim
+  status: skip:aclop_incompatible
+- name: npu::npu_min_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_min.dim
+  status: skip:aclop_incompatible
+- name: npu::npu_min.names_dim
+  status: skip:aclop_incompatible
+- name: npu::npu_mish_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_mish
+  status: skip:aclop_incompatible
+- name: npu::npu_mm_all_reduce_base
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_mm_reduce_scatter_base
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_moe_distribute_combine_add_rms_norm
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_moe_distribute_combine
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_moe_distribute_combine_v2
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_moe_distribute_dispatch
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_moe_distribute_dispatch_v2
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_fusion_attention_grad_v2
+  status: skip:kernel_error_161
+- name: npu::npu_fusion_attention_grad_v3
+  status: enabled
+- name: npu::npu_gather_pa_kv_cache_functional
+  status: enabled
+- name: npu::npu_gather_sparse_index_backward
+  status: enabled
+- name: npu::npu_gather_sparse_index
+  status: skip:graph_capture_result_mismatch
+- name: npu::npu_gelu_quant
+  status: skip:eager_fail_not_implemented
+- name: npu::npu_get_float_status
+  status: skip:aclop_incompatible
+- name: npu::npu_giou_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_giou
+  status: skip:aclop_incompatible
+- name: npu::npu_gmm_alltoallv
+  status: skip:eager_fail_dim_out_of_range
+- name: npu::npu_grid_assign_positive
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_group_norm_swish
+  status: enabled
+- name: npu::npu_group_norm_swish_grad
+  status: enabled
+- name: npu::npu_grouped_dynamic_block_quant
+  status: skip:eager_fail_kernel_not_found_161001
+- name: npu::npu_grouped_dynamic_mx_quant
+  status: skip:eager_fail_arch_not_supported_ascend910b
+- name: npu::npu_grouped_matmul.List
+  status: enabled
+- name: npu::npu_grouped_matmul_add
+  status: skip:crash_or_timeout
+- name: npu::npu_grouped_matmul_finalize_routing
+  status: skip:eager_fail_need_nz_format_161001
+- name: npu::npu_grouped_matmul
+  status: enabled
+- name: npu::npu_grouped_matmul_swiglu_quant
+  status: skip:eager_fail_need_nz_format
+- name: npu::npu_gru_backward
+  status: skip:eager_fail_backward_needs_forward_output
+- name: npu::npu_gru
+  status: skip:unknown_error
+- name: npu::npu_ifmr
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_indexing
+  status: skip:aclop_incompatible
+- name: npu::npu_interleave_rope
+  status: enabled
+- name: npu::npu_iou
+  status: skip:aclop_incompatible
+- name: npu::npu_kv_quant_sparse_flash_attention
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::npu_kv_rmsnorm_rope_cache
+  status: skip:graph_capture_result_mismatch_precision
+- name: npu::npu_kv_rmsnorm_rope_cache_v2_functional
+  status: skip:kernel_error
+- name: npu::npu_quant_all_reduce
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_quant_fusion_attention_grad
+  status: skip:eager_fail_param_error_truncated
+- name: npu::npu_quant_grouped_matmul_dequant
+  status: skip:eager_fail_param_error_161002
+- name: npu::npu_quant_lightning_indexer
+  status: skip:eager_fail_runtime_error
+- name: npu::npu_quant_matmul_all_to_all
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_quant_matmul_dequant
+  status: skip:eager_fail_param_error_161002
+- name: npu::npu_quant_mm_reduce_scatter
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_quant_reduce_scatter
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_quant_scatter
+  status: enabled
+- name: npu::npu_random_choice_with_mask
+  status: skip:aclop_incompatible
+- name: npu::npu_recurrent_gated_delta_rule_functional
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::npu_recurrent_gated_delta_rule
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::npu_roi_align
+  status: skip:aclop_incompatible
+- name: npu::npu_roi_alignbk
+  status: skip:aclop_incompatible
+- name: npu::npu_rope_quant_kvcache
+  status: enabled
+- name: npu::npu_rotary_mul_backward
+  status: skip:graph_capture_result_mismatch
+- name: npu::npu_rotated_box_decode
+  status: skip:kernel_error_inner
+- name: npu::npu_rotated_box_encode
+  status: skip:kernel_error_inner
+- name: npu::npu_rotated_overlaps
+  status: skip:aclop_incompatible
+- name: npu::npu_scaled_masked_softmax
+  status: skip:aclop_incompatible
+- name: npu::npu_scatter
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_scatter_pa_kv_cache_functional
+  status: skip:eager_fail_kernel_config_561002
+- name: npu::npu_sign_bits_pack
+  status: skip:aclop_incompatible
+- name: npu::npu_silu_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_silu
+  status: skip:aclop_incompatible
+- name: npu::npu_all_to_all_matmul
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_all_to_all_quant_matmul
+  status: skip:eager_fail_multi_card_need_hccl
+- name: npu::npu_alloc_float_status
+  status: skip:aclop_incompatible
+- name: npu::npu_alltoallv_gmm
+  status: skip:eager_fail_dim_out_of_range
+- name: npu::npu_anchor_response_flags
+  status: skip:aclop_incompatible
+- name: npu::npu_apply_adam
+  status: skip:eager_fail_not_implemented
+- name: npu::npu_apply_adam_w
+  status: skip:eager_fail_not_implemented
+- name: npu::npu_apply_rotary_pos_emb
+  status: skip:graph_capture_result_mismatch
+- name: npu::npu_attention_worker_combine
+  status: skip:eager_fail_remote_error_507057
+- name: npu::npu_bert_apply_adam
+  status: skip:eager_fail_not_implemented
+- name: npu::npu_bmmV2
+  status: skip:aclop_incompatible
+- name: npu::npu_bmm_v2_mat1_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_bmm_v2_mat2_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_bounding_box_decode
+  status: skip:aclop_incompatible
+- name: npu::npu_bounding_box_encode
+  status: skip:aclop_incompatible
+- name: npu::npu_broadcast
+  status: skip:aclop_incompatible
+- name: npu::npu_ciou
+  status: skip:aclop_incompatible
+- name: npu::npu_clear_float_status
+  status: skip:aclop_incompatible
+- name: npu::npu_confusion_transpose_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_confusion_transpose
+  status: skip:aclop_incompatible
+- name: npu::npu_conv2d_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_conv2d
+  status: skip:aclop_incompatible
+- name: npu::npu_conv3d_backward
+  status: skip:runtime_error
+- name: npu::npu_conv3d
+  status: skip:kernel_error_inner
+- name: npu::npu_conv_transpose2d_backward
+  status: skip:kernel_error_561
+- name: npu::npu_conv_transpose2d
+  status: skip:aclop_incompatible
+- name: npu::npu_convolution_backward
+  status: skip:unknown_error
+- name: npu::npu_convolution
+  status: skip:aclop_incompatible
+- name: npu::slow_conv_transpose2d_backward
+  status: skip:unknown_error
+- name: npu::stft_backward
+  status: enabled
+- name: npu::npu_nsa_compress
+  status: skip:eager_fail_param_error_161002
+- name: npu::npu_nsa_select_attention
+  status: skip:kernel_error_inner
+- name: npu::npu_nsa_select_attention_infer
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_fused_attention_score
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_fused_attention_score_backward
+  status: skip:eager_fail_backward_needs_forward_output
+- name: npu::npu_fused_attention_score_fwd
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_fusion_attention_v3
+  status: enabled
+  skip_output_indices:
+  - 3
+  - 4
+  - 5
+- name: npu::npu_fusion_attention
+  status: skip:runtime_error
+- name: npu::npu_quant_fusion_attention
+  status: skip:eager_fail_param_error_truncated
+- name: npu::npu_convert_weight_to_int4pack
+  status: skip:runtime_error
+- name: npu::npu_convolution_transpose_backward
+  status: skip:kernel_error_inner
+- name: npu::npu_deformable_conv2d
+  status: skip:kernel_error_inner
+- name: npu::npu_deformable_conv2dbk
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_dropout_with_add_softmax
+  status: skip:unknown_error
+- name: npu::npu_group_quant
+  status: enabled
+- name: npu::npu_scatter_list
+  status: skip:aclgraph_vector_core_crash_507035_in_sequential_run
+- name: npu::npu_stride_copy
+  status: skip:kernel_error
+- name: npu::npu_swiglu_quant
+  status: enabled
+- name: npu::obfuscation_finalize
+  status: skip:eager_fail_missing_libopapi
+- name: npu::npu_grouped_matmul_swiglu_quant_v2
+  status: skip:eager_fail_need_nz_format
+- name: npu::npu_multi_head_attention
+  status: skip:eager_fail_tbe_subprocess_crash
+- name: npu::npu_normalize_batch
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_quant_matmul_reduce_sum
+  status: skip:eager_fail_runtime_error
+- name: npu::npu_quant_conv2d
+  status: skip:unknown_error
+- name: npu::npu_fusion_attention_v2
+  status: skip:unknown_error
+- name: npu::npu_layer_norm_eval
+  status: skip:aclop_incompatible
+- name: npu::npu_lstm
+  status: skip:kernel_error_inner
+- name: npu::npu_lstm_data
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_mla_prolog
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::_conv_depthwise2d_backward
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::batch_norm_gather_stats_update
+  status: skip:kernel_error_161
+- name: npu::slow_conv_dilated2d_backward
+  status: skip:data_error_wrong_channels
+- name: npu::npu_add_layer_norm_backward
+  status: enabled
+- name: npu::npu_conv_transpose3d_backward
+  status: skip:runtime_error
+- name: npu::npu_nsa_compress_attention_infer
+  status: enabled
+- name: npu::npu_mla_prolog_v3_functional
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::npu_multi_head_attention_backward
+  status: skip:eager_fail_backward_needs_forward_output
+- name: npu::npu_ps_roi_pooling_backward
+  status: skip:eager_fail_kernel_crash_inner_error
+- name: npu::npu_lstm_cell_backward
+  status: skip:eager_fail_backward_needs_forward_output
+- name: npu::npu_mla_prolog_v2
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::npu_mla_prolog_v3
+  status: skip:eager_fail_cann_version_outdated
+- name: npu::npu_sign_bits_unpack
+  status: skip:aclop_incompatible
+- name: npu::npu_yolo_boxes_encode
+  status: skip:aclop_incompatible
+- name: npu::_npu_index_add
+  status: skip:graph_capture_result_mismatch
+- name: npu::_dropout_with_byte_mask_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_batch_nms
+  status: skip:aclop_incompatible
+- name: npu::npu_ciou_backward
+  status: skip:unknown_error
+- name: npu::npu_rotated_iou
+  status: skip:aclop_incompatible
+- name: npu::npu_scaled_masked_softmax_backward
+  status: skip:aclop_incompatible
+- name: npu::npu_scatter_pa_cache.value
+  status: skip:eager_fail_kernel_not_found_161001
+- name: npu::npu_nsa_compress_infer.cache
+  status: skip:eager_fail_param_error_161002
+- name: npu::npu_attention_update
+  status: enabled
+- name: npu::npu_batch_gather_matmul
+  status: skip:graph_capture_result_mismatch
