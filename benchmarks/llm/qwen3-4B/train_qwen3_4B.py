@@ -368,11 +368,11 @@ def main():
     parser.add_argument("--enable_profiler", action="store_true",
                        help="Enable profiler for performance analysis")
     parser.add_argument("--profiler_start_step", type=int, default=5,
-                       help="Output directory for trained model")
+                       help="Starting step for profiler")
     parser.add_argument("--profiler_end_step", type=int, default=8,
-                    help="Output directory for trained model")
+                    help="Ending step for profiler")
     parser.add_argument("--profiler_save_path", type=str, default="./profile",
-                    help="Output directory for trained model")
+                    help="Path to save profiler results")
 
     args = parser.parse_args()
     

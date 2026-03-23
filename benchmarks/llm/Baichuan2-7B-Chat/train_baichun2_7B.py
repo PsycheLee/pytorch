@@ -272,9 +272,9 @@ def build_argparser():
     parser.add_argument("--enable_profiler", action="store_true")
     parser.add_argument("--profiler_save_path", type=str, default="./profile")
     parser.add_argument("--profiler_start_step", type=int, default=5,
-                       help="Output directory for trained model")
+                       help="Starting step for profiler")
     parser.add_argument("--profiler_end_step", type=int, default=6,
-                    help="Output directory for trained model")
+                    help="Ending step for profiler")
 
     return parser
 

@@ -3,7 +3,7 @@ export TORCH_COMPILE_DEBUG=1
 
 python train_baichuan2_7B.py \
   --model_path "your model path" \
-  --data_path "dataset path" \
+  --data_path "your dataset path" \
   --output_dir "./baichuan2-finetuned" \
   --num_epochs 3 \
   --max_steps 100 \

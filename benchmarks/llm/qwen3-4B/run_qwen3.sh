@@ -5,7 +5,7 @@ rm -rf ./cache/*
 
 python train_qwen3_4B.py \
     --model_path "your model path" \
-    --data_path "dataset path" \
+    --data_path "your dataset path" \
     --output_dir "./qwen3-finetuned" \
     --num_epochs 3 \
     --max_steps 100 \
@@ -17,4 +17,4 @@ python train_qwen3_4B.py \
     --enable_profiler \
     --profiler_start_step 5 \
     --profiler_end_step 6 \
-    --pad_to_max_length > logs/train_qwen.log 2>&1
+    --pad_to_max_length > train_qwen.log 2>&1
