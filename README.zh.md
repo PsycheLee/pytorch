@@ -90,6 +90,10 @@ Ascend Extension for PyTorch插件的安装操作，具体请参见《[Ascend Ex
 
 如需使用源码编译，请优先使用本仓库提供的 `ci/docker/ARM` 或 `ci/docker/X86` Dockerfile，并从上文“昇腾辅助软件”表中选择完全一致的 GitCode 分支名进行拉取。分支名包含前导 `v`，例如 `v2.1.0-7.2.0`，不要省略。
 
+当前仓库中的基础镜像如下：
+- `ci/docker/ARM/Dockerfile`：`quay.io/pypa/manylinux2014_aarch64:2023-10-07-c1e05d1`
+- `ci/docker/X86/Dockerfile`：`pytorch/manylinux-builder:cpu-2.1`
+
 ## 快速入门
 
 以CNN模型为例，介绍将其迁移至昇腾NPU上进行训练的方法，具体操作请参见《[Ascend Extension for PyTorch 快速入门](https://gitcode.com/Ascend/pytorch/blob/v2.7.1/docs/zh/quick_start/quick_start.md)》。

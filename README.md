@@ -75,7 +75,9 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
    docker build -t manylinux-builder:v1 .
    ```
 
-   Use the Dockerfiles provided in this repository directly. For ARM builds, `ci/docker/ARM/Dockerfile` currently uses `quay.io/pypa/manylinux2014_aarch64:2023-10-07-c1e05d1` as the base image.
+   Use the Dockerfiles provided in this repository directly. The current base images are:
+   - `ci/docker/ARM/Dockerfile`: `quay.io/pypa/manylinux2014_aarch64:2023-10-07-c1e05d1`
+   - `ci/docker/X86/Dockerfile`: `pytorch/manylinux-builder:cpu-2.1`
 
 3. **Enter Docker Container**
 
