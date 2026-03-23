@@ -60,6 +60,12 @@ enum aclrtAicoreErrorType {
 };
 using aclrtAicoreErrorType = enum aclrtAicoreErrorType;
 
+enum aclrtPrimaryCtxState {
+    ACLRT_PRIMARYCTX_INACTIVE = 0,
+    ACLRT_PRIMARYCTX_ACTIVE = 1,
+};
+using aclrtPrimaryCtxState = enum aclrtPrimaryCtxState;
+
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
  */
@@ -365,6 +371,8 @@ aclError AclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr stmAttrType
 bool IsExistDeviceGetUuid();
 
 aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
+
+aclError AclrtGetPrimaryCtxState(int32_t deviceId, aclrtPrimaryCtxState *state);
 
 aclError AclrtValueWait(void* event, aclrtStream stream);
 
