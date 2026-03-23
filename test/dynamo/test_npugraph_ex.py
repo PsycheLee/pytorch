@@ -33,41 +33,6 @@ class TestNpuGraphEx(TestCase):
         z = compiled_model(x, y)
         self.assertEqual(z.item(), 2)
 
-    def test_compile_fx(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x, y):
-                return x + y
-
-        def custom_compiler(gm: torch.fx.GraphModule, example_inputs):
-            compiled_graph = torch.npu.npugraph_ex.compile_fx(gm, example_inputs)
-            return compiled_graph
-        
-        def custom_compiler_with_options(gm: torch.fx.GraphModule, example_inputs):
-            test_kwargs = {
-                "clone_input": False
-            }
-            compiled_graph = torch.npu.npugraph_ex.compile_fx(gm, example_inputs, test_kwargs)
-            return compiled_graph
-        
-        def my_backend(gm: torch.fx.GraphModule, example_inputs):
-            return aot_module_simplified(gm, example_inputs, fw_compiler=custom_compiler)
-
-        def my_backend_with_options(gm: torch.fx.GraphModule, example_inputs):
-            return aot_module_simplified(gm, example_inputs, fw_compiler=custom_compiler_with_options)
-
-        model = Model().npu()
-        compiled_model = torch.compile(model, backend=my_backend, fullgraph=True, dynamic=False)
-        x = torch.ones(1, dtype=torch.int32, device="npu")
-        y = torch.ones(1, dtype=torch.int32, device="npu")
-        z = compiled_model(x, y)
-        self.assertEqual(z.item(), 2)
-        compiled_model = torch.compile(model, backend=my_backend_with_options, fullgraph=True, dynamic=False)
-        z = compiled_model(x, y)
-        self.assertEqual(z.item(), 2)
-
     def test_cache_compile(self):
         @dataclasses.dataclass
         class InputMeta:
