@@ -144,18 +144,34 @@ def _get_device_index(device: Any, optional: bool = False,
     """
     if isinstance(device, int):
         return device
+
     if isinstance(device, str):
         device = torch.device(device)
-    if isinstance(device, torch.device):
-        if allow_cpu:
-            if device.type not in ['npu', 'cpu']:
-                raise ValueError('Expected a npu or cpu device, but got: {}'.format(device) + pta_error(ErrCode.VALUE))
-        elif device.type != 'npu':
+
+    # get real device type from _npu_aware_device
+    real_device_type = type(torch.device("npu"))
+    if isinstance(device, real_device_type):
+        if device.type == "npu":
+            if device.index is not None:
+                return device.index
+            if optional:
+                return torch_npu._C._npu_getDevice()
+            return 0
+        if device.type == "cpu":
+            if allow_cpu:
+                return -1
             raise ValueError('Expected a npu device, but got: {}'.format(device) + pta_error(ErrCode.VALUE))
-    if not torch.jit.is_scripting():
-        if isinstance(device, torch.npu.device):
-            return device.idx
-    return _torch_get_device_index(device, optional, allow_cpu)
+        raise ValueError('Expected a npu device, but got: {}'.format(device) + pta_error(ErrCode.VALUE))
+    
+    if not torch.jit.is_scripting() and isinstance(device, torch.npu.device):
+        return device.idx
+
+    if device is None:
+        if optional:
+            return torch_npu._C._npu_getDevice()
+        raise ValueError('Expected a npu device, but got: None' + pta_error(ErrCode.VALUE))
+
+    raise ValueError('Expected a npu device or int, but got: {}'.format(device) + pta_error(ErrCode.VALUE))
 
 
 class device_of(device):

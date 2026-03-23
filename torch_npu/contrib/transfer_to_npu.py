@@ -74,6 +74,30 @@ class _EventProxy(torch.Event):
         instance = super().__new__(cls, *args, **kwargs)
         return instance
 
+_orig_torch_device = torch.device
+
+def _npu_aware_device(*args, **kwargs):
+    def _map(dev):
+        if isinstance(dev, str):
+            if dev.startswith("cuda"):
+                return dev.replace("cuda", "npu", 1)
+            return dev
+        if isinstance(dev, _orig_torch_device) and dev.type == "cuda":
+            return torch.device("npu", dev.index)
+        return dev
+
+    if args:
+        first = _map(args[0])
+        args = (first,) + args[1:]
+    if "type" in kwargs:
+        kwargs["type"] = _map(kwargs["type"])
+    if "device" in kwargs:
+        kwargs["device"] = _map(kwargs["device"])
+    return _orig_torch_device(*args, **kwargs)
+
+torch.device = _npu_aware_device
+
+
 
 def _get_function_from_string(attribute_string):
     try:
@@ -188,7 +212,7 @@ def _wrapper_cuda(fn):
 def _replace_cuda_to_npu_in_kwargs(kwargs, device_arg, device):
     if type(device) == str and 'cuda' in device:
         kwargs[device_arg] = device.replace('cuda', 'npu')
-    elif type(device) == torch.device and 'cuda' in device.type:
+    elif isinstance(device, _orig_torch_device) and 'cuda' in device.type:
         device_info = 'npu:{}'.format(device.index) if device.index is not None else 'npu'
         kwargs[device_arg] = torch.device(device_info)
     elif type(device) == int:
@@ -201,7 +225,7 @@ def _replace_cuda_to_npu_in_list(args_list, replace_int):
     for idx, arg in enumerate(args_list):
         if isinstance(arg, str) and 'cuda' in arg:
             args_list[idx] = arg.replace('cuda', 'npu')
-        elif isinstance(arg, torch.device) and 'cuda' in arg.type:
+        elif isinstance(arg, _orig_torch_device) and 'cuda' in arg.type:
             device_info = 'npu:{}'.format(arg.index) if arg.index is not None else 'npu'
             args_list[idx] = torch.device(device_info)
         elif replace_int and not isinstance(arg, bool) and isinstance(arg, int):
@@ -401,6 +425,8 @@ def _compose_wrappers(*wrappers):
             f = wrapper(f)
         return f
     return compose
+
+
 
 
 def _init():

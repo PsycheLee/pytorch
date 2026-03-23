@@ -412,14 +412,7 @@ def _patched_new_process_group_helper(
 
     This function is called with ``global_ranks_in_group == []`` for the default group.
     """
-    # IMPORTANT:
-    # PyTorch tests use a special "threaded" process group backend (see
-    # torch.testing._internal.distributed.multi_threaded_pg). NPU's patched
-    # process-group helper is not guaranteed to be compatible with that
-    # fake backend, and can lead to missing default PG registration
-    # (e.g. KeyError: ThreadedPG ... when querying _world.pg_map).
-    #
-    # Delegate to PyTorch's original helper for the threaded backend.
+
     if str(backend).lower() == "threaded":
         return origin_new_process_group_helper(
             group_size=group_size,
