@@ -15,9 +15,6 @@ from torch.ops import (
     fsdp,
     _c10d_functional,
     _dtensor,
-    # mkldnn,
-    # onednn,
-    # mkl,
     _quantized,
     quantized,
 )
@@ -30,14 +27,9 @@ from torch._prims.rng_prims import (
 from torch._higher_order_ops.auto_functionalize import auto_functionalized
 from torch._higher_order_ops.cond import cond
 from torch._higher_order_ops.while_loop import while_loop
-from torch._higher_order_ops.invoke_subgraph import invoke_subgraph
 from torch._higher_order_ops._invoke_quant import invoke_quant
 from torch._higher_order_ops.associative_scan import associative_scan
 from torch._higher_order_ops.effects import with_effects
-from torch._higher_order_ops.flex_attention import (
-    flex_attention,
-    flex_attention_backward,
-)
 
 from .config import inductor_indirect_memory_mode
 
@@ -45,11 +37,6 @@ aten = torch.ops.aten
 prims = torch.ops.prims
 
 
-# total： 1109
-# exclude：
-# aten.log1p: 6, aten.sin: 7, aten.cos: 7
-# indirect_mem: 11, lowering_override: 6
-# mkl: 12, onednn: 10
 NPU_EXTRA_FALLBACK_LIST = [
     _c10d_functional.all_gather_into_tensor,
     _c10d_functional.all_gather_into_tensor.default,
@@ -142,10 +129,7 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten._scaled_mm.default,
     aten._sparse_semi_structured_mm,
     aten._sparse_semi_structured_mm.default,
-    # aten._unsafe_index,                                       # indirect_mem
-    # aten._unsafe_index.Tensor,
     aten._unsafe_index.Tensor_hacked_twin,
-    # aten._unsafe_index_put,                                   # indirect_mem
     aten._unsafe_index_put.hacked_twin,
     aten._unsafe_masked_index,
     aten._unsafe_masked_index.default,
@@ -177,7 +161,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.add_.t,
     aten.alias,
     aten.alias.default,
-    # aten.amin,                                    # lowering_override
     aten.any,
     aten.any.all_out,
     aten.any.bool,
@@ -298,7 +281,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.bucketize.Scalar_out,
     aten.bucketize.Tensor,
     aten.bucketize.Tensor_out,
-    # aten.cat,                                     # lowering_override
     aten.cat.names_out,
     aten.cat.out,
     aten.constant_pad_nd,
@@ -317,13 +299,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.copysign.int,
     aten.copysign.int_float,
     aten.copysign.out,
-    # aten.cos,
-    # aten.cos.Scalar,
-    # aten.cos.complex,
-    # aten.cos.default,
-    # aten.cos.float,
-    # aten.cos.int,
-    # aten.cos.out,
     aten.cosh,
     aten.cosh.Scalar,
     aten.cosh.complex,
@@ -340,8 +315,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.cumprod,
     aten.cumprod.dimname_out,
     aten.cumprod.out,
-    # aten.cumsum,                                      # lowering_override
-    # aten.cumsum.default,                              # lowering_override
     aten.cumsum.dimname_out,
     aten.cumsum.out,
     aten.detach,
@@ -355,9 +328,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.diagonal_scatter.out,
     aten.div_.Tensor,
     aten.div_.Tensor_mode,
-    # aten.embedding,                                    # indirect_mem
-    # aten.embedding.default,                            # indirect_mem
-    # aten.embedding.out,                                # indirect_mem
     aten.empty,
     aten.empty.memory_format,
     aten.empty.names,
@@ -406,10 +376,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.frexp.Tensor_out,
     aten.frexp.default,
     aten.full_like,
-    # aten.gather,                                  # indirect_mem
-    # aten.gather.default,                          # indirect_mem
-    # aten.gather.dimname_out,                      # indirect_mem
-    # aten.gather.out,                              # indirect_mem
     aten.glu,
     aten.glu.default,
     aten.glu.out,
@@ -418,8 +384,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.hypot.out,
     aten.i0.default,
     aten.i0.out,
-    # aten.index,                                   # indirect_mem         
-    # aten.index.Tensor,                            # indirect_mem
     aten.index.Tensor_hacked_twin,
     aten.index.Tensor_out,
     aten.index.list_Tensor,
@@ -428,12 +392,7 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.index.list_int,
     aten.index.list_str,
     aten.index.str,
-    # aten.index_put,                               # indirect_mem 
-    # aten.index_put.default,                       # indirect_mem
     aten.index_put.hacked_twin,
-    # aten.index_put.out,                           # indirect_mem
-    # aten.index_put_,                              # indirect_mem 
-    # aten.index_put_.default,                      # indirect_mem
     aten.index_put_.hacked_twin,
     aten.isinf,
     aten.isinf.complex,
@@ -459,12 +418,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.log10.float,
     aten.log10.int, 
     aten.log10.out,
-    # aten.log1p,
-    # aten.log1p.Scalar,
-    # aten.log1p.default,
-    # aten.log1p.float,
-    # aten.log1p.int,
-    # aten.log1p.out,
     aten.log2,
     aten.log2.default,
     aten.log2.out,
@@ -486,7 +439,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.max_pool2d_with_indices_backward,
     aten.max_pool2d_with_indices_backward.default,
     aten.max_pool2d_with_indices_backward.grad_input,
-    # aten.mkldnn_rnn_layer.default,
     aten.mul_,
     aten.mul_.Scalar,
     aten.mul_.Tensor,
@@ -539,18 +491,14 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.resize.default,
     aten.resize.out,
     aten.round.default,
-    # aten.scatter,                                 # indirect_mem 
     aten.scatter.reduce,
     aten.scatter.reduce_out,
-    # aten.scatter.src,                             # indirect_mem
     aten.scatter.src_out,
     aten.scatter.value,
     aten.scatter.value_out,
     aten.scatter.value_reduce,
     aten.scatter.value_reduce_out,
-    # aten.scatter_,                                # indirect_mem 
     aten.scatter_.reduce,
-    # aten.scatter_.src,                            # indirect_mem
     aten.scatter_.value,
     aten.scatter_.value_reduce,
     aten.scatter_add,
@@ -558,10 +506,8 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.scatter_add.out,
     aten.scatter_add_,
     aten.scatter_add_.default,
-    # aten.scatter_reduce,                          # indirect_mem
     aten.scatter_reduce.two,
     aten.scatter_reduce.two_out,
-    # aten.scatter_reduce_,                         # indirect_mem
     aten.scatter_reduce_.two, 
     aten.searchsorted.Tensor,
     aten.set_.source_Tensor,
@@ -570,13 +516,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.signbit,
     aten.signbit.default,
     aten.signbit.out,
-    # aten.sin,
-    # aten.sin.Scalar,
-    # aten.sin.complex,
-    # aten.sin.default,
-    # aten.sin.float,
-    # aten.sin.int,
-    # aten.sin.out,
     aten.sinh,
     aten.sinh.Scalar,
     aten.sinh.complex,
@@ -644,47 +583,21 @@ NPU_EXTRA_FALLBACK_LIST = [
     aten.unsqueeze_,
     aten.unsqueeze_.default,
     aten.upsample_nearest2d_backward.default,
-    # aten.var,                                     # lowering_override
     aten.var.correction,
     aten.var.correction_names_out,
     aten.var.correction_out,
     aten.var.names_out,
     aten.var.out,
-    # aten.var_mean,                                # lowering_override
     aten.var_mean.correction,
     aten.var_mean.correction_out,
     aten.view,
     aten.view.default,
     aten.view.dtype,
     cond,
-    # flex_attention,
-    # flex_attention_backward,
     fsdp.copy_.default,
     inductor.resize_storage_bytes_,
     inductor.resize_storage_bytes_.default,
     invoke_quant,
-    # invoke_subgraph,
-    # mkl._mkl_linear,
-    # mkl._mkl_linear.default,
-    # mkldnn._convolution_pointwise,
-    # mkldnn._convolution_pointwise.binary,
-    # mkldnn._convolution_pointwise.default,
-    # mkldnn._convolution_pointwise_.binary,
-    # mkldnn._convolution_transpose_pointwise,
-    # mkldnn._convolution_transpose_pointwise.default,
-    # mkldnn._linear_pointwise,
-    # mkldnn._linear_pointwise.binary,
-    # mkldnn._linear_pointwise.default,
-    # onednn.qconv2d_pointwise,
-    # onednn.qconv2d_pointwise.binary,
-    # onednn.qconv2d_pointwise.binary_tensor,
-    # onednn.qconv2d_pointwise.default,
-    # onednn.qconv2d_pointwise.tensor,
-    # onednn.qlinear_pointwise,
-    # onednn.qlinear_pointwise.binary,
-    # onednn.qlinear_pointwise.binary_tensor,
-    # onednn.qlinear_pointwise.default,
-    # onednn.qlinear_pointwise.tensor,    
     prims._low_memory_max_pool2d_offsets_to_indices,
     prims._low_memory_max_pool2d_offsets_to_indices.default,
     prims._low_memory_max_pool2d_with_offsets,
