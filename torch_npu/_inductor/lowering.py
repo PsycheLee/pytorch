@@ -331,6 +331,34 @@ def _register_npu_inductor_fallbacks():
         if should_use_template():
             return lowering_index_select(weight, 0, indices, 'embedding', new_graph, node_name)
         return lowering.embedding(weight, indices)
+    
+    @make_pointwise    
+    def pow_native(a, b):
+        return ops.pow(a, b)
+    
+    fallback_pow_tensor_tensor = fallback_handler(
+        aten.pow.Tensor_Tensor, add_to_fallback_set=False    
+    )
+    fallback_pow_scalar = fallback_handler(aten.pow.Scalar, add_to_fallback_set=False)
+    fallback_pow_tensor_scalar = fallback_handler(
+        aten.pow.Tensor_Scalar, add_to_fallback_set=False    
+    )
+                
+    @register_lowering(aten.pow, broadcast=True)
+    def pow(a, b):
+        dtype = next(x.get_dtype() for x in (a, b) if isinstance(x, ir.TensorBox))
+        is_fp64_pow = (dtype == torch.float64)
+
+        if is_fp64_pow:
+            if isinstance(a, Number):
+                return fallback_pow_scalar(a, b)
+            elif isinstance(b, Number):
+                return fallback_pow_tensor_scalar(a, b)
+            else:
+                return fallback_pow_tensor_tensor(a, b)
+
+        return pow_native(a, b)
+
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
