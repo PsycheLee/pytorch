@@ -16,5 +16,5 @@ PyObject *THNPModule_getDriverVersion(PyObject *self);
 PyObject *THNPModule_isDriverSufficient(PyObject *self);
 PyObject *THNPModule_getCurrentBlasHandle_wrap(PyObject *self);
 
-#define CHANGE_UNIT_SIZE 1024.0
+#define TORCH_NPU_CHANGE_UNIT_SIZE 1024.0
 #endif

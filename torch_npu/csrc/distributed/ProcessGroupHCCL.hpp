@@ -239,9 +239,9 @@ enum class WatchdogStatus {
     STOP = 2
 };
 
-#define SHOULD_CLEAN_UP(a) ((a) != NoHandling && (a) != SkipCleanUp)
+#define TORCH_NPU_SHOULD_CLEAN_UP(a) ((a) != NoHandling && (a) != SkipCleanUp)
 
-#define SHOULD_TEAR_DOWN(a) ((a) != NoHandling && (a) != CleanUpOnly)
+#define TORCH_NPU_SHOULD_TEAR_DOWN(a) ((a) != NoHandling && (a) != CleanUpOnly)
 
 // ProcessGroupHCCL implements HCCL bindings for c10d.
 //

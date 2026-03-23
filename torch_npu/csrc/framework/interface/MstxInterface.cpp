@@ -13,7 +13,7 @@ namespace native {
   REGISTER_FUNCTION(libms_tools_ext, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName)              \
-  GET_FUNCTION(libms_tools_ext, funcName)
+  TORCH_NPU_GET_FUNCTION(libms_tools_ext, funcName)
 
 
 REGISTER_LIBRARY(libms_tools_ext)

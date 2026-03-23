@@ -9,7 +9,7 @@ namespace skapi {
     REGISTER_FUNCTION(libascendsk, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName)           \
-    GET_FUNCTION(libascendsk, funcName)
+    TORCH_NPU_GET_FUNCTION(libascendsk, funcName)
 
 REGISTER_LIBRARY(libascendsk)
 LOAD_FUNCTION(aclskOptimize)

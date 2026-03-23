@@ -90,7 +90,7 @@ private:
   }
 }; // class BroadcastContiguousOpt
 
-REGISTER_COPY_OPT(broadcast, BroadcastContiguousOpt)
+TORCH_NPU_REGISTER_COPY_OPT(broadcast, BroadcastContiguousOpt)
 
 } // namespace native
 } // namespace at_npu

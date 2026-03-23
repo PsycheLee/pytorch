@@ -143,7 +143,7 @@ private:
     }
 }; // class SliceContiguousOpt
 
-REGISTER_COPY_OPT(slice, SliceContiguousOpt)
+TORCH_NPU_REGISTER_COPY_OPT(slice, SliceContiguousOpt)
 
 } // namespace native
 } // namespace at_npu

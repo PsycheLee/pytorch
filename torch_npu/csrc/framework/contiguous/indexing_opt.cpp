@@ -126,7 +126,7 @@ private:
   }
 }; // class IndexingContiguousOpt
 
-REGISTER_COPY_OPT(indexing, IndexingContiguousOpt)
+TORCH_NPU_REGISTER_COPY_OPT(indexing, IndexingContiguousOpt)
 
 } // namespace native
 } // namespace at_npu

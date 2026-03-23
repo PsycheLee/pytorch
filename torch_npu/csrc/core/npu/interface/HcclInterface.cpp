@@ -9,7 +9,7 @@ namespace hccl {
     REGISTER_FUNCTION(libhccl, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName) \
-    GET_FUNCTION(libhccl, funcName)
+    TORCH_NPU_GET_FUNCTION(libhccl, funcName)
 
 REGISTER_LIBRARY(libhccl)
 LOAD_FUNCTION(HcclGetCommName)

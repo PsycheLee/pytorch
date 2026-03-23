@@ -11,7 +11,7 @@ namespace native {
   REGISTER_FUNCTION(libmsprofiler, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName)              \
-  GET_FUNCTION(libmsprofiler, funcName)
+  TORCH_NPU_GET_FUNCTION(libmsprofiler, funcName)
 
 
 REGISTER_LIBRARY(libmsprofiler, RTLD_LAZY | RTLD_GLOBAL)

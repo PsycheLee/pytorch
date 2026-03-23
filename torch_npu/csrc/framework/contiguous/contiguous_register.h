@@ -87,9 +87,9 @@ public:
 }; // class CopyOptBuilder
 } // namespace register_opt
 
-#define REGISTER_COPY_OPT(name, optimization)                                  \
-  REGISTER_COPY_OPT_UNIQ(name, name, optimization)
-#define REGISTER_COPY_OPT_UNIQ(id, name, optimization)                         \
+#define TORCH_NPU_REGISTER_COPY_OPT(name, optimization)                                  \
+  TORCH_NPU_REGISTER_COPY_OPT_UNIQ(name, name, optimization)
+#define TORCH_NPU_REGISTER_COPY_OPT_UNIQ(id, name, optimization)                         \
   auto copy_opt_##id = ::std::unique_ptr<ContiguousOpt>(new optimization());   \
   static register_opt::CopyOptBuilder register_copy_opt##id(#name,             \
                                                             copy_opt_##id);

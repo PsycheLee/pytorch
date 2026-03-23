@@ -11,7 +11,7 @@ namespace native {
   REGISTER_FUNCTION(libascend_hal, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName)              \
-  GET_FUNCTION(libascend_hal, funcName)
+  TORCH_NPU_GET_FUNCTION(libascend_hal, funcName)
 
 REGISTER_LIBRARY(libascend_hal)
 LOAD_FUNCTION(halGetDeviceInfo)

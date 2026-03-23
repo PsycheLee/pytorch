@@ -158,10 +158,10 @@ void RegisterNPUDeviceProperties(PyObject* module)
         .def("__repr__", [](const NPUDeviceProp &prop) {
             std::ostringstream stream;
             stream << "_NPUDeviceProperties(name='" << prop.name << "', total_memory="
-                << prop.totalGlobalMem / (CHANGE_UNIT_SIZE * CHANGE_UNIT_SIZE) << "MB, cube_core_num="
+                << prop.totalGlobalMem / (TORCH_NPU_CHANGE_UNIT_SIZE * TORCH_NPU_CHANGE_UNIT_SIZE) << "MB, cube_core_num="
                 << prop.cube_core_num << ", vector_core_num=" << prop.vector_core_num
                 << ", uuid=" << uuid_to_string(prop.uuid.bytes) << ", L2_cache_size="
-                << prop.L2_cache_size / (CHANGE_UNIT_SIZE * CHANGE_UNIT_SIZE) << "MB)";
+                << prop.L2_cache_size / (TORCH_NPU_CHANGE_UNIT_SIZE * TORCH_NPU_CHANGE_UNIT_SIZE) << "MB)";
             return stream.str();
         });
     m.def(

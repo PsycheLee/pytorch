@@ -466,7 +466,7 @@ Inference order: permute, select, slice.
   }
 }; // class combinedContiguousOpt
 
-REGISTER_COPY_OPT(combined, CombinedContiguousOpt)
+TORCH_NPU_REGISTER_COPY_OPT(combined, CombinedContiguousOpt)
 
 } // namespace native
 } // namespace at_npu

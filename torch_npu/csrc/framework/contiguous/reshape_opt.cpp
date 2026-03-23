@@ -22,7 +22,7 @@ public:
   }
 }; // class ReshapeContiguousOpt
 
-REGISTER_COPY_OPT(reshape, ReshapeContiguousOpt)
+TORCH_NPU_REGISTER_COPY_OPT(reshape, ReshapeContiguousOpt)
 
 } // namespace native
 } // namespace at_npu

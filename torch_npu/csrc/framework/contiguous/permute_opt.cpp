@@ -208,7 +208,7 @@ private:
   }
 }; // class PermuteContiguousOpt
 
-REGISTER_COPY_OPT(permute, PermuteContiguousOpt)
+TORCH_NPU_REGISTER_COPY_OPT(permute, PermuteContiguousOpt)
 
 } // namespace native
 } // namespace at_npu
