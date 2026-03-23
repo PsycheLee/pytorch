@@ -50,7 +50,7 @@ extern HcclResult hcclGetRootInfo(HcclRootInfo *rootInfo)
     using HcclGetRootInfoFunc = HcclResult(*)(HcclRootInfo *);
     static HcclGetRootInfoFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclGetRootInfoFunc)GET_FUNC(HcclGetRootInfo)
+        func = (HcclGetRootInfoFunc)TORCH_NPU_GET_FUNC(HcclGetRootInfo)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclGetRootInfo", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(rootInfo);
@@ -62,7 +62,7 @@ extern HcclResult hcclCommDestroy(HcclComm comm)
     using HcclCommDestroyFunc = HcclResult(*)(HcclComm);
     static HcclCommDestroyFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCommDestroyFunc)GET_FUNC(HcclCommDestroy)
+        func = (HcclCommDestroyFunc)TORCH_NPU_GET_FUNC(HcclCommDestroy)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommDestroy", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(comm);
@@ -76,7 +76,7 @@ extern HcclResult hcclSend(void *sendBuf, uint64_t count, HcclDataType dataType,
         void *, uint64_t, HcclDataType, uint32_t, HcclComm, aclrtStream);
     static HcclSendFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclSendFunc)GET_FUNC(HcclSend)
+        func = (HcclSendFunc)TORCH_NPU_GET_FUNC(HcclSend)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclSend", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendBuf, count, dataType, destRank, comm, stream);
@@ -90,7 +90,7 @@ extern HcclResult hcclRecv(void *recvBuf, uint64_t count, HcclDataType dataType,
         void *, uint64_t, HcclDataType, uint32_t, HcclComm, aclrtStream);
     static HcclRecvFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclRecvFunc)GET_FUNC(HcclRecv)
+        func = (HcclRecvFunc)TORCH_NPU_GET_FUNC(HcclRecv)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclRecv", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(recvBuf, count, dataType, srcRank, comm, stream);
@@ -103,7 +103,7 @@ extern HcclResult hcclCommInitAll(uint32_t ndev, int32_t *devices, HcclComm *com
         uint32_t, int32_t *, HcclComm *);
     static HcclCommInitAllFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCommInitAllFunc)GET_FUNC(HcclCommInitAll)
+        func = (HcclCommInitAllFunc)TORCH_NPU_GET_FUNC(HcclCommInitAll)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommInitAll", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(ndev, devices, comms);
@@ -117,7 +117,7 @@ extern HcclResult hcclAllGather(void *sendBuf, void *recvBuf, uint64_t sendCount
         void *, void *, uint64_t, HcclDataType, HcclComm, aclrtStream);
     static HcclAllGatherFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclAllGatherFunc)GET_FUNC(HcclAllGather)
+        func = (HcclAllGatherFunc)TORCH_NPU_GET_FUNC(HcclAllGather)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclAllGather", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendBuf, recvBuf, sendCount, dataType, comm, stream);
@@ -131,7 +131,7 @@ extern HcclResult hcclAllReduce(void *sendBuf, void *recvBuf, uint64_t count, Hc
         void *, void *, uint64_t, HcclDataType, HcclReduceOp, HcclComm, aclrtStream);
     static HcclAllReduceFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclAllReduceFunc)GET_FUNC(HcclAllReduce)
+        func = (HcclAllReduceFunc)TORCH_NPU_GET_FUNC(HcclAllReduce)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclAllReduce", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendBuf, recvBuf, count, dataType, op, comm, stream);
@@ -145,7 +145,7 @@ extern HcclResult hcclBroadcast(void *buf, uint64_t count, HcclDataType dataType
         void *, uint64_t, HcclDataType, uint32_t, HcclComm, aclrtStream);
     static HcclBroadcastFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclBroadcastFunc)GET_FUNC(HcclBroadcast)
+        func = (HcclBroadcastFunc)TORCH_NPU_GET_FUNC(HcclBroadcast)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclBroadcast", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(buf, count, dataType, root, comm, stream);
@@ -158,7 +158,7 @@ extern HcclResult hcclCommInitRootInfo(uint32_t nRanks, const HcclRootInfo *root
         uint32_t, const HcclRootInfo *, uint32_t, HcclComm *);
     static HcclCommInitRootInfoFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCommInitRootInfoFunc)GET_FUNC(HcclCommInitRootInfo)
+        func = (HcclCommInitRootInfoFunc)TORCH_NPU_GET_FUNC(HcclCommInitRootInfo)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommInitRootInfo", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(nRanks, rootInfo, rank, comm);
@@ -172,7 +172,7 @@ extern HcclResult hcclReduceScatter(void *sendBuf, void *recvBuf, uint64_t recvC
         void *, void *, uint64_t, HcclDataType, HcclReduceOp, HcclComm, aclrtStream);
     static HcclReduceScatterFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclReduceScatterFunc)GET_FUNC(HcclReduceScatter);
+        func = (HcclReduceScatterFunc)TORCH_NPU_GET_FUNC(HcclReduceScatter);
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclReduceScatter", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(sendBuf, recvBuf, recvCount, dataType, op, comm, stream);
