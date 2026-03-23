@@ -258,3 +258,32 @@ FAIlED profiler/test_memory_profiler.py::TestMemoryProfilerE2E::test_memory_time
 objecth
 bute'storage'
 FAILED profiler/test_memory_profiler.py::TestMemoryProfilerE2E::test_memory_timeline_no_id - AssertionError:The leng equences mismatch:4!=6
+
+
+- func: npu_prepare_wy_repr_bwd_full_custom(Tensor k, Tensor v, Tensor beta, Tensor a, Tensor dA, Tensor dW, Tensor du, Tensor g, int chunk_size, *, int[]? cu_seqlens, int[]? chunk_indices) -> (Tensor dk, Tensor dv, Tensor dbeta, Tensor dg)
+    op_api: [v2.1, newest]
+    gen_opapi:
+      dk:
+        size: k
+        dtype: k
+      dg:
+        size: g
+        dtype: g
+      dbeta:
+        size: beta
+        dtype: beta
+      dv:
+        size: v
+        dtype: v
+      exec: aclnnFastGeluBackward
+
+
+39 40 41 42 43 44 45 46 47 48 49
+at::Tensor &v,const at::Tensor & beta
+::std: :tuple<at::Tensor,at::Tensor,at::Tensor,at::Tensor> npu_prepare wy repr bwd full custom(const at::Tensor & k,
+const
+ at::empty_like(k);
+at::Tensor dk =
+at::Tensor dg = at::empty_like(k);
+at::Tensor dbeta = at::empty_like(k); at::Tensor dv = at::empty_like(k);
+EXEC NPU_CMD_EXT(aclnnFastGeluBackward, k, v, beta, a, dA, dW, du, g, chunk_size, cu_seqlens, chunk_indices, dk, dg, dbeta, dv); return std: :make_tuple(std::move(dk), std::move(dg), std::move(dbeta), std: :move(dv));
