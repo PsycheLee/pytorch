@@ -1757,5 +1757,16 @@ aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo)
     return func(deviceId, errorInfo);
 }
 
+aclError AclrtGetPrimaryCtxState(int32_t deviceId, aclrtPrimaryCtxState *state)
+{
+    using AclrtGetPrimaryCtxState = aclError(*)(int32_t, aclrtPrimaryCtxState *);
+    static AclrtGetPrimaryCtxState func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetPrimaryCtxState) GET_FUNC(aclrtGetPrimaryCtxState);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtGetPrimaryCtxState", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceId, state);
+}
+
 } // namespace acl
 } // namespace c10
