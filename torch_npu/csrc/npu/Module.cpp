@@ -2322,8 +2322,14 @@ PyObject* THNPModule_hasPrimaryContext_wrap(PyObject* self, PyObject* arg)
     HANDLE_TH_ERRORS
     TORCH_CHECK(THPUtils_checkLong(arg), "invalid argument to _npu_hasPrimaryContext",
                 PTA_ERROR(ErrCode::VALUE));
-    int32_t device_index = static_cast<int32_t>(THPUtils_unpackLong(arg));
-    return PyBool_FromLong(c10_npu::isDeviceCtxActive(device_index));
+    auto device_index = THPUtils_unpackDeviceIndex(arg);
+    c10_npu::acl::aclrtPrimaryCtxState state;
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtGetPrimaryCtxState(device_index, &state));
+    if (state == c10_npu::acl::ACLRT_PRIMARYCTX_ACTIVE) {
+        Py_RETURN_TRUE;
+    } else {
+        Py_RETURN_FALSE;
+    }
     END_HANDLE_TH_ERRORS
 }
 
