@@ -35,6 +35,31 @@ class TestSyncSubmoduleUrls(unittest.TestCase):
             self.assertIn(GITCODE_LIBUV_URL, updated)
             self.assertNotIn(GITEE_LIBUV_URL, updated)
 
+    def test_rewrite_tensorpipe_libuv_url_normalizes_noncanonical_url(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo_root = Path(tmpdir)
+            gitmodules_path = repo_root / "third_party" / "Tensorpipe" / ".gitmodules"
+            gitmodules_path.parent.mkdir(parents=True)
+            gitmodules_path.write_text(
+                "\n".join(
+                    [
+                        '[submodule "third_party/libuv"]',
+                        "\tpath = third_party/libuv",
+                        "\turl = https://example.com/custom/libuv.git",
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+                newline="\n",
+            )
+
+            changed = rewrite_tensorpipe_libuv_url(repo_root)
+
+            self.assertTrue(changed)
+            updated = gitmodules_path.read_text(encoding="utf-8")
+            self.assertIn(GITCODE_LIBUV_URL, updated)
+            self.assertNotIn("https://example.com/custom/libuv.git", updated)
+
     def test_rewrite_tensorpipe_libuv_url_is_noop_when_already_updated(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             repo_root = Path(tmpdir)

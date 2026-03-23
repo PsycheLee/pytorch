@@ -147,7 +147,7 @@
 1. **克隆torch_npu代码仓**
 
    ```
-   git clone https://gitee.com/ascend/pytorch.git -b v2.1.0-7.1.0 --depth 1
+    git clone https://gitcode.com/Ascend/pytorch.git -b v2.1.0-7.1.0 --depth 1
    cd pytorch
    python3 tools/sync_submodule_urls.py
    git submodule sync
