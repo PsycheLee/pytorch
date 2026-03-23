@@ -76,6 +76,10 @@ def get_submodule_folders():
 
 
 def check_submodules():
+    tensorpipe_path = os.path.join(THIRD_PARTY_PATH, "Tensorpipe")
+    libuv_submodule_name = "submodule.third_party/libuv.url"
+    gitcode_libuv_url = "https://gitcode.com/gh_mirrors/li/libuv.git"
+
     def not_exists_or_empty(folder):
         return not os.path.exists(folder) or (
             os.path.isdir(folder) and len(os.listdir(folder)) == 0
@@ -87,12 +91,30 @@ def check_submodules():
         try:
             print(" --- Trying to initialize submodules")
             start = time.time()
+            subprocess.check_call(
+                ["git", "submodule", "update", "--init", "third_party/Tensorpipe"],
+                cwd=BASE_DIR,
+            )  # Compliant
+            subprocess.check_call(
+                ["git", "config", libuv_submodule_name, gitcode_libuv_url],
+                cwd=tensorpipe_path,
+            )  # Compliant
+            subprocess.check_call(
+                ["git", "submodule", "sync", "--", "third_party/libuv"],
+                cwd=tensorpipe_path,
+            )  # Compliant
             subprocess.check_call(["git", "submodule", "update", "--init", "--recursive"], cwd=BASE_DIR)  # Compliant
             end = time.time()
             print(f" --- Submodule initialization took {end - start:.2f} sec")
         except Exception:
             print(" --- Submodule initalization failed")
-            print("Please run:\n\tgit submodule init && git submodule update")
+            print(
+                "Please run:\n"
+                "\tgit submodule update --init third_party/Tensorpipe\n"
+                f"\tgit -C third_party/Tensorpipe config {libuv_submodule_name} {gitcode_libuv_url}\n"
+                "\tgit -C third_party/Tensorpipe submodule sync -- third_party/libuv\n"
+                "\tgit submodule update --init --recursive"
+            )
             sys.exit(1)
 
 
