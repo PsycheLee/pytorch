@@ -60,11 +60,17 @@ pip3 install torch-npu==2.1.0.post17
 
 In some special scenarios, users may need to compile **torch-npu** by themselves.Select a branch in table [Ascend Auxiliary Software](#ascend-auxiliary-software) and a Python version in table [PyTorch and Python Version Matching Table](#pytorch-and-python-version-matching-table) first. The docker image is recommended for compiling torch-npu through the following steps(It is recommended to mount the working path only and avoid the system path to reduce security risks.), the generated .whl file path is ./dist/. Note that gcc version has the following constraints if you try to compile without using docker image: we recommend to use gcc 10.2 for ARM and gcc 9.3.1 for X86.
 
-1. **Clone torch-npu**
-
-   ```
-   git clone https://github.com/ascend/pytorch.git -b 2.1.0-7.2.0 --depth 1
-   ```
+ 1. **Clone torch-npu**
+ 
+    ```
+    git clone https://gitcode.com/Ascend/pytorch.git -b 2.1.0-7.2.0 --depth 1
+    cd pytorch
+    git submodule update --init third_party/Tensorpipe
+    git -C third_party/Tensorpipe config submodule.third_party/libuv.url https://gitcode.com/gh_mirrors/li/libuv.git
+    git -C third_party/Tensorpipe submodule sync -- third_party/libuv
+    git submodule sync
+    git submodule update --init --recursive
+    ```
 
 2. **Build Docker Image**
 
