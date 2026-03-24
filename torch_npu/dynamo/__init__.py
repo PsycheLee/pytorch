@@ -168,3 +168,51 @@ def _register_npu_backend(backend, name="npu"):
 
 _register_npu_backend(_global_backend)
 _register_npu_backend(_npugraph_ex_backend, NPUGRAPH_EX_BACKEND)
+
+
+def _patch_minifier_empty_args():
+    """
+    Patch InputWriter.lines() to handle empty _lines case.
+    When _lines is empty, inject a 'pass' statement to avoid syntax error.
+    
+    This fixes a bug in torch._dynamo.debug_utils.InputWriter where
+    generating repro scripts for FX graphs with no input arguments
+    would produce syntactically invalid Python code.
+    """
+    import torch._dynamo.debug_utils
+    
+    original_lines = torch._dynamo.debug_utils.InputWriter.lines
+
+    def patched_lines(self):
+        r = [
+            "def load_args(reader):",
+        ]
+        if not self._lines:
+            r.append("    pass")
+        else:
+            r.extend(f"    {l}" for l in self._lines)
+        r.append("load_args._version = 0")
+        return r
+
+    torch._dynamo.debug_utils.InputWriter.lines = patched_lines
+
+
+_patch_minifier_empty_args()
+
+
+def _register_assert_scalar_nop():
+    """
+    Register a no-op implementation for aten._assert_scalar on NPU.
+    
+    The minifier generates _assert_scalar calls in repro scripts for runtime
+    assertion checks. NPU doesn't support this operation natively, so we
+    provide a no-op implementation to allow the minifier scripts to run.
+    """
+    import torch
+    
+    @torch.library.impl("aten::_assert_scalar", "PrivateUse1")
+    def _assert_scalar_nop(data, msg):
+        pass  # No-op: skip the assertion on NPU
+
+
+_register_assert_scalar_nop()

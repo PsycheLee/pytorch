@@ -172,6 +172,9 @@ def parse_rtol_atol(env_str: str):
     
     return rtol, atol
 
+# Flag to enable minifier mode (when TORCHDYNAMO_REPRO_AFTER is set)
+enable_minifier_mode = os.environ.get("TORCHDYNAMO_REPRO_AFTER", None) is not None
+
 # Default threshold
 rtol_f32 = 1.3e-6
 rtol_f16 = 1e-3
