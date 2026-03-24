@@ -34,5 +34,9 @@ bool Aclshmem_finalize_exist();
 
 int Aclshmem_finalize(void);
 
+void Aclshmemx_putmem_on_stream(void *dst, void *src, size_t elem_size, int32_t pe, void *stream);
+
+void Aclshmemx_getmem_on_stream(void *dst, void *src, size_t elem_size, int32_t pe, void *stream);
+
 } // namespace symmetric_memory
 } // namespace c10d
