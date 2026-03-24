@@ -427,9 +427,6 @@ def _patched_new_process_group_helper(
             device_id=device_id,
             group_desc=group_desc,
         )
-    # NOTE: tests may replace `torch.distributed.distributed_c10d._world`
-    # with a thread-local implementation (e.g. ThreadedPG). Re-read it at
-    # runtime to make sure we operate on the active world instance.
     _world = dist_c10d._world
 
     if group_name in _world.pg_names.values():
