@@ -430,6 +430,7 @@ std::string ProcessGroupHCCL::exceptionMessage_ = "";
 std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch.distributed");
 std::atomic<bool> ProcessGroupHCCL::shouldDump_(false);
 std::atomic<bool> ProcessGroupHCCL::monitorThreadEnabled_(false);
+const kUseStreamMinCannVersion = "8.3.RC1"
 
 std::string dump_hccl_trace(
     bool includeCollectives,
@@ -3670,7 +3671,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     bool need_update_core_num = false;
     uint32_t current_aic_num = 0;
     uint32_t current_aiv_num = 0;
-    if (c10_npu::is_core_control_enabled()) {
+    if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
         auto npu_stream = c10_npu::getCurrentNPUStream();
         current_aic_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE);
         current_aiv_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE);
@@ -3876,7 +3877,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     bool need_update_core_num = false;
     uint32_t current_aic_num = 0;
     uint32_t current_aiv_num = 0;
-    if (c10_npu::is_core_control_enabled()) {
+    if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
         auto npu_stream = c10_npu::getCurrentNPUStream();
         current_aic_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_CUBE_CORE);
         current_aiv_num = c10_npu::GetStreamResLimit(npu_stream, c10_npu::acl::ACL_RT_DEV_RES_VECTOR_CORE);
@@ -4327,7 +4328,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllreduce", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclAllReduce(
@@ -4407,7 +4408,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclBatchSendRecv", sendRecvInfo[0].count, sendRecvInfo[0].dataType, comm, stream.id(), -1, -1),
                     stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-			    if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = hcclBatchIsendIrecv(sendRecvInfo, itemNum, comm, stream.stream(false));
@@ -4457,7 +4458,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclBroadcast", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclBroadcast(inputDataPtr, numel, hcclType, root, comm, stream.stream(false));
@@ -4509,7 +4510,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllreduce", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclAllReduce(
@@ -4577,7 +4578,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduce", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = hcclReduce(
@@ -4641,7 +4642,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduce", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = hcclReduce(
@@ -4767,7 +4768,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
                     torch_npu::profiler::MstxRange range(
                         getMstxHcclMsg("HcclReduceScatterV", numel, hcclType, comm, stream.id(), -1, -1),
                         stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                    if (c10_npu::is_core_control_enabled) {
+                    if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                         c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                     }
                     auto hccl_result = hcclReduceScatterV(
@@ -4855,7 +4856,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
                     torch_npu::profiler::MstxRange range(
                         getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm, stream.id(), -1, -1),
                         stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                    if (c10_npu::is_core_control_enabled) {
+                    if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                         c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                     }
                     auto hccl_result = hcclAllGatherV(
@@ -4930,7 +4931,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                     torch_npu::profiler::MstxRange range(
                         getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                         torch_npu::profiler::DOMAIN_COMMUNICATION);
-                    if (c10_npu::is_core_control_enabled) {
+                    if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                         c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                     }
                     auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
@@ -5011,7 +5012,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                         torch_npu::profiler::MstxRange range(
                             getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm, stream.id(), -1, -1),
                             stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                        if (c10_npu::is_core_control_enabled) {
+                        if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                             c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                         }
                         auto hccl_result = hcclAllGatherV(
@@ -5129,7 +5130,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_into_tensor_coalesced
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
@@ -5175,7 +5176,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
@@ -5230,7 +5231,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
@@ -5281,7 +5282,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclReduceScatter(
@@ -5374,7 +5375,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                         torch_npu::profiler::MstxRange range(
                             getMstxHcclMsg("HcclReduceScatterV", numel, hcclType, comm, stream.id(), -1, -1),
                             stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                        if (c10_npu::is_core_control_enabled) {
+                        if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                             c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                         }
                         auto hccl_result = hcclReduceScatterV(
@@ -5491,7 +5492,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclReduceScatter(
@@ -5542,7 +5543,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclReduceScatter(
@@ -5777,7 +5778,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclScatter", numel, hcclType, comm, stream.id(), -1, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = hcclScatter(inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream.stream(false));
@@ -5839,7 +5840,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(std::vector<at::Tensor>& t
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclSend", numel, hcclType, comm, stream.id(), -1, dst_rank), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclSend(inputDataPtr, numel, hcclType, static_cast<uint32_t>(dst_rank), comm, stream.stream(false));
@@ -5874,7 +5875,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclRecv", numel, hcclType, comm, stream.id(), src_rank, -1), stream.stream(false),
                     torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = HcclRecv(outputDataPtr, numel, hcclType, static_cast<uint32_t>(src_rank), comm, stream.stream(false));
@@ -5967,7 +5968,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                         torch_npu::profiler::MstxRange range(
                             getMstxHcclMsg("HcclAlltoAll", input_counts, inputhcclDataType, comm, stream.id(), -1, -1),
                             stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                        if (c10_npu::is_core_control_enabled) {
+                        if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                             c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                         }
                         auto hccl_result = hcclAlltoAll(
@@ -6069,7 +6070,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                         getMstxHcclMsg("HcclAlltoAllV", static_cast<uint64_t>(inputCounts.size()),
                                        inputhcclDataType, comm, stream.id(), -1, -1),
                         stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                    if (c10_npu::is_core_control_enabled) {
+                    if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                         c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                     }
                     auto hccl_result = hcclAlltoAllV(
@@ -6215,7 +6216,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                     getMstxHcclMsg("HcclAlltoAllV", static_cast<uint64_t>(input_counts.size()),
                                    inputhcclDataType, comm, stream.id(), -1, -1),
                     stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-                if (c10_npu::is_core_control_enabled) {
+                if (IsGteCANNVersion(kUseStreamMinCannVersion, "CANN") && c10_npu::is_core_control_enabled()) {
                     c10_npu::UseStreamResInCurrentThread(stream.stream(false));
                 }
                 auto hccl_result = hcclAlltoAllV(
