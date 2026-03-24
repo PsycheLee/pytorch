@@ -3,11 +3,11 @@ from functools import reduce
 from typing import cast, Optional, Sequence, Union
 from weakref import WeakKeyDictionary
 import operator
-import os
 
 import torch
 from torch import distributed as dist
 from torch.distributed.distributed_c10d import _resolve_process_group
+from torch.distributed.fsdp import fully_shard as torch_fully_shard
 from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_enabled, TrainingState
 from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
 from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup
@@ -16,41 +16,7 @@ from torch.distributed.fsdp._fully_shard._fsdp_state import FSDPState
 import torch_npu
 
 
-ENV_TORCH_NPU_FSDP_ENHANCE = "TORCH_NPU_FSDP_ENHANCE"
-
-
-def _parse_fsdp_enhance_config() -> dict[str, bool]:
-    # Example:
-    # 1) TORCH_NPU_FSDP_ENHANCE=1/true -> enable all
-    # 2) TORCH_NPU_FSDP_ENHANCE=mem_cache:true,comm_optim:false
-    def _normalize_bool(value: str) -> Optional[bool]:
-        value = value.strip().lower()
-        return value in ["1", "true"]
-
-    config = os.getenv(ENV_TORCH_NPU_FSDP_ENHANCE, "0").strip()
-    result = {"mem_cache": False, "comm_optim": False}
-
-    all_enable = _normalize_bool(config)
-    if all_enable:
-        for key in result.keys():
-            result[key] = True
-        return result
-
-    for item in config.split(","):
-        item = item.strip()
-        if ":" in item:
-            key, val = item.split(":", 1)
-        elif "=" in item:
-            key, val = item.split("=", 1)
-        else:
-            continue
-        key = key.strip().lower()
-        if key in ["mem_cache", "comm_optim"]:
-            result[key] = _normalize_bool(val)
-    return result
-
-
-_fsdp_enhance_config = _parse_fsdp_enhance_config()
+_FSDP_ENHANCE_PATCH_APPLIED = False
 
 
 class FSDPMemCache:
@@ -120,7 +86,7 @@ def _patched_allocate_memory(
         backend = group._get_backend(device)
         if backend.supports_tensor_alloc(device):
             return backend.allocate_tensor(size, dtype=dtype, device=device)
-    if not _fsdp_enhance_config["mem_cache"] or not _fsdp_mem_cache.get_pg_attr(group, "_mem_cache_flag", None):
+    if not _FSDP_ENHANCE_PATCH_APPLIED or not _fsdp_mem_cache.get_pg_attr(group, "_mem_cache_flag", None):
         return torch.empty((size,), dtype=dtype, device=device)
     # foreach_all_gather calls this function once to allocate output
     # foreach_reduce calls this function twice to allocate input and output, we only cache the input
@@ -349,26 +315,41 @@ def _apply_fsdp_patch():
     torch.ops.fsdp.all_gather_copy_in = _patched_all_gather_copy_in
     torch.ops.fsdp.all_gather_copy_in.default = _patched_all_gather_copy_in
 
-    # optional: support using memory cache for FSDP comm ops
-    if _fsdp_enhance_config["mem_cache"]:
-        torch.distributed.fsdp._fully_shard._fsdp_collectives.allocate_memory = _patched_allocate_memory
-        FSDPParamGroup.__init__ = _patched_fsdp_param_group_init(FSDPParamGroup.__init__)
-        FSDPParamGroup._wait_all_gather_streams_on_event \
-            = _patched_wait_all_gather_streams_on_event(FSDPParamGroup._wait_all_gather_streams_on_event)
-        origin_foreach_all_gather = torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_all_gather
-        torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_all_gather \
-            = _patched_foreach_all_gather(origin_foreach_all_gather)
-        origin_foreach_reduce = torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_reduce
-        torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_reduce \
-            = _patched_foreach_reduce(origin_foreach_reduce)
-        # _fsdp_param_group imported these functions before patching
-        torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_all_gather \
-            = _patched_foreach_all_gather(origin_foreach_all_gather)
-        torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_reduce \
-            = _patched_foreach_reduce(origin_foreach_reduce)
 
-    # optional: optimize communication, e.g. removing redundant all-gather when recomputing in backward
-    if _fsdp_enhance_config["comm_optim"]:
-        FSDPState._post_forward = _patched_fsdp_state_post_forward(FSDPState._post_forward)
-        FSDPParamGroup.post_forward = _patched_post_forward(FSDPParamGroup.post_forward)
-        FSDPParamGroup.post_backward = _patched_post_backward(FSDPParamGroup.post_backward)
+def _apply_fsdp_enhance_patch():
+    global _FSDP_ENHANCE_PATCH_APPLIED
+    if _FSDP_ENHANCE_PATCH_APPLIED:
+        return
+
+    # support using memory cache for FSDP comm ops
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.allocate_memory = _patched_allocate_memory
+    FSDPParamGroup.__init__ = _patched_fsdp_param_group_init(FSDPParamGroup.__init__)
+    FSDPParamGroup._wait_all_gather_streams_on_event \
+        = _patched_wait_all_gather_streams_on_event(FSDPParamGroup._wait_all_gather_streams_on_event)
+    origin_foreach_all_gather = torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_all_gather
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_all_gather \
+        = _patched_foreach_all_gather(origin_foreach_all_gather)
+    origin_foreach_reduce = torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_reduce
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_reduce \
+        = _patched_foreach_reduce(origin_foreach_reduce)
+    # _fsdp_param_group imported these functions before patching
+    torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_all_gather \
+        = _patched_foreach_all_gather(origin_foreach_all_gather)
+    torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_reduce \
+        = _patched_foreach_reduce(origin_foreach_reduce)
+
+    # optimize communication, e.g. removing redundant all-gather when recomputing in backward
+    FSDPState._post_forward = _patched_fsdp_state_post_forward(FSDPState._post_forward)
+    FSDPParamGroup.post_forward = _patched_post_forward(FSDPParamGroup.post_forward)
+    FSDPParamGroup.post_backward = _patched_post_backward(FSDPParamGroup.post_backward)
+
+    _FSDP_ENHANCE_PATCH_APPLIED = True
+
+
+def fully_shard(*args, **kwargs):
+    _apply_fsdp_enhance_patch()
+    return torch_fully_shard(*args, **kwargs)
+
+
+fully_shard.state = torch_fully_shard.state
+fully_shard.__doc__ = torch_fully_shard.__doc__
