@@ -199,6 +199,9 @@ at::Tensor nvshmem_all_to_all(at::Tensor& input, at::Tensor& out, std::string gr
     TORCH_CHECK_EQ(input.dtype(), out.dtype());
     TORCH_CHECK_EQ(input_hdl->get_world_size(), out_hdl->get_world_size());
     TORCH_CHECK_EQ(input_hdl->get_rank(), out_hdl->get_rank());
+    TORCH_CHECK(world_size > 0,
+        "all_to_all requires positive world_size, got ", world_size,
+        DIST_ERROR(ErrCode::PARAM));
     TORCH_CHECK_EQ(input.numel() % world_size, 0);
 
     // Keep ordering deterministic across ranks and reduce timeout risk.
