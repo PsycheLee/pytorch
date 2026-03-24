@@ -209,6 +209,10 @@ def stateless_fx_import(
     if fx_importer is None:
         fx_importer = FxImporter(context=context, hooks=hooks)
     fx_importer.import_stateless_graph(gm.graph, func_name=model_name, import_symbolic_shape_expressions=import_symbolic_shape_expressions)
+    # Match torch_mlir.fx._module_lowering(verbose, output_type, torch_mod, ...):
+    # `verbose` drives IR printing (run_pipeline_with_repro_report enable_ir_printing) and lower_mlir_module.
     return _module_lowering(
-        False, enable_ir_printing, OutputType.get(output_type), fx_importer.module
+        enable_ir_printing,
+        OutputType.get(output_type),
+        fx_importer.module,
     )
