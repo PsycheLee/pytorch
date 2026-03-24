@@ -1,5 +1,4 @@
 import os
-from unittest import skip
 import torch
 import torch.distributed as dist
 import torch.distributed._symmetric_memory as symm_mem
@@ -15,7 +14,6 @@ device_module = torch.get_device_module(device_type)
 
 
 @instantiate_parametrized_tests
-@skip("request shmem")
 class NPUSHMEMSymmetricMemoryTest(MultiProcContinuousTest):
     world_size = 2
 
@@ -134,6 +132,95 @@ class NPUSHMEMSymmetricMemoryTest(MultiProcContinuousTest):
 
         shmem_matmul = torch.matmul(shmem_tensor, shmem_tensor1)
         self.assertEqual(shmem_matmul, matmul)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_nvshmem_put_get(self) -> None:
+        self._init_device()
+        group_name = dist.group.WORLD.group_name
+        symm_mem.enable_symm_mem_for_group(group_name)
+
+        dtype = torch.float
+        numel = 128
+        tensor = symm_mem.empty(numel, dtype=dtype, device=self.device)
+        tensor.fill_(self.rank)
+        dist.barrier()
+
+        world_size = self.world_size
+        peer_next = (self.rank + 1) % world_size
+        peer_prev = (self.rank - 1 + world_size) % world_size
+
+        # put: write local payload into next peer's symmetric buffer
+        torch.ops.symm_mem.nvshmem_put(tensor, peer_next)
+        torch.npu.synchronize()
+        dist.barrier()
+        expected = torch.full((numel,), float(peer_prev), dtype=dtype, device=self.device)
+        self.assertEqual(tensor, expected)
+
+        # reset then get: pull from next peer's symmetric buffer
+        tensor.fill_(self.rank)
+        dist.barrier()
+        torch.ops.symm_mem.nvshmem_get(tensor, peer_next)
+        torch.npu.synchronize()
+        dist.barrier()
+        expected = torch.full((numel,), float(peer_next), dtype=dtype, device=self.device)
+        self.assertEqual(tensor, expected)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_nvshmem_broadcast(self) -> None:
+        self._init_device()
+        group_name = dist.group.WORLD.group_name
+        symm_mem.enable_symm_mem_for_group(group_name)
+
+        dtype = torch.float
+        numel = 128
+        root = 0
+        tensor = symm_mem.empty(numel, dtype=dtype, device=self.device)
+        tensor.fill_(self.rank + 10)
+        dist.barrier()
+
+        torch.ops.symm_mem.nvshmem_broadcast(tensor, root, group_name)
+        torch.npu.synchronize()
+        dist.barrier()
+        expected = torch.full((numel,), float(root + 10), dtype=dtype, device=self.device)
+        self.assertEqual(tensor, expected)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_nvshmem_all_to_all(self) -> None:
+        self._init_device()
+        group_name = dist.group.WORLD.group_name
+        symm_mem.enable_symm_mem_for_group(group_name)
+
+        dtype = torch.float
+        world_size = self.world_size
+        numel_per_peer = 32
+        input_chunks = [
+            torch.full(
+                (numel_per_peer,),
+                float(self.rank * 10 + peer),
+                dtype=dtype,
+                device=self.device,
+            )
+            for peer in range(world_size)
+        ]
+        inp = torch.cat(input_chunks, dim=0).contiguous()
+        out = symm_mem.empty(inp.numel(), dtype=dtype, device=self.device)
+        dist.barrier()
+
+        torch.ops.symm_mem.nvshmem_all_to_all(inp, out, group_name)
+        torch.npu.synchronize()
+        dist.barrier()
+
+        expected_chunks = [
+            torch.full(
+                (numel_per_peer,),
+                float(peer * 10 + self.rank),
+                dtype=dtype,
+                device=self.device,
+            )
+            for peer in range(world_size)
+        ]
+        expected = torch.cat(expected_chunks, dim=0)
+        self.assertEqual(out, expected)
 
 
 if __name__ == "__main__":
