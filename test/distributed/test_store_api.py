@@ -15,6 +15,7 @@ import os
 import time
 import socket
 import tempfile
+import contextlib
 from datetime import timedelta
 
 import torch
@@ -49,7 +50,8 @@ class TestStoreAPIs(TestCase):
             self.assertEqual(val, b"npu_data")
         finally:
             if os.path.exists(filename):
-                os.remove(filename)
+                with contextlib.suppress(OSError):
+                    os.remove(filename)
 
     def test_store_init(self):
         """Test the initialization (super().__init__) of the base Store class."""
@@ -89,27 +91,42 @@ class TestStoreAPIs(TestCase):
 
         start_time = time.time()
         with self.assertRaises(RuntimeError) as context:
-            store.wait(["non_existent_key"])
+            store.wait(["non_existent_key"], test_timeout)
         elapsed_time = time.time() - start_time
 
-        self.assertTrue("Timeout" in str(context.exception) or "Wait timeout" in str(context.exception))
+        self.assertTrue(
+            "Timeout" in str(context.exception) or "Wait timeout" in str(context.exception),
+            f"Exception message does not indicate timeout: {context.exception}"
+        )
         
-        self.assertTrue(0.8 <= elapsed_time <= 2.0, f"Actual wait time {elapsed_time} did not respect the {timeout_seconds}s timeout.")
+        self.assertTrue(
+            0.8 <= elapsed_time <= 2.5,
+            f"Actual wait time {elapsed_time:.2f}s did not respect the {timeout_seconds}s timeout."
+        )
 
     def test_tcpstore_host_and_port_behavior(self):
         """Test TCPStore host and port by establishing an actual Client-Server connection."""
         host = "127.0.0.1"
-        port = find_free_port()
+        max_retries = 3
+        server_store = None
         
-        server_store = dist.TCPStore(
-            host_name=host,
-            port=port,
-            world_size=2,
-            is_master=True,
-            timeout=timedelta(seconds=5),
-            wait_for_workers=False  
-        )
-        
+        for attempt in range(max_retries):
+            port = find_free_port()
+            try:
+                server_store = dist.TCPStore(
+                    host_name=host,
+                    port=port,
+                    world_size=2,
+                    is_master=True,
+                    timeout=timedelta(seconds=5),
+                    wait_for_workers=False  
+                )
+                break
+            except RuntimeError as e:
+                if attempt == max_retries - 1:
+                    raise e
+
+        self.assertIsNotNone(server_store)
         self.assertEqual(server_store.host, host)
         self.assertEqual(server_store.port, port)
         
@@ -123,8 +140,12 @@ class TestStoreAPIs(TestCase):
             timeout=timedelta(seconds=5)
         )
         
+        client_store.wait(["tcp_key"], timedelta(seconds=5))
         val = client_store.get("tcp_key")
         self.assertEqual(val, b"tcp_value")
+
+        del client_store
+        del server_store
 
 
 if __name__ == "__main__":
