@@ -866,6 +866,16 @@ void ProcessGroupHCCL::WorkHCCL::handleException(ErrorHandlingMode errorHandling
             "asynchronous nature of ASCEND kernels, subsequent NPU operations ",
             "might run on corrupted/incomplete data.");
         LOG(ERROR) << exceptionMsg;
+        // Save exception message to global variable for all error handling modes
+        if (ProcessGroupHCCL::exceptionMessage_.empty()) {
+            try {
+                std::rethrow_exception(exception_);
+            } catch (const std::exception& e) {
+                ProcessGroupHCCL::exceptionMessage_ = e.what();
+            } catch (...) {
+                ProcessGroupHCCL::exceptionMessage_ = "Unknown exception";
+            }
+        }
         C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.WorkHCCL.handleException");
 
         if (SHOULD_TEAR_DOWN(errorHandling)) {
