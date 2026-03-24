@@ -14,7 +14,7 @@ from collections import defaultdict, deque
 from .schema import (
     CompileSession, GraphContext, KernelInfo,
     ComparisonResult, CaptureRecord,
-    InputComparisonResult, KernelReport,
+    InputComparisonResult, KernelReport, GraphComparisonResult
 )
 from .comparator import TensorComparator
 from .eager import migrate_capture_to_device, debug_input_similarity
@@ -736,3 +736,109 @@ def map_captured_outputs(
             if buf_name:
                 result[buf_name] = capture.output_tensors[k]
     return result
+
+
+# ------------------------------------------------------------------
+# Graph-level comparison
+# ------------------------------------------------------------------
+
+def compare_graph_outputs(
+    g_ctx: GraphContext,
+    comparator: TensorComparator,
+) -> GraphComparisonResult:
+    """Compare compiled graph outputs against eager interpreter outputs.
+
+    Returns a ``GraphComparisonResult`` with per-output-tensor comparisons.
+    """
+    graph_id = g_ctx.graph_id
+    graph_type = g_ctx.graph_type
+    label = f"graph_{graph_id}"
+
+    compiled = g_ctx._compiled_outputs
+    eager = g_ctx._eager_outputs
+
+    if compiled is None or eager is None:
+        reason = []
+        if compiled is None:
+            reason.append("no compiled outputs")
+        if eager is None:
+            reason.append("no eager outputs")
+        return GraphComparisonResult(
+            graph_id=graph_id,
+            graph_type=graph_type,
+            status="SKIP",
+            error="; ".join(reason),
+        )
+
+    compiled_tensors = [t for t in compiled if isinstance(t, torch.Tensor)]
+    eager_tensors = [t for t in eager if isinstance(t, torch.Tensor)]
+
+    if not compiled_tensors or not eager_tensors:
+        return GraphComparisonResult(
+            graph_id=graph_id,
+            graph_type=graph_type,
+            status="SKIP",
+            error="no tensor outputs to compare",
+        )
+
+    n = min(len(compiled_tensors), len(eager_tensors))
+    output_cmps: list[ComparisonResult] = []
+
+    for i in range(n):
+        c_tensor = compiled_tensors[i]
+        e_tensor = eager_tensors[i]
+
+        if c_tensor.numel() != e_tensor.numel():
+            output_cmps.append(ComparisonResult(
+                kernel_id=label, output_idx=i,
+                ref_provider="eager_graph", status="SKIP",
+                reason=f"numel mismatch: compiled={c_tensor.numel()} eager={e_tensor.numel()}",
+            ))
+            continue
+
+        if c_tensor.shape != e_tensor.shape and c_tensor.numel() == e_tensor.numel():
+            e_tensor = e_tensor.reshape(c_tensor.shape)
+
+        try:
+            cmp = comparator.compare(
+                e_tensor, c_tensor,
+                kernel_id=label,
+                output_idx=i,
+                ref_provider="eager_graph",
+                kernel_name=f"graph_{graph_id}",
+            )
+            cmp.graph_type = graph_type
+            output_cmps.append(cmp)
+        except Exception as e:
+            output_cmps.append(ComparisonResult(
+                kernel_id=label, output_idx=i,
+                ref_provider="eager_graph", status="ERROR",
+                error=str(e),
+            ))
+
+    if len(compiled_tensors) != len(eager_tensors):
+        dbg(
+            f"[GraphCmp] graph {graph_id}: output count mismatch "
+            f"compiled={len(compiled_tensors)} eager={len(eager_tensors)}, "
+            f"compared first {n}"
+        )
+
+    overall = _derive_graph_status(output_cmps)
+
+    return GraphComparisonResult(
+        graph_id=graph_id,
+        graph_type=graph_type,
+        status=overall,
+        output_comparisons=output_cmps,
+    )
+
+
+def _derive_graph_status(results: list[ComparisonResult]) -> str:
+    """Derive overall graph comparison status from individual output results."""
+    if any(r.status == "FAIL" for r in results):
+        return "FAIL"
+    if any(r.status == "ERROR" for r in results):
+        return "ERROR"
+    if all(r.status == "SKIP" for r in results):
+        return "SKIP"
+    return "PASS"

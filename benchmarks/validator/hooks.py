@@ -156,7 +156,28 @@ def install_graph_hook(patcher: Patcher, cpu_offload: bool):
                     f"({target_ctx.graph_type}): saved {len(args)} call args"
                     f"{' (cpu offloaded)' if cpu_offload else ''}"
                 )
-            return original_call(args)
+            result = original_call(args)
+            if _GLOBAL_CTX.capture_active:
+                try:
+                    compiled_outs = _flatten_outputs(result)
+                    if cpu_offload:
+                        compiled_outs = [
+                            t.detach().clone().to("cpu") if isinstance(t, torch.Tensor) else t
+                            for t in compiled_outs
+                        ]
+                    else:
+                        compiled_outs = [
+                            t.detach().clone() if isinstance(t, torch.Tensor) else t
+                            for t in compiled_outs
+                        ]
+                    target_ctx._compiled_outputs = compiled_outs
+                    dbg(
+                        f"[CallCapture] graph {target_ctx.graph_id}: "
+                        f"saved {len(compiled_outs)} compiled outputs"
+                    )
+                except Exception as e:
+                    dbg(f"[CallCapture] graph {target_ctx.graph_id}: failed to capture outputs: {e}")
+            return result
 
         mod.call = wrapped_call
         return mod
@@ -179,6 +200,29 @@ def detect_dynamic(gm) -> bool:
                 if any(not isinstance(s, int) for s in example.shape):
                     return True
     return False
+
+
+# ------------------------------------------------------------------
+# Output flattening helper
+# ------------------------------------------------------------------
+
+def _flatten_outputs(result) -> list:
+    """Flatten compiled graph outputs into a flat list of tensors.
+
+    Inductor compiled modules typically return a ``list[Tensor]``, but
+    may also return a single tensor or a nested structure.
+    """
+    if isinstance(result, torch.Tensor):
+        return [result]
+    if isinstance(result, (list, tuple)):
+        flat: list = []
+        for item in result:
+            if isinstance(item, torch.Tensor):
+                flat.append(item)
+            elif isinstance(item, (list, tuple)):
+                flat.extend(_flatten_outputs(item))
+        return flat
+    return []
 
 
 # ------------------------------------------------------------------

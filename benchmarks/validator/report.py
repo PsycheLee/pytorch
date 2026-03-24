@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from .schema import (
     ValidationReport, ComparisonResult, GraphReport,
-    KernelReport, InputComparisonResult,
+    GraphComparisonResult, KernelReport, InputComparisonResult,
 )
 
 if TYPE_CHECKING:
@@ -119,6 +119,16 @@ class ConsoleReporter(Reporter):
         print(f"  Accelerator: {vr.accelerator} | Time: {vr.timestamp}")
         print(sep)
 
+        has_graph_cmp = any(
+            gr.graph_comparison is not None and gr.graph_comparison.status != "SKIP"
+            for gr in vr.graph_reports
+        )
+        if has_graph_cmp:
+            print(f"\n  {_c('── Graph-Level Results ──', '1')}")
+            for gr in vr.graph_reports:
+                if gr.graph_comparison is not None:
+                    self._print_graph_comparison(gr)
+
         if vr.graph_reports:
             print(f"\n  {_c('── Kernel-Level Results ──', '1')}")
             for gr in vr.graph_reports:
@@ -146,6 +156,42 @@ class ConsoleReporter(Reporter):
 
         for kr in gr.kernel_reports:
             self._print_kernel_report(kr)
+
+    # -- graph comparison --
+
+    def _print_graph_comparison(self, gr: GraphReport) -> None:
+        gc = gr.graph_comparison
+        if gc is None:
+            return
+        status = _status_str(gc.status)
+        name_part = f" ({gr.graph_name})" if gr.graph_name else ""
+        print(f"\n    {status} Graph {gc.graph_id}{name_part} [{gc.graph_type}]:")
+
+        if gc.status == "SKIP":
+            print(f"        {gc.error or 'skipped'}")
+            return
+        if gc.status == "ERROR":
+            print(f"        {gc.error or 'unknown error'}")
+            return
+
+        for r in gc.output_comparisons:
+            out_status = _status_str_lower(r.status)
+            if r.status in ("PASS", "FAIL"):
+                print(
+                    f"        {out_status} output[{r.output_idx}] ({r.dtype}, {r.shape}): "
+                    f"max_abs={r.max_abs_diff:.6e}, "
+                    f"mean_abs={r.mean_abs_diff:.6e}, "
+                    f"max_rel={r.max_rel_diff:.6e}"
+                )
+                if r.status == "FAIL":
+                    print(
+                        f"                mismatched = {r.num_mismatched}/{r.total_elements} "
+                        f"({r.mismatch_ratio:.2%})"
+                    )
+            elif r.status == "SKIP":
+                print(f"        {out_status} output[{r.output_idx}]: {r.reason or ''}")
+            elif r.status == "ERROR":
+                print(f"        {out_status} output[{r.output_idx}]: {r.error or 'unknown error'}")
 
     # -- kernel --
 
@@ -221,6 +267,21 @@ class ConsoleReporter(Reporter):
     def _print_summary(vr: ValidationReport) -> None:
         print(f"\n  {_c('── Summary ──', '1')}")
 
+        graph_cmps = [
+            gr.graph_comparison for gr in vr.graph_reports
+            if gr.graph_comparison is not None
+        ]
+        if graph_cmps:
+            g_total = len(graph_cmps)
+            g_pass = sum(1 for gc in graph_cmps if gc.status == "PASS")
+            g_fail = sum(1 for gc in graph_cmps if gc.status == "FAIL")
+            g_skip = sum(1 for gc in graph_cmps if gc.status == "SKIP")
+            g_err = sum(1 for gc in graph_cmps if gc.status == "ERROR")
+            print(
+                f"  Graphs:  {g_total} total | {g_pass} pass | "
+                f"{g_fail} fail | {g_skip} skip | {g_err} error"
+            )
+            
         all_outputs = vr.kernel_results
         k_total = len(all_outputs)
         k_pass = sum(1 for r in all_outputs if r.status == "PASS")

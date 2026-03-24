@@ -55,8 +55,16 @@ def run_eager_interpreter(g_ctx: GraphContext):
     try:
         interp = fx.Interpreter(gm, garbage_collect_values=False)
         with torch.no_grad():
-            interp.run(*cloned)
+            interp_result = interp.run(*cloned)
         g_ctx._eager_env = dict(interp.env)
+
+        eager_outs = _flatten_eager_outputs(interp_result)
+        if eager_outs:
+            g_ctx._eager_outputs = [
+                t.detach().clone() if isinstance(t, torch.Tensor) else t
+                for t in eager_outs
+            ]
+            dbg(f"[EagerInterp] graph {g_ctx.graph_id}: saved {len(eager_outs)} eager outputs")
 
         for node in gm.graph.nodes:
             if node.op == "placeholder":
@@ -244,6 +252,25 @@ def migrate_capture_to_device(capture: CaptureRecord, g_ctx: GraphContext):
         t.to(target) if isinstance(t, torch.Tensor) else t
         for t in capture.output_tensors
     ]
+
+
+# ------------------------------------------------------------------
+# Output flattening helper
+# ------------------------------------------------------------------
+
+def _flatten_eager_outputs(result) -> list:
+    """Flatten FX Interpreter output into a flat list of tensors."""
+    if isinstance(result, torch.Tensor):
+        return [result]
+    if isinstance(result, (list, tuple)):
+        flat: list = []
+        for item in result:
+            if isinstance(item, torch.Tensor):
+                flat.append(item)
+            elif isinstance(item, (list, tuple)):
+                flat.extend(_flatten_eager_outputs(item))
+        return flat
+    return []
 
 
 # ------------------------------------------------------------------

@@ -146,6 +146,17 @@ class KernelReport:
 
 
 @dataclass
+class GraphComparisonResult:
+    """Graph-level precision comparison (compiled outputs vs eager outputs)."""
+
+    graph_id: int
+    graph_type: str
+    status: str = "SKIP"  # PASS / FAIL / SKIP / ERROR
+    output_comparisons: list[ComparisonResult] = field(default_factory=list)
+    error: str | None = None
+
+
+@dataclass
 class GraphReport:
     """Report for a single computation graph (metadata + kernel reports)."""
 
@@ -155,6 +166,7 @@ class GraphReport:
     kernel_count: int
     annotated_gm_source: str
     kernel_reports: list[KernelReport] = field(default_factory=list)
+    graph_comparison: GraphComparisonResult | None = None
 
 
 @dataclass
@@ -207,6 +219,8 @@ class GraphContext:
         self.is_dynamic: bool = False
         self.graph_type: str = "forward"  # "forward" | "backward" | "inference"
         self._saved_call_args: list | None = None
+        self._compiled_outputs: list[torch.Tensor] | None = None
+        self._eager_outputs: list[torch.Tensor] | None = None
 
     def _reset_eager_state(self):
         """Clear all eager-related state for re-computation (e.g. dynamic shapes)."""

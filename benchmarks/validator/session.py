@@ -48,12 +48,14 @@ class PrecisionSession:
             rtol: float = 1e-5,
             verbose: bool = False,
             cpu_offload: bool = False,
+            graph_level: bool = True,
     ):
         self._accelerator_spec = accelerator
         self._reporters = reporters or [ConsoleReporter()]
         self.atol = atol
         self.rtol = rtol
         self.cpu_offload = cpu_offload
+        self.graph_level = graph_level
 
         if verbose:
             os.environ["VALIDATOR_DEBUG"] = "1"
@@ -176,6 +178,11 @@ class PrecisionSession:
         for g_ctx in self._compile_session.graphs:
             gm_source = build_annotated_gm_source(g_ctx)
             g_kernel_reports = kernel_by_graph.get(g_ctx.graph_id, [])
+
+            graph_cmp = None
+            if self.graph_level:
+                graph_cmp = _kv.compare_graph_outputs(g_ctx, self._comparator)
+
             graph_reports.append(GraphReport(
                 graph_id=g_ctx.graph_id,
                 graph_name=g_ctx.graph_name,
@@ -183,6 +190,7 @@ class PrecisionSession:
                 kernel_count=len(g_ctx.kernels),
                 annotated_gm_source=gm_source,
                 kernel_reports=g_kernel_reports,
+                graph_comparison=graph_cmp,
             ))
 
         flat_results = []
