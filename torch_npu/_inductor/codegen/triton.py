@@ -365,7 +365,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
 
         if self.is_split_axis:
             lines.append(f"{self.symbol()}_offset = tl.program_id({self.split_order}){dtype_cast_str} * {BLOCK_NAME}")
-
+        
         if self.is_no_loop_axis:
             lines.append(f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB}){dtype_cast_str}")
         elif self.is_tiling_axis:
@@ -1145,7 +1145,7 @@ class NPUIndexTritonKernel(TritonKernel):
             reduction_1d = is_1d_reduction()
             do_indent = False
             # do nothing except for writing porintwise
-            if len(self.loads._lines) == 0 and len(self.stores._lines) == 0:
+            if len(self.loads._lines) == 0 and len(self.stores._lines) == 0 and len(self.post_loop_store._lines) == 0:
                 do_indent = False
                 indexing_code = None
             # tiling axis and last tiling
@@ -1166,7 +1166,7 @@ class NPUIndexTritonKernel(TritonKernel):
             # tiling axis and but not last tiling
             elif range_val.is_tiling_axis:
                 do_indent = False
-                if len(self.loads._lines) == 0 and len(self.stores._lines) == 0:
+                if len(self.loads._lines) == 0 and len(self.stores._lines) == 0 and len(self.post_loop_store._lines) == 0:
                     do_indent = False
                     indexing_code = None
                 if not range_val.is_no_loop_axis:
@@ -1445,7 +1445,16 @@ class NPUIndexTritonKernel(TritonKernel):
                         sybol_stride_map[var] = stride
         sorted_items = sorted(sybol_stride_map.items(), key=lambda x: x[1], reverse=False)
         sorted_keys = [key for key, _ in sorted_items]
+        # If reduction node exists, ensure reduction axis is included in golden_var_list
+        if self.find_reduction_node() is not None:
+            # Get reduction symbols directly from tiling_axis (prefix == "r")
+            tiling_symbols = [axis.symbol() for axis in self.tiling_axis]
+            for symbol in tiling_symbols:
+                name = str(symbol)
+                if name.startswith('r') and symbol not in sorted_keys:
+                    sorted_keys.append(symbol)
         return sorted_keys
+
 
     def load_store_index_in_all_tiling_list(self):
         res = False
