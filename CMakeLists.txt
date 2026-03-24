@@ -207,6 +207,7 @@ include_directories(${PROJECT_SOURCE_DIR}/third_party/hccl/inc)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/acl/inc)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/Tensorpipe)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/nlohmann/include)
+include_directories(${PROJECT_SOURCE_DIR}/third_party/dvm/dvm/include)
 
 # Set installed PyTorch dir
 if(DEFINED PYTORCH_INSTALL_DIR)

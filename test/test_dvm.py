@@ -1,0 +1,848 @@
+"""DVM (Device Virtual Machine) eager fusion tests.
+
+All tests compare DVM enabled (ASCEND_LAZY_FUSION_FLAGS="--opt_level=2")
+vs DVM disabled (no env var set at all) by running the same computation
+in two separate subprocesses.
+
+Includes:
+  - Individual op correctness (unary, binary, comparison, activation, reduce, matmul, foreach)
+  - Edge cases (empty, scalar, non-contiguous, int, large, inplace)
+  - Fusion patterns (chains, RMSNorm, SwiGLU, attention, LayerNorm, Adam)
+  - Small network forward+backward (MLP, Transformer FFN, training loop, attention)
+  - Op-level flags (disable_ops, enable_ops_only)
+  - BatchNorm ops
+
+Usage:
+    python test_dvm.py -v
+"""
+
+import os
+import sys
+import unittest
+import subprocess
+import tempfile
+
+
+def _run_in_subprocess(code, dvm_enabled, save_path):
+    """Run code in a subprocess, optionally with DVM enabled."""
+    env = os.environ.copy()
+    # Remove any existing DVM flags to ensure clean state
+    env.pop("ASCEND_LAZY_FUSION_FLAGS", None)
+    if dvm_enabled:
+        env["ASCEND_LAZY_FUSION_FLAGS"] = "--opt_level=2"
+    full_code = f"""
+import torch, torch_npu
+torch.manual_seed(42)
+{code}
+torch.save(result, "{save_path}")
+"""
+    r = subprocess.run(
+        [sys.executable, "-c", full_code],
+        env=env, capture_output=True, text=True, timeout=120
+    )
+    if r.returncode != 0:
+        raise RuntimeError(
+            f"Subprocess (dvm={'on' if dvm_enabled else 'off'}) failed:\n{r.stderr[-500:]}"
+        )
+
+
+def compare_dvm_on_off(code):
+    """Run code with DVM on and off, return (result_off, result_on)."""
+    import torch
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path_off = os.path.join(tmpdir, "off.pt")
+        path_on = os.path.join(tmpdir, "on.pt")
+        _run_in_subprocess(code, dvm_enabled=False, save_path=path_off)
+        _run_in_subprocess(code, dvm_enabled=True, save_path=path_on)
+        r_off = torch.load(path_off, weights_only=False)
+        r_on = torch.load(path_on, weights_only=False)
+        return r_off, r_on
+
+
+class _DvmTestBase(unittest.TestCase):
+    """Base class with assertion helpers."""
+
+    def _assert_match(self, r_off, r_on, atol=0, msg=""):
+        import torch
+        if isinstance(r_off, dict):
+            for key in r_off:
+                self._assert_match(r_off[key], r_on[key], atol, msg=f" key={key}")
+        elif isinstance(r_off, (list, tuple)):
+            for i, (a, b) in enumerate(zip(r_off, r_on)):
+                self._assert_match(a, b, atol, msg=f" idx={i}")
+        elif isinstance(r_off, torch.Tensor):
+            if r_off.is_floating_point():
+                diff = (r_off.float() - r_on.float()).abs()
+                max_diff = diff.max().item() if diff.numel() > 0 else 0.0
+                self.assertLessEqual(
+                    max_diff, atol,
+                    f"max_diff={max_diff:.2e} > atol={atol:.2e}{msg}"
+                )
+            else:
+                self.assertTrue(torch.equal(r_off, r_on), f"Mismatch{msg}")
+        else:
+            self.assertEqual(r_off, r_on, msg)
+
+
+# =============================================================================
+# Individual op tests (batched by category to reduce subprocess launches)
+# =============================================================================
+
+class TestDvmUnaryOps(_DvmTestBase):
+    """Unary ops: abs, neg, sqrt, exp, exp_, reciprocal."""
+
+    def test_unary_ops(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+x_pos = torch.rand(4, 128) + 0.1
+x_exp = torch.randn(4, 128) * 0.5  # avoid overflow
+
+result = {
+    "abs": torch.abs(x.npu()).cpu(),
+    "neg": torch.neg(x.npu()).cpu(),
+    "sqrt": torch.sqrt(x_pos.npu()).cpu(),
+    "exp": torch.exp(x_exp.npu()).cpu(),
+    "reciprocal": torch.reciprocal(x_pos.npu()).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_exp_inplace(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128) * 0.5
+x_npu = x.clone().npu()
+x_npu.exp_()
+result = x_npu.cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+
+class TestDvmBinaryOps(_DvmTestBase):
+    """Binary ops: add, sub, mul, div (tensor and scalar, normal and inplace)."""
+
+    def test_binary_ops(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+y = torch.randn(4, 128)
+y_pos = torch.rand(4, 128) + 0.1
+
+result = {
+    "add": (x.npu() + y.npu()).cpu(),
+    "add_alpha": torch.add(x.npu(), y.npu(), alpha=2.5).cpu(),
+    "sub": (x.npu() - y.npu()).cpu(),
+    "mul_scalar": (x.npu() * 3.14).cpu(),
+    "mul_tensor": (x.npu() * y.npu()).cpu(),
+    "div_scalar": (x.npu() / 2.0).cpu(),
+    "div_tensor": (x.npu() / y_pos.npu()).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_binary_inplace(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+y = torch.randn(4, 128)
+y_pos = torch.rand(4, 128) + 0.1
+
+x1 = x.clone().npu(); x1.add_(y.npu())
+x2 = x.clone().npu(); x2.sub_(y.npu())
+x3 = x.clone().npu(); x3.mul_(y.npu())
+x4 = x.clone().npu(); x4.div_(y_pos.npu())
+
+result = {
+    "add_": x1.cpu(),
+    "sub_": x2.cpu(),
+    "mul_": x3.cpu(),
+    "div_": x4.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+
+class TestDvmComparisonOps(_DvmTestBase):
+    """Comparison ops: eq, ne, gt, ge, lt, le, maximum, minimum."""
+
+    def test_comparison_ops(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+y = torch.randn(4, 128)
+
+result = {
+    "eq_scalar": torch.eq(x.npu(), 0.0).cpu(),
+    "eq_tensor": torch.eq(x.npu(), x.npu()).cpu(),
+    "ne": torch.ne(x.npu(), y.npu()).cpu(),
+    "gt": torch.gt(x.npu(), 0.0).cpu(),
+    "ge": torch.ge(x.npu(), y.npu()).cpu(),
+    "lt": torch.lt(x.npu(), 0.0).cpu(),
+    "le": torch.le(x.npu(), y.npu()).cpu(),
+    "maximum": torch.maximum(x.npu(), y.npu()).cpu(),
+    "minimum": torch.minimum(x.npu(), y.npu()).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+
+class TestDvmActivationOps(_DvmTestBase):
+    """Activation ops: sigmoid, gelu, relu, silu (forward and backward)."""
+
+    def test_activation_forward(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+
+result = {
+    "sigmoid": torch.sigmoid(x.npu()).cpu(),
+    "gelu": torch.nn.functional.gelu(x.npu(), approximate="tanh").cpu(),
+    "relu": torch.relu(x.npu()).cpu(),
+    "silu": torch.nn.functional.silu(x.npu()).cpu(),
+}
+""")
+        # gelu tanh approximation may differ by ~1 ULP between DVM and non-DVM kernels
+        self._assert_match(r_off, r_on, atol=5e-7)
+
+    def test_activation_backward(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+
+def grad_of(fn):
+    t = x.clone().npu().requires_grad_(True)
+    fn(t).sum().backward()
+    return t.grad.cpu()
+
+result = {
+    "sigmoid_grad": grad_of(torch.sigmoid),
+    "gelu_grad": grad_of(lambda t: torch.nn.functional.gelu(t, approximate="tanh")),
+    "silu_grad": grad_of(torch.nn.functional.silu),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_relu_inplace(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+x_npu = x.clone().npu()
+x_npu.relu_()
+result = x_npu.cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+
+class TestDvmReduceOps(_DvmTestBase):
+    """Reduce ops: sum (all, dim, multi-dim)."""
+
+    def test_reduce_ops(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(2, 4, 8)
+
+result = {
+    "sum_all": torch.sum(x.npu()).cpu(),
+    "sum_dim1": torch.sum(x.npu(), dim=1, keepdim=True).cpu(),
+    "sum_multi": torch.sum(x.npu(), dim=[0, 2]).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+
+class TestDvmMatmulOps(_DvmTestBase):
+    """MatMul ops: mm, bmm, matmul."""
+
+    def test_matmul_ops(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(32, 64, dtype=torch.float16)
+y = torch.randn(64, 48, dtype=torch.float16)
+bx = torch.randn(2, 32, 64, dtype=torch.float16)
+by = torch.randn(2, 64, 48, dtype=torch.float16)
+
+result = {
+    "mm": torch.mm(x.npu(), y.npu()).cpu(),
+    "bmm": torch.bmm(bx.npu(), by.npu()).cpu(),
+    "matmul": torch.matmul(x.npu(), y.npu()).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+
+class TestDvmForeachOps(_DvmTestBase):
+    """Foreach ops: sqrt, mul, add, div, addcmul, addcdiv."""
+
+    def test_foreach_ops(self):
+        r_off, r_on = compare_dvm_on_off("""
+ts = [torch.randn(4, 128) for _ in range(4)]
+ts_pos = [torch.rand(4, 128) + 0.1 for _ in range(4)]
+scalars = [1.5, 2.0, 0.5, 3.0]
+
+# foreach_sqrt
+sqrt_in = [t.clone().npu() for t in ts_pos]
+sqrt_out = torch._foreach_sqrt(sqrt_in)
+
+# foreach_sqrt_
+sqrt_in2 = [t.clone().npu() for t in ts_pos]
+torch._foreach_sqrt_(sqrt_in2)
+
+# foreach_mul_
+mul_in = [t.clone().npu() for t in ts]
+torch._foreach_mul_(mul_in, 2.0)
+
+# foreach_add_
+add_in = [t.clone().npu() for t in ts]
+torch._foreach_add_(add_in, 1.0)
+
+# foreach_div_ scalar
+div_in = [t.clone().npu() for t in ts]
+torch._foreach_div_(div_in, 3.0)
+
+# foreach_div_ scalar list
+div_in2 = [t.clone().npu() for t in ts]
+torch._foreach_div_(div_in2, scalars)
+
+# foreach_addcmul_
+cm_in = [t.clone().npu() for t in ts]
+cm_t1 = [t.clone().npu() for t in ts]
+cm_t2 = [t.clone().npu() for t in ts]
+torch._foreach_addcmul_(cm_in, cm_t1, cm_t2, value=0.5)
+
+# foreach_addcdiv_
+cd_in = [t.clone().npu() for t in ts]
+cd_t1 = [t.clone().npu() for t in ts]
+cd_t2 = [t.clone().npu() for t in ts_pos]
+torch._foreach_addcdiv_(cd_in, cd_t1, cd_t2, value=0.5)
+
+result = {
+    "sqrt": [t.cpu() for t in sqrt_out],
+    "sqrt_": [t.cpu() for t in sqrt_in2],
+    "mul_": [t.cpu() for t in mul_in],
+    "add_": [t.cpu() for t in add_in],
+    "div_scalar": [t.cpu() for t in div_in],
+    "div_scalarlist": [t.cpu() for t in div_in2],
+    "addcmul_": [t.cpu() for t in cm_in],
+    "addcdiv_": [t.cpu() for t in cd_in],
+}
+""")
+        self._assert_match(r_off, r_on)
+
+
+class TestDvmDtypes(_DvmTestBase):
+    """Dtype coverage: fp16, bf16, int32, dtype cast."""
+
+    def test_dtypes(self):
+        r_off, r_on = compare_dvm_on_off("""
+xf16 = torch.randn(4, 128, dtype=torch.float16)
+xbf16 = torch.randn(4, 128, dtype=torch.bfloat16)
+xi32 = torch.randint(-10, 10, (4, 128), dtype=torch.int32)
+yi32 = torch.randint(-10, 10, (4, 128), dtype=torch.int32)
+
+result = {
+    "fp16": (xf16.npu() * 2.0 + 1.0).cpu(),
+    "bf16": (xbf16.npu() * 2.0 + 1.0).cpu(),
+    "int_add": (xi32.npu() + yi32.npu()).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_mixed_dtype_chain(self):
+        """fp32 -> fp16 -> matmul -> fp32 -> relu"""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(32, 64)
+w = torch.randn(64, 32)
+x_half = x.npu().half()
+out = torch.mm(x_half, w.npu().half())
+out = out.float()
+result = (torch.relu(out) * 2.0 + 1.0).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+
+# =============================================================================
+# Edge cases
+# =============================================================================
+
+class TestDvmEdgeCases(_DvmTestBase):
+    """Edge cases: empty, scalar, non-contiguous, large, inplace chain."""
+
+    def test_edge_cases(self):
+        r_off, r_on = compare_dvm_on_off("""
+# Empty tensor
+e1 = torch.randn(0, 4).npu()
+e2 = torch.randn(0, 4).npu()
+empty_add = (e1 + e2).cpu()
+
+# Scalar tensor
+s = torch.tensor(3.14).npu()
+t = torch.randn(4, 4).npu()
+scalar_add = (s + t).cpu()
+
+# Non-contiguous (transposed)
+nc = torch.randn(8, 8).npu().t()
+nc_relu = torch.relu(nc).cpu()
+
+# Large tensor
+lg1 = torch.randn(1024, 1024).npu()
+lg2 = torch.randn(1024, 1024).npu()
+large_add = (lg1 + lg2).cpu()
+
+result = {
+    "empty_add": empty_add,
+    "scalar_add": scalar_add,
+    "nc_relu": nc_relu,
+    "large_add": large_add,
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_inplace_chain(self):
+        """add_ -> mul_ -> relu_ sequence."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128).npu()
+x.add_(1.0)
+x.mul_(2.0)
+x.relu_()
+result = x.cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+
+# =============================================================================
+# Fusion patterns
+# =============================================================================
+
+class TestDvmFusionPatterns(_DvmTestBase):
+    """Complex fusion patterns: chains, RMSNorm, SwiGLU, attention, etc."""
+
+    def test_fusion_chain(self):
+        """relu((x + y) * 2.0 - 1.0)"""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128).npu()
+y = torch.randn(4, 128).npu()
+result = torch.relu(((x + y) * 2.0) - 1.0).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_gelu_fwd_bwd(self):
+        """Gelu forward + backward fusion."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+x_npu = x.clone().npu().requires_grad_(True)
+out = torch.nn.functional.gelu(x_npu, approximate="tanh")
+out.sum().backward()
+result = {"out": out.detach().cpu(), "grad": x_npu.grad.cpu()}
+""")
+        # gelu tanh approximation may differ by ~1 ULP between DVM and non-DVM kernels
+        self._assert_match(r_off, r_on, atol=5e-7)
+
+    def test_fusion_with_matmul(self):
+        """MatMul flushes graph, post-matmul ops start new graph."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(32, 64, dtype=torch.float16).npu()
+w = torch.randn(64, 32, dtype=torch.float16).npu()
+bias = torch.randn(32, dtype=torch.float16).npu()
+result = torch.relu(torch.mm(x, w) + bias).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_rmsnorm(self):
+        """LLaMA-style RMSNorm."""
+        r_off, r_on = compare_dvm_on_off("""
+B, S, H = 2, 128, 256
+x = torch.randn(B, S, H).npu()
+w = torch.randn(H).npu()
+eps = 1e-6
+var = x.pow(2).mean(-1, keepdim=True)
+result = (x / torch.sqrt(var + eps) * w).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_swiglu(self):
+        """SwiGLU: silu(x @ W_gate) * (x @ W_up)"""
+        r_off, r_on = compare_dvm_on_off("""
+B, S, H, FFN = 2, 64, 128, 256
+x = torch.randn(B, S, H, dtype=torch.float16).npu()
+w_gate = torch.randn(H, FFN, dtype=torch.float16).npu()
+w_up = torch.randn(H, FFN, dtype=torch.float16).npu()
+result = (torch.nn.functional.silu(x @ w_gate) * (x @ w_up)).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_attention_score(self):
+        """Manual softmax(Q@K^T / sqrt(d))"""
+        r_off, r_on = compare_dvm_on_off("""
+import math
+B, H, S, D = 1, 4, 32, 64
+Q = torch.randn(B, H, S, D, dtype=torch.float16).npu()
+K = torch.randn(B, H, S, D, dtype=torch.float16).npu()
+scale = 1.0 / math.sqrt(D)
+scores = torch.matmul(Q, K.transpose(-2, -1)) * scale
+max_s = scores.max(dim=-1, keepdim=True).values
+exp_s = torch.exp(scores - max_s)
+result = (exp_s / exp_s.sum(dim=-1, keepdim=True)).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_residual_layernorm(self):
+        """h = x + res; layernorm(h)"""
+        r_off, r_on = compare_dvm_on_off("""
+B, S, H = 2, 64, 256
+x = torch.randn(B, S, H).npu()
+res = torch.randn(B, S, H).npu()
+gamma = torch.randn(H).npu()
+beta = torch.randn(H).npu()
+h = x + res
+mean = h.mean(-1, keepdim=True)
+var = ((h - mean) ** 2).mean(-1, keepdim=True)
+result = ((h - mean) / torch.sqrt(var + 1e-5) * gamma + beta).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_adam_step(self):
+        """Simulates one Adam step with foreach ops."""
+        r_off, r_on = compare_dvm_on_off("""
+N = 6
+params = [torch.randn(128, 128).npu() for _ in range(N)]
+grads = [torch.randn(128, 128).npu() for _ in range(N)]
+m = [torch.zeros(128, 128).npu() for _ in range(N)]
+v = [torch.zeros(128, 128).npu() for _ in range(N)]
+beta1, beta2, lr, eps, step = 0.9, 0.999, 1e-3, 1e-8, 5
+
+torch._foreach_mul_(m, beta1)
+torch._foreach_add_(m, grads, alpha=1 - beta1)
+torch._foreach_mul_(v, beta2)
+torch._foreach_addcmul_(v, grads, grads, value=1 - beta2)
+bc1, bc2 = 1 - beta1 ** step, 1 - beta2 ** step
+m_hat = [mi / bc1 for mi in m]
+v_hat = [vi / bc2 for vi in v]
+v_sqrt = torch._foreach_sqrt(v_hat)
+torch._foreach_add_(v_sqrt, eps)
+torch._foreach_addcdiv_(params, m_hat, v_sqrt, value=-lr)
+result = [p.cpu() for p in params]
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_long_chain_20ops(self):
+        """20-op chain: no precision drift vs non-DVM."""
+        r_off, r_on = compare_dvm_on_off("""
+x = (torch.randn(64, 64) * 0.1).npu()
+for _ in range(5):
+    x = x * 1.01 + 0.001
+    x = torch.relu(x)
+    x = x - 0.0005
+    x = torch.sigmoid(x)
+result = x.cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_independent_chains(self):
+        """Two unrelated chains on same stream."""
+        r_off, r_on = compare_dvm_on_off("""
+a = torch.randn(32, 32).npu()
+b = torch.randn(32, 32).npu()
+c = torch.relu(a + 1.0) * 2.0
+d = torch.sigmoid(b - 0.5) + 1.0
+result = {"c": c.cpu(), "d": d.cpu()}
+""")
+        self._assert_match(r_off, r_on)
+
+
+# =============================================================================
+# Small networks forward + backward
+# =============================================================================
+
+class TestDvmSmallNetworks(_DvmTestBase):
+    """Small networks with forward + backward, comparing DVM on vs off.
+
+    Note: backward passes through deep matmul chains may have tiny numerical
+    differences because DVM fusion can change floating-point operation ordering
+    (e.g., intermediate values kept in registers vs materialized to memory).
+    This is NOT a DVM bug -- the same phenomenon occurs with different CUDA
+    kernel implementations or different reduction orderings. We use small
+    tolerances for backward-pass gradients accordingly.
+    """
+
+    def test_mlp_2layer_fwd_bwd(self):
+        """2-layer MLP: Linear -> ReLU -> Linear -> loss -> backward."""
+        r_off, r_on = compare_dvm_on_off("""
+H, FFN = 64, 128
+w1 = torch.randn(H, FFN)
+b1 = torch.randn(FFN)
+w2 = torch.randn(FFN, H)
+b2 = torch.randn(H)
+x = torch.randn(8, H)
+target = torch.randn(8, H)
+
+w1_npu = w1.clone().npu().requires_grad_(True)
+b1_npu = b1.clone().npu().requires_grad_(True)
+w2_npu = w2.clone().npu().requires_grad_(True)
+b2_npu = b2.clone().npu().requires_grad_(True)
+x_npu = x.npu()
+target_npu = target.npu()
+
+h = torch.relu(x_npu @ w1_npu + b1_npu)
+out = h @ w2_npu + b2_npu
+loss = ((out - target_npu) ** 2).mean()
+loss.backward()
+
+result = {
+    "output": out.detach().cpu(),
+    "loss": loss.detach().cpu(),
+    "w1_grad": w1_npu.grad.cpu(),
+    "b1_grad": b1_npu.grad.cpu(),
+    "w2_grad": w2_npu.grad.cpu(),
+    "b2_grad": b2_npu.grad.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on, atol=1e-5)
+
+    def test_mlp_3layer_silu(self):
+        """3-layer MLP: Linear -> SiLU -> Linear -> SiLU -> Linear."""
+        r_off, r_on = compare_dvm_on_off("""
+D = 64
+w1 = torch.randn(D, D * 2)
+w2 = torch.randn(D * 2, D)
+w3 = torch.randn(D, D)
+x = torch.randn(4, D)
+
+w1n = w1.clone().npu().requires_grad_(True)
+w2n = w2.clone().npu().requires_grad_(True)
+w3n = w3.clone().npu().requires_grad_(True)
+xn = x.npu()
+
+h1 = torch.nn.functional.silu(xn @ w1n)
+h2 = torch.nn.functional.silu(h1 @ w2n)
+out = h2 @ w3n
+loss = out.sum()
+loss.backward()
+
+result = {
+    "output": out.detach().cpu(),
+    "w1_grad": w1n.grad.cpu(),
+    "w2_grad": w2n.grad.cpu(),
+    "w3_grad": w3n.grad.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on, atol=1e-3)
+
+    def test_transformer_ffn_fwd_bwd(self):
+        """FFN: x + gelu(x @ W1 + b1) @ W2 + b2, with backward (fp16)."""
+        r_off, r_on = compare_dvm_on_off("""
+B, S, H, FFN = 2, 16, 64, 128
+x = torch.randn(B, S, H, dtype=torch.float16)
+w1 = torch.randn(H, FFN, dtype=torch.float16)
+b1 = torch.randn(FFN, dtype=torch.float16)
+w2 = torch.randn(FFN, H, dtype=torch.float16)
+b2 = torch.randn(H, dtype=torch.float16)
+
+xn = x.clone().npu().requires_grad_(True)
+w1n = w1.clone().npu().requires_grad_(True)
+b1n = b1.clone().npu().requires_grad_(True)
+w2n = w2.clone().npu().requires_grad_(True)
+b2n = b2.clone().npu().requires_grad_(True)
+
+h = torch.nn.functional.gelu(xn @ w1n + b1n, approximate="tanh")
+out = xn + h @ w2n + b2n
+loss = out.float().sum()
+loss.backward()
+
+result = {
+    "output": out.detach().cpu(),
+    "x_grad": xn.grad.cpu(),
+    "w1_grad": w1n.grad.cpu(),
+    "w2_grad": w2n.grad.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on, atol=0.02)
+
+    def test_training_loop_3steps(self):
+        """3-step training loop with SGD-like update."""
+        r_off, r_on = compare_dvm_on_off("""
+H = 32
+w = torch.randn(H, H)
+x = torch.randn(8, H)
+target = torch.randn(8, H)
+lr = 0.01
+
+wn = w.clone().npu().requires_grad_(True)
+xn = x.npu()
+tn = target.npu()
+
+losses = []
+for step in range(3):
+    out = torch.relu(xn @ wn)
+    loss = ((out - tn) ** 2).mean()
+    loss.backward()
+    losses.append(loss.detach().cpu().item())
+    with torch.no_grad():
+        wn -= lr * wn.grad
+        wn.grad.zero_()
+
+result = {
+    "losses": losses,
+    "final_w": wn.detach().cpu(),
+}
+""")
+        import torch
+        for i, (a, b) in enumerate(zip(r_off["losses"], r_on["losses"])):
+            self.assertAlmostEqual(a, b, places=4, msg=f"loss step {i}")
+        diff = (r_off["final_w"].float() - r_on["final_w"].float()).abs().max().item()
+        self.assertLessEqual(diff, 1e-5, f"final_w max_diff={diff:.2e}")
+
+    def test_swiglu_residual_fwd_bwd(self):
+        """LLaMA-style: x + SwiGLU(RMSNorm(x))"""
+        r_off, r_on = compare_dvm_on_off("""
+B, S, H, FFN = 1, 32, 64, 128
+x = torch.randn(B, S, H)
+w_gate = torch.randn(H, FFN)
+w_up = torch.randn(H, FFN)
+w_down = torch.randn(FFN, H)
+rms_w = torch.randn(H)
+eps = 1e-6
+
+xn = x.clone().npu().requires_grad_(True)
+wg = w_gate.clone().npu().requires_grad_(True)
+wu = w_up.clone().npu().requires_grad_(True)
+wd = w_down.clone().npu().requires_grad_(True)
+rw = rms_w.clone().npu().requires_grad_(True)
+
+# RMSNorm
+var = xn.pow(2).mean(-1, keepdim=True)
+h = xn / torch.sqrt(var + eps) * rw
+# SwiGLU
+gate = torch.nn.functional.silu(h @ wg)
+up = h @ wu
+ffn_out = (gate * up) @ wd
+# Residual
+out = xn + ffn_out
+loss = out.sum()
+loss.backward()
+
+result = {
+    "output": out.detach().cpu(),
+    "x_grad": xn.grad.cpu(),
+    "wg_grad": wg.grad.cpu(),
+    "wu_grad": wu.grad.cpu(),
+    "wd_grad": wd.grad.cpu(),
+    "rw_grad": rw.grad.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on, atol=5e-3)
+
+    def test_multihead_attention_fwd_bwd(self):
+        """Simplified multi-head attention forward + backward (fp16)."""
+        r_off, r_on = compare_dvm_on_off("""
+import math
+B, H, S, D = 1, 2, 16, 32
+Wq = torch.randn(H * D, H * D, dtype=torch.float16)
+Wk = torch.randn(H * D, H * D, dtype=torch.float16)
+Wv = torch.randn(H * D, H * D, dtype=torch.float16)
+Wo = torch.randn(H * D, H * D, dtype=torch.float16)
+x = torch.randn(B, S, H * D, dtype=torch.float16)
+
+xn = x.clone().npu().requires_grad_(True)
+wq = Wq.clone().npu().requires_grad_(True)
+wk = Wk.clone().npu().requires_grad_(True)
+wv = Wv.clone().npu().requires_grad_(True)
+wo = Wo.clone().npu().requires_grad_(True)
+
+Q = (xn @ wq).view(B, S, H, D).transpose(1, 2)
+K = (xn @ wk).view(B, S, H, D).transpose(1, 2)
+V = (xn @ wv).view(B, S, H, D).transpose(1, 2)
+
+scale = 1.0 / math.sqrt(D)
+scores = torch.matmul(Q, K.transpose(-2, -1)) * scale
+max_s = scores.max(dim=-1, keepdim=True).values
+exp_s = torch.exp(scores - max_s)
+attn = exp_s / exp_s.sum(dim=-1, keepdim=True)
+out = torch.matmul(attn, V)
+out = out.transpose(1, 2).contiguous().view(B, S, H * D)
+out = out @ wo
+
+loss = out.float().sum()
+loss.backward()
+
+result = {
+    "output": out.detach().cpu(),
+    "x_grad": xn.grad.cpu(),
+    "wq_grad": wq.grad.cpu(),
+    "wo_grad": wo.grad.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on, atol=0.02)
+
+
+# =============================================================================
+# Op-level flag tests
+# =============================================================================
+
+class TestDvmFlags(_DvmTestBase):
+    """Test op-level disable/enable flags."""
+
+    def _run_with_flags(self, flags, code):
+        """Run code with specific DVM flags."""
+        import torch
+        with tempfile.TemporaryDirectory() as tmpdir:
+            save_path = os.path.join(tmpdir, "result.pt")
+            env = os.environ.copy()
+            env.pop("ASCEND_LAZY_FUSION_FLAGS", None)
+            env["ASCEND_LAZY_FUSION_FLAGS"] = flags
+            full_code = f"""
+import torch, torch_npu
+torch.manual_seed(42)
+{code}
+torch.save(result, "{save_path}")
+"""
+            r = subprocess.run(
+                [sys.executable, "-c", full_code],
+                env=env, capture_output=True, text=True, timeout=120
+            )
+            if r.returncode != 0:
+                self.fail(f"Subprocess (flags={flags}) failed:\n{r.stderr[-500:]}")
+            return torch.load(save_path, weights_only=False)
+
+    def test_disable_specific_op(self):
+        """--disable_ops=add should still produce correct results."""
+        code = """
+x = torch.randn(4, 4).npu()
+y = torch.randn(4, 4).npu()
+result = (x + y).cpu()
+"""
+        r_off, _ = compare_dvm_on_off(code)
+        r_flag = self._run_with_flags("--opt_level=2 --disable_ops=add", code)
+        self._assert_match(r_off, r_flag)
+
+    def test_enable_ops_only(self):
+        """--enable_ops_only=mul should still produce correct results."""
+        code = """
+x = torch.randn(4, 4).npu()
+result = (x * 2.0).cpu()
+"""
+        r_off, _ = compare_dvm_on_off(code)
+        r_flag = self._run_with_flags("--opt_level=2 --enable_ops_only=mul", code)
+        self._assert_match(r_off, r_flag)
+
+
+# =============================================================================
+# BatchNorm
+# =============================================================================
+
+class TestDvmBatchNorm(_DvmTestBase):
+    """BatchNorm ops: batch_norm_stats, batch_norm_elemt."""
+
+    def test_batch_norm_ops(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(2, 8, 4, 4, dtype=torch.float32)
+mean = torch.randn(8, dtype=torch.float32)
+invstd = torch.rand(8, dtype=torch.float32) + 0.1
+weight = torch.randn(8, dtype=torch.float32)
+bias = torch.randn(8, dtype=torch.float32)
+
+m, i = torch.batch_norm_stats(x.npu(), 1e-5)
+r = torch.batch_norm_elemt(x.npu(), weight.npu(), bias.npu(), mean.npu(), invstd.npu(), 1e-5)
+
+result = {
+    "bn_stats_mean": m.cpu(),
+    "bn_stats_invstd": i.cpu(),
+    "bn_elemt": r.cpu(),
+}
+""")
+        # batch_norm internal reduction order may differ by ~1 ULP
+        self._assert_match(r_off, r_on, atol=5e-7)
+
+
+if __name__ == "__main__":
+    unittest.main()
