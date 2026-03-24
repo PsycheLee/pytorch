@@ -3,7 +3,6 @@
 from itertools import product, chain
 import collections
 import contextlib
-import ctypes
 from copy import deepcopy
 import gc
 import os
@@ -242,6 +241,7 @@ class TestNpu(TestCase):
         self.assertTrue((tensor == 1).all())
 
     def test_copy_non_blocking(self):
+
         def _test_copy_non_blocking(a, b):
             event = torch_npu.npu.Event()
             a.copy_(b, non_blocking=True)
