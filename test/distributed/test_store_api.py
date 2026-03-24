@@ -15,7 +15,6 @@ import os
 import time
 import socket
 import tempfile
-import contextlib
 from datetime import timedelta
 
 import torch
@@ -36,10 +35,9 @@ class TestStoreAPIs(TestCase):
 
     def test_filestore_path_behavior(self):
         """Test if FileStore actually uses the specified path for data exchange."""
-        with tempfile.NamedTemporaryFile(delete=False) as f:
-            filename = f.name
-        
-        try:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            filename = os.path.join(temp_dir, "npu_filestore.txt")
+            
             store_master = dist.FileStore(filename, 2)
             self.assertEqual(store_master.path, filename)
             store_master.set("shared_key", "npu_data")
@@ -48,10 +46,6 @@ class TestStoreAPIs(TestCase):
             val = store_worker.get("shared_key")
             
             self.assertEqual(val, b"npu_data")
-        finally:
-            if os.path.exists(filename):
-                with contextlib.suppress(OSError):
-                    os.remove(filename)
 
     def test_store_init(self):
         """Test the initialization (super().__init__) of the base Store class."""
@@ -107,26 +101,17 @@ class TestStoreAPIs(TestCase):
     def test_tcpstore_host_and_port_behavior(self):
         """Test TCPStore host and port by establishing an actual Client-Server connection."""
         host = "127.0.0.1"
-        max_retries = 3
-        server_store = None
+        port = find_free_port()
         
-        for attempt in range(max_retries):
-            port = find_free_port()
-            try:
-                server_store = dist.TCPStore(
-                    host_name=host,
-                    port=port,
-                    world_size=2,
-                    is_master=True,
-                    timeout=timedelta(seconds=5),
-                    wait_for_workers=False  
-                )
-                break
-            except RuntimeError as e:
-                if attempt == max_retries - 1:
-                    raise e
-
-        self.assertIsNotNone(server_store)
+        server_store = dist.TCPStore(
+            host_name=host,
+            port=port,
+            world_size=2,
+            is_master=True,
+            timeout=timedelta(seconds=5),
+            wait_for_workers=False  
+        )
+        
         self.assertEqual(server_store.host, host)
         self.assertEqual(server_store.port, port)
         
