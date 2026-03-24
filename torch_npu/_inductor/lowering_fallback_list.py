@@ -39,7 +39,7 @@ from torch._higher_order_ops.flex_attention import (
     flex_attention_backward,
 )
 
-from .config import inductor_indirect_memory_mode
+from .config import inductor_indirect_memory_mode, enable_minifier_mode
 
 aten = torch.ops.aten
 prims = torch.ops.prims
@@ -1161,6 +1161,16 @@ NPU_EXTRA_FALLBACK_LIST = [
     while_loop,
     with_effects,
 ]
+
+# Ops to remove when minifier mode is enabled
+MINIFIER_EXCLUDED_OPS = {
+    prims.xor_sum,
+    prims.xor_sum.default,
+}
+
+# Filter out ops when minifier mode is enabled
+if enable_minifier_mode:
+    NPU_EXTRA_FALLBACK_LIST = [op for op in NPU_EXTRA_FALLBACK_LIST if op not in MINIFIER_EXCLUDED_OPS]
 
 TORCH_NATIVE_FALLBACK_LIST = []
 
