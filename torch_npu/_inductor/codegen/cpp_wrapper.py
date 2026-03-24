@@ -1,68 +1,33 @@
-import functools
-import re
 import dataclasses
 import os
 import sys
 from itertools import chain, count, zip_longest
-from typing import Any, Callable, List, Optional, Tuple, TYPE_CHECKING, Union
+from typing import Any, Optional, TYPE_CHECKING, Union
+from typing_extensions import Self
 import sympy
 import torch
 from torch import dtype as torch_dtype
 from torch._inductor import config
-from torch._inductor.codecache import CudaKernelParamCache
-from torch._inductor.codecache import get_cpp_wrapper_cubin_path_name
 from torch._inductor.codegen.aoti_hipify_utils import maybe_hipify_code_wrapper
-from torch._inductor.codegen.common import get_device_op_overrides
 from torch._inductor.codegen.cpp_utils import cexpr, DTYPE_TO_CPP, DEVICE_TO_ATEN
-from torch._inductor.codegen.triton_utils import should_unwrap_unspec_arg
-from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
-from torch._inductor.codegen.multi_kernel import MultiKernelCall
+from torch._inductor.codegen.cpp_wrapper_gpu import CppWrapperGpu, DeferredTritonCallWrapper, UnwrapUnspecArg
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg
-from torch._inductor.ir import IRNode, TensorBox, GraphPartitionSignature
+from torch._inductor.ir import GraphPartitionSignature
 from torch._inductor.runtime.runtime_utils import dynamo_timed
-from torch._inductor.utils import DeferredLineBase, IndentedBuffer
+from torch._inductor.utils import IndentedBuffer
 from torch._inductor.virtualized import V
-from torch._inductor.utils import _align, ALIGN_BYTES
+from torch._inductor.utils import ALIGN_BYTES
 
-from .. import config as npu_config
-from ..config import npu_block as NPU_ALIGN_BYTES
-from ..npu_triton_heuristics import GridExprNpu
+from .common import get_device_op_overrides
+from ..runtime.triton_heuristics import GridExprNpu
+from ..utils import triton_support_ffts, NPU_ALIGN_BYTES
 
 if TYPE_CHECKING:
     from torch._inductor.graph import GraphLowering
 
 
-def checkIfTrue(value, msg):
-    if not value:
-        raise RuntimeError(msg)
-
-
-_cpp_string_literal_escapes = {
-    "\\": "\\\\",
-    '"': '\\"',
-    "\n": "\\n",
-    "\t": "\\t",
-    "\r": "\\r",
-}
-_cpp_string_literal_pattern = re.compile(r'["\\\n\t\r]')
-
-
-def cpp_string_literal(s: str) -> str:
-    escaped = _cpp_string_literal_pattern.sub(
-        lambda match: _cpp_string_literal_escapes[match.group(0)], s
-    )
-    return f'"{escaped}"'
-
-
 @dataclasses.dataclass
-class UnwrapUnspecArg:
-    """Marker that we need to call .item() on the tensor"""
-
-    dtype: torch_dtype
-
-
-@dataclasses.dataclass
-class DeferredNpuTritonCallWrapper:
+class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
     """
     When using cpp wrapper, GPU kernel load and launch needs to wait for Triton kernels
     to be tuned and stored as cubin files, so use a deferred generating the final wrapper around
@@ -73,72 +38,6 @@ class DeferredNpuTritonCallWrapper:
     kernel_name: str
     arg_types: list[Any]
     kernel_id: int
-
-    def generate(self, wrapper):
-        prefix = wrapper.prefix
-        if self.kernel_name.startswith("multi_kernel_"):
-            # MultiKernel will select one kernel after running the autotune block
-            self.kernel_name = MultiKernelCall.lookup_choice(self.kernel_name)
-        params = CudaKernelParamCache.get(self.kernel_name)
-        def_args = params["def_args"]
-        arg_types = self.arg_types
-        inductor_meta = params["inductor_meta"]
-
-        if "extra_launcher_args" in inductor_meta and len(def_args) > len(arg_types):
-            # extra_launcher_args should already be in def_args
-            arg_types = arg_types + [SymbolicCallArg] * len(
-                inductor_meta["extra_launcher_args"]
-            )
-
-        if not V.graph.aot_mode:
-            prefix.writeline(
-                maybe_hipify_code_wrapper(
-                    f"static {wrapper.device_codegen.cpp_kernel_type()} {self.kernel_name} = nullptr;"
-                )
-            )
-            kernel_var_name = self.kernel_name
-        else:
-            kernel_var_name = f"kernels_.{self.kernel_name}"
-
-        # tensors can be RAIIAtenTensorHandle or ConstantHandle, so make them template types
-        template_types = [
-            f"typename {name}_type_"
-            for name, arg_type in zip(def_args, arg_types)
-            if isinstance(arg_type, (torch_dtype, UnwrapUnspecArg))
-        ]
-        if V.graph.aot_mode:
-            template_types.append("typename kernels_type_")
-        if template_types:
-            prefix.writeline(f"template <{', '.join(template_types)}>")
-        prefix.writeline(f"static inline void {self.wrapper_name}(")
-        with prefix.indent():
-            for name, arg_type in zip(def_args, arg_types):
-                if isinstance(arg_type, (torch_dtype, UnwrapUnspecArg)):
-                    prefix.writeline(f"const {name}_type_& {name},")
-                elif issubclass(arg_type, (SymbolicCallArg, sympy.Expr, int)):
-                    prefix.writeline(f"int64_t {name},")
-                elif arg_type is float:
-                    prefix.writeline(f"float {name},")
-                elif arg_type is bool:
-                    prefix.writeline(f"bool {name},")
-                else:
-                    raise ValueError(f"Unexpected arg type {arg_type}")
-            prefix.writeline(f"{wrapper.device_codegen.cpp_stream_type()} stream_,")
-            if V.graph.aot_mode:
-                prefix.writeline("kernels_type_& kernels_,")
-            prefix.writeline(
-                "const std::optional<std::string>& cubin_dir_ = std::nullopt"
-            )
-        prefix.writeline("){")
-        with prefix.indent():
-            self.generate_grid(prefix, inductor_meta, params)
-            self.generate_load_kernel(prefix, kernel_var_name, params)
-            self.generate_launch_kernel(prefix, wrapper, kernel_var_name, params)
-        prefix.writeline("}")
-        # Ensure the cubin file is included in the package
-        V.graph.wrapper_code.additional_files.append(
-            params[get_cpp_wrapper_cubin_path_name()]
-        )
 
     def generate_grid(
         self,
@@ -162,20 +61,6 @@ class DeferredNpuTritonCallWrapper:
         )
         prefix.writeline("if (grid_0 == 0 || grid_1 == 0 || grid_2 == 0) return;")
 
-    def generate_load_kernel(self, prefix, kernel_var_name, params):
-        prefix.writeline(f"if ({kernel_var_name} == nullptr) {{")
-        with prefix.indent():
-            load_kernel_args = [
-                cpp_string_literal(params[get_cpp_wrapper_cubin_path_name()]),
-                cpp_string_literal(params["mangled_name"]),
-                str(params["shared_mem"]),
-                "cubin_dir_",
-            ]
-            prefix.writeline(
-                f"{kernel_var_name} = loadKernel({', '.join(load_kernel_args)}); "
-            )
-        prefix.writeline("}")
-
     def generate_launch_kernel(self, prefix, wrapper, kernel_var_name, params):
         triton_meta = params["triton_meta"]
         arg_type_lookup = dict(zip(params["def_args"], self.arg_types))
@@ -196,7 +81,7 @@ class DeferredNpuTritonCallWrapper:
         prefix.writeline(r"launchKernel({}, {});".format(call, f'"{kernel_var_name}"'))
 
 
-class CppWrapperNpu(CppWrapperCpu):
+class CppWrapperNpu(CppWrapperGpu):
     """
     Generates cpp wrapper for running on NPU and calls CUDA kernels
     """
@@ -208,7 +93,6 @@ class CppWrapperNpu(CppWrapperCpu):
         self.grid_id = count()
         self.visited_raii_handle = set()
         self.visited_handle_for_kernel_id = dict()
-        self._triton_call_wrappers: dict[str, DeferredNpuTritonCallWrapper] = {}
 
     @staticmethod
     def create(
@@ -220,6 +104,7 @@ class CppWrapperNpu(CppWrapperCpu):
         # comment at CppWrapperCpu `codegen_subgraph` function.
         return CppWrapperNpu()
 
+    # todo: fit with torch2.7+
     def super_write_header_rewrite(self):
         """Copied from CppWrapperCpu to:
         (1) change __file__ path for cpython, so that we can use aoti_runtime in current path.
@@ -234,6 +119,7 @@ class CppWrapperNpu(CppWrapperCpu):
                 """
                 #include <torch_npu/csrc/inductor/aoti_runtime/interface.h>
                 #include <torch_npu/csrc/inductor/aoti_runtime/model.h>
+                #include <torch_npu/csrc/inductor/aoti_runtime/utils_npu.h>
                 """
             )
             with open(
@@ -278,6 +164,7 @@ class CppWrapperNpu(CppWrapperCpu):
 
                 #include <torch_npu/csrc/inductor/aoti_runtime/device_utils.h>
                 #include <torch_npu/csrc/inductor/aoti_runtime/utils.h>
+                #include <torch_npu/csrc/inductor/aoti_runtime/utils_npu.h>
                 using namespace torch::aot_inductor;
                 """
             )
@@ -334,20 +221,18 @@ class CppWrapperNpu(CppWrapperCpu):
         )
         self.header.splice("#include <torch_npu/csrc/framework/OpCommand.h>")
         self.header.splice("#include <runtime/runtime/rt.h>")
-        if npu_config.aot_inductor.debug_kernel:
-            self.header.splice("#include <torch/torch.h>")
 
-    def write_get_raw_stream(self, device_idx: int, graph=None) -> str:
-        name = f"stream{device_idx}"
-        self.writeline(
-            maybe_hipify_code_wrapper(
-                f"{self.device_codegen.cpp_stream_type()} {name};"
-            )
-        )
-        self.writeline(
-            f"AOTI_TORCH_ERROR_CODE_CHECK({self.device_codegen.aoti_get_stream()}({device_idx}, (void**)&{name}));"
-        )
-        return name
+    def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
+        expr = f"{kernel_name}_{node.name}_numel"
+
+        if (expr, V.graph) not in self.kernel_numel_expr:
+            # declare expr once in each graph (scope)
+            self.kernel_numel_expr.add((expr, V.graph))
+            self.writeline(f"int64_t {expr} = {cexpr(numel_expr)};")
+        else:
+            self.writeline(f"{expr} = {cexpr(numel_expr)};")
+        return SymbolicCallArg(expr, numel_expr)
+
 
     def codegen_inputs(self):
         # See Note: [Input Alignment handling in Inductor]
@@ -372,23 +257,47 @@ class CppWrapperNpu(CppWrapperCpu):
 
         super().codegen_inputs()
 
-    def define_kernel(
+    def generate_kernel_call(
         self,
         kernel_name: str,
-        kernel_body: str,
-        metadata: Optional[str] = None,
-        gpu=True,
+        call_args,
+        *,
+        device=None,
+        triton=True,
+        arg_types=None,
+        raw_args=None,
+        triton_meta=None,
     ):
-        if gpu:
-            if config.triton.autotune_at_compile_time:
-                # Call PythonWrapperCodegen to create the autotune code block
-                PythonWrapperCodegen.define_kernel(
-                    self, kernel_name, kernel_body, metadata, gpu
-                )
-        else:
-            return CppWrapperCpu.define_kernel(
-                self, kernel_name, kernel_body, metadata, gpu
+        super().generate_kernel_call(
+            kernel_name,
+            call_args,
+            device=device,
+            triton=triton,
+            arg_types=arg_types,
+            raw_args=raw_args,
+            triton_meta=triton_meta
+        )
+
+        wrapper_name = f"call_{kernel_name}"
+        if wrapper_name in self._triton_call_wrappers:
+            # trans DeferredTritonCallWrapper to DeferredNpuTritonCallWrapper
+            wrapper = self._triton_call_wrappers[wrapper_name]
+            current_kernel_id = next(self.kernel_callsite_id)
+            npu_wrapper = DeferredNpuTritonCallWrapper(
+                wrapper.wrapper_name,
+                wrapper.kernel_name,
+                wrapper.arg_types,
+                current_kernel_id,
             )
+            self._triton_call_wrappers[wrapper_name] = npu_wrapper
+
+    def add_device_include(self, device: str) -> None:
+        if device in self.included_devices:
+            return
+
+        self.included_devices.add(device)
+
+        # todo: add aoti_include, cpp_wrapper, aoti_torch/c implement in csrc/inductor to support extern kernel
 
     def generate(self, is_inference):
         with dynamo_timed("CppWrapperNpu.generate", log_pt2_compile_event=True):
@@ -407,53 +316,6 @@ class CppWrapperNpu(CppWrapperCpu):
                     )
                 self.prefix.writeline("\n")
             return super().generate(is_inference)
-
-    def generate_user_defined_triton_kernel(
-        self,
-        kernel_name: str,
-        raw_args: List[Any],
-        grid: List[Any],
-        configs,
-        triton_meta,
-        constexprs,
-    ):
-        if (
-            config.triton.autotune_at_compile_time
-            and kernel_name not in self.kernel_autotune_names
-        ):
-            # Call PythonWrapperCodegen to create the autotune code block
-            PythonWrapperCodegen.generate_user_defined_triton_kernel(
-                self,
-                kernel_name,
-                raw_args,
-                grid,
-                configs,
-                triton_meta,
-                constexprs,
-            )
-
-        # in C++ wrapper, we don't pass constexpr args, as they don't
-        # get added as parameters to the PTX code compiled from the
-        # user-defined Triton kernel (only non-constexpr args do)
-        raw_args = [raw_arg for i, raw_arg in enumerate(raw_args) if i not in constexprs]
-        args = [self.val_to_arg_str(v) for v in raw_args]
-        arg_types = [
-            arg.get_dtype() if isinstance(arg, IRNode) else type(arg)
-            for arg in raw_args
-        ]
-
-        # Call self.generate_kernel_call to generate the real kernel call in cpp
-        self.generate_kernel_call(
-            kernel_name,
-            args,
-            arg_types=arg_types,
-            raw_args=raw_args,
-            grid=grid,
-            gpu=True,
-            triton=True,
-            triton_meta=triton_meta,
-            autotune_configs=configs,
-        )
 
     def codegen_tensor_item_npu(
         self, dtype: torch.dtype, tensor: str, scalar: str, indented_buffer=None
@@ -489,62 +351,9 @@ class CppWrapperNpu(CppWrapperCpu):
         self.used_cached_devices.add(device_str)
         return f"cached_torch_device_type_{device_str}, {device.index if device.index else 0}"
 
-    def write_wrapper_decl(self):
-        super().write_wrapper_decl()
-        with self.prefix.indent():
-            if not V.graph.aot_mode:
-                return
-            dump_path = npu_config.aot_inductor.dump_path_cpp
-            if npu_config.aot_inductor.debug_kernel:
-                self.prefix.splice(
-                    f"""
-                    auto dump_path = std::filesystem::current_path() / "{dump_path}";
-                    if (!std::filesystem::exists(dump_path)) {{
-                        std::filesystem::create_directory(dump_path);
-                    }}
-                    """
-                )
-
-                self.prefix.splice(
-                    """
-                    auto  tensor_handle_to_tensor_pointer = [](AtenTensorHandle handle) {
-                        return reinterpret_cast<at::Tensor*>(handle);
-                    };
-                    """
-                )
-
-    def generate_debug_str(self, args, kernel_name, kernel_id, mark):
-        if not npu_config.aot_inductor.debug_kernel:
-            return ""
-        if kernel_id not in self.visited_handle_for_kernel_id:
-            self.visited_handle_for_kernel_id[kernel_id] = set()
-
-        def get_tensor_from_handle(h, t):
-            if h in self.visited_handle_for_kernel_id[kernel_id]:
-                return ""
-            self.visited_handle_for_kernel_id[kernel_id].add(h)
-            return f"        auto {t} = *tensor_handle_to_tensor_pointer({h});\n"
-
-        # Only dump tensor args, e.g, ['buf2', '8L', '4L'] => ['buf2']
-        tensor_args = [arg for arg in args if not arg[0].isdigit()]
-
-        tensor_args_h = [f"{arg}_h" for arg in tensor_args]
-        tensor_args_t = [f"{arg}_t" for arg in tensor_args]
-        handle_tensor_str = "".join(
-            [get_tensor_from_handle(h, t) for h, t in zip(tensor_args_h, tensor_args_t)]
-        )
-
-        dump_path = npu_config.aot_inductor.dump_path_cpp
-        return f"""
-        c10_npu::npuSynchronizeDevice();
-        \n{handle_tensor_str}
-        std::vector<at::Tensor> arg_{mark}{{{", ".join(tensor_args_t)}}};
-        torch::save(arg_{mark}, "{dump_path}/{kernel_id}_{kernel_name}_{mark}.pt");
-        """
-
     def generate_args_decl(
         self,
-        code,
+        code: Union[IndentedBuffer, Self],
         call_args,
         arg_types,
         arg_signatures,
@@ -587,6 +396,8 @@ class CppWrapperNpu(CppWrapperCpu):
         struct_def_body = ""
         struct_arg_body = ""
 
+        target_support_ffts = triton_support_ffts()
+
         def process_args(arg, arg_type, arg_signature=None):
             var_name = f"var_{next(self.arg_var_id)}"
             # ignore nvTmaDesc, as host-side TMA descriptors need
@@ -605,16 +416,12 @@ class CppWrapperNpu(CppWrapperCpu):
                         f"{device_ptr_type} {var_name} = reinterpret_cast<{device_ptr_type}>({arg}.data_ptr());"
                     )
                 )
-                if npu_config.aot_inductor.debug_kernel:
-                    if arg not in self.visited_raii_handle:
-                        self.writeline(f"AtenTensorHandle {arg}_h = {arg}.get();")
-                        self.visited_raii_handle.add(arg)
                 struct_data = f"void* {var_name} __attribute__((aligned(8)));"
                 arg_data = f"static_cast<void*>({var_name})"
             elif arg_type in (sympy.Integer, int):
-                code.writeline(f"int {var_name} = {cexpr(arg)};")
-                struct_data = f"int {var_name} __attribute__((aligned(4)));"
-                arg_data = f"static_cast<int>({var_name})"
+                code.writeline(f"int64_t {var_name} = {cexpr(arg)};")
+                struct_data = f"int64_t {var_name} __attribute__((aligned(8)));"
+                arg_data = f"static_cast<int64_t>({var_name})"
             elif arg_type in (sympy.Float, float):
                 code.writeline(f"float {var_name} = {cexpr(arg)};")
                 struct_data = f"float {var_name} __attribute__((aligned(4)));"
@@ -644,24 +451,21 @@ class CppWrapperNpu(CppWrapperCpu):
         ):
             process_args(arg, arg_type, arg_signature)
 
-        debug_str_before_kernel = self.generate_debug_str(
-            call_args, kernel_name, kernel_id, "before"
-        )
-        debug_str_after_kernel = self.generate_debug_str(
-            call_args, kernel_name, kernel_id, "after"
-        )
-        launch_str = f"""
-    auto launch_call_{kernel_id} = [=]() {{
-        rtError_t ret;
+        ffts_str = """
         void* ffts_addr = NULL;
         uint32_t ffts_len;
         ret = rtGetC2cCtrlAddr((uint64_t*)&ffts_addr, &ffts_len);
         if (ret != RT_ERROR_NONE) return ret;
+        """
+        launch_str = f"""
+    auto launch_call_{kernel_id} = [=]() {{
+        rtError_t ret;
+        {ffts_str if target_support_ffts else ''}
         void* workspace_addr = NULL;
         void* sync_block_lock = NULL;
 
         struct __attribute__((packed)) {{
-            void* ffts_addr __attribute__((aligned(8)));
+            {"void* ffts_addr __attribute__((aligned(8)));" if target_support_ffts else ''}
             void* sync_block_lock __attribute__((aligned(8)));
             void* workspace_addr __attribute__((aligned(8)));
             {struct_def_body}
@@ -669,7 +473,7 @@ class CppWrapperNpu(CppWrapperCpu):
             int32_t grid_1 __attribute__((aligned(4)));
             int32_t grid_2 __attribute__((aligned(4)));
         }} kernel_args = {{
-            static_cast<void*>(ffts_addr),
+            {"static_cast<void*>(ffts_addr)," if target_support_ffts else ''}
             static_cast<void*>(sync_block_lock),
             static_cast<void*>(workspace_addr),
             {struct_arg_body}
@@ -681,182 +485,9 @@ class CppWrapperNpu(CppWrapperCpu):
         uint32_t block_num = grid_0 * grid_1 * grid_2;
         auto arg_ptr = static_cast<void*>(&kernel_args);
         auto arg_size = sizeof(kernel_args);
-        {debug_str_before_kernel}
         ret = rtKernelLaunch({kernel_name}, block_num, arg_ptr, arg_size, NULL, stream_);
-        {debug_str_after_kernel}
         if (ret != RT_ERROR_NONE) return ret;
         return ret;
     }};
         """
         return f"launch_call_{kernel_id}", launch_str
-
-    def generate_kernel_call_npu(
-        self,
-        kernel_name: str,
-        call_args,
-        grid=None,
-        device_index=None,
-        npu=True,
-        triton=True,
-        arg_types=None,
-        raw_args=None,
-        grid_fn: str = "grid",
-        triton_meta=None,
-        autotune_configs=None,
-        grid_extra_kwargs="",
-    ):
-        if (
-            config.triton.autotune_at_compile_time
-            and kernel_name not in self.kernel_autotune_names
-        ):
-            # Call PythonWrapperCodegen to create the autotune code block
-            PythonWrapperCodegen.generate_kernel_call(
-                self,
-                kernel_name,
-                call_args,
-                grid,
-                device_index,
-                npu,
-                triton,
-                arg_types,
-                raw_args,
-                grid_fn,
-                triton_meta,
-                autotune_configs,
-                grid_extra_kwargs,
-            )
-
-        if device_index is None:
-            current_device = V.graph.get_current_device_or_throw()
-            device_index = current_device.index
-
-        stream = (
-            "stream"
-            if V.graph.aot_mode
-            else self.write_get_raw_stream(device_index, V.graph)
-        )
-
-        if triton:
-            call_args, arg_types = self.prepare_triton_wrapper_args(
-                call_args, arg_types
-            )
-            wrapper_name = f"call_{kernel_name}"
-            current_kernel_id = next(self.kernel_callsite_id)
-            if wrapper_name not in self._triton_call_wrappers:
-                self._triton_call_wrappers[wrapper_name] = DeferredNpuTritonCallWrapper(
-                    wrapper_name, kernel_name, arg_types, current_kernel_id
-                )
-            call_args.append(stream)
-            if V.graph.aot_mode:
-                call_args.append("kernels")
-                call_args.append("this->cubin_dir_")
-            debug_printer_manager = V.graph.wrapper_code.debug_printer
-            debug_printer_manager.set_printer_args(
-                call_args[: len(arg_types)], kernel_name, arg_types, None
-            )
-            with debug_printer_manager:
-                self.writeline(f"{wrapper_name}({', '.join(call_args)});")
-        else:
-            casted = []
-            for arg_type, arg in zip(arg_types, call_args):
-                new_arg = arg
-                if arg_type.endswith("*") and arg != "nullptr":
-                    new_arg = f"{arg}.data_ptr()"
-                casted.append(f"({arg_type}){new_arg}")
-            call_args_str = ", ".join(casted)
-            self.writeline(f"kernels.{kernel_name}({call_args_str}, {stream});")
-
-    def generate_kernel_call(
-        self,
-        kernel_name: str,
-        call_args,
-        grid=None,
-        device_index=None,
-        gpu=True,
-        triton=True,
-        arg_types=None,
-        raw_args=None,
-        grid_fn: str = "grid",
-        triton_meta=None,
-        autotune_configs=None,
-        grid_extra_kwargs="",
-    ):
-        """
-        Override the default value of argument 'gpu' to True here.
-        generate_kernel_call can still be called with gpu=False because of
-        a mix of cpu kernels and gpu kernels.
-        """
-
-        """
-        To fit with NPU: we write a new function 'generate_kernel_call_npu
-        and make a new parameter called 'npu', which always equals to 'gpu',
-        because 'gpu' parameter means 'not cpu' in upper logic
-        """
-
-        if not gpu:
-            # Even in CppWrapperNpu, we may see cpp kernels
-            return CppWrapperCpu.generate_kernel_call(
-                self,
-                kernel_name,
-                call_args,
-                grid,
-                device_index,
-                gpu,
-                triton,
-                arg_types,
-                raw_args,
-                grid_fn,
-                triton_meta,
-                autotune_configs,
-                grid_extra_kwargs,
-            )
-
-        self.generate_kernel_call_npu(
-            kernel_name,
-            call_args,
-            grid,
-            device_index,
-            gpu,
-            triton,
-            arg_types,
-            raw_args,
-            grid_fn,
-            triton_meta,
-            autotune_configs,
-            grid_extra_kwargs,
-        )
-
-    def finalize_prefix(self):
-        """Define the triton kernels now that autotuning is finished"""
-        old_prefix = self.prefix  # new content should go at start of prefix
-        self.prefix = IndentedBuffer()
-        super().finalize_prefix()
-        for kernel in self._triton_call_wrappers.values():
-            self.prefix.writeline("\n")
-            kernel.generate(self)
-        self.prefix.writeline("\n")
-        self.prefix.splice(old_prefix)
-
-    @staticmethod
-    def prepare_triton_wrapper_args(
-        call_args: list[Any], arg_types: list[Any]
-    ) -> tuple[list[Any], list[Any]]:
-        new_args = []
-        new_args_types = []
-        for arg, arg_type in zip(call_args, arg_types):
-            if isinstance(arg, str):
-                if isinstance(arg_type, torch_dtype) and should_unwrap_unspec_arg(arg):
-                    # dynamo wraps unspec variable as 0d CPU tensor, need convert to scalar
-                    arg_type = UnwrapUnspecArg(dtype=arg_type)
-                new_args.append(arg)
-            elif isinstance(arg, bool):
-                new_args.append(str(arg).lower())
-            elif isinstance(arg, (int, float, SymbolicCallArg)):
-                new_args.append(str(arg))
-            else:
-                new_args.append(cexpr(V.graph.sizevars.simplify(arg)))
-            new_args_types.append(arg_type)
-        return new_args, new_args_types
-
-    def make_zero_buffer(self, name):
-        return f"AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_zero_({name}.get()));"
