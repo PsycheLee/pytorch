@@ -35,3 +35,6 @@ add_custom_target(dvm_build DEPENDS ${DVM_LIB})
 add_library(dvm STATIC IMPORTED GLOBAL)
 set_target_properties(dvm PROPERTIES IMPORTED_LOCATION ${DVM_LIB})
 add_dependencies(dvm dvm_build)
+
+# Expose DVM headers to parent project
+include_directories(${DVM_ROOT}/include)
