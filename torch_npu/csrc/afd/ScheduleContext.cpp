@@ -19,7 +19,11 @@ constexpr uint64_t kBufAlignSize = 512;
 
 inline uint64_t AlignUp(uint64_t num, uint64_t align)
 {
-    return ((num + align - 1) / align) * align;
+    if (align == 0) {
+        ASCEND_LOGW("AlignUp: align parameter cannot be 0.");
+        return num;
+    }
+    return ((num + align - 1) / align) * align;;
 }
 
 template<typename T>
