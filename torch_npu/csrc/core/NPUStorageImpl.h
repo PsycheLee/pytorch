@@ -55,6 +55,8 @@ struct NPUStorageImpl : public c10::StorageImpl {
     }
 
     std::mutex unique_id_mutex_;
+
+    void *dvm_op_{nullptr};
 };
 
 c10::intrusive_ptr<c10::StorageImpl> make_npu_storage_impl(
