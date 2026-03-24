@@ -16,7 +16,7 @@ import torch
 from typing import Any, Callable, TYPE_CHECKING
 
 from .schema import Patcher, CompileSession, GraphContext, _GLOBAL_CTX, \
-    KernelInfo, ValidationReport, GraphReport
+    KernelInfo, KernelReport, ValidationReport, GraphReport
 from .comparator import TensorComparator
 from .report import ConsoleReporter, build_annotated_gm_source
 from . import hooks as _hooks
@@ -49,6 +49,7 @@ class PrecisionSession:
             verbose: bool = False,
             cpu_offload: bool = False,
             graph_level: bool = True,
+            dump_dir: str | None = None,
     ):
         self._accelerator_spec = accelerator
         self._reporters = reporters or [ConsoleReporter()]
@@ -56,6 +57,7 @@ class PrecisionSession:
         self.rtol = rtol
         self.cpu_offload = cpu_offload
         self.graph_level = graph_level
+        self._dump_dir = dump_dir
 
         if verbose:
             os.environ["VALIDATOR_DEBUG"] = "1"
@@ -209,6 +211,9 @@ class PrecisionSession:
         )
         report.update_summary()
 
+        if self._dump_dir and report.failed > 0:
+            self._dump_failed_kernels(kernel_reports)
+
         for reporter in self._reporters:
             reporter.report(report)
 
@@ -217,6 +222,61 @@ class PrecisionSession:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+    
+    def _dump_failed_kernels(self, kernel_reports: list[KernelReport]):
+        """Save eager I/O and captured outputs for each FAIL kernel."""
+        os.makedirs(self._dump_dir, exist_ok=True)
+        dumped = 0
+
+        for kr in kernel_reports:
+            if kr.status != "FAIL":
+                continue
+
+            g_ctx = self._find_graph_for_kernel_id(kr.kernel_id)
+            if g_ctx is None or not g_ctx.buffer_values:
+                continue
+
+            data = {
+                "kernel_id": kr.kernel_id,
+                "kernel_name": kr.kernel_name,
+                "graph_type": kr.graph_type,
+                "in_bufs": kr.in_bufs,
+                "out_bufs": kr.out_bufs,
+                "eager_inputs": {
+                    buf: g_ctx.buffer_values[buf]
+                    for buf in kr.in_bufs if buf in g_ctx.buffer_values
+                },
+                "eager_outputs": {
+                    buf: g_ctx.buffer_values[buf]
+                    for buf in kr.out_bufs if buf in g_ctx.buffer_values
+                },
+                "comparison": [
+                    {
+                        "output_idx": c.output_idx,
+                        "status": c.status,
+                        "max_abs_diff": c.max_abs_diff,
+                        "mean_abs_diff": c.mean_abs_diff,
+                        "max_rel_diff": c.max_rel_diff,
+                        "mismatch_ratio": c.mismatch_ratio,
+                        "shape": c.shape,
+                        "dtype": c.dtype,
+                    }
+                    for c in kr.output_comparisons
+                ],
+            }
+
+            if kr._capture is not None:
+                data["captured_outputs"] = [
+                    t.detach().clone() if isinstance(t, torch.Tensor) else t
+                    for t in kr._capture.output_tensors
+                ]
+
+            path = os.path.join(self._dump_dir, f"{kr.kernel_id}.pt")
+            torch.save(data, path)
+            dumped += 1
+
+        print(f"[Validator] Dumped {dumped} failed kernel(s) to {self._dump_dir}/")
+
 
     def _find_graph_context(self, kernel: KernelInfo) -> GraphContext | None:
         if self._compile_session is None:

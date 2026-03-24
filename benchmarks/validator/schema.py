@@ -144,6 +144,9 @@ class KernelReport:
     warning: str | None = None
     status: str = "PASS"  # PASS / FAIL / SKIP / ERROR
 
+    _capture: CaptureRecord | None = field(default=None, repr=False)
+    _kernel_info: KernelInfo | None = field(default=None, repr=False)
+
 
 @dataclass
 class GraphComparisonResult:

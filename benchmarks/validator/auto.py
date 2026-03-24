@@ -76,6 +76,7 @@ def enable(
     reporters: list[Reporter] | None = None,
     verbose: bool = False,
     cpu_offload: bool = False,
+    dump_dir: str | None = None,
 ) -> None:
     """Install all compile-time hooks globally.
 
@@ -96,6 +97,8 @@ def enable(
         verbose: Enable detailed debug output (same as ``VALIDATOR_DEBUG=1``).
         cpu_offload: If True, captured tensors and saved graph inputs are
             moved to CPU immediately, reducing GPU memory during execution.
+        dump_dir: If set, failed kernel I/O data (eager inputs/outputs and
+            captured outputs) will be saved to this directory as ``.pt`` files.
     """
     state = _STATE
     if state.enabled:
@@ -111,6 +114,7 @@ def enable(
         reporters=reporters,
         verbose=verbose,
         cpu_offload=cpu_offload,
+        dump_dir=dump_dir,
     )
     session.__enter__()
 

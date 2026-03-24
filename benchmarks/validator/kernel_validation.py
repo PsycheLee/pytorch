@@ -80,6 +80,8 @@ def match_and_validate(
             kr = validate_kernel(
                 kernel, capture, g_ctx, captor, comparator, cpu_offload
             )
+            kr._capture = capture
+            kr._kernel_info = kernel
             kernel_reports.append(kr)
         else:
             unmatched_captures.append(capture)
