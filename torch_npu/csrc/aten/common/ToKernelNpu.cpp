@@ -33,10 +33,10 @@ at::Tensor NPUNativeFunctions::_to_copy(
     bool non_blocking,
     c10::optional<c10::MemoryFormat> optional_memory_format)
 {
+    // Note: _to_copy should always create a new tensor, even if dtype is the same.
+    // The copy flag is handled at the to() level, and _to_copy is only called when
+    // a copy is needed. Do not add short-circuit return self here.
     if (dtype.has_value() && !layout.has_value() && !device.has_value()) {
-        if (self.dtype() == dtype) {
-            return self;
-        }
         if (dtype == at::ScalarType::Double) {
             TORCH_NPU_WARN_ONCE(
                 "Device do not support double dtype now, "

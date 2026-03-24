@@ -9282,7 +9282,13 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
 
     def test_to(self):
         self._test_to_with_layout(torch.strided)
-        self._test_to_with_layout(torch.sparse_csr)
+        # Skip sparse_csr test due to PyTorch upstream limitation:
+        # SparseCsrTensor.cpp:278-282 restricts device to CPU/CUDA/XPU/Meta only.
+        # NPU (PrivateUse1) is not supported in PyTorch core for sparse CSR tensors.
+        raise unittest.SkipTest(
+            'sparse_csr to NPU is not supported due to PyTorch upstream limitation. '
+            'SparseCsrTensor.cpp restricts device to CPU/CUDA/XPU/Meta only.'
+        )
 
     def test_as_subclass(self):
         class SubTensor(torch.Tensor):
