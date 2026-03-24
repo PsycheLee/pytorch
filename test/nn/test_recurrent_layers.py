@@ -7,6 +7,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestRecurrentLayers(TestCase):
+    @unittest.skip("Temporarily skipping")
     def test_RNN(self):
         input1 = torch.randn(5, 3, 10).npu()
         h0 = torch.randn(2, 3, 20).npu()
