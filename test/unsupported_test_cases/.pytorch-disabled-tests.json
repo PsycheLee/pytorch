@@ -3173,7 +3173,6 @@
   "test_tensor_storage_type_npu_complex128 (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
   "test_tensor_storage_type_npu_complex64 (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
   "test_tensor_type_npu (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
-  "test_to (__main__.TestTorch)": ["", [""]],
   "test_zero_grad (__main__.TestDataParallel)": ["", [""]],
   "test_where_scalar_handcrafted_values_npu (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
   "test_multihead_attention_dtype_batch_first_npu_float64 (__main__.TestMultiheadAttentionNNDeviceTypePRIVATEUSE1)": ["", [""]],
