@@ -72,6 +72,15 @@ protected:
     // Set to true in capture_end if NPU graph is captured succeeded
     bool has_graph_exec_ = false;
 
+    // Set to true in capture_begin after beginAllocateToPool() succeeds.
+    // Used by reset() to release the pool even when capture_end() never completed
+    // successfully (e.g., AclmdlRICaptureEnd failed or capture_begin itself threw).
+    bool has_pool_begun_ = false;
+
+    // Set to true in capture_end after endAllocateToPool() is called.
+    // Prevents reset() from calling endAllocateToPool() a second time.
+    bool has_pool_ended_ = false;
+
     // the ID assigned by cuda during graph capture,
     // used to identify when a stream is participating in capture
     CaptureId_t capture_id_ = -1;

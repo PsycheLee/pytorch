@@ -211,6 +211,10 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
         NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(stream, &status, &model_ri));
         return status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE && model_ri == model_ri_;
     });
+    // Mark that the pool has been registered. reset() uses this to release the pool
+    // even when capture_end() never completed (e.g., AclmdlRICaptureBegin failed).
+    has_pool_begun_ = true;
+    has_pool_ended_ = false;
 
     // At this point, any NCCL watchdogs should be aware that we are in capture mode
     // and therefore should not enqueue any additional work that could be event-queried.
@@ -240,9 +244,20 @@ void NPUGraph::capture_end()
     apply_cache_op_info(stream, false);
 
     aclmdlRI model_ri;
-    NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureEnd(capture_stream_, &model_ri));
+    // Save the return code instead of immediately checking it.
+    // We MUST call endAllocateToPool() unconditionally before propagating any error,
+    // otherwise captures_underway retains a dead entry forever, which permanently
+    // suppresses process_events() and causes deferred-free blocks to accumulate,
+    // eventually leading to memory reuse of in-flight buffers and accuracy corruption
+    // in subsequent tests.
+    aclError capture_err = c10_npu::acl::AclmdlRICaptureEnd(capture_stream_, &model_ri);
 
+    // Always clean up captures_underway, regardless of whether capture succeeded.
     c10_npu::NPUCachingAllocator::endAllocateToPool(capture_dev_, mempool_id_);
+    has_pool_ended_ = true;
+
+    // Now it is safe to raise the error (if any).
+    NPU_CHECK_ERROR(capture_err);
 
     TORCH_CHECK(model_ri == model_ri_, "Invalid end capture model id: ", model_ri);
 
@@ -318,10 +333,11 @@ void NPUGraph::reset()
     // Calling reset() in the C++ destructor, with warnings instead of exceptions
     // if calls fail, is the compromise we chose.
     //
-    // If capture_begin, the capture, or capture_end failed at some point, this NPUGraph, the generator,
-    // and the allocator could end up in all kinds of weird states depending where failure occurred.
-    // If the user catches the failure exception in a script, or is running in REPL or (god forbid)
-    // a Jupyter notebook, I don't see an easy way for reset() to gracefully fix all such possible error states.
+    // Allocator state (captures_underway / pool lifecycle) is now handled correctly:
+    // - capture_end() always calls endAllocateToPool() before propagating errors (has_pool_ended_).
+    // - reset() releases the pool for both successful and failed captures (has_pool_begun_).
+    // Generator state may still be left inconsistent if capture failed mid-way, but that is
+    // a separate concern and harder to fix without changes to NPUGeneratorImpl.
     if (has_graph_exec_) {
         // notifyCaptureDestroy may throw. How should we handle this?
         c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
@@ -329,6 +345,22 @@ void NPUGraph::reset()
             NPU_CHECK_WARN(c10_npu::acl::AclmdlRIDestroy(model_ri_));
         }
         has_graph_exec_ = false;
+        has_pool_begun_ = false;
+        has_pool_ended_ = false;
+    } else if (has_pool_begun_) {
+        // capture_begin() was called but capture_end() never completed successfully.
+        // Two sub-cases:
+        //   (a) capture_end() was called but AclmdlRICaptureEnd failed: endAllocateToPool()
+        //       was already called (has_pool_ended_ == true), only need releasePool().
+        //   (b) capture_begin() itself threw after beginAllocateToPool() (e.g.,
+        //       AclmdlRICaptureBegin failed): __exit__ was never called, so neither
+        //       endAllocateToPool() nor capture_end() ran. Clean up both.
+        if (!has_pool_ended_) {
+            c10_npu::NPUCachingAllocator::endAllocateToPool(capture_dev_, mempool_id_);
+        }
+        c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
+        has_pool_begun_ = false;
+        has_pool_ended_ = false;
     }
 }
 
