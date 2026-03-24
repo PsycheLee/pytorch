@@ -1,6 +1,8 @@
 #include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
+#include <cstdint>
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp"
@@ -12,6 +14,31 @@ namespace c10d::npushmem_extension {
 static std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.symmetric_memory");
 using c10d::symmetric_memory::NPUStoreExchange;
 static NPUStoreExchange storeExchange = NPUStoreExchange("npushmem_ext");
+static NPUStoreExchange collectiveStoreExchange = NPUStoreExchange("npushmem_ext_collective");
+
+namespace {
+
+inline aclrtStream get_current_stream(const at::Tensor& tensor)
+{
+    return c10_npu::getCurrentNPUStream(tensor.device().index()).stream();
+}
+
+inline void sync_current_stream(const at::Tensor& tensor)
+{
+    // For host-side SHMEM APIs, synchronize current stream first so that
+    // tensor writes enqueued before collective/one-sided ops are visible.
+    auto stream = get_current_stream(tensor);
+    c10_npu::stream_synchronize(stream);
+}
+
+inline void check_peer_in_world(int64_t peer, int world_size, const char* op_name)
+{
+    TORCH_CHECK(peer >= 0 && peer < world_size,
+        op_name, ": peer must be in [0, ", world_size, "], got ", peer,
+        DIST_ERROR(ErrCode::PARAM));
+}
+
+} // namespace
 
 void initialize_npushmem_with_store(
     c10::intrusive_ptr<c10d::Store> store,
@@ -81,23 +108,136 @@ void initialize_npushmem_with_store(
 
 void nvshmem_put(at::Tensor& tensor, int64_t peer)
 {
-    // to be done: support non-contiguous tensors
     TORCH_CHECK(tensor.is_contiguous(),
         "put op currently supports contiguous tensors only", DIST_ERROR(ErrCode::PARAM));
-    // to be done: rendezvous should remember the group name
     auto hdl = c10d::symmetric_memory::rendezvous(tensor, "0");
     auto rank = hdl->get_rank();
+    check_peer_in_world(peer, hdl->get_world_size(), "nvshmem_put");
     void* buffer_ptr = hdl->get_buffer_ptrs()[rank];
     auto buffer_size = tensor.numel() * tensor.element_size();
 
     at::DeviceGuard device_guard(tensor.device());
-    // to be done for putmem
-    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support nvshmem_put" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    auto stream = get_current_stream(tensor);
+    auto global_peer = hdl->get_rank_to_global_rank().at(peer);
+    // Write local tensor payload to the corresponding symmetric buffer on peer.
+    c10d::symmetric_memory::Aclshmemx_putmem_on_stream(
+        buffer_ptr,
+        tensor.mutable_data_ptr(),
+        buffer_size,
+        global_peer,
+        stream);
+}
+
+void nvshmem_get(at::Tensor& tensor, int64_t peer)
+{
+    TORCH_CHECK(tensor.is_contiguous(),
+        "get op currently supports contiguous tensors only", DIST_ERROR(ErrCode::PARAM));
+    auto hdl = c10d::symmetric_memory::rendezvous(tensor, "0");
+    auto rank = hdl->get_rank();
+    check_peer_in_world(peer, hdl->get_world_size(), "nvshmem_get");
+    void* buffer_ptr = hdl->get_buffer_ptrs()[rank];
+    auto buffer_size = tensor.numel() * tensor.element_size();
+
+    at::DeviceGuard device_guard(tensor.device());
+    auto stream = get_current_stream(tensor);
+    auto global_peer = hdl->get_rank_to_global_rank().at(peer);
+    // Pull peer symmetric buffer content into local tensor.
+    c10d::symmetric_memory::Aclshmemx_getmem_on_stream(
+        tensor.mutable_data_ptr(),
+        buffer_ptr,
+        buffer_size,
+        global_peer,
+        stream);
+}
+
+at::Tensor nvshmem_broadcast(at::Tensor& input, int64_t root, const std::string& group_name)
+{
+    TORCH_CHECK(input.is_contiguous(),
+        "broadcast op currently supports contiguous tensors only", DIST_ERROR(ErrCode::PARAM));
+    auto input_hdl = c10d::symmetric_memory::rendezvous(input, group_name);
+    auto rank = input_hdl->get_rank();
+    auto world_size = input_hdl->get_world_size();
+    TORCH_CHECK(root >= 0 && root < world_size,
+        "root must be smaller than group size", DIST_ERROR(ErrCode::PARAM));
+
+    // Ensure local writes are visible before entering cross-rank synchronization.
+    sync_current_stream(input);
+
+    // Use Store barrier to avoid rank skew causing indefinite wait/timeout.
+    auto& group_info = c10d::symmetric_memory::get_group_info(group_name);
+    collectiveStoreExchange.barrier(group_info.store, rank, world_size);
+
+    if (rank == root) {
+        return input;
+    }
+
+    auto stream = get_current_stream(input);
+    void* root_ptr = input_hdl->get_buffer_ptrs().at(root);
+    auto buffer_size = input.numel() * input.element_size();
+    auto global_root = input_hdl->get_rank_to_global_rank().at(root);
+    // Non-root rank fetches root payload from root symmetric buffer.
+    c10d::symmetric_memory::Aclshmemx_getmem_on_stream(
+        input.mutable_data_ptr(),
+        root_ptr,
+        buffer_size,
+        global_root,
+        stream);
+    return input;
+}
+
+at::Tensor nvshmem_all_to_all(at::Tensor& input, at::Tensor& out, std::string group_name)
+{
+    auto input_hdl = c10d::symmetric_memory::rendezvous(input, group_name);
+    auto out_hdl = c10d::symmetric_memory::rendezvous(out, group_name);
+    auto rank = input_hdl->get_rank();
+    auto world_size = input_hdl->get_world_size();
+
+    TORCH_CHECK(input.is_contiguous() && out.is_contiguous(),
+        "all_to_all currently supports contiguous tensors only", DIST_ERROR(ErrCode::PARAM));
+    TORCH_CHECK_EQ(input.device(), out.device());
+    TORCH_CHECK_EQ(input.numel(), out.numel());
+    TORCH_CHECK_EQ(input.dtype(), out.dtype());
+    TORCH_CHECK_EQ(input_hdl->get_world_size(), out_hdl->get_world_size());
+    TORCH_CHECK_EQ(input_hdl->get_rank(), out_hdl->get_rank());
+    TORCH_CHECK(world_size > 0,
+        "all_to_all requires positive world_size, got ", world_size,
+        DIST_ERROR(ErrCode::PARAM));
+    TORCH_CHECK_EQ(input.numel() % world_size, 0);
+
+    // Keep ordering deterministic across ranks and reduce timeout risk.
+    sync_current_stream(input);
+    auto& group_info = c10d::symmetric_memory::get_group_info(group_name);
+    collectiveStoreExchange.barrier(group_info.store, rank, world_size);
+
+    auto stream = get_current_stream(input);
+    auto buffer_size = input.numel() * input.element_size();
+    size_t bytes_per_rank = buffer_size / world_size;
+
+    auto* out_ptr = static_cast<uint8_t*>(out.mutable_data_ptr());
+    for (int peer = 0; peer < world_size; ++peer) {
+        // Each rank pulls its dedicated chunk from every peer:
+        // src offset = rank * bytes_per_rank in peer's input buffer
+        // dst offset = peer * bytes_per_rank in local output buffer
+        auto* peer_input_ptr = static_cast<uint8_t*>(input_hdl->get_buffer_ptrs().at(peer));
+        auto* src_ptr = peer_input_ptr + (rank * bytes_per_rank);
+        auto* dst_ptr = out_ptr + (peer * bytes_per_rank);
+        auto global_peer = input_hdl->get_rank_to_global_rank().at(peer);
+        c10d::symmetric_memory::Aclshmemx_getmem_on_stream(
+            dst_ptr,
+            src_ptr,
+            bytes_per_rank,
+            global_peer,
+            stream);
+    }
+    return out;
 }
 
 } // namespace c10d::npushmem_extension
 
 
 TORCH_LIBRARY_IMPL(symm_mem, PrivateUse1, m) {
+    m.impl("nvshmem_broadcast", c10d::npushmem_extension::nvshmem_broadcast);
     m.impl("nvshmem_put", c10d::npushmem_extension::nvshmem_put);
+    m.impl("nvshmem_get", c10d::npushmem_extension::nvshmem_get);
+    m.impl("nvshmem_all_to_all", c10d::npushmem_extension::nvshmem_all_to_all);
 }
