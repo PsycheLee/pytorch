@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ATen/ATen.h>
+#include <string>
 
 #include <torch/csrc/distributed/c10d/Store.hpp>
 
@@ -12,5 +13,8 @@ void initialize_npushmem_with_store(
     int world_size);
 
 TORCH_API void nvshmem_put(at::Tensor& tensor, int64_t peer);
+TORCH_API void nvshmem_get(at::Tensor& tensor, int64_t peer);
+TORCH_API at::Tensor nvshmem_broadcast(at::Tensor& input, int64_t root, const std::string& group_name);
+TORCH_API at::Tensor nvshmem_all_to_all(at::Tensor& input, at::Tensor& out, std::string group_name);
 
 } // namespace c10d::npushmem_extension
