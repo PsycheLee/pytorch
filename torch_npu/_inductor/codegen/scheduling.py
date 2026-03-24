@@ -35,7 +35,6 @@ from torch._inductor.codegen.simd import CandidateTiling
 
 from .triton import NPUIndexTritonKernel, flatten
 from .kernel_analysis import ReductionAnalysis
-from .npu_kernel_features import NumelList, NPUKernelFeatures
 from .split_tiling import SplitTiling
 from .triton import NPUIndexTritonKernel
 from .. import config as npu_config
@@ -104,7 +103,6 @@ def create_tiling(
         reduction_prefixes = []
     else:
         reduction_tiling = flatten_groups(reduction_tiling)
-        reduction_tiling = [NumelList(reduction_tiling).numels()]
         reduction_prefixes = ["r"][: len(reduction_tiling)]
     tiling = immutable_dict(
         list(zip(pw_prefixes, pw_tiling))
@@ -433,7 +431,7 @@ class NPUTritonScheduling(TritonScheduling):
             tiling = self.select_tiling(node_schedule, numel, rnumel)
             kernel = self.kernel_type(
                 tiling,
-                features=NPUKernelFeatures(node_schedule, numel, rnumel),
+                features=SIMDKernelFeatures(node_schedule, numel, rnumel),
             )
             setattr(kernel, "node_schedule", node_schedule)
             self.decide_codegen_dims_in_kernel(node_schedule, kernel)
@@ -468,7 +466,7 @@ class NPUTritonScheduling(TritonScheduling):
         schedule_log.debug("Schedule:\n %s", node_schedule)
 
         return self.codegen_node_schedule(
-            NPUKernelFeatures(node_schedule, numel, rnumel), nodes
+            SIMDKernelFeatures(node_schedule, numel, rnumel), nodes
         )
 
     def can_fuse(self, node1, node2):
@@ -490,135 +488,7 @@ class NPUTritonScheduling(TritonScheduling):
         if has_cat_store:
             return False
 
-        _, (numel1, rnumel1) = node1.group
-        _, (numel2, rnumel2) = node2.group
-        why = WhyNoFuse(node1, node2)
-
-        if node1.is_split_scan() and not node2.is_split_scan():
-            if node2.is_reduction():
-                why("Split scan cannot fuse with reductions")
-        elif node2.is_split_scan() and not node1.is_split_scan():
-            if node1.is_reduction():
-                why("Split scan cannot fuse with reductions")
-
-        if node1.is_reduction() and node2.is_reduction():
-            reduction_can_fuse = numel1 == numel2 and rnumel1 == rnumel2
-            if not reduction_can_fuse:
-                why(
-                    "numel/rnumel mismatch (reduce) (%s, %s), (%s, %s)",
-                    numel1,
-                    numel2,
-                    rnumel1,
-                    rnumel2,
-                )
-            return reduction_can_fuse
-
-        if not node1.is_reduction() and not node2.is_reduction():
-            if not (numel1 == numel2 and rnumel1 == rnumel2):
-                if not node2.is_template():
-                    why(
-                        "numel/rnumel mismatch (non-reduce) (%s, %s), (%s, %s)",
-                        numel1,
-                        numel2,
-                        rnumel1,
-                        rnumel2,
-                    )
-                    return False
-                else:
-                    # prologue fusion input sizes differ from output group
-                    # fuse so long as this node matches the group of existing prologue nodes
-                    for node in node2.get_nodes():
-                        # dont need to check epilogue nodes for prologue fusion, break after template
-                        if node.is_template():
-                            break
-                        # we would have already restricted prologue from fusing if it had multiple
-                        # uses, so it must be fusing into this node
-                        if not node.used_buffer_names() & node1.get_buffer_names():
-                            continue
-                        _, (pro_numel, pro_rnumel) = node.group
-                        if not (numel1 == pro_numel and rnumel1 == pro_rnumel):
-                            why(
-                                "numel/rnumel mismatch prologue mismatch (%s, %s), (%s, %s)",
-                                numel1,
-                                pro_numel,
-                                rnumel1,
-                                pro_rnumel,
-                            )
-                            return False
-
-            for n, node_name in zip((node1, node2), ("node1", "node2")):
-                if n.is_template():
-                    # Only allow fusion for TritonTemplates for now.
-                    # Fusion for CUDATemplates are not supported.
-                    is_triton_template = isinstance(
-                        n.get_template_node(), TritonTemplateBuffer
-                    )
-                    if not is_triton_template:
-                        why(f"{node_name} is not TritonTemplateBuffer")
-                    return is_triton_template
-
-            # check for a bad combined tiling
-            tiling1 = self.select_tiling(node1.get_nodes(), numel1, rnumel1)
-            tiling2 = self.select_tiling(node2.get_nodes(), numel1, rnumel1)
-            tiling3 = self.select_tiling(
-                node1.get_nodes() + node2.get_nodes(), numel1, rnumel1
-            )
-            if config.triton.tiling_prevents_pointwise_fusion:
-                cond = True
-                if len(tiling1) > 2:
-                    if len(tiling2) > 2:
-                        cond = tiling1 == tiling2 == tiling3
-                    else:
-                        cond = tiling1 == tiling3
-                elif len(tiling2) > 2:
-                    cond = tiling2 == tiling3
-                if not cond:
-                    why(
-                        "tiling mismatch (%s, %s, %s)",
-                        tiling1,
-                        tiling2,
-                        tiling3,
-                    )
-                    return False
-
-            return True
-
-        if not node1.is_reduction() and node2.is_reduction():
-            if not (rnumel1 == 1 and rnumel2 != 1):
-                raise AssertionError
-            if numel1 == numel2 * rnumel2:
-                if not all(
-                    SIMDKernel.is_compatible((numel2, rnumel2), n.get_ranges())
-                    for n in node1.get_nodes()
-                ):
-                    why("nodes numel/rnumel incompatibility")
-                    return False
-                if (
-                    config.triton.tiling_prevents_reduction_fusion
-                    and not node1.is_template()
-                ):
-                    valid_tiling_group = set()
-                    valid_tiling_group.add((*numel1, 1) if isinstance(numel1, NumelList) else (numel1, 1))
-                    valid_tiling_group.add((*numel2, *rnumel2, 1)
-                        if isinstance(numel2, NumelList) and isinstance(rnumel2, NumelList) else (numel2, rnumel2, 1))
-                    valid_tiling_group.add(numel1)
-
-                    is_reduction_tiling_valid = tuple(
-                        self.select_tiling(node1.get_nodes(), numel1).values()
-                    ) in valid_tiling_group
-                    if not is_reduction_tiling_valid:
-                        why("invalid tiling for reduction")
-                    return is_reduction_tiling_valid
-                return True
-
-            if numel1 != numel2:
-                why("nodes numel incompatibility")
-            return numel1 == numel2
-
-        if not (node1.is_reduction() and not node2.is_reduction()):
-            raise AssertionError
-        # swap args to hit the case above
-        return self.can_fuse_horizontal(node2, node1)
+        return super().can_fuse(node1, node2)
 
     can_fuse_vertical = can_fuse
     can_fuse_horizontal = can_fuse
@@ -689,124 +559,3 @@ class NPUTritonScheduling(TritonScheduling):
             else:
                 log.warning("sub nodes (expr%s, numel:%d) can not make up parent node(%s:%d)",
                             new_var_expr, numel, node.symbol(), node.length)
-
-    @classmethod
-    @functools.lru_cache(32)
-    def candidate_tilings(cls, node, numel, reduction_numel) -> list[CandidateTiling]:
-        """
-        The main difference from gpu is default tiling, npu needs non-collapse ranges.
-        """
-        is_pointwise = reduction_numel == 1
-
-        def assert_true(cond, msg=""):
-            if not cond:
-                raise AssertionError(msg)
-
-        def tile_ranges(is_pointwise: bool, ranges, rw) -> list[CandidateTiling]:
-            assert_true(len(rw.range_vars) == len(ranges), f"{rw.range_vars=} {ranges=}")
-
-            dep_sources = [rw.reads, rw.writes]
-            assert_true(all(
-                isinstance(dep, (MemoryDep, StarDep))
-                for dep in itertools.chain.from_iterable(dep_sources)
-            ))
-            deps = [
-                dep
-                for dep in itertools.chain.from_iterable(dep_sources)
-                if dep.name not in V.graph.removed_buffers
-                and isinstance(dep, MemoryDep)
-            ]
-            write_names = OrderedSet([dep.name for dep in rw.writes])
-
-            def collapse_ranges(ranges: Sequence[sympy.Expr]) -> sympy.Expr:
-                return V.graph.sizevars.simplify(sympy_product(ranges))
-
-            tilings = [
-                CandidateTiling(
-                    tiling=cls.create_partial_tiling(
-                        ranges, is_pointwise
-                    ),
-                    name="none",
-                    score=0,
-                )
-            ]
-
-            for dep in deps:
-                strides = V.graph.sizevars.stride_hints(dep.index, rw.range_vars)
-                assert_true(len(strides) == len(ranges))
-                try:
-                    split = strides.index(1) + 1
-                    if split == len(ranges):
-                        continue
-                    if all(s == 0 for s in strides[split:]):
-                        continue
-
-                except ValueError:
-                    continue
-
-                tiled_groups = (
-                    collapse_ranges(ranges[:split]),
-                    collapse_ranges(ranges[split:]),
-                )
-
-                # score by number of elements
-                score = V.graph.sizevars.size_hint(
-                    sympy_product(
-                        size for size, stride in zip(ranges, strides) if stride != 0
-                    )
-                )
-                if dep.name in write_names:
-                    # ngimel said contiguous writes is more important than reads
-                    score *= 2
-                if CandidateTiling.is_good_size(tiled_groups[0]):
-                    score *= 2
-                if CandidateTiling.is_good_size(tiled_groups[1]):
-                    score *= 2
-
-                if (
-                    V.graph.sizevars.size_hint(
-                        score - sympy_product(itertools.chain(ranges, reduction_ranges))
-                    )
-                    >= 0
-                ):
-                    tilings.append(
-                        CandidateTiling(
-                            tiling=cls.create_partial_tiling(
-                                [
-                                    collapse_ranges(ranges[:split]),
-                                    collapse_ranges(ranges[split:]),
-                                ],
-                                reduction_numel,
-                            ),
-                            score=score,
-                            name=dep.name,
-                        )
-                    )
-
-            return tilings
-
-        pointwise_ranges, reduction_ranges = node.get_ranges()
-        if len(pointwise_ranges) <= 1 and len(reduction_ranges) <= 1:
-            return []
-
-        # Tile either pointwise or reduction dims.
-        pointwise_ranges, reduction_ranges = node.get_ranges()
-        partial_tilings = tile_ranges(
-            is_pointwise,
-            pointwise_ranges if is_pointwise else reduction_ranges,
-            node.pointwise_or_reduction_read_writes(is_pointwise),
-        )
-
-        # Fill in the missing ranges.
-        full_tilings = [
-            CandidateTiling(
-                tiling=cls.complete_partial_tiling(
-                    tiling.tiling, numel, reduction_numel
-                ),
-                score=tiling.score,
-                name=tiling.name,
-            )
-            for tiling in partial_tilings
-        ]
-
-        return full_tilings

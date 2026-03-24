@@ -1,10 +1,7 @@
 import functools
 import itertools
 import operator
-import os
 import re
-import textwrap
-from enum import Enum
 from typing import List, Set, Iterable, Callable, Sequence
 from typing import (
     Optional,
@@ -39,7 +36,6 @@ from torch._inductor.codegen.triton import (
     IterationRangesRoot,
     IterationRangesEntry,
     CSEVariable,
-    gen_common_triton_imports,
     BlockPtrOptions,
     triton_acc_type,
     constant_repr,
@@ -50,7 +46,7 @@ from torch._inductor.codegen.triton import (
 )
 from torch._inductor.codegen.triton_utils import config_of, signature_of, signature_to_meta, should_unwrap_unspec_arg
 from torch._inductor.dtype_propagation import DtypePropagationOpsHandler
-from torch._inductor.runtime.hints import ReductionHint
+from torch._inductor.runtime.hints import DeviceProperties
 from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import (
@@ -77,13 +73,10 @@ from torch._inductor.runtime import triton_heuristics
 
 from torch_npu.npu._backends import get_soc_version
 
-from .. import config as inductor_npu_config
-
+from .. import config as npu_config
+from ..runtime import triton_heuristics as npu_triton_heuristics
 from .kernel_analysis import IndexAnalysis, ReductionAnalysis, _deduplicate_vars
-from .npu_kernel_features import NumelList
 from .triton_utils import NPUKernelType
-from ..runtime import NPUDeviceProperties
-from .. import npu_triton_heuristics
 
 
 def flatten(nums):
@@ -94,6 +87,32 @@ def flatten(nums):
         else:
             res.append(i)
     return res
+
+origin_gen_common_triton_imports = torch._inductor.codegen.triton.gen_common_triton_imports
+
+
+@functools.lru_cache(None)
+def gen_common_triton_imports():
+    imports = IndentedBuffer()
+    imports.splice(origin_gen_common_triton_imports())
+    imports.splice(
+        """
+        import torch
+        import torch_npu
+        from torch_npu._inductor.runtime import triton_heuristics as triton_heuristics
+        from torch_npu._inductor.runtime.triton_helpers import libdevice, extension, math as tl_math
+        """
+    )
+    return imports.getvalue()
+
+
+def patch_gen_common_triton_ext_imports():
+    from torch._inductor import select_algorithm
+    from torch._inductor.codegen import triton, triton_combo_kernel
+
+    triton.gen_common_triton_imports = gen_common_triton_imports
+    select_algorithm.gen_common_triton_imports = gen_common_triton_imports
+    triton_combo_kernel.gen_common_triton_imports = gen_common_triton_imports
 
 
 class NPUTritonKernelOverrides(TritonKernelOverrides):
@@ -226,36 +245,19 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         return var
 
 
-def group_fn(self, sizes):
-    groups = list()
-    for s in sizes:
-        if not s:
-            groups.append(1)
-        elif isinstance(s, list):
-            group = flatten(s)
-            groups.append(NumelList(tuple(group)) if isinstance(group, list) else group)
-        else:
-            groups.append(s)
-    return tuple(groups)
-
-
 def get_allow_dynamic():
     from torch._inductor.dependencies import V as V_DYNAMIC
-    
+
     graph = getattr(V_DYNAMIC, "graph", None)
     if graph is None:
         return False
-        
+
     sizevars = getattr(graph, "sizevars", None)
     shape_env = getattr(graph, "shape_env", None) or getattr(sizevars, "shape_env", None)
-    
+
     if shape_env and hasattr(shape_env, "var_to_range"):
         return len(shape_env.var_to_range) > 0
     return False
-
-@staticmethod
-def select_index_dtype(node_schedule, numel, reduction_numel):
-    return "tl.int32"
 
 
 class IterationRangesEntryNPUIndex(IterationRangesEntry):
@@ -510,24 +512,6 @@ def is_compatible(
         return False
 
 
-@functools.lru_cache(None)
-def gen_triton_ext_imports():
-    imports = IndentedBuffer()
-    imports.splice(
-        """
-        from torch._inductor.runtime import triton_helpers
-        from torch_npu._inductor import npu_triton_heuristics
-        from torch_npu._inductor import npu_triton_heuristics as triton_heuristics
-        from torch_npu._inductor import npu_triton_helpers
-        from torch_npu._inductor.runtime import NPUDeviceProperties
-        from torch_npu._inductor.npu_triton_helpers import libdevice, extension, math as tl_math
-        import torch
-        import torch_npu
-        """
-    )
-    return imports.getvalue()
-
-
 class NPUIndexTritonKernel(TritonKernel):
     overrides = NPUTritonKernelOverrides
 
@@ -727,15 +711,6 @@ class NPUIndexTritonKernel(TritonKernel):
 
         return tuple(result_vars)
 
-    def patch_triton_hash(self):
-        # remove this method once the original invocation is fixed
-        import hashlib
-        from triton.compiler.compiler import triton_key, make_backend
-        from triton.runtime.driver import driver
-        backend = make_backend(driver.active.get_current_target())
-        key = f"{triton_key()}-{backend.hash()}"
-        return hashlib.sha256(key.encode("utf-8")).hexdigest()
-
     def numof_tiling_axis(self):
         return len(self.tiling_axis)
 
@@ -836,7 +811,7 @@ class NPUIndexTritonKernel(TritonKernel):
             "mutated_arg_names": mutated_args,
 
             # Due to breaking change of triton 3.0, the original invocation is broken
-            "backend_hash": self.patch_triton_hash(),  # torch.utils._triton.triton_hash_with_backend(),
+            "backend_hash": torch.utils._triton.triton_hash_with_backend(),
             "split_axis": split_axis,
             "tiling_axis": tiling_axis,
             "no_loop_axis": no_loop_axis,
@@ -845,12 +820,10 @@ class NPUIndexTritonKernel(TritonKernel):
             "numof_reduction_axis": self.numof_reduction_axis(),
             "split_axis_dtype": split_axis_dtype,
             "dual_reduction": self.numof_reduction_axis() > 1,
+            "npu_kernel_type": str(self.npu_kernel_type),
             "traced_graph_hash": "TRACED_GRAPH_HASH",
             "traced_graph_dir": "TRACED_GRAPH_DIR",
-            "store_cubin": config.triton.store_cubin,
-            "force_disable_caches": config.force_disable_caches,
-            "profile_bandwidth_with_do_bench_using_profiling": config.profile_bandwidth_with_do_bench_using_profiling,
-            "npu_kernel_type": str(self.npu_kernel_type)
+            **TritonKernel.inductor_meta_common()
         }
         return inductor_meta
 
@@ -888,7 +861,7 @@ class NPUIndexTritonKernel(TritonKernel):
     def gen_numel_args(self, signature, triton_meta_signature, argdefs):
         for node in self.sorted_axis:
             arg_name = f"{node.name}_numel"
-            if not inductor_npu_config.inductor_static_mode:
+            if not npu_config.inductor_static_mode:
                 sizearg = SizeArg(arg_name, node.length)
                 signature.append(sizearg)
                 triton_meta_signature[arg_name] = signature_of(
@@ -912,29 +885,14 @@ class NPUIndexTritonKernel(TritonKernel):
             argdefs.append(ArgName(f"{axis.name.upper()}BLOCK_SUB", is_constexpr=True))
 
     def _get_heuristic(self):
+        # not support fixed config and cooperative_reduction yet
         if self.persistent_reduction:
             if not self.inside_reduction:
                 raise RuntimeError("assert self.inside_reduction to be true")
-            return "persistent_reduction_npu_index"
+            return "persistent_reduction"
         elif self.inside_reduction:
-            return "reduction_npu_index"
-        return "pointwise_npu_index"
-
-    def get_kernel_name(self, src_code, node_schedule, kernel):
-        wrapper = V.graph.wrapper_code
-        if src_code in wrapper.src_to_kernel:
-            kernel_name = wrapper.src_to_kernel[src_code]
-        else:
-            fused_name = (
-                get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
-                if config.triton.descriptive_names
-                else ""
-            )
-            kernel_category = get_kernel_category_by_source_code(src_code)[:3]
-            kernel_name = "_".join(
-                ["triton", kernel_category, fused_name, wrapper.get_next_kernel_suffix()]
-            )
-        return kernel_name
+            return "reduction"
+        return "pointwise"
 
     # modify triton_meta, inductor_meta , etc.
     def codegen_kernel(self, name=None):
@@ -943,8 +901,6 @@ class NPUIndexTritonKernel(TritonKernel):
         heuristics = self._get_heuristic()
         if name is None:
             code.splice(gen_common_triton_imports())
-            # Note: add extra imports for extensions
-            code.splice(gen_triton_ext_imports())
 
             if config.benchmark_kernel:
                 code.splice(self.imports_for_benchmark_kernel())
@@ -964,7 +920,7 @@ class NPUIndexTritonKernel(TritonKernel):
         triton_meta = {
             "signature": triton_meta_signature,
             "device":
-                NPUDeviceProperties.create(
+                DeviceProperties.create(
                     V.graph.get_current_device_or_throw()
                 ),
             "constants": {},
@@ -999,7 +955,7 @@ class NPUIndexTritonKernel(TritonKernel):
         if self.inside_reduction:
             reduction_hint = self.features.get_reduction_hint()
             heuristics_line = f"""
-                @npu_triton_heuristics.{heuristics}(
+                @triton_heuristics.{heuristics}(
                     size_hints={size_hints},
                     reduction_hint={reduction_hint},
                     filename=__file__,
@@ -1016,7 +972,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 else:
                     tile_hint = "tile_hint=TileHint.DEFAULT,"
             heuristics_line = f"""
-                @npu_triton_heuristics.{heuristics}(
+                @triton_heuristics.{heuristics}(
                     size_hints={size_hints!r}, {tile_hint}
                     filename=__file__,
                     triton_meta={triton_meta!r},
@@ -1518,7 +1474,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     self.reduce_analysis = ReductionAnalysis(self)
                 if self.is_contiguous_reduction():
                     return self.reduce_analysis.dense_post_reduction_list()
-                
+
                 return self.reduce_analysis.dense_size_list()
 
         if not self.golden_var_list:
@@ -1550,7 +1506,7 @@ class NPUIndexTritonKernel(TritonKernel):
             return len(axis_set) == (max(axis_set) - min(axis_set) + 1)
 
         if self.numof_reduction_axis() > 1:
-            reduction_dim_list = [] 
+            reduction_dim_list = []
 
             if not self.golden_var_list:
                 self.select_golden_varlist()
@@ -1851,7 +1807,7 @@ class NPUIndexTritonKernel(TritonKernel):
             return result_var
 
         index_analyze = IndexAnalysis(self, index)
-        nddma_switch = inductor_npu_config.nddma_switch
+        nddma_switch = npu_config.nddma_switch
         index_analyze.analyze_index(nddma=nddma_switch)
         indirect_indexing = self.is_indirect_indexing(index)
         indexing = self.indexing(index, nddma=nddma_switch, block_ptr=True)
@@ -2100,9 +2056,6 @@ class NPUIndexTritonKernel(TritonKernel):
         sv = V.graph.sizevars
         new_ranges: List[List[sympy.Expr]] = [[] for _ in groups]
         remaining = [sv.simplify(g) for g in groups]
-        for i, group in enumerate(remaining):
-            if isinstance(group, (list, tuple)):
-                remaining[i] = NumelList(group).numels()
 
         var_count = itertools.count()
 
@@ -2123,11 +2076,6 @@ class NPUIndexTritonKernel(TritonKernel):
                 return expr
 
             return getter
-
-        def size_hints(group):
-            if isinstance(group, (list, tuple)):
-                return sv.size_hint(NumelList(group).numels())
-            return sv.size_hint(group)
 
         def add_multiple_range(size, return_getters):
             # need to break size in multiple
@@ -2552,12 +2500,12 @@ class NPUIndexTritonKernel(TritonKernel):
 
             @staticmethod
             def index_select(src_name: str, weight_index: CSEVariable, indirect_var, set_indirect, bound, index_select_type) -> CSEVariable:
-                inductor_npu_config.log.debug(f"index_select: {src_name}, {weight_index}, {indirect_var}, {set_indirect}, {bound}, {index_select_type}")
+                npu_config.log.debug(f"index_select: {src_name}, {weight_index}, {indirect_var}, {set_indirect}, {bound}, {index_select_type}")
 
                 from torch._inductor.utils import triton_type
 
                 def fallback_index_select_load(reason):
-                    inductor_npu_config.log.info(f"fallback index_select to tl.load reason: {reason}, bound: {bound}")
+                    npu_config.log.info(f"fallback index_select to tl.load reason: {reason}, bound: {bound}")
                     new_indirect_var = V.ops.indirect_indexing(indirect_var, bound)
                     new_index = sympy_subs(weight_index, {sympy_index_symbol(indirect_var.name): sympy_index_symbol(new_indirect_var.name)})
                     return V.ops.load(src_name, new_index)
