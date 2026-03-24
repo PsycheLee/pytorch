@@ -1,5 +1,5 @@
 export TORCHINDUCTOR_CACHE_DIR='./cache'
-export ASCEND_VISIBLE_DEVICES=0
+export ASCEND_RT_VISIBLE_DEVICES=0
 export TORCH_COMPILE_DEBUG=1
 rm -rf ./cache/*
 
@@ -17,5 +17,4 @@ python train_qwen3_4B.py \
     --enable_profiler \
     --profiler_start_step 5 \
     --profiler_end_step 6 \
-    --enable_compile \
-    --pad_to_max_length > logs/mlir_format.log 2>&1
+    --pad_to_max_length > logs/train_qwen.log 2>&1

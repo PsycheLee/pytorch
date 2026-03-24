@@ -64,7 +64,7 @@ class TimingCallback(TrainerCallback):
             print(f"{'='*60}")
 
 
-def _detect_device_type():
+def detect_device_type():
     """检测可用的设备类型"""
     try:
         import torch
@@ -72,6 +72,8 @@ def _detect_device_type():
             return "cuda"
         try:
             import torch_npu
+            import os
+            os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
             if torch.npu.is_available():
                 return "npu"
         except ImportError:
@@ -85,7 +87,7 @@ def get_profile(profiler_start_step: int, profiler_end_step: int, profiling_save
     warm_step = profiler_start_step
     active_step = profiler_end_step - warm_step +1
     print(f"[Profile INFO]: warm_step: {warm_step}, active_step: {active_step}, profiling_save_path: {profiling_save_path}")
-    device_type = _detect_device_type()
+    device_type = detect_device_type()
     try:
         if device_type == "cuda":
             from torch.profiler import profile, schedule, tensorboard_trace_handler, ProfilerActivity
@@ -132,6 +134,3 @@ def get_profile(profiler_start_step: int, profiler_end_step: int, profiling_save
     except ImportError as e:
         print(f"警告: 无法导入profiler所需的模块: {e}")
         return None
-
-
-print(f"Using device {_detect_device_type()}")

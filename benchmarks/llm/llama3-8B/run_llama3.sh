@@ -1,0 +1,19 @@
+export TORCHINDUCTOR_CACHE_DIR='./cache'
+export ASCEND_RT_VISIBLE_DEVICES=3
+export TORCH_COMPILE_DEBUG=1
+rm -rf ./cache/*
+
+python train_llama3_8B.py \
+    --model_path "your model path" \
+    --data_path "dataset path" \
+    --output_dir "./llama3-finetuned" \
+    --num_epochs 3 \
+    --max_steps 100 \
+    --batch_size 1 \
+    --learning_rate 2e-5 \
+    --max_length 512 \
+    --use_lora \
+    --use_bf16 \
+    --enable_profiler \
+    --enable_compile \
+    --pad_to_max_length > logs/train_llama3.log 2>&1 
