@@ -81,17 +81,23 @@ def detect_flattened_dims(kernel, index):
 
         if isinstance(expr, ModularIndexing):
             var, divisor, length = expr.args
+            if not isinstance(var, sympy.Symbol):
+                return
             init_new_vars(var, length)
             new_vars[var][length][1] = (expr, divisor, length)
         elif isinstance(expr, FloorDiv):
             var, divisor = expr.args
+            if not isinstance(var, sympy.Symbol):
+                return
             init_new_vars(var, divisor)
             # over than 1 node_schedule, var may be deleted in kernel.range_tree_nodes
             # it shoule be find in range_tree_nodes_removed dict
             if (var in kernel.range_tree_nodes):
                 numel = kernel.range_tree_nodes[var].length
-            else:
+            elif (var in kernel.range_tree_nodes_removed):
                 numel = kernel.range_tree_nodes_removed[var].length
+            else:
+                return
 
             length = expr.eval(numel, divisor)
             new_vars[var][divisor][0] = (expr, divisor, length)
@@ -113,8 +119,10 @@ def detect_flattened_dims(kernel, index):
     for var, divisors in new_vars.items():
         if var in kernel.range_tree_nodes:
             parent_axis = kernel.range_tree_nodes[var]
-        else:
+        elif var in kernel.range_tree_nodes_removed:
             parent_axis = kernel.range_tree_nodes_removed[var]
+        else:
+            continue
         for divisor, pair in divisors.items():
             if not pair[0] and not pair[1]:
                 pass
@@ -176,8 +184,10 @@ def rebuild_flattened_dims(indexing):
         for var, flatten_dim in flatten_dims.items():
             if (var in kernel.range_tree_nodes):
                 old_node = kernel.range_tree_nodes[var]
-            else:
+            elif (var in kernel.range_tree_nodes_removed):
                 old_node = kernel.range_tree_nodes_removed[var]
+            else:
+                continue
 
             rebuild_flattened_dim(key, index, old_node, flatten_dim)
 
