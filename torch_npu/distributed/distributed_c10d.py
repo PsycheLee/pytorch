@@ -121,13 +121,18 @@ def _gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
     input_tensors = [tensor]
     opts = GatherOptions()
     opts.rootRank = dst
+    _pg = group if (group is not None and group is not GroupMember.WORLD) else _get_default_group()
+    _backend = get_backend(_pg)
+    use_npu_gather_fallback = (
+        tensor.device.type == 'npu' and _backend != "fake"
+    )
     use_compatible_impl = False
     if tensor.device.type == 'npu':
         use_compatible_impl = npu.are_compatible_impl_enabled()
 
     if group is None or group is GroupMember.WORLD:
         default_pg = _get_default_group()
-        if tensor.device.type == 'npu':
+        if use_npu_gather_fallback:
             if use_compatible_impl:
                 output_tensors = [gather_list] if my_rank == dst else []
                 _group = default_pg._get_backend(torch.device("npu"))
@@ -148,7 +153,7 @@ def _gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
             default_pg = _get_default_group()
             work = default_pg.gather(output_tensors, input_tensors, opts)
     else:
-        if tensor.device.type == 'npu':
+        if use_npu_gather_fallback:
             if use_compatible_impl:
                 output_tensors = [gather_list] if my_rank == dst else []
                 _group = group._get_backend(torch.device("npu"))
