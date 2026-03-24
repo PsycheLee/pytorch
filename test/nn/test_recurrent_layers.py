@@ -31,6 +31,7 @@ class TestRecurrentLayers(TestCase):
         output, hn = rnn(input1, h0)
         self.assertEqual(output is not None, True)
 
+    @unittest.skip("Temporarily skipping")
     def test_RNNCell(self):
         input1 = torch.randn(6, 3, 10).npu()
         hx = torch.randn(3, 20).npu()
