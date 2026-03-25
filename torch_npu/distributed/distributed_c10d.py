@@ -680,3 +680,40 @@ def _patched_new_process_group_helper(
     return pg, prefix_store
 
 torch.distributed.distributed_c10d._new_process_group_helper = _patched_new_process_group_helper
+
+_original_destroy_process_group = torch.distributed.destroy_process_group
+
+def _patched_destroy_process_group(group: Optional[ProcessGroup] = None):
+    """
+    Patched destroy_process_group for NPU that ensures the NPU device context
+    is set before calling shutdown() on ProcessGroupHCCL backends.
+
+    Without this, ProcessGroupHCCL::shutdown() calls npuSynchronizeDevice() which
+    requires an NPU context (acl.rt.set_context), and will fail with:
+    "ctx is NULL" if the context is not set.
+    """
+    if group is None or group == GroupMember.WORLD:
+        for pg_to_shutdown in sorted(
+            _world.pg_names.keys(), key=lambda x: _world.pg_names[x], reverse=True
+        ):
+            if _world.pg_map.get(pg_to_shutdown) is None:
+                continue
+            backend_name = _world.pg_map[pg_to_shutdown][0]
+            if 'hccl' in str(backend_name):
+                npu_device = torch.device('npu')
+                if npu_device in pg_to_shutdown._device_types:
+                    try:
+                        torch.npu.current_device()
+                    except Exception:
+                        try:
+                            device_id = pg_to_shutdown.bound_device_id
+                            if device_id is None:
+                                device_id = pg_to_shutdown.rank()
+                            torch.npu.set_device(device_id)
+                        except Exception:
+                            try:
+                                torch.npu.set_device(0)
+                            except Exception:
+                                pass
+
+    return _original_destroy_process_group(group)
