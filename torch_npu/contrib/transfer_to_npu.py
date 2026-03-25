@@ -78,14 +78,6 @@ class _GeneratorProxy(_OriginalGenerator, metaclass=_GeneratorProxyMeta):
         return _OriginalGenerator(*args_new, **kwargs_new)
 
 
-class _GeneratorProxy(torch.Generator):
-
-    def __new__(cls, device='cpu'):
-        device = _replace_cuda_to_npu_in_list([device], None)[0]
-        instance = super().__new__(cls, device)
-        return instance
-
-
 class _EventProxy(torch.Event):
 
     def __new__(cls, *args, **kwargs):
