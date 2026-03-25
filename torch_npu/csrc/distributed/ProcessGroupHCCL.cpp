@@ -1298,8 +1298,20 @@ void ProcessGroupHCCL::shutdown()
         LOG(INFO) << logPrefix()
                   << "Skip shutdown stream synchronization because no HCCL streams were created.";
     } else {
+        // Unlike CUDA (where cudaDeviceSynchronize auto-manages contexts), CANN requires
+        // the NPU context to be explicitly set before aclrtSynchronizeStreamWithTimeout.
+        // NPUStream::synchronize() only sets the device index via DeviceGuard, but does NOT
+        // initialize the NPU context. We must ensure the context is initialized here,
+        // matching the pattern used in createHCCLComm / WorkHCCL::synchronizeInternal.
+        int orig_device = -1;
+        c10_npu::GetDevice(&orig_device);
+        c10_npu::OptionalNPUGuard npuGuard;
+        npuGuard.set_index(hcclStreamsToSync[0].device_index());
         for (const auto& hcclStream : hcclStreamsToSync) {
             hcclStream.synchronize();
+        }
+        if (orig_device >= 0) {
+            c10_npu::SetDevice(orig_device);
         }
     }
 
