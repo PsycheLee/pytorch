@@ -83,7 +83,14 @@ def install_graph_hook(patcher: Patcher, cpu_offload: bool):
         g_ctx.is_dynamic = detect_dynamic(gm)
 
         if real_args_queue:
-            g_ctx.real_flat_args = real_args_queue.popleft()
+            raw = real_args_queue.popleft()
+            if cpu_offload:
+                g_ctx.real_flat_args = [
+                    a.detach().to("cpu") if isinstance(a, torch.Tensor) else a
+                    for a in raw
+                ]
+            else:
+                g_ctx.real_flat_args = raw
 
     patcher.patch(GraphLowering, "__init__", patched_init)
 

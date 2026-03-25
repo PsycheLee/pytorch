@@ -17,7 +17,7 @@ from .schema import (
     InputComparisonResult, KernelReport, GraphComparisonResult
 )
 from .comparator import TensorComparator
-from .eager import migrate_capture_to_device, debug_input_similarity
+from .eager import migrate_capture_to_device, migrate_capture_to_cpu, debug_input_similarity
 from ._utils import dbg
 
 
@@ -250,6 +250,9 @@ def validate_kernel(
         ))
 
     overall = _derive_kernel_status(output_results)
+
+    if cpu_offload:
+        migrate_capture_to_cpu(capture)
 
     return KernelReport(
         kernel_id=kernel.kernel_id,

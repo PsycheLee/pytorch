@@ -56,6 +56,12 @@ class IOCaptor(ABC):
         self.captures = []
         self._call_idx = 0
 
+    def _clone_tensor(self, t: torch.Tensor) -> torch.Tensor:
+        """Clone a tensor, transferring directly to CPU when cpu_offload is enabled."""
+        if self.cpu_offload:
+            return t.detach().to("cpu")
+        return t.detach().clone()
+
     @abstractmethod
     def install(self, patcher: Patcher) -> bool:
         """Install runtime hooks. Returns True on success."""
@@ -176,10 +182,10 @@ class IOCaptor(ABC):
             )
 
             if input_indices is not None:
-                input_tensors = [args[i].detach().clone() for i in input_indices]
+                input_tensors = [captor._clone_tensor(args[i]) for i in input_indices]
                 raw_args = tuple(args)
                 result = original_run(autotuner_self, *args, **kwargs)
-                output_tensors = [args[i].detach().clone() for i in output_indices]
+                output_tensors = [captor._clone_tensor(args[i]) for i in output_indices]
                 _dbg_cap(
                     f"[IOCaptor] kernel={kernel_name}: "
                     f"{len(input_tensors)} inputs (idx={input_indices}), "
@@ -292,7 +298,7 @@ class NPUMlirIOCaptor(IOCaptor):
                 output_indices = list(range(num_inputs, len(args)))
 
                 input_tensors = [
-                    args[i].detach().clone()
+                    captor._clone_tensor(args[i])
                     for i in input_indices
                     if isinstance(args[i], torch.Tensor)
                 ]
@@ -307,7 +313,7 @@ class NPUMlirIOCaptor(IOCaptor):
                 result = original_run(compiler_self, *args, **kwargs)
 
                 output_tensors = [
-                    args[i].detach().clone()
+                    captor._clone_tensor(args[i])
                     for i in output_indices
                     if isinstance(args[i], torch.Tensor)
                 ]
@@ -407,14 +413,14 @@ class NPUDvmIOCaptor(IOCaptor):
                             return original_fn(*args, **kwargs)
                         k_name = captor._resolve_dvm_kernel_name(kobj, fn_name)
                         input_tensors = [
-                            a.detach().clone() for a in args if isinstance(a, torch.Tensor)
+                            captor._clone_tensor(a) for a in args if isinstance(a, torch.Tensor)
                         ]
                         outputs = original_fn(*args, **kwargs)
                         if isinstance(outputs, torch.Tensor):
-                            output_tensors = [outputs.detach().clone()]
+                            output_tensors = [captor._clone_tensor(outputs)]
                         elif isinstance(outputs, (tuple, list)):
                             output_tensors = [
-                                o.detach().clone() for o in outputs if isinstance(o, torch.Tensor)
+                                captor._clone_tensor(o) for o in outputs if isinstance(o, torch.Tensor)
                             ]
                         else:
                             output_tensors = []
@@ -486,14 +492,14 @@ class NPUDvmIOCaptor(IOCaptor):
             if num_outputs > 0 and len(args) >= num_outputs:
                 num_inputs = len(args) - num_outputs
                 input_tensors = [
-                    args[i].detach().clone()
+                    captor._clone_tensor(args[i])
                     for i in range(num_inputs)
                     if isinstance(args[i], torch.Tensor)
                 ]
                 raw_args = tuple(args)
                 result = original_run(compiler_self, *args, **kwargs)
                 output_tensors = [
-                    args[num_inputs + i].detach().clone()
+                    captor._clone_tensor(args[num_inputs + i])
                     for i in range(num_outputs)
                     if isinstance(args[num_inputs + i], torch.Tensor)
                 ]

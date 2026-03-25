@@ -21,6 +21,8 @@ class TensorComparator:
         ref_provider: str,
         kernel_name: str = "",
     ) -> ComparisonResult:
+        if ref.device != actual.device:
+            actual = actual.to(ref.device)
         ref_f = ref.float()
         actual_f = actual.float()
 

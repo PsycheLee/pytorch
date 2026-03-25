@@ -215,6 +215,14 @@ def run_deferred_eager(compile_session: CompileSession | None, cpu_offload: bool
 
             g_ctx._eager_env = None
 
+            if cpu_offload:
+                _offload_eager_results(g_ctx)
+                g_ctx.real_flat_args = None
+                dbg(
+                    f"[DeferredEager] graph {g_ctx.graph_id}: "
+                    f"offloaded {len(g_ctx.buffer_values)} buffer values to CPU"
+                )
+
 
 # ------------------------------------------------------------------
 # Device inference & capture migration
@@ -232,6 +240,40 @@ def infer_device(g_ctx: GraphContext):
             if isinstance(example, torch.Tensor):
                 return example.device
     return None
+
+
+def _offload_eager_results(g_ctx: GraphContext):
+    """Move all eager reference values from accelerator to CPU."""
+    for buf_name in list(g_ctx.buffer_values.keys()):
+        val = g_ctx.buffer_values[buf_name]
+        if isinstance(val, torch.Tensor) and val.device.type != "cpu":
+            g_ctx.buffer_values[buf_name] = val.to("cpu")
+    for buf_name in list(g_ctx._primals_input_values.keys()):
+        val = g_ctx._primals_input_values[buf_name]
+        if isinstance(val, torch.Tensor) and val.device.type != "cpu":
+            g_ctx._primals_input_values[buf_name] = val.to("cpu")
+    if g_ctx._eager_outputs:
+        g_ctx._eager_outputs = [
+            t.to("cpu") if isinstance(t, torch.Tensor) else t
+            for t in g_ctx._eager_outputs
+        ]
+
+
+def migrate_capture_to_cpu(capture: CaptureRecord):
+    """Move capture tensors back to CPU after validation (reverse of migrate_capture_to_device)."""
+    if capture._raw_args is not None:
+        capture._raw_args = tuple(
+            a.to("cpu") if isinstance(a, torch.Tensor) else a
+            for a in capture._raw_args
+        )
+    capture.input_tensors = [
+        t.to("cpu") if isinstance(t, torch.Tensor) else t
+        for t in capture.input_tensors
+    ]
+    capture.output_tensors = [
+        t.to("cpu") if isinstance(t, torch.Tensor) else t
+        for t in capture.output_tensors
+    ]
 
 
 def migrate_capture_to_device(capture: CaptureRecord, g_ctx: GraphContext):
