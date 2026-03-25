@@ -29,6 +29,8 @@ from torch_npu.utils.syncbatchnorm import SyncBatchNorm as sync_batch_norm
 from torch_npu.utils._error_code import ErrCode, pta_error
 
 origin_mpdl_iter_init = _MultiProcessingDataLoaderIter.__init__
+origin_rnn_forward = torch.nn.modules.rnn.RNN.forward
+origin_gru_forward = torch.nn.modules.rnn.GRU.forward
 
 CONV3D_SUPPORT_FP32_SOC_PREFIX = ["Ascend910B", "Ascend910_93"]
 
@@ -141,6 +143,11 @@ def cast_weight(self, device):
 
 
 def _lstm_forward(self, input1, hx=None):
+    # functional_call may temporarily swap RNN params and leave stale entries in _flat_weights.
+    # Rebuilding keeps _flat_weights aligned with current module attributes.
+    self._init_flat_weights()
+    self._update_flat_weights()
+    input1 = _normalize_packed_sequence_data(input1)
     orig_input = input1
     if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
         input1, batch_sizes, sorted_indices, unsorted_indices = input1
@@ -194,6 +201,47 @@ def _lstm_forward(self, input1, hx=None):
     else:
         return output, self.permute_hidden(hidden, unsorted_indices)
 
+
+def _normalize_packed_sequence_data(input1):
+    if not isinstance(input1, torch.nn.utils.rnn.PackedSequence):
+        return input1
+
+    data, batch_sizes, sorted_indices, unsorted_indices = input1
+    expected_data_rows = int(batch_sizes.sum().item())
+    if data.size(0) == expected_data_rows:
+        return input1
+
+    max_batch_size = int(batch_sizes[0].item())
+    max_seq_len = int(batch_sizes.numel())
+    if data.size(0) != max_batch_size * max_seq_len:
+        return input1
+
+    # On some NPU paths, PackedSequence.data keeps dense [T*B, ...] layout.
+    # Re-pack to canonical layout by dropping padded timesteps per batch_sizes.
+    dense = data.reshape([max_seq_len, max_batch_size] + list(data.shape[1:]))
+    packed_data = torch.cat(
+        [dense[t, : int(bs.item())] for t, bs in enumerate(batch_sizes)], dim=0
+    )
+    return torch.nn.utils.rnn.PackedSequence(
+        packed_data, batch_sizes, sorted_indices, unsorted_indices
+    )
+
+
+def _rnn_forward(self, input1, hx=None):
+    # Keep _flat_weights aligned with functional_call parameter swaps.
+    self._init_flat_weights()
+    self._update_flat_weights()
+    input1 = _normalize_packed_sequence_data(input1)
+    return origin_rnn_forward(self, input1, hx)
+
+
+def _gru_forward(self, input1, hx=None):
+    # Keep _flat_weights aligned with functional_call parameter swaps.
+    self._init_flat_weights()
+    self._update_flat_weights()
+    input1 = _normalize_packed_sequence_data(input1)
+    return origin_gru_forward(self, input1, hx)
+ 	 
 
 def _syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
     # currently only NPU or GPU input is supported
@@ -518,6 +566,8 @@ def _apply_module_patch():
     torch.nn.Module.to = to
     torch.nn.Module.cast_weight = cast_weight
     torch.nn.modules.rnn.LSTM.forward = _lstm_forward
+    torch.nn.modules.rnn.RNN.forward = _rnn_forward
+    torch.nn.modules.rnn.GRU.forward = _gru_forward
     torch.nn.modules.batchnorm.SyncBatchNorm.forward = _syncbn_forward
     torch.nn.parallel.DataParallel.parallel_apply = npu_parallel_apply
     torch.nn.parallel.data_parallel = npu_data_parallel
