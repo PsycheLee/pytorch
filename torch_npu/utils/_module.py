@@ -9,6 +9,7 @@ import sys
 import torch
 import torch.nn.functional as F
 import torch.distributed as pytorch_dist
+from torch._decomp import decomposition_table
 from torch import Tensor
 from torch.distributed.algorithms.join import Join
 from torch.distributed import Reducer
@@ -16,6 +17,7 @@ from torch.nn.parameter import Parameter, UninitializedParameter, UninitializedB
 from torch.nn.modules.batchnorm import _NormBase, _LazyNormBase
 from torch.nn.modules.module import Module
 from torch.nn.parallel._functions import _streams
+from torch.nn.utils._expanded_weights.expanded_weights_impl import ExpandedWeight, setup_rnn
 from torch.utils.data.dataloader import _MultiProcessingDataLoaderIter
 from torch.utils.data._utils import worker, pin_memory
 from torch._utils import _get_device_index, _get_all_device_indices, _get_available_device_type, ExceptionWrapper
@@ -29,8 +31,12 @@ from torch_npu.utils.syncbatchnorm import SyncBatchNorm as sync_batch_norm
 from torch_npu.utils._error_code import ErrCode, pta_error
 
 origin_mpdl_iter_init = _MultiProcessingDataLoaderIter.__init__
+origin_lstm_forward = torch.nn.modules.rnn.LSTM.forward
+origin_rnn_forward = torch.nn.modules.rnn.RNN.forward
+origin_gru_forward = torch.nn.modules.rnn.GRU.forward
 
 CONV3D_SUPPORT_FP32_SOC_PREFIX = ["Ascend910B", "Ascend910_93"]
+aten = torch._ops.ops.aten
 
 
 def npu(self, device=None):
@@ -141,58 +147,291 @@ def cast_weight(self, device):
 
 
 def _lstm_forward(self, input1, hx=None):
+    # functional_call may temporarily swap RNN params and leave stale entries in _flat_weights.
+    # Rebuilding keeps _flat_weights aligned with current module attributes.
+    self._init_flat_weights()
+    self._update_flat_weights()
+    input1 = _normalize_packed_sequence_data(input1)
+
+    use_lstm_decomp = self.proj_size > 0 or _has_expanded_weight(self._flat_weights)
+    if not use_lstm_decomp:
+        return origin_lstm_forward(self, input1, hx)
+
     orig_input = input1
+    batch_sizes = None
+    num_directions = 2 if self.bidirectional else 1
+    real_hidden_size = self.proj_size if self.proj_size > 0 else self.hidden_size
+
     if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
-        input1, batch_sizes, sorted_indices, unsorted_indices = input1
+        input1, batch_sizes, sorted_indices, unsorted_indices = orig_input
         max_batch_size = batch_sizes[0]
-        max_batch_size = int(max_batch_size)
+        if hx is None:
+            h_zeros = torch.zeros(
+                self.num_layers * num_directions,
+                max_batch_size,
+                real_hidden_size,
+                dtype=input1.dtype,
+                device=input1.device,
+            )
+            c_zeros = torch.zeros(
+                self.num_layers * num_directions,
+                max_batch_size,
+                self.hidden_size,
+                dtype=input1.dtype,
+                device=input1.device,
+            )
+            hx = (h_zeros, c_zeros)
+        else:
+            hx = self.permute_hidden(hx, sorted_indices)
     else:
-        batch_sizes = None
+        if input1.dim() not in (2, 3):
+            raise ValueError(f"LSTM: Expected input to be 2D or 3D, got {input1.dim()}D instead")
+        is_batched = input1.dim() == 3
+        batch_dim = 0 if self.batch_first else 1
+        if not is_batched:
+            input1 = input1.unsqueeze(batch_dim)
         max_batch_size = input1.size(0) if self.batch_first else input1.size(1)
         sorted_indices = None
         unsorted_indices = None
+        if hx is None:
+            h_zeros = torch.zeros(
+                self.num_layers * num_directions,
+                max_batch_size,
+                real_hidden_size,
+                dtype=input1.dtype,
+                device=input1.device,
+            )
+            c_zeros = torch.zeros(
+                self.num_layers * num_directions,
+                max_batch_size,
+                self.hidden_size,
+                dtype=input1.dtype,
+                device=input1.device,
+            )
+            hx = (h_zeros, c_zeros)
+            self.check_forward_args(input1, hx, batch_sizes)
+        else:
+            if is_batched:
+                if hx[0].dim() != 3 or hx[1].dim() != 3:
+                    msg = (
+                        "For batched 3-D input, hx and cx should "
+                        f"also be 3-D but got ({hx[0].dim()}-D, {hx[1].dim()}-D) tensors"
+                    )
+                    raise RuntimeError(msg)
+            else:
+                if hx[0].dim() != 2 or hx[1].dim() != 2:
+                    msg = (
+                        "For unbatched 2-D input, hx and cx should "
+                        f"also be 2-D but got ({hx[0].dim()}-D, {hx[1].dim()}-D) tensors"
+                    )
+                    raise RuntimeError(msg)
+                hx = (hx[0].unsqueeze(1), hx[1].unsqueeze(1))
+            self.check_forward_args(input1, hx, batch_sizes)
+            hx = self.permute_hidden(hx, sorted_indices)
 
-    if hx is None:
-        num_directions = 2 if self.bidirectional else 1
-        real_hidden_size = self.proj_size if self.proj_size > 0 else self.hidden_size
-        h_zeros = torch.zeros(self.num_layers * num_directions,
-                              max_batch_size, real_hidden_size,
-                              dtype=input1.dtype, device=input1.device)
-        c_zeros = torch.zeros(self.num_layers * num_directions,
-                              max_batch_size, self.hidden_size,
-                              dtype=input1.dtype, device=input1.device)
-        hx = (h_zeros, c_zeros)
+    if batch_sizes is None:
+        args = (
+            input1,
+            hx,
+            self._flat_weights,
+            self.bias,
+            self.num_layers,
+            self.dropout,
+            self.training,
+            self.bidirectional,
+            self.batch_first,
+        )
+        result = _run_lstm_decomposition(args, True)
     else:
-        # Each batch of the hidden state should match the input sequence that
-        # the user believes he/she is passing in.
-        hx = self.permute_hidden(hx, sorted_indices)
+        args = (
+            input1,
+            batch_sizes,
+            hx,
+            self._flat_weights,
+            self.bias,
+            self.num_layers,
+            self.dropout,
+            self.training,
+            self.bidirectional,
+        )
+        result = _run_lstm_decomposition(args, False)
+
+    output = result[0]
+    hidden = result[1:]
+    if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
+        output_packed = torch.nn.utils.rnn.PackedSequence(
+            output, batch_sizes, sorted_indices, unsorted_indices
+        )
+        return output_packed, self.permute_hidden(hidden, unsorted_indices)
+
+    if not is_batched:
+        output = output.squeeze(batch_dim)
+        hidden = (hidden[0].squeeze(1), hidden[1].squeeze(1))
+    return output, self.permute_hidden(hidden, unsorted_indices)
+
+
+def _has_expanded_weight(weights):
+    return any(isinstance(w, ExpandedWeight) for w in weights if w is not None)
+
+
+def _run_lstm_decomposition(args, is_input_variant):
+    decomp = decomposition_table[aten.lstm.input if is_input_variant else aten.lstm.data]
+    weights = args[2] if is_input_variant else args[3]
+    if _has_expanded_weight(weights):
+        with setup_rnn(is_input_variant, args, {}):
+            return decomp(*args)
+    return decomp(*args)
+
+
+def _normalize_packed_sequence_data(input1):
+    if not isinstance(input1, torch.nn.utils.rnn.PackedSequence):
+        return input1
+
+    data, batch_sizes, sorted_indices, unsorted_indices = input1
+    expected_data_rows = int(batch_sizes.sum().item())
+    if data.size(0) == expected_data_rows:
+        return input1
+
+    max_batch_size = int(batch_sizes[0].item())
+    max_seq_len = int(batch_sizes.numel())
+    if data.size(0) != max_batch_size * max_seq_len:
+        return input1
+
+    # On some NPU paths, PackedSequence.data keeps dense [T*B, ...] layout.
+    # Re-pack to canonical layout by dropping padded timesteps per batch_sizes.
+    dense = data.reshape([max_seq_len, max_batch_size] + list(data.shape[1:]))
+    packed_data = torch.cat(
+        [dense[t, : int(bs.item())] for t, bs in enumerate(batch_sizes)], dim=0
+    )
+    return torch.nn.utils.rnn.PackedSequence(
+        packed_data, batch_sizes, sorted_indices, unsorted_indices
+    )
+
+
+def _rnn_forward(self, input1, hx=None):
+    # Keep _flat_weights aligned with functional_call parameter swaps.
+    self._init_flat_weights()
+    self._update_flat_weights()
+    input1 = _normalize_packed_sequence_data(input1)
+    return origin_rnn_forward(self, input1, hx)
+
+
+def _gru_forward(self, input1, hx=None):
+    # Keep _flat_weights aligned with functional_call parameter swaps.
+    self._init_flat_weights()
+    self._update_flat_weights()
+    input1 = _normalize_packed_sequence_data(input1)
+
+    is_npu_input = (
+        isinstance(input1, torch.Tensor)
+        and input1.is_npu
+    ) or (
+        isinstance(input1, torch.nn.utils.rnn.PackedSequence)
+        and input1.data.is_npu
+    )
+    if not is_npu_input:
+        return origin_gru_forward(self, input1, hx)
+
+    orig_input = input1
+    if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
+        input1, batch_sizes, sorted_indices, unsorted_indices = orig_input
+        max_batch_size = batch_sizes[0]
+        if hx is None:
+            num_directions = 2 if self.bidirectional else 1
+            hx = torch.zeros(
+                self.num_layers * num_directions,
+                max_batch_size,
+                self.hidden_size,
+                dtype=input1.dtype,
+                device=input1.device,
+            )
+        else:
+            hx = self.permute_hidden(hx, sorted_indices)
+    else:
+        batch_sizes = None
+        if input1.dim() not in (2, 3):
+            raise ValueError(
+                f"GRU: Expected input to be 2D or 3D, got {input1.dim()}D instead"
+            )
+        is_batched = input1.dim() == 3
+        batch_dim = 0 if self.batch_first else 1
+        if not is_batched:
+            input1 = input1.unsqueeze(batch_dim)
+            if hx is not None:
+                if hx.dim() != 2:
+                    raise RuntimeError(
+                        f"For unbatched 2-D input, hx should also be 2-D but got {hx.dim()}-D tensor"
+                    )
+                hx = hx.unsqueeze(1)
+        else:
+            if hx is not None and hx.dim() != 3:
+                raise RuntimeError(
+                    f"For batched 3-D input, hx should also be 3-D but got {hx.dim()}-D tensor"
+                )
+        max_batch_size = input1.size(0) if self.batch_first else input1.size(1)
+        sorted_indices = None
+        unsorted_indices = None
+        if hx is None:
+            num_directions = 2 if self.bidirectional else 1
+            hx = torch.zeros(
+                self.num_layers * num_directions,
+                max_batch_size,
+                self.hidden_size,
+                dtype=input1.dtype,
+                device=input1.device,
+            )
+        else:
+            hx = self.permute_hidden(hx, sorted_indices)
 
     self.check_forward_args(input1, hx, batch_sizes)
     if batch_sizes is None:
-        result = torch._VF.lstm(input1, hx, self._flat_weights, self.bias, self.num_layers,
-                                self.dropout, self.training, self.bidirectional, self.batch_first)
+        args = (
+            input1,
+            hx,
+            self._flat_weights,
+            self.bias,
+            self.num_layers,
+            self.dropout,
+            self.training,
+            self.bidirectional,
+            self.batch_first,
+        )
+        result = _run_gru_decomposition(args, True)
     else:
-        if batch_sizes.device != input1.device:
-            batch_sizes_npu = batch_sizes.to(input1.device)
-            result_tmp = torch._VF.lstm(input1, batch_sizes_npu, hx, self._flat_weights, self.bias,
-                                        self.num_layers, self.dropout, self.training, self.bidirectional)
-            # pack-lstm-pad时，保持有效T0时序内pad进行lstm定长计算，输出为pack且shape转换[T0*B, *]
-            if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
-                shape = [result_tmp[0].shape[0] * result_tmp[0].shape[1]]
-                if result_tmp[0].dim() > 2:
-                    shape = shape + list(result_tmp[0].shape[2:])
-                result = (result_tmp[0].reshape(shape), ) + result_tmp[1:]
-        else:
-            result = torch._VF.lstm(input1, batch_sizes, hx, self._flat_weights, self.bias,
-                                    self.num_layers, self.dropout, self.training, self.bidirectional)
-    output = result[0]
-    hidden = result[1:]
+        args = (
+            input1,
+            batch_sizes,
+            hx,
+            self._flat_weights,
+            self.bias,
+            self.num_layers,
+            self.dropout,
+            self.training,
+            self.bidirectional,
+        )
+        result = _run_gru_decomposition(args, False)
 
+    output = result[0]
+    hidden = result[1]
     if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
-        output_packed = torch.nn.utils.rnn.PackedSequence(output, batch_sizes, sorted_indices, unsorted_indices)
+        output_packed = torch.nn.utils.rnn.PackedSequence(
+            output, batch_sizes, sorted_indices, unsorted_indices
+        )
         return output_packed, self.permute_hidden(hidden, unsorted_indices)
-    else:
-        return output, self.permute_hidden(hidden, unsorted_indices)
+
+    if not is_batched:
+        output = output.squeeze(batch_dim)
+        hidden = hidden.squeeze(1)
+    return output, self.permute_hidden(hidden, unsorted_indices)
+
+
+def _run_gru_decomposition(args, is_input_variant):
+    decomp = decomposition_table[aten.gru.input if is_input_variant else aten.gru.data]
+    weights = args[2] if is_input_variant else args[3]
+    if _has_expanded_weight(weights):
+        with setup_rnn(is_input_variant, args, {}):
+            return decomp(*args)
+    return decomp(*args)
 
 
 def _syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
@@ -517,6 +756,8 @@ def _apply_module_patch():
     torch.nn.Module.npu = npu
     torch.nn.Module.to = to
     torch.nn.Module.cast_weight = cast_weight
+    torch.nn.modules.rnn.RNN.forward = _rnn_forward
+    torch.nn.modules.rnn.GRU.forward = _gru_forward
     torch.nn.modules.rnn.LSTM.forward = _lstm_forward
     torch.nn.modules.batchnorm.SyncBatchNorm.forward = _syncbn_forward
     torch.nn.parallel.DataParallel.parallel_apply = npu_parallel_apply
