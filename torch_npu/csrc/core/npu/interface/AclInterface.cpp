@@ -120,6 +120,8 @@ LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
 LOAD_FUNCTION(aclrtPointerGetAttributes)
 LOAD_FUNCTION(aclrtSetStreamAttribute)
 LOAD_FUNCTION(aclrtDeviceGetUuid)
+LOAD_FUNCTION(aclrtGetPrimaryCtxState)
+LOAD_FUNCTION(aclrtGetDeviceCount)
 LOAD_FUNCTION(aclrtMallocHostWithCfg)
 LOAD_FUNCTION(aclrtValueWait)
 LOAD_FUNCTION(aclrtValueWrite)
@@ -1755,6 +1757,28 @@ aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo)
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtRepairError", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(deviceId, errorInfo);
+}
+
+aclError AclrtGetPrimaryCtxState(int32_t deviceId, uint32_t *flags, int32_t *active)
+{
+    using AclrtGetPrimaryCtxState = aclError(*)(int32_t, uint32_t *, int32_t *);
+    static AclrtGetPrimaryCtxState func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetPrimaryCtxState) GET_FUNC(aclrtGetPrimaryCtxState);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtGetPrimaryCtxState", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceId, flags, active);
+}
+
+aclError AclrtGetDeviceCount(int32_t *deviceCount)
+{
+    using AclrtGetDeviceCount = aclError(*)(int32_t *);
+    static AclrtGetDeviceCount func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetDeviceCount) GET_FUNC(aclrtGetDeviceCount);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtGetDeviceCount", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceCount);
 }
 
 } // namespace acl
