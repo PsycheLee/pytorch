@@ -378,5 +378,7 @@ bool IsExistAclrtRepairError();
 
 aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo);
 
+aclError AclrtMemSet(void *devPtr, size_t maxCount, int32_t value, size_t count);
+
 } // namespace acl
 } // namespace c10_npu
