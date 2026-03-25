@@ -211,12 +211,15 @@ private:
 
             aclError mallocError = c10_npu::acl::AclrtMallocHostWithCfg(ptr, size, &cfg);
             bool pinned_mem_register = c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_mem_register();
+            bool pinned_use_npu_host_register = c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_npu_host_register();
             // if feature not support, then fall back to the old logic
             if (ACL_ERROR_RT_FEATURE_NOT_SUPPORT == mallocError) {
                 va_feature_support = false;
                 if (pinned_mem_register) {
                     TORCH_NPU_WARN_ONCE("The pinned_mem_register configuration does not take effect, the current driver version does not support this feature."
                     "To use this feature, you need to upgrade to version 25.5.0 or higher");
+                } else if (pinned_use_npu_host_register) {
+                     TORCH_NPU_WARN_ONCE("The pinned_mem_register configuration does not take effect, the current driver version does not support this feature.");
                 }
                 NPU_CHECK_ERROR(aclrtMallocHost(ptr, size), "aclrtMallocHost");
             } else {

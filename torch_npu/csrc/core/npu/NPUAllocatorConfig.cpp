@@ -276,6 +276,19 @@ namespace c10_npu {
             return i;
         }
 
+        size_t CachingAllocatorConfig::parsePinnedUseNpuHostRegister(const std::vector<std::string> &config, size_t i)
+        {
+            consumeToken(config, ++i, ':');
+            if (++i < config.size()) {
+                TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+                    "Expected a single True/False argument for pinned_use_npu_host_register", OPS_ERROR(ErrCode::PARAM));
+                m_pinned_use_npu_host_register = (config[i] == "True");
+            } else {
+                TORCH_CHECK(false, "Error, expecting pinned_use_npu_host_register value", OPS_ERROR(ErrCode::VALUE));
+            }
+            return i;
+        }
+
         size_t CachingAllocatorConfig::roundup_power2_divisions(size_t size)
         {
             if (size == 0 || instance().m_roundup_power2_divisions.empty()) {
@@ -338,6 +351,8 @@ namespace c10_npu {
                     i = parseRoundUpPower2Divisions(config, i);
                 } else if (config[i] == "multi_stream_lazy_reclaim") {
                     i = parseMultiStreamLazyReclaim(config, i);
+                } else if (config[i] == "pinned_use_npu_host_register") {
+                    i = parsePinnedUseNpuHostRegister(config, i);
                 } else {
                     TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], OPS_ERROR(ErrCode::PARAM));
                 }
