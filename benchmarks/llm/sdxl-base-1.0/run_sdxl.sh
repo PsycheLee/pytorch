@@ -1,6 +1,6 @@
 #!/bin/bash
+os.environ["ASCEND_RT_VISIBLE_DEVICES"] = "2"
 
-# 设置模型和数据路径
 MODEL_PATH="stabilityai/stable-diffusion-xl-base-1___0"
 DATA_PATH="dataset/train-00000-of-00001.parquet"
 export ASCEND_RT_VISIBLE_DEVICES=2
