@@ -2317,6 +2317,35 @@ PyObject* THNPModule_get_deterministic_level(PyObject* self, PyObject*  noargs)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_hasPrimaryContext_wrap(PyObject* self, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    TORCH_CHECK(THPUtils_checkLong(arg), "invalid argument to _npu_hasPrimaryContext",
+                PTA_ERROR(ErrCode::VALUE));
+    auto device_index = THPUtils_unpackDeviceIndex(arg);
+
+    uint32_t device_count = 0;
+    aclError ret = c10_npu::acl::AclrtGetDeviceCount(&device_count);
+    if (ret != ACL_ERROR_NONE || device_index < 0 ||
+        static_cast<uint32_t>(device_index) >= device_count) {  // 类型一致的比较
+        Py_RETURN_FALSE;
+    }
+
+    uint32_t flags = 0;
+    int32_t active = 0;
+    ret = c10_npu::acl::AclrtGetPrimaryCtxState(device_index, &flags, &active);
+    if (ret != ACL_ERROR_NONE) {
+        Py_RETURN_FALSE;
+    }
+
+    if (active == 1) {
+        Py_RETURN_TRUE;
+    } else {
+        Py_RETURN_FALSE;
+    }
+    END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -2393,6 +2422,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_get_device_res_limit", (PyCFunction)THNPModule_get_device_res_limit, METH_VARARGS, nullptr},
     {"_npu_set_device_res_limit", (PyCFunction)THNPModule_set_device_res_limit, METH_VARARGS, nullptr},
     {"_npu_reset_device_res_limit", (PyCFunction)THNPModule_reset_device_res_limit, METH_O, nullptr},
+    {"_npu_hasPrimaryContext", (PyCFunction)THNPModule_hasPrimaryContext_wrap, METH_O, nullptr},
     {"_aclop_start_dump", (PyCFunction)THNPModule_aclop_start_dump, METH_O, nullptr},
     {"_aclop_stop_dump", (PyCFunction)THNPModule_aclop_stop_dump, METH_NOARGS, nullptr},
     {"_npu_set_stream_res_limit", (PyCFunction)THNPModule_set_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
