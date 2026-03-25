@@ -4,37 +4,16 @@ import functools
 import logging
 from typing import List, Optional
 
+import sympy
 import torch
 import torch_npu
 
 log = logging.getLogger("torch._inductor")
 
+NPU_ALIGN_BYTES = 32
 
-# Not good implementation, but no other way
 def get_current_raw_stream(device):
     return torch.npu.current_stream(device).npu_stream
-
-
-def patch_is_same_tensor():
-    from torch._subclasses.fake_tensor import FakeTensor
-
-    def is_same_tensor(data: torch.Tensor, value: torch.Tensor):
-        if isinstance(data, FakeTensor) or isinstance(value, FakeTensor):
-            return False
-        return (
-            not data.is_mkldnn
-            and data.size() == value.size()
-            and data.stride() == value.stride()
-            and data.dtype == value.dtype
-            and data.device == value.device
-            and data.untyped_storage().data_ptr() == value.untyped_storage().data_ptr()
-            and data.storage_offset() == value.storage_offset()
-        )
-    
-    from torch._inductor import utils, graph
-    utils.is_same_tensor = is_same_tensor
-    # We need to do extra-patch because of code like `from xxx import is_same_tensor`
-    graph.is_same_tensor = is_same_tensor
 
 
 def patch_is_gpu():
@@ -81,6 +60,17 @@ def patch_has_triton():
 
     torch.utils._triton.has_triton = has_triton
     torch._inductor.scheduler.has_triton = has_triton
+
+
+def patch_expr_fits_within_32bit():
+    def npu_expr_fits_within_32bit(e: sympy.Expr) -> bool:
+        return False
+
+    from torch._inductor import utils
+    from torch._inductor.codegen import simd, triton_utils
+    utils.expr_fits_within_32bit = npu_expr_fits_within_32bit
+    simd.expr_fits_within_32bit = npu_expr_fits_within_32bit
+    triton_utils.expr_fits_within_32bit = npu_expr_fits_within_32bit
 
 
 def disable_foreach():
@@ -266,3 +256,13 @@ def use_catlass_template(op_name: str, layout: Layout, m: int, n: int, k: int) -
             return False
 
     return res
+
+
+def triton_support_ffts():
+    from triton.backends.ascend.utils import (
+        get_ascend_arch_from_env,
+        is_ffts_supported,
+        force_disable_ffts
+    )
+    arch = get_ascend_arch_from_env()
+    return is_ffts_supported(arch) and (not force_disable_ffts())
