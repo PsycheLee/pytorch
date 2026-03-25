@@ -125,6 +125,7 @@ LOAD_FUNCTION(aclrtValueWait)
 LOAD_FUNCTION(aclrtValueWrite)
 LOAD_FUNCTION(aclrtGetErrorVerbose)
 LOAD_FUNCTION(aclrtRepairError)
+LOAD_FUNCTION(aclrtMemset)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -303,7 +304,8 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
     if (flag == ACL_EVENT_EXTERNAL && IsExistValueWaitAndWrite()) {
         ASCEND_LOGI("External Event: Create the external event via AclrtMallocAlign32");
         const uint32_t eventMemSize = 32;
-        return AclrtMallocAlign32(event, eventMemSize, ACL_MEM_MALLOC_NORMAL_ONLY);
+        NPU_CHECK_ERROR(AclrtMallocAlign32(event, eventMemSize, ACL_MEM_MALLOC_NORMAL_ONLY));
+        return AclrtMemSet(*event, eventMemSize, 0, eventMemSize);
     }
     if (func_ex == nullptr) {
         return func(event, flag);
@@ -1759,6 +1761,17 @@ aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo)
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtRepairError", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(deviceId, errorInfo);
+}
+
+aclError AclrtMemSet(void *devPtr, size_t maxCount, int32_t value, size_t count)
+{
+    typedef aclError (*AclrtMemSet)(void *, size_t, int32_t, size_t);
+    static AclrtMemSet func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtMemSet) GET_FUNC(aclrtMemset);
+    }
+    TORCH_CHECK(func, "Failed to find function aclrtMemset", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(devPtr, maxCount, value, count);
 }
 
 } // namespace acl
