@@ -79,8 +79,6 @@ NPU_EXTRA_FALLBACK_LIST = [
     _c10d_functional.wait_tensor.default,
     _dtensor.shard_dim_alltoall,
     _dtensor.shard_dim_alltoall.default,
-    _inductor_test.realize,
-    _inductor_test.realize.default,
     _quantized.wrapped_fbgemm_linear_fp16_weight.default,
     _quantized.wrapped_fbgemm_pack_gemm_matrix_fp16.default,
     associative_scan,  
