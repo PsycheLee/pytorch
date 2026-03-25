@@ -416,6 +416,10 @@ uint32_t GetStreamResLimit(NPUStream npu_stream, int32_t type)
 
 aclError UseStreamResInCurrentThread(aclrtStream stream)
 {
+    const std::string kUseStreamMinCannVersion = "8.3.RC1";
+    if (!IsGteCANNVersion(kUseStreamMinCannVersion, "CANN")) {
+        return ACL_ERROR_NONE;
+    }
     aclError err = c10_npu::acl::AclrtUseStreamResInCurrentThread(stream);
     NPU_CHECK_ERROR(err);
     return err;
