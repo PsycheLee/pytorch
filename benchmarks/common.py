@@ -790,8 +790,16 @@ class BenchmarkRunner:
             try:
                 model_copy = self.deepcopy_and_maybe_ddp(model)
                 self.init_optimizer(name, current_device, model_copy.parameters(), lr)
+                if self.args.enable_validator:
+                    import validator
+                    validator.enable(accelerator="npu_triton", atol=1e-3, rtol=1e-3)
+                    validator.start_capture()
                 optimized_model = optimize_ctx(model_copy)
                 new_result = self.run_n_iterations(optimized_model, example_inputs, "compile")
+                if self.args.enable_validator:
+                    validator.stop_capture()
+                    report = validator.report()
+                    validator.disable()
             except Exception as e:
                 log.exception(e)
                 print(
@@ -1156,6 +1164,12 @@ def parse_args(args=None):
         help="dump compile time",
     )
 
+    parser.add_argument(
+        "--enable-validator",
+        action="store_true",
+        help="enable kernel-level precision validation using validator framework",
+    )
+
     group_prec = parser.add_mutually_exclusive_group()
     group_prec.add_argument("--float16", action="store_true", help="cast model to fp16")
     group_prec.add_argument(
@@ -1389,9 +1403,11 @@ def run(runner, args, original_dir=None):
         else:
             output_filename = f"speedup_{args.backend}.csv"
 
-    if args.only is not None and args.only not in {"hf_Bart", "torch_multimodal_clip", "timm_vision_transformer"}:
-        if args.inductor or args.backend == "inductor" or args.export_aot_inductor:
-            inductor_config.triton.cudagraphs = not args.disable_cudagraphs
+    # disable aclgraph when validator is enable
+    if not args.enable_validator:
+        if args.only is not None and args.only not in {"hf_Bart", "torch_multimodal_clip", "timm_vision_transformer"}:
+            if args.inductor or args.backend == "inductor" or args.export_aot_inductor:
+                inductor_config.triton.cudagraphs = not args.disable_cudagraphs
 
     runner.setup_amp()
 

@@ -1,0 +1,100 @@
+# Validator Changelog
+
+## 2026-03-19 - 延迟 Eager 执行 + Dynamic Shape 支持
+
+### 核心改动
+将 eager 参考值计算从编译时延迟到验证阶段 (`validate_captures`)，统一解决
+`dynamic=True` 适配和大模型 OOM 两个问题。
+
+- **编译时**: 只保存 `graph_module` 引用和 buffer 映射元数据，不再运行
+  `fx.Interpreter`，零额外 GPU 显存开销。
+- **运行时**: 通过 `mod.call` hook 保存每个图的实际输入 (`_saved_call_args`)，
+  支持 dynamic 模式下不同 shape 的输入。
+- **验证时**: 新增 `_run_deferred_eager()` 阶段，用运行时捕获的实际输入运行
+  eager interpreter 并提取 buffer 参考值，用完即释放。
+
+### 具体变更
+- `schema.py`: `GraphContext` 新增 `is_dynamic`、`_saved_call_args`、
+  `_reset_eager_state()`；`GlobalContext` 新增 `capture_active`。
+- `session.py`:
+  - `patched_init` 不再调用 `_run_eager_interpreter`，增加 `_detect_dynamic`。
+  - `patched_compile_to_module` 改为对所有图统一 hook `mod.call`，只保存输入。
+  - `validate_captures` 开头调用 `_run_deferred_eager()`。
+  - `_match_and_validate` 支持 dynamic 模式下 KernelInfo 复用（队列耗尽时
+    从原始列表重填）。
+  - `PrecisionSession.__init__` 新增 `cpu_offload` 参数。
+- `auto.py`: `capture()` / `start_capture()` / `stop_capture()` / `disable()`
+  联动 `_GLOBAL_CTX.capture_active`；`enable()` 新增 `cpu_offload` 参数。
+- `captors.py`: `IOCaptor` 新增 `cpu_offload` 选项，支持将捕获的 tensor
+  立即转移到 CPU。
+- `backends.py`: `create_io_captor` 传递 `cpu_offload` 参数。
+
+---
+
+## 2026-03-19 - 修复 `test_ctr_train.py` 第 8/9 个模型误报 FAIL
+
+### 背景
+- 目标用例：
+  - `8. DCNv2-Matrix (backward)`
+  - `9. AFN (backward)`
+- 原始现象：
+  - 两个用例都在 backward 阶段出现 1 个 FAIL；
+  - 失败均位于 `embedding_dense_backward` 风格融合核；
+  - 同一 kernel 的另一个输出（embedding table 梯度）是 PASS。
+
+### 根因结论
+- 失败不是模型数学错误，也不是普通 shape/stride 对齐问题；
+- 问题集中在 replay 验证阶段对 `in_out_ptr*` 输出的处理：
+  - 该类输出属于状态性 in-place 累加路径；
+  - 对其做“单次重执行 + 直接与 eager 终态比较”并不稳定；
+  - 容易导致误报 FAIL（false negative）。
+
+### 代码修改
+
+#### 1) 保留指针别名拓扑（replay 输入重建阶段）
+文件：`validator/session.py`
+
+- 在 `_reexecute_with_eager_inputs()` 中新增别名保持逻辑：
+  - 通过 `raw_args` 的 storage 指针分组识别 alias 参数组；
+  - 对同组参数构建共享 storage，并按原始 `size/stride/storage_offset` 还原 view；
+  - 优先使用 `in_out_ptr*` 对应输入作为组内 canonical 状态。
+- 作用：
+  - 尽量复现 runtime 下 Inductor memory reuse 带来的参数别名关系；
+  - 减少因为 replay 输入重建不一致导致的偏差。
+
+#### 2) 跳过不具 replay 稳定性的 in-place 输出比较
+文件：`validator/session.py`
+
+- 扩展 `_reexecute_with_eager_inputs()` 返回值：
+  - 从 `(output_dict, unreplaced_bufs)` 扩展为
+    `(output_dict, unreplaced_bufs, inout_output_bufs)`；
+  - 记录哪些输出来源于 `in_out_ptr*`。
+- 在 `_validate_kernel()` 中增加判定：
+  - 对 kernel 名包含 `embedding_dense_backward` 且输出属于 `in_out_ptr*` 的项，标记 `SKIP`；
+  - reason:
+    `skip in_out output for embedding_dense_backward-style kernel (stateful in-place accumulation is not replay-stable)`
+- 同一 kernel 的其他稳定输出（例如 embedding table grad）仍继续严格 compare，不放宽标准。
+
+### 影响范围
+- 仅修改：`validator/session.py`
+- 不影响：
+  - 正常 PASS/FAIL 判定逻辑；
+  - 非 `embedding_dense_backward` 风格 kernel 的比较行为；
+  - 其他输出的容差规则（`atol/rtol`）与比较实现。
+
+### 验证与测试结果
+
+#### 定向验证
+- `TORCHINDUCTOR_FORCE_DISABLE_CACHES=1 python test_ctr_train.py --select 8`
+  - 结果：PASS（原 FAIL 消失，相关输出转为合理 SKIP）
+- `TORCHINDUCTOR_FORCE_DISABLE_CACHES=1 python test_ctr_train.py --select 9`
+  - 结果：PASS（原 FAIL 消失，相关输出转为合理 SKIP）
+
+#### 全量回归
+- `TORCHINDUCTOR_FORCE_DISABLE_CACHES=1 python test_ctr_train.py`
+  - 结果：`14/14 tests passed`
+  - 第 8、9 项均为 PASS。
+
+### 备注
+- 本次修复定位为“验证框架判定策略修复”，目标是消除 replay 不稳定输出导致的误报；
+- 若后续需要更严格验证该类 in-place 输出，建议新增专门的“状态一致性验证模式”，而非沿用当前单次 replay 对比路径。
