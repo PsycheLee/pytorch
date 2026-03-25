@@ -41,7 +41,6 @@ if is_xccl_available():
 
 logger = logging.getLogger("torch.distributed")
 origin_get_sequence_number_for_group = ProcessGroup._get_sequence_number_for_group
-origin_new_process_group_helper = dist_c10d._new_process_group_helper
 
 
 def _batch_isend_irecv(p2p_op_list):
@@ -412,21 +411,7 @@ def _patched_new_process_group_helper(
 
     This function is called with ``global_ranks_in_group == []`` for the default group.
     """
-
-    if str(backend).lower() == "threaded":
-        return origin_new_process_group_helper(
-            group_size=group_size,
-            group_rank=group_rank,
-            global_ranks_in_group=global_ranks_in_group,
-            backend=backend,
-            store=store,
-            group_name=group_name,
-            backend_options=backend_options,
-            timeout=timeout,
-            pg_tag=pg_tag,
-            device_id=device_id,
-            group_desc=group_desc,
-        )
+    
     _world = dist_c10d._world
 
     if group_name in _world.pg_names.values():
