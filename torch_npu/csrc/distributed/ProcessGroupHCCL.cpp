@@ -862,6 +862,11 @@ void ProcessGroupHCCL::WorkHCCL::handleException(ErrorHandlingMode errorHandling
         }
         C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.WorkHCCL.handleException");
 
+        // Record Hccl status with exception message if status save is enabled
+        if (status_save_enable) {
+            pg_->recordHcclStatus(status_save_path, true, true);
+        }
+
         if (SHOULD_TEAR_DOWN(errorHandling)) {
             auto tearDownMsg = c10::str(
                 "To avoid data inconsistency, we are taking the entire process down.");
