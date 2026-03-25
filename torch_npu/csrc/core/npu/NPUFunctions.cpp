@@ -19,6 +19,8 @@ static std::unordered_map<int8_t, aclrtContext> used_devices;
 std::recursive_mutex mtx;
 thread_local int targetDeviceIndex = -1;
 static uint32_t deterministic_level = 0;
+const std::string kUseStreamMinCannVersion = "8.3.RC1";
+const std::string kCannModule = "CANN";
 
 bool is_lazy_set_device()
 {
@@ -416,6 +418,9 @@ uint32_t GetStreamResLimit(NPUStream npu_stream, int32_t type)
 
 aclError UseStreamResInCurrentThread(aclrtStream stream)
 {
+    if (!IsGteCANNVersion(kUseStreamMinCannVersion, kCannModule)) {
+        return ACL_ERROR_NONE;
+    }
     aclError err = c10_npu::acl::AclrtUseStreamResInCurrentThread(stream);
     NPU_CHECK_ERROR(err);
     return err;
