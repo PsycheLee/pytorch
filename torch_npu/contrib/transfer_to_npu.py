@@ -53,12 +53,29 @@ cur_path = os.path.dirname(os.path.realpath(__file__))
 config_path = os.path.join(cur_path, 'apis_config.json')
 
 
-class _GeneratorProxy(torch.Generator):
+_OriginalGenerator = torch.Generator
 
-    def __new__(cls, device='cpu'):
-        device = _replace_cuda_to_npu_in_list([device], None)[0]
-        instance = super().__new__(cls, device)
-        return instance
+class _GeneratorProxyMeta(type(_OriginalGenerator)):
+
+    def __instancecheck__(cls, instance):
+        # parse_ir(...).node.ival("value") returns native torch._C.Generator.
+        return isinstance(instance, _OriginalGenerator) or super().__instancecheck__(instance)
+
+
+class _GeneratorProxy(_OriginalGenerator, metaclass=_GeneratorProxyMeta):
+
+    def __new__(cls, *args, **kwargs):
+        args_new = list(args)
+        args_new = _replace_cuda_to_npu_in_list(args_new, None)
+
+        kwargs_new = dict(kwargs)
+        device = kwargs_new.get('device', None)
+        if device is not None:
+            _replace_cuda_to_npu_in_kwargs(kwargs_new, 'device', device)
+
+        # Construct native Generator object and rely on __instancecheck__ for
+        # compatibility with existing isinstance(..., torch.Generator) checks.
+        return _OriginalGenerator(*args_new, **kwargs_new)
 
 
 class _EventProxy(torch.Event):
