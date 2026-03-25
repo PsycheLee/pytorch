@@ -255,6 +255,11 @@ typedef enum aclrtMemHandleType {
     ACL_MEM_HANDLE_TYPE_NONE = 0,
 } aclrtMemHandleType;
 
+typedef enum aclrtMemSharedHandleType {
+    ACL_MEM_SHARE_HANDLE_TYPE_DEFAULT = 0x1,
+    ACL_MEM_SHARE_HANDLE_TYPE_FABRIC = 0x2,
+} aclrtMemSharedHandleType;
+
 typedef struct aclrtPhysicalMemProp {
     aclrtMemHandleType handleType;
     aclrtMemAllocationType allocationType;
@@ -2088,6 +2093,34 @@ ACL_FUNC_VISIBILITY aclError aclrtDeviceTaskAbort(int32_t deviceId, uint32_t tim
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo *memUceInfoArray, size_t arraySize);
+
+ /**
+ * @ingroup AscendCL
+ * @brief share the handle that created by the process itself to other process
+ * @param [in] handle   mem handle created by aclrtMallocPhysical
+ * @param [in] flags  reserved param, must be 0
+ * @param [in] shareType  share type of shareableHandle
+ * @param [out] shareableHandle  shareable Handle
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtMemExportToShareableHandleV2(aclrtDrvMemHandle handle, uint64_t flags, 
+    aclrtMemSharedHandleType shareType, void *shareableHandle);  
+
+/**
+ * @ingroup AscendCL
+ * @brief import a mem allocation from a shareable Handle
+ * @param [in] shareableHandle  shareable Handle
+ * @param [in] shareType  share type of shareableHandle
+ * @param [in] flags  reserved param, must be 0
+ * @param [out] handle handle in the process
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtMemImportFromShareableHandleV2(void *shareableHandle, 
+    aclrtMemSharedHandleType shareType, uint64_t flags, aclrtDrvMemHandle *handle);
 
 /**`
  * @ingroup AscendCL

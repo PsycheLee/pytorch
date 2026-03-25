@@ -98,6 +98,8 @@ LOAD_FUNCTION(aclrtIpcMemClose)
 LOAD_FUNCTION(aclrtMemExportToShareableHandle)
 LOAD_FUNCTION(aclrtMemSetPidToShareableHandle)
 LOAD_FUNCTION(aclrtMemImportFromShareableHandle)
+LOAD_FUNCTION(aclrtMemExportToShareableHandleV2)
+LOAD_FUNCTION(aclrtMemImportFromShareableHandleV2)
 LOAD_FUNCTION(aclrtDeviceGetBareTgid)
 LOAD_FUNCTION(aclrtGetDeviceResLimit)
 LOAD_FUNCTION(aclrtSetDeviceResLimit)
@@ -1355,6 +1357,34 @@ aclError AclrtMemImportFromShareableHandle(uint64_t shareableHandle, int32_t dev
 
     TORCH_CHECK(func, "Failed to find function aclrtMemImportFromShareableHandle", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(shareableHandle, deviceId, handle);
+}
+
+aclError AclrtMemExportToShareableHandleV2(aclrtDrvMemHandle handle, uint64_t flags, aclrtMemSharedHandleType shareType, void *shareableHandle)
+{
+    ACL_CALL_LOG("aclrtMemExportToShareableHandleV2", "handle=" << handle << ", flags=" << flags
+             << ", shareType=" << shareType << ", shareableHandle=" << shareableHandle);
+    typedef aclError (*AclrtMemExportToShareableHandleV2)(aclrtDrvMemHandle, uint64_t, aclrtMemSharedHandleType, void *);
+    static AclrtMemExportToShareableHandleV2 func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtMemExportToShareableHandleV2) GET_FUNC(aclrtMemExportToShareableHandleV2);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtMemExportToShareableHandleV2", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(handle, flags, shareType, shareableHandle);
+}
+
+aclError AclrtMemImportFromShareableHandleV2(void *shareableHandle, aclrtMemSharedHandleType shareType, uint64_t flags, aclrtDrvMemHandle *handle)
+{
+    ACL_CALL_LOG("aclrtMemImportFromShareableHandleV2", "shareableHandle=" << shareableHandle
+             << ", shareType=" << shareType << ", flags=" << flags << ", handle=" << handle);
+    typedef aclError (*AclrtMemImportFromShareableHandleV2)(void *, aclrtMemSharedHandleType, uint64_t, aclrtDrvMemHandle *);
+    static AclrtMemImportFromShareableHandleV2 func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtMemImportFromShareableHandleV2) GET_FUNC(aclrtMemImportFromShareableHandleV2);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtMemImportFromShareableHandleV2", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(shareableHandle, shareType, flags, handle);
 }
 
 aclError AclrtDeviceGetBareTgid(int32_t *pid)

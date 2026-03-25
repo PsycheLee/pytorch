@@ -78,6 +78,22 @@ def _typed_storage_release_ipc_counter_npu(*args, device: Union[str, torch.devic
     return torch.UntypedStorage._release_ipc_counter_npu(*args, **kwargs)
 
 
+def _share_pin_(self, *args, **kwargs):
+    return torch_npu._C._share_pin_(self, *args, **kwargs)
+
+
+def _typed_storage_share_pin_(self, *args, **kwargs):
+    return self._untyped_storage._share_pin_(*args, **kwargs)
+
+
+def _new_shared_pin(*args, **kwargs):
+    return torch_npu._C._new_shared_pin(*args, **kwargs)
+
+
+def _typed_storage_new_shared_pin(*args, **kwargs):
+    return torch.UntypedStorage._new_shared_pin(*args, **kwargs)
+
+
 def _add_storage_methods():
     torch.storage.UntypedStorage.cpu = _cpu
     torch.storage.TypedStorage._deepcopy = _deepcopy
@@ -88,3 +104,8 @@ def _add_storage_methods():
     setattr(torch.TypedStorage, "_share_npu_", _typed_storage_share_npu_)
     setattr(torch.TypedStorage, "_new_shared_npu", _typed_storage_new_shared_npu)
     setattr(torch.TypedStorage, "_release_ipc_counter_npu", _typed_storage_release_ipc_counter_npu)
+
+    setattr(torch.UntypedStorage, "_share_pin_", _share_pin_)
+    setattr(torch.UntypedStorage, "_new_shared_pin", _new_shared_pin)
+    setattr(torch.TypedStorage, "_share_pin_", _typed_storage_share_pin_)
+    setattr(torch.TypedStorage, "_new_shared_pin", _typed_storage_new_shared_pin)

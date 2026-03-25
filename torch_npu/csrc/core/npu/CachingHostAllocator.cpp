@@ -21,6 +21,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <sstream>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -40,6 +41,11 @@ namespace at_npu::native {
 constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded to at least 512 bytes
 constexpr size_t segmentSize = 20971520;              // segment size 20M
 constexpr size_t deviceTotalSize = 68719476736;       // 64 GB
+
+static char SHAREABLE_HANDLE_VERSION = 1;
+enum ShareablePinHandleType : char {
+    SHAREABLE_PIN_EXPANDABLE = 'p'
+};
 
 struct ExpandableBlock;
 using Comparison = bool (*)(const ExpandableBlock *, const ExpandableBlock *);
@@ -191,6 +197,16 @@ public:
     virtual void resetHostPeakStats()
     {
         resetPeakStats();
+    }
+
+    virtual ShareableHandle shareIpcHandle(void* ptr)
+    {
+        TORCH_CHECK(false, "shareIpcHandle not supported for this allocator");
+    }
+
+    virtual std::shared_ptr<void> getIpcPinPtr(const std::string& handle)
+    {
+        TORCH_CHECK(false, "getIpcPinPtr not supported for this allocator");
     }
 
 private:
@@ -345,12 +361,14 @@ struct SegmentRange {
 };
 
 struct ExpandableSegment {
-    explicit ExpandableSegment(size_t size) : segment_size_(size)
+    explicit ExpandableSegment(size_t size, size_t max_handles = 0) : max_handles_(max_handles), segment_size_(size)
     {
         // we allocate enough address space for 1 1/8 the total memory on the NPU.
         // This allows for some cases where we have to unmap pages earlier in the
         // segment to put them at the end.
-        max_handles_ = numSegments(deviceTotalSize + deviceTotalSize / 8);
+        if (max_handles_ == 0) {
+            max_handles_ = numSegments(deviceTotalSize + deviceTotalSize / 8);
+        }
 
         NPU_CHECK_ERROR(
             c10_npu::acl::AclrtReserveMemAddress(&ptr_, segment_size_ * max_handles_, 0, nullptr, 1, nullptr));
@@ -436,6 +454,50 @@ struct ExpandableSegment {
         ASCEND_LOGD("NPUExpandableHostAllocator free by AclrtReleaseMemAddress");
     }
 
+    struct ShareHeader {
+        size_t segment_size;
+        size_t num_handles;
+    };
+
+    SegmentRange share(SegmentRange range, std::ostream& buf)
+    {
+        auto begin = segmentLeft(range.ptr);
+        auto end = segmentRight(range.ptr + range.size);
+        ShareHeader header{segment_size_, end - begin};
+        buf.write((const char*)&header, sizeof(ShareHeader));
+        for (auto i = begin; i < end; i++) {
+            auto& handle = handles_.at(i).value();
+            if (!handle.shareableHandle) {
+                uint64_t shareableHandle = 0;
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtMemExportToShareableHandleV2(
+                    handle.handle, ACL_RT_VMM_EXPORT_FLAG_DISABLE_PID_VALIDATION, ACL_MEM_SHARE_HANDLE_TYPE_DEFAULT, &shareableHandle));
+                handle.shareableHandle = shareableHandle;
+            }
+            uint64_t shandle = *handle.shareableHandle;
+            buf.write((const char*)&shandle, sizeof(uint64_t));
+        }
+        return rangeFromHandles(begin, end);
+    }
+
+    static std::unique_ptr<ExpandableSegment> fromShared(
+        std::istream& buf)
+    {
+        ShareHeader header{};
+        buf.read((char*)&header, sizeof(ShareHeader));
+        auto segment = std::make_unique<ExpandableSegment>(header.segment_size, header.num_handles);
+        for (size_t i = 0; i < header.num_handles; i++) {
+            uint64_t shareableHandle = 0;
+            buf.read((char*)&shareableHandle, sizeof(uint64_t));
+
+            aclrtDrvMemHandle handle;
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtMemImportFromShareableHandleV2(
+                reinterpret_cast<void*>(shareableHandle), ACL_MEM_SHARE_HANDLE_TYPE_DEFAULT, 0, &handle));
+            segment->handles_.emplace_back(Handle{handle, shareableHandle});
+        }
+        segment->mapAndSetAccess(0, header.num_handles);
+        return segment;
+    }
+
 private:
     void unmapHandles(size_t begin, size_t end)
     {
@@ -491,11 +553,21 @@ private:
         return {ptr() + segment_size_ * begin, segment_size_ * (end - begin)};
     }
 
+    void mapAndSetAccess(size_t begin, size_t end)
+    {
+        for (size_t i = begin; i < end; i++) {
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem(static_cast<char *>(ptr_) + i * segment_size_, segment_size_, 0,
+                handles_.at(i).value().handle, 0, nullptr));
+        }
+        ASCEND_LOGD("NPUExpandableHostAllocator mapAndSetAccess: segment_size=%zu", segment_size_);
+    }
+
     void *ptr_{};
     size_t max_handles_{};
     size_t segment_size_{};
     struct Handle {
         aclrtDrvMemHandle handle;
+        std::optional<uint64_t> shareableHandle;
     };
     std::vector<std::optional<Handle>> handles_;
 };
@@ -642,12 +714,104 @@ public:
         return false;
     }
 
+    ShareableHandle shareIpcHandle(void* ptr)
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+
+        auto it = ptr_to_block_.find(ptr);
+        TORCH_CHECK(it != ptr_to_block_.end(), "Invalid pointer");
+
+        auto* block = it->second;
+        std::ostringstream ss;
+        ss.put(SHAREABLE_HANDLE_VERSION);
+        ptrdiff_t offset = 0;
+
+        ss.put(SHAREABLE_PIN_EXPANDABLE);
+        auto full_range = block->expandable_segment_->share(
+            SegmentRange(block->ptr_, block->size_), ss);
+        offset = (char*)block->ptr_ - (char*)full_range.ptr;
+
+        return {offset, ss.str()};
+    }
+
+    std::shared_ptr<void> getIpcPinPtr(const std::string& handle)
+    {
+        std::lock_guard<std::mutex> lock(ipc_pin_mutex_);
+
+        auto iter = ipc_pin_handle_map_.find(handle);
+        if (iter != ipc_pin_handle_map_.end()) {
+            auto devptr = iter->second.wp_.lock();
+            TORCH_INTERNAL_ASSERT(devptr, "entry in cache has missing shared_ptr");
+            return devptr;
+        }
+
+        auto inserted = ipc_pin_handle_map_.insert(
+            iter,
+            {handle,
+            PinMemHandleCacheEntry(handle)});
+        auto sp = std::shared_ptr<void>(
+            inserted->second.ptr(), [handle, this](void* ptr) {
+                std::unique_lock<std::mutex> deleter_lock(ipc_pin_mutex_);
+
+                auto it = ipc_pin_handle_map_.find(handle);
+                TORCH_INTERNAL_ASSERT(it != ipc_pin_handle_map_.end());
+                auto entry = std::move(it->second);
+                ipc_pin_handle_map_.erase(it);
+
+                deleter_lock.unlock();
+                entry.clear();
+            });
+        inserted->second.wp_ = sp;
+        return sp;
+    }
+
 private:
+    struct PinMemHandleCacheEntry {
+        PinMemHandleCacheEntry(const std::string& handle)
+        {
+            std::istringstream ss(handle);
+            char version = 0;
+            ss.get(version);
+            char type = 0;
+            ss.get(type);
+
+            TORCH_CHECK(type == SHAREABLE_PIN_EXPANDABLE, "Invalid pin memory IPC handle type");
+            TORCH_CHECK(
+                version <= SHAREABLE_HANDLE_VERSION,
+                "received sharable handle from a future version of torch that this version does not know how to handle");
+
+            expandable_segment_ = ExpandableSegment::fromShared(ss).release();
+        }
+
+        void clear()
+        {
+            if (expandable_segment_) {
+                delete expandable_segment_;
+                expandable_segment_ = nullptr;
+            }
+        }
+
+        void* ptr()
+        {
+            if (expandable_segment_) {
+                return expandable_segment_->ptr();
+            }
+            return nullptr;
+        }
+
+        ExpandableSegment* expandable_segment_{nullptr};
+        std::weak_ptr<void> wp_;
+    };
+
     BlockPool blocks_pool;
 
     std::mutex mutex;
 
     std::mutex stats_mutex_;
+
+    std::mutex ipc_pin_mutex_;
+
+    ska::flat_hash_map<std::string, PinMemHandleCacheEntry> ipc_pin_handle_map_;
 
     // allocated or in use by a stream
     ska::flat_hash_map<void *, ExpandableBlock *> ptr_to_block_;
@@ -1245,6 +1409,16 @@ REGISTER_HOST_ALLOCATOR(
 bool ptr_exist(void* ptr)
 {
     return getNPUCachingHostAllocator().impl_->ptr_check(ptr);
+}
+
+ShareableHandle shareIpcHandle(void* ptr)
+{
+    return getNPUCachingHostAllocator().impl_->shareIpcHandle(ptr);
+}
+
+std::shared_ptr<void> getIpcPinPtr(const std::string& handle)
+{
+    return getNPUCachingHostAllocator().impl_->getIpcPinPtr(handle);
 }
 
 // the host memory is not allocated by malloc

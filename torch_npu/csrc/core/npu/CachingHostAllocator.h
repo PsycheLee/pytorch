@@ -36,6 +36,14 @@ inline TORCH_NPU_API c10::Allocator* getCachingHostAllocator() {
     return at::getHostAllocator(at::kPrivateUse1);
 }
 
+struct ShareableHandle {
+    ptrdiff_t offset;
+    std::string handle;
+};
+
+ShareableHandle shareIpcHandle(void* ptr);
+std::shared_ptr<void> getIpcPinPtr(const std::string& handle);
+
 inline TORCH_NPU_API aclError CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream) {
     return at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap());
 }
