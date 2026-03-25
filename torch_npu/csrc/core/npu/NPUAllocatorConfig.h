@@ -41,6 +41,11 @@ namespace c10_npu {
                 return instance().m_pinned_mem_register;
             }
 
+            static bool pinned_use_npu_host_register()
+            {
+                return instance().m_pinned_use_npu_host_register;
+            }
+
             static size_t base_addr_aligned_size()
             {
                 return instance().m_base_addr_aligned_size;
@@ -86,6 +91,8 @@ namespace c10_npu {
 
             bool m_pinned_mem_register;
 
+            bool m_pinned_use_npu_host_register;
+
             bool set_expandable_segments_flag = false;
 
             size_t m_base_addr_aligned_size = kAlignRoundLarge;
@@ -104,6 +111,7 @@ namespace c10_npu {
                   m_expandable_segments(false),
                   m_pin_memory_expandable_segments(false),
                   m_pinned_mem_register(false),
+                  m_pinned_use_npu_host_register(false),
                   m_base_addr_aligned_size(kAlignRoundLarge),
                   m_segment_size_mb(0),
                   m_roundup_power2_divisions(kRoundUpPowerOfTwoIntervals, 0)
@@ -132,6 +140,8 @@ namespace c10_npu {
             size_t parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i);
 
             size_t parseMultiStreamLazyReclaim(const std::vector<std::string> &config, size_t i);
+
+            size_t parsePinnedUseNpuHostRegister(const std::vector<std::string> &config, size_t i);
         };
     } // namespace NPUCachingAllocator
 } // namespace c10_npu

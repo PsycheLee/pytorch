@@ -138,6 +138,7 @@ __all__ = [
     "are_compatible_impl_enabled",
     "NpuGraphOpHandler",
     "register_npu_graph_handler",
+    "npurt",
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -631,6 +632,35 @@ def are_compatible_impl_enabled():
     compatible_value = torch_npu._C._npu_getOption("TORCH_NPU_USE_COMPATIBLE_IMPL")
     return compatible_value is not None and compatible_value.decode() == "1"
 
+def npurt():
+    r"""Returns the NPU runtime API module (_npurt). The NPU
+    runtime API is the low-level API for interacting with the NPU
+    driver.
+
+    .. note::
+        This function requires NPU to be initialized. It will initialize
+        NPU if it hasn't been already.
+
+    Returns:
+        module: The NPU runtime API module (_npurt).
+
+    Raises:
+        AssertionError: If PyTorch is not compiled with NPU support or if libnpurt functions are unavailable.
+
+    Example:
+        >>> from torch_npu.npu import npurt, check_error
+        >>> # Example: Registering host memory
+        >>> t = torch.ones(20)
+        >>> r = npurt().cudaHostRegister(t.data_ptr(), t.numel() * t.element_size(), 0)
+        >>> # Example: Unregistering host memory
+        >>> r = npurt().cudaHostUnregister(t.data_ptr())
+    """
+    _lazy_init()
+    if not hasattr(torch_npu._C, '_npurt'):
+        raise AssertionError(
+            "libnpurt functions unavailable. It looks like you have a broken build?"
+        )
+    return torch_npu._C._npurt
 
 class _NPUBase:
     is_npu = True

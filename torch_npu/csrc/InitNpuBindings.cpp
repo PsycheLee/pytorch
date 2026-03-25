@@ -27,6 +27,7 @@
 #include "torch_npu/csrc/profiler/python/combined_traceback.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
+#include "torch_npu/csrc/npu/shared/npurt.cpp"
 #endif
 
 PyObject* module;
@@ -217,6 +218,7 @@ PyObject* initModule()
     torch::installCapturedTracebackPython();
     torch_npu::installCapturedTracebackPython();
     torch_npu::profiler::initMstx(module);
+    torch_npu::npu::shared::initNpurtBindings(module);
     return module;
 }
 
