@@ -10,7 +10,7 @@ if [ -e "${path}"/testfiles_synchronized.txt ]; then
      # shellcheck disable=SC2002
      cat "${path}"/testfiles_synchronized.txt | while IFS= read -r line; do
          if [ "${line}" != "" ]; then
-             cp -rf "${path}"/temp_tests/pytorch/"${line}" "${line}"
+             cp -rnf "${path}"/temp_tests/pytorch/"${line}" "${line}"
          fi
      done
 fi
@@ -18,7 +18,7 @@ if [ -e "${path}"/testfolder_synchronized.txt ]; then
      # shellcheck disable=SC2002
      cat "${path}"/testfolder_synchronized.txt | while IFS= read -r line; do
           if [ "${line}" != "" ]; then
-               cp -rf "${path}"/temp_tests/pytorch/"${line}" "${line%/*}"
+               cp -rnf "${path}"/temp_tests/pytorch/"${line}" "${line%/*}"
           fi
      done
 fi
