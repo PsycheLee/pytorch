@@ -52,8 +52,22 @@ is_available = torch.cuda.is_available
 cur_path = os.path.dirname(os.path.realpath(__file__))
 config_path = os.path.join(cur_path, 'apis_config.json')
 
+# Keep a stable handle to the original C++ Generator type so isinstance checks
+# continue to work after torch.Generator is replaced by a proxy.
+_ORIGINAL_GENERATOR_CLS = getattr(torch, '_npu_original_generator_cls', torch.Generator)
+setattr(torch, '_npu_original_generator_cls', _ORIGINAL_GENERATOR_CLS)
 
-class _GeneratorProxy(torch.Generator):
+
+class _GeneratorProxyMeta(type):
+
+    def __instancecheck__(cls, instance):
+        return isinstance(instance, _ORIGINAL_GENERATOR_CLS) or super().__instancecheck__(instance)
+
+    def __subclasscheck__(cls, subclass):
+        return issubclass(subclass, _ORIGINAL_GENERATOR_CLS) or super().__subclasscheck__(subclass)
+
+
+class _GeneratorProxy(_ORIGINAL_GENERATOR_CLS, metaclass=_GeneratorProxyMeta):
 
     def __new__(cls, device='cpu'):
         device = _replace_cuda_to_npu_in_list([device], None)[0]
