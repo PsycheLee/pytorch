@@ -5,16 +5,17 @@
 ## 使用约束
 
 > [!NOTE]
-> -   若用户训练脚本中包含NPU平台不支持的**amp\_C**模块，需要用户手动删除后再进行训练。
-> -   由于转换后的脚本与原始脚本平台不一致，迁移后的脚本在调试运行过程中可能会由于算子差异等原因而抛出异常，导致进程终止，该类异常需要用户根据异常信息进一步调试解决。
+>
+> - 若用户训练脚本中包含NPU平台不支持的**amp\_C**模块，需要用户手动删除后再进行训练。
+> - 由于转换后的脚本与原始脚本平台不一致，迁移后的脚本在调试运行过程中可能会由于算子差异等原因而抛出异常，导致进程终止，该类异常需要用户根据异常信息进一步调试解决。
 
 ## 使用方法
 
 使用命令行方式进行工具迁移的核心步骤如下：
 
-1.  环境准备。
-    1.  安装开发套件Ascend-cann-toolkit。具体操作请参考《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/canncommercial/850/softwareinst/instg/instg_0000.html?Mode=PmIns&InstallType=netconda&OS=openEuler&Software=cannToolKit)》（商用版）或《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/softwareinst/instg/instg_0000.html?Mode=PmIns&InstallType=netconda&OS=openEuler&Software=cannToolKit)》（社区版）。
-    2.  须安装如下依赖（以root用户安装为例，非root用户需加--user参数）。
+1. 环境准备。
+    1. 安装开发套件Ascend-cann-toolkit。具体操作请参考《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/canncommercial/850/softwareinst/instg/instg_0000.html?Mode=PmIns&InstallType=netconda&OS=openEuler&Software=cannToolKit)》（商用版）或《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/softwareinst/instg/instg_0000.html?Mode=PmIns&InstallType=netconda&OS=openEuler&Software=cannToolKit)》（社区版）。
+    2. 须安装如下依赖（以root用户安装为例，非root用户需加--user参数）。
 
         ```shell
         pip3 install pandas         # pandas版本号需大于或等于1.2.4
@@ -23,13 +24,13 @@
         pip3 install jedi           # 用于跨文件解析，建议安装
         ```
 
-2.  进入迁移工具所在路径。
+2. 进入迁移工具所在路径。
 
     ```shell
     cd Ascend-cann-toolkit安装目录/cann/tools/ms_fmk_transplt/
     ```
 
-3.  进入分析迁移工具所在路径，执行脚本迁移任务。
+3. 进入分析迁移工具所在路径，执行脚本迁移任务。
 
     ```shell
     ./pytorch_gpu2npu.sh -i 原始脚本路径 -o 脚本迁移结果输出路径 -v 原始脚本框架版本 [-s] [distributed -m 训练脚本的入口文件 -t 目标模型变量名]
@@ -59,7 +60,6 @@
     |distributed|&#8226; 将GPU单卡脚本迁移为NPU多卡脚本，仅支持使用torch.utils.data.DataLoader方式加载数据的场景，具体可参考《CANN 分析迁移工具用户指南》中的“迁移训练 > 典型案例 > 使用torch.utils.data.DataLoader方式加载数据的场景说明”章节。指定此参数时，才可以指定-t/--target_model参数。</br>&#8226; -m，--main：训练脚本的入口Python文件，必选。</br>&#8226; -t，--target_model：待迁移脚本中的实例化模型变量名，默认为“model”，可选。如果变量名不为"model"时，则需要配置此参数，例如"my_model = Model()"，需要配置为-t my_model。|-|
     |-h</br>--help|显示帮助信息。|-|
 
-
 ## 注意事项
 
 如果迁移时启用了“distributed“参数，想将GPU单卡脚本迁移为NPU多卡脚本，需进行如下操作获取结果文件：
@@ -68,7 +68,7 @@
 >
 > 将GPU单卡脚本迁移为NPU多卡脚本之后，若原模型训练命令中包含指定卡号进行单卡运行的参数（如`--gpu`），需要删除该参数，以确保多卡运行不失效。
 
-1.  训练脚本语句替换。
+1. 训练脚本语句替换。
 
     将执行迁移命令后生成的`run_distributed_npu.sh`文件中的p`lease input your shell script here`语句替换成模型原来的训练shell脚本。例如将`please input your shell script here`替换为模型训练命令`bash  _model_train_script.sh _--data_path  _data_path_`。
 
@@ -104,14 +104,13 @@
     |DEVICE_ID|指定调用的device_id|
     |RANK_ID|指定调用卡的逻辑ID|
 
-
-2.  替换后，进入脚本所在目录执行如下命令，会生成指定NPU的log日志。
+2. 替换后，进入脚本所在目录执行如下命令，会生成指定NPU的log日志。
 
     ```shell
     bash run_distributed_npu.sh
     ```
 
-3.  查看结果文件。
+3. 查看结果文件。
 
     脚本迁移完成后，进入脚本迁移结果输出路径查看结果文件。以GPU单卡脚本迁移为NPU多卡脚本为例，结果文件包含以下内容：
 
@@ -127,4 +126,3 @@
     ```
 
 更多命令行方式工具迁移内容，请参见《[CANN 分析迁移工具用户指南](https://www.hiascend.com/document/detail/zh/canncommercial/850/devaids/migrationtools/atlasfmkt_16_0001.html)》。
-

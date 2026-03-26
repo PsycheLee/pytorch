@@ -141,6 +141,7 @@
 
 glibc可以通过Tunables参数来设置malloc使用大页，注意该特性对glibc的版本有要求，可通过ldd --version命令确认当前glibc版本。
 
+**表2** glibc版本及启动方式
 |glibc版本|启用方式|
 |--|--|
 |2.28到2.34之间（不包括2.34）|1. 首先需要额外安装libhugetlbfs库。<br>2. 安装完成后通过命令find /usr -name "libhugetlbfs.so*寻找对应动态库路径。一般在/usr/lib64/libhugetlbfs.so路径下，然后执行以下命令：<br>export HUGETLB_MORECORE=yes<br>export LD_PRELOAD=/usr/lib64/libhugetlbfs.so<br>glibc版本低于2.34（不包括2.34）只能通过libhugetlbfs库的能力使用标准大页。|
@@ -196,12 +197,12 @@ tmpfs大页（也称为临时文件系统大页）是指在临时文件系统（
 
 3.  EulerOS使用该特性需要额外配置启动项参数exec_hugepages，具体修改启动项配置可参考“[使能OS开启标准大页内存](#开启大页内存池)”中的“永久启用标准大页内存池”章节。
 
-    **表 1:** 软件版本要求
+    **表 3** 软件版本要求
 
-|操作系统名称|软件版本要求|
-|--|--|
-|OpenEuler|操作系统版本：openEuler-22.03-LTS-SP1、openEuler-22.03-LTS-SP3、openEuler-22.03-LTS-SP4<br>上述OS版本对应软件版本要求均为，glibc版本和glibc-devel版本大于等于2.34-h157 。|
-|EulerOS|操作系统版本：eulerosv2r10、eulerosv2r11、eulerosv2r12、eulerosv2r13<br>&#8226; eulerosv2r10对应glibc和glibc-devel的版本号为大于等于2.28-63.h52。<br>&#8226; eulerosv2r11对应glibc和glibc-devel的版本号为大于等于2.34-70.h8。<br>&#8226; eulerosv2r12对应glibc和glibc-devel的版本号为大于等于2.34-105.h1。<br>&#8226; eulerosv2r13对应glibc和glibc-devel的版本号为大于等于2.34-143.h3。|
+    |操作系统名称|软件版本要求|
+    |--|--|
+    |OpenEuler|操作系统版本：openEuler-22.03-LTS-SP1、openEuler-22.03-LTS-SP3、openEuler-22.03-LTS-SP4<br>上述OS版本对应软件版本要求均为，glibc版本和glibc-devel版本大于等于2.34-h157 。|
+    |EulerOS|操作系统版本：eulerosv2r10、eulerosv2r11、eulerosv2r12、eulerosv2r13<br>&#8226; eulerosv2r10对应glibc和glibc-devel的版本号为大于等于2.28-63.h52。<br>&#8226; eulerosv2r11对应glibc和glibc-devel的版本号为大于等于2.34-70.h8。<br>&#8226; eulerosv2r12对应glibc和glibc-devel的版本号为大于等于2.34-105.h1。<br>&#8226; eulerosv2r13对应glibc和glibc-devel的版本号为大于等于2.34-143.h3。|
 
 > [!CAUTION]
 > 
