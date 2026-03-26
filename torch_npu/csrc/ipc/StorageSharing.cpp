@@ -296,7 +296,8 @@ static PyObject* THNPStorage_isShared(PyObject* self, PyObject* arg)
         Py_RETURN_TRUE;
     }
     if (storage.device_type() == at::kCPU) {
-        if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
+        if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments() &&
+            at_npu::native::ptr_exist(storage.mutable_data())) {
             Py_RETURN_TRUE;
         }
     }
@@ -318,6 +319,8 @@ static PyObject* THNPStorage_sharePin(PyObject* self, PyObject* args)
     TORCH_CHECK(
         c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments(),
         "_share_pin_: only available when pin_memory_expandable_segments is true.", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(at_npu::native::ptr_exist(storage.mutable_data()),
+        "_share_pin_: only available when storage allocated by NPUCachingHostAllocatorImpl", PTA_ERROR(ErrCode::PARAM));
 
     int local_device = c10_npu::GetLocalDevice();
     TORCH_CHECK(local_device >= 0,

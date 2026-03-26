@@ -272,6 +272,10 @@ def _npu_reduce_storage(storage):
         raise RuntimeError(
             "Cannot pickle NPU storage; try pickling a NPU tensor instead"
         )
+    elif storage.is_pinned() and storage.is_shared():
+        raise RuntimeError(
+            "Cannot pickle pin storage; try pickling a pin tensor instead"
+        )
     elif get_sharing_strategy() == "file_system":
         metadata = storage._share_filename_cpu_()
         cache_key = metadata[1]
