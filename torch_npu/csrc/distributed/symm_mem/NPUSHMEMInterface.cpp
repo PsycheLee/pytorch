@@ -29,6 +29,14 @@ LOAD_FUNCTION(shmem_malloc)
 LOAD_FUNCTION(shmem_free)
 LOAD_FUNCTION(shmem_ptr)
 LOAD_FUNCTION(shmem_finalize)
+LOAD_FUNCTION(aclshmemx_putmem_on_stream)
+LOAD_FUNCTION(shmemx_putmem_on_stream)
+LOAD_FUNCTION(aclshmemx_getmem_on_stream)
+LOAD_FUNCTION(shmemx_getmem_on_stream)
+LOAD_FUNCTION(aclshmem_putmem)
+LOAD_FUNCTION(shmem_putmem)
+LOAD_FUNCTION(aclshmem_getmem)
+LOAD_FUNCTION(shmem_getmem)
 
 int32_t Aclshmemx_set_conf_store_tls(bool enable, const char *tls_info, const uint32_t tls_info_len)
 {
@@ -205,6 +213,66 @@ int Aclshmem_finalize(void)
     TORCH_CHECK(shmem_finalize_func, "Failed to find function ",
         "aclshmem_finalize or shmem_finalize", PTA_ERROR(ErrCode::NOT_FOUND));
     return shmem_finalize_func();
+}
+
+void Aclshmemx_putmem_on_stream(void *dst, void *src, size_t elem_size, int32_t pe, void *stream)
+{
+    typedef void (*ShmemApiFuncOnStream)(void *, void *, size_t, int32_t, void *);
+    static ShmemApiFuncOnStream shmem_putmem_on_stream_func = nullptr;
+    if (shmem_putmem_on_stream_func == nullptr) {
+        shmem_putmem_on_stream_func = (ShmemApiFuncOnStream)GET_FUNC(aclshmemx_putmem_on_stream);
+    }
+    if (shmem_putmem_on_stream_func == nullptr) {
+        shmem_putmem_on_stream_func = (ShmemApiFuncOnStream)GET_FUNC(shmemx_putmem_on_stream);
+    }
+    if (shmem_putmem_on_stream_func != nullptr) {
+        shmem_putmem_on_stream_func(dst, src, elem_size, pe, stream);
+        return;
+    }
+
+    // Backward compatibility: older shmem may only expose blocking putmem API.
+    typedef void (*ShmemApiFunc)(void *, void *, size_t, int32_t);
+    static ShmemApiFunc shmem_putmem_func = nullptr;
+    if (shmem_putmem_func == nullptr) {
+        shmem_putmem_func = (ShmemApiFunc)GET_FUNC(aclshmem_putmem);
+    }
+    if (shmem_putmem_func == nullptr) {
+        shmem_putmem_func = (ShmemApiFunc)GET_FUNC(shmem_putmem);
+    }
+    TORCH_CHECK(shmem_putmem_func, "Failed to find function ",
+        "aclshmemx_putmem_on_stream/shmemx_putmem_on_stream or aclshmem_putmem/shmem_putmem",
+        PTA_ERROR(ErrCode::NOT_FOUND));
+    shmem_putmem_func(dst, src, elem_size, pe);
+}
+
+void Aclshmemx_getmem_on_stream(void *dst, void *src, size_t elem_size, int32_t pe, void *stream)
+{
+    typedef void (*ShmemApiFuncOnStream)(void *, void *, size_t, int32_t, void *);
+    static ShmemApiFuncOnStream shmem_getmem_on_stream_func = nullptr;
+    if (shmem_getmem_on_stream_func == nullptr) {
+        shmem_getmem_on_stream_func = (ShmemApiFuncOnStream)GET_FUNC(aclshmemx_getmem_on_stream);
+    }
+    if (shmem_getmem_on_stream_func == nullptr) {
+        shmem_getmem_on_stream_func = (ShmemApiFuncOnStream)GET_FUNC(shmemx_getmem_on_stream);
+    }
+    if (shmem_getmem_on_stream_func != nullptr) {
+        shmem_getmem_on_stream_func(dst, src, elem_size, pe, stream);
+        return;
+    }
+
+    // Backward compatibility: older shmem may only expose blocking getmem API.
+    typedef void (*ShmemApiFunc)(void *, void *, size_t, int32_t);
+    static ShmemApiFunc shmem_getmem_func = nullptr;
+    if (shmem_getmem_func == nullptr) {
+        shmem_getmem_func = (ShmemApiFunc)GET_FUNC(aclshmem_getmem);
+    }
+    if (shmem_getmem_func == nullptr) {
+        shmem_getmem_func = (ShmemApiFunc)GET_FUNC(shmem_getmem);
+    }
+    TORCH_CHECK(shmem_getmem_func, "Failed to find function ",
+        "aclshmemx_getmem_on_stream/shmemx_getmem_on_stream or aclshmem_getmem/shmem_getmem",
+        PTA_ERROR(ErrCode::NOT_FOUND));
+    shmem_getmem_func(dst, src, elem_size, pe);
 }
 
 } // namespace symmetric_memory
