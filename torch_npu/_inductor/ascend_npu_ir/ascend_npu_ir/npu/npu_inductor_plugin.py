@@ -42,7 +42,8 @@ from torch._inductor.scheduler import (
     ExternKernelSchedulerNode,
     NopKernelSchedulerNode,
     WhyNoFuse,
-    MemoryDep
+    MemoryDep,
+    StarDep,
     )
 from torch._decomp import decomposition_table
 from torch.utils import _triton
@@ -245,6 +246,71 @@ def used_or_aliased_buffer_names(node) -> Set[str]:
                         deps.append(alias)
     return used_names
 
+
+def _get_traced_graph_placeholder_names(node: BaseSchedulerNode) -> OrderedSet[str]:
+    placeholder_names: OrderedSet[str] = OrderedSet()
+    if isinstance(node, ForeachKernelSchedulerNode):
+        return placeholder_names
+    if not isinstance(
+        node,
+        (
+            SchedulerNode,
+            ExternKernelSchedulerNode,
+            NopKernelSchedulerNode,
+            FusedSchedulerNode,
+        ),
+    ):
+        return placeholder_names
+
+    snodes = (
+        [node]
+        if isinstance(node, SchedulerNode)
+        else getattr(node, "snodes", [node])
+    )
+    for snode in snodes:
+        traced_graph = getattr(
+            getattr(getattr(snode, "node", None), "data", None),
+            "traced_graph",
+            None,
+        )
+        if traced_graph is None:
+            continue
+        placeholder_names |= traced_graph.get_placeholder_names()
+    return placeholder_names
+
+
+def sync_scheduler_deps_from_traced_graph(self) -> None:
+    """
+    Supplement scheduler deps with traced_graph placeholders.
+
+    The graph-trace path can rewrite a node's traced FX graph during
+    realize/mark_reuse by subtracting an already-materialized producer and
+    replacing it with a placeholder (for example `buf298`). If we only update
+    traced_graph, the wrapper/kernel call will consume the new placeholder
+    input, but the scheduler DAG still reflects the pre-rewrite deps and may
+    legally place the producer after the consumer.
+
+    We intentionally *supplement* `read_writes` instead of replacing it:
+    traced_graph tells us which buffers became kernel inputs, but it does not
+    carry the precise index/range information encoded in `MemoryDep`. The safe
+    compromise is to add coarse `StarDep`s for any placeholder input that is
+    missing from the scheduler node.
+    """
+    for node in self.nodes:
+        placeholder_names = _get_traced_graph_placeholder_names(node)
+        if not placeholder_names:
+            continue
+
+        existing_reads = OrderedSet(dep.name for dep in node.read_writes.reads)
+        output_names = node.get_buffer_names()
+        for name in sorted(placeholder_names):
+            if name in existing_reads or name in output_names:
+                continue
+            if name not in self.available_buffer_names and name not in self.name_to_buf:
+                continue
+            node.add_fake_dep(StarDep(name))
+
+
 def set_last_usage(
     node: BaseSchedulerNode, future_used_buffers: Set[str], mutation_real_name: Dict[str, str]
 ):
@@ -263,6 +329,15 @@ def wrap_scheduler_codegen(fn):
             future_used_buffers.update(node.last_usage)
         return fn(self, *args, **kwargs)
     return npu_sheduler_codegen
+
+
+def wrap_compute_dependencies(fn):
+    @functools.wraps(fn)
+    def npu_compute_dependencies(self, *args, **kwargs):
+        sync_scheduler_deps_from_traced_graph(self)
+        return fn(self, *args, **kwargs)
+
+    return npu_compute_dependencies
 
 def npu_compute_ancestors(self) -> None:
     """
@@ -393,6 +468,7 @@ def _npu_get_unmet_dep_nodes(self, snode: BaseSchedulerNode) -> List[BaseSchedul
 
 if anir_config.enable_graph_trace:
     Scheduler._codegen = wrap_scheduler_codegen(Scheduler._codegen)
+    Scheduler.compute_dependencies = wrap_compute_dependencies(Scheduler.compute_dependencies)
     Scheduler.compute_ancestors = npu_compute_ancestors
     scheduler._prune_redundant_deps = _npu_prune_redundant_deps
     Scheduler.can_fuse_vertical = npu_can_fuse_vertical
