@@ -2322,8 +2322,8 @@ PyObject* THNPModule_hasPrimaryContext_wrap(PyObject* self, PyObject* arg)
     HANDLE_TH_ERRORS
     TORCH_CHECK(THPUtils_checkLong(arg), "invalid argument to _npu_hasPrimaryContext",
                 PTA_ERROR(ErrCode::VALUE));
-    int32_t device_index = static_cast<int32_t>(THPUtils_unpackLong(arg));
-    return PyBool_FromLong(c10_npu::isDeviceCtxActive(device_index));
+    c10::DeviceIndex device_index = static_cast<int32_t>(THPUtils_unpackDeviceIndex(arg));
+    return PyBool_FromLong(c10_npu::hasPrimaryContext(device_index));
     END_HANDLE_TH_ERRORS
 }
 
