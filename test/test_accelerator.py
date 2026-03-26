@@ -67,6 +67,30 @@ class TestAccelerator(TestCase):
             self.assertEqual(torch.accelerator.current_stream(), s)
         self.assertEqual(torch.accelerator.current_stream(), prev_stream)
 
+    def test_stream_explicit_none_device(self):
+        current_stream = torch.accelerator.current_stream()
+        stream = torch.Stream(device=None)
+
+        self.assertEqual(stream.device, current_stream.device)
+        self.assertEqual(stream.device_index, current_stream.device.index)
+        self.assertEqual(stream.device_type, current_stream.device.type)
+
+    def test_stream_torch_device_argument(self):
+        current_stream = torch.accelerator.current_stream()
+        stream = torch.Stream(device=current_stream.device)
+
+        self.assertEqual(stream.device, current_stream.device)
+        self.assertEqual(stream.device_index, current_stream.device.index)
+        self.assertEqual(stream.device_type, current_stream.device.type)
+
+    def test_stream_record_event_explicit_none(self):
+        stream = torch.Stream()
+        event = stream.record_event(event=None)
+
+        self.assertIsInstance(event, torch.Event)
+        stream.synchronize()
+        self.assertTrue(event.query())
+
     def test_pin_memory_on_non_blocking_copy(self):
         t_acc = torch.randn(100).to(torch.accelerator.current_accelerator())
         t_host = t_acc.to("cpu", non_blocking=True)
