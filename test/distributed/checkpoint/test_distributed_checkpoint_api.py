@@ -17,6 +17,7 @@ APIs covered in this file:
 import io
 import os
 import tempfile
+import unittest
 from enum import Enum
 
 import torch
@@ -509,6 +510,14 @@ class TestLoadStateDict(TestCase):
             )
 
 
+try:
+    from torch.distributed.checkpoint.state_dict_saver import AsyncCheckpointerType
+    _has_async_checkpointer_type = True
+except ImportError:
+    _has_async_checkpointer_type = False
+
+
+@unittest.skipUnless(_has_async_checkpointer_type, "AsyncCheckpointerType not available in this version")
 class TestAsyncCheckpointerType(TestCase):
     """Tests for AsyncCheckpointerType"""
 
