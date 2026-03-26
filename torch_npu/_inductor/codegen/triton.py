@@ -1655,7 +1655,11 @@ class NPUIndexTritonKernel(TritonKernel):
                 if str(axis) in str(index) and (axis not in axis_list):
                     axis_list.append(axis)
 
-        if len(axis_list) < len(self.dense_size_list()):
+        need_broadcast = len(axis_list) < len(self.dense_size_list())
+        current_node = V.interpreter.current_node
+        if current_node and current_node.meta.get("broadcast_reduction", False):
+            need_broadcast = True
+        if need_broadcast:
             value = self._map_tuple_or_scalar(
                 lambda v: self.cse.generate(
                     self.compute, f"tl.broadcast_to({v}, {dense_size_str})", dtype=v.dtype,

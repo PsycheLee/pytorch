@@ -1028,6 +1028,16 @@ def get_masked_index(loop_body, find_node, node_map):
 
     return all_load_indexs
 
+def mark_reduction_broadcast(body):
+    node_map = {}
+    for node in body.root_block.graph.nodes:
+        node_map[node.name] = node
+        if node.target != 'reduction':
+            continue
+        constant_node = node.args[4]
+        if constant_node.target == 'constant':
+            node.meta['broadcast_reduction'] = True
+
 
 def generate_masked_indexing(self):
     masked_index_ids = {}
