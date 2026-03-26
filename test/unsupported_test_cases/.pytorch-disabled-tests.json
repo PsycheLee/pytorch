@@ -31278,6 +31278,8 @@
   "test_baddbmm_large_input_2_1000_1000_1000_npu_float16 (__main__.TestMatmulPRIVATEUSE1)": ["", [""]],
   "test_variant_consistency_eager_unbind_copy_npu_complex64 (__main__.TestCommonPRIVATEUSE1)": ["", [""]],
   "test_wrapper_npu_fused_attention_layernorm_qkv_fwd (__main__.TestOnnxOps)": ["", [""]],
+  "test_set_per_process_memory_fraction (__main__.TestNpu)": ["", [""]],
+  "test_to_non_blocking (__main__.TestNpu)": ["", [""]],
   "test_conj_view__refs_unbind_copy_npu_complex64 (__main__.TestMathBitsPRIVATEUSE1)": ["", [""]],
   "test_conj_view_unbind_copy_npu_complex64 (__main__.TestMathBitsPRIVATEUSE1)": ["", [""]],
   "test_neg_conj_view__refs_unbind_copy_npu_complex128 (__main__.TestMathBitsPRIVATEUSE1)": ["", [""]],
