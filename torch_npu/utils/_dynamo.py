@@ -73,7 +73,6 @@ def UserDefinedClassVariable__new__(cls, value, **kwargs):
         torch_npu.npu.LongTensor,
         torch_npu.npu.ShortTensor,
         torch_npu.npu.BFloat16Tensor,
-        torch.device,
     ]:
         return TorchInGraphFunctionVariable(value, **kwargs)
     return cls.__new__raw(cls)
@@ -210,6 +209,15 @@ def patch_inductor_wrapper():
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
+            try:
+                import torch_mlir
+                from torch_mlir import ir
+            except ImportError as e:
+                raise ImportError("torch_mlir is not installed, install it first.") from e
+
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
+
         elif self.config.get("npu_backend") == "dvm" or torch._inductor.config.npu_backend == "dvm":
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
 

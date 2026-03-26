@@ -17,7 +17,6 @@
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
-#include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
@@ -1223,8 +1222,12 @@ public:
         }
 
         if (!block_found && C10_LIKELY(captures_underway.empty())) {
-            TORCH_NPU_MEMORY_LOGE(
-                "Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.");
+            const char* const allocRetryMsg = "Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log can be ignored.";
+            // torch_npu will try to free cached blocks and reallocate memory, so this error can be ignored.
+            // write error message to plog, and tell users that this error log can be ignored.
+            ASCEND_LOGE("%s", allocRetryMsg);
+            // use debug level to avoid printing to screen in default log level.
+            TORCH_NPU_LOGD(GetLoggerMem(), "%s", allocRetryMsg);
             // Free all non-split cached blocks and retry alloc.
             {
                 UnlockGuard guard(lock);
@@ -1573,6 +1576,20 @@ public:
                 break;
             }
         }
+    }
+
+    /** get memory fraction limiting maximum allocated memory **/
+    double getMemoryFraction()
+    {
+        if (!set_fraction) {
+            return 1.0;
+        }
+
+        size_t device_free = 0;
+        size_t device_total = 0;
+        NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+        return static_cast<double>(allowed_memory_maximum) /
+            static_cast<double>(device_total);
     }
 
     /* * set memory fraction to limit maximum allocated memory * */
@@ -3155,6 +3172,15 @@ public:
         device_allocator[block->device]->free(block);
     }
 
+    double getMemoryFraction(int device) override
+    {
+        TORCH_INTERNAL_ASSERT(
+            0 <= device && device < device_allocator.size(), "Allocator not initialized for device ",
+            device, ": did you call init?", PTA_ERROR(ErrCode::PARAM));
+        NPU_CHECK_ERROR(c10_npu::SetDevice(device));
+        return device_allocator[device]->getMemoryFraction();
+    }
+
     void setMemoryFraction(double fraction, int device) override
     {
         TORCH_INTERNAL_ASSERT(0 <= device && device < device_allocator.size(), "Allocator not initialized for device ",
@@ -3723,7 +3749,7 @@ public:
     // Note [COW/lazy_clone is not supported yet]
     void copy_data(void *dest, const void *src, std::size_t count) const final
     {
-        default_copy_data(dest, src, count);
+        NPU_CHECK_ERROR(aclrtMemcpy(dest, count, src, count, ACL_MEMCPY_DEVICE_TO_DEVICE));
     }
 
     void buildServerMemMapForHccl(int device, std::shared_ptr<c10d_npu::HCCLComm> hcclComm)

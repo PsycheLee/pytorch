@@ -6,16 +6,49 @@
 #include <variant>
 #include <future>
 #include <atomic>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <c10d/ProcessGroup.hpp>
 #include <c10d/Store.hpp>
 #include <c10d/Utils.hpp>
 #include <c10d/Work.hpp>
 
 #include "third_party/hccl/inc/hccl/hccl.h"
+#include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
-#include "torch_npu/csrc/npu/Event.h"
+#include "torch_npu/csrc/core/npu/NPUEvent.h"
 
+inline std::shared_ptr<npu_logging::Logger>& GetLoggerHccl()
+{
+    static std::shared_ptr<npu_logging::Logger> loggerHccl = npu_logging::logging().getLogger("torch.distributed");
+    return loggerHccl;
+}
+// macros for log hccl
+#define TORCH_NPU_HCCL_LOGD(format, ...)                                       \
+    do {                                                                       \
+        TORCH_NPU_LOGD(GetLoggerHccl(), format, ##__VA_ARGS__);                \
+        ASCEND_LOGD(format, ##__VA_ARGS__);                                    \
+    } while (0);
+
+#define TORCH_NPU_HCCL_LOGI(format, ...)                                       \
+    do {                                                                       \
+        TORCH_NPU_LOGI(GetLoggerHccl(), format, ##__VA_ARGS__);                \
+        ASCEND_LOGI(format, ##__VA_ARGS__);                                    \
+    } while (0);
+
+#define TORCH_NPU_HCCL_LOGW(format, ...)                                       \
+    do {                                                                       \
+        TORCH_NPU_LOGW(GetLoggerHccl(), format, ##__VA_ARGS__);                \
+        ASCEND_LOGW(format, ##__VA_ARGS__);                                    \
+    } while (0);
+
+#define TORCH_NPU_HCCL_LOGE(format, ...)                                       \
+    do {                                                                       \
+        TORCH_NPU_LOGE(GetLoggerHccl(), format, ##__VA_ARGS__);                \
+        ASCEND_LOGE(format, ##__VA_ARGS__);                                    \
+    } while (0);
 
 namespace c10d_npu {
 // Environment variable which controls whether or not wait() is blocking or
@@ -104,6 +137,7 @@ struct ProcessGroupStatus {
     size_t lastStartedNumelOut;
 };
 
+#ifndef BUILD_LIBTORCH
 struct DumpPipe {
     DumpPipe(int rank)
     {
@@ -148,6 +182,7 @@ struct DumpPipe {
 private:
     int fd_ = -1;
 };
+#endif
 
 // A shelf for stashing tensors between op call and `work.wait()`.
 // Used in case of async ops.
@@ -522,6 +557,9 @@ public:
         int size,
         c10::intrusive_ptr<Options> options = Options::create());
 
+    // Only used for typedef in CustomRegisterSchema.cpp
+    ProcessGroupHCCL(int rank, int size) : c10d::Backend(rank, size) {}
+
     // This constructor includes the deprecated `groupName` argument.
     // If you have existing code that uses the `groupName`, you can replace
     // it by specifying a `c10d::PrefixStore(groupName, store)` for store.
@@ -582,15 +620,32 @@ public:
     c10::intrusive_ptr<c10d::Work> batch_isend_irecv(
 	    std::vector<std::string>& op_type,
 	    std::vector<at::Tensor>& tensors,
-	    std::vector<uint32_t> remote_rank_list);
+	    std::vector<int64_t> remote_rank_list);
+
+    c10::intrusive_ptr<c10d::Work> batch_isend_irecv_inner(
+	    std::vector<std::string>& op_type,
+	    std::vector<at::Tensor>& tensors,
+	    std::vector<int64_t> remote_rank_list);
 
     at::Tensor byte_alignment(at::Tensor& tensors) const;
+
+    c10::intrusive_ptr<c10d::Work> _reduce_scatter_base_uneven_inner(
+        at::Tensor& outputTensor,
+        at::Tensor& inputTensor,
+        std::vector<int64_t>& inputSplitSizes,
+        const c10d::ReduceScatterOptions& opts);
 
     c10::intrusive_ptr<c10d::Work> _reduce_scatter_base_uneven(
         at::Tensor& outputTensor,
         at::Tensor& inputTensor,
         std::vector<int64_t>& inputSplitSizes,
         const c10d::ReduceScatterOptions& opts);
+
+    c10::intrusive_ptr<c10d::Work> _allgather_base_uneven_inner(
+        at::Tensor& outputTensor,
+        at::Tensor& inputTensor,
+        std::vector<int64_t>& outputSplitSizes,
+        const c10d::AllgatherOptions& opts);
 
     c10::intrusive_ptr<c10d::Work> _allgather_base_uneven(
         at::Tensor& outputTensor,
@@ -732,6 +787,8 @@ public:
 
     int64_t getStreamId(bool p2p, int peer);
 
+    int64_t getP2PStreamId(at::Device device, int peer, int is_batched);
+
     void windowRegisterAndExchange(int64_t windowSize, std::vector<uint32_t>& peerRanks);
 
     const at::Tensor& getWindowMem();
@@ -797,6 +854,7 @@ protected:
     // In the timeout case and we will dump debug info such as the NCCL flight
     // recorder to storage. Down the road, if we have more complicated or blocking
     // operations, we might need to use a side thread to do it.
+#ifndef BUILD_LIBTORCH
     bool dumpDebuggingInfo();
     void dumpTraceAndResetStatus();
     bool dumpPythonTraceback();
@@ -807,6 +865,7 @@ protected:
     // so that when we get stuck in some HCCL/CANN calls,
     // we can dump the debugging information and abort the process.
     virtual void heartbeatMonitor();
+#endif
     
     // Instance of the watchdog thread.
     std::unique_ptr<Watchdog> watchdog_;

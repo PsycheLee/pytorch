@@ -8,6 +8,7 @@
     -   [ASCEND\_LAUNCH\_BLOCKING](ASCEND_LAUNCH_BLOCKING.md)
     -   [TASK\_QUEUE\_ENABLE](TASK_QUEUE_ENABLE.md)
     -   [PER\_STREAM\_QUEUE](PER_STREAM_QUEUE.md)
+    -   [TORCH\_NPU\_USE\_COMPATIBLE\_IMPL](TORCH_NPU_USE_COMPATIBLE_IMPL.md)
 
 -   [算子编译](op_compilation.md)
     -   [ACL\_OP\_COMPILER\_CACHE\_DIR](ACL_OP_COMPILER_CACHE_DIR.md)
@@ -52,6 +53,10 @@
     -   [STREAMS\_PER\_DEVICE](STREAMS_PER_DEVICE.md)
     -   [TORCH\_NPU\_DEVICE\_CAPABILITY](TORCH_NPU_DEVICE_CAPABILITY.md)
     -   [TORCH\_TRANSFER\_TO\_NPU](TORCH_TRANSFER_TO_NPU.md)
+
+-   [图模式](inductor.md)
+    -   [TORCHINDUCTOR\_NPU\_BACKEND](TORCHINDUCTOR_NPU_BACKEND.md)
+    -   [（beta）INDUCTOR\_ASCEND\_CHECK\_ACCURACY](INDUCTOR_ASCEND_CHECK_ACCURACY.md)
 
 -   [附录](appendix.md)
     -   [在进行模型分布式训练时遇到报错“RuntimeError: The Inner Error ...”](runtimeerror_Inner_Error.md)
