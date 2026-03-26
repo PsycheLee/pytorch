@@ -1149,6 +1149,14 @@ class TestOldViewOps(TestCase):
         self.assertEqual(x.narrow(-1, -1, 1), torch.tensor([[2], [5], [8]]))
         self.assertEqual(x.narrow(-2, -1, 1), torch.tensor([[6, 7, 8]]))
 
+    def test_narrow_tensor_extra_cases(self, device):
+        x = torch.tensor([[0, 1, 2], [3, 4, 5], [6, 7, 8]])
+        self.assertEqual(x.narrow(-1, torch.tensor(-1), 1), torch.tensor([[2], [5], [8]]))
+        with self.assertRaises(Exception):
+            x.narrow(0, torch.tensor(True), 1)
+        with self.assertRaises(Exception):
+            x.narrow(0, 0, -1)
+
     @onlyCPU
     def test_split(self, device):
         tensor = torch.rand(7, 4)
