@@ -2085,9 +2085,10 @@ class NPUIndexTritonKernel(TritonKernel):
 
         def add_range(i, expr):
             expr = sv.simplify(expr)
-            if not sv.statically_known_multiple_of(remaining[i], expr):
+            if sv.statically_known_equals(expr, 0):
                 raise CantSplit
-            # guard on the last item out
+            if sv.statically_known_lt(expr, 0):
+                raise CantSplit
             remaining[i] = FloorDiv(remaining[i], expr)
             new_ranges[i].append(expr)
             return next(var_count)
@@ -2107,29 +2108,25 @@ class NPUIndexTritonKernel(TritonKernel):
             return sv.size_hint(group)
 
         def add_multiple_range(size, return_getters):
-            # need to break size in multiple
             index_list = []
             stride_list = []
             group = current_group
             remained_size = size
-            # Two checks:
-            # 1. remaining sizes to be merged
-            # 2. remained_size is already divided to 1
             while (
                 group < len(remaining)
                 and sv.statically_known_gt(remaining[group], 1)
                 and sv.statically_known_gt(remained_size, 1)
             ):
                 group_size = remaining[group]
-                # size should be divisible by group_size
-                if not sv.statically_known_multiple_of(remained_size, group_size):
+                if sv.statically_known_equals(group_size, 0):
                     raise CantSplit
                 index_list.append(add_range(group, group_size))
                 remained_size = FloorDiv(remained_size, group_size)
                 stride_list.append(remained_size)
                 group = group + 1
-            if remained_size != 1:
-                raise CantSplit
+            if not (sv.statically_known_equals(remained_size, 1) or sv.statically_known_lt(remained_size, 1)):
+                if sv.statically_known_gt(remained_size, 1):
+                    raise CantSplit
             return_getters.append(make_combined(stride_list, index_list))
 
         return_getters_groups = []
