@@ -174,8 +174,8 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         if cse_val:
             return cse_val
 
-        mantissa = V.kernel.cse.newvar(dtype=x.dtype, shape=x.shape)
-        exponent = V.kernel.cse.newvar(dtype=torch.int32, shape=x.shape)
+        mantissa = V.kernel.cse.newvar(dtype=x.dtype)
+        exponent = V.kernel.cse.newvar(dtype=torch.int32)
         V.kernel.compute.writeline(
             f"{mantissa}, {exponent} = npu_triton_helpers.frexp({x})"
         )
