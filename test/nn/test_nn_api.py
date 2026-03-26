@@ -32,6 +32,31 @@ class TestNPUParameterBuffer(TestCase):
         p.requires_grad = False
         self.assertFalse(p.requires_grad)
 
+        # 验证Parameter.device.type
+        self.assertEqual(p.device.type, "npu")
+        p.data = p.data.to('cpu')
+        self.assertEqual(p.device.type, "cpu")
+
+        # 验证Parameter.is_contiguous
+        self.assertTrue(p.is_contiguous())
+        self.assertTrue(p.is_contiguous(memory_format=torch.contiguous_format))
+
+        # 验证Parameter.ndim
+        self.assertEqual(p.ndim, 2)
+
+        # 验证Parameter.size
+        self.assertEqual(p.size(), (10, 20))
+        self.assertEqual(p.size(0), 10)
+        self.assertEqual(p.size(1), 20)
+
+        # 验证Parameter.stride
+        self.assertEqual(p.stride(), (20, 1))
+        self.assertEqual(p.stride(0), 20)
+        self.assertEqual(p.stride(1), 1)
+
+        # 验证Parameter.dtype
+        self.assertEqual(p.dtype, torch.float32)
+
     def test_buffer_api(self):
         """验证torch.nn.Buffer的创建、persistent属性及NPU设备支持"""
         # 创建persistent Buffer（默认）
