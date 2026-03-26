@@ -20,8 +20,6 @@ torch.backends.cuda.enable_math_sdp(True)
 
 import torch_npu
 from torch_npu.contrib import transfer_to_npu
-os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
-from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.utils import logger
 
 from transformers import Trainer, TrainingArguments
 
