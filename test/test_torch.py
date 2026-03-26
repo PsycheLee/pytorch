@@ -8452,6 +8452,27 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
         self.assertIsInstance(x[:-1], torch.Size)
         self.assertIsInstance(x + x, torch.Size)
 
+    def test_Size_constructor_uncovered_cases(self):
+        self.assertEqual(torch.Size(), torch.Size([]))
+        self.assertEqual(torch.Size((1, 2, 3)), torch.Size([1, 2, 3]))
+        self.assertRaisesRegex(TypeError, "iterable", lambda: torch.Size(None))
+
+    def test_Size_methods(self):
+        empty_size = torch.Size([])
+        size = torch.Size([1, 2, 3, 2, 0])
+
+        self.assertEqual(size.count(2), 2)
+        self.assertEqual(size.count(4), 0)
+        self.assertEqual(size.index(2), 1)
+        self.assertEqual(size.index(0), 4)
+        self.assertEqual(size.index(2, 2), 3)
+        self.assertEqual(size.index(2, 2, 4), 3)
+        self.assertRaises(ValueError, lambda: size.index(4))
+
+        self.assertEqual(empty_size.numel(), 1)
+        self.assertEqual(torch.Size([2, 3, 4]).numel(), 24)
+        self.assertEqual(torch.Size([2, 0, 4]).numel(), 0)
+
     def test_Size_scalar(self):
         three = torch.tensor(3)
         two = torch.tensor(2)
