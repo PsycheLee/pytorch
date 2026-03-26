@@ -14,6 +14,9 @@ from access_control import (
     BASE_DIR, TEST_DIR, SLOW_TEST_BLOCKLIST, NOT_RUN_DIRECTLY, EXEC_TIMEOUT, NETWORK_OPS_DIR
 )
 
+# A1/A2芯片测试用例分类JSON文件路径
+A1_TEST_LIST_PATH = Path(__file__).parent / 'access_control' / 'a1_test_list.json'
+
 
 def exec_ut(files):
     """
@@ -123,6 +126,7 @@ if __name__ == "__main__":
     parser.add_argument('--rank', default=0, type=int, help='Index of current ut nodes')
     parser.add_argument('--world_size', default=0, type=int, help='Number of ut nodes')
     parser.add_argument('--network_ops', action="store_true", help='Run network_ops testcases in the op-plugin repo')
+    parser.add_argument('--run_910A', action="store_true", help='Run testcases on 910A')
     options = parser.parse_args()
     print(f"options: {options}")
     cur_modify_files = str(BASE_DIR / 'modify_files.txt')
@@ -144,6 +148,12 @@ if __name__ == "__main__":
     else:
         test_mgr.load_core_ut()
     test_mgr.exclude_test_files(not_run_files=NOT_RUN_DIRECTLY, mode="not_run_directly")
+
+    # 应用芯片过滤：当--run_910A为True时只跑A1用例，否则排除A1用例
+    if A1_TEST_LIST_PATH.exists():
+        test_mgr.apply_chip_filter(is_910a=options.run_910A, json_path=A1_TEST_LIST_PATH)
+    else:
+        print(f"Warning: A1 test list not found at {A1_TEST_LIST_PATH}, chip filtering disabled")
 
     if options.rank > 0 and options.world_size > 0:
         test_mgr.split_test_files(options.rank, options.world_size)

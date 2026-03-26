@@ -193,3 +193,112 @@ class TestMgr:
         print("op ut files:")
         for op_ut_file in self.test_files.get('op_ut_files', []):
             print(op_ut_file)
+
+    def load_a1_test_list(self, json_path=None):
+        """
+        加载A1/A2芯片测试用例分类JSON文件
+
+        Args:
+            json_path: JSON文件路径，默认 ci/access_control/a1_test_list.json
+
+        Returns:
+            dict: 测试用例分类字典，格式为 {test_path: {"chip": "A1"}}
+        """
+        import json
+
+        if json_path is None:
+            json_path = Path(__file__).parent / 'a1_test_list.json'
+
+        json_path = Path(json_path)
+        if not json_path.exists():
+            print(f"Warning: A1 test list not found: {json_path}")
+            return None
+
+        try:
+            with open(json_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+
+            test_list = data.get('tests', {})
+            metadata = data.get('_metadata', {})
+
+            print(f"Loaded A1 test list: {metadata.get('total_tests', 0)} tests "
+                  f"({metadata.get('a1_tests', 0)} A1, {metadata.get('a2_tests', 0)} A2)")
+
+            return test_list
+        except (json.JSONDecodeError, KeyError) as e:
+            print(f"Error loading A1 test list: {e}")
+            return None
+
+    def filter_tests_by_chip(self, test_list, is_910a):
+        """
+        根据芯片类型过滤测试文件
+
+        Args:
+            test_list: A1测试列表字典，格式为 {test_path: {"chip": "A1"}}
+            is_910a: 是否为910A芯片
+                - True: 只保留A1用例（交集）
+                - False: 排除A1用例，保留A2用例（差集）
+
+        Returns:
+            dict: 过滤后的测试文件字典
+        """
+        if not test_list:
+            print("No A1 test list provided, skipping chip filter")
+            return self.test_files
+
+        filtered_files = {'ut_files': [], 'op_ut_files': []}
+
+        # 获取A1测试路径集合（用于快速查找）
+        a1_tests = {path for path, info in test_list.items()
+                    if info.get('chip') == 'A1'}
+
+        for key in self.test_files.keys():
+            for test_file in self.test_files[key]:
+                # 标准化测试文件路径用于比较
+                test_file_normalized = str(test_file).replace('\\', '/')
+
+                # 检查是否在A1列表中（支持子字符串匹配）
+                is_a1_test = any(
+                    a1_path in test_file_normalized or test_file_normalized.endswith(a1_path)
+                    for a1_path in a1_tests
+                )
+
+                if is_910a:
+                    # 910A模式：只保留A1用例
+                    if is_a1_test:
+                        filtered_files[key].append(test_file)
+                else:
+                    # 非910A模式：排除A1用例，保留A2用例
+                    if not is_a1_test:
+                        filtered_files[key].append(test_file)
+
+        # 更新测试文件列表
+        total_before = sum(len(v) for v in self.test_files.values())
+        self.test_files = filtered_files
+        total_after = sum(len(v) for v in filtered_files.values())
+
+        mode_str = "A1 only" if is_910a else "A2 only (exclude A1)"
+        print(f"Chip filter applied ({mode_str}): {total_before} -> {total_after} tests")
+
+        return filtered_files
+
+    def apply_chip_filter(self, is_910a=False, json_path=None):
+        """
+        应用芯片过滤规则
+
+        当 is_910a=True: 只跑A1白名单中的用例（交集）
+        当 is_910a=False: 跑不在A1白名单中的用例（差集，即A2用例）
+
+        Args:
+            is_910a: 是否为910A芯片
+            json_path: A1测试列表JSON文件路径
+        """
+        # 加载A1测试列表
+        test_list = self.load_a1_test_list(json_path)
+
+        if test_list is None:
+            print("A1 test list not available, chip filtering disabled")
+            return
+
+        # 应用过滤
+        self.filter_tests_by_chip(test_list, is_910a)
