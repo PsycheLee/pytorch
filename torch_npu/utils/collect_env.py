@@ -3,7 +3,8 @@ import re
 import sys
 import os
 import site
-import warnings
+import logging
+logger = logging.getLogger(__name__)
 from collections import namedtuple
 
 from torch.utils import collect_env as torch_collect_env
@@ -55,7 +56,7 @@ def check_path_owner_consistent(path: str):
         msg = f"The path does not exist: {path}"
         raise RuntimeError(msg)
     if os.stat(path).st_uid != os.getuid():
-        warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+        logger.warning(f"Warning: The {path} owner does not match the current owner.")
 
 
 def check_directory_path_readable(path):
