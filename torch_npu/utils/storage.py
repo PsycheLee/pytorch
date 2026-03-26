@@ -93,8 +93,10 @@ def _new_shared_pin(*args, **kwargs):
 def _typed_storage_new_shared_pin(*args, **kwargs):
     return torch.UntypedStorage._new_shared_pin(*args, **kwargs)
 
+
 def _is_shared(self, *args, **kwargs):
-    return self._untyped_storage._is_shared(*args, **kwargs)
+    return torch_npu._C._is_shared(self, *args, **kwargs)
+
 
 def _add_storage_methods():
     torch.storage.UntypedStorage.cpu = _cpu
