@@ -254,6 +254,8 @@ aclError AclmdlRICaptureTaskUpdateEnd(aclrtStream stream);
 
 aclError AclmdlRIDebugJsonPrint(aclmdlRI modelRI, const char* path);
 
+aclError AclmdlRICaptureThreadExchangeMode(aclmdlRICaptureMode* mode);
+
 /**
  * @ingroup AscendCL
  * @brief register host memory
