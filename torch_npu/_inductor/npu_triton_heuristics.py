@@ -1480,18 +1480,28 @@ def _benchmark_all_configs(self, *args, **kwargs):
                 prof.step()
             stream.synchronize()
 
-        import pandas as pd
         for root, _, files in os.walk(autotune_path):
             for file in files:
                 if file != 'kernel_details.csv':
                     continue
                 target_file = os.path.join(root, file)
-                df = pd.read_csv(target_file)
-                triton_rows = df[df['Name'].str.startswith('triton', na=False)]
-                time_cost = [0] * tiling_length
+                triton_durations = []
+                with open(target_file, newline="", encoding="utf-8") as csv_file:
+                    reader = csv.DictReader(csv_file)
+                    for row in reader:
+                        name = row.get("Name")
+                        if name is None or not name.startswith("triton"):
+                            continue
+                        triton_durations.append(float(row["Duration(us)"]))
+                required_rows = tiling_length * ACTIVE
+                if len(triton_durations) < required_rows:
+                    raise IndexError(
+                        f"len(triton_rows) < tiling_length * ACTIVE: {len(triton_durations)} < {required_rows}"
+                    )
+                time_cost = [0.0] * tiling_length
                 for tiling_index in range(tiling_length):
                     for active_index in range(ACTIVE):
-                        time_cost[tiling_index] += triton_rows.iloc[tiling_index + tiling_length * active_index]['Duration(us)']
+                        time_cost[tiling_index] += triton_durations[tiling_index + tiling_length * active_index]
                 time_cost = list(map(lambda x: x / ACTIVE, time_cost))
                 delete_file(autotune_path)
                 return time_cost

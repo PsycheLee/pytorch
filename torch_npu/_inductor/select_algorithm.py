@@ -1,5 +1,6 @@
 import builtins
 import contextlib
+import csv
 import dataclasses
 import functools
 import inspect
@@ -9,6 +10,7 @@ import logging
 import math
 import operator
 import os
+import re
 import sys
 import textwrap
 import time
@@ -875,28 +877,37 @@ def patch_algorithm_selector() -> None:
                     torch.npu.synchronize()
             del buffer
 
-            import pandas as pd
-
             for root, _, files in os.walk(torch_path):
                 for file in files:
                     if file != "kernel_details.csv":
                         continue
                     target_file = os.path.join(root, file)
-                    df = pd.read_csv(target_file)
-                    # filter out l2 cache clear operation
-                    filter_cond = ~df["Name"].str.contains(r"zero|ZerosLike", case=False, na=False)
-                    filter_df = df[filter_cond]
-                    if key is not None:
-                        key_rows = filter_df[filter_df["Name"].str.contains(key, na=False)]
-                    else:
-                        key_rows = filter_df
+                    with open(target_file, newline="", encoding="utf-8") as csv_file:
+                        reader = csv.DictReader(csv_file)
+                        filtered_rows = []
+                        for row in reader:
+                            name = row.get("Name")
+                            if name is None:
+                                continue
+                            if "zero" in name.lower() or "zeroslike" in name.lower():
+                                continue
+                            if key is not None and re.search(key, name) is None:
+                                continue
+                            filtered_rows.append(row)
+
+                    # Sum between delimiter kernels ("absaicore"), matching the previous slicing behavior.
                     time_cost = []
-                    last_df_index = -1
-                    for idx, row in key_rows.iterrows():
-                        if "absaicore" in row["Name"].lower():
-                            time_cost.append(key_rows.loc[last_df_index + 1:idx - 1, 'Duration(us)'].sum())
-                            last_df_index = idx
-                    time_cost = [x / TOTAL_STEP / 1e3 for x in time_cost]
+                    segment_sum = 0.0
+                    for row in filtered_rows:
+                        name = row.get("Name", "")
+                        if "absaicore" in name.lower():
+                            time_cost.append(segment_sum / TOTAL_STEP / 1e3)
+                            segment_sum = 0.0
+                            continue
+                        duration = row.get("Duration(us)")
+                        if duration is None:
+                            continue
+                        segment_sum += float(duration)
                     delete_file(torch_path)
                     return time_cost
 

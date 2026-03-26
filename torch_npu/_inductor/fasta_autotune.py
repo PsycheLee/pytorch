@@ -1,5 +1,6 @@
 import bisect
 import copy
+import csv
 import math
 import heapq
 import os
@@ -17,7 +18,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import triton
 import torch
 import numpy as np
-import pandas as pd
 from torch._inductor.runtime.triton_heuristics import Config
 from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor import config
@@ -1521,21 +1521,28 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                     if file != 'kernel_details.csv':
                         continue
                     target_file = os.path.join(root, file)
-                    df = pd.read_csv(target_file)
-                    triton_rows = df[df['Name'].str.startswith('triton', na=False)]
+                    triton_durations = []
+                    with open(target_file, newline="", encoding="utf-8") as csv_file:
+                        reader = csv.DictReader(csv_file)
+                        for row in reader:
+                            name = row.get("Name")
+                            if name is None or not name.startswith("triton"):
+                                continue
+                            triton_durations.append(float(row["Duration(us)"]))
                     time_cost = [0] * tiling_length
                     time_sem = [0] * tiling_length
                     time_std = [0] * tiling_length
-                    if triton_rows.shape[0] % tiling_length != 0:
+                    if len(triton_durations) % tiling_length != 0:
                         raise IndexError("triton_rows.shape[0] % tiling_length != 0")
-                    avg_data_length = triton_rows.shape[0] // tiling_length
+                    avg_data_length = len(triton_durations) // tiling_length
                     if avg_data_length <= ACTIVE:
                         raise IndexError("triton_rows.shape[0] // tiling_length <= ACTIVE")
                     for tiling_index in range(tiling_length):
                         start_index = tiling_index * avg_data_length + avg_data_length - ACTIVE
-                        data_list = triton_rows.iloc[start_index:start_index + ACTIVE]['Duration(us)'].to_numpy()
-                        time_cost[tiling_index] = np.mean(data_list)
-                        time_std[tiling_index] = np.std(data_list)
+                        data_list = triton_durations[start_index:start_index + ACTIVE]
+                        time_cost[tiling_index] = sum(data_list) / len(data_list)
+                        variance = sum((x - time_cost[tiling_index]) ** 2 for x in data_list) / len(data_list)
+                        time_std[tiling_index] = math.sqrt(variance)
                         time_sem[tiling_index] = time_std[tiling_index] / math.sqrt(len(data_list))
 
                     delete_file(torch_path)
