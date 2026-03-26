@@ -207,6 +207,24 @@ def _register_npu_inductor_fallbacks():
         make_reduction("argmin", override_return_dtype=torch.int64)
     )
 
+    fallback_sum_dim_intlist = fallback_handler(
+        aten.sum.dim_IntList, add_to_fallback_set=False
+    )
+
+    @register_lowering([aten.sum, prims.sum])
+    def sum_(x, axis=None, keepdims=False, *, dtype=None):
+        if (
+            is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
+        ) and dtype is None:
+            dtype = torch.int64
+
+        # FIXME: fallback dual-reduction
+        if axis is not None and not isinstance(axis, int) and len(axis) > 1:
+            return fallback_sum_dim_intlist(x, dim=axis, keepdim=keepdims, dtype=dtype)
+
+        fn = make_reduction("sum", override_return_dtype=dtype)
+        return fn(x, axis, keepdims, dtype=dtype)
+
     @register_lowering(aten.max, type_promotion_kind=None)
     def reduce_max(x, dim=None, keepdim=False):
         if dim is not None:
