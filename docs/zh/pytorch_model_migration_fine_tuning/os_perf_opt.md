@@ -22,7 +22,6 @@
 4.  tmpfs使用大页若在宿主机上设置，则需要将创建的tmpfs目录挂载到容器中。
 5.  glibc动态库大页本身对glibc版本有要求，无需额外挂载宿主机资源。
 
--   **[高性能内存库替换](hi_perf_mem_pool_sub.md)**  
+- **[高性能内存库替换](hi_perf_mem_pool_sub.md)**  
 
--   **[大页内存相关优化](hp_opt.md)**  
-
+- **[大页内存相关优化](hp_opt.md)**  
