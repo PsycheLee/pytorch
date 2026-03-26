@@ -140,6 +140,52 @@ class TestTensor(TestCase):
         z = torch.cat([x, y])
         self.assertEqual(z.size(), (21, SIZE, SIZE))
 
+    def test_split_additional_cases(self, device="npu"):
+        cpu_tensor = torch.arange(12, dtype=torch.float32).reshape(3, 4)
+        npu_tensor = cpu_tensor.to(device)
+
+        for split_args in ((2, -1), ((1, 3), 1), ([1, 0, 3], 1)):
+            cpu_splits = torch.split(cpu_tensor, *split_args)
+            npu_splits = torch.split(npu_tensor, *split_args)
+            self.assertEqual(len(cpu_splits), len(npu_splits))
+            for cpu_split, npu_split in zip(cpu_splits, npu_splits):
+                self.assertEqual(cpu_split, npu_split.to("cpu"))
+
+    def test_split_error_inputs(self, device="npu"):
+        def assert_split_raises(call, regex):
+            cpu_tensor = torch.arange(12, dtype=torch.float32).reshape(3, 4)
+            npu_tensor = cpu_tensor.to(device)
+
+            with self.assertRaisesRegex(Exception, regex) as cpu_cm:
+                call(cpu_tensor)
+            with self.assertRaisesRegex(type(cpu_cm.exception), regex):
+                call(npu_tensor)
+
+        assert_split_raises(
+            lambda tensor: torch.split(tensor, 2, 2),
+            "Dimension out of range",
+        )
+        assert_split_raises(
+            lambda tensor: torch.split(tensor, -1, 1),
+            "split expects split_size be non-negative",
+        )
+        assert_split_raises(
+            lambda tensor: torch.split(tensor, [1, 1], 1),
+            "split_with_sizes expects split_sizes to sum exactly",
+        )
+        assert_split_raises(
+            lambda tensor: torch.split(tensor, [1, -1, 4], 1),
+            "split_with_sizes expects split_sizes have only non-negative entries",
+        )
+        assert_split_raises(
+            lambda tensor: torch.split(tensor, 1.5, 1),
+            "must be tuple of ints, not float",
+        )
+        assert_split_raises(
+            lambda tensor: torch.split(tensor, [1.0, 3.0], 1),
+            "must be tuple of ints, but found element of type float",
+        )
+
     def test_zeros(self, device="npu"):
         res1 = torch.zeros(100, 100, device=device)
         res2 = torch.tensor((), device=device)
