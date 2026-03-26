@@ -1795,6 +1795,7 @@ void ProcessGroupHCCL::checkHcclComms()
                 C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.handleException");
 
                 reportedErrorComms_.insert(name);
+                ProcessGroupHCCL::exceptionMessage_ = getExceptionMsgFromExceptionPtr(exception_ptr);
                 if (SHOULD_TEAR_DOWN(asyncErrorHandling_)) {
                     ASCEND_LOGE("To avoid data inconsistency, we are taking the entire process down.");
                     LOG(ERROR) << "To avoid data inconsistency, we are taking the entire process down.";
