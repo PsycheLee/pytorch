@@ -23,7 +23,7 @@ from torch.testing._internal.common_utils import TestCase, run_tests
 import torch_npu
 
 def _worker(queue):
-    # Get the current startup method in the child process and put it into the Queue
+    # Get the current startup method in the child process and put it into the queue
     queue.put(mp.get_start_method())
 
 
