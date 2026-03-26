@@ -35,6 +35,7 @@ log = inductor_graph.log
 make_channels_last_strides_for = inductor_graph.make_channels_last_strides_for
 needs_realized_inputs = inductor_graph.needs_realized_inputs
 resolve_unbacked_bindings = inductor_graph.resolve_unbacked_bindings
+GraphLowering = inductor_graph.GraphLowering
 
 
 def patch_codegen_with_cpp_wrapper():
@@ -227,10 +228,10 @@ def patch_run_node():
                 ):
                     result = n.meta["val"].node.expr
                 else:
-                    result = super().run_node(n)
+                    result = super(GraphLowering, self).run_node(n)
             else:
                 debug("")
-                result = super().run_node(n)
+                result = super(GraphLowering, self).run_node(n)
 
             # require the same stride order for dense outputs,
             # 1. user-land view() will not throw because inductor
