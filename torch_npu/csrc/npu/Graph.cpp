@@ -135,18 +135,27 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
     torch_N_m.def("_graph_pool_handle", &c10_npu::graph_pool_handle)
         .def("_graph_task_group_begin", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
-            c10_npu::graph_task_group_begin(THNPUtils_PyObject_to_NPUStream(stream));
+            auto npu_stream = THNPUtils_PyObject_to_NPUStream(stream);
+            ASCEND_LOGD("[NPUGRAPH][TaskGroup] Task group begin on stream %p",
+                        static_cast<void*>(npu_stream.stream(false)));
+            c10_npu::graph_task_group_begin(npu_stream);
         })
         .def("_graph_task_group_end", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
-            return c10_npu::graph_task_group_end(THNPUtils_PyObject_to_NPUStream(stream));
+            auto handle = c10_npu::graph_task_group_end(THNPUtils_PyObject_to_NPUStream(stream));
+            ASCEND_LOGD("[NPUGRAPH][TaskGroup] Task group ended, handle=%p",
+                        static_cast<void*>(handle.task_group));
+            return handle;
         })
         .def("_graph_task_update_begin", [](py::object py_stream, c10_npu::NPUTaskGroupHandle handle) {
             auto stream = (*py_stream).ptr();
+            ASCEND_LOGD("[NPUGRAPH][TaskGroup] Task group update begin, handle=%p",
+                        static_cast<void*>(handle.task_group));
             c10_npu::graph_task_update_begin(THNPUtils_PyObject_to_NPUStream(stream), handle);
         })
         .def("_graph_task_update_end", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
+            ASCEND_LOGD("[NPUGRAPH][TaskGroup] Task group update end");
             c10_npu::graph_task_update_end(THNPUtils_PyObject_to_NPUStream(stream));
         })
         .def("_super_kernel_scope_begin", [](const char* scope_name) {

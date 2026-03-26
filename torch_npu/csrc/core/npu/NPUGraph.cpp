@@ -160,11 +160,20 @@ void NPUGraph::register_generator_state(const at::Generator& generator)
 
 void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode, bool report_shape)
 {
+    ASCEND_LOGI("[NPUGRAPH][Capture] capture_begin start, pool=(%lu,%lu), mode=%d, report_shape=%d",
+                pool.first, pool.second, static_cast<int>(capture_mode), report_shape);
+    
     static const auto _task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
     TORCH_CHECK(_task_queue_enable != 2,
         "Do not support TASK_QUEUE_ENABLE = 2 during NPU graph capture, please "
         "export TASK_QUEUE_ENABLE=1/0.",
         PTA_ERROR(ErrCode::NOT_SUPPORT));
+    
+    if (_task_queue_enable == 1) {
+        ASCEND_LOGD("[NPUGRAPH][Config] TASK_QUEUE_ENABLE=1, graph capture allowed");
+    } else {
+        ASCEND_LOGD("[NPUGRAPH][Config] TASK_QUEUE_ENABLE=0, using default task queue");
+    }
 
     TORCH_CHECK(!has_graph_exec_,
                 "This NPUGraph instance already owns a captured graph. "
@@ -176,16 +185,25 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
                 "NPU graphs must be captured on a non-default stream. "
                 "(However, after capture, it's ok to replay them on the "
                 "default stream.)");
+    
+    ASCEND_LOGD("[NPUGRAPH][Capture] Using stream=%p, device=%d", 
+                static_cast<void*>(stream.stream(false)), c10_npu::current_device());
 
     apply_cache_op_info(stream, report_shape);
+    if (report_shape) {
+        ASCEND_LOGD("[NPUGRAPH][Config] Report shape enabled for stream %p",
+                    static_cast<void*>(stream.stream(false)));
+    }
 
     // default generator is always registered
     auto* gen = at::get_generator_or_default<at_npu::NPUGeneratorImpl>(c10::nullopt, at_npu::detail::getDefaultNPUGenerator());
     gen->register_graph(this);
     gen->set_secondary_stream_capture_state(false);
+    ASCEND_LOGD("[NPUGRAPH][RNG] Default generator registered for capture");
 
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
         generator_state->capture_prologue();
+        ASCEND_LOGD("[NPUGRAPH][RNG] Generator state capture prologue completed");
     }
 
     capture_stream_ = stream;
@@ -198,12 +216,15 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
         // If pool was created by graph_pool_handle, second should be nonzero.
         TORCH_INTERNAL_ASSERT(!(pool.first && pool.second));
         mempool_id_ = pool;
+        ASCEND_LOGI("[NPUGRAPH][Memory] Using shared memory pool (%lu,%lu)", pool.first, pool.second);
     } else {
         // User did not ask us to share a mempool. Create graph pool handle using is_user_created=false.
         // Sets just the first value, to distinguish it from MempoolId_ts created by graph_pool_handle().
         auto mempool = c10_npu::MemPool({}, false);
         mempool_id_ = mempool.id();
         TORCH_INTERNAL_ASSERT(mempool_id_.first > 0);
+        ASCEND_LOGI("[NPUGRAPH][Memory] Creating new private memory pool, id=(%lu,%lu)",
+                    mempool_id_.first, mempool_id_.second);
     }
 
     // Addendum: beginAllocateStreamToPool is now called before cudaStreamBeginCapture to prevent an
@@ -228,14 +249,21 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
     // cudaStreamCaptureModeGlobal is the most conservative option to
     // prevent potentially unsafe CUDA API calls during capture.
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureBegin(capture_stream_, capture_mode));
+    ASCEND_LOGI("[NPUGRAPH][Capture] Capture mode activated, mode=%d", static_cast<int>(capture_mode));
 
     aclmdlRICaptureStatus status;
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(stream, &status, &model_ri_));
     TORCH_INTERNAL_ASSERT(status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE);
+    
+    ASCEND_LOGI("[NPUGRAPH][Capture] capture_begin completed, model_ri=%p, status=%d",
+                static_cast<void*>(model_ri_), static_cast<int>(status));
 }
 
 void NPUGraph::capture_end()
 {
+    ASCEND_LOGI("[NPUGRAPH][Capture] capture_end start, model_ri=%p", 
+                static_cast<void*>(model_ri_));
+    
     auto stream = c10_npu::getCurrentNPUStream();
 
     TORCH_CHECK(stream == capture_stream_,
@@ -245,8 +273,12 @@ void NPUGraph::capture_end()
 
     aclmdlRI model_ri;
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureEnd(capture_stream_, &model_ri));
+    ASCEND_LOGI("[NPUGRAPH][Capture] Capture ended successfully, model_ri=%p",
+                static_cast<void*>(model_ri));
 
     c10_npu::NPUCachingAllocator::endAllocateToPool(capture_dev_, mempool_id_);
+    ASCEND_LOGI("[NPUGRAPH][Memory] Memory pool allocation finalized, pool=(%lu,%lu)",
+                mempool_id_.first, mempool_id_.second);
 
     TORCH_CHECK(model_ri == model_ri_, "Invalid end capture model id: ", model_ri);
 
@@ -260,12 +292,15 @@ void NPUGraph::capture_end()
     // cudaGraphLaunch
     // cudaGraphInstantiateWithFlags
     has_graph_exec_ = true;
+    ASCEND_LOGD("[NPUGRAPH][Capture] Graph execution handle created");
 
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
         wholegraph_increments = generator_state->capture_epilogue();
+        ASCEND_LOGD("[NPUGRAPH][RNG] Generator state capture epilogue completed");
     }
 
     uint32_t num_graph_nodes = 0;
+    ASCEND_LOGI("[NPUGRAPH][Capture] capture_end completed, graph ready for replay");
 }
 
 void NPUGraph::replay()
@@ -274,13 +309,18 @@ void NPUGraph::replay()
                 "Called NPUGraph::replay without a preceding successful capture.");
 
     c10::OptionalDeviceGuard device_guard{capture_stream_.device()};
+    
+    ASCEND_LOGD("[NPUGRAPH][Replay] Replaying graph, model_ri=%p, device=%d",
+                static_cast<void*>(model_ri_), capture_dev_);
 
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
+        ASCEND_LOGD("[NPUGRAPH][RNG] Restoring generator state for replay");
         generator_state->replay_prologue(wholegraph_increments);
     }
 
     // model_ri_ may be replayed in any stream.
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIExecuteAsync(model_ri_, c10_npu::getCurrentNPUStream()));
+    ASCEND_LOGD("[NPUGRAPH][Replay] Replay executed successfully");
 }
 
 void NPUGraph::enable_debug_mode()
@@ -290,11 +330,15 @@ void NPUGraph::enable_debug_mode()
 
 void NPUGraph::debug_dump(const std::string& debug_path)
 {
+    ASCEND_LOGI("[NPUGRAPH][Debug] Dumping graph to %s", debug_path.c_str());
+    
     if (has_graph_exec_) {
         TORCH_WARN("calling NPUGraph::debug_dump() for model id ", model_ri_);
         NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIDebugJsonPrint(model_ri_, debug_path.c_str()));
+        ASCEND_LOGI("[NPUGRAPH][Debug] Graph dumped successfully to %s", debug_path.c_str());
     } else {
         TORCH_WARN("Called NPUGraph::debug_dump without a preceding successful capture.");
+        ASCEND_LOGE("[NPUGRAPH][Debug] Dump failed: no captured graph available");
     }
 }
 
