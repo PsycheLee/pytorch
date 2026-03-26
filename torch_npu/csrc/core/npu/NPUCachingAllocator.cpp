@@ -53,6 +53,11 @@ std::string format_size(uint64_t size)
     return os.str();
 }
 
+// ============================================================================
+// DFX: NPUGraph 调试标志
+// ============================================================================
+static bool _npu_graphs_debug = false;
+
 namespace c10_npu {
 namespace NPUCachingAllocator {
 C10_DEFINE_REGISTRY(FreeNPUMemoryCallbacksRegistry, FreeMemoryCallback);
@@ -3482,12 +3487,36 @@ public:
     void beginAllocateToPool(c10::DeviceIndex device, MempoolId_t mempool_id,
         std::function<bool(aclrtStream)> filter) override
     {
+        ASCEND_LOGI("[NPUGRAPH][Allocator] beginAllocateToPool device=%d, pool=(%lu,%lu)",
+                    device, mempool_id.first, mempool_id.second);
+        
+        if (_npu_graphs_debug) {
+            size_t device_free, device_total;
+            NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+            ASCEND_LOGD("[NPUGRAPH][Memory] Device memory before pool allocation: "
+                        "free=%s, total=%s",
+                        format_size(device_free).c_str(),
+                        format_size(device_total).c_str());
+        }
+        
         assertValidDevice(device);
         device_allocator[device]->beginAllocateToPool(std::move(mempool_id), std::move(filter));
     }
 
     void endAllocateToPool(c10::DeviceIndex device, MempoolId_t mempool_id) override
     {
+        ASCEND_LOGI("[NPUGRAPH][Allocator] endAllocateToPool device=%d, pool=(%lu,%lu)",
+                    device, mempool_id.first, mempool_id.second);
+        
+        if (_npu_graphs_debug) {
+            size_t device_free, device_total;
+            NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+            ASCEND_LOGD("[NPUGRAPH][Memory] Device memory after pool allocation: "
+                        "free=%s, total=%s",
+                        format_size(device_free).c_str(),
+                        format_size(device_total).c_str());
+        }
+        
         assertValidDevice(device);
         device_allocator[device]->endAllocateToPool(mempool_id);
     }

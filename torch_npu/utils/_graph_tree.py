@@ -1,5 +1,6 @@
 import functools
 import logging
+import os
 from collections import defaultdict
 from typing import (
     Any,
@@ -53,8 +54,29 @@ from torch._inductor.utils import (
 from torch.multiprocessing.reductions import StorageWeakRef
 import torch_npu.npu.aclnn
 
+# ============================================================================
+# DFX: 日志配置 - 通过环境变量控制日志级别和调试模式
+# ============================================================================
+_npu_graphs_debug = os.environ.get('TORCH_NPU_GRAPHS_DEBUG', '0') == '1'
+_npu_graphs_log_level = os.environ.get('TORCH_NPU_GRAPHS_LOG_LEVEL', 'INFO').upper()
 
 log = logging.getLogger("torch_npu.aclgraph")
+
+# 配置日志级别
+if _npu_graphs_log_level == 'DEBUG':
+    log.setLevel(logging.DEBUG)
+elif _npu_graphs_log_level == 'INFO':
+    log.setLevel(logging.INFO)
+elif _npu_graphs_log_level == 'WARNING':
+    log.setLevel(logging.WARNING)
+elif _npu_graphs_log_level == 'ERROR':
+    log.setLevel(logging.ERROR)
+else:
+    log.setLevel(logging.INFO)
+    _npu_graphs_log_level = 'INFO'
+
+if _npu_graphs_debug:
+    log.info(f"[NPUGRAPH][Config] Debug mode enabled, log_level={_npu_graphs_log_level}")
 
 
 def npugraph_mark_step_begin():
@@ -65,6 +87,7 @@ def npugraph_mark_step_begin():
 def check_multiple_devices_or_any_cpu_nodes(
     device_node_mapping: Dict[torch.device, torch.fx.Node]
 ) -> Optional[str]:
+    """添加详细的跳过原因和解决建议"""
     from torch_npu._inductor import config as npu_config
     if npu_config.npugraph_trees.disable_cpu_input_check:
         device_node_mapping.pop(torch.device("cpu"), None)
@@ -73,7 +96,13 @@ def check_multiple_devices_or_any_cpu_nodes(
     if cpu_node:
         msg = f"cpu device ({cpu_node.name})"
         stack_trace = _get_use_stack_trace(cpu_node)
-        log.info(f"skip with cpu node, msg is {msg}, stack_trace is {stack_trace}")
+        log.warning(f"[NPUGRAPH][Skip] Skipping NPUGraph due to CPU node: {msg}")
+        log.warning(f"[NPUGRAPH][DFX] Suggestion: Move all tensors to NPU using .to('npu')")
+        log.warning(f"[NPUGRAPH][DFX] Check the operator causing CPU fallback:")
+        if stack_trace:
+            for line in stack_trace.split('\n')[:5]:  # 显示前 5 行
+                log.warning(f"[NPUGRAPH][DFX]   {line}")
+        log.info(f"[NPUGRAPH][Skip] CPU node stack trace:\n{stack_trace}")
         if stack_trace:
             return format_default_skip_message(f"{msg}. Found from : \n {stack_trace}")
         return format_default_skip_message(msg)
@@ -84,8 +113,12 @@ def check_multiple_devices_or_any_cpu_nodes(
     ):
         return None
 
-    keys_repr = (repr(key) for key in device_node_mapping.keys())
-    return format_default_skip_message(f"multiple devices: {', '.join(keys_repr)}")
+    keys_repr = list(device_node_mapping.keys())
+    skip_msg = f"multiple devices: {keys_repr}"
+    log.warning(f"[NPUGRAPH][Skip] Skipping NPUGraph due to {skip_msg}")
+    log.warning(f"[NPUGRAPH][DFX] Suggestion: Ensure all inputs and parameters are on the same NPU device")
+    log.warning(f"[NPUGRAPH][DFX] Use model.to('npu:0') and input.to('npu:0')")
+    return format_default_skip_message(skip_msg)
 
 
 def npugraphify(
@@ -273,6 +306,21 @@ def get_device_index(gm) -> int:
 def npugraphs(dynamo_model, dynamo_inputs):
     from torch_npu.npu._graph_tree import npugraphify_impl as new_npugraphify_impl
 
+    # ========== 打屏日志：编译开始 ==========
+    log.info("=" * 70)
+    log.info("[NPUGRAPH][Summary] NPUGraph Compilation Started")
+    log.info("[NPUGRAPH][Summary] " + "-" * 66)
+    log.info(f"[NPUGRAPH][Summary] Model type: {type(dynamo_model).__name__}")
+    log.info(f"[NPUGRAPH][Summary] Input count: {len(dynamo_inputs)}")
+    if len(dynamo_inputs) > 0 and hasattr(dynamo_inputs[0], 'device'):
+        log.info(f"[NPUGRAPH][Summary] Device: {dynamo_inputs[0].device}")
+    if len(dynamo_inputs) > 0 and hasattr(dynamo_inputs[0], 'shape'):
+        log.info(f"[NPUGRAPH][Summary] Input shape: {dynamo_inputs[0].shape}")
+    log.info(f"[NPUGRAPH][Summary] Debug mode: {_npu_graphs_debug}")
+    log.info(f"[NPUGRAPH][Summary] Log level: {_npu_graphs_log_level}")
+    log.info("[NPUGRAPH][Summary] " + "-" * 66)
+    # ======================================
+
     do_npugraphs = BoxedBool(True)
     boxed_device_index = BoxedDeviceIndex(None)
 
@@ -285,6 +333,7 @@ def npugraphs(dynamo_model, dynamo_inputs):
             log_cudagraph_skip_and_bump_counter(
                 f"skipping npugraphs due to {skip_msg}"
             )
+            log.warning(f"[NPUGRAPH][Skip] Forward graph compilation skipped: {skip_msg}")
             return interp
 
         boxed_device_index.set(get_device_index(aot_model))
@@ -300,6 +349,7 @@ def npugraphs(dynamo_model, dynamo_inputs):
             mutated_input_idxs=find_input_mutations(aot_model.graph),
         )
         out._boxed_call = True
+        log.info(f"[NPUGRAPH][Compile] Forward graph compiled successfully, device={boxed_device_index.value}")
         return out
 
     def backward_npugraphs(aot_model, aot_inputs):
@@ -314,6 +364,7 @@ def npugraphs(dynamo_model, dynamo_inputs):
             log_cudagraph_skip_and_bump_counter(
                 "skipping npugraphs due to %s", skip_msg
             )
+            log.warning(f"[NPUGRAPH][Skip] Backward graph compilation skipped: {skip_msg}")
 
             # See [Backward Generation Handling]
             from torch_npu.npu._graph_tree import get_manager
@@ -343,6 +394,7 @@ def npugraphs(dynamo_model, dynamo_inputs):
             mutated_input_idxs=find_input_mutations(aot_model.graph),
         )
         out._boxed_call = True
+        log.info(f"[NPUGRAPH][Compile] Backward graph compiled successfully")
         return out
 
     aot_npugraphs = aot_autograd(
@@ -351,7 +403,22 @@ def npugraphs(dynamo_model, dynamo_inputs):
         inference_compiler=functools.partial(forward_npugraphs, is_inference=True),
         keep_inference_input_mutations=torch._dynamo.config.cudagraph_backend_keep_input_mutation,
     )
-    return aot_npugraphs(dynamo_model, dynamo_inputs)
+    
+    result = aot_npugraphs(dynamo_model, dynamo_inputs)
+    
+    # ========== 打屏日志：编译结束 ==========
+    log.info("=" * 70)
+    log.info("[NPUGRAPH][Summary] NPUGraph Compilation Completed")
+    log.info("[NPUGRAPH][Summary] " + "-" * 66)
+    log.info(f"[NPUGRAPH][Summary] Forward graph: {'enabled' if do_npugraphs else 'disabled'}")
+    log.info(f"[NPUGRAPH][Summary] Backward graph: {'enabled' if do_npugraphs else 'disabled'}")
+    if not do_npugraphs:
+        log.info("[NPUGRAPH][Summary] Reason: Graph compilation was disabled due to incompatibilities")
+    log.info("[NPUGRAPH][Summary] " + "-" * 66)
+    log.info("=" * 70)
+    # ========================================
+    
+    return result
 
 
 class NpugraphsBackend:

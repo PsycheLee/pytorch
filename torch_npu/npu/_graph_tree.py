@@ -41,6 +41,7 @@ import functools
 import gc
 import itertools
 import operator
+import os
 import sys
 import threading
 import traceback
@@ -67,6 +68,12 @@ from typing import (
     TypeVar,
     Union,
 )
+
+# ============================================================================
+# DFX: 日志配置 - 通过环境变量控制日志级别和调试模式
+# ============================================================================
+_npu_graphs_debug = os.environ.get('TORCH_NPU_GRAPHS_DEBUG', '0') == '1'
+_npu_graphs_log_level = os.environ.get('TORCH_NPU_GRAPHS_LOG_LEVEL', 'INFO').upper()
 
 import torch.fx
 from torch import Tensor
@@ -114,7 +121,27 @@ StorageWeakRefPointer = int
 StorageDataPtr = int
 NBytes = int
 S = TypeVar("S", bound="StorageWeakRefWrapper")
+
+# ============================================================================
+# DFX: 配置日志级别
+# ============================================================================
 log = logging.getLogger("torch_npu.aclgraph")
+
+# 配置日志级别
+if _npu_graphs_log_level == 'DEBUG':
+    log.setLevel(logging.DEBUG)
+elif _npu_graphs_log_level == 'INFO':
+    log.setLevel(logging.INFO)
+elif _npu_graphs_log_level == 'WARNING':
+    log.setLevel(logging.WARNING)
+elif _npu_graphs_log_level == 'ERROR':
+    log.setLevel(logging.ERROR)
+else:
+    log.setLevel(logging.INFO)
+    _npu_graphs_log_level = 'INFO'
+
+if _npu_graphs_debug:
+    log.info(f"[NPUGRAPH][Config] Debug mode enabled, log_level={_npu_graphs_log_level}")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -202,6 +229,7 @@ class TreeManagerContainer:
         # This class keeps a strong reference to tree_manager,
         # but upon all other strong references to the tree_manager will reset it to None.
         # We need a strong reference so that we can still access its attributes upon cleanup.
+        log.info(f"[NPUGRAPH][TreeManager] Creating TreeManager for device {device_index}")
         self.tree_manager: Optional[NPUGraphTreeManager] = None
 
         # Number of outstanding references to the current tree manager
@@ -237,6 +265,8 @@ class TreeManagerContainer:
     def _finalize_tree_manager(self) -> None:
         if not self.lock.locked():
             raise RuntimeError("check self.lock.locked() fail")
+        log.info(f"[NPUGRAPH][TreeManager] Finalizing TreeManager for device {self.device_index}, "
+                 f"live_fns={self.live_npugraphify_fns}, live_storages={self.live_storages_count}")
         self.tree_manager = None
 
     def add_strong_reference(self, fn: Callable[..., Any]) -> None:
@@ -339,6 +369,9 @@ def npugraphify_impl(
 
     has_warn = False
 
+    log.info(f"[NPUGRAPH][Compile] Starting npugraphify_impl, "
+             f"static_input_idxs={static_input_idxs}, input_count={len(inputs)}")
+
     del inputs
 
     def deferred_npugraphify(inputs: List[InputType]) -> OutputType:
@@ -347,12 +380,13 @@ def npugraphify_impl(
         int_key = get_ints(inputs)
         fn = fn_cache.get(int_key)
         if fn is not None:
+            log.debug(f"[NPUGRAPH][Compile] Using cached graph for symint key {int_key}")
             return fn(inputs)
 
         if int_key is None:
-            log.info("recording npugraph tree for graph without symints")
+            log.info(f"[NPUGRAPH][Compile] Recording npugraph tree for graph without symints")
         else:
-            log.info("recording npugraph tree for symint key %s", int_key)
+            log.info(f"[NPUGRAPH][Compile] Recording npugraph tree for symint key {int_key}")
 
         if not has_warn:
             has_warn = maybe_warning_due_to_dynamic_shape(fn_cache, int_key)
@@ -363,11 +397,18 @@ def npugraphify_impl(
         new_static_input_idxs = remove_unaligned_input_idxs(inputs, static_input_idxs)
         copy_misaligned_inputs(inputs, check_input_idxs)
 
-        fn, out = npugraphify(model, inputs, new_static_input_idxs, *args, **kwargs)
-        fn = align_inputs_from_check_idxs(fn, inputs_to_check=check_input_idxs)
-        fn_cache[int_key] = fn
+        try:
+            fn, out = npugraphify(model, inputs, new_static_input_idxs, *args, **kwargs)
+            fn = align_inputs_from_check_idxs(fn, inputs_to_check=check_input_idxs)
+            fn_cache[int_key] = fn
 
-        return out
+            log.info(f"[NPUGRAPH][Compile] Successfully compiled graph, "
+                     f"symint_key={int_key}, function_id={id(fn)}")
+            return out
+        except Exception as e:
+            log.error(f"[NPUGRAPH][Compile] Failed to compile graph, "
+                      f"error={str(e)}, traceback={traceback.format_exc()}")
+            raise
 
     return deferred_npugraphify
 
@@ -1057,27 +1098,47 @@ class NPUGraphNode:
         return outputs
 
     def run(self, new_inputs: List[InputType]) -> OutputType:
+        log.debug(f"[NPUGRAPH][Node][Run] Executing node id={self.id}, "
+                  f"graph_id={self.graph_id.id}, input_count={len(new_inputs)}")
+        
+        # 添加不变量检查日志
+        if config.triton.slow_path_cudagraph_asserts or config.triton.fast_path_cudagraph_asserts:
+            log.debug(f"[NPUGRAPH][Invariant] Running invariant checks for node {self.id}")
+        
         self.check_static_inputs_are_stable(new_inputs)
         for item in new_inputs:
             if isinstance(item, torch.Tensor) and item.dtype == torch.int32 and item.device.type == "cpu":
                 self.graph.update(cpu_update_input=[{"context_lens": item}, {"actual_seq_lengths_kv": item}])
         self._copy_inputs_and_remove_from_src(self.reconstructed_inputs, new_inputs)
 
-        self.run_graph()
+        # 添加内存池状态检查
+        if config.triton.slow_path_cudagraph_asserts:
+            log.debug(f"[NPUGRAPH][Memory] Checking memory pool consistency for node {self.id}")
+            out_refs = list(self.path_live_weakrefs())
+            check_memory_pool(self.device, self.npu_graphs_pool, out_refs)
 
-        outputs = self.reconstruct_outputs()
-        new_inputs.clear()
+        try:
+            self.run_graph()
 
-        if config.triton.fast_path_cudagraph_asserts:
-            self.debug_check_invariants_after_invocation()
+            outputs = self.reconstruct_outputs()
+            new_inputs.clear()
 
-        if config.triton.force_cudagraph_sync:
-            torch.npu.synchronize()
+            if config.triton.fast_path_cudagraph_asserts:
+                self.debug_check_invariants_after_invocation()
 
-        # Reset this to run the check in the future
-        self.static_inputs_stable = False
+            if config.triton.force_cudagraph_sync:
+                torch.npu.synchronize()
 
-        return outputs
+            # Reset this to run the check in the future
+            self.static_inputs_stable = False
+
+            log.debug(f"[NPUGRAPH][Node][Run] Node {self.id} executed successfully, "
+                      f"output_count={len(outputs)}")
+            return outputs
+        except Exception as e:
+            log.error(f"[NPUGRAPH][Node][Run] Execution failed for node id={self.id}, "
+                      f"error={str(e)}, traceback={traceback.format_exc()}")
+            raise
 
     def reconstruct_outputs(self) -> OutputType:
         "Reconstruct output tensors according to their saved metadata and alias information"
@@ -1192,6 +1253,17 @@ class NPUGraphNode:
 
     def _record(self, model: ModelType, inputs: List[InputType]) -> OutputType:
         "Record the model"
+        log.info(f"[NPUGRAPH][Node][Record] Starting record for node id={self.id}, "
+                 f"device={self.device}, graph_id={self.graph_id.id}, input_count={len(inputs)}")
+        
+        # 记录输入张量信息
+        if _npu_graphs_debug:
+            input_info = []
+            for i, inp in enumerate(inputs):
+                if isinstance(inp, torch.Tensor):
+                    input_info.append(f"idx={i}, shape={inp.shape}, dtype={inp.dtype}, ptr={inp.data_ptr()}")
+            if input_info:
+                log.debug(f"[NPUGRAPH][Node][Record] Input tensors: {', '.join(input_info)}")
 
         def static_input_iter() -> Generator[torch.Tensor, None, None]:
             for i in self.wrapped_function.static_input_idxs:
@@ -1233,30 +1305,38 @@ class NPUGraphNode:
                 cpu_tensor = item.clone()
             del item
 
-        with preserve_rng_state(), torch.npu.device(
-            self.device
-        ), clear_cublas_manager(), torch.npu.graph(
-            self.graph,
-            stream=self.stream,
-            pool=self.npu_graphs_pool,
-            capture_error_mode="thread_local",
-            auto_dispatch_capture=True,
-        ), get_history_recording():
-            static_outputs = model(inputs)
+        try:
+            with preserve_rng_state(), torch.npu.device(
+                self.device
+            ), clear_cublas_manager(), torch.npu.graph(
+                self.graph,
+                stream=self.stream,
+                pool=self.npu_graphs_pool,
+                capture_error_mode="thread_local",
+                auto_dispatch_capture=True,
+            ), get_history_recording():
+                static_outputs = model(inputs)
 
-        if cpu_tensor is not None:
-            self.graph.update(cpu_update_input=[{"context_lens": cpu_tensor}, 
-                                                {"actual_seq_lengths_kv": cpu_tensor}])
+            if cpu_tensor is not None:
+                self.graph.update(cpu_update_input=[{"context_lens": cpu_tensor},
+                                                    {"actual_seq_lengths_kv": cpu_tensor}])
 
-        # running model should reclaim memory
-        if not len(inputs) == 0:
-            raise RuntimeError("check len(inputs) == 0 fail")
-        if not isinstance(static_outputs, (list, tuple)):
-            static_outputs = (static_outputs,)
+            # running model should reclaim memory
+            if not len(inputs) == 0:
+                raise RuntimeError("check len(inputs) == 0 fail")
+            if not isinstance(static_outputs, (list, tuple)):
+                static_outputs = (static_outputs,)
 
-        self._add_first_outputs(static_outputs, static_input_persistent_storage_ptrs)
+            self._add_first_outputs(static_outputs, static_input_persistent_storage_ptrs)
 
-        return static_outputs
+            log.info(f"[NPUGRAPH][Node][Record] Record completed for node {self.id}, "
+                     f"output_count={len(static_outputs)}")
+            return static_outputs
+        except Exception as e:
+            log.error(f"[NPUGRAPH][Node][Record] Record failed for node id={self.id}, "
+                      f"graph_id={self.graph_id.id}, error={str(e)}, "
+                      f"stack_trace={format_tb()}")
+            raise
 
     def _add_first_outputs(
         self,

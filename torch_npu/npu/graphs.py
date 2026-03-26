@@ -12,8 +12,10 @@ __all__ = [
 
 import gc
 import logging
+import os
 import re
 import typing
+import traceback
 from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional, Tuple
@@ -27,6 +29,30 @@ from torch_npu.npu._npugraph_handlers.npugraph_handler import _NPU_GRAPH_OP_HAND
 from torch_npu.utils._error_code import ErrCode, pta_error
 from torch_npu._compiler._config import force_npugraph_gc
 from .utils import _dummy_type
+
+# ============================================================================
+# DFX: 日志配置 - 通过环境变量控制日志级别
+# ============================================================================
+_npu_graphs_debug = os.environ.get('TORCH_NPU_GRAPHS_DEBUG', '0') == '1'
+_npu_graphs_log_level = os.environ.get('TORCH_NPU_GRAPHS_LOG_LEVEL', 'INFO').upper()
+
+log = logging.getLogger("torch_npu.aclgraph")
+
+# 配置日志级别
+if _npu_graphs_log_level == 'DEBUG':
+    log.setLevel(logging.DEBUG)
+elif _npu_graphs_log_level == 'INFO':
+    log.setLevel(logging.INFO)
+elif _npu_graphs_log_level == 'WARNING':
+    log.setLevel(logging.WARNING)
+elif _npu_graphs_log_level == 'ERROR':
+    log.setLevel(logging.ERROR)
+else:
+    log.setLevel(logging.INFO)
+    _npu_graphs_log_level = 'INFO'
+
+if _npu_graphs_debug:
+    log.info(f"[NPUGRAPH][Config] Debug mode enabled, log_level={_npu_graphs_log_level}")
 
 
 if not hasattr(torch_npu._C, "_NPUStreamBase"):
@@ -349,7 +375,21 @@ class NPUGraph(torch_npu._C._NPUGraph):
 
     def replay(self):
         r"""Replay the NPU work captured by this graph."""
-        super().replay()
+        log.debug(f"[NPUGRAPH][Replay] Replaying graph, pool_id={self.pool()}, "
+                  f"has_graph_exec={self.has_graph_exec_}")
+        
+        if not self.has_graph_exec_:
+            log.error(f"[NPUGRAPH][Replay] Replay called without successful capture. "
+                      f"This indicates a state corruption or incorrect usage.")
+            raise RuntimeError("Called NPUGraph::replay without a preceding successful capture")
+        
+        try:
+            super().replay()
+            log.debug(f"[NPUGRAPH][Replay] Replay completed successfully")
+        except Exception as e:
+            log.error(f"[NPUGRAPH][Replay] Replay failed, error={str(e)}, "
+                      f"traceback={traceback.format_exc()}")
+            raise
 
     def reset(self):
         r"""Delete the graph currently held by this instance."""
@@ -364,13 +404,26 @@ class NPUGraph(torch_npu._C._NPUGraph):
         return super().pool()
 
     def update(self, cpu_update_input):
+        log.info(f"[NPUGRAPH][Update] Updating graph with {len(cpu_update_input)} inputs, "
+                 f"auto_dispatch={self.auto_dispatch_capture}")
+        
         if not self.auto_dispatch_capture:
+            log.error(f"[NPUGRAPH][Update] Update not supported. "
+                      f"auto_dispatch_capture=False. To enable update capability, "
+                      f"set auto_dispatch_capture=True during capture.")
             raise RuntimeError(
                 "The current graph configuration does not support update,"
                 "Try to capture by setting auto_dispatch_capture=True during capture",
                 pta_error(ErrCode.PARAM),
             )
-        self.graph_dispatch_mode.update_capture_record(cpu_update_input)
+        try:
+            self.graph_dispatch_mode.update_capture_record(cpu_update_input)
+            log.info(f"[NPUGRAPH][Update] Update completed successfully")
+        except Exception as e:
+            log.error(f"[NPUGRAPH][Update] Update failed, error={str(e)}, "
+                      f"input_count={len(cpu_update_input)}, "
+                      f"record_count={len(self.graph_dispatch_mode.graph_dispatch_records)}")
+            raise
 
     def debug_dump(self, debug_path):
         r"""Calls a function to dump the graph in JSON format.
@@ -494,10 +547,17 @@ class graph:
         self.npu_graph.auto_dispatch_capture = auto_dispatch_capture
 
     def __enter__(self):
+        log.info(f"[NPUGRAPH][Capture] Begin capture, pool={self.pool}, "
+                 f"stream={self.capture_stream}, error_mode={self.capture_error_mode}, "
+                 f"auto_dispatch={self.npu_graph.auto_dispatch_capture}")
+        
         torch.npu.synchronize()
         if force_npugraph_gc:
+            log.debug(f"[NPUGRAPH][GC] Forcing GC collection before capture")
             gc.collect()
+        
         torch.npu.empty_cache()
+        log.debug(f"[NPUGRAPH][Memory] Emptied cache before capture")
 
         # Stackoverflow seems comfortable with this pattern
         self.stream_ctx.__enter__()
@@ -506,8 +566,17 @@ class graph:
         self.npu_graph.capture_begin(
             *self.pool, capture_error_mode=self.capture_error_mode
         )
+        
+        log.info(f"[NPUGRAPH][Capture] Capture begin completed for graph {id(self.npu_graph)}")
 
     def __exit__(self, exc_type, exc_value, traceback):
+        if exc_type is not None:
+            log.error(f"[NPUGRAPH][Capture] Capture failed with exception: "
+                      f"type={exc_type.__name__}, msg={str(exc_value)}, "
+                      f"traceback={''.join(traceback.format_tb())}")
+        else:
+            log.info(f"[NPUGRAPH][Capture] Capture end completed for graph {id(self.npu_graph)}")
+        
         self.npu_graph.capture_end()
         if self.npu_graph.auto_dispatch_capture:
             self.npu_graph.graph_dispatch_mode.__exit__(exc_type, exc_value, traceback)
