@@ -690,7 +690,7 @@ def custom_npu_repeat_interleave_backward_int_strategy(grad, x, repeats, dim=Non
 
 
 @register_sharding(aten.kl_div.default)
-def custom_KLDivLoss_strategy(x, target, reduction=1, log_target=False):
+def custom_KLDivLoss_forward_strategy(x, target, reduction=1, log_target=False):
     acceptable_shardings = []
 
     # all replicate strategy
