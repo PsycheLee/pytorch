@@ -3,6 +3,7 @@ import warnings
 import json
 import collections
 import importlib.metadata
+import sys
 import logging as logger
 import functools
 from functools import wraps
@@ -341,6 +342,14 @@ def _patch_cuda():
         ['cuda.amp.grad_scaler', torch_npu.npu.amp.grad_scaler]
     ]
     torch_npu._apply_patches(patchs)
+
+    # Keep module identity stable for callers that compare module objects.
+    torch.cuda.amp.autocast_mode = torch_npu.npu.amp.autocast_mode
+    torch.cuda.amp.common = torch_npu.npu.amp.common
+    torch.cuda.amp.grad_scaler = torch_npu.npu.amp.grad_scaler
+    sys.modules['torch.cuda.amp.autocast_mode'] = torch_npu.npu.amp.autocast_mode
+    sys.modules['torch.cuda.amp.common'] = torch_npu.npu.amp.common
+    sys.modules['torch.cuda.amp.grad_scaler'] = torch_npu.npu.amp.grad_scaler
 
 
 def _patch_profiler():
