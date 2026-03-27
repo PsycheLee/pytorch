@@ -1,5 +1,6 @@
 import os.path
 import subprocess
+import sys
 from unittest import skip
 import torch
 import torch_npu
@@ -173,6 +174,23 @@ class TestMode(TestCase):
         )
         self.assertIn(
             "task timeout",
+            message
+        )
+
+    @skipIfUnsupportMultiNPU(1)
+    def test_destructor_catches_shutdown_exception(self):
+        path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_destructor_shutdown.py')
+        process = subprocess.Popen([sys.executable, f"{path}"], shell=False, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True)
+        stdout, stderr = process.communicate(timeout=1800)
+        message = stdout + stderr
+        self.assertEqual(process.returncode, 0)
+        self.assertIn(
+            "ProcessGroupHCCL destructor caught shutdown exception",
+            message
+        )
+        self.assertIn(
+            "Injected shutdown failure for test via TORCH_HCCL_TEST_SHUTDOWN_THROW",
             message
         )
 

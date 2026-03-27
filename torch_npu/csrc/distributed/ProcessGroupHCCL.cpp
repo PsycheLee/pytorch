@@ -98,6 +98,12 @@ bool status_save_enable = c10_npu::option::OptionsManager::CheckStatusSaveEnable
 std::string status_save_path = c10_npu::option::OptionsManager::GetStatusSavePath();
 std::shared_ptr<npu_logging::Logger> loggerEnv = npu_logging::logging().getLogger("torch_npu.env");
 
+bool shouldInjectShutdownExceptionForTest()
+{
+    const char* injectError = std::getenv("TORCH_HCCL_TEST_SHUTDOWN_THROW");
+    return injectError != nullptr && std::string(injectError) == "1";
+}
+
 inline c10_npu::NPUStream getNPUStreamByCurrentType(c10::DeviceIndex device = -1)
 {
     auto current_Stream = c10_npu::getCurrentNPUStream(device);
@@ -1291,6 +1297,13 @@ void ProcessGroupHCCL::shutdown()
     if (terminateProcessGroup_.exchange(true)) {
         return;
     }
+
+    if (shouldInjectShutdownExceptionForTest()) {
+        C10_THROW_ERROR(
+            DistBackendError,
+            logPrefix() + "Injected shutdown failure for test via TORCH_HCCL_TEST_SHUTDOWN_THROW");
+    }
+
     std::vector<c10_npu::NPUStream> hcclStreamsToSync;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -1401,7 +1414,16 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
     if (!terminateProcessGroup_.load()) {
         // User did not explicitly call destroy_process_group
         // Use shutdown for complete cleanup
-        shutdown();
+        try {
+            shutdown();
+        } catch (const std::exception& e) {
+            LOG(ERROR) << logPrefix()
+                       << "ProcessGroupHCCL destructor caught shutdown exception: "
+                       << e.what();
+        } catch (...) {
+            LOG(ERROR) << logPrefix()
+                       << "ProcessGroupHCCL destructor caught unknown shutdown exception.";
+        }
     }
 
     terminateProcessGroup_.store(true);
