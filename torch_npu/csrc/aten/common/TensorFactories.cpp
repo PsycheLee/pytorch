@@ -237,8 +237,8 @@ at::Tensor empty_like_npu(
             // self为faketensor时候获取到的format是随机值，赋值为 ND 格式
             if ((typeid(*self.storage().unsafeGetStorageImpl()) != typeid(torch_npu::NPUStorageImpl))) {
                 npu_format = ACL_FORMAT_ND;
-            }
-            if (FormatHelper::IsBaseFormatType(npu_format) && self.unsafeGetTensorImpl()->support_as_strided() &&
+                result = OpPreparation::ApplyTensorWithFormat(self.sizes(), options, npu_format);
+            } else if (FormatHelper::IsBaseFormatType(npu_format) && self.unsafeGetTensorImpl()->support_as_strided() &&
                 self.layout() == c10::kStrided &&
                (!optional_memory_format.has_value() || optional_memory_format.value() == c10::MemoryFormat::Preserve)) {
                 // keep strides
