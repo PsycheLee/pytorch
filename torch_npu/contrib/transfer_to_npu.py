@@ -75,6 +75,49 @@ class _EventProxy(torch.Event):
         return instance
 
 
+_orig_torch_device = torch.device
+def _map_cuda_to_npu_for_device_args(args, kwargs):
+    def _map_single(dev):
+        if isinstance(dev, str):
+            if dev.startswith('cuda'):
+                return dev.replace('cuda', 'npu')
+            return dev
+        if isinstance(dev, _orig_torch_device) and dev.type == 'cuda':
+            return _orig_torch_device('npu', dev.index)
+        return dev
+
+    if args:
+        first = _map_single(args[0])
+        args = (first,) + args[1:]
+    if 'type' in kwargs:
+        kwargs['type'] = _map_single(kwargs['type'])
+    return args, kwargs
+
+class _DeviceMeta(type):
+
+    def __call__(cls, *args, **kwargs):
+        args, kwargs = _map_cuda_to_npu_for_device_args(args, kwargs)
+        return _orig_torch_device(*args, **kwargs)
+
+    def __instancecheck__(cls, instance):
+        return isinstance(instance, _orig_torch_device)
+
+    def __subclasscheck__(cls, subclass):
+        try:
+            return issubclass(subclass, _orig_torch_device)
+        except TypeError:
+            return False
+
+    def __getattr__(cls, name):
+        return getattr(_orig_torch_device, name)
+
+class _DeviceProxy(metaclass=_DeviceMeta):
+    pass
+
+torch.device = _DeviceProxy
+
+
+
 def _get_function_from_string(attribute_string):
     try:
         module_path, _, attr_name = attribute_string.rpartition('.')
