@@ -291,3 +291,17 @@ std:tuple<at:Tensorat:Tensor,at:Tensor,at::Tensor> npupreparewy_repr_bwd full_cu
  EXEC NPU_CMD EXT(aclnFastGeluBackward, k, v, beta, a, dA, dw, du, g, chunk_size, cu_seqlens, chunk_indices, dk, dg, dbeta, dv); 
 
 return std:make_tuple(std:move(dk), std::move(dg), std:move(dbeta), std::move(dv));
+
+
+
+=====old_yaml {'all_version': ['v2.1', 'v2.2', 'v2.3', 'v2.4', 'v2.5', 'v2.6', 'v2.7', 'v2.8', 'v2.9', 'v2.10', 'v2.11'], 'official': None, 'custom': [{'func': 'npu_fast_gelu_custom(Tensor self) -> Tensor', 'op_api': 'all_version', 'gen_opapi': {'out': {'size': 'self', 'dtype': 'self'}, 'exec': 'aclnnFastGelu'}}, {'func': 'npu_fast_gelu_custom_backward(Tensor grad, Tensor self) -> Tensor', 'op_api': 'all_version', 'gen_opapi': {'out': {'size': 'grad', 'dtype': 'grad'}, 'exec': 'aclnnFastGeluBackward'}}], 'autograd': None, 'symint': None, 'quant': None}
+Traceback (most recent call last):
+  File "/root/miniconda3/envs/df2.7/lib/python3.9/runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/root/miniconda3/envs/df2.7/lib/python3.9/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/root/miniconda3/envs/df2.7/lib/python3.9/site-packages/torchnpugen/gen_op_plugin_functions.py", line 97, in <module>
+    main()
+  File "/root/miniconda3/envs/df2.7/lib/python3.9/site-packages/torchnpugen/gen_op_plugin_functions.py", line 41, in main
+    for item in old_yaml[key]:
+TypeError: 'NoneType' object is not iterable
