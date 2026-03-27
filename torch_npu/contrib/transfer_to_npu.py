@@ -76,26 +76,52 @@ class _EventProxy(torch.Event):
 
 _orig_torch_device = torch.device
 
-def _npu_aware_device(*args, **kwargs):
-    def _map(dev):
+
+def _map_cuda_to_npu_for_device_args(args, kwargs):
+    def _map_single(dev):
         if isinstance(dev, str):
-            if dev.startswith("cuda"):
-                return dev.replace("cuda", "npu", 1)
+            if dev.startswith('cuda'):
+                return dev.replace('cuda', 'npu', 1)
             return dev
-        if isinstance(dev, _orig_torch_device) and dev.type == "cuda":
-            return torch.device("npu", dev.index)
+        if isinstance(dev, _orig_torch_device) and dev.type == 'cuda':
+            # 使用原始 device 类型构造 NPU 设备，避免递归到包装后的 torch.device
+            return _orig_torch_device('npu', dev.index)
         return dev
 
     if args:
-        first = _map(args[0])
+        first = _map_single(args[0])
         args = (first,) + args[1:]
-    if "type" in kwargs:
-        kwargs["type"] = _map(kwargs["type"])
-    if "device" in kwargs:
-        kwargs["device"] = _map(kwargs["device"])
-    return _orig_torch_device(*args, **kwargs)
+    if 'type' in kwargs:
+        kwargs['type'] = _map_single(kwargs['type'])
+    if 'device' in kwargs:
+        kwargs['device'] = _map_single(kwargs['device'])
+    return args, kwargs
 
-torch.device = _npu_aware_device
+
+class _DeviceMeta(type):
+
+    def __call__(cls, *args, **kwargs):
+        args, kwargs = _map_cuda_to_npu_for_device_args(args, kwargs)
+        return _orig_torch_device(*args, **kwargs)
+
+    def __instancecheck__(cls, instance):
+        return isinstance(instance, _orig_torch_device)
+
+    def __subclasscheck__(cls, subclass):
+        try:
+            return issubclass(subclass, _orig_torch_device)
+        except TypeError:
+            return False
+
+    def __getattr__(cls, name):
+        return getattr(_orig_torch_device, name)
+
+
+class _DeviceProxy(metaclass=_DeviceMeta):
+    pass
+
+
+torch.device = _DeviceProxy
 
 
 
