@@ -3,7 +3,6 @@ import warnings
 import json
 import collections
 import importlib.metadata
-import sys
 import logging as logger
 import functools
 from functools import wraps
@@ -53,16 +52,8 @@ is_available = torch.cuda.is_available
 cur_path = os.path.dirname(os.path.realpath(__file__))
 config_path = os.path.join(cur_path, 'apis_config.json')
 
-
-class _TorchTypeProxyMeta(type(torch.Generator)):
-
-    # Keep isinstance(obj, torch.Generator/Event) working for base C++ objects
-    # when torch.Generator/Event is rebound to a proxy type.
-    def __instancecheck__(cls, instance):
-        return super().__instancecheck__(instance) or isinstance(instance, cls.__mro__[1])
-
-
-class _GeneratorProxy(torch.Generator, metaclass=_TorchTypeProxyMeta):
+ 
+class _GeneratorProxy(torch.Generator):
 
     def __new__(cls, device='cpu'):
         device = _replace_cuda_to_npu_in_list([device], None)[0]
@@ -70,7 +61,7 @@ class _GeneratorProxy(torch.Generator, metaclass=_TorchTypeProxyMeta):
         return instance
 
 
-class _EventProxy(torch.Event, metaclass=_TorchTypeProxyMeta):
+class _EventProxy(torch.Event):
 
     def __new__(cls, *args, **kwargs):
         if args:
@@ -342,14 +333,6 @@ def _patch_cuda():
         ['cuda.amp.grad_scaler', torch_npu.npu.amp.grad_scaler]
     ]
     torch_npu._apply_patches(patchs)
-
-    # Keep module identity stable for callers that compare module objects.
-    torch.cuda.amp.autocast_mode = torch_npu.npu.amp.autocast_mode
-    torch.cuda.amp.common = torch_npu.npu.amp.common
-    torch.cuda.amp.grad_scaler = torch_npu.npu.amp.grad_scaler
-    sys.modules['torch.cuda.amp.autocast_mode'] = torch_npu.npu.amp.autocast_mode
-    sys.modules['torch.cuda.amp.common'] = torch_npu.npu.amp.common
-    sys.modules['torch.cuda.amp.grad_scaler'] = torch_npu.npu.amp.grad_scaler
 
 
 def _patch_profiler():
