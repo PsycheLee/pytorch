@@ -10553,6 +10553,64 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
         t7.d = "dog"
         self._checked_swap(t6, t7)
 
+    def test_swap_tensors_different_dtypes(self):
+        """Test swapping tensors with different dtypes"""
+        t1 = torch.tensor([1, 2, 3], dtype=torch.int32)
+        t2 = torch.tensor([4., 5., 6.], dtype=torch.float32)
+        
+        torch.utils.swap_tensors(t1, t2)
+        
+        self.assertEqual(t1.dtype, torch.float32)
+        self.assertEqual(t2.dtype, torch.int32)
+        
+        self.assertEqual(t1, torch.tensor([4., 5., 6.]))
+        self.assertEqual(t2, torch.tensor([1, 2, 3]))
+
+    def test_swap_tensors_with_requires_grad(self):
+        """Test swapping tensors with requires_grad"""
+        t1 = torch.tensor([1., 2., 3.], requires_grad=True)
+        t2 = torch.tensor([4., 5., 6.], requires_grad=False)
+        
+        torch.utils.swap_tensors(t1, t2)
+        
+        self.assertEqual(t1.requires_grad, False)
+        self.assertEqual(t2.requires_grad, True)
+
+    def test_swap_tensors_with_grad(self):
+        """Test swapping tensors with gradients"""
+        t1 = torch.tensor([1., 2., 3.], requires_grad=True)
+        t2 = torch.tensor([4., 5., 6.], requires_grad=True)
+        
+        t1.sum().backward()
+        t2.sum().backward()
+        
+        t1_grad_ptr = t1.grad.data_ptr()
+        t2_grad_ptr = t2.grad.data_ptr()
+        
+        torch.utils.swap_tensors(t1, t2)
+        
+        self.assertEqual(t1.grad.data_ptr(), t2_grad_ptr)
+        self.assertEqual(t2.grad.data_ptr(), t1_grad_ptr)
+
+    def test_swap_tensors_npu(self):
+        """Test swapping NPU tensors"""
+        if not torch.npu.is_available():
+            self.skipTest("NPU not available")
+        
+        t1 = torch.tensor([1., 2., 3.], device='npu:0')
+        t2 = torch.tensor([4., 5., 6.], device='npu:0')
+        
+        t1_ptr = t1.data_ptr()
+        t2_ptr = t2.data_ptr()
+        
+        torch.utils.swap_tensors(t1, t2)
+        
+        self.assertEqual(t1.device.type, 'npu')
+        self.assertEqual(t2.device.type, 'npu')
+        
+        self.assertEqual(t1.data_ptr(), t2_ptr)
+        self.assertEqual(t2.data_ptr(), t1_ptr)
+
     @unittest.skipIf(torch.npu.is_available(), "Test specific for CPU")
     def test_bf16_supported_on_cpu(self):
         self.assertFalse(torch.npu.is_bf16_supported())
