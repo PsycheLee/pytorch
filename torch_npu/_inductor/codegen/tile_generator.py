@@ -129,9 +129,20 @@ class TileGenerator:
                 smallest = numel
         return smallest
 
+    def aligned_numel_32byte(self, numel):
+        # 32Byte alignment
+        min_numel = 32 // self.dtype_bytes
+        if numel <= min_numel:
+            return numel
+        aligned = ((numel + min_numel - 1) // min_numel) * min_numel
+        return aligned
+
     def fill_config(self, cfg, blocks):
         for axis in self.split_axis:
-            cfg[self.block_name[axis]] = blocks[axis]
+            block_size = blocks[axis]
+            # Ensure all block_size are 32Byte aligned
+            block_size = self.aligned_numel_32byte(block_size)
+            cfg[self.block_name[axis]] = block_size
         for axis in self.tiling_axis:
             if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
                 tiling_numel = next_power_of_2(self.sub_blocks[axis])
@@ -139,6 +150,8 @@ class TileGenerator:
                     tiling_numel = tiling_numel // 2
             else:
                 tiling_numel = min(self.aligned_numel(self.sub_blocks[axis]), blocks[axis])
+            # Ensure all sub_block_size are 32Byte aligned
+            tiling_numel = self.aligned_numel_32byte(tiling_numel)
             cfg[self.sub_block_name[axis]] = tiling_numel
         cfg["compile_mode"] = self.npu_kernel_type.compile_mode()
         cfg["remain_programs"] = self.cal_cfg_remain_programs(cfg)
