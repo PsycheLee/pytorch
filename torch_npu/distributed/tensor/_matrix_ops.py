@@ -778,7 +778,7 @@ def _npu_apply_adam_w_handler(
 
 
 @register_op_strategy(aten.native_dropout.default)
-def custom_dropout_sharding(op_schema: OpSchema):
+def custom_dropout_forward_sharding(op_schema: OpSchema):
     args_schema = op_schema.args_schema
 
     input_strategy = args_schema[0] if len(args_schema) > 0 else None
@@ -817,7 +817,7 @@ def custom_dropout_sharding(op_schema: OpSchema):
 
 
 @register_op_strategy(aten.native_dropout_backward.default)
-def npu_apply_adam_w_strategy(op_schema: OpSchema) -> OpStrategy:
+def custom_dropout_backward_sharding(op_schema: OpSchema) -> OpStrategy:
     input_target_specs = []
     for spec in op_schema.args_schema:
         if isinstance(spec, OpStrategy):
