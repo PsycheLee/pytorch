@@ -289,9 +289,9 @@ static PyObject* THNPStorage_newSharedNpu(PyObject* _unused, PyObject* args)
     END_HANDLE_TH_ERRORS
 }
 
-static PyObject* THNPStorage_isShared(PyObject* self, PyObject* arg)
+static PyObject* THNPStorage_isShared(PyObject* self, PyObject* args)
 {
-    const auto& storage = THPStorage_Unpack(self);
+    const auto& storage = THPStorage_Unpack(args);
     if (storage.device_type() == at::kPrivateUse1) {
         Py_RETURN_TRUE;
     }
