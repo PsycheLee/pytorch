@@ -6193,6 +6193,66 @@ class TestTorchDeviceType(TestCase):
         actual = t_non_contig.masked_scatter_(mask_contig, source)
         self.assertEqual(actual, expected)
 
+    def test_swap_tensors_basic(self, device):
+        """Test basic swap tensors functionality"""
+        t1 = torch.tensor([1., 2., 3.], device=device)
+        t2 = torch.tensor([4., 5., 6.], device=device)
+        
+        t1_id = id(t1)
+        t2_id = id(t2)
+        t1_ptr = t1.data_ptr()
+        t2_ptr = t2.data_ptr()
+        
+        torch.utils.swap_tensors(t1, t2)
+        
+        self.assertEqual(id(t1), t1_id)
+        self.assertEqual(id(t2), t2_id)
+        
+        self.assertEqual(t1.data_ptr(), t2_ptr)
+        self.assertEqual(t2.data_ptr(), t1_ptr)
+        
+        self.assertEqual(t1, torch.tensor([4., 5., 6.], device=device))
+        self.assertEqual(t2, torch.tensor([1., 2., 3.], device=device))
+
+    def test_swap_tensors_different_dtypes(self, device):
+        """Test swapping tensors with different dtypes"""
+        t1 = torch.tensor([1, 2, 3], dtype=torch.int32, device=device)
+        t2 = torch.tensor([4., 5., 6.], dtype=torch.float32, device=device)
+        
+        torch.utils.swap_tensors(t1, t2)
+        
+        self.assertEqual(t1.dtype, torch.float32)
+        self.assertEqual(t2.dtype, torch.int32)
+        
+        self.assertEqual(t1, torch.tensor([4., 5., 6.], device=device))
+        self.assertEqual(t2, torch.tensor([1, 2, 3], device=device))
+
+    def test_swap_tensors_with_requires_grad(self, device):
+        """Test swapping tensors with requires_grad"""
+        t1 = torch.tensor([1., 2., 3.], requires_grad=True, device=device)
+        t2 = torch.tensor([4., 5., 6.], requires_grad=False, device=device)
+        
+        torch.utils.swap_tensors(t1, t2)
+        
+        self.assertEqual(t1.requires_grad, False)
+        self.assertEqual(t2.requires_grad, True)
+
+    def test_swap_tensors_with_grad(self, device):
+        """Test swapping tensors with gradients"""
+        t1 = torch.tensor([1., 2., 3.], requires_grad=True, device=device)
+        t2 = torch.tensor([4., 5., 6.], requires_grad=True, device=device)
+        
+        t1.sum().backward()
+        t2.sum().backward()
+        
+        t1_grad_ptr = t1.grad.data_ptr()
+        t2_grad_ptr = t2.grad.data_ptr()
+        
+        torch.utils.swap_tensors(t1, t2)
+        
+        self.assertEqual(t1.grad.data_ptr(), t2_grad_ptr)
+        self.assertEqual(t2.grad.data_ptr(), t1_grad_ptr)
+
 
 # Tests that compare a device's computation with the (gold-standard) CPU's.
 class TestDevicePrecision(TestCase):
