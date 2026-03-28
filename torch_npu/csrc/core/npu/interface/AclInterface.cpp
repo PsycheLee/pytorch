@@ -120,6 +120,7 @@ LOAD_FUNCTION(aclrtSetOpExecuteTimeOutV2)
 LOAD_FUNCTION(aclrtPointerGetAttributes)
 LOAD_FUNCTION(aclrtSetStreamAttribute)
 LOAD_FUNCTION(aclrtDeviceGetUuid)
+LOAD_FUNCTION(aclrtGetPrimaryCtxState)
 LOAD_FUNCTION(aclrtMallocHostWithCfg)
 LOAD_FUNCTION(aclrtValueWait)
 LOAD_FUNCTION(aclrtValueWrite)
@@ -1258,7 +1259,7 @@ bool AclrtMallocHostWithCfgExist()
         if (func != nullptr) {
             ASCEND_LOGI("Successfully to find function aclrtMallocHostWithCfg");
             return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 &&
-                c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_95;
+                c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend950;
         }
         return false;
     }();
@@ -1765,6 +1766,18 @@ aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo)
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtRepairError", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(deviceId, errorInfo);
+}
+
+aclError AclrtGetPrimaryCtxState(int32_t deviceId, uint32_t* flags, int32_t* activate)
+{
+    typedef aclError (*AclrtGetPrimaryCtxState)(int32_t, uint32_t*, int32_t*);
+    static AclrtGetPrimaryCtxState func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetPrimaryCtxState) GET_FUNC(aclrtGetPrimaryCtxState);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclrtGetPrimaryCtxState", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceId, flags, activate);
 }
 
 aclError AclrtMemSet(void *devPtr, size_t maxCount, int32_t value, size_t count)
