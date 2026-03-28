@@ -169,7 +169,7 @@ def _apply_patches(monkey_patches):
 _original_untyped_storage_new = torch.UntypedStorage.__new__
 
 def _npu_untyped_storage(cls, *args, **kwargs):
-    if kwargs.get('device') is not None and kwargs['device'].type == 'npu' and args and args[0] == 0:
+    if kwargs.get('device') is not None and kwargs['device'] != 'cpu' and args and args[0] == 0:
         return torch.tensor([], device=kwargs['device']).untyped_storage()
     return _original_untyped_storage_new(cls, *args, **kwargs)
 
