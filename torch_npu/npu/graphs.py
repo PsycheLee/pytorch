@@ -92,6 +92,22 @@ def graph_task_update_end(stream):
     _graph_task_update_end(stream)
 
 
+def _super_kernel_scope_begin_impl(scope_name: Optional[str] = None) -> None:
+    if scope_name is not None and not scope_name.strip():
+        raise RuntimeError(
+            f"scope_name should be None or a non-empty string.",
+            pta_error(ErrCode.PARAM),
+        )
+    _super_kernel_scope_begin(scope_name)
+
+def _super_kernel_scope_end_impl(scope_name: Optional[str] = None) -> None:
+    if scope_name is not None and not scope_name.strip():
+        raise RuntimeError(
+            f"scope_name should be None or a non-empty string.",
+            pta_error(ErrCode.PARAM),
+        )
+    _super_kernel_scope_end(scope_name)
+
 _npu_lib = torch.library.Library("npu", "FRAGMENT")
 if not hasattr(torch.ops.npu, "super_kernel_scope_begin"):
     _npu_lib.define("super_kernel_scope_begin(str? scope_name=None) -> ()")
@@ -114,23 +130,6 @@ if not hasattr(torch.ops.npu, "super_kernel_scope_end"):
     @torch.library.register_fake("npu::super_kernel_scope_end")
     def _super_kernel_scope_end_meta(scope_name: Optional[str] = None):
         pass
-
-
-def _super_kernel_scope_begin_impl(scope_name: Optional[str] = None) -> None:
-    if scope_name is not None and not scope_name.strip():
-        raise RuntimeError(
-            f"scope_name should be None or a non-empty string.",
-            pta_error(ErrCode.PARAM),
-        )
-    _super_kernel_scope_begin(scope_name)
-
-def _super_kernel_scope_end_impl(scope_name: Optional[str] = None) -> None:
-    if scope_name is not None and not scope_name.strip():
-        raise RuntimeError(
-            f"scope_name should be None or a non-empty string.",
-            pta_error(ErrCode.PARAM),
-        )
-    _super_kernel_scope_end(scope_name)
 
 def super_kernel_scope_begin(scope_name: Optional[str] = None):
     return _super_kernel_scope_begin_impl(scope_name)
