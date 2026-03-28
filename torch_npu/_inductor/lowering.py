@@ -361,7 +361,6 @@ def _register_npu_inductor_fallbacks():
 
         return pow_native(a, b)
     
-    
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
         if len(inputs) == 1:
