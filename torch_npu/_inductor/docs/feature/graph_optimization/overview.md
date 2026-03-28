@@ -1,6 +1,6 @@
 # 图优化特性介绍
 ## 图优化特性简介
-在CANN异构计算架构中支持多种AI框架，基于开源PyTorch适配昇腾AI处理器，提供PyTorch适配框架(torch_npu)，torch_npu利用开源PyTorch中Inductor能力，实现对模型的加速编译。由于开源PyTorch中对昇腾适配性不强，且针对不同模型图优化能力不足，所以需要通过自定义优化pass方式增强图优化能力，更好地优化模型的性能。
+在CANN（华为计算加速网络）异构计算架构中支持多种AI框架。该架构基于开源的PyTorch，并通过torch_npu适配昇腾AI处理器。torch_npu 利用 PyTorch 中的 Inductor 编译器能力，实现模型的加速编译。由于开源 PyTorch 对昇腾的适配性较弱，且对不同模型的图优化能力不足，需要通过自定义的优化 pass（优化步骤）来增强图优化能力，从而进一步提升模型性能。
 ![Alt text](image.png)
 当前pass主要应用在模型推理过程中，pre/post两个图优化阶段，包含pass如下所示
 ```
@@ -29,6 +29,12 @@ dtype_optimal_pass
 ```
 
 ## 图优化特性使用示例
+
+**前置条件**：
+- 已在系统上安装 `torch_npu` 包（对应的版本需匹配所使用的 PyTorch 版本）。
+- 机器配备 Ascend NPU 并已正确安装驱动和运行时环境。
+- 确认 PyTorch 版本 >= 2.0，以支持 `torch.compile`。
+
 ```
 import torch
 from torch._dynamo.testing import rand_strided
@@ -54,6 +60,12 @@ with torch.no_grad():
 ## 图优化特性应用效果
 ### 编译进行中
 在编译执行的过程中，将inductor日志级别设置为DEBUG(export INDUCTOR_ASCEND_LOG_LEVEL=DEBUG)，出现如下打印即为pass生效：
+```
+# 设置 inductor 日志级别以便观察 pass 生效情况
+import os
+os.environ["INDUCTOR_ASCEND_LOG_LEVEL"] = "INFO"
+import torch
+```
 ```
 # 编译器pass生效日志
 DEBUG - Registering function cat_slice_cat_fold_pass from module torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass with pass_type=PassType.PRE, fx_pass_level=FxPassLevel.LEVEL1
