@@ -92,11 +92,7 @@ def graph_task_update_end(stream):
     _graph_task_update_end(stream)
 
 
-_npu_lib = torch.library.Library("npu", "FRAGMENT")
-_npu_lib.define("super_kernel_scope_begin(str? scope_name=None) -> ()")
-_npu_lib.define("super_kernel_scope_end(str? scope_name=None) -> ()")
-
-def _super_kernel_scope_begin_impl(scope_name: Optional[str] = None) -> None:
+def _super_kernel_scope_begin_impl(scope_name: Optional[str] = None):
     if scope_name is not None and not scope_name.strip():
         raise RuntimeError(
             f"scope_name should be None or a non-empty string.",
@@ -104,7 +100,8 @@ def _super_kernel_scope_begin_impl(scope_name: Optional[str] = None) -> None:
         )
     _super_kernel_scope_begin(scope_name)
 
-def _super_kernel_scope_end_impl(scope_name: Optional[str] = None) -> None:
+
+def _super_kernel_scope_end_impl(scope_name: Optional[str] = None):
     if scope_name is not None and not scope_name.strip():
         raise RuntimeError(
             f"scope_name should be None or a non-empty string.",
@@ -112,28 +109,42 @@ def _super_kernel_scope_end_impl(scope_name: Optional[str] = None) -> None:
         )
     _super_kernel_scope_end(scope_name)
 
-_npu_lib.impl("super_kernel_scope_begin", _super_kernel_scope_begin_impl, "PrivateUse1")
-_npu_lib.impl("super_kernel_scope_end", _super_kernel_scope_end_impl, "PrivateUse1")
-_npu_lib.impl("super_kernel_scope_begin", _super_kernel_scope_begin_impl, "CPU")
-_npu_lib.impl("super_kernel_scope_end", _super_kernel_scope_end_impl, "CPU")
+
+_npu_lib = torch.library.Library("npu", "FRAGMENT")
+if not hasattr(torch.ops.npu, "super_kernel_scope_begin"):
+    _npu_lib.define("super_kernel_scope_begin(str? scope_name=None) -> ()")
+
+    _npu_lib.impl("super_kernel_scope_begin", _super_kernel_scope_begin_impl, "PrivateUse1")
+    _npu_lib.impl("super_kernel_scope_begin", _super_kernel_scope_begin_impl, "CPU")
+    _npu_lib.impl("super_kernel_scope_begin", _super_kernel_scope_begin_impl, "BackendSelect")
+
+    has_side_effect(torch.ops.npu.super_kernel_scope_begin.default)
+
+    @torch.library.register_fake("npu::super_kernel_scope_begin")
+    def _super_kernel_scope_begin_meta(scope_name: Optional[str] = None):
+        pass
+
+if not hasattr(torch.ops.npu, "super_kernel_scope_end"):
+    _npu_lib.define("super_kernel_scope_end(str? scope_name=None) -> ()")
+
+    _npu_lib.impl("super_kernel_scope_end", _super_kernel_scope_end_impl, "PrivateUse1")
+    _npu_lib.impl("super_kernel_scope_end", _super_kernel_scope_end_impl, "CPU")
+    _npu_lib.impl("super_kernel_scope_end", _super_kernel_scope_end_impl, "BackendSelect")
+
+    has_side_effect(torch.ops.npu.super_kernel_scope_end.default)
+
+
+    @torch.library.register_fake("npu::super_kernel_scope_end")
+    def _super_kernel_scope_end_meta(scope_name: Optional[str] = None):
+        pass
 
 
 def super_kernel_scope_begin(scope_name: Optional[str] = None):
-    return _super_kernel_scope_begin_impl(scope_name)
+    return torch.ops.npu.super_kernel_scope_begin(scope_name)
+
 
 def super_kernel_scope_end(scope_name: Optional[str] = None):
-    return _super_kernel_scope_end_impl(scope_name)
-
-@torch.library.register_fake("npu::super_kernel_scope_begin")
-def _super_kernel_scope_begin_meta(scope_name: Optional[str] = None):
-    pass
-
-@torch.library.register_fake("npu::super_kernel_scope_end")
-def _super_kernel_scope_end_meta(scope_name: Optional[str] = None):
-    pass
-
-has_side_effect(torch.ops.npu.super_kernel_scope_begin.default)
-has_side_effect(torch.ops.npu.super_kernel_scope_end.default)
+    return torch.ops.npu.super_kernel_scope_end(scope_name)
 
 
 @dataclass
