@@ -239,6 +239,20 @@ def group_fn(self, sizes):
     return tuple(groups)
 
 
+def get_allow_dynamic():
+    from torch._inductor.dependencies import V as V_DYNAMIC
+    
+    graph = getattr(V_DYNAMIC, "graph", None)
+    if graph is None:
+        return False
+        
+    sizevars = getattr(graph, "sizevars", None)
+    shape_env = getattr(graph, "shape_env", None) or getattr(sizevars, "shape_env", None)
+    
+    if shape_env and hasattr(shape_env, "var_to_range"):
+        return len(shape_env.var_to_range) > 0
+    return False
+
 @staticmethod
 def select_index_dtype(node_schedule, numel, reduction_numel):
     return "tl.int32"
@@ -264,7 +278,8 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
 
     # axis mask
     def _codegen_mask(self):
-        codegen_mask = self.is_tiling_axis and not self.is_no_loop_axis
+        allow_dynamic = get_allow_dynamic()
+        codegen_mask = self.is_tiling_axis and (not self.is_no_loop_axis or allow_dynamic)
         if V.kernel.is_unified_simt_kernel():
             codegen_mask = self.is_tiling_axis
         if codegen_mask:
@@ -325,6 +340,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
         if index:
             self.writeline(index)
             self._codegen_mask()
+        
         return self.name
 
     def writeline(self, line):
@@ -1072,21 +1088,20 @@ class NPUIndexTritonKernel(TritonKernel):
     def find_axis_in_load_store(self, range_val):
         if not range_val:
             return False
+        
         for line in self.loads._lines:
-            if line.find('tl.load') >= 0 and self.is_isolated_symbol(line, range_val):
+            if self.is_isolated_symbol(line, range_val):
                 return True
         for line in self.compute._lines:
-            if line.find('tl.load') >= 0 and self.is_isolated_symbol(line, range_val):
+            if self.is_isolated_symbol(line, range_val):
                 return True
         for line in self.post_loop_store._lines:
-            if isinstance(line, DeferredLine):
-                line = line.line
-            if line.find('tl.store') >= 0 and self.is_isolated_symbol(line, range_val):
+            str_line = line.line if isinstance(line, DeferredLine) else line
+            if self.is_isolated_symbol(str_line, range_val):
                 return True
         for line in self.stores._lines:
-            if isinstance(line, DeferredLine):
-                line = line.line
-            if line.find('tl.store') >= 0 and self.is_isolated_symbol(line, range_val):
+            str_line = line.line if isinstance(line, DeferredLine) else line
+            if self.is_isolated_symbol(str_line, range_val):
                 return True
         return False
 
@@ -1142,12 +1157,9 @@ class NPUIndexTritonKernel(TritonKernel):
 
             is_last_axis = index == len(self.sorted_axis) - 1
             indexing_code = getattr(range_val, "indexing_code")
+            
             reduction_1d = is_1d_reduction()
             do_indent = False
-            # do nothing except for writing porintwise
-            if len(self.loads._lines) == 0 and len(self.stores._lines) == 0:
-                do_indent = False
-                indexing_code = None
             # tiling axis and last tiling
             if range_val.is_tiling_axis and last_tiling:
                 do_indent = False
@@ -1166,7 +1178,8 @@ class NPUIndexTritonKernel(TritonKernel):
             # tiling axis and but not last tiling
             elif range_val.is_tiling_axis:
                 do_indent = False
-                if len(self.loads._lines) == 0 and len(self.stores._lines) == 0:
+                have_load_store = self.find_axis_in_load_store(range_val)
+                if not have_load_store:
                     do_indent = False
                     indexing_code = None
                 if not range_val.is_no_loop_axis:
@@ -1478,6 +1491,15 @@ class NPUIndexTritonKernel(TritonKernel):
                 self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis]) if self.tiling_axis else []
         else:
             self.golden_var_list = tuple([x for x in longest if x in self.tiling_axis]) if self.tiling_axis else []
+
+        if self.golden_var_list is not None and self.tiling_axis:
+            golden_list = list(self.golden_var_list)
+            for x in self.tiling_axis:
+                sym = x.symbol() if hasattr(x, 'symbol') else x
+                if sym not in golden_list:
+                    golden_list.append(sym)
+            self.golden_var_list = tuple(golden_list)
+
         if self.golden_var_list is None:
             raise RuntimeError("assert self.golden_var_list is None")
 
@@ -1575,6 +1597,7 @@ class NPUIndexTritonKernel(TritonKernel):
             save_variable_mask = subblock_axis.issubset({str(var) for var in index_vars})
 
         for node in self.sorted_axis:
+            allow_dynamic = get_allow_dynamic()
             is_persistent_reduction_axis = self.persistent_reduction and node.is_reduction
             if self.is_unified_simt_kernel():
                 if not node.is_tiling_axis:
@@ -1582,7 +1605,7 @@ class NPUIndexTritonKernel(TritonKernel):
             else:
                 if ((not node.is_tiling_axis) or
                     is_persistent_reduction_axis or
-                    node.is_no_loop_axis):
+                    (node.is_no_loop_axis and not allow_dynamic)):
                     continue
 
             if save_variable_mask and node.name in subblock_axis:
@@ -2490,7 +2513,11 @@ class NPUIndexTritonKernel(TritonKernel):
 
                 for index, line in enumerate(self.compute._lines):
                     if "load" in line and "_index_mask_" not in line and contains_axis_name(line, axis_name):
-                        new_line = f"{line[:-1]} & {axis_name}_index_mask_{size})"
+                        if line.endswith(", other=0.0)"):
+                            tail_len = len(", other=0.0)")
+                            new_line = f"{line[:-tail_len]} & {axis_name}_index_mask_{size}, other=0.0)"
+                        else:
+                            new_line = f"{line[:-1]} & {axis_name}_index_mask_{size})"
                         new_line = new_line.replace("None & ", "")
                         self.compute._lines[index] = new_line
 
