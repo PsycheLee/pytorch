@@ -14,6 +14,7 @@ from torch._inductor.virtualized import V
 from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torch_npu._inductor.dvm.graph_build import DvmCodegenInterpreter
+from torch_npu._inductor.mfusion.decomp import patch_decomp
 
 from torch_npu._inductor.mfusion import subgraph_registry
 
@@ -845,6 +846,7 @@ class MFusionPatch:
     @staticmethod
     def enable() -> None:
         if not MFusionPatch._enabled:
+            patch_decomp()
             MFusionPatch._orig_generate_fallback_kernel = (
                 PythonWrapperCodegen.generate_fallback_kernel
             )
