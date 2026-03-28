@@ -411,9 +411,14 @@ class NpuMlirScheduling(SIMDScheduling):
             os.makedirs(os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR"), anir_config.traced_graph_cache), exist_ok=True)
             traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes, kernel)
             mlir_kernel = NpuMlirKernel(traced_graph, nodes, call_args, **compile_kwargs)
-            with V.set_kernel_handler(mlir_kernel):
-                src_code = mlir_kernel.codegen_kernel()
-            kernel_name = self.define_kernel(src_code, mlir_kernel, traced_graph)
+            mode = None
+            try:
+                with V.set_kernel_handler(mlir_kernel):
+                    src_code = mlir_kernel.codegen_kernel()
+            except Exception as mlir_codegen_error:
+                src_code = mlir_kernel._gm_with_prim_cast.print_readable(print_output=False)
+                mode = 'complete_fallback'
+            kernel_name = self.define_kernel(src_code, mlir_kernel, traced_graph, mode=mode)
             log.debug("Generating kernel code with kernel_name: %s", kernel_name)
             kernel.kernel_name = kernel_name
             kernel.code_hash = code_hash(src_code)
