@@ -21,7 +21,7 @@ from torch_npu._inductor.codegen.ir import (num_splits, loopbody__call__, transf
                                             simplify_indexing_scatter_template,
                                             simplify_indexing_cat_store, loop_body_block_cat_store)
 from torch_npu._inductor.codegen.scheduling import create_tiling, are_long_distant_nodes
-from torch_npu._inductor.codegen.triton import group_fn, select_index_dtype
+from torch_npu._inductor.codegen.triton import group_fn
 from torch_npu._inductor.codegen.triton import is_compatible
 from torch_npu.npu._backends import get_soc_version
 
@@ -39,7 +39,6 @@ LoopBody.__call__ = loopbody__call__
 # need to enable this to speedup attn_cp_test
 # triton scheduling
 TritonScheduling.group_fn = group_fn
-TritonScheduling.select_index_dtype = select_index_dtype
 TritonScheduling.create_tiling = create_tiling
 if get_soc_version() >= Ascend910_9391:
     Scheduler.are_long_distant_nodes = are_long_distant_nodes
