@@ -262,7 +262,9 @@ def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
     return torch_npu._C._distributed_c10d.ProcessGroupLCCL(store, group_rank, group_size)
 
 
+
 def _register_distributed_backend_for_npu():
+
     # init and register hccl backend
     # Note: Since torch 2.8, the hccl backend must be registered at first to keep a right default_device_backend_map
     torch.distributed.Backend.register_backend("hccl", lambda dist_backend_opts, pg_options:
