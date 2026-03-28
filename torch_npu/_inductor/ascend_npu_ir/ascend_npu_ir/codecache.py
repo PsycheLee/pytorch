@@ -38,21 +38,6 @@ from .npu.codegen.akg import AkgCompiler
 from . import config as anir_config
 from .npu.utils import logger
 
-vllm_available = False
-
-try:
-    from transformers.utils.import_utils import _is_package_available
-
-    def is_vllm_available() -> bool:
-        _vllm_available, _vllm_version = _is_package_available("vllm", return_version=True)
-        return _vllm_available
-    
-    if is_vllm_available():
-        vllm_available = True
-except Exception as vllm_excep:
-    logger.debug(f"Failed to check vllm availability: {vllm_excep}")
-    pass
-
 
 class CompiledKernel:
     def __init__(self, kernel_call):
@@ -259,10 +244,6 @@ class CustomAsyncCompile(AsyncCompile):
         cc = device_interface.get_compute_capability(device)
         env_vars = ["TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR"]
         extra_env = {v: os.environ[v] for v in env_vars if v in os.environ}
-
-        if config.compile_threads == 1 and vllm_available:
-            logger.warning(f"Warning: Inductor compile threads is changed to 1 by vllm, change to 32 processes compile!", flush=True)
-            config.compile_threads = 32
 
         if config.compile_threads > 1:
             if anir_config.multiprocess_compile:
