@@ -8,6 +8,8 @@ __all__ = [
     "NPUGraph",
     "graph",
     "make_graphed_callables",
+    "super_kernel_scope_begin",
+    "super_kernel_scope_end",
 ]
 
 import gc
