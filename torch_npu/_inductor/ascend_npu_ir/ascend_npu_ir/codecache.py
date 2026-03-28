@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import functools
 import importlib
 
@@ -11,7 +12,6 @@ from typing import (
 )
 
 import torch
-from time import time
 from concurrent.futures import Future
 from torch._inductor.utils import developer_warning
 
@@ -38,6 +38,7 @@ from .npu.codegen.akg import AkgCompiler
 from . import config as anir_config
 from .npu.utils import logger
 
+
 class CompiledKernel:
     def __init__(self, kernel_call):
         self.kernel_call = kernel_call
@@ -61,9 +62,7 @@ def _worker_compile(
     kernel, cc: int, device: torch.device, logger_level=None, extra_env=None
 ) -> None:
     device_info = (device, device.index)
-    try:
-        kernel.get_best_kernel()
-    except:
+    if not kernel.get_best_kernel():
         kernel.precompile(device_info=device_info, logger_level=logger_level)
 
 def _load_kernel(
@@ -79,19 +78,19 @@ def _load_kernel(
     device_info = (device, device.index)
     kernel = NpuMlirCompiler(kernel_name, no_more_compile=no_more_compile, kernel_meta=kernel_meta)
     kernel.init(module=source_code, extra_env=extra_env)
-    try:
-        kernel.get_best_kernel()
-    except:
+    if not kernel.get_best_kernel():
         kernel.precompile(device_info=device_info, suppress_error=suppress_error)
     return kernel
 
-def _load_fx_graph(kernel_name: str, source_code=None, extra_env=None, kernel_meta=None, autotune=True) -> ModuleType:
-    kernel = NpuMlirCompiler(kernel_name, kernel_meta=kernel_meta, autotune=autotune)
+
+def _load_fx_graph(kernel_name: str, source_code=None, extra_env=None, kernel_meta=None, autotune=True, acc_comp=True) -> ModuleType:
+    kernel = NpuMlirCompiler(kernel_name, kernel_meta=kernel_meta, autotune=autotune, acc_comp=acc_comp)
     if source_code is not None:
         kernel.init(module=source_code, extra_env=extra_env)
     kernel.register_fx_fallback(kernel_meta)
     os.makedirs(os.path.join(kernel_meta.get('traced_graph_cache'), str(kernel_meta.get('device_index')), kernel_meta.get('traced_graph_hash'), 'keep'), exist_ok=True)
     return kernel
+
 
 class MulitprocessCompileFuture(CodeCacheFuture):
     kernel: ModuleType
@@ -112,32 +111,33 @@ class MulitprocessCompileFuture(CodeCacheFuture):
 
     # @dynamo_utils.dynamo_timed
     def result(self) -> ModuleType:
-        t0 = time()
+        t0 = time.time()
         if hasattr(self, "kernel"):
             return self.kernel
         errors = []
         for future in self.futures:
             try:
                 future.result()
-            except Exception as e:
-                logger.warning(f"Error detected when multiprocess compile, error message: {e}")
-                errors.append(e)
+            except Exception as mp_excep:
+                logger.warning(f"{mp_excep}")
+                errors.append(mp_excep)
 
         if len(errors) < len(self.futures):
             kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, 
                                                 no_more_compile=True, suppress_error=True,
                                                 kernel_meta=self.kernel_meta, extra_env=self.extra_env)
         elif self.kernel_meta.get('num_outputs', 0): # All compiles fail and auto fallback
-            print("==========================Kernel compiled failed!=======================================")
-            print(f'kernel name: {self.kernel_name}')
-            print(f'{self.source_code}')
-            print("========================================================================================")
+            if anir_config.fallback_warning:
+                print("==========================Kernel compiled failed!=======================================")
+                print(f'kernel name: {self.kernel_name}')
+                print(f'{self.source_code}')
+                print("========================================================================================")
             kernel = self.kernel = _load_fx_graph(
                 self.kernel_name, source_code=self.source_code, extra_env=self.extra_env, kernel_meta=self.kernel_meta)
         else:
             raise errors[0]
 
-        latency = time() - t0
+        latency = time.time() - t0
         if latency > 50:
             developer_warning(
                 f"Detected long compilation time of {latency} seconds for kernel name {self.kernel_name}"
@@ -166,21 +166,22 @@ class NPUTritonFuture(CodeCacheFuture):
 
     # @dynamo_utils.dynamo_timed
     def result(self) -> ModuleType:
-        t0 = time()
+        t0 = time.time()
         if hasattr(self, "kernel"):
             return self.kernel
         # If the worker failed this will throw an exception.
         if self.kernel_meta.get('num_outputs'):
             try:
                 self.future.result()
-                kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, no_more_compile=True, kernel_meta=self.kernel_meta, extra_env=self.extra_env)
-            except Exception as e:
-                kernel = self.kernel = _load_fx_graph(
-                    self.kernel_name, source_code=self.source_code, extra_env=self.extra_env, kernel_meta=self.kernel_meta)
+                kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, no_more_compile=True, 
+                                                    kernel_meta=self.kernel_meta, extra_env=self.extra_env)
+            except Exception as cp_excep:
+                kernel = self.kernel = _load_fx_graph(self.kernel_name, source_code=self.source_code, 
+                                                      extra_env=self.extra_env, kernel_meta=self.kernel_meta)
         else:
             self.future.result()
             kernel = self.kernel = _load_kernel(self.kernel_name, self.source_code, no_more_compile=True, kernel_meta=self.kernel_meta, extra_env=self.extra_env)
-        latency = time() - t0
+        latency = time.time() - t0
         if latency > 50:
             developer_warning(
                 f"Detected long compilation time of {latency} seconds for kernel name {self.kernel_name}"
@@ -225,6 +226,17 @@ class CustomAsyncCompile(AsyncCompile):
         
     def mlir_auto_fallback(
         self, kernel_name: str, source_code: str, kernel_meta: Dict[str, Any]) -> Callable:
+        hash_dir = os.path.join(os.getenv('TORCHINDUCTOR_CACHE_DIR'), 'kernel_hash')
+        if not os.path.exists(hash_dir):
+            os.makedirs(hash_dir, exist_ok=True)
+        hash_file = os.path.join(hash_dir, kernel_meta.get('kernel_hash'))
+        try:
+            fd = os.open(hash_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
+            os.close(fd)
+            try_get_all_kernel = False
+        except FileExistsError:
+            try_get_all_kernel = True
+
         _compile_start()
 
         device_interface = get_interface_for_device(kernel_meta.get('device_str'))
@@ -237,26 +249,25 @@ class CustomAsyncCompile(AsyncCompile):
             if anir_config.multiprocess_compile:
                 device_info = (device, device.index)
                 kernel = NpuMlirCompiler(kernel_name, multiprocess_compile=True, kernel_meta=kernel_meta)
+                compile_args = kernel.get_autotune_config()
                 kernel.init(module=source_code, extra_env=extra_env)
-                try:
-                    kernel.get_best_kernel()
+                if kernel.get_best_kernel():
                     return kernel
-                except:
-                    compile_args = kernel.get_autotune_config()
+                else:
                     futures = []
                     for cargs in compile_args:
                         future = self.process_pool().submit(
-                            kernel.compile_mlir, device_info, cargs, logger.level
+                            kernel.compile_mlir, device_info, cargs, logger.level, try_get_all_kernel=try_get_all_kernel
                         )
                         futures.append(future)
                     return MulitprocessCompileFuture(kernel_name, source_code, futures, kernel_meta, extra_env)
             else:
                 kernel = NpuMlirCompiler(kernel_name, multiprocess_compile=True, kernel_meta=kernel_meta)
+                compile_args = kernel.get_autotune_config()
                 kernel.init(module=source_code, extra_env=extra_env)
-                try:
-                    kernel.get_best_kernel()
+                if kernel.get_best_kernel():
                     return kernel
-                except:
+                else:
                     future = self.process_pool().submit(
                         _worker_compile, kernel, cc, device, logger_level=logger.level, extra_env=extra_env
                     )
@@ -285,4 +296,4 @@ class CustomAsyncCompile(AsyncCompile):
         extra_env = {v: os.environ[v] for v in env_vars if v in os.environ}
 
         _compile_start()
-        return _load_fx_graph(module_name, kernel_meta=kernel_meta, autotune=False)
+        return _load_fx_graph(module_name, kernel_meta=kernel_meta, autotune=False, acc_comp=False)
