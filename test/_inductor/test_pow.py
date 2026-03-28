@@ -13,9 +13,7 @@ class TestPow(TestUtils):
     @parametrize('dtype', ['float64', 'float32'])
     def test_pointwise_cases_tensor_tensor(self, shape, dtype):
         first_element =  torch.randn(size=shape, dtype=eval('torch.' + dtype), device=torch.device("npu")) * 2000
-        print(first_element)
         second_element = torch.randn(size=shape, dtype=eval('torch.' + dtype), device=torch.device("npu")) * 2000
-        print(second_element)
 
         std_result = self.op_calc(first_element, second_element)
 
@@ -26,7 +24,6 @@ class TestPow(TestUtils):
     @parametrize('shape', [(32, 32),(1, 16, 32)])
     @parametrize('dtype', ['float64', 'float32'])
     def test_pointwise_cases_scalar_tensor(self, shape, dtype):
-        torch.set_printoptions(threshold=float('inf'))
         first_tensor =  torch.tensor(100, dtype=eval('torch.' + dtype), device='npu')
         first_element = first_tensor.item()
         second_element = torch.randn(size=shape, dtype=eval('torch.' + dtype), device=torch.device("npu")) * 2000
@@ -41,10 +38,8 @@ class TestPow(TestUtils):
     @parametrize('dtype', ['float64', 'float32'])
     def test_pointwise_cases_tensor_scalar(self, shape, dtype):
         first_element =  torch.randn(size=shape, dtype=eval('torch.' + dtype), device=torch.device("npu")) * 2000
-        print(first_element)
         second_tensor = torch.tensor(100, dtype=eval('torch.' + dtype), device='npu')
         second_element = second_tensor.item()
-        print(second_element)
 
         std_result = self.op_calc(first_element, second_element)
 
