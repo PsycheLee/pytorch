@@ -20,6 +20,7 @@ from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.utils import (
     npu_cast_to_prim_cast,
     scalarize_tensor_ops_on_scalars,
 )
+from torch_npu._inductor.mfusion.decomp import patch_decomp
 
 from torch_npu._inductor.mfusion import subgraph_registry
 from torch_npu._inductor.mfusion.logging_utils import get_mfusion_log_level
@@ -773,6 +774,7 @@ class MFusionPatch:
     @staticmethod
     def enable() -> None:
         if not MFusionPatch._enabled:
+            patch_decomp()
             MFusionPatch._orig_generate_fallback_kernel = PythonWrapperCodegen.generate_fallback_kernel
             MFusionPatch._orig_post_grad_custom_post_pass = inductor_config.post_grad_custom_post_pass
             PythonWrapperCodegen.generate_fallback_kernel = _mfusion_generate_fallback_kernel
