@@ -133,7 +133,6 @@ if not hasattr(torch.ops.npu, "super_kernel_scope_end"):
 
     has_side_effect(torch.ops.npu.super_kernel_scope_end.default)
 
-
     @torch.library.register_fake("npu::super_kernel_scope_end")
     def _super_kernel_scope_end_meta(scope_name: Optional[str] = None):
         pass
