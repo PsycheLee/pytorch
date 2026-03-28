@@ -112,6 +112,7 @@ _npu_lib = torch.library.Library("npu", "FRAGMENT")
 if not hasattr(torch.ops.npu, "super_kernel_scope_begin"):
     _npu_lib.define("super_kernel_scope_begin(str? scope_name=None) -> ()")
     _npu_lib.impl("super_kernel_scope_begin", _super_kernel_scope_begin_impl, "PrivateUse1")
+    _npu_lib.impl("super_kernel_scope_begin", _super_kernel_scope_begin_impl, "BackendSelect")
     _npu_lib.impl("super_kernel_scope_begin", _super_kernel_scope_begin_impl, "CPU")
 
     has_side_effect(torch.ops.npu.super_kernel_scope_begin.default)
@@ -123,6 +124,7 @@ if not hasattr(torch.ops.npu, "super_kernel_scope_begin"):
 if not hasattr(torch.ops.npu, "super_kernel_scope_end"):
     _npu_lib.define("super_kernel_scope_end(str? scope_name=None) -> ()")
     _npu_lib.impl("super_kernel_scope_end", _super_kernel_scope_end_impl, "PrivateUse1")
+    _npu_lib.impl("super_kernel_scope_end", _super_kernel_scope_end_impl, "BackendSelect")
     _npu_lib.impl("super_kernel_scope_end", _super_kernel_scope_end_impl, "CPU")
 
     has_side_effect(torch.ops.npu.super_kernel_scope_end.default)
@@ -132,10 +134,10 @@ if not hasattr(torch.ops.npu, "super_kernel_scope_end"):
         pass
 
 def super_kernel_scope_begin(scope_name: Optional[str] = None):
-    return _super_kernel_scope_begin_impl(scope_name)
+    return torch.ops.npu.super_kernel_scope_begin(scope_name)
 
 def super_kernel_scope_end(scope_name: Optional[str] = None):
-    return _super_kernel_scope_end_impl(scope_name)
+    return torch.ops.npu.super_kernel_scope_end(scope_name)
 
 
 @dataclass
