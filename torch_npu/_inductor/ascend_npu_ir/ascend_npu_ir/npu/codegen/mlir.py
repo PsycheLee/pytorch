@@ -57,9 +57,35 @@ from ...npu.utils import (
     modify_gm_for_acc_comp,
     get_num_call_functions,
     is_fx_dynamic,
-    fold_expand,
     view_to_reshape
 )
+
+# 配置是否使用扩展类模式
+USE_EXTENDED_IR = os.getenv('ANIR_USE_EXTENDED_IR', '1') == '1'
+
+if USE_EXTENDED_IR:
+    from ...npu.ir_extensions import (
+        IRExtendedFactory,
+        try_get_buffer,
+        create_fake_input,
+    )
+    from ...npu.inductor_patch.lowering_extended import (
+        fetch_graphs,
+        merge_traced_graphs,
+        node_id,
+        clone,
+        subtract_graph,
+        TracedGraph,
+    )
+else:
+    from ...npu.inductor_patch.lowering import (
+        fetch_graphs,
+        merge_traced_graphs,
+        node_id,
+        clone,
+        subtract_graph,
+        TracedGraph,
+    )
 
 if anir_config.enable_graph_trace:
     from ...npu.inductor_patch.lowering import (

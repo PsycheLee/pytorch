@@ -65,6 +65,18 @@ from .. import config as anir_config
 from . import npu_patch_deprecated
 from .npu_meta import npu_patch_meta
 
+# 配置是否使用扩展类模式（替代monkey patch）
+USE_EXTENDED_IR = os.getenv('ANIR_USE_EXTENDED_IR', '1') == '1'
+
+if USE_EXTENDED_IR:
+    logger.info("Using Extended IR mode (no monkey patch)")
+    # 使用扩展类模式，不应用monkey patch
+    pass
+else:
+    logger.info("Using Traditional IR mode (with monkey patch)")
+    # 使用传统模式，应用monkey patch
+    from . import ir
+
 _triton.has_triton = lambda: False
 _triton.has_triton_package = lambda: False
 
