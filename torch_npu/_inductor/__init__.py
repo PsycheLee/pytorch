@@ -7,6 +7,9 @@ os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 
 if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     pass
+elif os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'dvm':
+    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .dvm import mlir_fusion
 else:
     import os
 
