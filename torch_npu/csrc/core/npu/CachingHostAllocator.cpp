@@ -1387,7 +1387,7 @@ void raw_local_deleter(void* ptr)
 {
 #ifndef BUILD_LIBTORCH
     // check the current thread have hold GIL Lock.
-    if (PyGILState_Check()) {
+    if (Py_IsInitialized() && PyGILState_Check()) {
         // the current thread should not hold GIL.
         Py_BEGIN_ALLOW_THREADS
         getNPUCachingHostAllocator().free(ptr);
