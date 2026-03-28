@@ -112,7 +112,7 @@ void NPUEvent::recordOnce(const NPUStream& stream)
 
 void NPUEvent::record(const NPUStream& stream)
 {
-    if (!is_created_ && (flags_ != ACL_EVENT_EXTERNAL)) {
+    if (!is_created_) {
         createEvent(stream.device_index());
     }
 
