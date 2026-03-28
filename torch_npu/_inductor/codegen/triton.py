@@ -1548,23 +1548,27 @@ class NPUIndexTritonKernel(TritonKernel):
         return sizes
 
     def is_contiguous_reduction(self):
-        def is_continugous_axis(axis_list):
+        def is_contiguous_axis(axis_list):
             axis_set = set(axis_list)
             return len(axis_set) == (max(axis_set) - min(axis_set) + 1)
 
         if self.numof_reduction_axis() > 1:
             reduction_dim_list = [] 
 
-            if not self.golden_var_list:
-                self.select_golden_varlist()
+            # Use stride-sorted var list to reflect actual memory layout
+            stride_sorted_var_list = self.parse_golden_from_load_store_index()
+            
+            if not stride_sorted_var_list:
+                # Fallback to golden_var_list if parse_golden_from_load_store_index() returns empty
+                if not self.golden_var_list:
+                    self.select_golden_varlist()
+                stride_sorted_var_list = list(self.golden_var_list) if self.golden_var_list else []
 
-            if self.golden_var_list is None:
-                raise RuntimeError("assert self.kernel.golden_var_list is not None")
-
-            for i, x in enumerate(reversed(self.golden_var_list)):
+            for i, x in enumerate(reversed(stride_sorted_var_list)):
                 if x.name[0] == 'r':
                     reduction_dim_list.append(i)
-            return is_continugous_axis(reduction_dim_list)
+            return is_contiguous_axis(reduction_dim_list)
+
         return False
 
     def dense_size_str(self):
