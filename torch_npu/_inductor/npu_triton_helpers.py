@@ -11,6 +11,7 @@ try:
 except Exception as e:
     logging.debug(f"import tl.extra.cann.extension or tl.extra.cann.libdevice error: {e}")
     libdevice = tl.extra.ascend.libdevice
+    extension = None
 
 math = tl.math
 

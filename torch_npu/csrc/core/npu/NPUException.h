@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstring>
 #include <ctime>
 #include <mutex>
 #include <cstdarg>

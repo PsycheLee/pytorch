@@ -1,8 +1,10 @@
+import logging
 from functools import wraps, partial
 import sys
 import torch
 
 import torch_npu
+from torch_npu._inductor.mfusion.logging_utils import get_mfusion_log_level
 from torch_npu._C.dvm import (
     NDObject,
     DataType,
@@ -14,6 +16,9 @@ from torch_npu._C.dvm import (
 
 
 debug_mode = False
+logger = logging.getLogger(__name__)
+logger.setLevel(get_mfusion_log_level())
+
 
 bool_ = DataType.bool
 float16 = DataType.float16
@@ -35,10 +40,10 @@ KERNEL_FACTORY = {
     ("vector", False): partial(Kernel, Kernel.K_VEC, 0),
 }
 
-
 def kernel(
     ktype: str = "split",
     dyn_shape: bool = False,
+    mfusion: bool = False,
 ):
     r"""kernel(ktype="split", dyn_shape=False)
 
@@ -62,6 +67,13 @@ def kernel(
     def decorate(builder):
         kobj = KERNEL_FACTORY[(ktype, dyn_shape)]()
         kernel_name = getattr(builder, "__name__", "<unknown>")
+        logger.info(
+            'create dvm kernel: %s, dyn_shape: %s, mfusion: %s, kernel_name: %s',
+            ktype,
+            dyn_shape,
+            mfusion,
+            kernel_name,
+        )
 
         builder(kobj)
         kobj.setup()

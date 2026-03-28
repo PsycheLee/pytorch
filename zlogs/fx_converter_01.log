@@ -1,0 +1,84 @@
+.W0130 14:35:14.420000 45103 torch/_inductor/debug.py:454] [1/0] model__1_inference_3 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_14_35_02_641723-pid_45103/torchinductor/model__1_inference_3.0
+.
+----------------------------------------------------------------------
+Ran 2 tests in 12.437s
+
+OK
+MLIR Before Fusion:
+module {
+  func.func @main(%arg0: !torch.tensor<[3,3],f32>, %arg1: !torch.vtensor<[3,3],f32>) -> !torch.vtensor<[3,3],f32> attributes {mfusion_arg_names = ["arg0_1", "arg1_1"], torch.assume_strict_symbolic_shapes} {
+    %0 = torch.copy.to_vtensor %arg0 : !torch.vtensor<[3,3],f32>
+    %float1.000000e00 = torch.constant.float 1.000000e+00
+    %int1 = torch.constant.int 1
+    %1 = torch.aten.add.Scalar %0, %float1.000000e00, %int1 : !torch.vtensor<[3,3],f32>, !torch.float, !torch.int -> !torch.vtensor<[3,3],f32>
+    %2 = torch.aten.mul.Tensor %1, %arg1 : !torch.vtensor<[3,3],f32>, !torch.vtensor<[3,3],f32> -> !torch.vtensor<[3,3],f32>
+    %int1_0 = torch.constant.int 1
+    %3 = torch.aten.add.Tensor %2, %1, %int1_0 : !torch.vtensor<[3,3],f32>, !torch.vtensor<[3,3],f32>, !torch.int -> !torch.vtensor<[3,3],f32>
+    %false = torch.constant.bool false
+    %4 = torch.aten.copy %0, %1, %false : !torch.vtensor<[3,3],f32>, !torch.vtensor<[3,3],f32>, !torch.bool -> !torch.vtensor<[3,3],f32>
+    torch.overwrite.tensor.contents %4 overwrites %arg0 : !torch.vtensor<[3,3],f32>, !torch.tensor<[3,3],f32>
+    return %3 : !torch.vtensor<[3,3],f32>
+  }
+}
+
+MLIR After Fusion:
+module {
+  func.func private @fused_mul_add_impl(%arg0: !torch.vtensor<[3,3],f32>, %arg1: !torch.vtensor<[3,3],f32>, %arg2: !torch.vtensor<[3,3],f32>) -> !torch.vtensor<[3,3],f32> {
+    %0 = torch.aten.mul.Tensor %arg0, %arg1 : !torch.vtensor<[3,3],f32>, !torch.vtensor<[3,3],f32> -> !torch.vtensor<[3,3],f32>
+    %int1 = torch.constant.int 1
+    %1 = torch.aten.add.Tensor %0, %arg2, %int1 : !torch.vtensor<[3,3],f32>, !torch.vtensor<[3,3],f32>, !torch.int -> !torch.vtensor<[3,3],f32>
+    return %1 : !torch.vtensor<[3,3],f32>
+  }
+  func.func @main(%arg0: !torch.tensor<[3,3],f32>, %arg1: !torch.vtensor<[3,3],f32>) -> !torch.vtensor<[3,3],f32> attributes {mfusion_arg_names = ["arg0_1", "arg1_1"], torch.assume_strict_symbolic_shapes} {
+    %0 = torch.copy.to_vtensor %arg0 : !torch.vtensor<[3,3],f32>
+    %float1.000000e00 = torch.constant.float 1.000000e+00
+    %int1 = torch.constant.int 1
+    %1 = torch.aten.add.Scalar %0, %float1.000000e00, %int1 : !torch.vtensor<[3,3],f32>, !torch.float, !torch.int -> !torch.vtensor<[3,3],f32>
+    %int1_0 = torch.constant.int 1
+    %2 = torch.operator "torch.fused.mul_add"(%1, %arg1, %1) {subgraph = @fused_mul_add_impl} : (!torch.vtensor<[3,3],f32>, !torch.vtensor<[3,3],f32>, !torch.vtensor<[3,3],f32>) -> !torch.vtensor<[3,3],f32> 
+    %false = torch.constant.bool false
+    %3 = torch.aten.copy %0, %1, %false : !torch.vtensor<[3,3],f32>, !torch.vtensor<[3,3],f32>, !torch.bool -> !torch.vtensor<[3,3],f32>
+    torch.overwrite.tensor.contents %3 overwrites %arg0 : !torch.vtensor<[3,3],f32>, !torch.tensor<[3,3],f32>
+    return %2 : !torch.vtensor<[3,3],f32>
+  }
+}
+
+FX After Roundtrip:
+class GraphModule(torch.nn.Module):
+    def forward(self, arg0_1, arg1_1):
+        # No stacktrace found for following nodes
+        add_scalar = torch.ops.aten.add.Scalar(arg0_1, 1.0, 1)
+        mul_add = torch.ops.fused.mul_add(add_scalar, arg1_1, add_scalar);  arg1_1 = None
+        copy_ = torch.ops.aten.copy_(arg0_1, add_scalar, False);  arg0_1 = add_scalar = copy_ = None
+        return mul_add
+        
+FX Graph Before Import:
+class GraphModule(torch.nn.Module):
+    def forward(self, arg0_1: "f32[4, 4]"):
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_fx_mlir_converter.py:32 in forward, code: x.add_(1.0)
+        add: "f32[4, 4]" = torch.ops.aten.add.Tensor(arg0_1, 1.0)
+        copy_: "f32[4, 4]" = torch.ops.aten.copy_.default(arg0_1, add);  arg0_1 = add = None
+        return (copy_,)
+        
+MLIR Module:
+module {
+  func.func @main(%arg0: !torch.tensor<[4,4],f32>) -> !torch.vtensor<[4,4],f32> attributes {mfusion_arg_names = ["arg0_1"], torch.assume_strict_symbolic_shapes} {
+    %0 = torch.copy.to_vtensor %arg0 : !torch.vtensor<[4,4],f32>
+    %float1.000000e00 = torch.constant.float 1.000000e+00
+    %int1 = torch.constant.int 1
+    %1 = torch.aten.add.Scalar %0, %float1.000000e00, %int1 : !torch.vtensor<[4,4],f32>, !torch.float, !torch.int -> !torch.vtensor<[4,4],f32>
+    %false = torch.constant.bool false
+    %2 = torch.aten.copy %0, %1, %false : !torch.vtensor<[4,4],f32>, !torch.vtensor<[4,4],f32>, !torch.bool -> !torch.vtensor<[4,4],f32>
+    torch.overwrite.tensor.contents %2 overwrites %arg0 : !torch.vtensor<[4,4],f32>, !torch.tensor<[4,4],f32>
+    return %2 : !torch.vtensor<[4,4],f32>
+  }
+}
+
+FX Graph After Export:
+class GraphModule(torch.nn.Module):
+    def forward(self, arg0_1):
+        # No stacktrace found for following nodes
+        add_scalar = torch.ops.aten.add.Scalar(arg0_1, 1.0, 1)
+        copy_ = torch.ops.aten.copy_(arg0_1, add_scalar, False);  arg0_1 = copy_ = None
+        return add_scalar
+        
