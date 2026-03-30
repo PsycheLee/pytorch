@@ -202,8 +202,12 @@ class TestOnnxOps(TestCase):
         export_onnx(onnx_model_name)
         assert(os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                            onnx_model_name)))
+<<<<<<< HEAD
 
     @unittest.skip("Temporarily skipping")
+=======
+    @unittest.skip
+>>>>>>> upstream/v2.7.1
     def test_wrapper_npu_multi_head_attention(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -386,8 +390,12 @@ class TestOnnxOps(TestCase):
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
+<<<<<<< HEAD
 
     @unittest.skip("Temporarily skipping")
+=======
+    @unittest.skip
+>>>>>>> upstream/v2.7.1
     def test_wrapper_npu_format_cast(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -906,8 +914,12 @@ class TestOnnxOps(TestCase):
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
+<<<<<<< HEAD
     
     @unittest.skip("Temporarily skipping")
+=======
+    @unittest.skip
+>>>>>>> upstream/v2.7.1
     def test_wrapper_npu_lstm_cell(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -958,8 +970,12 @@ class TestOnnxOps(TestCase):
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
+<<<<<<< HEAD
 
     @unittest.skip("Temporarily skipping")
+=======
+    @unittest.skip
+>>>>>>> upstream/v2.7.1
     def test_wrapper_npu_lstm(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -1015,8 +1031,12 @@ class TestOnnxOps(TestCase):
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
+<<<<<<< HEAD
 
     @unittest.skip("Temporarily skipping")
+=======
+    @unittest.skip
+>>>>>>> upstream/v2.7.1
     def test_wrapper_npu_gru(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -1122,7 +1142,7 @@ class TestOnnxOps(TestCase):
                 super(Model, self).__init__()
 
             def forward(self, sorted_experts):
-                return torch_npu.npu_moe_compute_expert_tokens(sorted_experts=5)
+                return torch_npu.npu_moe_compute_expert_tokens(sorted_experts=sorted_experts)
             
         def export_onnx(onnx_model_name):
             data = list(range(20))
