@@ -14,7 +14,7 @@ device_module = torch.get_device_module(device_type)
 
 
 @instantiate_parametrized_tests
-class NPUSHMEMSymmetricMemoryTest(MultiProcContinuousTest):
+class NPUSHMEMSymmetricMemoryTest(MultiProcContinousTest):
     world_size = 2
 
     @classmethod
