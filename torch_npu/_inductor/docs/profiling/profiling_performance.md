@@ -6,6 +6,7 @@ Inductor的性能调优方法可参考pytorch官方文档， 《[Profiling to un
 
 import torch
 import torch._dynamo
+import torch_npu
 # user can switch between cuda and npu
 device = 'npu'
 
@@ -47,7 +48,7 @@ def fwd(inp):
 fwd(inputs[0])
 
 print("start profiling...")
-with torch.profiler.profile(use_npu=True) as prof:
+with torch_npu.profiler.profile() as prof:
     for i in range(1, 4):
         fwd(inputs[i])
         prof.step()
