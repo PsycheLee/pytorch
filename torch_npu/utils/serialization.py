@@ -419,6 +419,28 @@ def _npu_save(
                 storage = new_storage
             else:
                 storage = storage.cpu()
+
+        # Fallback for cases where tensor reduce path has already materialized
+        # NPU tensors as CPU storages before reaching _npu_save.
+        else:
+            from torch.utils.serialization import config
+
+            if (
+                config.save.use_pinned_memory_for_d2h
+                and (
+                    acc := torch.accelerator.current_accelerator(
+                        check_available=True
+                    )
+                )
+                is not None
+                and acc.type == "npu"
+            ):
+                new_storage = torch.empty(
+                    num_bytes, dtype=torch.uint8, device="cpu", pin_memory=True
+                ).untyped_storage()
+                new_storage.copy_(storage)
+                torch.accelerator.current_stream(storage.device.index).synchronize()
+                storage = new_storage
         # Now that it is on the CPU we can directly copy it into the zip file
         zip_file.write_record(name, storage, num_bytes)
 
@@ -437,7 +459,7 @@ def save(
             "if it is necessary to use this, please convert the npu tensor to cpu tensor for saving"
         )
         _warn_legacy_serialization(warn_massage, "save")
-    return torch.serialization.save(obj, f, pickle_module, pickle_protocol, True, _disable_byteorder_record)
+    return torch.serialization.save(obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization, _disable_byteorder_record)
 
 
 def save_async(
