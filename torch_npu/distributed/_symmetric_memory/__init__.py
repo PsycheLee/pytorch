@@ -57,7 +57,7 @@ def _enable_symm_mem_for_group(group_name: str) -> None:
                 f'group "{group_name}". Rank 0 and rank {group.rank()} '
                 f"are on different hosts ({rank_0_hostname} and {hostname})"
             )
-    store = c10d.FileStore(f"/tmp/{uid}", group.size())
+    store = dist.FileStore(f"/tmp/{uid}", group.size())
     torch.distributed._symmetric_memory._group_name_to_store[group_name] = store
     _SymmetricMemory.set_group_info(
         group_name,
