@@ -69,6 +69,7 @@ In such cases, you can use the `--no-deps` parameter to install the `torch_npu` 
 pip3 install torch_npu-<version>-<pyver>-<platform>.whl --no-deps
 ```
 
+Note: The torch_npu v2.6.0 corresponds to triton-ascend v3.2.0, supports CANN 8.5.0 only, and is not adapted for CANN 9.0.0 or later versions.
 
 ### From Source
 
@@ -160,6 +161,7 @@ Refer to [API of Ascend Extension for PyTorch](docs/api/torch_npu_apis.md) for m
 | PyTorch2.6.0    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 | PyTorch2.7.1    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 | PyTorch2.8.0    | Python3.9.x,Python3.10.x,Python3.11.x                     |
+| PyTorch2.9.0    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 
 ## Ascend Auxiliary Software
 

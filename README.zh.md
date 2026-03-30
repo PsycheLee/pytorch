@@ -20,13 +20,9 @@
 | PyTorch2.4.0  | Python3.8.x, Python3.9.x, Python3.10.x, Python 3.11.x        |
 | PyTorch2.5.1  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
 | PyTorch2.6.0  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
-<<<<<<< HEAD
-=======
 | PyTorch2.7.1  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
 | PyTorch2.8.0  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
-
->>>>>>> 5c556d33d (update readme)
-
+| PyTorch2.9.0  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
 
 ### 昇腾辅助软件
 
@@ -158,6 +154,8 @@
    ```bash
    pip3 install torch_npu-<version>-<pyver>-<platform>.whl --no-deps
    ```
+
+   注意：torch_npu v2.6.0 配套 triton-ascend 版本为 v3.2.0, 仅支持CANN 8.5.0， 未适配CANN 9.0.0及以上高版本。
 
 ### 使用源代码进行安装
 
