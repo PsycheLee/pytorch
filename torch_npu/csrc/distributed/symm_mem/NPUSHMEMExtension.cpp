@@ -69,9 +69,18 @@ void initialize_npushmem_with_store(
     TORCH_CHECK(status == 0, "shmem_set_conf_store_tls failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
 
     int64_t init_size = c10_npu::option::OptionsManager::GetShmemSymmetricSize();
+    auto init_sizes = storeExchange.all_gather(store, rank, world_size, init_size);
+    for (int r = 0; r < world_size; ++r) {
+        TORCH_CHECK(
+            init_sizes[r] == init_size,
+            "NPU_SHMEM_SYMMETRIC_SIZE must be identical across all ranks. "
+            "rank ", rank, " uses ", init_size, " bytes, while rank ", r,
+            " uses ", init_sizes[r], " bytes.",
+            DIST_ERROR(ErrCode::VALUE));
+    }
     if (c10d::symmetric_memory::Aclshmemx_get_uniqueid_exist()) {
         // gitcode version
-        aclshmemx_uniqueid_t unique_id;
+        aclshmemx_uniqueid_t unique_id = ACLSHMEM_UNIQUEID_INITIALIZER;
         if (rank == 0) {
             status = c10d::symmetric_memory::Aclshmemx_get_uniqueid(&unique_id);
             TORCH_CHECK(status == 0, "aclshmemx_get_uniqueid failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
@@ -82,7 +91,7 @@ void initialize_npushmem_with_store(
         logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem_with_store, unique_id rank is %d, version %d, internal is %s.",
             rank, unique_ids[0].version, unique_ids[0].internal);
 
-        aclshmemx_init_attr_t attr;
+        aclshmemx_init_attr_t attr{};
         logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem_with_store, start aclshmemx_set_attr_uniqueid_args rank is %d, world_size is %d, size is %llu.",
             rank, world_size, init_size);
 
@@ -93,7 +102,7 @@ void initialize_npushmem_with_store(
         TORCH_CHECK(status == 0, "aclshmemx_init_attr failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
         logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem_with_store success, rank is %d, world_size is %d.", rank, world_size);
     } else {
-        shmem_uniqueid_t unique_id;
+        shmem_uniqueid_t unique_id = SHMEM_UNIQUEID_INITIALIZER;
         if (rank == 0) {
             status = c10d::symmetric_memory::Shmemx_get_uniqueid(&unique_id);
             TORCH_CHECK(status == 0, "shmem_get_uniqueid failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
