@@ -4,29 +4,29 @@
 
 Ascend PyTorch调优工具支持性能数据采集和解析功能，可参照如下顺序使用。
 
--   [采集和自动解析](#采集和自动解析)
+- [采集和自动解析](#采集和自动解析)
     
-    -   [采集并解析性能数据（torch\_npu.profiler.profile）](#采集并解析性能数据（torch_npuprofilerprofile）)
+    - [采集并解析性能数据（torch\_npu.profiler.profile）](#采集并解析性能数据（torch\_npu.profiler.profile）)
     
         （推荐）提供完整的采集接口，通过手动在代码中添加接口，可以自由选择采集的内容。
     
-    -   [采集并解析性能数据（dynamic\_profile）](#采集并解析性能数据（dynamic_profile）)
+    - [采集并解析性能数据（dynamic\_profile）](#采集并解析性能数据（dynamic_profile）)
     
         （推荐）支持在训练过程中随时启动采集，支持不修改用户代码直接启动采集，采集方式更灵活。
     
-    -   [采集并解析性能数据（torch\_npu.profiler.\_KinetoProfile）](#KinetoProfile)
+    - [采集并解析性能数据（torch\_npu.profiler.\_KinetoProfile）](#KinetoProfile）)
     
         基础的性能数据采集方式。
     
--   [扩展采集功能](#扩展采集功能)
+- [扩展采集功能](#扩展采集功能)
     
-    -   [采集并解析mstx数据](#采集并解析mstx数据)
-    -   [采集环境变量信息](#采集环境变量信息)
-    -   [标记性能数据采集过程](#标记性能数据采集过程)
-    -   [显存可视化](#显存可视化)
-    -   [创建Profiler子线程采集](#创建Profiler子线程采集)
+    - [采集并解析mstx数据](#采集并解析mstx数据)
+    - [采集环境变量信息](#采集环境变量信息)
+    - [标记性能数据采集过程](#标记性能数据采集过程)
+    - [显存可视化](#显存可视化)
+    - [创建Profiler子线程采集](#创建Profiler子线程采集)
     
--   [离线解析](#离线解析)
+- [离线解析](#离线解析)
 
     对Ascend PyTorch Profiler采集但未解析的性能原始数据手动启动解析。
 
@@ -34,16 +34,16 @@ Ascend PyTorch调优工具支持性能数据采集和解析功能，可参照如
 
   完成采集和自动解析或离线解析后，可在性能数据目录下查看对应的性能数据文件，或将性能数据导入到[MindStudio Insight](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/mindstudio_insight_install_guide.md)工具中分析。
 
--   [附录](#附录)
+- [附录](#附录)
     
     Ascend PyTorch调优工具接口及对应参数、配置文件和日志介绍。
     
-    -   [Ascend PyTorch Profiler接口说明](#Ascend-PyTorch-Profiler接口说明)
-    -   [profiler\_config.json文件说明](#profiler_config.json文件说明)
-    -   [experimental\_config参数说明（dynamic\_profile动态采集场景）](#experimental_config参数说明（dynamic_profile动态采集场景）)
-    -   [experimental\_config参数说明](#experimental_config参数说明)
-    -   [torch\_npu.profiler.schedule类参数说明](#torch\_npu.profiler.schedule类参数说明)
-    -   [dynamic\_profile动态采集维测日志介绍](#dynamic_profile动态采集维测日志介绍)
+    - [Ascend PyTorch Profiler接口说明](#Ascend-PyTorch-Profiler接口说明)
+    - [profiler\_config.json文件说明](#profiler_config.json文件说明)
+    - [experimental\_config参数说明（dynamic\_profile动态采集场景）](#experimental_config参数说明（dynamic_profile动态采集场景）)
+    - [experimental\_config参数说明](#experimental_config参数说明)
+    - [torch\_npu.profiler.schedule类参数说明](#torch_npu.profiler.schedule类参数说明)
+    - [dynamic\_profile动态采集维测日志介绍](#dynamic_profile动态采集维测日志介绍)
     
 - [FAQ](#FAQ)
 
@@ -55,37 +55,37 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
 
 **环境准备**
 
--   安装配套版本的CANN Toolkit开发套件包或算子包并配置环境变量，具体请参见《[CANN软件安装指南](https://www.hiascend.com/document/detail/zh/canncommercial/850/softwareinst/instg/instg_0000.html?Mode=PmIns&InstallType=local&OS=openEuler)》。
--   准备好基于PyTorch 2.1.0或更高版本开发的训练模型以及配套的数据集，并按照《[PyTorch 训练模型迁移调优指南](https://www.hiascend.com/document/detail/zh/Pytorch/730/ptmoddevg/trainingmigrguide/PT_LMTMOG_0002.html)》中的“[模型迁移](https://www.hiascend.com/document/detail/zh/Pytorch/730/ptmoddevg/trainingmigrguide/PT_LMTMOG_0013.html)”完成PyTorch原始模型向昇腾AI处理器的迁移。
+- 安装配套版本的CANN Toolkit开发套件包或算子包并配置环境变量，具体请参见《[CANN软件安装指南](https://www.hiascend.com/document/detail/zh/canncommercial/850/softwareinst/instg/instg_0000.html?Mode=PmIns&InstallType=local&OS=openEuler)》。
+- 准备好基于PyTorch 2.1.0或更高版本开发的训练模型以及配套的数据集，并按照《[PyTorch 训练模型迁移调优指南](https://www.hiascend.com/document/detail/zh/Pytorch/730/ptmoddevg/trainingmigrguide/PT_LMTMOG_0002.html)》中的“[模型迁移](https://www.hiascend.com/document/detail/zh/Pytorch/730/ptmoddevg/trainingmigrguide/PT_LMTMOG_0013.html)”完成PyTorch原始模型向昇腾AI处理器的迁移。
 
 **约束**
 
 使用该工具前，请了解相关使用约束：
 
--   权限约束
-    -   用户须自行保证使用最小权限原则（如禁止other用户可写，常见如禁止将文件权限设置为666、777）。
-    -   使用性能分析工具前请确保执行用户的umask值大于等于0027，否则会导致获取的性能数据所在目录和文件权限过大。
-    -   出于安全性及权限最小化角度考虑，本工具不应使用root等高权限账户，建议使用普通用户权限执行。
-    -   本工具为开发调测工具，不建议在生产环境使用。
-    -   本工具依赖CANN和对应驱动软件包，使用本工具前，请先安装CANN和对应驱动软件包，并使用**source**命令执行CANN的set\_env.sh环境变量文件，为保证安全，source后请勿擅自修改set\_env.sh中涉及的环境变量。
-    -   请确保性能数据保存在不含软链接的当前用户目录下，否则可能引起安全问题。
+- 权限约束
+    - 用户须自行保证使用最小权限原则（如禁止other用户可写，常见如禁止将文件权限设置为666、777）。
+    - 使用性能分析工具前请确保执行用户的umask值大于等于0027，否则会导致获取的性能数据所在目录和文件权限过大。
+    - 出于安全性及权限最小化角度考虑，本工具不应使用root等高权限账户，建议使用普通用户权限执行。
+    - 本工具为开发调测工具，不建议在生产环境使用。
+    - 本工具依赖CANN和对应驱动软件包，使用本工具前，请先安装CANN和对应驱动软件包，并使用**source**命令执行CANN的set\_env.sh环境变量文件，为保证安全，source后请勿擅自修改set\_env.sh中涉及的环境变量。
+    - 请确保性能数据保存在不含软链接的当前用户目录下，否则可能引起安全问题。
 
--   执行约束
-    -   不建议性能数据的采集功能与Dump功能同时使用。Dump操作会影响系统性能，如果同时开启采集功能与Dump功能，会造成采集的性能数据指标不准确，启动采集前请关闭数据Dump。
-    -   Ascend PyTorch Profiler接口支持多种采集方式，各采集方式不可同时开启。
-    -   须保证Ascend PyTorch Profiler接口的调用与要采集的业务流程在同一个进程内。
-    -   Ascend PyTorch Profiler接口进行采集任务时，进程与Device之间的关系如下：
-        -   多进程多Device场景：支持每个Device下分别设置一个采集进程。
-        -   单进程多Device场景：支持。须配套PyTorch 2.1.0post14、2.5.1post2、2.6.0及之后的版本。
-        -   多进程单Device场景：需要保证多进程之间的采集动作是串行的，即各个采集动作不在同一时间开始，且各个采集动作须包含完整的启动和停止。
+- 执行约束
+    - 不建议性能数据的采集功能与Dump功能同时使用。Dump操作会影响系统性能，如果同时开启采集功能与Dump功能，会造成采集的性能数据指标不准确，启动采集前请关闭数据Dump。
+    - Ascend PyTorch Profiler接口支持多种采集方式，各采集方式不可同时开启。
+    - 须保证Ascend PyTorch Profiler接口的调用与要采集的业务流程在同一个进程内。
+    - Ascend PyTorch Profiler接口进行采集任务时，进程与Device之间的关系如下：
+        - 多进程多Device场景：支持每个Device下分别设置一个采集进程。
+        - 单进程多Device场景：支持。须配套PyTorch 2.1.0post14、2.5.1post2、2.6.0及之后的版本。
+        - 多进程单Device场景：需要保证多进程之间的采集动作是串行的，即各个采集动作不在同一时间开始，且各个采集动作须包含完整的启动和停止。
 
--   数据落盘约束
-    -   性能数据会占据一定的磁盘空间，可能存在磁盘写满导致服务器不可用的风险。性能数据所需空间跟模型的参数、采集开关配置、采集的迭代数量有较大关系，须用户自行保证落盘目录下的可用磁盘空间。
-    -   性能数据采集时间建议在5min以内，并且预留至少20倍于性能原始数据大小的内存和磁盘空间。原始数据大小指采集落盘后的data目录下数据总大小。
+- 数据落盘约束
+    - 性能数据会占据一定的磁盘空间，可能存在磁盘写满导致服务器不可用的风险。性能数据所需空间跟模型的参数、采集开关配置、采集的迭代数量有较大关系，须用户自行保证落盘目录下的可用磁盘空间。
+    - 性能数据采集时间建议在5min以内，并且预留至少20倍于性能原始数据大小的内存和磁盘空间。原始数据大小指采集落盘后的data目录下数据总大小。
 
-## 采集和自动解析
+## 采集和自动解析<a id="采集和自动解析"></a>
 
-### 采集并解析性能数据（torch_npu.profiler.profile）
+### 采集并解析性能数据（torch_npu.profiler.profile）<a id="采集并解析性能数据（torch_npu.profiler.profile）"></a>
 
 **功能说明**
 
@@ -97,16 +97,16 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
 
 **使用示例**
 
-1.  在训练脚本（如train\_\*.py文件）/在线推理脚本内添加如下示例代码进行性能数据采集参数配置，之后启动训练/在线推理。
+1. 在训练脚本（如train\_\*.py文件）/在线推理脚本内添加如下示例代码进行性能数据采集参数配置，之后启动训练/在线推理。
 
     >[!NOTE] 说明
     >
-    >-   以下示例代码中的torch\_npu.profiler.profile接口及参数详细介绍请参见[Ascend PyTorch Profiler接口说明](#Ascend-PyTorch-Profiler接口说明)。
-    >-   以下给出两个示例代码，使用不同方式调用**torch\_npu.profiler.profile**接口，可任选其一使用。
+    >- 以下示例代码中的torch\_npu.profiler.profile接口及参数详细介绍请参见[Ascend PyTorch Profiler接口说明](#Ascend-PyTorch-Profiler接口说明)。
+    >- 以下给出两个示例代码，使用不同方式调用**torch\_npu.profiler.profile**接口，可任选其一使用。
     
-    -   示例一：使用with语句调用torch\_npu.profiler.profile接口，自动创建Profiler，采集with范围内代码段的性能数据。
+    - 示例一：使用with语句调用torch\_npu.profiler.profile接口，自动创建Profiler，采集with范围内代码段的性能数据。
     
-        ```
+        ```python
         import torch
         import torch_npu
         
@@ -137,9 +137,9 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
                 prof.step()    # 与schedule配套使用
         ```
         
-    -   示例二：创建torch\_npu.profiler.profile对象，通过start和stop接口控制采集性能数据，用户可自定义采集启动的位置。
+    - 示例二：创建torch\_npu.profiler.profile对象，通过start和stop接口控制采集性能数据，用户可自定义采集启动的位置。
     
-        ```
+        ```python
         import torch
         import torch_npu
         ...
@@ -172,7 +172,7 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
     
     以上两个示例主要使用tensorboard\_trace\_handler导出性能数据，也可以使用以下prof.export\_chrome\_trace方式导出单个性能文件“chrome\_trace\_\{pid\}.json”。由于tensorboard\_trace\_handler导出的性能数据包含了prof.export\_chrome\_trace导出的性能数据，所以根据实际需求选择一种方式即可。
     
-    ```
+    ```python
     import torch
     import torch_npu
     
@@ -186,11 +186,11 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
     prof.export_chrome_trace('./chrome_trace_14.json')    # 指定chrome_trace_{pid}.json文件导出路径
     ```
     
-2.  性能数据解析。
+2. 性能数据解析。
 
     支持自动解析（参照以上示例代码中**tensorboard\_trace\_handler**和**prof.export\_chrome\_trace**）和[离线解析](#离线解析)。
 
-3.  查看性能数据结果文件和性能数据分析。
+3. 查看性能数据结果文件和性能数据分析。
 
     性能数据结果文件详细介绍请参见[输出结果文件说明](#输出结果文件说明)。
 
@@ -198,7 +198,7 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
 
     可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze)辅助分析性能数据。
 
-### 采集并解析性能数据（dynamic\_profile）
+### 采集并解析性能数据（dynamic\_profile）<a id="采集并解析性能数据（dynamic_profile）"></a>
 
 **功能说明**
 
@@ -220,7 +220,7 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
 1. 配置如下环境变量。
 
-   ```
+   ```bash
    export PROF_CONFIG_PATH="/path/to/profiler_config_path"
    ```
 
@@ -228,30 +228,30 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
    >[!NOTE] 说明
    >
-   >-   该方式仅支持训练场景。
-   >-   该方式下dynamic\_profile不支持采集第一个迭代（step0）的数据。
-   >-   该方式依赖torch原生Optimizer.step\(\)划分训练过程中Profiling的step，不支持自定义Optimizer场景。
-   >-   PROF\_CONFIG\_PATH指定的路径可自定义（要求有读写权限），路径格式仅支持由字母、数字和下划线组成的字符串，不支持软链接，例如"/home/xxx/profiler\_config\_path"。
+   >- 该方式仅支持训练场景。
+   >- 该方式下dynamic\_profile不支持采集第一个迭代（step0）的数据。
+   >- 该方式依赖torch原生Optimizer.step\(\)划分训练过程中Profiling的step，不支持自定义Optimizer场景。
+   >- PROF\_CONFIG\_PATH指定的路径可自定义（要求有读写权限），路径格式仅支持由字母、数字和下划线组成的字符串，不支持软链接，例如"/home/xxx/profiler\_config\_path"。
 
-2.  启动训练任务。
+2. 启动训练任务。
 3. 重新开启一个命令行窗口，修改profiler\_config.json配置文件用以使能Profiling任务。
 
    配置文件中包含Profiler的性能数据采集参数，用户可以参考[profiler\_config.json文件说明](#profiler_config.json文件说明)修改配置文件参数来执行不同的Profiling任务。
 
-   >[!NOTE] 说明
+   > [!NOTE] 说明
    >
-   >-   dynamic\_profile通过识别profiler\_config.json文件的状态判断文件是否被修改：
-   >   -   dynamic\_profile每2s轮询一次，若发现profiler\_config.json文件改动，则启动采集流程，之后记录相邻step之间的运行间隔，将此时间作为新的轮询时间，最小值为1s。
-   >   -   若在dynamic\_profile采集执行期间，profiler\_config.json文件被修改，则在采集进程结束之后，再次启动最后一次文件修改的dynamic\_profile采集。
-   >-   建议用户使用共享存储设置dynamic\_profile的profiler\_config\_path。
-   >-   profiler\_config\_path目录下会自动记录dynamic\_profile的维测日志，详细介绍请参见[dynamic\_profile动态采集维测日志介绍](#dynamic_profile动态采集维测日志介绍)。
-   >-   修改start\_step参数值应大于当前已执行到的训练/在线推理step，且不超过最大step。例如step总数为10，且已执行到step3，则start\_step只能配置在3\~10之间，且注意由于配置过程中训练/在线推理任务还在持续执行，故配置大于step3。
+   > - dynamic\_profile通过识别profiler\_config.json文件的状态判断文件是否被修改：
+   > - dynamic\_profile每2s轮询一次，若发现profiler\_config.json文件改动，则启动采集流程，之后记录相邻step之间的运行间隔，将此时间作为新的轮询时间，最小值为1s。
+   > - 若在dynamic\_profile采集执行期间，profiler\_config.json文件被修改，则在采集进程结束之后，再次启动最后一次文件修改的dynamic\_profile采集。
+   > - 建议用户使用共享存储设置dynamic\_profile的profiler\_config\_path。
+   > - profiler\_config\_path目录下会自动记录dynamic\_profile的维测日志，详细介绍请参见[dynamic\_profile动态采集维测日志介绍](#dynamic_profile动态采集维测日志介绍)。
+   > - 修改start\_step参数值应大于当前已执行到的训练/在线推理step，且不超过最大step。例如step总数为10，且已执行到step3，则start\_step只能配置在3\~10之间，且注意由于配置过程中训练/在线推理任务还在持续执行，故配置大于step3。
 
-4.  性能数据解析。
+4. 性能数据解析。
 
     支持自动解析和手动解析，请参见[表1](#profiler_config_参数说明)中的analyse参数。
 
-5.  查看性能数据结果文件和性能数据分析。
+5. 查看性能数据结果文件和性能数据分析。
 
     性能数据结果文件详细介绍请参见[输出结果文件说明](#输出结果文件说明)。
 
@@ -261,9 +261,9 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
 **使用示例（修改用户训练/在线推理脚本，添加dynamic_profile接口方式）**<a name="添加dynamic_profile接口方式"></a>
 
-1.  在训练脚本（如train\_\*.py文件）/在线推理脚本中添加如下示例代码。
+1. 在训练脚本（如train\_\*.py文件）/在线推理脚本中添加如下示例代码。
 
-    ```
+    ```python
     # 加载dynamic_profile模块
     from torch_npu.profiler import dynamic_profile as dp
     # 设置Profiling配置文件的路径
@@ -279,22 +279,22 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
     profiler\_config\_path路径格式仅支持由字母、数字和下划线组成的字符串，不支持软链接。
 
-2.  启动训练/在线推理任务。
+2. 启动训练/在线推理任务。
 3. 重新开启一个命令行窗口，修改profiler\_config.json配置文件用以使能Profiling任务。
 
    配置文件中包含Profiler的性能数据采集参数，用户可以参考[profiler\_config.json文件说明](#profiler_config.json文件说明)修改配置文件参数来执行不同的Profiling任务。
 
-   >[!NOTE] 说明
+   > [!NOTE] 说明
    >
-   >-   dynamic\_profile通过识别profiler\_config.json文件的状态判断文件是否被修改：
-   >   -   dynamic\_profile每2s轮询一次，若发现profiler\_config.json文件改动，则启动采集流程，之后记录相邻step之间的运行间隔，将此时间作为新的轮询时间，最小值为1s。
-   >   -   若在dynamic\_profile采集执行期间，profiler\_config.json文件被修改，则在采集进程结束之后，再次启动最后一次文件修改的dynamic\_profile采集。
-   >-   建议用户使用共享存储设置dynamic\_profile的profiler\_config\_path。
-   >-   profiler\_config\_path目录下会自动记录dynamic\_profile的维测日志，详细介绍请参见[dynamic\_profile动态采集维测日志介绍](#dynamic_profile动态采集维测日志介绍)。
-   >-   修改start\_step参数值应大于当前已执行到的训练/在线推理step，且不超过最大step。例如step总数为10，且已执行到step3，则start\_step只能配置在3\~10之间，且注意由于配置过程中训练/在线推理任务还在持续执行，故配置大于step3。
+   > - dynamic\_profile通过识别profiler\_config.json文件的状态判断文件是否被修改：
+   > - dynamic\_profile每2s轮询一次，若发现profiler\_config.json文件改动，则启动采集流程，之后记录相邻step之间的运行间隔，将此时间作为新的轮询时间，最小值为1s。
+   > - 若在dynamic\_profile采集执行期间，profiler\_config.json文件被修改，则在采集进程结束之后，再次启动最后一次文件修改的dynamic\_profile采集。
+   > - 建议用户使用共享存储设置dynamic\_profile的profiler\_config\_path。
+   > - profiler\_config\_path目录下会自动记录dynamic\_profile的维测日志，详细介绍请参见[dynamic\_profile动态采集维测日志介绍](#dynamic_profile动态采集维测日志介绍)。
+   > - 修改start\_step参数值应大于当前已执行到的训练/在线推理step，且不超过最大step。例如step总数为10，且已执行到step3，则start\_step只能配置在3\~10之间，且注意由于配置过程中训练/在线推理任务还在持续执行，故配置大于step3。
 
-4.  支持自动解析和手动解析，请参见[表1](#profiler_config_参数说明)中的analyse参数。
-5.  查看性能数据结果文件和性能数据分析。
+4. 支持自动解析和手动解析，请参见[表1](#profiler_config_参数说明)中的analyse参数。
+5. 查看性能数据结果文件和性能数据分析。
 
     性能数据结果文件详细介绍请参见[输出结果文件说明](#输出结果文件说明)。
 
@@ -306,7 +306,7 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
 1. 在训练脚本（如train_*.py文件）/在线推理脚本中添加如下示例代码。
 
-   ```
+   ```python
    # 加载dynamic_profile模块
    from torch_npu.profiler import dynamic_profile as dp
    # 设置init接口Profiling配置文件路径
@@ -325,23 +325,23 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
    profiler\_config\_path和start\_config\_path路径格式仅支持由字母、数字和下划线组成的字符串，不支持软链接。
 
-   >[!NOTE] 说明
+   > [!NOTE] 说明
    >
-   >-   添加`dp.start()`后，当训练/在线推理任务进行到`dp.start()`时，会自动按照start\_config\_path指定的profiler\_config.json文件进行采集。`dp.start()`函数不感知profiler\_config.json文件的修改，只会在训练/在线推理过程中触发一次采集任务。
-   >-   添加`dp.start()`并启动训练/在线推理后：
-   >   -   若`dp.start()`未指定profiler\_config.json配置文件或配置文件因错误未生效，则执行到`dp.start()`后按照profiler\_config\_path目录下的profiler\_config.json文件配置进行采集。
-   >   -   若在`dp.init()`配置的dynamic\_profile生效期间，脚本运行至`dp.start()`，则`dp.start()`不生效。
-   >   -   若在`dp.init()`配置的dynamic\_profile采集结束后，脚本运行至`dp.start()`，则继续执行`dp.start()`采集，并在prof\_dir目录下生成新的性能数据文件目录。
-   >   -   若在`dp.start()`配置的dynamic\_profile生效期间，改动profiler\_config\_path目录下的profiler\_config.json文件，`dp.init()`会等待`dp.start()`采集完成后启动，并在prof\_dir目录下生成新的性能数据文件目录。
-   >-   建议用户使用共享存储设置dynamic\_profile的profiler\_config_path。
-   >-   修改start\_step参数值应大于当前已执行到的训练/在线推理step，且不超过最大step。例如step总数为10，且已执行到step3，则start\_step只能配置在3~10之间，且注意由于配置过程中训练/在线推理任务还在持续执行，故配置大于step3。
+   > - 添加`dp.start()`后，当训练/在线推理任务进行到`dp.start()`时，会自动按照start\_config\_path指定的profiler\_config.json文件进行采集。`dp.start()`函数不感知profiler\_config.json文件的修改，只会在训练/在线推理过程中触发一次采集任务。
+   > - 添加`dp.start()`并启动训练/在线推理后：
+   > - 若`dp.start()`未指定profiler\_config.json配置文件或配置文件因错误未生效，则执行到`dp.start()`后按照profiler\_config\_path目录下的profiler\_config.json文件配置进行采集。
+   > - 若在`dp.init()`配置的dynamic\_profile生效期间，脚本运行至`dp.start()`，则`dp.start()`不生效。
+   > - 若在`dp.init()`配置的dynamic\_profile采集结束后，脚本运行至`dp.start()`，则继续执行`dp.start()`采集，并在prof\_dir目录下生成新的性能数据文件目录。
+   > - 若在`dp.start()`配置的dynamic\_profile生效期间，改动profiler\_config\_path目录下的profiler\_config.json文件，`dp.init()`会等待`dp.start()`采集完成后启动，并在prof\_dir目录下生成新的性能数据文件目录。
+   > - 建议用户使用共享存储设置dynamic\_profile的profiler\_config_path。
+   > - 修改start\_step参数值应大于当前已执行到的训练/在线推理step，且不超过最大step。例如step总数为10，且已执行到step3，则start\_step只能配置在3~10之间，且注意由于配置过程中训练/在线推理任务还在持续执行，故配置大于step3。
 
-2.  启动训练/在线推理任务。
-3.  性能数据解析。
+2. 启动训练/在线推理任务。
+3. 性能数据解析。
 
     支持自动解析和手动解析，请参见[表1](#profiler_config_参数说明)中的analyse参数。
 
-4.  查看性能数据结果文件和性能数据分析。
+4. 查看性能数据结果文件和性能数据分析。
 
     性能数据结果文件详细介绍请参见[输出结果文件说明](#输出结果文件说明)。
 
@@ -349,7 +349,7 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
     可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze)辅助分析性能数据。
 
-### 采集并解析性能数据（torch\_npu.profiler.\_KinetoProfile）<a name="KinetoProfile"></a>
+### 采集并解析性能数据（torch_npu.profiler._KinetoProfile）<a id="KinetoProfile）"></a>
 
 **功能说明**
 
@@ -366,7 +366,7 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
    >[!NOTE] 说明
    >以下示例代码中的torch\_npu.profiler.\_KinetoProfile接口详细介绍请参见[Ascend PyTorch Profiler接口说明](#Ascend-PyTorch-Profiler接口说明)。
 
-   ```
+   ```python
    import torch
    import torch_npu
    
@@ -384,13 +384,13 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
    该方式不支持使用**schedule**和**tensorboard\_trace\_handler**导出性能数据。
 
-2.  性能数据解析。
+2. 性能数据解析。
 
     支持自动解析（参照以上示例代码中**prof.export\_chrome\_trace**）。
 
-## 扩展采集功能
+## 扩展采集功能<a id="扩展采集功能"></a>
 
-### 采集并解析mstx数据
+### 采集并解析mstx数据<a id="采集并解析mstx数据"></a>
 
 **功能说明**
 
@@ -404,12 +404,12 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
 使用方式及示例代码如下：
 
-1.  使能torch\_npu.profiler，打开mstx开关，搭配profiler\_level开关设置为Level\_none（可根据实际采集需要，配置对应的level）以及mstx\_domain\_include或mstx\_domain\_exclude的domain过滤属性，采集打点数据。
-2.  在PyTorch脚本中对于想采集的事件调用torch\_npu.npu.mstx、torch\_npu.npu.mstx.mark、torch\_npu.npu.mstx.range\_start、torch\_npu.npu.mstx.range\_end、torch\_npu.npu.mstx.mstx\_range的打点mark接口实现打点，采集对应事件的耗时。接口详细介绍请参见《[Ascend Extension for PyTorch 自定义API参考](https://www.hiascend.com/document/detail/zh/Pytorch/730/apiref/torchnpuCustomsapi/docs/context/overview.md)》中的“Python接口 \> torch\_npu.npu \>  [profiler](https://www.hiascend.com/document/detail/zh/Pytorch/730/apiref/torchnpuCustomsapi/docs/context/torch_npu-npu-mstx.md)”。
+1. 使能torch\_npu.profiler，打开mstx开关，搭配profiler\_level开关设置为Level\_none（可根据实际采集需要，配置对应的level）以及mstx\_domain\_include或mstx\_domain\_exclude的domain过滤属性，采集打点数据。
+2. 在PyTorch脚本中对于想采集的事件调用torch\_npu.npu.mstx、torch\_npu.npu.mstx.mark、torch\_npu.npu.mstx.range\_start、torch\_npu.npu.mstx.range\_end、torch\_npu.npu.mstx.mstx\_range的打点mark接口实现打点，采集对应事件的耗时。接口详细介绍请参见《[Ascend Extension for PyTorch 自定义API参考](https://www.hiascend.com/document/detail/zh/Pytorch/730/apiref/torchnpuCustomsapi/docs/context/overview.md)》中的“Python接口 \> torch\_npu.npu \>  [profiler](https://www.hiascend.com/document/detail/zh/Pytorch/730/apiref/torchnpuCustomsapi/docs/context/torch_npu-npu-mstx.md)”。
 
 只记录Host侧range耗时：
 
-```
+```python
 id = torch_npu.npu.mstx.range_start("dataloader", None)    # 第二个入参设置None或者不设置，只记录Host侧range耗时
 dataloader()
 torch_npu.npu.mstx.range_end(id)
@@ -417,7 +417,7 @@ torch_npu.npu.mstx.range_end(id)
 
 在计算流上打点，记录Host侧range耗时和Device侧对应的range耗时：
 
-```
+```python
 stream = torch_npu.npu.current_stream()
 id = torch_npu.npu.mstx.range_start("matmul", stream)    # 第二个入参设置有效的stream，记录Host侧range耗时和Device侧对应的range耗时
 torch.matmul()    # 计算流操作示意
@@ -426,7 +426,7 @@ torch_npu.npu.mstx.range_end(id)
 
 在集合通信流上打点：
 
-```
+```python
 from torch.distributed.distributed_c10d import _world
 
 if (torch.__version__ != '1.11.0') :
@@ -444,7 +444,7 @@ torch_npu.npu.mstx.range_end(id)
 
 在P2P通信流上打点：
 
-```
+```python
 from torch.distributed.distributed_c10d import _world
  
 if (torch.__version__ != '1.11.0') :
@@ -462,7 +462,7 @@ torch_npu.npu.mstx.range_end(id)
 
 想要采集如上场景数据，需要配置torch\_npu.profiler.profile接口，使能mstx开关，参考样例如下：
 
-```
+```python
 import torch
 import torch_npu
 
@@ -484,7 +484,7 @@ with torch_npu.profiler.profile(
 
 根据domain域进行采集：
 
-```
+```python
 import torch
 import torch_npu
 import time
@@ -531,37 +531,37 @@ with torch_npu.profiler.profile(
 
 mstx功能默认采集通信算子、dataloader耗时、保存检查点接口耗时的性能数据，数据内容格式分别为：
 
--   格式：\{"streamId": "\{pg streamId\}","count": "\{count\}","dataType": "\{dataType\}",\["srcRank": "\{srcRank\}"\],\["destRank": "\{destRank\}"\],"groupName": "\{groupName\}","opName": "\{opName\}"\}
+- 格式：\{"streamId": "\{pg streamId\}","count": "\{count\}","dataType": "\{dataType\}",\["srcRank": "\{srcRank\}"\],\["destRank": "\{destRank\}"\],"groupName": "\{groupName\}","opName": "\{opName\}"\}
 
     示例：\{"streamId": "32","count": "25701386","dataType": "fp16","groupName": "group\_name\_43","opName": "HcclAllreduce"\}
 
-    -   streamId：用于执行打点任务的Stream ID。
-    -   count：输入数据个数。
-    -   dataType：输入数据的数据类型。
-    -   srcRank：通信域内数据发送端的Rank ID，hcclRecv算子才有srcRank。
-    -   destRank：通信域内数据接收端的Rank ID，hcclSend算子才有destRank。
-    -   groupName：通信域名称。
-    -   opName：算子名称。
+    - streamId：用于执行打点任务的Stream ID。
+    - count：输入数据个数。
+    - dataType：输入数据的数据类型。
+    - srcRank：通信域内数据发送端的Rank ID，hcclRecv算子才有srcRank。
+    - destRank：通信域内数据接收端的Rank ID，hcclSend算子才有destRank。
+    - groupName：通信域名称。
+    - opName：算子名称。
 
--   dataloader
--   save\_checkpoint
+- dataloader
+- save\_checkpoint
 
 此外，mstx功能还可以通过**mstx\_torch\_plugin**获取PyTorch模型中的dataloader、forward、step、save\_checkpoint这四个关键阶段的性能数据，详细介绍请参见《[mstx\_torch\_plugin](https://gitcode.com/Ascend/mstt/blob/master/profiler/example/mstx_torch_plugin/README.md)》。
 
 可以通过该功能查看用户自定义打点从框架侧到CANN层再到NPU侧的执行调度情况，进而帮助识别用户想观察的关键函数或者事件，定界性能问题。
 
-mstx采集结果数据详细介绍请参见《性能调优工具用户指南》中的“性能数据文件参考 \> [msproftx数据说明](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/profile_data_file_references.md#msproftx%E6%95%B0%E6%8D%AE%E8%AF%B4%E6%98%8E)”。
+mstx采集结果数据详细介绍请参见《性能调优工具用户指南》中的“性能数据文件参考 \> [msproftx数据说明](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md)”。
 
-### 采集环境变量信息
+### 采集环境变量信息<a id="采集环境变量信息"></a>
 
 **功能说明**
 
 通过Ascend PyTorch Profiler接口采集性能数据时，默认采集环境变量信息，当前支持采集的环境变量如下：
 
--   "ASCEND\_GLOBAL\_LOG\_LEVEL"
--   "HCCL\_RDMA\_TC"
--   "HCCL\_RDMA\_SL"
--   "ACLNN\_CACHE\_LIMIT"
+- "ASCEND\_GLOBAL\_LOG\_LEVEL"
+- "HCCL\_RDMA\_TC"
+- "HCCL\_RDMA\_SL"
+- "ACLNN\_CACHE\_LIMIT"
 
 **注意事项**
 
@@ -569,9 +569,9 @@ mstx采集结果数据详细介绍请参见《性能调优工具用户指南》�
 
 **使用示例**
 
-1.  在环境下配置环境变量，示例如下：
+1. 在环境下配置环境变量，示例如下：
 
-    ```
+    ```bash
     export ASCEND_GLOBAL_LOG_LEVEL=1
     export HCCL_RDMA_TC=0
     export HCCL_RDMA_SL=0
@@ -580,14 +580,14 @@ mstx采集结果数据详细介绍请参见《性能调优工具用户指南》�
 
     环境变量根据用户实际需要配置。
 
-2.  执行Ascend PyTorch Profiler接口采集。
+2. 执行Ascend PyTorch Profiler接口采集。
 
 **输出说明**
 
--   当experimental\_config参数的export\_type配置为torch\_npu.profiler.ExportType.Text时，以上步骤配置的环境变量信息将保存在\{worker\_name\}\_\{时间戳\}\_ascend\_pt目录下的profiler\_metadata.json文件中以及ascend\_pytorch\_profiler\_\{Rank\_ID\}.db文件下的META\_DATA表中。
--   当experimental\_config参数的export\_type配置为torch\_npu.profiler.ExportType.Db时，在ascend\_pytorch\_profiler\_\{Rank\_ID\}.db文件下的META\_DATA表写入环境变量信息。
+- 当experimental\_config参数的export\_type配置为torch\_npu.profiler.ExportType.Text时，以上步骤配置的环境变量信息将保存在\{worker\_name\}\_\{时间戳\}\_ascend\_pt目录下的profiler\_metadata.json文件中以及ascend\_pytorch\_profiler\_\{Rank\_ID\}.db文件下的META\_DATA表中。
+- 当experimental\_config参数的export\_type配置为torch\_npu.profiler.ExportType.Db时，在ascend\_pytorch\_profiler\_\{Rank\_ID\}.db文件下的META\_DATA表写入环境变量信息。
 
-### 标记性能数据采集过程
+### 标记性能数据采集过程<a id="标记性能数据采集过程"></a>
 
 **功能说明**
 
@@ -599,16 +599,16 @@ mstx采集结果数据详细介绍请参见《性能调优工具用户指南》�
 
 **使用示例**
 
--   示例一
+- 示例一
 
-    ```
+    ```python
     with torch_npu.profiler.profile(...)  as prof:
         prof.add_metadata(key, value)
     ```
 
--   示例二
+- 示例二
 
-    ```
+    ```python
     with torch_npu.profiler._KinetoProfile(...)  as prof:
         prof.add_metadata_json(key, value)
     ```
@@ -626,7 +626,7 @@ add\_metadata和add\_metadata\_json可以配置在torch\_npu.profiler.profile和
 
 调用此接口传入的metadata数据写入到Ascend PyTorch Profiler接口的采集结果根目录下的profiler\_metadata.json文件中。
 
-### 显存可视化
+### 显存可视化<a id="显存可视化"></a>
 
 **功能说明**
 
@@ -655,7 +655,7 @@ add\_metadata和add\_metadata\_json可以配置在torch\_npu.profiler.profile和
 
 操作示例如下：
 
-```
+```python
 import torch
 import torch_npu
 ...
@@ -687,20 +687,20 @@ with torch_npu.profiler.profile(
 **图 1**  memory\_timeline  
 ![](../figures/profiler/memory_timeline.png "../figures/profiler/memory_timeline.png")
 
--   Time\(ms\)：为横坐标，表示tensor类型对内存的占用时间，单位ms。
--   Memory\(GB\)：为纵坐标，表示tensor类型占用的内存大小，单位GB。
--   Max memory allocated：最大内存分配总额，单位GB。
--   Max memory reserved：最大内存预留总额，单位GB。
--   PARAMETER：模型参数、模型权重。
--   OPTIMIZER\_STATE：优化器状态，例如Adam优化器会记录模型训练过程中的一些状态。
--   INPUT：输入数据。
--   TEMPORARY：临时占用，这里被定义为单个算子下申请后又被释放，通常是一些保存中间值的tensor。
--   ACTIVATION：前向计算中得到的激活值。
--   GRADIENT：梯度值。
--   AUTOGRAD\_DETAIL：反向计算过程中产生的内存占用。
--   UNKNOWN：未知类型。
+- Time\(ms\)：为横坐标，表示tensor类型对内存的占用时间，单位ms。
+- Memory\(GB\)：为纵坐标，表示tensor类型占用的内存大小，单位GB。
+- Max memory allocated：最大内存分配总额，单位GB。
+- Max memory reserved：最大内存预留总额，单位GB。
+- PARAMETER：模型参数、模型权重。
+- OPTIMIZER\_STATE：优化器状态，例如Adam优化器会记录模型训练过程中的一些状态。
+- INPUT：输入数据。
+- TEMPORARY：临时占用，这里被定义为单个算子下申请后又被释放，通常是一些保存中间值的tensor。
+- ACTIVATION：前向计算中得到的激活值。
+- GRADIENT：梯度值。
+- AUTOGRAD\_DETAIL：反向计算过程中产生的内存占用。
+- UNKNOWN：未知类型。
 
-### 创建Profiler子线程采集
+### 创建Profiler子线程采集<a id="创建Profiler子线程采集"></a>
 
 **功能说明**
 
@@ -714,7 +714,7 @@ with torch_npu.profiler.profile(
 
 操作示例如下：
 
-```
+```python
 import threading
 import torch
 import torch_npu
@@ -780,7 +780,7 @@ if __name__ == "__main__":
 
 上图中Thread 455385为主线程，Profiler可正常采集，本功能场景无需关注。另外两个线程中aten前缀的timeline即为本功能采集的torch算子数据。
 
-## 离线解析
+## 离线解析<a id="离线解析"></a>
 
 **功能说明**
 
@@ -792,9 +792,9 @@ if __name__ == "__main__":
 
 **使用示例**
 
-1.  创建*{file_name}*.py文件，*{file_name}*自定义，并编辑如下代码。
+1. 创建*{file_name}*.py文件，*{file_name}*自定义，并编辑如下代码。
 
-    ```
+    ```python
     from torch_npu.profiler.profiler import analyse
     
     if __name__ == "__main__":
@@ -815,13 +815,13 @@ if __name__ == "__main__":
     >
     > - 解析过程日志存放在\{worker\_name\}\_\{时间戳\}\_ascend\_pt/logs目录下。
 
-2.  保存文件后执行如下命令解析性能数据：
+2. 保存文件后执行如下命令解析性能数据：
 
-    ```
+    ```bash
     python3 {file_name}.py
     ```
 
-3.  查看性能数据结果文件和性能数据分析。
+3. 查看性能数据结果文件和性能数据分析。
 
     性能数据结果文件详细介绍请参见[输出结果文件说明](#输出结果文件说明)。
 
@@ -829,9 +829,9 @@ if __name__ == "__main__":
 
     可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze)辅助分析性能数据。
 
-## 输出结果文件说明
+## 输出结果文件说明<a id="输出结果文件说明"></a>
 
-### 数据目录说明
+### 数据目录说明<a id="数据目录说明"></a>
 
 性能数据落盘目录结构为：
 
@@ -839,12 +839,12 @@ if __name__ == "__main__":
 
   >[!NOTE] 说明
   >
-  >-   PyTorch框架在该场景下输出的性能数据文件基本一致，以下将两种框架数据合并介绍，个别不同会在注释中说明。
-  >-   以下数据文件用户无需打开查看，可使用[MindStudio Insight](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/mindstudio_insight_install_guide.md)工具进行性能数据的查看和分析。
-  >-   若kernel\_details.csv中出现StepID空值，用户可通过trace\_view.json文件查看该算子的Step信息，或重新采集Profiling数据。
-  >-   以下数据是基于实际环境采集，若环境中无对应条件，则不会生成对应数据或文件，如模型无AICPU算子，那么即使执行采集也不会生成对应data\_preprocess.csv文件。
+  >- PyTorch框架在该场景下输出的性能数据文件基本一致，以下将两种框架数据合并介绍，个别不同会在注释中说明。
+  >- 以下数据文件用户无需打开查看，可使用[MindStudio Insight](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/mindstudio_insight_install_guide.md)工具进行性能数据的查看和分析。
+  >- 若kernel\_details.csv中出现StepID空值，用户可通过trace\_view.json文件查看该算子的Step信息，或重新采集Profiling数据。
+  >- 以下数据是基于实际环境采集，若环境中无对应条件，则不会生成对应数据或文件，如模型无AICPU算子，那么即使执行采集也不会生成对应data\_preprocess.csv文件。
 
-  ```
+  ```text
   └── localhost.localdomain_139247_20230628101435_ascend_pt    // 性能数据结果目录，命名格式：{worker_name}_{timestamp}_ascend_{framework}，默认情况下{worker_name}为{hostname}_{pid}，{timestamp}为时间戳，{framework}是PyTorch框架的简写（pt）
       ├── profiler_info_{Rank_ID}.json    // 用于记录Profiler相关的元数据，PyTorch单卡场景时文件名不显示{Rank_ID}
       ├── profiler_metadata.json    // 用来保存用户通过add_metadata接口添加的信息和其他Profiler相关的元数据
@@ -881,26 +881,27 @@ if __name__ == "__main__":
 
   Ascend PyTorch Profiler接口将框架侧的数据与CANN Profiling的数据关联整合，形成trace、Kernel以及memory等性能数据文件。保存在ASCEND\_PROFILER\_OUTPUT目录下，包括json和csv格式的[timeline和summary数据](#timeline和summary数据)、[ascend\_pytorch\_profiler\_\{Rank\_ID\}.db数据](#ascend\_pytorch\_profiler\_\{Rank\_ID\}.db数据)、[analysis.db数据](#analysis.db数据)。
 
-  PROF目录下为CANN Profiling采集的性能数据，主要保存在mindstudio\_profiler\_output目录下和msprof\_\*.db文件内，数据介绍请参见《性能调优工具用户指南》中的“[性能数据文件参考](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/profile_data_file_references.md)”。
+  PROF目录下为CANN Profiling采集的性能数据，主要保存在mindstudio\_profiler\_output目录下和msprof\_\*.db文件内，数据介绍请参见《性能调优工具用户指南》中的“[性能数据文件参考](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md)”。
 
--   PyTorch的场景调用export\_chrome\_trace方法时，Ascend PyTorch Profiler接口会将解析的trace数据写入到\*.json文件中，其中\*为文件名，不存在该文件时在指定路径下自动创建。
+- PyTorch的场景调用export\_chrome\_trace方法时，Ascend PyTorch Profiler接口会将解析的trace数据写入到\*.json文件中，其中\*为文件名，不存在该文件时在指定路径下自动创建。
 
-### timeline和summary数据
+### timeline和summary数据<a id="timeline和summary数据"></a>
 
 **trace\_view.json**
 
 **图 1**  trace\_view  
 ![](../figures/profiler/trace_view.png "../figures/profiler/trace_view.png")
 
-如[图1](#fig1)所示，trace数据主要展示如下区域：
+如图1所示，trace数据主要展示如下区域：
 
--   区域1：上层应用数据，包含上层应用算子的耗时信息。
--   区域2：CANN层数据，主要包含AscendCL、GE和Runtime组件的耗时数据。
--   区域3：底层NPU数据，主要包含Task Scheduler组件耗时数据和迭代轨迹数据以及其他昇腾AI处理器系统数据。
--   区域4：展示trace中各算子、接口的详细信息。单击各个trace事件时展示。
+- 区域1：上层应用数据，包含上层应用算子的耗时信息。
+- 区域2：CANN层数据，主要包含AscendCL、GE和Runtime组件的耗时数据。
+- 区域3：底层NPU数据，主要包含Task Scheduler组件耗时数据和迭代轨迹数据以及其他昇腾AI处理器系统数据。
+- 区域4：展示trace中各算子、接口的详细信息。单击各个trace事件时展示。
 
->[!NOTE] 说明
->trace\_view.json支持使用MindStudio Insight工具、chrome://tracing/和https://ui.perfetto.dev/打开。
+> [!NOTE] 说明
+>
+>trace\_view.json支持使用MindStudio Insight工具、chrome://tracing/和<https://ui.perfetto.dev/>打开。
 
 **图 2**  trace\_view（record\_shapes）  
 ![](../figures/profiler/trace_view_record_shapes.png "../figures/profiler/trace_view_record_shapes.png")
@@ -915,7 +916,7 @@ if __name__ == "__main__":
 **图 4**  trace\_view（GC）  
 ![](../figures/profiler/trace_view_GC.png "../figures/profiler/trace_view_GC.png")
 
-[图4](#fig4)采集结果中Python GC层的时间段为本次GC执行的时间。
+图4采集结果中Python GC层的时间段为本次GC执行的时间。
 
 GC执行时，会阻塞当前进程，需要等待GC完成，若GC时间过长，可以通过调整GC参数（可参考[垃圾回收器](https://docs.python.org/zh-cn/3/library/gc.html)中的gc.set\_threshold）来缓解GC造成的进程阻塞。
 
@@ -926,10 +927,11 @@ GC执行时，会阻塞当前进程，需要等待GC完成，若GC时间过长�
 
 文件包含在NPU上执行的所有算子的信息。若用户前端调用了schedule进行Step打点，则会增加Step Id字段；但若schedule设置了warmup（不为0），且训练/在线推理的每个Step后存在算子异步执行操作，那么这部分算子异步执行操作在warmup阶段执行的算子可能会被采集到，结果为在kernel\_details.csv中没有Step Id字段。
 
-字段信息如[表1](#table1)所示。
+字段信息如表1所示。
 
->[!NOTE] 说明
->当配置experimental\_config的aic\_metrics参数时，kernel\_details.csv文件将根据experimental\_config参数的aic\_metrics配置增加对应字段，主要增加内容请参见[experimental\_config参数说明](#experimental_config参数说明)，文件内相关字段详细介绍请参见《性能调优工具用户指南》中的“性能数据文件参考 \> [op\_summary（算子详细信息)](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)”。
+> [!NOTE] 说明
+>
+> 当配置experimental\_config的aic\_metrics参数时，kernel\_details.csv文件将根据experimental\_config参数的aic\_metrics配置增加对应字段，主要增加内容请参见[experimental\_config参数说明](#experimental_config参数说明)，文件内相关字段详细介绍请参见《性能调优工具用户指南》中的“性能数据文件参考 \> [op\_summary（算子详细信息)](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md)”。
 
 **表 1**  kernel\_details<a name="table1"></a>
 
@@ -984,7 +986,7 @@ GC执行时，会阻塞当前进程，需要等待GC完成，若GC时间过长�
 文件包含算子的内存占用明细，主要记录算子在NPU上执行所需内存及占用时间，其中内存由PTA和GE申请。字段信息如[表3](#table3)所示。
 
 >[!NOTE] 说明
->若operator\_memory.csv文件中出现负值或空值，详细原因请参见《性能调优工具用户指南》中的“性能数据文件参考 \> [operator\_memory（CANN算子的内存占用明细）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/profile_data_file_references.md#operator_memory%EF%BC%88cann%E7%AE%97%E5%AD%90%E7%9A%84%E5%86%85%E5%AD%98%E5%8D%A0%E7%94%A8%E6%98%8E%E7%BB%86%EF%BC%89)” 的负值空值说明。
+>若operator\_memory.csv文件中出现负值或空值，详细原因请参见《性能调优工具用户指南》中的“性能数据文件参考 \> [operator\_memory（CANN算子的内存占用明细）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md)” 的负值空值说明。
 
 **表 3**  operator\_memory<a name="table3"></a>
 
@@ -1099,7 +1101,7 @@ data\_preprocess.csv文件记录AI CPU数据，示例和字段说明以《性能
 
 示例和字段说明以《性能调优工具用户指南》中的“性能数据文件参考 \> [roce（RoCE通信接口带宽）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/profile_data_file_references.md#roce%EF%BC%88roce%E9%80%9A%E4%BF%A1%E6%8E%A5%E5%8F%A3%E5%B8%A6%E5%AE%BD%EF%BC%89) \> roce\_\*.csv文件说明”为参考，实际结果略有不同，请以实际情况为准。
 
-### ascend\_pytorch\_profiler\_\{Rank\_ID\}.db数据
+### ascend\_pytorch\_profiler\_\{Rank\_ID\}.db数据<a id="ascend_pytorch_profiler_{Rank_ID}.db数据"></a>
 
 该文件为表结构文件，该文件推荐使用MindStudio Insight工具查看，也可以使用Navicat Premium等数据库开发工具直接打开。当前db文件汇总的性能数据如下：
 
@@ -1256,8 +1258,8 @@ RoCE通信接口带宽数据。
 
 控制开关：
 
--   msprof命令的--sys-io-profiling、--sys-io-sampling-freq
--   Ascend PyTorch Profiler的sys\_io
+- msprof命令的--sys-io-profiling、--sys-io-sampling-freq
+- Ascend PyTorch Profiler的sys\_io
 
 **表 10**  格式
 
@@ -1286,8 +1288,8 @@ RoCE通信接口带宽数据。
 
 控制开关：
 
--   msprof命令的--sys-io-profiling、--sys-io-sampling-freq
--   Ascend PyTorch Profiler的sys\_io
+- msprof命令的--sys-io-profiling、--sys-io-sampling-freq
+- Ascend PyTorch Profiler的sys\_io
 
 **表 11**  格式
 
@@ -1316,8 +1318,8 @@ HCCS集合通信带宽数据。
 
 控制开关：
 
--   msprof命令的--sys-interconnection-profiling、--sys-interconnection-freq
--   Ascend PyTorch Profiler的sys\_interconnection
+- msprof命令的--sys-interconnection-profiling、--sys-interconnection-freq
+- Ascend PyTorch Profiler的sys\_interconnection
 
 **表 12**  格式
 
@@ -1334,8 +1336,8 @@ PCIe带宽数据。
 
 控制开关：
 
--   msprof命令的--sys-interconnection-profiling、--sys-interconnection-freq
--   Ascend PyTorch Profiler的sys\_interconnection
+- msprof命令的--sys-interconnection-profiling、--sys-interconnection-freq
+- Ascend PyTorch Profiler的sys\_interconnection
 
 **表 13**  格式
 
@@ -1365,8 +1367,7 @@ PCIe带宽数据。
 |rxCplMax|NUMERIC|接收端收到写请求的完成数据包最大值，单位Byte/s|
 |rxCplAvg|NUMERIC|接收端收到写请求的完成数据包平均值，单位Byte/s|
 
-
-### analysis.db数据
+### analysis.db数据<a id="analysis.db数据"></a>
 
 该文件为表结构文件，推荐使用MindStudio Insight工具查看，也可以使用Navicat Premium等数据库开发工具直接打开。当前db文件汇总的性能数据如下：
 
@@ -1441,10 +1442,9 @@ PCIe带宽数据。
 |bubble|NUMERIC|step内用于接收数据的时间，单位ms|
 |communication_not_overlapped_and_exclude_receive|NUMERIC|纯用于通信的时间减去用于接收数据的时间，单位ms|
 
+## 附录<a id="附录"></a>
 
-## 附录
-
-### Ascend PyTorch Profiler接口说明
+### Ascend PyTorch Profiler接口说明<a id="Ascend-PyTorch-Profiler接口说明"></a>
 
 **表 1**  torch\_npu.profiler.profile和torch\_npu.profiler.\_KinetoProfile配置参数说明
 
@@ -1469,11 +1469,10 @@ PCIe带宽数据。
 |export_chrome_trace|导出trace。在指定的.json文件里写入trace数据。Trace为Ascend PyTorch Profiler接口整合框架侧CANN软件栈及NPU数据后展示的各算子和接口的运行时间及关联关系。包含参数：<br>&#8226; *path*：trace文件（.json）路径。指定文件所在的路径格式仅支持由字母、数字和下划线组成的字符串，不支持软链接。必选。<br>多卡场景下需要将不同卡设置不同的文件名，<br>示例代码：<br>`pid = os.getpid()`<br/>`prof.export_chrome_trace(f'./chrome_trace_{pid}.json')`|
 |export_stacks|导出堆栈信息到文件。包含参数：<br>&#8226; *path*：堆栈文件保存路径，需要配置文件名为“\*.log”，可以指定路径，例如：/home/*.log，直接配置文件名时，文件保存在当前目录。路径格式仅支持由字母、数字和下划线组成的字符串，不支持软链接。必选。<br/>&#8226; metric：保存的芯片类型可选择CPU或NPU，配置为“self_cpu_time_total”或“self_npu_time_total”。必选。<br/>与export_chrome_trace方法在训练/在线推理脚本中的位置相同，示例如下：<br/>`export_stacks('result_dir/stack.log', metric='self_npu_time_total')`<br/>导出的结果文件可使用FlameGraph工具进行查看，操作方法如下：<br/>`git clone https://github.com/brendangregg/FlameGraph`<br/>`cd FlameGraph`<br/>`./flamegraph.pl –title "NPU time" –countname "us." profiler.stacks > perf_viz.svg`|
 |export_memory_timeline|详细介绍请参见[显存可视化](#显存可视化)。|
-|start|设置采集开始的位置。可参考如下样例，在需要采集性能数据的训练/在线推理代码前后添加start和stop：<br/>`prof = torch_npu.profiler.profile(`<br/>`on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./result"))`<br/>`for step in range(steps):`<br/>`    if step == 5:`<br/>`        prof.start()`<br/>`    train_one_step()`<br/>`    if step == 5:`<br/>`        prof.stop()`|
+|start|设置采集开始的位置。可参考如下样例，在需要采集性能数据的训练/在线推理代码前后添加start和stop：<br/>`prof = torch_npu.profiler.profile(`<br/>`on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./result"))`<br/>`for step in range(steps):`<br/>`if step == 5:`<br/>`prof.start()`<br/>`train_one_step()`<br/>`if step == 5:`<br/>`prof.stop()`|
 |stop|设置采集结束的位置，需要先执行start。|
 |enable_profiler_in_child_thread|注册Profiler采集回调函数，采集用户子线程下发的torch算子等框架侧数据。该参数中可另外配置torch_npu.profiler.profile的其他参数（包括record_shapes、profile_memory、with_stack、with_flops、with_modules），作为Profiler子线程的采集配置。<br/>与torch_npu.profiler.profile.enable_profiler_in_child_thread配对使用。<br/>详细使用请参见[创建Profiler子线程采集](#创建Profiler子线程采集)。<br/>torch_npu.profiler._KinetoProfile不支持该方法。|
 |disable_profiler_in_child_thread|注销Profiler采集回调函数。与torch_npu.profiler.profile.enable_profiler_in_child_thread配对使用。torch_npu.profiler._KinetoProfile不支持该方法。|
-
 
 **表 3**  torch\_npu.profiler类、函数说明
 
@@ -1488,12 +1487,11 @@ PCIe带宽数据。
 |torch_npu.profiler.supported_ai_core_metrics|查询当前支持的experimental_config参数的AI Core性能指标采集项。|
 |torch_npu.profiler.supported_export_type|查询当前支持的torch_npu.profiler.ExportType的性能数据结果文件类型。|
 
-
-### profiler_config.json文件说明
+### profiler_config.json文件说明<a id="profiler_config.json文件说明"></a>
 
 profiler\_config.json文件内容如下，以默认配置为例：
 
-```
+```json
 {
     "activities": ["CPU", "NPU"],
     "prof_dir": "./",
@@ -1546,10 +1544,9 @@ profiler\_config.json文件内容如下，以默认配置为例：
 |rank_list|可选|配置采集的Rank ID，取值为整数，默认值为空，表示不采集任何性能数据。须配置为环境中有效的Rank ID。可同时指定一个或多个Rank，配置示例："rank_list": [1,2,3]。|
 |async_mode|可选|控制是否开启异步解析（表示解析进程不会阻塞AI任务主流程）。取值为：<br/>&#8226; true：开启异步解析。<br/>&#8226; false：关闭异步解析，即同步解析。<br/>默认关闭。|
 |experimental_config|可选|扩展参数，通过扩展配置性能分析工具常用的采集项。详细介绍请参见[experimental_config参数说明](#experimental_config参数说明)。<br/>对于动态采集场景，该配置文件中配置的experimental_config的子参数选项取实际参数值即可，例如"aic_metrics": "PipeUtilization"。|
-|metadata|可选|采集模型超参数（key）和配置信息（value）。<br/>保存数据到ascend_pytorch_profiler\_{Rank_ID}.db中的META_DATA表以及{worker_name}\_{时间戳}_ascend_pt目录下的profiler_metadata.json文件中。<br/>配置示例：<br/>`"metadata": {`<br/>`    "distributed_args":{`<br/>`        "tp":2,`<br/>`        "pp":4,`<br/>`        "dp":8`<br/>`    }`<br/>`}`|
+|metadata|可选|采集模型超参数（key）和配置信息（value）。<br/>保存数据到ascend_pytorch_profiler\_{Rank_ID}.db中的META_DATA表以及{worker_name}\_{时间戳}_ascend_pt目录下的profiler_metadata.json文件中。<br/>配置示例：<br/>`"metadata": {`<br/>`"distributed_args":{`<br/>`"tp":2,`<br/>`"pp":4,`<br/>`"dp":8`<br/>`}`<br/>`}`|
 
-
-### experimental\_config参数说明（dynamic\_profile动态采集场景）
+### experimental\_config参数说明（dynamic\_profile动态采集场景）<a id="experimental_config参数说明（dynamic_profile动态采集场景）"></a>
 
 experimental\_config参数均为可选参数，支持扩展的采集项如下：
 
@@ -1572,8 +1569,7 @@ experimental\_config参数均为可选参数，支持扩展的采集项如下：
 |sys_io|NIC、ROCE、MAC采集开关。取值为：<br/>&#8226; true：开启。<br/>&#8226; false：关闭。<br/>默认关闭。|
 |sys_interconnection|集合通信带宽数据（HCCS）、PCIe数据采集开关、片间传输带宽信息采集开关。取值为：<br/>&#8226; true：开启。<br/>&#8226; false：关闭。<br/>默认关闭。|
 
-
-### experimental\_config参数说明
+### experimental\_config参数说明<a id="experimental\_config参数说明"></a>
 
 experimental\_config参数均为可选参数，支持扩展的采集项如下：
 
@@ -1596,12 +1592,11 @@ experimental\_config参数均为可选参数，支持扩展的采集项如下：
 |sys_io|NIC、ROCE、MAC采集开关，bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。|
 |sys_interconnection|集合通信带宽数据（HCCS）、PCIe数据采集开关、片间传输带宽信息采集开关，bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。|
 
-
-### torch\_npu.profiler.schedule类参数说明
+### torch\_npu.profiler.schedule类参数说明<a id="torch_npu.profiler.schedule类参数说明"></a>
 
 torch\_npu.profiler.schedule类用于在采集进程中设置在不同step时的采集行为。接口原型为：
 
-```
+```python
 torch_npu.profiler.schedule(wait, active, warmup = 0, repeat = 0, skip_first = 0)
 ```
 
@@ -1626,7 +1621,7 @@ torch\_npu.profiler.schedule类、step和on\_trace\_ready函数使用关系示�
 
 设置示例代码如下：
 
-```
+```python
 with torch_npu.profiler.profile(
     activities=[
         torch_npu.profiler.ProfilerActivity.CPU,
@@ -1646,11 +1641,11 @@ with torch_npu.profiler.profile(
             prof.step()                # 通知profiler完成一个step
 ```
 
-### dynamic\_profile动态采集维测日志介绍
+### dynamic\_profile动态采集维测日志介绍<a id="dynamic\_profile动态采集维测日志介绍"></a>
 
 dynamic\_profile动态采集在profiler\_config\_path目录下自动记录dynamic\_profile的维测日志，生成日志目录结构示例如下：
 
-```
+```text
 profiler_config_path/
 ├── log
 │    ├── dp_ubuntu_xxxxxx_rank_*.log
@@ -1661,14 +1656,14 @@ profiler_config_path/
 └── shm
 ```
 
--   dp\_ubuntu\_xxxxxx.log：dynamic\_profile动态采集的执行日志，记录动态采集执行过程中的所有动作（INFO）、警告（WARNING）和错误（ERROR）。文件命名格式：dp\_\{操作系统\}\_\{AI任务进程ID\}\_\{Rank\_ID\}.log。
+- dp\_ubuntu\_xxxxxx.log：dynamic\_profile动态采集的执行日志，记录动态采集执行过程中的所有动作（INFO）、警告（WARNING）和错误（ERROR）。文件命名格式：dp\_\{操作系统\}\_\{AI任务进程ID\}\_\{Rank\_ID\}.log。
 
     AI任务启动时每个Rank会开启一个AI任务进程，dynamic\_profile根据每个AI任务进程ID生成各个AI任务进程下的日志文件。
 
--   dp\_ubuntu\_xxxxxx.log.1：日志老化备份文件，dp\_ubuntu\_xxxxxx.log文件的存储上限为200K，达到上限后将时间最早的日志记录转移到dp\_ubuntu\_xxxxxx.log.1中，dp\_ubuntu\_xxxxxx.log.1文件存储上限同样为200K，达到上限后则将最早的日志记录老化删除。
--   monitor\_dp\_ubuntu\_xxxxxx.log：profiler\_config.json文件修改日志，开启dynamic\_profile动态采集后，实时记录profiler\_config.json文件的每次修改时间、修改是否生效以及dynamic\_profile进程的结束，示例如下：
+- dp\_ubuntu\_xxxxxx.log.1：日志老化备份文件，dp\_ubuntu\_xxxxxx.log文件的存储上限为200K，达到上限后将时间最早的日志记录转移到dp\_ubuntu\_xxxxxx.log.1中，dp\_ubuntu\_xxxxxx.log.1文件存储上限同样为200K，达到上限后则将最早的日志记录老化删除。
+- monitor\_dp\_ubuntu\_xxxxxx.log：profiler\_config.json文件修改日志，开启dynamic\_profile动态采集后，实时记录profiler\_config.json文件的每次修改时间、修改是否生效以及dynamic\_profile进程的结束，示例如下：
 
-    ```
+    ```log
     2024-08-21 15:51:46,392 [INFO] [2127856] _dynamic_profiler_monitor.py: Dynamic profiler process load json success
     2024-08-21 15:51:58,406 [INFO] [2127856] _dynamic_profiler_monitor.py: Dynamic profiler process load json success
     2024-08-21 15:58:16,795 [INFO] [2127856] _dynamic_profiler_monitor.py: Dynamic profiler process done
@@ -1676,12 +1671,12 @@ profiler_config_path/
 
     文件命名格式：monitor\_dp\_\{操作系统\}\_\{monitor进程ID\}\_\{Rank\_ID\}.log。
 
--   monitor\_dp\_ubuntu\_xxxxxx.log.1：日志老化备份文件，monitor\_dp\_ubuntu\_xxxxxx.log文件的存储上限为200K，达到上限后将时间最早的日志记录转移到monitor\_dp\_ubuntu\_xxxxxx.log.1中，monitor\_dp\_ubuntu\_xxxxxx.log.1文件存储上限同样为200K，达到上限后则将最早的日志记录老化删除。
--   shm目录：为了适配Python3.7，dynamic\_profile会在py37环境下生成shm目录，目录下生成一个二进制文件（DynamicProfileNpuShm+时间）映射共享内存，程序正常结束后会自动清理，当使用pkill终止程序时，由于是异常终止，程序无法释放资源，需要用户手动清理此文件，否则短时间内（&lt;1h）下次使用同一配置路径启动dynamic\_profile，则会导致dynamic\_profile异常。对于Python3.8及以上版本，二进制文件（DynamicProfileNpuShm+时间）存放在/dev/shm目录下，当使用pkill终止程序时，同样需要手动清理此文件。
+- monitor\_dp\_ubuntu\_xxxxxx.log.1：日志老化备份文件，monitor\_dp\_ubuntu\_xxxxxx.log文件的存储上限为200K，达到上限后将时间最早的日志记录转移到monitor\_dp\_ubuntu\_xxxxxx.log.1中，monitor\_dp\_ubuntu\_xxxxxx.log.1文件存储上限同样为200K，达到上限后则将最早的日志记录老化删除。
+- shm目录：为了适配Python3.7，dynamic\_profile会在py37环境下生成shm目录，目录下生成一个二进制文件（DynamicProfileNpuShm+时间）映射共享内存，程序正常结束后会自动清理，当使用pkill终止程序时，由于是异常终止，程序无法释放资源，需要用户手动清理此文件，否则短时间内（&lt;1h）下次使用同一配置路径启动dynamic\_profile，则会导致dynamic\_profile异常。对于Python3.8及以上版本，二进制文件（DynamicProfileNpuShm+时间）存放在/dev/shm目录下，当使用pkill终止程序时，同样需要手动清理此文件。
 
-## FAQ
+## FAQ<a id="FAQ"></a>
 
-### PyTorch多卡大集群场景如何避免性能数据直接落盘到共享存储时导致的性能膨胀问题
+### PyTorch多卡大集群场景如何避免性能数据直接落盘到共享存储时导致的性能膨胀问题<a id="PyTorch多卡大集群场景如何避免性能数据直接落盘到共享存储时导致的性能膨胀问题"></a>
 
 **故障现象**
 
@@ -1697,7 +1692,7 @@ PyTorch多卡大集群场景在使用Ascend PyTorch Profiler接口采集并落�
 
 通过自定义on\_trace\_ready的落盘方式，将性能数据先落盘到本地，再将本地的性能数据拷贝到共享存储，可解决性能膨胀问题，示例代码如下：
 
-```
+```python
 import time
 import torch
 import torch_npu
@@ -1767,7 +1762,7 @@ if __name__ == "__main__":
     main()
 ```
 
-### PyTorch使用Profiler导致性能膨胀现象
+### PyTorch使用Profiler导致性能膨胀现象<a id="PyTorch使用Profiler导致性能膨胀现象"></a>
 
 **现象**
 
@@ -1782,4 +1777,3 @@ Profiler采集后的自动解析场景下，解析阶段会有较大性能膨胀
 **处理**
 
 在开启Profiler采集性能数据情况下，若需要参考step耗时，则可排除Profiler启动和解析对应的step耗时，仅参考中间部分的step耗时。
-
