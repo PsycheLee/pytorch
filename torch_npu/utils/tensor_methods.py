@@ -67,20 +67,5 @@ class _NPUTensortypeCache(object):
         return cls.tensortype_dict
 
 
-def _npu_type(self, dtype=None, non_blocking=False, **kwargs):
-    if dtype is None:
-        return self.type_raw(dtype, non_blocking, **kwargs)
-    
-    _NPUTensortypeCache.tensortype_list_dict_init()
-    if isinstance(dtype, str) and dtype in _NPUTensortypeCache.get_tensortype_dict():
-        tensortype_class = _NPUTensortypeCache.get_tensortype_dict()[dtype]
-        return self.to(dtype=tensortype_class.dtype, device='npu', non_blocking=non_blocking)
-    elif dtype in _NPUTensortypeCache.get_tensortype_list():
-        return self.to(dtype=dtype.dtype, device='npu', non_blocking=non_blocking)
-    else:
-        return self.type_raw(dtype, non_blocking, **kwargs)
-
-
 def _add_tensor_methods():
     torch.Tensor.type_raw = torch.Tensor.type
-    torch.Tensor.type = _npu_type
