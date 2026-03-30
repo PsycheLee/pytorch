@@ -1510,6 +1510,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
         def do_batch_benchmark_kernel_isolate(this_tilling_kernel_list, this_active_num):
             log.info(f"Running do_batch_benchmark_kernel_isolate")
+            t0 = time.perf_counter_ns()
             exp_timing = {'func_total_ns': 0}
             this_stream = torch.npu.current_stream()
 
@@ -1646,10 +1647,11 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             exp_timing['func_total_ns'] = time.perf_counter_ns() - t0
             return time_cost, time_sem, time_std, exp_timing
 
-            if stats.enabled: 
-                # wall time measurement
-                _bench_wall_start = benchtime.perf_counter()
         try:
+            if stats.enabled:
+                # wall time measurement
+                _bench_wall_start = time.perf_counter_ns()
+
             # shuffle kernel order to reduce position-dependent thermal/cache bias
             _shuffle_idx = None
             if FASTA_SHUFFLE_EN:
