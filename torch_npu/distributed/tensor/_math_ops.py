@@ -716,7 +716,7 @@ def custom_KLDivLoss_forward_strategy(x, target, reduction=_Reduction.get_enum("
                 [Shard(dim), Shard(dim), None, None]
             )
             acceptable_shardings.append(shard_strategy)
-        elif _Reduction.get_enum("mean") and x.shape[dim] % x.mesh.size(0) == 0:
+        elif reduction == _Reduction.get_enum("mean") and x.shape[dim] % x.mesh.size(0) == 0:
             shard_strategy = (
                 [Partial("avg")],
                 [Shard(dim), Shard(dim), None, None]
