@@ -1,4 +1,4 @@
-# （beta）INDUCTOR\_ASCEND\_CHECK\_ACCURACY
+# INDUCTOR\_ASCEND\_CHECK\_ACCURACY
 
 ## 功能描述
 
@@ -10,7 +10,7 @@ INDUCTOR_ASCEND_CHECK_ACCURACY是Ascend Extension for PyTorch提供的精度校�
 
 示例一：启用精度工具，使用默认精度阈值配置
 
-```
+```bash
 export INDUCTOR_ASCEND_CHECK_ACCURACY=1
 ```
 
@@ -23,10 +23,9 @@ export INDUCTOR_ASCEND_CHECK_ACCURACY=1
 | bfloat16 | 1.6e-2 | 1e-5 |
 | 其他 | 1.3e-6 | 1e-5 |
 
-
 示例二：启用精度工具，并设置精度对比阈值
 
-```
+```bash
 export INDUCTOR_ASCEND_CHECK_ACCURACY=1
 # 设置精度对比时相对误差阈值为1e-6，绝对误差阈值为1e-7
 export INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL="rtol=1e-6,atol=1e-7"
@@ -37,11 +36,9 @@ export INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL="rtol=1e-6,atol=1e-7"
 
 ## 使用约束
 
-- 此环境变量仅可在PyTorch2.7.1版本使用。
-
-- 在torch.compile图编译后端为"Inductor"且模式为"Triton"（环境变量TORCHINDUCTOR_NPU_BACKEND为空或者"default"）时可使用此环境变量。
+在torch.compile图编译后端为"Inductor"且模式为"Triton"（环境变量TORCHINDUCTOR_NPU_BACKEND为空或者"default"）时可使用此环境变量。
 
 ## 支持的型号
 
--   <term>Atlas A2训练系列产品</term>
--   <term>Atlas A3训练系列产品</term>
+- <term>Atlas A2训练系列产品</term>
+- <term>Atlas A3训练系列产品</term>
