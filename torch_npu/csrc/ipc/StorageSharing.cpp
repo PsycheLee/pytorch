@@ -464,14 +464,14 @@ static PyObject* THNPStorage_newSharedPin(PyObject* _unused, PyObject* args)
         std::string ref_counter_handle;
         ptrdiff_t ref_counter_offset;
         int64_t device;
-        std::shared_ptr<void> received_data;
+        torch_npu::ipc::NpuIPCReceivedData received_data;
     };
 
     auto ctx = std::make_unique<IpcPinDeleterContext>();
     ctx->ref_counter_handle = std::move(ref_counter_handle);
     ctx->ref_counter_offset = ref_counter_offset;
     ctx->device = device;
-    ctx->received_data = std::move(basePtr);
+    ctx->received_data.shared_ptr_ = std::move(basePtr);
 
     c10::DataPtr data_ptr(
         devPtr,
@@ -479,7 +479,7 @@ static PyObject* THNPStorage_newSharedPin(PyObject* _unused, PyObject* args)
         +[](void* ctx_) {
             std::unique_ptr<IpcPinDeleterContext> ctx(
                 static_cast<IpcPinDeleterContext*>(ctx_));
-            ctx->received_data.reset();
+            ctx->received_data.shared_ptr_.reset();
             try {
                 c10_npu::stream_synchronize(
                     c10_npu::getCurrentNPUStream(ctx->device));
@@ -500,7 +500,7 @@ static PyObject* THNPStorage_newSharedPin(PyObject* _unused, PyObject* args)
         },
         at::DeviceType::CPU);
 
-    c10::intrusive_ptr<c10::StorageImpl> base = c10::make_intrusive<NPUStorageImpl>(
+    c10::intrusive_ptr<c10::StorageImpl> base = c10::make_intrusive<c10::StorageImpl>(
         c10::StorageImpl::use_byte_size_t(),
         storage_size,
         std::move(data_ptr),

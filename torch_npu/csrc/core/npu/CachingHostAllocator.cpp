@@ -491,7 +491,7 @@ struct ExpandableSegment {
 
             aclrtDrvMemHandle handle;
             NPU_CHECK_ERROR(c10_npu::acl::AclrtMemImportFromShareableHandleV2(
-                reinterpret_cast<void*>(shareableHandle), ACL_MEM_SHARE_HANDLE_TYPE_DEFAULT, 0, &handle));
+                reinterpret_cast<void*>(&shareableHandle), ACL_MEM_SHARE_HANDLE_TYPE_DEFAULT, 0, &handle));
             segment->handles_.emplace_back(Handle{handle, shareableHandle});
         }
         segment->mapAndSetAccess(0, header.num_handles);
