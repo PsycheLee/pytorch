@@ -19,6 +19,7 @@
 #include <torch/csrc/utils/python_numbers.h>
 #include <torch/csrc/utils/tensor_numpy.h>
 #include <torch/csrc/profiler/python/combined_traceback.h>
+#include <torch/csrc/utils/device_lazy_init.h>
 
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -59,7 +60,27 @@
 #include "torch_npu/csrc/framework/interface/AclInterface.h"
 #include "third_party/fmt/include/fmt/format.h"
 
+#ifndef WIN32
+#include <pthread.h>
+#endif
+
 std::shared_ptr<npu_logging::Logger> loggerRecovery = npu_logging::logging().getLogger("torch_npu.recovery");
+
+static bool in_bad_fork = false;
+
+#ifndef WIN32
+static void forked_child() {
+  in_bad_fork = true;
+  torch::utils::set_requires_device_init(at::kPrivateUse1, true);
+}
+#endif
+
+static void poison_fork() {
+#ifndef WIN32
+  static auto result [[maybe_unused]] =
+      pthread_atfork(nullptr, nullptr, forked_child);
+#endif
+}
 
 struct NPUDeviceProp {
     std::string name;
@@ -712,9 +733,17 @@ void RegisterNpuPluggableAllocator(PyObject* module)
         });
 }
 
+static PyObject* THNPModule_isInBadFork(PyObject* self, PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  return PyBool_FromLong(in_bad_fork);
+  END_HANDLE_TH_ERRORS
+}
+
 static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
+    TORCH_INTERNAL_ASSERT(!in_bad_fork);
+    poison_fork();
     {
         pybind11::gil_scoped_release no_gil;
         c10_npu::NpuSysCtrl::SysStatus status =
@@ -2329,6 +2358,7 @@ PyObject* THNPModule_hasPrimaryContext_wrap(PyObject* self, PyObject* arg)
 
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
+    {"_npu_isInBadFork", (PyCFunction)THNPModule_isInBadFork, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
     {"_npu_synchronize", (PyCFunction)THNPModule_npuSynchronize, METH_NOARGS, nullptr},
     {"_npu_setDevice", (PyCFunction)THNPModule_setDevice_wrap, METH_O, nullptr},

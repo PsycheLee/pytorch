@@ -202,7 +202,7 @@ CubeMathType = npu_config._CubeMathType
 
 default_generators: Tuple[torch._C.Generator] = ()  # type: ignore[assignment]
 
-_is_internal_in_bad_fork = False
+_is_in_bad_fork = getattr(torch_npu._C, "_npu_isInBadFork", lambda: False)
 _initialized = False
 _tls = threading.local()
 _initialization_lock = threading.Lock()
@@ -210,13 +210,9 @@ _queued_calls = []  # don't invoke these until initialization occurs
 _original_pid = False
 
 
-def _is_in_bad_fork():
-    return _is_internal_in_bad_fork
-
-
 def is_initialized():
     r"""Returns whether PyTorch's NPU state has been initialized."""
-    return _initialized and not _is_internal_in_bad_fork
+    return _initialized and not _is_in_bad_fork()
 
 
 def _lazy_call(cb):
@@ -268,7 +264,7 @@ def _lazy_init():
         # It is important to prevent other threads from entering _lazy_init
         # immediately, while we are still guaranteed to have the GIL, because some
         # of the C calls we make below will release the GIL
-        if _is_internal_in_bad_fork:
+        if _is_in_bad_fork():
             raise RuntimeError(
                 "Cannot re-initialize NPU in forked subprocess. To use NPU with "
                 "multiprocessing, you must use the 'spawn' start method")
@@ -285,17 +281,6 @@ def _lazy_init():
         finally:
             delattr(_tls, 'is_initializing')
         _initialized = True
-
-
-def _after_fork(arg):
-    global _initialized, _is_internal_in_bad_fork
-    if _initialized and _original_pid != os.getpid():
-        _initialized = False
-        _is_internal_in_bad_fork = True
-        torch_npu._C._npu_set_run_yet_variable_to_false()
-
-
-_register_after_fork(_after_fork, _after_fork)
 
 
 def _get_device(device: Union[int, str, torch.device]) -> torch.device:
