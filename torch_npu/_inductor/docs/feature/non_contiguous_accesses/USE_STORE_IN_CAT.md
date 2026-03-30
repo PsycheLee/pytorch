@@ -4,7 +4,7 @@
 用于控制编译模式Inductor后端下，针对torch.cat接口参与算子融合的行为，当前默认为False。
 
 ## 配置示例
-使用triton-ascend的扩展接口insert_slice与extract_slice系列接口处理cat场景的融合，用户不感知，用于性能调优与错误规避。
+使用triton-ascend的扩展接口insert_slice与extract_slice处理cat场景的融合，用户不感知，用于性能调优与错误规避。
 ```bash
 export USE_STORE_IN_CAT=False
 ```
