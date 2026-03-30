@@ -199,7 +199,14 @@ void initDeviceProperty(int64_t deviceid)
     } else {
         device_properties[deviceid].name = std::string(device_name);
     }
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    static const bool is_cann_900beta2 = IsGteCANNVersion("9.0.0.beta2", "CANN");
+    if (is_cann_900beta2) {
+        int64_t tmp_device_total = 0;
+        NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetDeviceInfo(static_cast<uint32_t>(deviceid), ACL_DEV_ATTR_TOTAL_GLOBAL_MEM_SIZE, &tmp_device_total));
+        device_total = static_cast<size_t>(tmp_device_total);
+    } else {
+        NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    }
     device_properties[deviceid].totalGlobalMem = device_total;
 
     NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_AI_CORE_NUM, &cube_core_num));
@@ -210,6 +217,15 @@ void initDeviceProperty(int64_t deviceid)
 
     NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_L2_SIZE, &L2_cache_size));
     device_properties[deviceid].L2_cache_size = L2_cache_size;
+
+    // Set multi_processor_count to vector_core_num for compatibility with DataParallel balance check
+    // Use vector_core_num as it represents the number of processing units similar to CUDA's multi_processor_count
+    if (vector_core_num > 0) {
+        device_properties[deviceid].multi_processor_count = static_cast<int>(vector_core_num);
+    } else if (cube_core_num > 0) {
+        // Fallback to cube_core_num if vector_core_num is not available
+        device_properties[deviceid].multi_processor_count = static_cast<int>(cube_core_num);
+    }
 
     if (c10_npu::acl::IsExistDeviceGetUuid()) {
         aclError err = c10_npu::acl::AclrtDeviceGetUuid(deviceid, &uuid);

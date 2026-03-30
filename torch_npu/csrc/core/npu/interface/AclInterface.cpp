@@ -1163,6 +1163,10 @@ bool AclrtMallocHostWithCfgExist()
         if (currentCANNVersion == "") {
             return false;
         }
+        const std::string kMinDriverVersion = "25.5.2";
+        if (!IsGteDriverVersion(kMinDriverVersion)) {
+            return false;
+        }
         // determine the runtime version
         const std::string kMinRuntimeVersion = "8.5.0";
         if (!IsGteCANNVersion(kMinRuntimeVersion, "RUNTIME")) {
@@ -1172,7 +1176,7 @@ bool AclrtMallocHostWithCfgExist()
         if (func != nullptr) {
             ASCEND_LOGI("Successfully to find function aclrtMallocHostWithCfg");
             return c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 &&
-                c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend910_95;
+                c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend950;
         }
         return false;
     }();
@@ -1546,6 +1550,10 @@ aclError AclrtPointerGetAttributes(const void *ptr, aclrtPtrAttributes *attribut
 bool AclrtPointerGetAttributesExist()
 {
     const static bool isAclrtPointerGetAttributesExist = []() -> bool {
+        const std::string kMinDriverVersion = "25.5.0";
+        if (!IsGteDriverVersion(kMinDriverVersion)) {
+            return false;
+        }
         const std::string kMinRuntimeVersion = "8.5.0";
         if (!IsGteCANNVersion(kMinRuntimeVersion, "RUNTIME")) {
             return false;
