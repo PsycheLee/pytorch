@@ -361,7 +361,7 @@ struct SegmentRange {
 };
 
 struct ExpandableSegment {
-    explicit ExpandableSegment(size_t size, size_t max_handles = 0) : max_handles_(max_handles), segment_size_(size)
+    explicit ExpandableSegment(size_t size, size_t max_handles = 0) : max_handles_(max_handles * 2), segment_size_(size)
     {
         // we allocate enough address space for 1 1/8 the total memory on the NPU.
         // This allows for some cases where we have to unmap pages earlier in the
