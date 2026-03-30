@@ -2,7 +2,7 @@
 
 ## 特性简介
 
-ShapeHandling 是 PyTorch Ascend 扩展中的一个特性，用于优化动态形状输入下的模型编译和执行性能。它通过对输入张量的形状进行分档处理，减少编译次数，在结合aclgraph的场景减少图捕获次数，提高模型推理效率。
+ShapeHandling 是 PyTorch Ascend 扩展(针对华为 Ascend 加速卡的PyTorch 适配层)中的一个特性，用于优化动态形状输入下的模型编译和执行性能。它通过对输入张量的形状进行分档处理，减少编译次数，在结合aclgraph的场景减少图捕获次数，提高模型推理效率。
 
 主要功能包括：
 - 对张量的 batchsize 和 sequence length 维度进行分档处理。
@@ -111,6 +111,9 @@ out = compiled_fn(A, B)
 当不使用 shape_handling 时，不同形状的输入会触发多次编译：
 
 ```python
+import torch
+import torch_npu
+
 compiled_fn = torch.compile(model_fn, backend='inductor', dynamic=False)
 
 # 运行不同形状，会触发多次编译
@@ -128,6 +131,9 @@ for shape in test_shapes:
 当使用 shape_handling 时，相同档位的输入共享编译结果：
 
 ```python
+import torch
+import torch_npu
+
 compiled_fn = torch.compile(model_fn, backend='inductor', dynamic=False, options=shape_options)
 
 # 运行不同形状，只触发 2 次编译
