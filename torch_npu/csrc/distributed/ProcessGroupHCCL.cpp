@@ -1401,7 +1401,24 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
     if (!terminateProcessGroup_.load()) {
         // User did not explicitly call destroy_process_group
         // Use shutdown for complete cleanup
-        shutdown();
+        try {
+            shutdown();
+        } catch (const std::exception& e) {
+            const auto exitMsg = c10::str(
+                logPrefix(),
+                "ProcessGroupHCCL destructor caught shutdown exception: ",
+                e.what());
+            LOG(ERROR) << exitMsg;
+            auto exceptionPtr = std::make_exception_ptr(std::runtime_error(exitMsg));
+            std::rethrow_exception(exceptionPtr);
+        } catch (...) {
+            const auto exitMsg = c10::str(
+                logPrefix(),
+                "ProcessGroupHCCL destructor caught unknown shutdown exception.");
+            LOG(ERROR) << exitMsg;
+            auto exceptionPtr = std::make_exception_ptr(std::runtime_error(exitMsg));
+            std::rethrow_exception(exceptionPtr);
+        }
     }
 
     terminateProcessGroup_.store(true);
@@ -1988,6 +2005,7 @@ void ProcessGroupHCCL::checkHcclComms()
                 C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.handleException");
 
                 reportedErrorComms_.insert(name);
+                ProcessGroupHCCL::exceptionMessage_ = getExceptionMsgFromExceptionPtr(exception_ptr);
                 if (SHOULD_TEAR_DOWN(asyncErrorHandling_)) {
                     TORCH_NPU_HCCL_LOGE("To avoid data inconsistency, we are taking the entire process down.");
                     LOG(ERROR) << "To avoid data inconsistency, we are taking the entire process down.";
@@ -2157,7 +2175,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                     work.is_reported = false;
                 }
 
-                if (status_save_enable) {
+                if (status_save_enable && !work.exception()) {
                     pg_->is_refreshed = pg_->refreshStatusInfo(work, "end"); // Update Statusinfo，but not write into the map
                 }
                 pg_->pgStatus_->lastCompletedSeq = static_cast<int64_t>(work.seq_);
