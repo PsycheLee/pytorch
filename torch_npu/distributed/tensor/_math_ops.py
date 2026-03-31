@@ -731,8 +731,8 @@ def custom_KLDivLoss_forward_strategy(x, target, reduction=_Reduction.get_enum("
             acceptable_shardings.append(shard_strategy)
         else:
             logger.warning(
-                """%d is not a valid value for reduction.
-                    Parameters supported by reduction: none: 0, mean: 1, sum & batchmean: 2.""",
+                "%d is not a valid value for reduction. "
+                "Parameters supported by reduction: none: 0, mean: 1, sum & batchmean: 2.",
                 reduction
             )
             return acceptable_shardings
@@ -775,8 +775,8 @@ def custom_KLDivLoss_backward_strategy(grad_out, x, target, reduction=_Reduction
         else:
             if reduction != _Reduction.get_enum("mean"):
                 logger.warning(
-                    """%d is not a valid value for reduction.
-                        Parameters supported by reduction: none: 0, mean: 1, sum & batchmean: 2.""",
+                    "%d is not a valid value for reduction. "
+                    "Parameters supported by reduction: none: 0, mean: 1, sum & batchmean: 2.",
                     reduction
                 )
             return acceptable_shardings
