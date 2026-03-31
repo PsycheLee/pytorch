@@ -21,6 +21,7 @@ else:
     import torch
     from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
     from torch._inductor import lowering as inductor_lowering
+    from torch._inductor.lowering import make_fallback as ori_make_fallback
     from torch._inductor.choices import InductorChoices
     from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
     from torch._inductor.runtime import autotune_cache
@@ -38,7 +39,7 @@ else:
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
     from .runtime import _load_cached_autotuning
-    from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach
+    from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach, patch_get_first_incompatible_cudagraph_node
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
     from .cpp_builder import patch_get_optimization_cflags
 
@@ -102,10 +103,7 @@ else:
 
         _patch_npu_inductor_ir()
 
-    if npu_config.dump_fx_graph:
-        from .lowering_fx import _register_npu_inductor_fallbacks
-    else:
-        from .lowering import _register_npu_inductor_fallbacks
+    from .lowering import _register_npu_inductor_fallbacks
 
     _register_npu_inductor_fallbacks()
     _register_npu_inductor_decompositons()
@@ -156,6 +154,7 @@ else:
     patch_is_gpu()
     patch_has_triton()
     disable_foreach()
+    patch_get_first_incompatible_cudagraph_node()
     patch_get_optimization_cflags()
     patch_device_override_func()
 
