@@ -498,6 +498,7 @@ def _init():
     setattr(torch.utils, 'cpp_extension', cpp_extension)
     _device_wrapper(torch.utils.cpp_extension, ['include_paths'])
 
+    # patch Kernel
     _patch_nametuple(Kernel)
 
 
