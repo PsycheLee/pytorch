@@ -184,6 +184,13 @@ class IndexAnalysis:
         if not self.kernel.golden_var_list:
             self.kernel.select_golden_varlist()
             self.gold = self.kernel.golden_var_list
+            # Refresh the local snapshots after select_golden_varlist() because
+            # the kernel may rewrite tiling_axis / golden_var_list in the unified-axis path.
+            # var_list and stride_list must be re-filtered by the updated tiling_axis so that
+            # subsequent direction analysis stays consistent with the kernel structure.
+            self.tiling_axis = [x.symbol() for x in self.kernel.tiling_axis]
+            self.var_list = tuple([x[0] for x in self.var_stride if x[0] in self.tiling_axis])
+            self.stride_list = tuple([x[1] for x in self.var_stride if x[0] in self.tiling_axis])
 
         if self.gold is None:
             raise RuntimeError("assert gold must not be None")
