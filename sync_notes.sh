@@ -18,9 +18,5 @@ git checkout -b "$branch_name"
 git push -u origin "$branch_name"
 
 git checkout "$current_branch"
-git reset --hard HEAD~
+git reset --soft HEAD~
 git branch -D "$branch_name"
-
-
-
-
