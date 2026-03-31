@@ -1,4 +1,5 @@
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
+#include "torch_npu/csrc/core/npu/NPUGraph.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
@@ -134,6 +135,12 @@ void NPUEvent::block(const NPUStream& stream)
         }
         NPUGuard guard(stream.device_index());
         c10_npu::queue::LaunchWaitEventTask(event_, stream, flags_);
+        // During graph capture, flush the task queue so the wait_event is executed
+        // on the device immediately. This ensures the side stream's capture status
+        // is up-to-date before subsequent memory allocations route to the correct pool.
+        if (c10_npu::NPUGraph::isCaptureUnderway()) {
+            c10_npu::emptyAllNPUStream();
+        }
         if (flags_ == ACL_EVENT_EXTERNAL && c10_npu::acl::IsExistValueWaitAndWrite()) {
             ASCEND_LOGI("External Event: The block is ready to be executed via value wait");
             TORCH_CHECK(!is_waited_,

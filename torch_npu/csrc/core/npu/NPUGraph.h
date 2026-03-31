@@ -50,6 +50,9 @@ struct TORCH_NPU_API NPUGraph {
     static void dec_pending_event_queries();
     static int num_pending_event_queries();
 
+    static bool isCaptureUnderway();
+    static void setCaptureUnderway(bool underway);
+
     void register_generator_state(c10::intrusive_ptr<at_npu::NPUGeneratorState> state);
     void register_generator_state(const at::Generator& generator);
     void capture_begin(

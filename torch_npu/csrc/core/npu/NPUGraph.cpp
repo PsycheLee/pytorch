@@ -19,6 +19,7 @@ namespace c10_npu {
 
 static bool _npu_graphs_debug = false;
 constexpr int kSynchronizeBusyWaitMillis = 10;
+static thread_local bool t_capture_underway = false;
 
 namespace {
 void apply_cache_op_info(aclrtStream stream, bool enabled)
@@ -141,6 +142,16 @@ int NPUGraph::num_pending_event_queries()
     return pending_event_queries;
 }
 
+bool NPUGraph::isCaptureUnderway()
+{
+    return t_capture_underway;
+}
+
+void NPUGraph::setCaptureUnderway(bool underway)
+{
+    t_capture_underway = underway;
+}
+
 NPUGraph::NPUGraph()
     // NPUStreams may not be default-constructed.
     : capture_stream_(c10_npu::getCurrentNPUStream()) {
@@ -232,10 +243,16 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
     aclmdlRICaptureStatus status;
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(stream, &status, &model_ri_));
     TORCH_INTERNAL_ASSERT(status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE);
+
+    setCaptureUnderway(true);
 }
 
 void NPUGraph::capture_end()
 {
+    // Clear capture flag first, so that even if the rest of capture_end throws,
+    // subsequent wait_stream calls won't needlessly flush the task queue.
+    setCaptureUnderway(false);
+
     auto stream = c10_npu::getCurrentNPUStream();
 
     TORCH_CHECK(stream == capture_stream_,
@@ -326,6 +343,7 @@ void NPUGraph::reset()
     // and the allocator could end up in all kinds of weird states depending where failure occurred.
     // If the user catches the failure exception in a script, or is running in REPL or (god forbid)
     // a Jupyter notebook, I don't see an easy way for reset() to gracefully fix all such possible error states.
+    setCaptureUnderway(false);
     if (has_graph_exec_) {
         // notifyCaptureDestroy may throw. How should we handle this?
         c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
