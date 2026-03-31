@@ -869,7 +869,8 @@ class NPUIndexTritonKernel(TritonKernel):
             "store_cubin": config.triton.store_cubin,
             "force_disable_caches": config.force_disable_caches,
             "profile_bandwidth_with_do_bench_using_profiling": config.profile_bandwidth_with_do_bench_using_profiling,
-            "npu_kernel_type": str(self.npu_kernel_type)
+            "npu_kernel_type": str(self.npu_kernel_type),
+            "are_deterministic_algorithms_enabled": torch.are_deterministic_algorithms_enabled(),
         }
         return inductor_meta
 
