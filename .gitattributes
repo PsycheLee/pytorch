@@ -1,0 +1,2 @@
+mlir/classview.drawio.svg filter=lfs diff=lfs merge=lfs -text
+mlir/simd_index_select.svg filter=lfs diff=lfs merge=lfs -text
