@@ -175,8 +175,8 @@ def npugraphify_impl(
     # copy static_inputs because it will be cleared in model
     if torch_npu.npu.aclnn._use_static_aclnn_kernel:
         from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
-        static_kernel_complier = StaticKernelCompiler()
-        with static_kernel_complier:
+        static_kernel_compiler = StaticKernelCompiler()
+        with static_kernel_compiler:
             with torch.npu.stream(stream):
                 model(list(static_inputs))
     else:
@@ -219,7 +219,7 @@ def npugraphify_impl(
 
     else:
         copy_indices = [
-            idx 
+            idx
             for idx in range(len(static_inputs))
             if idx not in static_input_idxs
         ]
@@ -298,7 +298,7 @@ def npugraphs(dynamo_model, dynamo_inputs):
             range(fixed),
             device_index=boxed_device_index.value,
             is_backward=False,
-            is_inference=False,
+            is_inference=is_inference,
             stack_traces=get_stack_traces(aot_model),
             placeholders=get_placeholder_info(aot_model.graph),
             mutated_input_idxs=find_input_mutations(aot_model.graph),
