@@ -2343,7 +2343,6 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
             node_name=node_name
         )
 
-    lowering.make_fallback(aten._log_softmax)
     lowering.make_fallback(aten.nll_loss_forward)
 
     return (squeeze, expand, view, unsqueeze, _validate_dim, full_like, mul, div, rsqrt, add, square, sub)
