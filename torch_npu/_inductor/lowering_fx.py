@@ -84,6 +84,148 @@ fn_to_aten_fn = {}
 node_id = itertools.count(0)
 snodes_to_fx = {}
 
+DUMP_FX_GRAPH_LOWERING_OPS = [
+    prims.convert_element_type,
+    aten.where,
+    aten.broadcast_tensors,
+    aten.squeeze,
+    aten.squeeze_,
+    aten.isinf,
+    aten.isnan,
+    aten.ceil,
+    aten.floor,
+    aten.round,
+    aten.trunc,
+    aten.expand,
+    aten.expand_as,
+    prims.device_put,
+    aten.repeat,
+    aten._unsafe_view,
+    aten.view,
+    aten.reshape,
+    aten.permute,
+    aten.slice,
+    aten.select,
+    aten.unbind,
+    aten.unsqueeze,
+    aten.unsqueeze_,
+    aten.copy,
+    prims.iota,
+    aten.select_scatter,
+    aten.slice_scatter,
+    aten.scalar_tensor,
+    aten.empty_strided,
+    aten.empty,
+    aten.full,
+    aten.clone,
+    aten.constant_pad_nd,
+    aten.pow,
+    aten.empty_like,
+    aten.full_like,
+    aten.fill_,
+    aten.copy_,
+    aten.div,
+    aten.true_divide,
+    aten.mul,
+    aten.reciprocal,
+    prims.div,
+    aten.rsqrt,
+    aten.prod,
+    aten.any,
+    prims.xor_sum,
+    aten.add,
+    aten.exp,
+    aten.exp2,
+    aten.expm1,
+    aten.relu,
+    aten.sigmoid,
+    aten.sqrt,
+    aten.square,
+    aten.sub,
+    aten.cos,
+    aten.sin,
+    aten.abs,
+    aten.bitwise_and,
+    aten.bitwise_left_shift,
+    aten.bitwise_not,
+    aten.bitwise_or,
+    aten.bitwise_right_shift,
+    aten.bitwise_xor,
+    aten.lgamma,
+    aten.erf,
+    aten.special_erf,
+    aten.log1p,
+    aten.tan,
+    aten.tanh,
+    aten.log,
+    aten.logical_and,
+    aten.logical_not,
+    aten.logical_or,
+    aten.logical_xor,
+    aten.maximum,
+    aten.minimum,
+    aten.clamp_min,
+    aten.clamp_max,
+    aten.neg,
+    aten._neg_view,
+    aten.remainder,
+    aten.sign,
+    aten.signbit,
+    aten.le,
+    aten.lt,
+    aten.ge,
+    aten.gt,
+    aten.eq,
+    aten.ne,
+    aten.cosh,
+    aten.sinh,
+    aten.acos,
+    aten.acosh,
+    aten.asin,
+    aten.asinh,
+    aten.atan2,
+    aten.atan,
+    aten.atanh,
+    aten.copysign,
+    aten.erfc,
+    aten.erfinv,
+    aten.hypot,
+    aten.log10,
+    aten.log2,
+    aten.nextafter,
+    aten.add_,
+    aten.bitwise_and_,
+    aten.bitwise_left_shift_,
+    aten.bitwise_not_,
+    aten.bitwise_or_,
+    aten.bitwise_right_shift_,
+    aten.bitwise_xor_,
+    aten.mul_,
+    aten.logical_and_,
+    aten.logical_not_,
+    aten.logical_or_,
+    aten.logical_xor_,
+    aten.sub_,
+    aten.relu_,
+    aten.sigmoid_,
+    aten.__and__,
+    aten.__lshift__,
+    aten.__or__,
+    aten.__rshift__,
+    aten.__xor__,
+    aten.__iand__,
+    aten.__ilshift__,
+    aten.__ior__,
+    aten.__irshift__,
+    aten.__ixor__,
+    aten.sum,
+    prims.sum,
+    torch.ops._inductor_test.realize,
+    torch.ops._inductor_test.realize.default,
+    aten.embedding,
+    aten.gather,
+]
+
 
 def register_fn_to_aten_fn(fn, aten_fn=None):
     if fn not in fn_to_aten_fn:
@@ -2205,6 +2347,69 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
             node_name=node_name
         )
 
+    def inductor_gather(x, dim, index, sparse_grad=False):
+        # sparse_grad doesn't affect forward computation,
+        # and backward tracing is taken care of by AOT Autograd
+        if not isinstance(x, TensorBox):
+            raise TypeError(f"Expected x to be a TensorBox, got {type(x)}.")
+        if index.get_numel() == 0:
+            # Empty index case. Return an empty array with the same shape
+            return new_empty(x, index.get_size())
+
+        input_graphs = fetch_graphs([x, dim, index])
+        node_name = f'gather_{next(node_id)}'
+        new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.gather.default, node_name, sparse_grad=sparse_grad)
+
+        if not index.get_dtype() == torch.int64:
+            raise TypeError(f"index must have integer dtype, got {index.get_dtype()}.")
+
+        size = x.get_size()
+        offset = len(size) == 0
+        dim = _validate_dim(x, dim, offset)
+
+        if offset:
+            x = expand(x, [1])
+            size = [1]
+
+        x_loader = x.make_loader()
+        index_loader = index.make_loader()
+
+        def fn(idx):
+            idx = list(idx)
+            gather_idx = ops.indirect_indexing(index_loader(idx), size[dim])
+            if len(idx) == 0:
+                idx = [gather_idx]
+            else:
+                idx[dim] = gather_idx
+            return x_loader(idx)
+
+        return Pointwise.create(
+            device=x.get_device(),
+            dtype=x.get_dtype(),
+            inner_fn=fn,
+            ranges=index.get_size(),
+            traced_graph=new_graph,
+            node_name=node_name
+        )
+
+    def inductor_index_impl(x, indices, check):
+        input_graphs = fetch_graphs([x, indices])
+        node_name = f'index_{next(node_id)}'
+        new_graph = merge_traced_graphs(input_graphs, torch.ops.aten.index.Tensor, node_name)
+        output_size, inner_fn, _ = lowering.index_impl_helper(x, indices, check)
+
+        return Pointwise.create(
+            device=x.get_device(),
+            dtype=x.get_dtype(),
+            inner_fn=inner_fn,
+            ranges=output_size,
+            traced_graph=new_graph,
+            node_name=node_name
+        )
+
+    lowering.index_impl=inductor_index_impl
+    lowering.embedding=inductor_embedding
+    lowering.gather=inductor_gather
     lowering.make_fallback(aten._log_softmax)
     lowering.make_fallback(aten.nll_loss_forward)
 

@@ -569,6 +569,9 @@
   "torch_npu.distributed.distributed_c10d.reinit_process_group": {
     "signature": "(group=None, rebuild_link=True)"
   },
+  "torch_npu.distributed.fsdp.fully_shard": {
+    "signature": "(*args, **kwargs)"
+  },
   "torch_npu.distributed.reinit_process_group": {
     "signature": "(group=None, rebuild_link=True)"
   },
@@ -1191,7 +1194,7 @@
     "signature": "(bwd)"
   },
   "torch_npu.npu.amp.custom_fwd": {
-    "signature": "(fwd=None, **kwargs)"
+    "signature": "(fwd=None, *, cast_inputs=None)"
   },
   "torch_npu.npu.amp.autocast_mode.autocast": {
     "signature": "(enabled: bool = True, dtype: torch.dtype = torch.float16, cache_enabled: bool = True)"
@@ -1200,7 +1203,7 @@
     "signature": "(bwd)"
   },
   "torch_npu.npu.amp.autocast_mode.custom_fwd": {
-    "signature": "(fwd=None, **kwargs)"
+    "signature": "(fwd=None, *, cast_inputs=None)"
   },
   "torch_npu.npu.amp.common.amp_definitely_not_available": {
     "signature": "()"
@@ -2030,6 +2033,12 @@
   "torch_npu.npu.NPUGraph.debug_dump": {
     "signature": "(self, debug_path)"
   },
+  "torch_npu.npu.super_kernel_scope_begin": {
+    "signature": "(scope_name: Optional[str] = None)"
+  },
+  "torch_npu.npu.super_kernel_scope_end": {
+    "signature": "(scope_name: Optional[str] = None)"
+  },
   "torch_npu.npu.NPUGraph.super_kernel_optimize": {
     "signature": "(self, optimize_options=None, debug_options=None)"
   },
@@ -2050,6 +2059,12 @@
   },
   "torch_npu.npu.graphs.NPUGraph.debug_dump": {
     "signature": "(self, debug_path)"
+  },
+  "torch_npu.npu.graphs.super_kernel_scope_begin": {
+    "signature": "(scope_name: Optional[str] = None)"
+  },
+  "torch_npu.npu.graphs.super_kernel_scope_end": {
+    "signature": "(scope_name: Optional[str] = None)"
   },
   "torch_npu.npu.graphs.NPUGraph.super_kernel_optimize": {
     "signature": "(self, optimize_options=None, debug_options=None)"
@@ -2262,7 +2277,7 @@
     "signature": "(op_aicore_num: int, op_vectorcore_num: int)"
   },
   "torch_npu.npu.npugraph_ex.compile_fx": {
-    "signature": "(options: dict = None)"
+    "signature": "(gm, example_inputs=None, options=None)"
   },
   "torch_npu.npu.npugraph_ex.register_replacement": {
     "signature": "(search_fn: torch._inductor.pattern_matcher.SearchFn, replace_fn: torch._inductor.pattern_matcher.ReplaceFn, example_inputs: collections.abc.Iterable[typing.Any], trace_fn: torch._inductor.pattern_matcher.TraceFn = <function fwd_only>, extra_check: Callable[[Match], bool] = <function _return_true>, search_fn_pattern: Optional[torch._inductor.pattern_matcher.PatternExpr] = None, scalar_workaround: Optional[dict[str, Union[float, int]]] = None, skip_duplicates: bool = False)"
