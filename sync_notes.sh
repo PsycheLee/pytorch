@@ -15,8 +15,8 @@ branch_name="$(date +%F)-dev"
 git checkout -b "$branch_name"
 # git merge --no-ff "$current_branch"
 
-git push -u origin "$branch_name"
+git push -u origin "$branch_name" -f
 
 git checkout "$current_branch"
-git reset --soft HEAD~
+
 git branch -D "$branch_name"
