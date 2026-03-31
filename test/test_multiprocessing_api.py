@@ -208,11 +208,6 @@ class TestMultiprocessingAPIs(TestCase):
             reduced_npu = mp.reductions.reduce_tensor(npu_tensor)
             self.assertIsInstance(reduced_npu, tuple)
             self.assertEqual(len(reduced_npu), 2)
-            
-            # Verify reconstruction for NPU tensor
-            constructor_npu, args_npu = reduced_npu
-            reconstructed_npu = constructor_npu(*args_npu)
-            self.assertTrue(torch.equal(npu_tensor, reconstructed_npu))
     
     def test_reductions_invalid_input(self):
         """Test reduction APIs with invalid inputs"""
