@@ -21,3 +21,6 @@ git checkout "$current_branch"
 git reset --hard HEAD~
 git branch -D "$branch_name"
 
+
+
+
