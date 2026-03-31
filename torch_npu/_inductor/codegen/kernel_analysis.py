@@ -184,10 +184,24 @@ class IndexAnalysis:
         if not self.kernel.golden_var_list:
             self.kernel.select_golden_varlist()
             self.gold = self.kernel.golden_var_list
+            # Refresh the local snapshots after select_golden_varlist() because
+            # the kernel may rewrite tiling_axis / golden_var_list in the unified-axis path.
+            # var_list and stride_list must be re-filtered by the updated tiling_axis so that
+            # subsequent direction analysis stays consistent with the kernel structure.
+            self.tiling_axis = [x.symbol() for x in self.kernel.tiling_axis]
+            self.var_list = tuple([x[0] for x in self.var_stride if x[0] in self.tiling_axis])
+            self.stride_list = tuple([x[1] for x in self.var_stride if x[0] in self.tiling_axis])
 
         if self.gold is None:
             raise RuntimeError("assert gold must not be None")
         if len(self.gold) != len(self.tiling_axis):
+            print(
+                f"[co-debug] ASSERTION FAILED in analyze_index:\n"
+                f"[co-debug]   gold = {self.gold} (len={len(self.gold)})\n"
+                f"[co-debug]   tiling_axis = {self.tiling_axis} (len={len(self.tiling_axis)})\n"
+                f"[co-debug]   kernel.golden_var_list = {self.kernel.golden_var_list}\n"
+                f"[co-debug]   kernel.tiling_axis = {[x.name for x in self.kernel.tiling_axis]}"
+            )
             raise RuntimeError("assert gold must have same length as tiling_axis")
 
         def all_tiling_in_var_list():
