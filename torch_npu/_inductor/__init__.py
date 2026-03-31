@@ -64,6 +64,7 @@ else:
         from .utils import patch_is_same_tensor
         from .fx_passes.joint_graph import patch_constant_fold_uniform_value
         from .ir import patch_fallback_kernel_codegen
+        from torch_npu._compat.version import CURRENT_VERSION as _CURRENT_VERSION
 
         patch_codegen_with_cpp_wrapper()
         patch_get_cpp_torch_device_options()
@@ -71,6 +72,12 @@ else:
         patch_is_same_tensor()
         patch_constant_fold_uniform_value()
         patch_fallback_kernel_codegen()
+
+        if _CURRENT_VERSION < (2, 11):
+            # v2.10: apply stride assertion workaround.
+            # CAN REMOVE when MIN_SUPPORTED >= (2, 11)
+            from .ir import patch_extern_kernel_codegen_size_asserts
+            patch_extern_kernel_codegen_size_asserts()
 
         patch_aot_code_compiler_compile()
 
@@ -92,7 +99,8 @@ else:
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
-        from torch._inductor.triton_heuristics import CachingAutotuner
+        from torch_npu._compat.inductor import get_CachingAutotuner
+        CachingAutotuner = get_CachingAutotuner()
         from .npu_triton_heuristics import benchmark_all_configs
         CachingAutotuner.benchmark_all_configs = benchmark_all_configs
 
