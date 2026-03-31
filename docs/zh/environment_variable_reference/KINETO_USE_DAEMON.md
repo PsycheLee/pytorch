@@ -24,9 +24,9 @@ export KINETO_USE_DAEMON=1
     dp.init("profiler_config_path")
     …
     for step in steps:
-     train_one_step()
-     # 划分step
-     dp.step()
+        train_one_step()
+        # 划分step
+        dp.step()
     ```
 
 ## 支持的型号

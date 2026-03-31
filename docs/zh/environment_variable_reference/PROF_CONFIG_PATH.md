@@ -26,9 +26,9 @@ export PROF_CONFIG_PATH="/path/to/profiler_config_path"
     dp.init("profiler_config_path")
     …
     for step in steps:
-     train_one_step()
-     # 划分step
-     dp.step()
+        train_one_step()
+        # 划分step
+        dp.step()
     ```
 
 ## 支持的型号
