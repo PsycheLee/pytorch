@@ -86,6 +86,13 @@ dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
 # (2) [1, 2, 10] means try to fallback kernel like triton_xxx_1, triton_xxx_2 and triton_xxx_10
 force_fallback_kernel_id = []
 
+from torch_npu._compat.version import CURRENT_VERSION as _CURRENT_VERSION
+if _CURRENT_VERSION < (2, 11):
+    # v2.10: upstream stride assertion misfires on _to_copy when output has non-contiguous strides.
+    # Set to [torch.ops.aten._to_copy.default, ...] to skip assertions for specific ops.
+    # CAN REMOVE when MIN_SUPPORTED >= (2, 11)
+    skip_specific_stride_asserts = []
+
 acc_comp_tol = {
     torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},
     torch.float16: {'rtol': 1e-3, 'atol': 1e-5},
