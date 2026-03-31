@@ -408,6 +408,7 @@ def _init():
     *************************************************************************************************************
     The torch.Tensor.cuda and torch.nn.Module.cuda are replaced with torch.Tensor.npu and torch.nn.Module.npu now..
     The torch.cuda.DoubleTensor is replaced with torch.npu.FloatTensor cause the double type is not supported now..
+    The torch.cuda.CUDAGraph is replaced with torch.npu.NPUGraph now..
     The backend in torch.distributed.init_process_group set to hccl now..
     The torch.cuda.* and torch.cuda.amp.* are replaced with torch.npu.* and torch.npu.amp.* now..
     The device parameters have been replaced with npu in the function below:
