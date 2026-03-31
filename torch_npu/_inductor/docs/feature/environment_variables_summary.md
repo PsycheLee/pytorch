@@ -10,7 +10,7 @@ Ascend Extension for PyTorch环境变量请参考《[Ascend Extension for PyTorc
 | Catlass    |CATLASS_EPILOGUE_FUSION| 是否开启catlass cv融合，与社区CUTLASS_EPILOGUE_FUSION保持一致，社区环境变量为CUTLASS_EPILOGUE_FUSION，默认值为0                                                                   |
 | Catlass    |TORCHINDUCTOR_CATLASS_ENABLED_OPS| catlass可作用于的矩阵乘类的算子类型，与社区TORCHINDUCTOR_CUTLASS_ENABLED_OPS保持一致，社区环境变量为TORCHINDUCTOR_CUTLASS_ENABLED_OPS，默认值为"mm,addmm,bmm"                                  |
 | Catlass    |TORCHINDUCTOR_MAX_AUTOTUNE| 开启max autotune功能，该环境变量与社区一致，默认值为0                                                |
-| Catlass    |TORCHINDUCTOR_MAX_AUTOTUNE_GEMM_BACKENDS| 确认max autotune可尝试的后端有哪些，该环境变量与社区一致，若想尝试Catlass的后端，请在该环境变量中配置上"CATLASS"，默认值为"ATEN,TRITON,CPP", 此默认值为社区的默认配置 |
+| Catlass    |TORCHINDUCTOR_MAX_AUTOTUNE_GEMM_BACKENDS| 确认max autotune可尝试的后端有哪些，该环境变量与社区一致，若想尝试Catlass的后端，请在该环境变量中配置上"CATLASS"，默认值为"ATEN,TRITON,CPP" |
 | Catlass    |TORCHINDUCTOR_NPU_CATLASS_DIR| 环境中catlass库的路径，与社区TORCHINDUCTOR_CUTLASS_DIR保持一致，社区环境变量为TORCHINDUCTOR_CUTLASS_DIR，若路径配置错误，会有WARNING信息提示，并跳过尝试引入catlass后端的功能，默认值为""         |
 | Catlass    |TORCHINDUCTOR_PROFILE_WITH_DO_BENCH_USING_PROFILING| 该环境变量与社区一致，用于管理autotune过程中是否使用profiling进行autotune，"0"为不使用profiling，"1"为使用profiling，默认值为0                  |
 | FXGraph图优化 |SHUT_DOWN_FX_PASS_LIST| 用于精确控制生效的pass，默认为""，即所有pass都生效                                                                                                  |
