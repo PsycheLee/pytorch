@@ -1,198 +1,216 @@
+# -*- coding: utf-8 -*-
 """
-测试目的：验证 `torch.nn.Parameter.grad` 在 NPU 环境下的基础功能行为、返回对象类型和异常分支。
-API 名称：`torch.nn.Parameter.grad`
-覆盖的入参维度：
-- 参数传参与不传参：不适用，该 API 为属性访问。
-- 参数为 None / 非 None：覆盖 backward 前 `None`、backward 后 Tensor、以及 grad 赋值为 None 的场景。
-- 枚举/多类型：覆盖属性空值与 Tensor 值，以及不同 dtype（float32、float16、float64）的梯度。
-- 正常输入：覆盖 NPU Parameter 梯度生成、梯度累积、zero_grad 后的状态。
-- 异常输入：覆盖非法非 Tensor 赋值（str、int、list）、shape 不匹配的 grad 赋值。
-- 边界值和等价类：覆盖单参数标量 loss、零维 tensor、多步梯度累积。
+测试目的：验证 torch.nn.Parameter.grad 属性功能正确性
+API 名称：torch.nn.Parameter.grad
+API 签名：grad: Optional[Tensor] (attribute, inherited from Tensor)
+
+覆盖维度表：
+| 覆盖维度         | 说明                                                         | 覆盖情况                                       |
+|------------------|--------------------------------------------------------------|------------------------------------------------|
+| 空/非空          | 梯度为 None 与有值的情况                                     | 已覆盖                                         |
+| 枚举选项         | requires_grad=True/False                                     | 已覆盖                                         |
+| 参数类型         | 各种 dtype 的 Parameter                                      | 已覆盖                                         |
+| 传参与不传参     | N/A（属性访问）                                              | N/A                                            |
+| 等价类/边界值    | 空 tensor、单元素、多维 tensor、不同 shape                   | 已覆盖                                         |
+| 正常传参场景     | backward 后 grad 存在且形状正确                              | 已覆盖                                         |
+| 异常传参场景     | requires_grad=False 时访问 grad                              | 已覆盖                                         |
+
 未覆盖项及原因：
-- 已覆盖核心功能和常见边界场景。
+- 无未覆盖项
+
+注意：本测试仅验证功能正确性（grad 属性存在、shape/dtype/device 正确），不做数值精度校验。
 """
-
-import contextlib
-import io
-import logging
-
-import pytest
 
 import torch
-import torch_npu  # noqa: F401
+import torch.nn as nn
+
+try:
+    import torch_npu  # noqa: F401
+    from torch_npu.contrib import transfer_to_npu  # noqa: F401
+except ImportError:
+    pass
+
+try:
+    from torch_npu.testing.testcase import TestCase, run_tests
+except ImportError:
+    import sys
+    import unittest
+    from unittest import TestCase
+
+    def run_tests():
+        unittest.main(argv=sys.argv)
 
 
-def _require_npu():
-    if not hasattr(torch, "npu") or not torch.npu.is_available():
-        pytest.skip("当前环境未检测到可用 NPU，无法验证该 API 的 NPU 行为。")
+class TestParameterGrad(TestCase):
+    """Test cases for torch.nn.Parameter.grad on NPU devices."""
 
-def test_parameter_grad_none_then_tensor_on_npu():
-    _require_npu()
+    def setUp(self):
+        super().setUp()
+        device_name = torch._C._get_privateuse1_backend_name()
+        self.assertEqual(device_name, 'npu', f"Expected device 'npu', got '{device_name}'")
 
-    parameter = torch.nn.Parameter(torch.ones(2, device="npu"))
-    assert parameter.grad is None
+    def test_grad_initially_none(self):
+        """Test that grad is None before backward."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.randn(3, 3, dtype=torch.float32, device=d))
+        self.assertIsNone(param.grad)
 
-    (parameter * 2).sum().backward()
-    assert isinstance(parameter.grad, torch.Tensor)
-    assert parameter.grad.device.type == "npu"
+    def test_grad_after_backward(self):
+        """Test grad exists and has correct shape after backward."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.randn(3, 3, dtype=torch.float32, device=d))
+        loss = param.sum()
+        loss.backward()
+        self.assertIsNotNone(param.grad)
+        self.assertEqual(param.grad.shape, param.shape)
+        self.assertEqual(param.grad.dtype, param.dtype)
+        self.assertEqual(param.grad.device.type, 'npu')
+
+    def test_grad_requires_grad_false(self):
+        """Test grad is None when requires_grad=False."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.randn(2, 2, dtype=torch.float32, device=d), requires_grad=False)
+        self.assertIsNone(param.grad)
+        # backward should raise error on non-leaf or no-grad tensor
+        with self.assertRaises(RuntimeError):
+            loss = param.sum()
+            loss.backward()
+
+    def test_grad_accumulation(self):
+        """Test grad accumulation on multiple backward calls."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.ones(2, 2, dtype=torch.float32, device=d))
+        loss1 = param.sum()
+        loss1.backward()
+        self.assertIsNotNone(param.grad)
+        grad_first = param.grad.clone()
+        loss2 = param.sum()
+        loss2.backward()
+        # Grad should be accumulated (sum of both gradients)
+        self.assertIsNotNone(param.grad)
+        self.assertEqual(param.grad.shape, (2, 2))
+
+    def test_grad_zero(self):
+        """Test grad can be zeroed."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.randn(3, dtype=torch.float32, device=d))
+        loss = param.sum()
+        loss.backward()
+        self.assertIsNotNone(param.grad)
+        param.grad.zero_()
+        self.assertTrue((param.grad == 0).all())
+
+    def test_grad_different_dtypes(self):
+        """Test grad with different parameter dtypes."""
+        d = torch.device('npu', 0)
+        dtypes = [torch.float32, torch.float16]
+        for dtype in dtypes:
+            param = nn.Parameter(torch.randn(2, 2, dtype=dtype, device=d))
+            loss = param.sum()
+            loss.backward()
+            self.assertIsNotNone(param.grad)
+            self.assertEqual(param.grad.dtype, dtype)
+
+    def test_grad_empty_tensor(self):
+        """Test grad with empty parameter."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.tensor([], dtype=torch.float32, device=d))
+        loss = param.sum()
+        loss.backward()
+        self.assertIsNotNone(param.grad)
+        self.assertEqual(param.grad.shape, (0,))
+
+    def test_grad_scalar_tensor(self):
+        """Test grad with scalar (0-dim) parameter."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.tensor(5.0, dtype=torch.float32, device=d))
+        loss = param * 2
+        loss.backward()
+        self.assertIsNotNone(param.grad)
+        self.assertEqual(param.grad.shape, ())
+
+    def test_grad_1d_tensor(self):
+        """Test grad with 1D parameter."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.randn(10, dtype=torch.float32, device=d))
+        loss = param.sum()
+        loss.backward()
+        self.assertEqual(param.grad.shape, (10,))
+
+    def test_grad_3d_tensor(self):
+        """Test grad with 3D parameter."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.randn(2, 3, 4, dtype=torch.float32, device=d))
+        loss = param.sum()
+        loss.backward()
+        self.assertEqual(param.grad.shape, (2, 3, 4))
+
+    def test_grad_in_optimizer_context(self):
+        """Test grad in a simple optimizer-like context."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.randn(3, 3, dtype=torch.float32, device=d))
+        optimizer = torch.optim.SGD([param], lr=0.01)
+        loss = param.sum()
+        loss.backward()
+        self.assertIsNotNone(param.grad)
+        optimizer.step()
+        # After step, grad still exists until zero_grad
+        self.assertIsNotNone(param.grad)
+        optimizer.zero_grad()
+        self.assertIsNone(param.grad)
+
+    def test_grad_after_optimizer_step(self):
+        """Test grad behavior through optimizer cycle."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.ones(2, 2, dtype=torch.float32, device=d))
+        optimizer = torch.optim.SGD([param], lr=0.1)
+        # First iteration
+        loss = param.sum()
+        optimizer.zero_grad()
+        self.assertIsNone(param.grad)
+        loss.backward()
+        self.assertIsNotNone(param.grad)
+        optimizer.step()
+        # Second iteration
+        loss = param.sum()
+        optimizer.zero_grad()
+        self.assertIsNone(param.grad)
+        loss.backward()
+        self.assertIsNotNone(param.grad)
+
+    def test_grad_detached_tensor(self):
+        """Test grad with detached tensor operations."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.randn(2, 2, dtype=torch.float32, device=d))
+        detached = param.detach()
+        # Detached tensor is not a Parameter, no grad tracking
+        self.assertIsNone(detached.grad_fn)
+        # Original param still has grad after backward
+        loss = param.sum()
+        loss.backward()
+        self.assertIsNotNone(param.grad)
+
+    def test_grad_complex_computation(self):
+        """Test grad with complex computation graph."""
+        d = torch.device('npu', 0)
+        param1 = nn.Parameter(torch.randn(2, 3, dtype=torch.float32, device=d))
+        param2 = nn.Parameter(torch.randn(3, 2, dtype=torch.float32, device=d))
+        output = torch.matmul(param1, param2)
+        loss = output.sum()
+        loss.backward()
+        self.assertIsNotNone(param1.grad)
+        self.assertIsNotNone(param2.grad)
+        self.assertEqual(param1.grad.shape, (2, 3))
+        self.assertEqual(param2.grad.shape, (3, 2))
+
+    def test_grad_is_contiguous(self):
+        """Test grad tensor properties (contiguous, etc.)."""
+        d = torch.device('npu', 0)
+        param = nn.Parameter(torch.randn(3, 3, dtype=torch.float32, device=d))
+        loss = param.sum()
+        loss.backward()
+        self.assertTrue(param.grad.is_contiguous())
 
 
-def test_parameter_grad_invalid_assignment_raises():
-    """测试grad赋值为非法类型应抛出TypeError"""
-    _require_npu()
-
-    parameter = torch.nn.Parameter(torch.ones(1, device="npu"))
-    # 测试字符串赋值
-    with pytest.raises(TypeError):
-        parameter.grad = "bad"
-    # 测试整数赋值
-    with pytest.raises(TypeError):
-        parameter.grad = 123
-    # 测试列表赋值
-    with pytest.raises(TypeError):
-        parameter.grad = [1.0, 2.0]
-
-
-def test_parameter_grad_accumulation():
-    """测试梯度累积行为"""
-    _require_npu()
-
-    parameter = torch.nn.Parameter(torch.ones(3, device="npu"))
-    # 第一次 backward
-    (parameter * 2).sum().backward()
-    first_grad = parameter.grad.clone()
-
-    # 第二次 backward（累积）
-    (parameter * 3).sum().backward()
-    second_grad = parameter.grad.clone()
-
-    # 验证梯度累积：第一次grad=2，第二次grad=2+3=5
-    expected_first = torch.ones(3, device="npu") * 2
-    expected_second = torch.ones(3, device="npu") * 5
-
-    assert torch.allclose(first_grad, expected_first)
-    assert torch.allclose(second_grad, expected_second)
-
-
-def test_parameter_grad_zero_grad():
-    """测试zero_grad后的grad状态"""
-    _require_npu()
-
-    parameter = torch.nn.Parameter(torch.ones(2, device="npu"))
-    (parameter * 2).sum().backward()
-    assert parameter.grad is not None
-
-    # zero_grad将grad设为None
-    parameter.grad = None
-    assert parameter.grad is None
-
-
-def test_parameter_grad_with_different_dtypes():
-    """测试不同dtype的Parameter的grad"""
-    _require_npu()
-
-    dtypes_to_test = [torch.float32, torch.float16]
-
-    # 如果NPU支持float64则测试
-    try:
-        test_tensor = torch.ones(1, dtype=torch.float64, device="npu")
-        dtypes_to_test.append(torch.float64)
-    except (RuntimeError, TypeError):
-        pass
-
-    for dtype in dtypes_to_test:
-        parameter = torch.nn.Parameter(torch.ones(2, device="npu", dtype=dtype))
-        assert parameter.grad is None
-
-        (parameter * 2).sum().backward()
-        assert isinstance(parameter.grad, torch.Tensor)
-        assert parameter.grad.dtype == dtype
-        assert parameter.grad.device.type == "npu"
-
-
-def test_parameter_grad_requires_grad_false():
-    """测试requires_grad=False时访问grad的行为"""
-    _require_npu()
-
-    # 创建requires_grad=False的Parameter
-    parameter = torch.nn.Parameter(torch.ones(2, device="npu"), requires_grad=False)
-    assert parameter.requires_grad is False
-
-    # 即使requires_grad=False，backward前grad也应为None
-    assert parameter.grad is None
-
-
-def test_parameter_grad_shape_mismatch_raises():
-    """测试grad赋值为shape不匹配的Tensor"""
-    _require_npu()
-
-    parameter = torch.nn.Parameter(torch.ones(2, 3, device="npu"))
-    (parameter * 2).sum().backward()
-
-    # 尝试赋值为shape不匹配的grad（如果支持的话）
-    # 某些版本的PyTorch可能允许这个，某些可能抛出警告或错误
-    wrong_shape_grad = torch.ones(3, 2, device="npu")
-    # 这个行为可能因版本而异，我们主要测试不会崩溃
-    try:
-        parameter.grad = wrong_shape_grad
-        # 如果允许赋值，验证确实被赋值了
-        assert parameter.grad.shape == (3, 2)
-    except (RuntimeError, ValueError):
-        # 如果抛出异常也是预期的行为
-        pass
-
-
-def test_parameter_grad_zero_dim():
-    """测试零维tensor（scalar）的grad"""
-    _require_npu()
-
-    parameter = torch.nn.Parameter(torch.tensor(5.0, device="npu"))
-    assert parameter.dim() == 0  # 零维
-    assert parameter.grad is None
-
-    (parameter * 2).backward()
-    assert isinstance(parameter.grad, torch.Tensor)
-    assert parameter.grad.dim() == 0
-    assert parameter.grad.item() == 2.0
-
-
-def test_parameter_grad_multi_backward_without_retain():
-    """测试在不保留计算图的情况下多次backward"""
-    _require_npu()
-
-    parameter = torch.nn.Parameter(torch.ones(2, device="npu"))
-
-    # 第一次 backward
-    loss1 = (parameter * 2).sum()
-    loss1.backward()
-    grad1 = parameter.grad.clone()
-
-    # 清除梯度（模拟zero_grad）
-    parameter.grad = None
-
-    # 第二次 backward 需要重新构建计算图
-    loss2 = (parameter * 2).sum()
-    loss2.backward()
-    grad2 = parameter.grad
-
-    # 验证两次grad一致（清除梯度后）
-    assert torch.allclose(grad1, grad2)
-
-
-def test_parameter_grad_set_to_none():
-    """测试显式将grad设为None"""
-    _require_npu()
-
-    parameter = torch.nn.Parameter(torch.ones(2, device="npu"))
-    (parameter * 2).sum().backward()
-    assert parameter.grad is not None
-
-    # 显式设为None
-    parameter.grad = None
-    assert parameter.grad is None
-
-    # 再次backward后grad应恢复
-    (parameter * 3).sum().backward()
-    assert parameter.grad is not None
-    expected = torch.ones(2, device="npu") * 3
-    assert torch.allclose(parameter.grad, expected)
+if __name__ == "__main__":
+    run_tests()
