@@ -26,6 +26,10 @@
 - [PyTorch图模式](./pytorch_graph_mode.md)
   - [PyTorch编译模式（torch.compile）](./pytorch_compilation_mode.md)
 
+- [PyTorch图模式](./pytorch_graph_mode.md)
+  - [PyTorch编译模式（torch.compile）](./pytorch_compilation_mode.md)
+  - [NPUGraph](./pytorch_npugraph_desc.md)
+
 - [自定义算子适配开发](./custom_operator_adaptation.md)
   - [基于OpPlugin算子适配开发](./opplugin_operator_adaptation.md)
     - [概述](./adaptation_overview_opplugin.md)
@@ -36,6 +40,16 @@
       - [编译验证](./adaptation_compile_opplugin.md)                                    
     - [调用样例](./sample_call_opplugin.md)
     - [常见参考](./reference.md)    
+
+  - [基于C++ extensions算子适配开发](./c_extensions_operator_adaptation.md)
+    - [适配说明](./adaptation_description_extension.md)
+    - [单算子API调用适配](./single_operator_adaptation.md)
+      - [适配开发](./adaptation_description_single.md)
+      - [调用样例](./sample_call_single.md)
+
+    - [kernel直调算子适配](./kernel_launch_operator_adaptation.md)
+      - [适配开发](./adaptation_description_kernel.md)
+      - [调用样例](./sample_call_kernel.md)
 
   - [基于C++ extensions算子适配开发](./c_extensions_operator_adaptation.md)
     - [适配说明](https://gitcode.com/Ascend/op-plugin/blob/26.0.0/examples/README.md)
