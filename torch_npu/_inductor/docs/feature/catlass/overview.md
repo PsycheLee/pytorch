@@ -2,7 +2,7 @@
 
 ## 特性简介
 
-在深度学习领域，矩阵乘法（GEMM/MM/BMM/MMADD）是计算量最大的核心操作。传统的 PyTorch eager 模式下，矩阵乘法和随后pointwise算子（如激活函数 ReLU、SiLU、Bias Add 等）通常作为独立的Kernel依次执行。这种方式会导致频繁的Kernel启动开销和大量的全局内存数据传输（I/O 瓶颈），严重影响性能。
+在深度学习领域，矩阵乘法（GEMM: 通用矩阵乘发，MM: 矩阵乘法，BMM: 批量矩阵乘法，MMADD: 矩阵乘加）是计算量最大的核心操作。传统的 PyTorch eager 模式下，矩阵乘法和随后pointwise（逐点的）算子（如激活函数 ReLU（修正线性单元）、SiLU（Sigmoid Linear Unit）、Bias Add（偏置加法） 等）通常作为独立的Kernel依次执行。这种方式会导致频繁的Kernel启动开销和大量的全局内存数据传输（I/O 瓶颈），严重影响性能。
 NVIDIA的CUTLASS库提供了高度优化的GEMM Kernel，并支持在Epilogue阶段（Kernel 的最后阶段）融合自定义的后处理操作。通过将部分支持的pointwise类算子直接融合到 GEMM Kernel 中，可以显著减少内存访问和Kernel启动次数，提升整体性能。
 
 在昇腾领域，Catlass对标NVIDIA Cutlass。因此，为了在PyTorch编译模式下，提供对等的方案，我们在inductor-ascend中也引入Catlass；在此基础上，也支持部分pointwise类进行epilogue融合。
@@ -71,6 +71,42 @@ SingleProcess AUTOTUNE benchmarking takes 3.5552 seconds and 2.3107 seconds prec
 以上述示例为例，因为上述示例的尾块vector算子silu还可以与Catlass进行CV融合，我们最终会在output_code.py中看到如下的Catlass cv融合算子
 
 ```python
+from ctypes import c_void_p, c_long, c_int
+import torch
+import math
+import random
+import os
+import tempfile
+from math import inf, nan
+from cmath import nanj
+from torch._inductor.hooks import run_intermediate_hooks
+from torch._inductor.utils import maybe_profile
+from torch._inductor.codegen.memory_planning import _align as align
+from torch import device, empty_strided
+from torch._inductor.async_compile import AsyncCompile
+from torch._inductor.select_algorithm import extern_kernels
+from torch._inductor.codegen.multi_kernel import MultiKernelCall
+import torch_npu
+import triton
+import triton.language as tl
+from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
+import torch_npu
+has_initialized = False
+from torch_npu._C import _npu_getCurrentRawStream as get_raw_stream
+
+aten = torch.ops.aten
+inductor_ops = torch.ops.inductor
+_quantized = torch.ops._quantized
+assert_size_stride = torch._C._dynamo.guards.assert_size_stride
+empty_strided_cpu = torch._C._dynamo.guards._empty_strided_cpu
+empty_strided_cuda = torch._C._dynamo.guards._empty_strided_cuda
+empty_strided_xpu = torch._C._dynamo.guards._empty_strided_xpu
+reinterpret_tensor = torch._C._dynamo.guards._reinterpret_tensor
+alloc_from_pool = torch.ops.inductor._alloc_from_pool
+async_compile = AsyncCompile()
+empty_strided_p2p = torch._C._distributed_c10d._SymmetricMemory.empty_strided_p2p
+
+
 # kernel path: /tmp/torchinductor_root/xx/xxx.py
 # Topologically Sorted Source Nodes: [x_1], Original ATen: [aten.silu]
 # Source node to ATen node mapping:
