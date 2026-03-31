@@ -1,0 +1,205 @@
+{
+  "main": {
+    "id": "18ef830a8fd93806",
+    "type": "split",
+    "children": [
+      {
+        "id": "9caa9a3a6484e035",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "d77272dff92bdacd",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "daily/tasks/编译器.md",
+                "mode": "source",
+                "source": true
+              },
+              "icon": "lucide-file",
+              "title": "编译器"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "2be23b819c392612",
+    "type": "split",
+    "children": [
+      {
+        "id": "0981cec467521fbe",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "58edd7b2851aad0f",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false
+              },
+              "icon": "lucide-folder-closed",
+              "title": "文件列表"
+            }
+          },
+          {
+            "id": "b494a403453fb26f",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "搜索"
+            }
+          },
+          {
+            "id": "e62f45071e6ac08c",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {},
+              "icon": "lucide-bookmark",
+              "title": "书签"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 200
+  },
+  "right": {
+    "id": "5560a095dfe15e30",
+    "type": "split",
+    "children": [
+      {
+        "id": "3abc95920f35ab93",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "450133ae4cdefb50",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "daily/tasks/编译器.md",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "编译器 的反向链接列表"
+            }
+          },
+          {
+            "id": "e2662b0804acf6ca",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "daily/tasks/编译器.md",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "编译器 的出链列表"
+            }
+          },
+          {
+            "id": "47bd04069ce3f20c",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "标签"
+            }
+          },
+          {
+            "id": "08f2daac98a29f58",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "添加笔记属性"
+            }
+          },
+          {
+            "id": "7069bc7d3ee50bf2",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "daily/tasks/编译器.md",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "编译器 的大纲"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:打开快速切换": false,
+      "graph:查看关系图谱": false,
+      "canvas:新建白板": false,
+      "daily-notes:打开/创建今天的日记": false,
+      "templates:插入模板": false,
+      "command-palette:打开命令面板": false,
+      "bases:新建数据库": false
+    }
+  },
+  "active": "d77272dff92bdacd",
+  "lastOpenFiles": [
+    "sync_notes.sh",
+    "daily/2026/03/2026-03-31.md",
+    "daily/tasks/编译器.md",
+    "daily/tasks",
+    "daily/template.md",
+    "daily/2026/03",
+    "daily/2026",
+    "mlir/0. overview.md",
+    "2026-03-31.md",
+    "daily",
+    "mlir/1. indirect_mem.md",
+    "mlir/simd_index_select.svg",
+    "mlir/classview.drawio.svg",
+    "mlir/simd_index_select.drawio.svg",
+    "未命名.canvas",
+    "未命名.base"
+  ]
+}
