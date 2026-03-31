@@ -43,7 +43,8 @@ class TestOnnxOps(TestCase):
                               opset_version=11,
                               operator_export_type=OPERATOR_EXPORT_TYPE,
                               input_names=input_names,
-                              output_names=output_names)
+                              output_names=output_names,
+                              dynamo=False,)
 
     @unittest.skip("skip now")
     def test_wrapper_npu_one_hot(self):
