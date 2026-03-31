@@ -180,6 +180,10 @@ NpuIPCSentData::NpuIPCSentData(
     //  [i.record() for i in a]
     //  ```
     //
+    c10::DeviceIndex device_index = device.index();
+    if (device.is_cpu()) {
+        device_index = c10_npu::current_device();
+    }
     if (c10_npu::acl::IsSupportIpcEvent() &&
         npu_ipc_global_entities.sync_events_used_.load() < NPU_IPC_MAXIMUM_EVENTS_TO_USE) {
         // More efficient would be to create event inside of main thread (at
@@ -188,10 +192,10 @@ NpuIPCSentData::NpuIPCSentData(
         // this event will consequently wait for (uselessly).
         npu_ipc_global_entities.sync_events_used_++;
         event_ = c10_npu::NPUEvent(ACL_EVENT_IPC);
-        event_.record(c10_npu::getCurrentNPUStream(device.index()));
+        event_.record(c10_npu::getCurrentNPUStream(device_index));
         event_sync_required_ = true;
     } else {
-        auto stream = c10_npu::getCurrentNPUStream(device.index());
+        auto stream = c10_npu::getCurrentNPUStream(device_index);
         c10_npu::stream_synchronize(stream);
         event_sync_required_ = false;
     }
