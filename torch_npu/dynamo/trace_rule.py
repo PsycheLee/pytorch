@@ -32,6 +32,7 @@ torch_non_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu.memory.reset_max_memory_cached",
         "torch.npu.memory.reset_peak_host_memory_stats",
         "torch.npu.memory.reset_peak_memory_stats",
+        "torch.npu.memory.get_per_process_memory_fraction",
         "torch.npu.memory.set_per_process_memory_fraction",
         "torch.npu.random.manual_seed_all",
         "torch.npu.random.manual_seed",
@@ -47,6 +48,7 @@ torch_non_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu.is_initialized",
         "torch.npu._get_current_allocator",
         "torch.npu.is_bf16_supported",
+        "torch.npu.memory._get_current_allocator",
     ],
     TorchInGraphFunctionVariable,
 )
@@ -67,9 +69,11 @@ torch_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch_npu._C._npu_resetPeakMemoryStats",
         "torch_npu._C._npu_set_sync_debug_mode",
         "torch_npu._C._npu_setDevice",
+        "torch_npu._C._npu_getMemoryFraction",
         "torch_npu._C._npu_setMemoryFraction",
         "torch_npu._C._npu_synchronize",
         "torch_npu._C._npu_resetAccumulatedMemoryStats",
+        "torch_npu._C._npu_setStream",
     ],
     TorchInGraphFunctionVariable,
 )
@@ -89,6 +93,7 @@ def _patch_npu_trace_rules():
     torch._dynamo.trace_rules.torch_name_rule_map.append(skip_functions_npu)
     torch_module.constant_fold_functions[torch.npu.current_device] = True
     torch_module.constant_fold_functions[torch.npu.get_device_properties] = True
+    torch_module.constant_fold_functions_need_guards[torch.npu.current_device] = True
     torch_module.constant_fold_functions[torch.npu.is_available] = True
     common_constant_types.add(torch_npu._C._NPUDeviceProperties)
 
