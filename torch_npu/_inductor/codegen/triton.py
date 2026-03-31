@@ -890,6 +890,11 @@ class NPUIndexTritonKernel(TritonKernel):
             "npu_kernel_type": str(self.npu_kernel_type),
             "traced_graph_hash": "TRACED_GRAPH_HASH",
             "traced_graph_dir": "TRACED_GRAPH_DIR",
+            "store_cubin": config.triton.store_cubin,
+            "force_disable_caches": config.force_disable_caches,
+            "profile_bandwidth_with_do_bench_using_profiling": config.profile_bandwidth_with_do_bench_using_profiling,
+            "npu_kernel_type": str(self.npu_kernel_type),
+            "are_deterministic_algorithms_enabled": torch.are_deterministic_algorithms_enabled(),
             **TritonKernel.inductor_meta_common()
         }
         return inductor_meta
