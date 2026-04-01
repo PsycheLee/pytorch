@@ -32,6 +32,7 @@ Inductor Autotune通过编译选项在生成不同的算子进行自动选择，
 2. fallback模式：
 关闭离散访存，离散访存类的算子进行fallback处理。
 
+![test](./arch.drawio.svg)
 
 ## 使用案例
 以`embedding+sum`融合算子为例，介绍离散访存特性的使用方法。
