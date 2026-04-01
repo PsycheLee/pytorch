@@ -961,10 +961,10 @@ aclError AclStressDetect(int32_t deviceId, void *workspace, size_t workspaceSize
     return func(deviceId, workspace, workspaceSize);
 }
 
-aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version)
+aclError AclsysGetCANNVersion(aclCANNPackageNamePta name, aclCANNPackageVersionPta *version)
 {
     ACL_CALL_LOG("aclsysGetCANNVersion", "name=" << name << ", version=" << version);
-    using aclsysGetCANNVersionFunc = aclError(*)(aclCANNPackageName, aclCANNPackageVersion *);
+    using aclsysGetCANNVersionFunc = aclError(*)(aclCANNPackageNamePta, aclCANNPackageVersionPta *);
     static aclsysGetCANNVersionFunc func = nullptr;
     if (func == nullptr) {
         func = (aclsysGetCANNVersionFunc)GET_FUNC(aclsysGetCANNVersion);
