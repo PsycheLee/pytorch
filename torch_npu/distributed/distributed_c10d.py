@@ -386,6 +386,8 @@ def _trigger_rendezvous_decorator(func):
 
 
 def _destructor_process_group():
+    # tests may replace `torch.distributed.distributed_c10d._world`.Re-read it at runtime
+    _world = dist_c10d._world
     _update_default_pg(None)
     _world.pg_map.clear()
     _world.pg_names.clear()
@@ -428,7 +430,7 @@ def _patched_new_process_group_helper(
 
     This function is called with ``global_ranks_in_group == []`` for the default group.
     """
-    global _world
+    _world = dist_c10d._world
 
     if group_name in _world.pg_names.values():
         raise ValueError(
