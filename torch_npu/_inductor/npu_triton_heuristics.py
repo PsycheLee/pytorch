@@ -1350,9 +1350,9 @@ def brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta) -> List[Conf
     except ValueError:
         max_num = -1
     
-    if max_num > 0:
+    if max_num > 0 and len(configs) > max_num:
         configs = configs[-1 * max_num:]
-        logging.info("[%s], prune tiling configs to [%s]",
+        logging.debug("[%s], prune tiling configs to [%s]",
                     inductor_meta["kernel_name"],
                     len(configs))
     return configs
