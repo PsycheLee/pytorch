@@ -220,7 +220,7 @@ aclError AclrtGetLastError(aclrtLastErrLevel flag);
 
 aclError AclrtPeekAtLastError(aclrtLastErrLevel flag);
 
-aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version);
+aclError AclsysGetCANNVersion(aclCANNPackageNamePta name, aclCANNPackageVersionPta *version);
 
 aclError AclsysGetVersionStr(char *pkgName, char *versionStr);
 
