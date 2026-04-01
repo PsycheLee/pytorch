@@ -33,15 +33,15 @@ constexpr size_t validLength2 = 2;
 constexpr size_t validLength4 = 4;
 constexpr size_t validLength5 = 5;
 
-std::unordered_map<std::string, aclCANNPackageName> packageNameMap = {
-    {"CANN", ACL_PKG_NAME_CANN},
-    {"RUNTIME", ACL_PKG_NAME_RUNTIME},
-    {"COMPILER", ACL_PKG_NAME_COMPILER},
-    {"HCCL", ACL_PKG_NAME_HCCL},
-    {"TOOLKIT", ACL_PKG_NAME_TOOLKIT},
-    {"OPP", ACL_PKG_NAME_OPP},
-    {"OPP_KERNEL", ACL_PKG_NAME_OPP_KERNEL},
-    {"DRIVER", ACL_PKG_NAME_DRIVER}
+std::unordered_map<std::string, aclCANNPackageNamePta> packageNameMap = {
+    {"CANN", ACL_PKG_NAME_CANN_PTA},
+    {"RUNTIME", ACL_PKG_NAME_RUNTIME_PTA},
+    {"COMPILER", ACL_PKG_NAME_COMPILER_PTA},
+    {"HCCL", ACL_PKG_NAME_HCCL_PTA},
+    {"TOOLKIT", ACL_PKG_NAME_TOOLKIT_PTA},
+    {"OPP", ACL_PKG_NAME_OPP_PTA},
+    {"OPP_KERNEL", ACL_PKG_NAME_OPP_KERNEL_PTA},
+    {"DRIVER", ACL_PKG_NAME_DRIVER_PTA}
 };
 
 const std::unordered_set<std::string> pkgNameV2Map = {
@@ -458,8 +458,8 @@ std::string GetCANNVersion(const std::string& module)
     }
     std::string module_version = "";
     if (find_module != packageNameMap.end()) {
-        aclCANNPackageVersion version;
-        aclCANNPackageName name = find_module->second;
+        aclCANNPackageVersionPta version;
+        aclCANNPackageNamePta name = find_module->second;
         aclError ret = c10_npu::acl::AclsysGetCANNVersion(name, &version);
         if (ret == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
             ASCEND_LOGW("Failed to find function aclsysGetCANNVersion.");
