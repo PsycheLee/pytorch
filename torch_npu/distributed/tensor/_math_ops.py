@@ -715,20 +715,17 @@ def custom_KLDivLoss_forward_strategy(x, target, reduction=_Reduction.get_enum("
                 [Shard(dim)],
                 [Shard(dim), Shard(dim), None, None]
             )
-            acceptable_shardings.append(shard_strategy)
         elif reduction == _Reduction.get_enum("mean") and x.shape[dim] % x.mesh.size(0) == 0:
             shard_strategy = (
                 [Partial("avg")],
                 [Shard(dim), Shard(dim), None, None]
             )
-            acceptable_shardings.append(shard_strategy)
         # The int value of batchmean is the same as that of sum
         elif reduction == _Reduction.get_enum("sum"):
             shard_strategy = (
                 [Partial("sum")],
                 [Shard(dim), Shard(dim), None, None]
             )
-            acceptable_shardings.append(shard_strategy)
         else:
             logger.warning(
                 "%d is not a valid value for reduction. "
@@ -736,6 +733,7 @@ def custom_KLDivLoss_forward_strategy(x, target, reduction=_Reduction.get_enum("
                 reduction
             )
             return acceptable_shardings
+        acceptable_shardings.append(shard_strategy)
 
     return acceptable_shardings
 
@@ -764,14 +762,12 @@ def custom_KLDivLoss_backward_strategy(grad_out, x, target, reduction=_Reduction
                 [Shard(dim)],
                 [Shard(dim), Shard(dim), Shard(dim), None, None]
             )
-            acceptable_shardings.append(shard_strategy)
         # The int value of batchmean is the same as that of sum
         elif reduction == _Reduction.get_enum("sum"):
             shard_strategy = (
                 [Shard(dim)],
                 [Replicate(), Shard(dim), Shard(dim), None, None]
             )
-            acceptable_shardings.append(shard_strategy)
         else:
             if reduction != _Reduction.get_enum("mean"):
                 logger.warning(
@@ -780,6 +776,6 @@ def custom_KLDivLoss_backward_strategy(grad_out, x, target, reduction=_Reduction
                     reduction
                 )
             return acceptable_shardings
+        acceptable_shardings.append(shard_strategy)
 
     return acceptable_shardings
-
