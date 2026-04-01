@@ -23,6 +23,7 @@
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
+#include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "NPUBlockHandle.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
@@ -2150,6 +2151,26 @@ public:
             // NOLINTNEXTLINE(clang-analyzer-deadcode.DeadStores)
             bool inserted = graph_pools_freeable.insert({ mempool_id, it->second.get() }).second;
             TORCH_INTERNAL_ASSERT(inserted);
+            // When PYTORCH_NO_NPU_MEMORY_CACHING=1, align graph semantics with eager "no cache"
+            // as much as graph replay allows: keep addresses stable for the graph lifetime,
+            // but release physical memory promptly when the graph (pool) is destroyed.
+            //
+            // NOTE: We must not call aclrtFree while any capture is underway, because
+            // allocator event processing and/or runtime restrictions can make this unsafe.
+            // In that case, we fall back to the existing behavior (defer to later cache flush).
+            if (c10_npu::option::OptionsManager::CheckForceUncached() && captures_underway.empty()) {
+                const std::shared_ptr<c10::GatheredContext> no_ctx = nullptr;
+                release_blocks(it->second->small_blocks, no_ctx, true);
+                release_blocks(it->second->large_blocks, no_ctx, true);
+
+                if (it->second->npuMalloc_count == 0) {
+                    // Pool is fully released; remove bookkeeping immediately.
+                    auto erase_count = graph_pools.erase(mempool_id);
+                    TORCH_INTERNAL_ASSERT(erase_count == 1);
+                    auto freeable_erase = graph_pools_freeable.erase(mempool_id);
+                    TORCH_INTERNAL_ASSERT(freeable_erase == 1);
+                }
+            }
         }
     }
 
@@ -3534,7 +3555,12 @@ public:
         void (*deleteFunc)(void *) = &local_raw_delete;
 
         if (size != 0) {
-            if (c10_npu::option::OptionsManager::CheckForceUncached()) {
+            const bool force_uncached = c10_npu::option::OptionsManager::CheckForceUncached();
+            const bool is_capturing = (c10_npu::currentStreamCaptureStatus() != c10_npu::CaptureStatus::None);
+            // During graph capture, we must keep address stability for replay, and must avoid
+            // sync + raw aclrtMalloc/aclrtFree behavior. Therefore, even if force_uncached is
+            // enabled, capture allocations should go through the caching allocator (private pool).
+            if (force_uncached && !is_capturing) {
                 deleteFunc = &uncached_delete;
                 size_t alloc_size = size + 32;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
@@ -3564,7 +3590,12 @@ public:
 
         size_t aligned = base_addr_aligned_kb * 1024;
         if (size != 0) {
-            if (c10_npu::option::OptionsManager::CheckForceUncached()) {
+            const bool force_uncached = c10_npu::option::OptionsManager::CheckForceUncached();
+            const bool is_capturing = (c10_npu::currentStreamCaptureStatus() != c10_npu::CaptureStatus::None);
+            // During graph capture, we must keep address stability for replay, and must avoid
+            // sync + raw aclrtMalloc/aclrtFree behavior. Therefore, even if force_uncached is
+            // enabled, capture allocations should go through the caching allocator (private pool).
+            if (force_uncached && !is_capturing) {
                 deleteFunc = &uncached_delete;
                 size_t alloc_size = size + 32 + aligned;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&realPtr, alloc_size,
@@ -3581,7 +3612,12 @@ public:
 
     c10::DeleterFnPtr raw_deleter() const override
     {
-        if (c10_npu::option::OptionsManager::CheckForceUncached()) {
+        const bool force_uncached = c10_npu::option::OptionsManager::CheckForceUncached();
+        const bool is_capturing = (c10_npu::currentStreamCaptureStatus() != c10_npu::CaptureStatus::None);
+        // During graph capture, we must keep address stability for replay, and must avoid
+        // sync + raw aclrtMalloc/aclrtFree behavior. Therefore, even if force_uncached is
+        // enabled, capture allocations should go through the caching allocator (private pool).
+        if (force_uncached && !is_capturing) {
             return &uncached_delete;
         } else {
             return &local_raw_delete;
