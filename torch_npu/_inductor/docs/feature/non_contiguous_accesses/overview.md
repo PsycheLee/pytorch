@@ -25,12 +25,12 @@ tmp1 = tl.load(in_ptr1 + (x1 + 128*tmp0), y0_mask & x1_mask)
 如果在Inductor中生成了间接访存的IR，inductor则需要将该Kernel标记为需要使用间接访存相关算子。对于间接访存相关的算子，由于存在多种不同的Codegen以及Autotune逻辑，使用环境变量进行控制。
 1. simd_simt_mix模式：
 该情况算子在底层编译器存在3种处理方案：
-SIMT模板方案：整体kernel为SIMD与SIMT混合的实现方案，对于算子中存在间接访存的load、store使用CCE模板算子通过SIMT实现，其余代码部分使用SIMD进行编译实现，可以同时利用SIMT离散访存和SIMD的计算能力。
-SIMD甜点方案：整体kernel为SIMD的实现方案，对于存在间接访存的算子在ta层进行SIMD优化。
++ SIMT方案：整体kernel为SIMT硬件实现。
++ SIMT模板方案：整体kernel为SIMD与SIMT混合的实现方案，对于算子中存在间接访存的load、store使用CCE模板算子通过SIMT实现，其余代码部分使用SIMD进行编译实现，可以同时利用SIMT离散访存和SIMD的计算能力。
++ SIMD甜点方案：整体kernel为SIMD的实现方案，对于存在间接访存的算子在ta层进行SIMD优化。
 Inductor Autotune通过编译选项在生成不同的算子进行自动选择，将单测性能最优的算子作为整网中运行的算子。
-2.  simt_template模式：
-对于满足index_select，index_put，gather，scatter内存语义的间接访存类算子会生成定制拓展的OP，其他间接访存通过IndirectLoad、IndirectStore生成load、store DSL实现，这些间接访存OP通过CCE算子使用SIMT实现，其余代码部分使用SIMD进行编译。
-![test](./arch.drawio.svg)
+2. fallback模式：
+关闭离散访存，离散访存类的算子进行fallback处理。
 
 
 ## 使用案例
