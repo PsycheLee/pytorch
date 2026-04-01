@@ -94,29 +94,29 @@ ACL_FUNC_VISIBILITY const char *aclGetRecentErrMsg();
  * @ingroup AscendCL
  * @brief enum for CANN package name
  */
-typedef enum aclCANNPackageName {
-    ACL_PKG_NAME_CANN,
-    ACL_PKG_NAME_RUNTIME,
-    ACL_PKG_NAME_COMPILER,
-    ACL_PKG_NAME_HCCL,
-    ACL_PKG_NAME_TOOLKIT,
-    ACL_PKG_NAME_OPP,
-    ACL_PKG_NAME_OPP_KERNEL,
-    ACL_PKG_NAME_DRIVER
-} aclCANNPackageName;
+typedef enum aclCANNPackageNamePta {
+    ACL_PKG_NAME_CANN_PTA,
+    ACL_PKG_NAME_RUNTIME_PTA,
+    ACL_PKG_NAME_COMPILER_PTA,
+    ACL_PKG_NAME_HCCL_PTA,
+    ACL_PKG_NAME_TOOLKIT_PTA,
+    ACL_PKG_NAME_OPP_PTA,
+    ACL_PKG_NAME_OPP_KERNEL_PTA,
+    ACL_PKG_NAME_DRIVER_PTA
+} aclCANNPackageNamePta;
 
 /**
  * @ingroup AscendCL
  * @brief struct for storaging CANN package version
  */
-typedef struct aclCANNPackageVersion {
+typedef struct aclCANNPackageVersionPta {
     char version[ACL_PKG_VERSION_MAX_SIZE];
     char majorVersion[ACL_PKG_VERSION_PARTS_MAX_SIZE];
     char minorVersion[ACL_PKG_VERSION_PARTS_MAX_SIZE];
     char releaseVersion[ACL_PKG_VERSION_PARTS_MAX_SIZE];
     char patchVersion[ACL_PKG_VERSION_PARTS_MAX_SIZE];
     char reserved[ACL_PKG_VERSION_MAX_SIZE];
-} aclCANNPackageVersion;
+} aclCANNPackageVersionPta;
 
 /**
  * @ingroup AscendCL
@@ -127,7 +127,7 @@ typedef struct aclCANNPackageVersion {
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval ACL_ERROR_INVALID_FILE Failure
  */
-ACL_FUNC_VISIBILITY aclError aclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version);
+ACL_FUNC_VISIBILITY aclError aclsysGetCANNVersionPta(aclCANNPackageNamePta name, aclCANNPackageVersionPta *version);
 
 #ifdef __cplusplus
 }
