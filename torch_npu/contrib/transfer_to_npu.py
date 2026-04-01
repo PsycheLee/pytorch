@@ -16,7 +16,7 @@ from torch.utils import cpp_extension
 from torch.autograd.profiler_util import Kernel
 from torch_npu.utils import _dynamo
 import torch_npu
-
+ 
 try:
     from packaging.version import Version as Version
 except ImportError:
