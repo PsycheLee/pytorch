@@ -165,17 +165,6 @@ def _apply_patches(monkey_patches):
             setattr(dest_module, attr, getattr(patch, attr))
 
 
-_original_untyped_storage_new = torch.UntypedStorage.__new__
-
-def _npu_untyped_storage(cls, *args, **kwargs):
-    if kwargs.get('device') is not None and kwargs['device'] != 'cpu' and args and args[0] == 0:
-        return torch.tensor([], device=kwargs['device']).untyped_storage()
-    return _original_untyped_storage_new(cls, *args, **kwargs)
-
-def _apply_untyped_storage_patch():
-    torch.UntypedStorage.__new__ = _npu_untyped_storage
-
-
 def _apply_sharded_grad_scaler_patch():
     torch.distributed.fsdp.sharded_grad_scaler.ShardedGradScaler = _ShardedGradScaler
 
@@ -200,7 +189,6 @@ def _apply_class_patches():
     _apply_fsdp_patch()
     _apply_npugraph_tree_methods()
     npu_patch_meta()
-    _apply_untyped_storage_patch()
 
 
 def _apply_distributed_methods_patch():
