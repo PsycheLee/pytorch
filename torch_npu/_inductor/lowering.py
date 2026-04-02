@@ -348,11 +348,7 @@ def _register_npu_inductor_fallbacks():
         if should_use_template():
             return lowering_index_select(weight, 0, indices, 'embedding', new_graph, node_name)
         return lowering.embedding(weight, indices)
-    
-    @make_pointwise    
-    def pow_native(a, b):
-        return ops.pow(a, b)
-    
+
     fallback_pow_tensor_tensor = fallback_handler(
         aten.pow.Tensor_Tensor, add_to_fallback_set=False    
     )
