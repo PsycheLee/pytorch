@@ -43,7 +43,7 @@ Ascend910_9391 = 250
 # unit byte 
 npu_block = 32
 
-inductor_config.max_fusion_size = os.getenv("INDUCTOR_ASCEND_MAX_FUSION_SIZE", 64)
+inductor_config.max_fusion_size = int(os.getenv("INDUCTOR_ASCEND_MAX_FUSION_SIZE", 64))
 
 # For debug
 class aot_inductor:
