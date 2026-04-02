@@ -2033,6 +2033,12 @@
   "torch_npu.npu.NPUGraph.debug_dump": {
     "signature": "(self, debug_path)"
   },
+  "torch_npu.npu.super_kernel_scope_begin": {
+    "signature": "(scope_name: Optional[str] = None)"
+  },
+  "torch_npu.npu.super_kernel_scope_end": {
+    "signature": "(scope_name: Optional[str] = None)"
+  },
   "torch_npu.npu.NPUGraph.super_kernel_optimize": {
     "signature": "(self, optimize_options=None, debug_options=None)"
   },
@@ -2053,6 +2059,12 @@
   },
   "torch_npu.npu.graphs.NPUGraph.debug_dump": {
     "signature": "(self, debug_path)"
+  },
+  "torch_npu.npu.graphs.super_kernel_scope_begin": {
+    "signature": "(scope_name: Optional[str] = None)"
+  },
+  "torch_npu.npu.graphs.super_kernel_scope_end": {
+    "signature": "(scope_name: Optional[str] = None)"
   },
   "torch_npu.npu.graphs.NPUGraph.super_kernel_optimize": {
     "signature": "(self, optimize_options=None, debug_options=None)"
@@ -2118,7 +2130,7 @@
     "signature": "(self, other, offset1, offset2, c1_len)"
   },
   "torch_npu.npu_format_cast": {
-    "signature": "(self, acl_format, customize_dtype=None)"
+    "signature": "(self, acl_format, *, customize_dtype=None)"
   },
   "torch_npu.npu_fused_attention_score": {
     "signature": "(query_layer, key_layer, value_layer, attention_mask, scale, keep_prob, query_transpose=False, key_transpose=False, bmm_score_transpose_a=False, bmm_score_transpose_b=False, value_transpose=False, dx_transpose=False)"
