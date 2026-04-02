@@ -616,7 +616,7 @@ class NPUIndexTritonKernel(TritonKernel):
         # dense_size_list() orders dims according to reversed(golden_var_list),
         # i.e. the i-th size corresponds to reversed(golden_var_list)[i].
         _ = self.dense_size_list()
-        golden = list(self.golden_var_list or [])
+        golden = list(self.get_reduction_layout_var_list())
         dense_vars = list(reversed(golden))
         reduction_dims = [
             i
@@ -1482,6 +1482,17 @@ class NPUIndexTritonKernel(TritonKernel):
         sorted_keys = [key for key, _ in sorted_items]
         return sorted_keys
 
+    def get_reduction_layout_var_list(self):
+        if self.numof_reduction_axis() > 1:
+            stride_sorted_var_list = self.parse_golden_from_load_store_index()
+            if stride_sorted_var_list:
+                return tuple(stride_sorted_var_list)
+        if not self.golden_var_list:
+            self.select_golden_varlist()
+        if self.golden_var_list:
+            return tuple(self.golden_var_list)
+        return tuple([x.symbol() for x in self.tiling_axis]) if self.tiling_axis else ()
+
     def load_store_index_in_all_tiling_list(self):
         res = False
         for index in self.load_store_indexing:
@@ -1731,7 +1742,8 @@ class NPUIndexTritonKernel(TritonKernel):
 
         def get_reduction_axis():
             reduce_dim = self.reduction_dim()
-            axis_key = self.golden_var_list[::-1][reduce_dim]
+            reduction_layout_var_list = self.get_reduction_layout_var_list()
+            axis_key = reduction_layout_var_list[::-1][reduce_dim]
             reduced_axis = self.range_tree_nodes[axis_key]
             return reduced_axis
 

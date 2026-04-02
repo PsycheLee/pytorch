@@ -251,8 +251,9 @@ class ReductionAnalysis:
         return shape_str
 
     def dense_size_list(self) -> List[str]:
-        sizes = ["1"] * len(self.kernel.golden_var_list)
-        for i, axis in enumerate(self.kernel.golden_var_list):
+        reduction_layout_var_list = self.kernel.get_reduction_layout_var_list()
+        sizes = ["1"] * len(reduction_layout_var_list)
+        for i, axis in enumerate(reduction_layout_var_list):
             if axis.name[0] != 'r' or self.kernel.inside_reduction:
                 sizes[i] = f"{axis.name.upper()}BLOCK_SUB"
         sizes = list(reversed(sizes))
@@ -296,8 +297,7 @@ class ReductionAnalysis:
         # Use stride-sorted var list to find reduction dimension
         stride_sorted_var_list = self.kernel.parse_golden_from_load_store_index()
         
-        if not stride_sorted_var_list:
-            # Fallback to golden_var_list
+        if not stride_sorted_var_list or not any(x.name[0] == 'r' for x in stride_sorted_var_list):
             if not self.kernel.golden_var_list:
                 self.kernel.select_golden_varlist()
             stride_sorted_var_list = list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
