@@ -24,6 +24,10 @@ int Aclshmemx_set_attr_uniqueid_args(int rank_id, int nranks, int64_t local_mem_
 
 int Aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_init_attr_t *attributes);
 
+bool Aclshmemx_init_status_exist();
+
+int Aclshmemx_init_status();
+
 void *Aclshmem_malloc(size_t size);
 
 void Aclshmem_free(void *ptr);
@@ -33,6 +37,12 @@ void *Aclshmem_ptr(void *ptr, int pe);
 bool Aclshmem_finalize_exist();
 
 int Aclshmem_finalize(void);
+
+void MarkAclshmemRuntimeInitialized();
+
+void MarkAclshmemRuntimeFinalized();
+
+bool WasAclshmemRuntimeInitialized();
 
 void Aclshmemx_putmem_on_stream(void *dst, void *src, size_t elem_size, int32_t pe, void *stream);
 

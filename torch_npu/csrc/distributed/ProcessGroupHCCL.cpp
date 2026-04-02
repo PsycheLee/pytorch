@@ -5935,10 +5935,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::barrier(const c10d::BarrierOptions& opts)
 {
     std::vector<at::Device> devices;
-    if (usedDeviceIdxs_.empty()) {
-        auto numNPUs = c10_npu::device_count();
-        int16_t deviceIdx = static_cast<int16_t>(rank_ % std::max(static_cast<int>(numNPUs), 1));
-        devices.push_back(at::Device(c10::DeviceType::PrivateUse1));
+    if (opts.device.has_value()) {
+        devices.push_back(*opts.device);
+    } else if (!opts.device_ids.empty()) {
+        devices.push_back(at::Device(
+            c10::DeviceType::PrivateUse1,
+            static_cast<c10::DeviceIndex>(opts.device_ids[0])));
+    } else if (usedDeviceIdxs_.empty()) {
+        devices.push_back(getDeviceForRank(rank_));
     } else {
         for (auto usedDeviceIdx : usedDeviceIdxs_) {
             devices.push_back(at::Device(c10::DeviceType::PrivateUse1, usedDeviceIdx));

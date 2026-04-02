@@ -1,9 +1,16 @@
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include <atomic>
 
 namespace c10d {
 namespace symmetric_memory {
+
+namespace {
+
+std::atomic<bool> g_aclshmem_runtime_initialized{false};
+
+} // namespace
 
 #undef LOAD_FUNCTION
 #define LOAD_FUNCTION(funcName) \
@@ -14,6 +21,7 @@ namespace symmetric_memory {
 
 REGISTER_LIBRARY(libshmem)
 LOAD_FUNCTION(aclshmemx_set_conf_store_tls)
+LOAD_FUNCTION(aclshmemx_init_status)
 LOAD_FUNCTION(aclshmemx_get_uniqueid)
 LOAD_FUNCTION(aclshmemx_set_attr_uniqueid_args)
 LOAD_FUNCTION(aclshmemx_init_attr)
@@ -22,6 +30,7 @@ LOAD_FUNCTION(aclshmem_free)
 LOAD_FUNCTION(aclshmem_ptr)
 LOAD_FUNCTION(aclshmem_finalize)
 LOAD_FUNCTION(shmem_set_conf_store_tls)
+LOAD_FUNCTION(shmem_init_status)
 LOAD_FUNCTION(shmem_set_attr)
 LOAD_FUNCTION(shmem_get_uniqueid)
 LOAD_FUNCTION(shmem_set_attr_uniqueid_args)
@@ -140,6 +149,36 @@ int Aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_init_at
     return aclshmemx_init_attr_func(bootstrap_flags, attributes);
 }
 
+bool Aclshmemx_init_status_exist()
+{
+    const static bool shmemApiFuncExist = []() -> bool {
+        try {
+            auto func1 = GET_FUNC(aclshmemx_init_status);
+            auto func2 = GET_FUNC(shmem_init_status);
+            return func1 != nullptr || func2 != nullptr;
+        } catch (...) {
+            // libshmem.so not exist
+            return false;
+        }
+    }();
+    return shmemApiFuncExist;
+}
+
+int Aclshmemx_init_status()
+{
+    typedef int (*ShmemApiFunc)(void);
+    static ShmemApiFunc shmem_init_status_func = nullptr;
+    if (shmem_init_status_func == nullptr) {
+        shmem_init_status_func = (ShmemApiFunc)GET_FUNC(aclshmemx_init_status);
+    }
+    if (shmem_init_status_func == nullptr) {
+        shmem_init_status_func = (ShmemApiFunc)GET_FUNC(shmem_init_status);
+    }
+    TORCH_CHECK(shmem_init_status_func, "Failed to find function ",
+        "aclshmemx_init_status or shmem_init_status", PTA_ERROR(ErrCode::NOT_FOUND));
+    return shmem_init_status_func();
+}
+
 void *Aclshmem_malloc(size_t size)
 {
     typedef void* (*ShmemApiFunc)(size_t);
@@ -213,6 +252,21 @@ int Aclshmem_finalize(void)
     TORCH_CHECK(shmem_finalize_func, "Failed to find function ",
         "aclshmem_finalize or shmem_finalize", PTA_ERROR(ErrCode::NOT_FOUND));
     return shmem_finalize_func();
+}
+
+void MarkAclshmemRuntimeInitialized()
+{
+    g_aclshmem_runtime_initialized.store(true, std::memory_order_release);
+}
+
+void MarkAclshmemRuntimeFinalized()
+{
+    g_aclshmem_runtime_initialized.store(false, std::memory_order_release);
+}
+
+bool WasAclshmemRuntimeInitialized()
+{
+    return g_aclshmem_runtime_initialized.load(std::memory_order_acquire);
 }
 
 void Aclshmemx_putmem_on_stream(void *dst, void *src, size_t elem_size, int32_t pe, void *stream)

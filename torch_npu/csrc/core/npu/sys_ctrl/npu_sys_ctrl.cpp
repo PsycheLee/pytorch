@@ -316,9 +316,26 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Finalize()
             NPU_CHECK_WARN(c10_npu::DestroyUsedStreams());
             NPU_CHECK_WARN(c10_npu::ResetUsedDevices());
 #ifndef BUILD_LIBTORCH
-            if (c10d::symmetric_memory::Aclshmem_finalize_exist()) {
-                auto ret = c10d::symmetric_memory::Aclshmem_finalize();
-                ASCEND_LOGI("shmem_finalize emd, ret is %d", ret);
+            if (c10d::symmetric_memory::WasAclshmemRuntimeInitialized() &&
+                c10d::symmetric_memory::Aclshmem_finalize_exist()) {
+                bool should_finalize = false;
+                if (c10d::symmetric_memory::Aclshmemx_init_status_exist()) {
+                    auto shmem_status = c10d::symmetric_memory::Aclshmemx_init_status();
+                    should_finalize =
+                        shmem_status == SHMEM_STATUS_SHM_CREATED ||
+                        shmem_status == SHMEM_STATUS_IS_INITIALIZED;
+                    ASCEND_LOGI("shmem_init_status before finalize is %d, should_finalize=%d",
+                        shmem_status, should_finalize);
+                } else {
+                    ASCEND_LOGW("Skip shmem_finalize because shmem_init_status is unavailable.");
+                }
+                if (should_finalize) {
+                    auto ret = c10d::symmetric_memory::Aclshmem_finalize();
+                    ASCEND_LOGI("shmem_finalize end, ret is %d", ret);
+                } else {
+                    ASCEND_LOGI("Skip shmem_finalize because runtime is not initialized.");
+                }
+                c10d::symmetric_memory::MarkAclshmemRuntimeFinalized();
             }
 #endif
             // Maintain a basic point of view, who applies for the resource, the resource is released by whom.

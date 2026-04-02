@@ -116,6 +116,7 @@ void initialize_npushmem_with_store(
         TORCH_CHECK(status == 0, "shmem_set_attr_uniqueid_args failed, status is ", status, DIST_ERROR(ErrCode::INTERNAL));
         logger->debug("NPUSHMEMSymmetricMemoryAllocator initialize_npushmem_with_store success, rank is %d, world_size is %d.", rank, world_size);
     }
+    c10d::symmetric_memory::MarkAclshmemRuntimeInitialized();
     is_initialized = true;
 }
 
