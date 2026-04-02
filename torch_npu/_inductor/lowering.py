@@ -374,7 +374,7 @@ def _register_npu_inductor_fallbacks():
             else:
                 return fallback_pow_tensor_tensor(a, b)
 
-        return pow_native(a, b)
+        return lowering.pow(a, b)
     
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
