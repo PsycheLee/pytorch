@@ -8,28 +8,29 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
 2. 获取libtorch\_npu源码。
 
     ```bash
-    git clone -b v2.7.1-7.3.0 https://gitcode.com/Ascend/pytorch.git
+    git clone -b v2.7.1-26.0.0 https://gitcode.com/Ascend/pytorch.git
     cd pytorch
     git submodule update --init --recursive
     ```
 
-    以v2.7.1-7.3.0为例，拉取对应Ascend Extension for PyTorch分支代码。请参见《版本说明》中的“[相关产品版本配套说明](../release_notes/release_notes.md#相关产品版本配套说明)”章节下载Ascend Extension for PyTorch其他版本的分支代码。
+    以v2.7.1-26.0.0为例，拉取对应Ascend Extension for PyTorch分支代码。请参见《版本说明》中的“[相关产品版本配套说明](../release_notes/release_notes.md#相关产品版本配套说明)”章节下载Ascend Extension for PyTorch其他版本的分支代码。
 
 3. 执行编译生成libtorch\_npu安装包。
-    > [!NOTE]  
+    > [!NOTE]
+    > 
     > 当前libtorch\_npu默认使用CXX11\_ABI=0，支持配置为CXX11\_ABI=1，命令如下：
->
+    >
     > ```bash
     > export _GLIBCXX_USE_CXX11_ABI=1
-    >   ```
->
+    > ```
+    >
     > 用户可根据实际情况选择ABI版本，要求与PyTorch框架的ABI保持一致。
 
     ```bash
     python3 build_libtorch_npu.py
     ```
 
-    编译时依赖的cmake需为3.18.0版本及以上，可参见[安装3.18.0版本cmake](installing_cmake_3-18-0.md)。
+    编译时依赖的cmake需为3.18.0版本及以上，可参见[安装3.18.4版本cmake](installing_cmake_3-18-4.md)。
 
     默认编译release版本，如需debug版本，添加DEBUG=1环境变量。编译完成后，当前目录下生成libtorch\_npu目录，包含以下文件。
 
@@ -39,7 +40,7 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
 
 ## libtorch推理测试
 
-以Ascend Extension for PyTorch源码仓v2.7.1-7.3.0分支下“pytorch/examples/libtorch\_resnet”模型为例，介绍libtorch推理的快速使用。
+以Ascend Extension for PyTorch源码仓v2.7.1-26.0.0分支下“pytorch/examples/libtorch\_resnet”模型为例，介绍libtorch推理的快速使用。
 
 1. 需提前安装torch、torch\_npu、torchvision、hypothesis、expecttest以及packaging。
     - torch与torch\_npu、torchvision安装请参见[安装PyTorch](installing_PyTorch.md)以及[安装torchvision](installing_torchvision.md)。
@@ -104,8 +105,7 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
     打印以下内容，表示编译成功。
 
     **图 1**  命令回显  
-    ![](../figures/command_output.png "命令回显")
+    ![](figures/command_output.png "命令回显")
 
     > [!NOTE]  
-    >
     > aarch64环境下报torch.libs/\*.so库不存在，请参见[torch.libs/libopenblasp-r0-56e95da7.3.24.so不存在](torch-libs-libopenblasp-r0-56e95da7-3-24-so_not_exist.md)。

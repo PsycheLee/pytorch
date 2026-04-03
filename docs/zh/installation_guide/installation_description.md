@@ -9,7 +9,7 @@
 本文档包含物理机、容器、虚拟机场景下，安装驱动、固件、<term>CANN</term>软件、PyTorch框架和torch\_npu插件的方案，部署架构如[图1](#安装方案图)所示。
 
 **图 1**  安装方案<a id="安装方案图"></a>  
-![](../figures/installation_scheme.png)
+![](figures/installation_scheme.png)
 
 ## 硬件配套和支持的操作系统
 
@@ -26,7 +26,6 @@
 |<term>Atlas 训练系列产品</term>|√|
 
 > [!NOTE]  
->
 > 本节表格中“√”代表支持，“x”代表不支持。
 
 - 各硬件产品对应物理机部署场景支持的操作系统请参考[兼容性查询助手](https://www.hiascend.com/hardware/compatibility)。
@@ -35,4 +34,4 @@
 
 ## 安装方式
 
-本手册提供了二进制软件包、源码编译以及二进制软件包（abi1版本）安装方式，用户可根据实际需求自行选择安装PyTorch框架和torch\_npu插件的方式，不要求两者安装方式统一。
+本手册提供了二进制软件包和源码编译安装方式，用户可根据实际需求自行选择安装PyTorch框架和torch\_npu插件的方式，不要求两者安装方式统一。
