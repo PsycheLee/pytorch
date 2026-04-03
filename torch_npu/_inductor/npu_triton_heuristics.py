@@ -822,10 +822,23 @@ class NPUCachingAutotuner(CachingAutotuner):
             fx_inputs = [fx_args[idx].contiguous() if idx in non_contiguous_indices['inputs'] else \
                              fx_args[idx] for idx in range(num_inputs)]
             if len(mismatch_indices_shapes):
-                for ind, shape in mismatch_indices_shapes.items():
+                ph_nodes = [n for n in model.graph.nodes if n.op == 'placeholder']
+                for ind, transform_type in mismatch_indices_shapes.items():
                     if ind >= num_inputs:
                         break
-                    fx_inputs[ind] = fx_inputs[ind].reshape(shape)
+                    src = fx_inputs[ind]
+                    if ind < len(ph_nodes) and hasattr(ph_nodes[ind].meta.get('val', None), 'shape'):
+                        meta_shape = ph_nodes[ind].meta['val'].shape
+                        target_shape = tuple(
+                            src.shape[j] if isinstance(d, torch.SymInt) else int(d)
+                            for j, d in enumerate(meta_shape)
+                        ) if len(meta_shape) == len(src.shape) else tuple(src.shape)
+                    else:
+                        target_shape = tuple(src.shape)
+                    if transform_type == 'reshape':
+                        fx_inputs[ind] = src.reshape(target_shape)
+                    elif transform_type == 'expand':
+                        fx_inputs[ind] = src.expand(target_shape)
             model_outputs = model.forward(*fx_inputs)
             for idx, (out1, out2) in enumerate(zip(model_outputs, fx_args[num_inputs:(num_inputs + num_outputs)])):
                 out1 = out1.reshape(out2.shape)
