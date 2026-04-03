@@ -43,6 +43,7 @@ from torch._dynamo.testing import collect_results, reduce_to_scalar_loss
 from torch._dynamo.utils import clone_inputs
 try:
     import torch_npu
+    from npu_support import _patch_environment_variables
 except ImportError:
     pass
 from benchmark.userbenchmark.dynamo.dynamobench.torchbench import (
@@ -448,6 +449,7 @@ class TorchBenchmarkRunner(BenchmarkRunner):
 
 def torchbench_main():
     original_dir = setup_torchbench_cwd()
+    _patch_environment_variables()
     logging.basicConfig(level=logging.WARNING)
     warnings.filterwarnings("ignore")
     main(TorchBenchmarkRunner(), original_dir)
