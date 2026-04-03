@@ -16,6 +16,28 @@ log = logging.getLogger(__name__)
 _patch_table = {}
 
 
+def _patch_environment_variables():
+    """Patch to allow configuring torchbenchmark paths from environment variables.
+    
+    This patch modifies the REPO_PATH and DATA_PATH variables in the torchbenchmark
+    module to use values from environment variables if they are set.
+    """
+    import os
+    from pathlib import Path
+    
+    try:
+        import torchbenchmark
+        torchbenchmark_module = sys.modules['torchbenchmark']
+        # Update DATA_PATH if environment variable is set
+        if 'TORCHBENCH_DATA_PATH' in os.environ:
+            new_data_path = Path(os.environ['TORCHBENCH_DATA_PATH'])
+            torchbenchmark_module.DATA_PATH = new_data_path
+            log.info(f"Updated DATA_PATH to: {new_data_path}")
+            
+    except Exception as e:
+        log.warning(f"Failed to patch torchbenchmark environment variables: {e}")
+
+
 def register_patch(*model_names):
     def meta_decorator(fn):
         for model_name in model_names:
@@ -556,6 +578,50 @@ def _patch_model_18():
 @register_patch("torch_multimodal_clip")
 def _patch_model_19():
     try:
+        # Import the model class and necessary modules
+        from torchbenchmark.models.torch_multimodal_clip import Model
+        from torchbenchmark import DATA_PATH
+        from PIL import Image
+        from torchmultimodal.transforms.clip_transform import CLIPTextTransform, CLIPImageTransform
+        from torchmultimodal.models.clip.model import clip_vit_b32
+        from torchmultimodal.modules.losses.contrastive_loss_with_temperature import (
+            ContrastiveLossWithTemperature,
+        )
+    except ImportError:
+        log.warning("from torchmultimodal import Model failed or could not get DATA_PATH from torchbenchmark")
+        return
+        
+    def new_init(self, test, device, batch_size=1, extra_args=[]):
+        super(Model, self).__init__(test=test, device=device, batch_size=batch_size, extra_args=extra_args)
+        
+        # use global DATA_PATH directly instead of local .data folder
+        self.data_folder = str(DATA_PATH)
+        self.image_name = "pizza.jpg"
+        self.image = Image.open(os.path.join(self.data_folder, self.image_name))
+        self.text = ["pizza", "dog"] * 16
+        self.img_transform = CLIPImageTransform(is_train=False)
+        self.text_transform = CLIPTextTransform()
+
+        self.images = [self.image for _ in range(self.batch_size)]
+        self.texts = [self.text for _ in range(self.batch_size)]
+
+        self.image_tensor = self.img_transform(self.images).to(self.device)
+        self.text_tensor = self.text_transform(self.text).to(self.device)
+        self.model = clip_vit_b32()
+        self.model.to(self.device)
+
+        # Create optimizer
+        self.loss_fn = ContrastiveLossWithTemperature()
+        self.optimizer = torch.optim.AdamW(
+            list(self.model.parameters()) + list(self.loss_fn.parameters()),
+            lr=5.0e-4,
+            weight_decay=1.0e-4,
+            eps=1.0e-6,
+        )
+    
+    Model.__init__ = new_init
+
+    try:
         from torchmultimodal.models.clip.text_encoder import CLIPTextEncoder
     except ImportError:
         log.warning("from torchmultimodal.models.clip.text_encoder import CLIPTextEncoder failed")
@@ -650,6 +716,40 @@ def _patch_model_20():
 
     patch_remove_ops_from_generate_list(["aten.cat", "aten.full"])
 
+
+def patch_add_mlir_ops_to_fallback_list(op_names=None):
+    try:
+        import torch
+        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+
+        if not isinstance(anir_config.force_fallback_kernel_names, set):
+            anir_config.force_fallback_kernel_names = set()
+
+        if not op_names:
+            print("[patch] No op names provided, nothing to do.")
+            return
+
+        for name in op_names:
+            anir_config.force_fallback_kernel_names.add(name)
+            print(f"[patch] Successfully added {name} to force_fallback_kernel_names.")
+
+
+    except Exception as e:
+        print(f"[patch] Failed to modify force_fallback_kernel_names: {e}")
+
+
+@register_patch("hf_T5_base")
+def _patch_model_21():
+    # The current operator suffers from severe performance degradation. 
+    # This patch will be removed after the issue is fixed in the future.
+    patch_add_mlir_ops_to_fallback_list(["mlir_fused_add_lt_neg_where_16"])
+
+
+@register_patch("hf_T5_large")
+def _patch_model_22():
+    # The current operator suffers from severe performance degradation. 
+    # This patch will be removed after the issue is fixed in the future.
+    patch_add_mlir_ops_to_fallback_list(["mlir_fused_add_lt_neg_where_17"])
 
 
 def patch_model(model_name):
