@@ -137,7 +137,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 - 废弃：表示该接口自作出废弃声明的版本起停止演进，且在声明一年后可能被移除。
 - 删除：表示该接口在此次版本被移除。
 
-**表 3** Ascend Extension for PyTorch接口变更汇总
+**表 1** Ascend Extension for PyTorch接口变更汇总
 
 <table>
   <thead align="left">
