@@ -11,6 +11,5 @@
 |Ascend Extension for PyTorch|v2.9.0分支请参考《[安全声明](https://gitcode.com/Ascend/pytorch/blob/v2.9.0-26.0.0/SECURITYNOTE.md)》。|
 |scend Extension for PyTorch|v2.10.0分支请参考《[安全声明](https://gitcode.com/Ascend/pytorch/blob/v2.10.0-26.0.0/SECURITYNOTE.md)》。|
 |OpPlugin|请参考《[安全声明](https://gitcode.com/Ascend/op-plugin/blob/26.0.0/docs/zh/SECURITYNOTE.md)》。|
-|Driving SDK|请参考《[安全声明](https://gitcode.com/Ascend/DrivingSDK/blob/master/docs/zh/security/SECURITYNOTE.md)》。|
 |TorchAir|请参考《[安全声明](https://gitcode.com/Ascend/torchair/blob/26.0.0/SECURITY_README.md)》。|
 |Ascend Extension for TensorPipe|请参考《[安全声明](https://gitcode.com/Ascend/Tensorpipe/blob/master/docs/zh/SECURITYNOTE.md)》。|
