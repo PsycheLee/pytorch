@@ -305,3 +305,31 @@ Traceback (most recent call last):
   File "/root/miniconda3/envs/df2.7/lib/python3.9/site-packages/torchnpugen/gen_op_plugin_functions.py", line 41, in main
     for item in old_yaml[key]:
 TypeError: 'NoneType' object is not iterable
+
+
+RuntimeError: One of the differentiated Tensors appears to not have been used in the graph. Set allow_unused=True if this is the desired behavior.
+Warning: since the loaded file is not a zipfile, only "torch.device" and "str" type parameters are currently supported for parameter types of map_location. If parameter types of map_location is "Callable[[torch.Tensor, str], torch.Tensor]" or "Dict[str, str]", which is only support for zipfile, all tensors are currently loaded onto the CPU, which may introduce problems.
+[W309 23:07:54.492135514 compiler_depend.ts:41] Warning: Device do not support double dtype now, dtype cast replace with float. (function operator())
+Traceback (most recent call last):
+  File "/centos/autotest/temu/CombinationTest-master/temu/run_api/run_compare.py", line 542, in get_all_device_output
+    res[i] = br.run()
+             ^^^^^^^^
+  File "/centos/autotest/temu/CombinationTest-master/temu/common/memory_info.py", line 21, in wrapper
+    return func(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/centos/autotest/temu/CombinationTest-master/temu/common/precision_deterministic_switch.py", line 10, in wrapper
+    res = func(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^
+  File "/centos/autotest/temu/CombinationTest-master/temu/run_api/run_base.py", line 79, in run
+    result = rc.run_on_device()
+             ^^^^^^^^^^^^^^^^^^
+  File "/centos/autotest/temu/CombinationTest-master/temu/common/run_case.py", line 434, in run_on_device
+    args_grad = torch.autograd.grad(output_data, self.grad_inputs, self.grad_outputs)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python3.11.4/lib/python3.11/site-packages/torch/autograd/__init__.py", line 515, in grad
+    result = _engine_run_backward(
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python3.11.4/lib/python3.11/site-packages/torch/autograd/graph.py", line 865, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: One of the differentiated Tensors appears to not have been used in the graph. Set allow_unused=True if this is the desired behavior.
