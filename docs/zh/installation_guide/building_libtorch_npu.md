@@ -7,7 +7,7 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
 1. 参见[安装前准备](preparing_installation.md)、[安装PyTorch](installing_PyTorch.md)完成依赖与PyTorch的安装。
 2. 获取libtorch\_npu源码。
 
-    ```bash
+    ```shell
     git clone -b v2.7.1-26.0.0 https://gitcode.com/Ascend/pytorch.git
     cd pytorch
     git submodule update --init --recursive
@@ -20,13 +20,13 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
     > 
     > 当前libtorch\_npu默认使用CXX11\_ABI=0，支持配置为CXX11\_ABI=1，命令如下：
     >
-    > ```bash
+    > ```shell
     > export _GLIBCXX_USE_CXX11_ABI=1
     > ```
     >
     > 用户可根据实际情况选择ABI版本，要求与PyTorch框架的ABI保持一致。
 
-    ```bash
+    ```shell
     python3 build_libtorch_npu.py
     ```
 
@@ -46,7 +46,7 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
     - torch与torch\_npu、torchvision安装请参见[安装PyTorch](installing_PyTorch.md)以及[安装torchvision](installing_torchvision.md)。
     - hypothesis、expecttest、packaging安装可执行如下命令。如果使用非root用户进行安装，需要在命令后加`--user`，例如：**pip3 install expecttest --user**。
 
-        ```bash
+        ```shell
         pip3 install expecttest
         pip3 install packaging
         pip3 install hypothesis
@@ -98,7 +98,7 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
 
     编译与推理脚本可参见“pytorch/ci/**libtorch\_resnet.sh**”，当前提供的脚本已集成了导出torchscript文件、编译与推理部分，执行如下命令编译并推理：
 
-    ```bash
+    ```shell
     bash libtorch_resnet.sh
     ```
 

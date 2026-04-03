@@ -15,7 +15,7 @@
 - **方式一（推荐）：容器场景**
     1. 下载torch\_npu源码。
 
-        ```bash
+        ```shell
         git clone https://gitcode.com/Ascend/pytorch.git -b v2.7.1-26.0.0 --depth 1  
         ```
 
@@ -23,7 +23,7 @@
 
     2. 构建镜像。
 
-        ```bash
+        ```shell
         cd pytorch/ci/docker/{arch} 
         docker build -t manylinux-builder:v1 .
         ```
@@ -34,7 +34,7 @@
 
     3. 进入Docker容器，并将torch\_npu源代码挂载至容器内。
 
-        ```bash
+        ```shell
         docker run -it -v /{code_path}/pytorch:/home/pytorch manylinux-builder:v1 bash
         ```
 
@@ -42,7 +42,7 @@
 
     4. 编译生成二进制安装包。
 
-        ```bash
+        ```shell
         cd /home/pytorch
         bash ci/build.sh --python=3.10
         ```
@@ -51,7 +51,7 @@
 
     5. 在运行环境中安装生成的torch\_npu插件包，如果使用非root用户进行安装，需要在命令后加`--user`。
 
-        ```bash
+        ```shell
         pip3 install --upgrade dist/torch_npu-2.7.1.post2-cp310-cp310-linux_aarch64.whl
         ```
 
@@ -65,7 +65,7 @@
         - openEuler、CentOS、Kylin、BCLinux、UOS V20、AntOS、AliOS、CTyunOS、CULinux、Tlinux、MTOS、vesselOS：
             1. 安装依赖（除gcc和cmake以外）。
 
-                ```bash
+                ```shell
                 yum install -y patch libjpeg-turbo-devel dos2unix openblas git
                 ```
 
@@ -76,7 +76,7 @@
         - Debian、Ubuntu、veLinux：
             1. 安装依赖（除gcc和cmake以外）。
 
-                ```bash
+                ```shell
                 apt-get install -y patch build-essential libbz2-dev libreadline-dev wget curl llvm libncurses5-dev libncursesw5-dev xz-utils tk-dev liblzma-dev m4 dos2unix libopenblas-dev git
                 ```
 
@@ -103,7 +103,7 @@
     2. 编译生成torch\_npu插件的二进制安装包。
         1. 以v2.7.1-26.0.0为例，下载对应的Ascend Extension for PyTorch分支代码并进入插件根目录。
 
-            ```bash
+            ```shell
             git clone -b v2.7.1-26.0.0 https://gitcode.com/Ascend/pytorch.git 
             cd pytorch
             ```
@@ -112,7 +112,7 @@
 
         2. 编译生成二进制安装包。
 
-            ```bash
+            ```shell
             bash ci/build.sh --python=3.10
             ```
 
@@ -120,7 +120,7 @@
 
     3. 安装pytorch/dist目录下生成的插件torch\_npu包，如果使用非root用户安装，需要在命令后加`--user`。
 
-        ```bash
+        ```shell
         pip3 install --upgrade dist/torch_npu-2.7.1.post2-cp310-cp310-linux_aarch64.whl
         ```
 
