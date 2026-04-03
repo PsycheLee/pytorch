@@ -56,6 +56,7 @@ public:
 
     int get_rank() override;
     int get_world_size() override;
+    const std::vector<int>& get_rank_to_global_rank() const;
 
 private:
     std::shared_ptr<NPUSHMEMAllocation> allocation_;
@@ -65,8 +66,8 @@ private:
     int device_idx_;
     int rank_;
     int world_size_;
-    void** buffers_dev_;
-    void** signal_pads_dev_;
+    void** buffers_dev_ = nullptr;
+    void** signal_pads_dev_ = nullptr;
     std::string group_name_;
 
     std::vector<int> rank_to_global_rank_;

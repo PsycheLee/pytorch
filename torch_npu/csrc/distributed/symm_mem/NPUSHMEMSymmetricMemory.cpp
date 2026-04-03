@@ -1,6 +1,8 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/logging/LogContext.h"
+#include <functional>
+#include <numeric>
 #include "torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp"
@@ -130,8 +132,31 @@ at::Tensor NPUSHMEMSymmetricMemory::get_buffer(
     c10::ScalarType dtype,
     int64_t storage_offset)
 {
-    // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support get_buffer" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    TORCH_CHECK(rank >= 0 && rank < world_size_,
+        "NPUSHMEMSymmetricMemory::get_buffer rank out of range, got ", rank,
+        ", world_size is ", world_size_, DIST_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(storage_offset >= 0,
+        "NPUSHMEMSymmetricMemory::get_buffer storage_offset must be non-negative, got ",
+        storage_offset, DIST_ERROR(ErrCode::PARAM));
+
+    const auto element_size = c10::elementSize(dtype);
+    const auto numel = std::accumulate(
+        sizes.begin(),
+        sizes.end(),
+        int64_t{1},
+        std::multiplies<int64_t>());
+    const auto req_size = static_cast<size_t>((numel + storage_offset) * element_size);
+    TORCH_CHECK(req_size <= buffer_size_,
+        "NPUSHMEMSymmetricMemory::get_buffer requested size (", req_size,
+        ") exceeds buffer size (", buffer_size_, ")", DIST_ERROR(ErrCode::PARAM));
+
+    auto* data_ptr = static_cast<uint8_t*>(buffers_.at(rank)) + storage_offset * element_size;
+    auto device = c10::Device(c10::DeviceType::PrivateUse1, device_idx_);
+    auto options = at::TensorOptions().dtype(dtype).device(device);
+    return at::for_blob(data_ptr, sizes)
+        .options(options)
+        .target_device(device)
+        .make_tensor();
 }
 
 at::Tensor NPUSHMEMSymmetricMemory::get_signal_pad(
@@ -146,7 +171,10 @@ at::Tensor NPUSHMEMSymmetricMemory::get_signal_pad(
 
 void NPUSHMEMSymmetricMemory::barrier(int channel, size_t timeout_ms)
 {
-    // to be done
+    (void)channel;
+    (void)timeout_ms;
+    auto& group_info = get_group_info(group_name_);
+    storeExchange.barrier(group_info.store, rank_, world_size_);
 }
 
 void NPUSHMEMSymmetricMemory::put_signal(
@@ -173,6 +201,11 @@ int NPUSHMEMSymmetricMemory::get_rank()
 int NPUSHMEMSymmetricMemory::get_world_size()
 {
     return world_size_;
+}
+
+const std::vector<int>& NPUSHMEMSymmetricMemory::get_rank_to_global_rank() const
+{
+    return rank_to_global_rank_;
 }
 
 void* NPUSHMEMSymmetricMemoryAllocator::alloc(
@@ -208,6 +241,13 @@ void* NPUSHMEMSymmetricMemoryAllocator::alloc(
 void NPUSHMEMSymmetricMemoryAllocator::free(void* ptr)
 {
     logger->debug("NPUSHMEMSymmetricMemoryAllocator free start, ptr is %p", ptr);
+    for (auto it = symm_mems_.begin(); it != symm_mems_.end();) {
+        if (std::get<0>(it->first) == ptr) {
+            it = symm_mems_.erase(it);
+        } else {
+            ++it;
+        }
+    }
     allocations_.erase(ptr);
     logger->debug("NPUSHMEMSymmetricMemoryAllocator free end, ptr is %p", ptr);
 }
@@ -225,8 +265,8 @@ c10::intrusive_ptr<SymmetricMemory> NPUSHMEMSymmetricMemoryAllocator::rendezvous
     void* ptr,
     const std::optional<std::string>& group_name)
 {
-    logger->debug("NPUSHMEMSymmetricMemoryAllocator rendezvous start, ptr is %p, group_name is %s", ptr, (*group_name).c_str());
     TORCH_CHECK(group_name.has_value(), "rendezvous, group_name is invalid.", DIST_ERROR(ErrCode::PARAM));
+    logger->debug("NPUSHMEMSymmetricMemoryAllocator rendezvous start, ptr is %p, group_name is %s", ptr, group_name->c_str());
     {
         auto it = symm_mems_.find(std::make_tuple(ptr, *group_name));
         if (it != symm_mems_.end()) {
@@ -245,8 +285,8 @@ c10::intrusive_ptr<SymmetricMemory> NPUSHMEMSymmetricMemoryAllocator::rendezvous
 
 bool NPUSHMEMSymmetricMemoryAllocator::has_multicast_support(int device_idx)
 {
-    // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemoryAllocator does not support has_multicast_support" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    (void)device_idx;
+    return false;
 }
 
 struct RegisterNPUSHMEMSymmetricMemoryAllocator {
