@@ -40,7 +40,7 @@ c10::intrusive_ptr<c10::StorageImpl> make_npu_storage_impl(
             TORCH_CHECK(allocator != nullptr, "When data_ptr is null and size > 0, allocator must be provided.");
             data_ptr = allocator->allocate(size);
             TORCH_CHECK(data_ptr, "Get data_ptr failed", PTA_ERROR(ErrCode::PARAM));
-        } else if (allocater != nullptr) {
+        } else if (allocator != nullptr) {
             data_ptr = allocator->allocate(size);
         }
     }
