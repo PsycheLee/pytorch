@@ -251,6 +251,21 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         var.mask_vars = indexing.mask_vars
         return var
 
+    @staticmethod
+    def frexp(x):
+        cache_key = f"frexp({x})"
+        cse_val = V.kernel.cse.try_get(cache_key)
+        if cse_val:
+            return cse_val
+
+        mantissa = V.kernel.cse.newvar(dtype=x.dtype)
+        exponent = V.kernel.cse.newvar(dtype=torch.int32)
+        V.kernel.compute.writeline(
+            f"{mantissa}, {exponent} = npu_triton_helpers.frexp({x})"
+        )
+        V.kernel.cse.put(cache_key, (mantissa, exponent))
+        return (mantissa, exponent)
+
 
 def group_fn(self, sizes):
     groups = list()
@@ -2518,6 +2533,12 @@ class NPUIndexTritonKernel(TritonKernel):
 
             @staticmethod
             def cat_store(dst: CSEVariable, src: CSEVariable, size, store_offset_index, output_buffer_index) -> CSEVariable:
+                if self.golden_var_list is None:
+                    indexing = self.indexing(store_offset_index, block_ptr=True)
+                    code = f"tl.store({self.args.output(dst)} + {indexing.index_str}, {src}, None)"
+                    self.stores.writeline(code)
+                    return src
+
                 axis = self.range_tree_nodes[self.golden_var_list[::-1][-1]]
                 axis_name = axis.name
                 line = f"{axis_name}_index_mask_{size} = {axis_name} < {size}"
