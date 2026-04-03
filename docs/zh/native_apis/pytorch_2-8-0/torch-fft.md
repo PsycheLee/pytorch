@@ -2,6 +2,12 @@
 
 > [!NOTE]  
 > 若API“是否支持”为“是”，“限制与说明”为“-”，说明此API和原生API支持度保持一致。
+> 
+> 使用以下接口，需要配置以下信息：
+>
+> `source {CANN包安装路径}/nnal/atb/set_env.sh`
+> 
+> `source {CANN包安装路径}/nnal/asdsip/set_env.sh`
 
 |API名称|是否支持|限制与说明|
 |--|--|--|
