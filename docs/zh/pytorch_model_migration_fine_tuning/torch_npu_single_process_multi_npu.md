@@ -2,7 +2,7 @@
 
 在PyTorch2.1.0及以上版本中，使用torch\_npu可以在一个进程中使用多个device卡，根据指定的device id将任务下发到期望的卡上执行。通过单进程多卡的支撑，在torch\_npu上可以执行更灵活的设备操作。
 
-> [!NOTICE]
+> [!NOTICE] 须知
 >
 > -   用户使用Ascend Extension for PyTorch  6.0.rc3版本配套的驱动（Ascend HDK 24.1.RC3），开启虚拟内存特性时，可以使用单进程多卡特性；用户使用Ascend Extension for PyTorch  6.0.rc3之前版本配套的驱动（Ascend HDK 24.1.RC3之前版本），开启虚拟内存特性时，不能使用单进程多卡特性。配置如下环境变量开启虚拟内存特性：
 >       ```shell

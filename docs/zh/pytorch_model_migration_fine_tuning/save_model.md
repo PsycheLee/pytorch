@@ -32,7 +32,7 @@ PyTorch在训练过程中，通常使用torch.save\(\)来保存Checkpoint文件�
     model.eval()
     ```
 
-    > [!NOTE]
+    > [!NOTE] 说明
     >
     > 保存为后缀是.pth/.pt的文件时，需要提供模型定义文件，否则后续模型无法部署。
 
@@ -68,7 +68,7 @@ PyTorch在训练过程中，通常使用torch.save\(\)来保存Checkpoint文件�
     model.train()
     ```
 
-    > [!NOTICE]
+    > [!NOTICE] 须知
     >
     > 通常情况下，训练图和推理图中对同一个算子处理方式不同（例如BatchNorm和dropout等算子），在输入格式上也有差别。因此在运行推理或导出ONNX模型之前，必须调用model.eval()将dropout和batch normalization层设置为推理模式。
 

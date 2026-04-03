@@ -8,7 +8,7 @@ ONNX是业内目前比较主流的模型格式，广泛用于模型交流及部�
 
 本节主要介绍如何将Checkpoint文件通过torch.onnx.export()接口导出为ONNX模型。
 
-> [!NOTICE]
+> [!NOTICE] 须知
 >
 > 用PyTorch框架导出ONNX模型时，框架中ACL\_OP\_SELECT\_IMPL\_MODE选项默认值为“high\_precision“，ACL\_OP\_SELECT\_IMPL\_MODE详情可参见《CANN  应用开发接口》的“[aclCompileOpt](https://www.hiascend.com/document/detail/zh/canncommercial/850/API/appdevgapi/aclcppdevg_03_1371.html)”章节。用户在使用导出的ONNX模型进行模型转换时，可参见《CANN ATC离线模型编译工具用户指南》中的“[--op\_select\_implmode](https://www.hiascend.com/document/detail/zh/canncommercial/850/devaids/atctool/atlasatcparam_16_0072.html)”章节设置与训练时相同的模式，以避免因模式选择不同而出现的精度或者性能差异。
 > 导出ONNX模型前，需执行如下命令安装ONNX。
@@ -61,7 +61,7 @@ if __name__ == "__main__":
     convert()
 ```
 
-> [!NOTE]
+> [!NOTE] 说明
 > -   在导出ONNX模型之前，必须调用`model.eval()`将dropout和batch normalization层设置为推理模式。
 > -   样例脚本中的model来自于torchvision模块中的定义，用户使用时需自行指定。
 > -   构造输入输出需要对应训练时的输入输出，否则无法正常推理。

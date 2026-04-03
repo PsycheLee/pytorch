@@ -69,7 +69,7 @@
                 export USE_XNNPACK=0 
                 ```
 
-                > [!NOTE]
+                > [!NOTE] 说明
                 >
                 > "/path/to/profile"指后续运行PyTorch时要存储的profile数据文件的路径。
 
@@ -88,7 +88,7 @@
                 export OMP_PROC_BIND=false
                 ```
 
-                > [!NOTE]
+                > [!NOTE] 说明
                 >
                 > OMP\_PROC\_BIND会影响模型运行时的性能，无论是采集还是优化，运行模型前都需确保将该环境变量设置为false。
 
@@ -100,7 +100,7 @@
 
                 根据实际情况操作，正常跑模型即可，基于插桩的二进制在运行时会比正常二进制性能差，无需关注。
 
-                > [!NOTE]
+                > [!NOTE] 说明
                 > 
                 > 毕昇编译的PyTorch须与毕昇编译的torch\_npu配套使用，其他兼容性可参考[表1](comp_opt_intro.md#custom-anchor)。
 

@@ -4,7 +4,7 @@
 
 内存快照的使用方法和案例具体请参考[LINK](https://pytorch.org/docs/2.1/torch_cuda_memory.html#understanding-cuda-memory-usage)。内存快照的API具体用法请参考[LINK](https://pytorch.org/docs/2.1/torch_cuda_memory.html#snapshot-api-reference)。
 
-> [!NOTE]
+> [!NOTE] 说明
 >
 > 在使用支持的API接口时，需要将API名称中的cuda转换为NPU形式才能使用：`torch.cuda.***`变换为`torch_npu.npu.***`。
 

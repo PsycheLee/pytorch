@@ -18,7 +18,7 @@
 
 3.  根据需要的优化类型进行相应编译参数设置并进行编译，LTO和PGO优化可以单独使用，也可以叠加一起使用，当前torch\_npu已支持基于毕昇编译器的编译优化选项。
 
-    > [!NOTE]
+    > [!NOTE] 说明
     > 
     > 使用毕昇编译torch\_npu之前需要先参照[编译优化（PyTorch）](pytorch_comp_opt.md)，用毕昇重新编译PyTorch并安装，然后再编译torch\_npu。
 

@@ -1,6 +1,6 @@
 # 绑核优化
 
-> [!NOTE]
+> [!NOTE] 说明
 >
 > 绑核优化的详细介绍请参考《PyTorch 框架特性指南》中的“[自动绑核](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-7.3.0/docs/zh/framework_feature_guide_pytorch/automatic_core_binding.md)”章节。
 
@@ -40,7 +40,7 @@ export CPU_AFFINITY_CONF=&lt;mode>,npu&lt;value1>:&lt;value2>-&lt;value3>,npu_af
 
 默认不开启绑核功能。如果需要通过绑核提升性能，推荐使用细粒度绑核。
 
-> [!NOTE]
+> [!NOTE] 说明
 > -   NUMA节点对应的CPU核组可以通过命令**lscpu**查看。
 > -   绑核注意虚拟机与物理机的拓扑结构是否一致。默认情况下，npu0或device 0对应的核组是NUMA0；但是Docker等虚拟机环境可能会改变映射关系，推荐根据映射关系自定义绑核范围。
 > -   绑核前会检测绑核区间，如果绑核区间内存在CPU核非亲和，就会判定为线程已有亲和性，则不触发该环境变量对应的绑核。

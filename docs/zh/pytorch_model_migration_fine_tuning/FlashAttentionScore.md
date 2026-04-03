@@ -32,7 +32,7 @@ torch_npu接口：
 torch_npu.npu_fusion_attention(query, key, value, head_num, input_layout, pse=None, padding_mask=None, atten_mask=None, scale=1., keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False, softmax_layout="") -> (Tensor, Tensor, Tensor, Tensor, int, int, int)
 ```
 
-> [!NOTE]
+> [!NOTE] 说明
 >
 > torch_npu接口中的问号表示这个输入参数是可选的。
 
@@ -152,7 +152,7 @@ scaled\_dot\_product\_attention：
                                              scale=scale, atten_mask=atten_mask_npu, sparse_mode=3)[0]
         ```
 
-        > [!NOTE]
+        > [!NOTE] 说明
         >
         > 当替换flash-attention为2.0或之前版本时，应设置sparse\_mode=2；当替换2.1或之后版本时，应设置sparse\_mode=3。
 
@@ -247,7 +247,7 @@ scaled\_dot\_product\_attention：
                      sparse_mode=3)[0]
         ```
 
-        > [!NOTE]
+        > [!NOTE] 说明
         >
         > 当替换flash-attention为2.0或之前版本时，应设置sparse\_mode=2；当替换2.1或之后版本时，应设置sparse\_mode=3。
 
@@ -344,7 +344,7 @@ def forward(q, k, v, drop_mask, atten_mask, pse, scale, keep_prob):
 |5|[13440,16,72]|[13440,16,72]|[13440,16,72]|16|TND|None|2147483647|2147483647|[4480,8960,13440]|[4480,8960,13440]|0|
 
 
-> [!NOTE]
+> [!NOTE] 说明
 > 1.  query/key/value的数据类型为fp16/bf16。
 > 2.  atten\_mask的数据类型为bool/uint8。
 > 3.  case5的actual\_seq\_qlen/actual\_seq\_kvlen是数据类型为int64且shape为\[3,\]的list。

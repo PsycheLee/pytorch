@@ -4,7 +4,7 @@
 
 特征值检测是针对NPU的PyTorch API，作用是检测在训练过程中激活值的梯度特征值是否存在异常。当前仅能识别数据类型为**BF16或FP32**的模型在训练过程中出现的收敛异常。
 
-> [!NOTE]
+> [!NOTE] 说明
 >
 > - PyTorch图模式（TorchAir）不支持此特性。
 > - Ascend Extension for PyTorch7.0.0及之前，可参考Ascend Extension for PyTorch相应版本的资料进行操作。

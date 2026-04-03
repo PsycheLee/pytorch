@@ -16,7 +16,7 @@
 
     该环境变量的实现细节请参考《环境变量参考》中的“[TASK\_QUEUE\_ENABLE](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-7.3.0/docs/zh/environment_variable_reference/TASK_QUEUE_ENABLE.md)”章节。
 
-> [!NOTE]
+> [!NOTE] 说明
 > -   ASCEND\_LAUNCH\_BLOCKING设置为“1”时，task\_queue算子队列关闭，TASK\_QUEUE\_ENABLE设置不生效。
 > -   TASK\_QUEUE\_ENABLE配置为“2”时，由于内存并发，可能导致运行中NPU内存峰值上升。
 

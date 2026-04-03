@@ -5,7 +5,7 @@
 1.  请参见《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/canncommercial/850/softwareinst/instg/instg_0000.html?Mode=PmIns&InstallType=netconda&OS=openEuler&Software=cannToolKit)》（商用版）或《[CANN 软件安装指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/softwareinst/instg/instg_0000.html?Mode=PmIns&InstallType=netconda&OS=openEuler&Software=cannToolKit)》（社区版）手册，安装硬件与OS，NPU驱动和固件以及CANN软件；请参见《[Ascend Extension for PyTorch 软件安装指南](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-7.3.0/docs/zh/installation_guide/installation_description.md)》手册，安装PyTorch框架、torch\_npu插件以及APEX模块（可选）。
 2.  根据实际需求准备模型环境，如conda、docker以及三方库依赖。
 
-    > [!CAUTION]
+    > [!CAUTION] 注意
     > 
     > 分布式训练场景下，HCCL会使用Host服务器的部分端口进行集群信息收集，需要操作系统预留该部分端口。HCCL建议使用60000-60015端口，也可以通过环境变量HCCL\_IF\_BASE\_PORT指定Host网卡起始端口，此场景下需要预留以指定端口起始的16个端口。
     > -   若操作系统端口号预留仅需临时生效，可执行如下命令，临时生效的配置重启后会失效：
@@ -77,7 +77,7 @@
 
 附录[拉起多卡训练脚本示例](launch_multi_gpu_train_demo.md)中，以一个简单模型脚本为样例，展示了每种拉起方式脚本代码的修改方法以及各种拉起方式的适配方法，用户可以参考学习。
 
-> [!NOTE]
+> [!NOTE] 说明
 > -   集合通信存在如下约束：
 > -   数据并行模式中不同device上执行的计算图相同。
 > -   针对<term>Atlas 训练系列产品</term>：AllReduce和reduce\_scatter仅支持int8、int32、float16和float32数据类型。

@@ -16,7 +16,7 @@
 
 1.  在训练脚本中添加from torch_npu.contrib import transfer_to_npu迁移代码。
 
-    > [!NOTE]
+    > [!NOTE] 说明
     > -   仅PyTorch框架下需要添加from torch_npu.contrib import transfer_to_npu代码。
     > -   自动迁移工具与已适配的《[套件与三方库支持清单](https://www.hiascend.com/document/detail/zh/Pytorch/730/modthirdparty/modparts/thirdpart_0003.html)》可能存在功能冲突，若发生冲突，请使用[工具迁移](tool_migration.md)。
 
@@ -37,7 +37,7 @@
         from torch_npu.contrib import transfer_to_npu
         ```
 
-        > [!NOTE]
+        > [!NOTE] **说明：** 
         >
         > PyTorch 2.5.1及之后版本支持设备插件自动加载，无需执行import torch_npu即可使用NPU设备，具体使用方法与限制说明可参见[Autoloading Out-of-Tree Extension](https://docs.pytorch.org/tutorials/unstable/python_extension_autoload.html)。
 

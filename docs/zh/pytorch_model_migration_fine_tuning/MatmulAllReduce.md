@@ -18,7 +18,7 @@ torch\_npu接口：
 torch_npu.npu_mm_all_reduce_base(x1, x2, hcom, *, reduce_op='sum', bias=None, antiquant_scale=None, antiquant_offset=None, x3=None, dequant_scale=None, pertoken_scale=None, comm_quant_scale_1=None, comm_quant_scale_2=None, comm_turn=0, antiquant_group_size=0) -> Tensor
 ```
 
-> [!NOTE]
+> [!NOTE] 说明
 >
 > torch\_npu接口中的问号表示这个输入参数是可选的。
 
@@ -26,7 +26,7 @@ torch_npu.npu_mm_all_reduce_base(x1, x2, hcom, *, reduce_op='sum', bias=None, an
 
 ## 模型中替换代码及算子计算逻辑
 
-> [!NOTE]
+> [!NOTE] 说明
 >
 > 当前仅展示非量化场景替换逻辑，全量化/伪量化场景请参考《API参考》中的“[torch\_npu.npu\_mm\_all\_reduce\_base](https://gitcode.com/Ascend/op-plugin/blob/7.3.0/docs/context/torch_npu-npu_mm_all_reduce_base.md)”章节的“调用示例“。
 

@@ -17,7 +17,7 @@
 -   动态shape网络场景。
 -   开发人员调用集合通信库HCCL的C语言接口进行框架对接的场景，HCCL库的C语言接口可参见《[HCCL集合通信库接口参考](https://www.hiascend.com/document/detail/zh/canncommercial/850/API/hcclapiref/hcclapi_07_0001.html)》。
 
->[!NOTE]
+>[!NOTE] 说明
 >-   该环境变量申请的内存为HCCL独占，不可与其他业务内存复用。
 >-   每个通信域占用“2\*HCCL\_BUFFSIZE”大小的内存，分别用于收发内存。
 >-   该资源按通信域粒度管理，每个通信域独占一组“2\*HCCL\_BUFFSIZE”大小的内存，保证多通信域并发算子互不影响。

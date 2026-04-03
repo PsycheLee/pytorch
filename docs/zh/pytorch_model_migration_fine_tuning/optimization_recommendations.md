@@ -38,7 +38,7 @@
 
     更多虚拟内存的使用请参考《PyTorch 框架特性指南》中的“[虚拟内存](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-7.3.0/docs/zh/framework_feature_guide_pytorch/virtual_memory.md)”章节。
 
-> [!NOTE]
+> [!NOTE] 说明
 >
 > 若同时设置多个参数可以通过逗号分隔，如下所示：
 >```shell
@@ -68,7 +68,7 @@ HCCL通信缓存是一种高性能、高可靠的通信缓存技术，用于提�
 export HCCL_BUFFSIZE=200
 ```
 
-> [!NOTE]
+> [!NOTE] 说明
 >
 > 将HCCL\_BUFFSIZE设置得较小可能导致集群通信速度有严重劣化。
 

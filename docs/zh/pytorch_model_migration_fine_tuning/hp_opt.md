@@ -4,7 +4,7 @@
 
 在Linux操作系统上运行内存需求量较大的应用程序时，由于其采用的默认页面大小为4KB，因而将会产生较多TLB Miss和缺页中断，从而大大影响应用程序的性能。当操作系统使用大页内存时，将会大大减少TLB Miss和缺页中断的数量，显著提高应用程序的性能。大页内存分为两种，一种是标准大页，标准大页适合那些需要高性能和细粒度控制的应用程序，适用于对内存管理和性能有严格要求的场景。另一种是透明大页，透明大页适合那些希望简化配置并自动优化内存使用的应用程序，尤其适用于大多数通用场景，可根据需要来选择开启哪种大页。
 
-> [!NOTICE]
+> [!NOTICE] 须知
 > 
 > malloc使用大页和tmpfs使用大页特性已在openEulerOS、CentOS场景下验证，由于不同OS命令使用上存在差异，无法保证在其他操作系统均能支持。glibc动态库大页特性为openEulerOS自研特性，仅支持openEulerOS，其他操作系统暂不支持。
 
@@ -19,13 +19,13 @@
 |glibc动态库大页|不支持|支持|否|
 
 
-> [!CAUTION]
+> [!CAUTION] 注意
 >
 > 标准大页（HugePages）技术于Linux Kernel 2.6版本被引入到内核，可通过`uname -r`命令确认当前内核版本是否大于2.6。
 
 ### 使能OS开启透明大页内存
 
-> [!CAUTION]
+> [!CAUTION] 注意
 >
 > 开启透明大页前使用“getconf PAGESIZE“检查当前Linux操作系统页大小，若显示“4096“则表明当前操作系统默认使用的4K页内存，建议开启透明大页；若显示“65536“则表明当前操作系统使用的是64K页内存，此时透明大页2MB仅能覆盖32个基础页，无法有效缩小页延迟或者减少TLB miss，建议关闭透明大页。
 
@@ -70,7 +70,7 @@
     echo 512 > /sys/devices/system/node/node1/hugepages/hugepages-2048kB/nr_hugepages
     ```
 
-    > [!NOTE]
+    > [!NOTE] 说明
     > -   采用方法二配置标准大页时，x86和Arm标准大页的配置方式有所不同，Arm机器需要针对NUMA各个节点都配置大页才能保证各个CPU能够访问大页内存池。
     > -   Arm机器若已经确定需要使用哪几个node（例如通过绑核等手段限定使用哪几个node时），可以仅设置需要使用的node节点。
 
@@ -84,7 +84,7 @@
 
 -   永久启用标准大页内存池。
 
-    > [!CAUTION]
+    > [!CAUTION] 注意 
     > 
     > 修改启动项配置属于危险操作，请谨慎修改启动项配置，建议采用临时分配大页的方式申请大页内存池。
 
@@ -104,7 +104,7 @@
         grubby --update-kernel=/boot/vmlinuz-4.18.0-193.el8.aarch64 --args="default_hugepagesz=2M hugepagesz=2M hugepages=5000" 
         ```
 
-        > [!NOTE]
+        > [!NOTE] 说明
         >-   更新对应启动项参数，update-kernel后面的参数即上一步获取的kernel后面对应的字符串。
         >-   default_hugepagesz表示系统默认的大页内存大小，hugepagesz表示系统可选哪些大小的大页，hugepages表示设置每种size的大页最多可申请多少个。
         >-   一般推荐选择2M大小作为大页size，可申请大页内存数量一般建议设置5000以上，内核版本越高需要的大页内存可能也会更高。
@@ -115,7 +115,7 @@
         reboot
         ```
 
-        > [!NOTE]
+        > [!NOTE] 说明 
         >-   申请一定大小的大页内存，相应的OS可用内存大小也会等量减少，建议选取合适的大小，一般设置5000个2M大页即可（申请大页内存大小为各种size的大页内存 \* 大页内存数量之和，以上述例子为例，hugepagesz=2M仅设置了一种size的大页，且hugepages=5000，因此系统会预分配5000 \* 2M = 9.7G）。
         >-   若大页内存数量过小，而开启相关优化手段后，程序可能引起大页内存池内存不够导致进程coredump，可以通过dmesg | tail检查系统日志是否有`PID xxx killed due to inadequate hugepage pool。
         >    ![](./figures/hp_opt_fig_05.png)
@@ -148,7 +148,7 @@ glibc可以通过Tunables参数来设置malloc使用大页，注意该特性对g
 |大于等于2.34|&#8226; 导入环境变量export GLIBC_TUNABLES=glibc.malloc.hugetlb=1，其中1表示glibc的malloc函数会使用透明大页。<br>&#8226; export GLIBC_TUNABLES=glibc.malloc.hugetlb=2，2表示glibc的malloc函数会使用标准大页。|
 
 
-> [!NOTE]
+> [!NOTE] 说明
 >-   如果训练模型场景下，使用标准大页出现报错：Bus error. It is possible that dataloader's workers are out of shared memory. Please try to raise your shared memory limit.，可以尝试使用透明大页规避这个问题。
 >-   若在容器中使用，请先确保容器环境有权限申请大页内存池；低版本glibc（glibc版本低于2.34）采用libhugetlbfs申请大页的方式。
 
@@ -156,7 +156,7 @@ glibc可以通过Tunables参数来设置malloc使用大页，注意该特性对g
 
 tmpfs大页（也称为临时文件系统大页）是指在临时文件系统（tmpfs）中使用的大页内存。tmpfs是一种驻留在内存中的文件系统，用于存储临时数据。使用大页内存可以显著提高某些类型工作负载的性能，特别是那些需要频繁访问大量内存的应用程序。内存文件系统tmpfs可以使用透明大页，使用后程序和动态库会自动在代码段使用大页映射，提升运行性能。
 
-> [!CAUTION]
+> [!CAUTION] 注意
 >
 > 在容器中使用时，需保证容器环境具有挂载tmpfs的权限，或者可以先在宿主机配置好后，容器环境挂载对应tmpfs目录到docker中即可。
 
@@ -204,7 +204,7 @@ tmpfs大页（也称为临时文件系统大页）是指在临时文件系统（
 |OpenEuler|操作系统版本：openEuler-22.03-LTS-SP1、openEuler-22.03-LTS-SP3、openEuler-22.03-LTS-SP4<br>上述OS版本对应软件版本要求均为，glibc版本和glibc-devel版本大于等于2.34-h157 。|
 |EulerOS|操作系统版本：eulerosv2r10、eulerosv2r11、eulerosv2r12、eulerosv2r13<br>&#8226; eulerosv2r10对应glibc和glibc-devel的版本号为大于等于2.28-63.h52。<br>&#8226; eulerosv2r11对应glibc和glibc-devel的版本号为大于等于2.34-70.h8。<br>&#8226; eulerosv2r12对应glibc和glibc-devel的版本号为大于等于2.34-105.h1。<br>&#8226; eulerosv2r13对应glibc和glibc-devel的版本号为大于等于2.34-143.h3。|
 
-> [!CAUTION]
+> [!CAUTION] 注意
 > 
 > 建议采用**rpm -qa glibc**或者**rpm -qa glibc-devel**命令查询当前glibc版本，使用**ldd --version**只能看到glibc上游社区的版本，无法看到OpenEuler发行的h版本号。
 
@@ -257,13 +257,13 @@ yum upgrade glibc glibc-devel
 
         上面图中，LOAD段对应VirtAddr和MemSiz分别为0x0000000000000000和0x0000000001bc47e4，段大小即MemSize为十六进制的0x0000000001bc47e4，转换为十进制之后为29116388字节，进一步计算为27M，超过了2M，因此libtorch_npu.so使用动态库大页可生效。
 
-        >[!NOTE]
+        >[!NOTE] 说明：
         >-   libtorch\_npu.so为Python软件包torch\_npu提供，请先确认当前应用程序是否会使用到该动态库。
         >-   conda环境下，请确保标记的动态库文件为应用程序所使用的动态库文件。
 
     2.  标记动态库。
 
-        > [!CAUTION]
+        > [!CAUTION] 注意
         >
         > hugepageedit工具为glibc-devel包提供的二进制程序，若无此命令请参考上面使用方法中安装glibc-devel包命令。
 
