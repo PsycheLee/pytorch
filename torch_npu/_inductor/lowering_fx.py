@@ -682,7 +682,19 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
     mismatch_indices_shapes = {}
 
     for i in range(len(fx_call_args)):
-        mismatch_indices_shapes[i] = fx_arg_shapes[i]
+        if i < len(fx_arg_shapes):
+            kernel_shape = fx_args[i].shape if i < len(fx_args) and isinstance(fx_args[i], torch.Tensor) else None
+            fx_shape = fx_arg_shapes[i]
+            if kernel_shape is not None and list(kernel_shape) != list(fx_shape):
+                try:
+                    fx_numel = sympy_product(fx_shape)
+                    kernel_numel = sympy_product(kernel_shape)
+                    if V.graph.sizevars.statically_known_equals(fx_numel, kernel_numel):
+                        mismatch_indices_shapes[i] = 'reshape'
+                    else:
+                        mismatch_indices_shapes[i] = 'expand'
+                except Exception:
+                    mismatch_indices_shapes[i] = 'reshape'
 
     return {
         "call_args_mapping": call_args_mapping,
@@ -771,10 +783,23 @@ def run():
 
     fx_inputs = [fx_args[idx].contiguous() if idx in non_contiguous_indices['inputs'] else fx_args[idx] for idx in range(num_inputs)]
     if len(mismatch_indices_shapes):
-        for ind, shape in mismatch_indices_shapes.items():
+        ph_nodes = [n for n in model.graph.nodes if n.op == 'placeholder']
+        for ind, transform_type in mismatch_indices_shapes.items():
             if ind >= num_inputs:
                 break
-            fx_inputs[ind] = fx_inputs[ind].reshape(shape)
+            src = fx_inputs[ind]
+            if ind < len(ph_nodes) and hasattr(ph_nodes[ind].meta.get('val', None), 'shape'):
+                meta_shape = ph_nodes[ind].meta['val'].shape
+                target_shape = tuple(
+                    src.shape[j] if isinstance(d, torch.SymInt) else int(d)
+                    for j, d in enumerate(meta_shape)
+                ) if len(meta_shape) == len(src.shape) else tuple(src.shape)
+            else:
+                target_shape = tuple(src.shape)
+            if transform_type == 'reshape':
+                fx_inputs[ind] = src.reshape(target_shape)
+            elif transform_type == 'expand':
+                fx_inputs[ind] = src.expand(target_shape)
     model_outputs = model.forward(*fx_inputs)
     for idx, (out1, out2) in enumerate(zip(model_outputs, fx_args[num_inputs:(num_inputs + num_outputs)])):
         out1 = out1.reshape(out2.shape)
