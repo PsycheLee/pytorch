@@ -16,20 +16,6 @@ math = tl.math
 
 
 @triton.jit
-def maximum(a, b):
-    return tl.maximum(a, b, tl.PropagateNan.ALL)
-
-
-@triton.jit
-def minimum(a, b):
-    return tl.minimum(a, b, tl.PropagateNan.ALL)
-
-
-triton_helpers.maximum = maximum
-triton_helpers.minimum = minimum
-
-
-@triton.jit
 def frexp(x):
     y = libdevice.ilogb(x) + 1
     exponent = tl.where(x == 0, 0, y)
