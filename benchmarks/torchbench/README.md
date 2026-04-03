@@ -34,26 +34,24 @@
 
 2. 下载数据集可以使用下方URL
     ```
-    https://ossci-datasets.s3.amazonaws.com/torchbench/data/<TARBALL_NAME>
-    ```
-    例如，下载pytorch_stargan_inputs数据集，可以使用
-    ```
+    # 直接访问，即可下载数据集
     https://ossci-datasets.s3.amazonaws.com/torchbench/data/pytorch_stargan_inputs.tar.gz
+    https://ossci-datasets.s3.amazonaws.com/torchbench/data/LearningToPaint_inputs.tar.gz
+    https://ossci-datasets.s3.amazonaws.com/torchbench/data/speech_transformer_inputs.tar.gz
     ```
 
-3. 下载后的数据集放到指定目录下，以pytorch_stargan_inputs.tar.gz为例
+3. 下载后的数据集放到任意目录下，然后使用环境变量`TORCHBENCH_DATASET_DIR`指定数据集目录，运行测试脚本
     ```shell
-    # 创建.data/目录
-    cd ./benchmark/torchbenchmark/data/
-    mkdir .data/
+    # 创建数据集./dataset目录
+    mkdir ./dataset
 
-    # 将数据集移动到./benchmark/torchbenchmark/data/.data目录下
-    cd ../../../
-    cp your/path/to/dataset/pytorch_stargan_inputs.tar.gz ./benchmark/torchbenchmark/data/.data
+    # 将数据集移动到./dataset目录下后，解压数据集
+    tar -xvzf pytorch_stargan_inputs.tar.gz
+    tar -xvzf LearningToPaint_inputs.tar.gz
+    tar -xvzf speech_transformer_inputs.tar.gz
     
-    # 解压数据集
-    cd ./benchmark/torchbenchmark/data/
-    tar -xvzf ./benchmark/torchbenchmark/data/.data/pytorch_stargan_inputs.tar.gz
+    # 使用环境变量，指定数据集目录
+    export TORCHBENCH_DATASET_DIR="./dataset"
     ```
 
 ## 运行测试
