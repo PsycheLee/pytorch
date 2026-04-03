@@ -8,7 +8,7 @@
 >       ```shell
 >       export PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
 >        ```
-> -   由于<term>Atlas 训练系列产品</term>/<term>Atlas A2 训练系列产品</term>硬件限制，卡间拷贝会有上限，当前最大值为8，超过则会导致异常报错。例如：从0卡拷贝数据到 7\~15卡（9张卡）时，最后一个底层建链会失败，导致拷贝异常。<term>Atlas A3 推理系列产品</term>无此限制。
+> -   <term>由于Atlas 训练系列产品</term>/<term>Atlas A2 训练系列产品</term>硬件限制，卡间拷贝会有上限，当前最大值为8，超过则会导致异常报错。例如：从0卡拷贝数据到 7\~15卡（9张卡）时，最后一个底层建链会失败，导致拷贝异常。<term>Atlas A3 推理系列产品</term>无此限制。
 
 torch\_npu在单进程中使用多张NPU卡具体示例如下：
 
