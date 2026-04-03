@@ -11,7 +11,7 @@
 </tr>
 <tr id="row11547114203412"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.2.1"><p id="p17547142103418">产品版本</p>
 </th>
-<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.2.1 "><p id="p2547184216342"><span id="ph1414342615376">26.0.0</span></p>
+<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.2.1 "><p id="p2547184216342"><span id="ph1414342615376">7.3.0</span></p>
 </td>
 </tr>
 <tr id="row854711422349"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.3.1"><p id="p354754216341">版本类型</p>
@@ -21,7 +21,7 @@
 </tr>
 <tr id="row754461214611"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.4.1"><p id="p155445122062">发布时间</p>
 </th>
-<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.4.1 "><p id="p135443128613">2026年4月</p>
+<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.4.1 "><p id="p135443128613">2026年1月</p>
 </td>
 </tr>
 <tr id="row954744243418"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.5.1"><p id="p15471742193419">维护周期</p>
@@ -43,19 +43,21 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 
 |CANN版本|PyTorch版本|Ascend Extension for PyTorch版本|Ascend Extension for PyTorch代码分支名称|Ascend Extension for PyTorch安装包版本|Python版本|
 |--|--|--|--|--|--|
-|商用版：9.0.0<br>社区版：9.0.0|2.7.1|26.0.0|v2.7.1-26.0.0|2.7.1.post2|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
-|商用版：9.0.0<br>社区版：9.0.0|2.8.0|26.0.0|v2.8.0-26.0.0|2.8.0.post2|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
-|商用版：9.0.0<br>社区版：9.0.0|2.9.0|26.0.0|v2.9.0-26.0.0|2.9.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
-|商用版：9.0.0<br>社区版：9.0.0|2.10.0|26.0.0|v7.3.0-26.0.0|2.10.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
+|商用版：8.5.0<br>社区版：8.5.0|2.6.0|7.3.0|v2.6.0-7.3.0|2.6.0.post5|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
+|商用版：8.5.0<br>社区版：8.5.0|2.7.1|7.3.0|v2.7.1-7.3.0|2.7.1.post2|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
+|商用版：8.5.0<br>社区版：8.5.0|2.8.0|7.3.0|v2.8.0-7.3.0|2.8.0.post2|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
+|商用版：8.5.0<br>社区版：8.5.0|2.9.0|7.3.0|v2.9.0-7.3.0|2.9.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
+|商用版：8.5.0<br>社区版：8.5.0|2.10.0|7.3.0|2.10.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
 
 **表 2**  组件间配套表
 
 |Ascend Extension for PyTorch版本|Ascend Extension for PyTorch代码分支名称|Ascend Extension for PyTorch安装包版本|DrivingSDK|
 |--|--|--|--|
-|26.0.0|v2.7.1-26.0.0|2.7.1.post2|7.3.0|
-|26.0.0|v2.8.0-26.0.0|2.8.0.post2|7.3.0|
-|26.0.0|v2.9.0-26.0.0|2.9.0|7.3.0|
-|26.0.0|v2.10.0-26.0.0|2.10.0|7.3.0|
+|7.3.0|v2.6.0-7.3.0|2.6.0.post5|7.3.0|
+|7.3.0|v2.7.1-7.3.0|2.7.1.post2|7.3.0|
+|7.3.0|v2.8.0-7.3.0|2.8.0.post2|7.3.0|
+|7.3.0|v2.9.0-7.3.0|2.9.0|7.3.0|
+|7.3.0|v2.10.0-7.3.0|2.10.0|7.3.0|
 
 ## 版本兼容性说明
 

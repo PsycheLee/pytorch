@@ -4,13 +4,13 @@
 
 1. 使用pip安装软件包的用户，执行如下命令：
 
-    ```shell
+    ```bash
     cd ~/.pip
     ```
 
     如果提示目录不存在，则执行如下命令创建：
 
-    ```shell
+    ```bash
     mkdir ~/.pip 
     cd ~/.pip
     ```

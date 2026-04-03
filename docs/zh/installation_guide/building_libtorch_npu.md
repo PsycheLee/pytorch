@@ -7,30 +7,30 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
 1. 参见[安装前准备](preparing_installation.md)、[安装PyTorch](installing_PyTorch.md)完成依赖与PyTorch的安装。
 2. 获取libtorch\_npu源码。
 
-    ```shell
-    git clone -b v2.7.1-26.0.0 https://gitcode.com/Ascend/pytorch.git
+    ```bash
+    git clone -b v2.7.1-7.3.0 https://gitcode.com/Ascend/pytorch.git
     cd pytorch
     git submodule update --init --recursive
     ```
 
-    以v2.7.1-26.0.0为例，拉取对应Ascend Extension for PyTorch分支代码。请参见《版本说明》中的“[相关产品版本配套说明](../release_notes/release_notes.md#相关产品版本配套说明)”章节下载Ascend Extension for PyTorch其他版本的分支代码。
+    以v2.7.1-7.3.0为例，拉取对应Ascend Extension for PyTorch分支代码。请参见《版本说明》中的“[相关产品版本配套说明](../release_notes/release_notes.md#相关产品版本配套说明)”章节下载Ascend Extension for PyTorch其他版本的分支代码。
 
 3. 执行编译生成libtorch\_npu安装包。
     > [!NOTE]
     > 
     > 当前libtorch\_npu默认使用CXX11\_ABI=0，支持配置为CXX11\_ABI=1，命令如下：
     >
-    > ```shell
+    > ```bash
     > export _GLIBCXX_USE_CXX11_ABI=1
     > ```
     >
     > 用户可根据实际情况选择ABI版本，要求与PyTorch框架的ABI保持一致。
 
-    ```shell
+    ```bash
     python3 build_libtorch_npu.py
     ```
 
-    编译时依赖的cmake需为3.18.0版本及以上，可参见[安装3.18.4版本cmake](installing_cmake_3-18-4.md)。
+    编译时依赖的cmake需为3.18.0版本及以上，可参见[安装3.18.0版本cmake](installing_cmake_3-18-0.md)。
 
     默认编译release版本，如需debug版本，添加DEBUG=1环境变量。编译完成后，当前目录下生成libtorch\_npu目录，包含以下文件。
 
@@ -40,13 +40,13 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
 
 ## libtorch推理测试
 
-以Ascend Extension for PyTorch源码仓v2.7.1-26.0.0分支下“pytorch/examples/libtorch\_resnet”模型为例，介绍libtorch推理的快速使用。
+以Ascend Extension for PyTorch源码仓v2.7.1-7.3.0分支下“pytorch/examples/libtorch\_resnet”模型为例，介绍libtorch推理的快速使用。
 
 1. 需提前安装torch、torch\_npu、torchvision、hypothesis、expecttest以及packaging。
     - torch与torch\_npu、torchvision安装请参见[安装PyTorch](installing_PyTorch.md)以及[安装torchvision](installing_torchvision.md)。
     - hypothesis、expecttest、packaging安装可执行如下命令。如果使用非root用户进行安装，需要在命令后加`--user`，例如：**pip3 install expecttest --user**。
 
-        ```shell
+        ```bash
         pip3 install expecttest
         pip3 install packaging
         pip3 install hypothesis
@@ -98,7 +98,7 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
 
     编译与推理脚本可参见“pytorch/ci/**libtorch\_resnet.sh**”，当前提供的脚本已集成了导出torchscript文件、编译与推理部分，执行如下命令编译并推理：
 
-    ```shell
+    ```bash
     bash libtorch_resnet.sh
     ```
 
