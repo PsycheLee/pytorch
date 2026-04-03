@@ -4,6 +4,7 @@
 
 ### 产品版本信息
 
+
 <table><tbody><tr id="row135479428341"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.1.1"><p id="p125478428345">产品名称</p>
 </th>
 <td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.1.1 "><p id="p3547142103415"><span id="ph4778145519911">Ascend Extension for PyTorch</span></p>
@@ -47,7 +48,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 |商用版：8.5.0<br>社区版：8.5.0|2.7.1|7.3.0|v2.7.1-7.3.0|2.7.1.post2|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
 |商用版：8.5.0<br>社区版：8.5.0|2.8.0|7.3.0|v2.8.0-7.3.0|2.8.0.post2|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
 |商用版：8.5.0<br>社区版：8.5.0|2.9.0|7.3.0|v2.9.0-7.3.0|2.9.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
-|商用版：8.5.0<br>社区版：8.5.0|2.10.0|7.3.0|2.10.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
+
 
 **表 2**  组件间配套表
 
@@ -57,7 +58,6 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 |7.3.0|v2.7.1-7.3.0|2.7.1.post2|7.3.0|
 |7.3.0|v2.8.0-7.3.0|2.8.0.post2|7.3.0|
 |7.3.0|v2.9.0-7.3.0|2.9.0|7.3.0|
-|7.3.0|v2.10.0-7.3.0|2.10.0|7.3.0|
 
 ## 版本兼容性说明
 
@@ -134,10 +134,10 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 
 本章节的接口变更说明包括新增、修改、废弃和删除。接口变更只体现代码层面的修改，不包含文档本身在语言、格式、链接等方面的优化改进。
 
-- 新增：表示此次版本新增的接口。
-- 修改：表示本接口相比于上个版本有修改。
-- 废弃：表示该接口自作出废弃声明的版本起停止演进，且在声明一年后可能被移除。
-- 删除：表示该接口在此次版本被移除。
+-   新增：表示此次版本新增的接口。
+-   修改：表示本接口相比于上个版本有修改。
+-   废弃：表示该接口自作出废弃声明的版本起停止演进，且在声明一年后可能被移除。
+-   删除：表示该接口在此次版本被移除。
 
 **表 1** Ascend Extension for PyTorch接口变更汇总
 
@@ -225,14 +225,10 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">v2.8.0</td>
-      <td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.6.1.2 mcps1.2.6.1.3 mcps1.2.6.1.4 mcps1.2.6.1.5">变更同v2.7.1版本</td>
+      <td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.6.1.2 mcps1.2.6.1.3 mcps1.2.6.1.4 mcps1.2.6.1.5"></a>变更同v2.7.1版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">v2.9.0</td>
-      <td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.6.1.2 mcps1.2.6.1.3 mcps1.2.6.1.4 mcps1.2.6.1.5">变更同v2.7.1版本</td>
-    </tr>
-    <tr>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">v2.10.0</td>
       <td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.6.1.2 mcps1.2.6.1.3 mcps1.2.6.1.4 mcps1.2.6.1.5">变更同v2.7.1版本</td>
     </tr>
   </tbody>
@@ -240,6 +236,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 
 > [!NOTE]  
 > Ascend Extension for PyTorch新增部分API支持及特性支持，具体可参考《[Ascend Extension for PyTorch 自定义API参考](https://gitcode.com/Ascend/op-plugin/blob/7.3.0/docs/context/overview.md)》或《[PyTorch 原生API支持度](../native_apis/pytorch_2-9-0/overview.md)》。
+
 
 ### 已解决问题
 
@@ -261,7 +258,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 </tr>
 <tr id="row1298318191109"><th class="firstcol" valign="top" width="14.469999999999999%" id="mcps1.1.3.4.1"><p id="p1798321961013">解决方案</p>
 </th>
-<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.4.1 "><p id="p119831219181019">通过添加编译选项-Bsymbolic-functions控制优先查找库内符号，避免so间跨ABI调用导致的未知错误</p>
+<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.4.1 "><p id="p119831219181019"><span id="ph169431461939">通过添加编译选项-Bsymbolic-functions控制优先查找库内符号，避免so间跨ABI调用导致的未知错误</p>
 </td>
 </tr>
 <tr id="row1198341919103"><th class="firstcol" valign="top" width="14.469999999999999%" id="mcps1.1.3.5.1"><p id="p9983219181017">修改影响</p>
@@ -271,6 +268,8 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 </tr>
 </tbody>
 </table>
+
+
 
 ### 遗留问题
 
@@ -307,11 +306,11 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 
 ### 升级过程中对现行系统的影响
 
-- 对业务的影响
+-   对业务的影响
 
     软件版本升级过程中会导致业务中断。
 
-- 对网络通信的影响
+-   对网络通信的影响
 
     对通信无影响。
 
@@ -342,6 +341,10 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 |Kasperaky|12.0.0.6672|2026-01-05 10:03:00.0|2025-12-06|无病毒，无恶意|
 |Bitdefender|7.5.1.200224|7.100087|2025-12-06|无病毒，无恶意|
 
+
 ### 漏洞修补列表
 
 本版本无漏洞修复。
+
+
+
