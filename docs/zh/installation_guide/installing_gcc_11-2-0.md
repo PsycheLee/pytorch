@@ -4,7 +4,7 @@
 
 1. 在服务器任意目录（如“/home”）下，执行如下命令获取gcc-11.2.0.tar.gz源码包。
 
-    ```shell
+    ```bash
     wget https://repo.huaweicloud.com/gnu/gcc/gcc-11.2.0/gcc-11.2.0.tar.gz
     ```
 
@@ -12,40 +12,40 @@
 
 2. 安装gcc时会占用大量临时空间，可先执行以下命令清空/tmp目录：
 
-    ```shell
+    ```bash
     rm -rf /tmp/*
     ```
 
 3. 执行如下命令安装依赖。
     - openEuler、CentOS、Kylin、BCLinux、UOS V20、AntOS、AliOS、CTyunOS、CULinux、Tlinux、MTOS、vesselOS：
 
-        ```shell
+        ```bash
         yum install bzip2    
         ```
 
     - Debian、Ubuntu、veLinux：
 
-        ```shell
+        ```bash
         apt-get install bzip2    
         ```
 
 4. 编译安装gcc。
     1. 进入gcc-11.2.0.tar.gz源码包所在目录，解压源码包，命令为：
 
-        ```shell
+        ```bash
         tar -zxvf gcc-11.2.0.tar.gz
         ```
 
     2. 进入解压后的文件夹，执行如下命令下载gcc依赖包：
 
-        ```shell
+        ```bash
         cd gcc-11.2.0
         ./contrib/download_prerequisites
         ```
 
         执行上述命令若打印类似如下报错：
 
-        ```shell
+        ```bash
         gmp-6.1.0.tar.bz2: FAILED
         sha512sum: WARNING: 1 computed checksum did NOT match
         error: Cannot verify integrity of possibly corrupted file gmp-6.1.0.tar.bz2
@@ -62,14 +62,14 @@
 
         下载好上述依赖包后，重新执行以下命令：
 
-        ```shell
+        ```bash
         ./contrib/download_prerequisites
         ```
 
     3. <a id="4.c"></a>
         执行配置、编译和安装命令：
 
-        ```shell
+        ```bash
         ./configure --enable-languages=c,c++ --disable-multilib --with-system-zlib --prefix=/usr/local/gcc11.2.0
         make -j15    # 通过grep -w processor /proc/cpuinfo|wc -l查看cpu数，示例为15，用户可自行设置相应参数。
         make install    
@@ -84,7 +84,7 @@
 
     例如用户在启动在线推理或训练进程前需执行如下命令配置环境变量。
 
-    ```shell
+    ```bash
     export LD_LIBRARY_PATH=/usr/local/gcc11.2.0/lib64:${LD_LIBRARY_PATH}
     export CC=/usr/local/gcc11.2.0/bin/gcc
     export CXX=/usr/local/gcc11.2.0/bin/g++
@@ -95,7 +95,7 @@
 
 6. 执行**gcc --version**命令查看gcc版本，若返回如下版本信息，表示安装成功。
 
-    ```shell
+    ```bash
     gcc (GCC) 11.2.0
     ```
 
@@ -104,7 +104,7 @@
 >
 > 1. 备份旧版本软链接。
 >
->     ```shell
+>     ```bash
 >     mv /usr/bin/gcc /usr/bin/gcc.bak
 >     mv /usr/bin/g++ /usr/bin/g++.bak
 >     mv /usr/bin/c++ /usr/bin/c++.bak
@@ -113,7 +113,7 @@
 >
 > 2. 建立新版本软链接。
 >
->     ```shell
+>     ```bash
 >     ln -s /usr/local/gcc11.2.0/bin/gcc /usr/bin/gcc
 >     ln -s /usr/local/gcc11.2.0/bin/g++ /usr/bin/g++
 >     ln -s /usr/local/gcc11.2.0/bin/c++ /usr/bin/c++
@@ -122,6 +122,6 @@
 >
 > 3. 执行**gcc --version**命令查看gcc版本，若返回如下版本信息，表示配置成功。
 >
->     ```shell
+>     ```bash
 >     gcc (GCC) 11.2.0
 >     ```

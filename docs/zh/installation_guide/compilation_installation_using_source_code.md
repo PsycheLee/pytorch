@@ -23,7 +23,7 @@
 
     2. 构建镜像。
 
-        ```shell
+        ```bash
         cd pytorch/ci/docker/{arch} 
         docker build -t manylinux-builder:v1 .
         ```
