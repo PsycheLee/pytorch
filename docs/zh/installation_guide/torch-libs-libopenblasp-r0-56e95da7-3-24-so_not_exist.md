@@ -6,7 +6,7 @@ aarch64环境下进行libtorch推理测试，编译时依赖torch.libs/\*.so库�
 
 - 报错截图
 
-    ![](figures/libtorch_error.png)
+    ![](../figures/libtorch_error.png)
 
 - 报错文本
 

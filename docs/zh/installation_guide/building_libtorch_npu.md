@@ -105,7 +105,7 @@ libtorch\_npu是torch\_npu插件的C++版本，包含运行torch\_npu插件所�
     打印以下内容，表示编译成功。
 
     **图 1**  命令回显  
-    ![](figures/command_output.png "命令回显")
+    ![](../figures/command_output.png "命令回显")
 
     > [!NOTE]  
     > aarch64环境下报torch.libs/\*.so库不存在，请参见[torch.libs/libopenblasp-r0-56e95da7.3.24.so不存在](torch-libs-libopenblasp-r0-56e95da7-3-24-so_not_exist.md)。
