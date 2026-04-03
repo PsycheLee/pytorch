@@ -212,8 +212,9 @@ aclError AclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uin
         if (!c10_npu::IsSupportInfNan()) {
             TORCH_CHECK(AclrtSetStreamOverflowSwitch(*stream, 1) == ACL_SUCCESS, "SET StreamOverflowSwitch Failed.", PROF_ERROR(ErrCode::ACL));
         }
-        const char* mode = std::getenv("TORCHINDUCTOR_NPU_FALLBACK_MODE");
-        if (mode != nullptr && std::strcmp(mode, "fail_continue") == 0) {
+        const char* mode = std::getenv("TORCHINDUCTOR_NPU_BACKEND");
+        const char* stream_failure_continue = std::getenv("TORCHINDUCTOR_NPU_CONTINUE_ON_FAILURE");
+        if ((mode != nullptr && std::strcmp(mode, "mlir") == 0) or (stream_failure_continue != nullptr && std::strcmp(stream_failure_continue, "1") == 0)) {
             return AclrtSetStreamFailureMode(*stream, ACL_CONTINUE_ON_FAILURE);
         }
         return AclrtSetStreamFailureMode(*stream, ACL_STOP_ON_FAILURE);
