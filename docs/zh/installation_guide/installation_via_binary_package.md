@@ -49,7 +49,7 @@
 >
 > - 出现“找不到google或protobuf，或者protobuf版本过高”报错时，需执行如下命令：
 >
->     ```bash
+>     ```shell
 >     pip3 install protobuf==3.20
 >     ```
 >
