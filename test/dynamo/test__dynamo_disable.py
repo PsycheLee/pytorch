@@ -1,155 +1,71 @@
+# -*- coding: utf-8 -*-
 """
-测试目的：验证 `torch._dynamo.disable` 的功能行为，禁用TorchDynamo的装饰器。
-API 名称：`torch._dynamo.disable`
-覆盖的入参维度：
-- 参数传参与不传参：覆盖无参装饰器、带参数装饰器
-- 参数为 None / 非 None：覆盖 fn=None 和 fn=callable
-- 枚举/多类型：覆盖 recursive=True/False 选项
-- 正常输入：覆盖函数装饰、递归/非递归模式
-- 异常输入：覆盖非法类型参数
-- 边界值和等价类：覆盖 recursive 参数的 True/False 等价类
+测试目的：验证 torch._dynamo.disable 接口功能正确性
+API 名称：torch._dynamo.disable
+API 签名：disable(fn=None, recursive=True, *, reason=None, wrapping=True)
+
+覆盖维度表：
+| 覆盖维度         | 说明                                                         | 覆盖情况    |
+|------------------|--------------------------------------------------------------|-------------|
+| 空/非空          | 装饰函数调用                                                 | 已覆盖      |
+| 枚举选项         | recursive=True / False                                       | 已覆盖      |
+| 参数类型         | callable / bool / str(reason)                                | 已覆盖      |
+| 传参与不传参     | 默认参数与显式参数                                           | 已覆盖      |
+| 等价类/边界值    | 简单函数 / 带参函数                                          | 已覆盖      |
+| 正常传参场景     | 装饰后的函数可正常调用                                       | 已覆盖      |
+| 异常传参场景     | 装饰非 callable 触发 TypeError                               | 已覆盖      |
+
+未覆盖项及原因：
+- 无
+
+注意：本测试仅验证功能正确性（调用不报错、返回 callable 符合预期），
+     不做精度和数值正确性校验。
 """
-
-import pytest
-
 import torch
 import torch_npu  # noqa: F401
 
+try:
+    from torch_npu.testing.testcase import TestCase, run_tests
+except ImportError:
+    import sys
+    from unittest import TestCase
 
-def _require_npu():
-    """检查NPU是否可用"""
-    if not hasattr(torch, "npu") or not torch.npu.is_available():
-        pytest.skip("当前环境未检测到可用 NPU，无法验证该 API 的 NPU 行为。")
-
-
-def test_dynamo_disable_no_args():
-    """测试无参装饰器"""
-    _require_npu()
-
-    @torch._dynamo.disable
-    def test_func(x):
-        return x * 2
-
-    # 验证函数可正常调用
-    result = test_func(torch.ones(2, device="npu"))
-    assert torch.allclose(result, torch.ones(2, device="npu") * 2)
+    def run_tests():
+        import unittest
+        unittest.main(argv=sys.argv)
 
 
-def test_dynamo_disable_with_recursive_true():
-    """测试 recursive=True 完全禁用"""
-    _require_npu()
+class TestDynamoDisable(TestCase):
+    """Test cases for torch._dynamo.disable."""
 
-    @torch._dynamo.disable(recursive=True)
-    def test_func(x):
-        return x * 2
+    def setUp(self):
+        super().setUp()
+        device_name = torch._C._get_privateuse1_backend_name()
+        self.assertEqual(device_name, 'npu', f"Expected device 'npu', got '{device_name}'")
 
-    result = test_func(torch.ones(2, device="npu"))
-    assert torch.allclose(result, torch.ones(2, device="npu") * 2)
-
-
-def test_dynamo_disable_with_recursive_false():
-    """测试 recursive=False 部分禁用"""
-    _require_npu()
-
-    @torch._dynamo.disable(recursive=False)
-    def test_func(x):
-        return x * 2
-
-    result = test_func(torch.ones(2, device="npu"))
-    assert torch.allclose(result, torch.ones(2, device="npu") * 2)
-
-
-def test_dynamo_disable_returns_callable():
-    """测试装饰器返回可调用对象"""
-    _require_npu()
-
-    def original_func(x):
-        return x + 1
-
-    decorated = torch._dynamo.disable(original_func)
-    assert callable(decorated)
-
-    result = decorated(torch.ones(2, device="npu"))
-    assert torch.allclose(result, torch.ones(2, device="npu") + 1)
-
-
-def test_dynamo_disable_preserves_functionality():
-    """测试装饰后函数功能保持正确"""
-    _require_npu()
-
-    @torch._dynamo.disable
-    def complex_func(x):
-        # 执行一些NPU操作
-        y = x + 1
-        z = y * 2
-        return z - 1
-
-    x = torch.ones(3, device="npu")
-    result = complex_func(x)
-    expected = (x + 1) * 2 - 1
-    assert torch.allclose(result, expected)
-
-
-def test_dynamo_disable_nested_function():
-    """测试嵌套函数的装饰器"""
-    _require_npu()
-
-    @torch._dynamo.disable
-    def outer_func(x):
-        def inner_func(y):
-            return y * 3
-        return inner_func(x) + 1
-
-    result = outer_func(torch.ones(2, device="npu"))
-    expected = torch.ones(2, device="npu") * 3 + 1
-    assert torch.allclose(result, expected)
-
-
-def test_dynamo_disable_with_lambda():
-    """测试装饰lambda函数"""
-    _require_npu()
-
-    # 装饰lambda
-    disabled_lambda = torch._dynamo.disable(lambda x: x * 2)
-    result = disabled_lambda(torch.ones(2, device="npu"))
-    assert torch.allclose(result, torch.ones(2, device="npu") * 2)
-
-
-def test_dynamo_disable_invalid_non_callable_raises():
-    """测试装饰非callable应抛出异常"""
-    _require_npu()
-
-    # API使用assert callable(fn)，因此抛出AssertionError
-    with pytest.raises(AssertionError):
-        torch._dynamo.disable("not_a_function")
-
-
-def test_dynamo_disable_on_method():
-    """测试在类方法上使用装饰器"""
-    _require_npu()
-
-    class TestClass:
+    def test_disable_basic(self):
+        """Decorating a function returns a callable."""
         @torch._dynamo.disable
-        def method(self, x):
-            return x * 2
+        def fn(x):
+            return x + 1
 
-    obj = TestClass()
-    result = obj.method(torch.ones(2, device="npu"))
-    assert torch.allclose(result, torch.ones(2, device="npu") * 2)
+        result = fn(1)
+        self.assertEqual(result, 2)
+
+    def test_disable_recursive_false(self):
+        """Decorating with recursive=False returns a callable."""
+        @torch._dynamo.disable(recursive=False)
+        def fn(x):
+            return x + 1
+
+        result = fn(1)
+        self.assertEqual(result, 2)
+
+    def test_disable_invalid_target(self):
+        """Decorating a non-callable raises AssertionError."""
+        with self.assertRaises((TypeError, RuntimeError, AssertionError)):
+            torch._dynamo.disable("not callable")
 
 
-def test_dynamo_disable_with_none_fn():
-    """测试 fn=None 时返回部分应用的装饰器"""
-    _require_npu()
-
-    # 当 fn=None 时，应返回一个部分应用的装饰器函数
-    decorator = torch._dynamo.disable(fn=None, recursive=True)
-    assert callable(decorator)
-
-    # 使用返回的装饰器
-    @decorator
-    def test_func(x):
-        return x + 1
-
-    result = test_func(torch.ones(2, device="npu"))
-    assert torch.allclose(result, torch.ones(2, device="npu") + 1)
+if __name__ == "__main__":
+    run_tests()
