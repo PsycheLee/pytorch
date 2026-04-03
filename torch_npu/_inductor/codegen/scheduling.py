@@ -156,10 +156,14 @@ class NPUTritonScheduling(TritonScheduling):
             new_compile_kwargs = create_compile_kwargs(final_kernel, fx_call_args, fx_args)
             if new_compile_kwargs:
                 compile_kwargs |= new_compile_kwargs
-                fx_dump_path = os.path.join(npu_config.traced_fx_graph_cache, traced_graph_hash)
+                final_hash = code_hash(
+                    traced_graph_hash + str(compile_kwargs["call_args_mapping"])
+                )
+                src_code = src_code.replace(traced_graph_hash, final_hash)
+                fx_dump_path = os.path.join(npu_config.traced_fx_graph_cache, final_hash)
                 os.makedirs(fx_dump_path, exist_ok=True)
                 fx_code = generate_fx_graph_code(traced_graph.code, src_code, kernel_name, compile_kwargs)
-                dump_fx_graph_code(fx_code, fx_dump_path, traced_graph_hash)
+                dump_fx_graph_code(fx_code, fx_dump_path, final_hash)
 
         if config.nan_asserts:
             final_kernel.codegen_nan_check()
