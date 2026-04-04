@@ -169,9 +169,11 @@ def rebuild_flattened_dims(indexing):
         return any([index.find(key) for key in kernel.expr_substituted.keys()])
 
     kernel = V.kernel
+    
     for key, index in indexing.items():
         # 1. try to find out flattened axis from indexing
         flatten_dims = detect_flattened_dims(kernel, index)
+        
         # 2. try to rebuild these flattened dims
         for var, flatten_dim in flatten_dims.items():
             if (var in kernel.range_tree_nodes):
@@ -211,6 +213,7 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
 
 def generate_body_indexing(body, indices):
     index = list(itertools.chain.from_iterable(indices))
+    
     if not (len(index) == len(body.var_ranges)):
         raise RuntimeError("assert len(index) == len(body.var_ranges), (index, body.var_ranges)")
     if not (all(v not in body.var_ranges for v in index)):
@@ -223,6 +226,7 @@ def generate_body_indexing(body, indices):
         name: sympy_subs(expr, replacements)
         for name, expr in body.indexing_exprs.items()
     }
+    
     setattr(body, 'indirect_replacements', {})
     body.generate_indirect_replacements()
 
@@ -529,6 +533,13 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
     Returns:
         Dict: analysis result dictionary
     """
+    msg = (
+        f"\n[co-debug] ========== analyze_modular_expression called ==========\n"
+        f"[co-debug] expr: {expr}\n"
+        f"[co-debug] expr type: {type(expr)}"
+    )
+    print(msg)
+    
     result = {
         "expression": str(expr),
         "type": "ModularIndexing",
@@ -545,6 +556,10 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
         return result
     
     expr_to_mod, lower, upper = args
+    
+    print(f"[co-debug] expr_to_mod: {expr_to_mod}, type: {type(expr_to_mod)}")
+    print(f"[co-debug] lower: {lower}, type: {type(lower)}")
+    print(f"[co-debug] upper: {upper}, type: {type(upper)}")
     
     # Check free symbols in expr_to_mod
     free_symbols = expr_to_mod.free_symbols
@@ -632,9 +647,16 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
         max_term_value = coeff * (length - 1)
         term_info["max_value"] = max_term_value
         
+        print(f"\n[co-debug] Analyzing term: {term}")
+        print(f"[co-debug]   coeff: {coeff}, coeff type: {type(coeff)}")
+        print(f"[co-debug]   mod: {mod}, mod type: {type(mod)}")
+        print(f"[co-debug]   symbol: {symbol}, length: {length}")
+        
         if coeff is not None and mod is not None:
+            print(f"[co-debug]   About to call gcd(coeff, mod)...")
             gcd_val = gcd(coeff, mod)
             term_info["gcd_val"] = gcd_val
+            print(f"[co-debug]   gcd_val: {gcd_val}")
             
             # Remainder period
             period = mod // gcd_val
@@ -868,15 +890,159 @@ def split_expression(expr):
         return expr
 
 
+def has_dynamic_shape(var_ranges):
+    """
+    Check if any dimension in var_ranges is dynamic (unbacked symint)
+
+    A dimension is considered dynamic if:
+    1. Its length is a sympy Symbol (not a concrete value)
+    2. Its length is a sympy expression containing free symbols
+    This indicates the dimension size is not statically known at compile time.
+
+    Args:
+        var_ranges: Dict[sympy.Symbol, int/sympy.Expr]
+                   Mapping from variable symbols to their range lengths
+
+    Returns:
+        bool: True if any dimension is dynamic, False otherwise
+    """
+    msg = (
+        f"[co-debug] ========== has_dynamic_shape called ==========\n"
+        f"[co-debug] var_ranges: {var_ranges}\n"
+        f"[co-debug] Number of items: {len(var_ranges) if var_ranges else 0}"
+    )
+    print(msg)
+    
+    try:
+        for var, length in var_ranges.items():
+            print(f"\n[co-debug] Checking var: {var}, length: {length}, length type: {type(length)}")
+            
+            # Check 1: If length is a pure Symbol, it's dynamic
+            if isinstance(length, sympy.Symbol):
+                print(f"[co-debug]   Length is a sympy.Symbol -> DYNAMIC")
+                print(f"[co-debug]   >>> DYNAMIC SHAPE DETECTED! Returning True")
+                return True
+            
+            # Check 2: If length has free symbols (expression with unknowns), it's dynamic
+            if hasattr(length, 'free_symbols'):
+                free_syms = length.free_symbols
+                print(f"[co-debug]   Free symbols in length: {free_syms}")
+                if free_syms:
+                    print(f"[co-debug]   Length has free symbols -> DYNAMIC")
+                    print(f"[co-debug]   >>> DYNAMIC SHAPE DETECTED! Returning True")
+                    return True
+            
+            # Check 3: If length is not a concrete number, it's dynamic
+            if not isinstance(length, (int, sympy.Integer)):
+                print(f"[co-debug]   Length is not int/sympy.Integer -> DYNAMIC")
+                print(f"[co-debug]   >>> DYNAMIC SHAPE DETECTED! Returning True")
+                return True
+            
+            print(f"[co-debug]   Length is concrete: {length} -> STATIC")
+
+        print(f"[co-debug] >>> No dynamic shapes found. Returning False")
+        return False
+
+    except Exception as e:
+        print(f"[co-debug] >>> Exception in has_dynamic_shape: {e}")
+        log.warning(f"Error checking dynamic shape: {e}")
+        return False
+
+
 def transform_dims_in_indexing(self, indices):
+    # Step 1: Generate basic indexing (always executed)
     if self.indexing is None:
         remove_zero_terms(self.indexing_exprs, self.var_ranges)
         generate_body_indexing(self, indices)
     
+    # Step 2: Check for dynamic shapes
+    msg = (
+        f"[co-debug] ========== transform_dims_in_indexing: Check dynamic shape ==========\n"
+        f"[co-debug] self.var_ranges: {self.var_ranges}\n"
+        f"[co-debug] var_ranges type: {type(self.var_ranges)}"
+    )
+    print(msg)
+    
+    # 2a: Check var_ranges for dynamic shapes
+    dynamic_result = has_dynamic_shape(self.var_ranges)
+    
+    print(f"[co-debug] has_dynamic_shape(var_ranges) returned: {dynamic_result}")
+    
+    # 2b: Check indexing expressions for symbolic variables
+    if not dynamic_result and self.indexing:
+        print(f"\n[co-debug] Checking indexing expressions for symbols...")
+        for key, index_expr in self.indexing.items():
+            print(f"[co-debug]   Index {key}: {index_expr}, type: {type(index_expr)}")
+            
+            # Check if expression contains any free symbols (excluding known loop vars)
+            if hasattr(index_expr, 'free_symbols'):
+                free_syms = index_expr.free_symbols
+                print(f"[co-debug]     Free symbols in expression: {free_syms}")
+                
+                if free_syms:
+                    # Check if these symbols appear in ModularIndexing or FloorDiv with symbolic bounds
+                    expr_str = str(index_expr)
+                    if ('ModularIndexing' in expr_str or 'FloorDiv' in expr_str):
+                        print(f"[co-debug]     Found ModularIndexing/FloorDiv with symbols -> DYNAMIC")
+                        dynamic_result = True
+                        break
+            
+            # Recursively check all sub-expressions
+            def check_subexpr_for_dynamic_symbols(expr):
+                """Recursively check if expression contains symbolic variables in problematic contexts"""
+                if isinstance(expr, ModularIndexing):
+                    args = expr.args
+                    if len(args) == 3:
+                        _, lower, upper = args
+                        print(f"[co-debug]     Checking ModularIndexing: lower={lower}, upper={upper}, type(upper)={type(upper)}")
+                        # If upper is a symbol or has free symbols, it's dynamic
+                        if isinstance(upper, sympy.Symbol):
+                            return True
+                        if hasattr(upper, 'free_symbols') and upper.free_symbols:
+                            return True
+                
+                elif isinstance(expr, FloorDiv):
+                    args = expr.args
+                    if len(args) >= 1:
+                        divisor = args[-1]
+                        print(f"[co-debug]     Checking FloorDiv: divisor={divisor}, type(divisor)={type(divisor)}")
+                        if isinstance(divisor, sympy.Symbol):
+                            return True
+                        if hasattr(divisor, 'free_symbols') and divisor.free_symbols:
+                            return True
+                
+                # Recursively check args
+                if hasattr(expr, 'args'):
+                    for arg in expr.args:
+                        if check_subexpr_for_dynamic_symbols(arg):
+                            return True
+                
+                return False
+            
+            if check_subexpr_for_dynamic_symbols(index_expr):
+                print(f"[co-debug]   >>> DYNAMIC SYMBOLS FOUND IN INDEXING EXPRESSION!")
+                dynamic_result = True
+                break
+    
+    print(f"[co-debug] Final dynamic_result: {dynamic_result}")
+    
+    if dynamic_result:
+        log.info(
+            "Skip memory access linearization due to dynamic shape. "
+            f"var_ranges: {self.var_ranges}"
+        )
+        print("[co-debug] ===== SKIPPING LINEARIZATION (dynamic shape detected) =====")
+        return  # Early return, skip linearization
+    
+    print("[co-debug] ===== ENTERING LINEARIZATION (no dynamic shape detected) =====")
+    
+    # Step 3: Perform memory access linearization (static shapes only)
     log.debug(f"[Linear] ori indexing:{self.indexing}\nV.kernel.range_tree_nodes:{V.kernel.range_tree_nodes}")
+    
     for key, index_expr in self.indexing.items():
         analyse_res = analyze_expression(index_expr, V.kernel.range_tree_nodes)
         log.debug(f"[Linear] linear analyse res:{analyse_res}")
+        
         if not analyse_res["can_split_all"]:
             raise ValueError(f"Can not split expression:{self.indexing}"\
                              f"\nrange_tree_nodes:{V.kernel.range_tree_nodes}"\
