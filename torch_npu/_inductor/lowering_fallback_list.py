@@ -1132,3 +1132,13 @@ INDIRECT_MEM_FALLBACK_LIST = [
 
 if not inductor_indirect_memory_mode:
     FALLBACK_LIST += INDIRECT_MEM_FALLBACK_LIST
+
+print(
+    f"[co-debug] ========== lowering_fallback_list.py: FALLBACK_LIST diagnose ==========\n"
+    f"[co-debug] inductor_indirect_memory_mode = {repr(inductor_indirect_memory_mode)}\n"
+    f"[co-debug] not inductor_indirect_memory_mode = {not inductor_indirect_memory_mode}\n"
+    f"[co-debug] INDIRECT_MEM_FALLBACK_LIST added: {not inductor_indirect_memory_mode}\n"
+    f"[co-debug] aten.embedding in FALLBACK_LIST: {aten.embedding in FALLBACK_LIST}\n"
+    f"[co-debug] aten.embedding.default in FALLBACK_LIST: {aten.embedding.default in FALLBACK_LIST}\n"
+    f"[co-debug] total len(FALLBACK_LIST): {len(FALLBACK_LIST)}"
+)

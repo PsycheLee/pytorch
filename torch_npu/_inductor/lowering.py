@@ -61,13 +61,12 @@ from torch._inductor.lowering import (unsqueeze as unsqueeze_pt, index_put_as_ma
 from torch._inductor.virtualized import V, ops
 from torch._inductor import scheduler
 from torch._inductor.scheduler import Scheduler
-from ..npu._backends import get_soc_version
 from .. import npu_dtype_cast, _npu_dtype_cast
 from . import ir as npu_ir
 from .codegen.triton_utils import NPUKernelType
 from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_override_list import LOWERING_OVERRIDE_OP
-from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel, log, Ascend910_9391
+from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel, log, is_ascend950
 
 from .lowering_fallback_list import FALLBACK_LIST, NPU_EXTRA_FALLBACK_LIST
 
@@ -193,7 +192,16 @@ def _register_npu_inductor_fallbacks():
     for op in lowering.lowerings:
         if op in FALLBACK_LIST and op not in decompositions \
             and isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+            print(f"[co-debug] _register_npu_inductor_fallbacks: make_fallback({op})")
             make_fallback(op)
+    print(
+        f"[co-debug] ========== lowering.py: _register_npu_inductor_fallbacks done ==========\n"
+        f"[co-debug] aten.embedding in FALLBACK_LIST: {aten.embedding in FALLBACK_LIST}\n"
+        f"[co-debug] aten.embedding in lowering.lowerings: {aten.embedding in lowering.lowerings}\n"
+        f"[co-debug] aten.embedding.default in lowering.lowerings: {aten.embedding.default in lowering.lowerings}\n"
+        f"[co-debug] current lowering for aten.embedding: {lowering.lowerings.get(aten.embedding, 'NOT REGISTERED')}\n"
+        f"[co-debug] current lowering for aten.embedding.default: {lowering.lowerings.get(aten.embedding.default, 'NOT REGISTERED')}"
+    )
     log.info(f"[npu|inductor|lowering|fallback] with FALLBACK_LIST, len(lowerings): {len(lowerings)}, "
                 f"len(FALLBACK_LIST): {len(FALLBACK_LIST)}, make_fallback finished.")
     log.info(f"[npu|inductor|lowering|fallback] len(NPU_EXTRA_FALLBACK_LIST): {len(NPU_EXTRA_FALLBACK_LIST)}")
@@ -262,7 +270,7 @@ def _register_npu_inductor_fallbacks():
     def cumsum(x, axis=None, dtype=None):
         if (is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())) and dtype is None:
             # torch.int64->torch.int32
-            dtype = torch.int64 if get_soc_version() >= 250 else torch.int32
+            dtype = torch.int64 if is_ascend950 else torch.int32
         if len(x.get_size()) == 0:
             if axis not in [0, -1]:
                 raise ValueError("axis must be 0 or -1")
@@ -323,7 +331,15 @@ def _register_npu_inductor_fallbacks():
     @register_lowering(aten.embedding, type_promotion_kind=None)
     def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
         node = V.current_node
+        print(
+            f"[co-debug] ========== lowering.py: embedding lowering CALLED ==========\n"
+            f"[co-debug] inductor_indirect_memory_mode = {repr(inductor_indirect_memory_mode)}\n"
+            f"[co-debug] NPUKernelType.SIMT_TEMPLATE = {str(NPUKernelType.SIMT_TEMPLATE)}\n"
+            f"[co-debug] inductor_indirect_memory_mode != SIMT_TEMPLATE: {inductor_indirect_memory_mode != str(NPUKernelType.SIMT_TEMPLATE)}\n"
+            f"[co-debug] node.meta.get('skip_lowering'): {node.meta.get('skip_lowering', False)}"
+        )
         if node.meta.get("skip_lowering", False):
+            print("[co-debug] embedding: taking skip_lowering -> fallback_handler path")
             return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=padding_idx, scale_grad_by_freq=scale_grad_by_freq, sparse=sparse)
 
         if npu_config.dump_fx_graph:
@@ -335,6 +351,7 @@ def _register_npu_inductor_fallbacks():
             node_name = None
 
         if inductor_indirect_memory_mode != str(NPUKernelType.SIMT_TEMPLATE):
+            print("[co-debug] embedding: taking FUSION path (lowering.embedding)")
             return lowering.embedding(weight, indices)
 
         def should_use_template():
@@ -346,7 +363,9 @@ def _register_npu_inductor_fallbacks():
             return True
 
         if should_use_template():
+            print("[co-debug] embedding: taking TEMPLATE path (lowering_index_select)")
             return lowering_index_select(weight, 0, indices, 'embedding', new_graph, node_name)
+        print("[co-debug] embedding: taking DEFAULT path (lowering.embedding)")
         return lowering.embedding(weight, indices)
 
     @register_lowering(aten.cat)
@@ -908,7 +927,7 @@ def _register_npu_inductor_fallbacks():
         eps=1e-5
     ):
         # Performance consideration: fallback for bfloat16 and float16
-        if get_soc_version() >= 250 and \
+        if is_ascend950 and \
             (x.dtype == torch.bfloat16 or x.dtype == torch.float16):
             return fallback_handler(aten.native_layer_norm.default)(x, normalized_shape, weight, bias, eps)
         # Validate input
