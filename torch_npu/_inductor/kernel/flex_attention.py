@@ -11,7 +11,7 @@ from typing import Any, Dict, Optional, Union
 import sympy
 
 import torch
-from torch._inductor.virtualized import V
+from torch._inductor.virtualized import V, ops
 from torch.utils._ordered_set import OrderedSet
 from torch.utils._pytree import tree_map
 
@@ -68,10 +68,68 @@ aten = torch.ops.aten
 Expr = sympy.Expr
 
 
+def _make_pointwise_index_lowering():
+    """
+    Create pointwise lowering for aten.index operations.
+    This is used in flex_attention subgraph context to allow index operations
+    to be lowered as pointwise ops instead of fallback.
+    """
+    from torch._inductor.lowering import register_lowering
+    from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.lowering import index_impl
+    
+    @register_lowering(aten.index, type_promotion_kind=None)
+    def index_pointwise(x, indices):
+        return index_impl(x, indices, check=True)
+    
+    return index_pointwise
+
+
+def _make_pointwise_bitwise_lowerings():
+    """
+    Create pointwise lowering for bitwise operations.
+    """
+    from torch._inductor.lowering import register_lowering, make_pointwise
+    
+    lowerings = {}
+    
+    @register_lowering(aten.bitwise_and.Tensor, type_promotion_kind=None)
+    def bitwise_and_tensor(a, b):
+        return make_pointwise(
+            lambda a, b: ops.bitwise_and(a, b),
+            device=a.get_device(),
+            dtype=a.get_dtype(),
+            inputs=[a, b],
+        )
+    
+    @register_lowering(aten.bitwise_or.Tensor, type_promotion_kind=None)
+    def bitwise_or_tensor(a, b):
+        return make_pointwise(
+            lambda a, b: ops.bitwise_or(a, b),
+            device=a.get_device(),
+            dtype=a.get_dtype(),
+            inputs=[a, b],
+        )
+    
+    @register_lowering(aten.bitwise_not.default, type_promotion_kind=None)
+    def bitwise_not_default(a):
+        return make_pointwise(
+            lambda a: ops.bitwise_not(a),
+            device=a.get_device(),
+            dtype=a.get_dtype(),
+            inputs=[a],
+        )
+    
+    lowerings[aten.bitwise_and.Tensor] = bitwise_and_tensor
+    lowerings[aten.bitwise_or.Tensor] = bitwise_or_tensor
+    lowerings[aten.bitwise_not.default] = bitwise_not_default
+    
+    return lowerings
+
+
 @contextmanager
 def _flex_attention_subgraph_context():
     """
-    Context manager to temporarily remove certain ops from fallback list
+    Context manager to temporarily replace fallback lowerings with pointwise lowerings
     for flex_attention subgraph lowering.
     
     This allows index and bitwise operations to be lowered as pointwise ops
@@ -80,16 +138,28 @@ def _flex_attention_subgraph_context():
     from torch._inductor import lowering
     
     saved_lowerings = {}
+    new_lowerings = {}
+    
     for op in FLEX_ATTENTION_EXCLUDED_OPS:
         if op in lowering.lowerings:
             saved_lowerings[op] = lowering.lowerings[op]
-            del lowering.lowerings[op]
     
     try:
+        if aten.index in FLEX_ATTENTION_EXCLUDED_OPS or aten.index.Tensor in FLEX_ATTENTION_EXCLUDED_OPS:
+            index_lowering = _make_pointwise_index_lowering()
+            new_lowerings[aten.index] = index_lowering
+            new_lowerings[aten.index.Tensor] = index_lowering
+        
+        bitwise_lowerings = _make_pointwise_bitwise_lowerings()
+        new_lowerings.update(bitwise_lowerings)
+        
         yield
     finally:
-        for op, lowering_fn in saved_lowerings.items():
-            lowering.lowerings[op] = lowering_fn
+        for op in new_lowerings:
+            if op in saved_lowerings:
+                lowering.lowerings[op] = saved_lowerings[op]
+            elif op in lowering.lowerings:
+                del lowering.lowerings[op]
 
 
 def _use_flex_decoding(query, kernel_options):
