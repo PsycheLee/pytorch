@@ -264,7 +264,10 @@ def fetch_graphs(inputs: Optional[List[TensorBox]]):
         if isinstance(inp, List):
             input_graphs.append(fetch_graphs(inp))
             continue
-        if not isinstance(inp, (TensorBox, ir.StorageBox, ir.View, ir.ReinterpretView, ir.PermuteView, ir.SliceView, ir.ExpandView)):
+        if not isinstance(inp, (TensorBox, ir.StorageBox, ir.View, ir.ReinterpretView, ir.PermuteView, ir.SliceView, ir.ExpandView, Pointwise)):
+            input_graphs.append(inp)
+            continue
+        if isinstance(inp, Pointwise):
             input_graphs.append(inp)
             continue
         if isinstance(inp, ExpandView):
