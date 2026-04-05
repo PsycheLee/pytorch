@@ -3,6 +3,7 @@
 import logging
 import math
 from collections.abc import Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import auto, Enum
 from typing import Any, Dict, Optional, Union
@@ -62,8 +63,33 @@ from torch._inductor.kernel.flex_attention import (
     create_num_blocks_fake_generator
 )
 from torch_npu._inductor.select_algorithm import NPUTritonTemplate
+from torch_npu._inductor.lowering_fallback_list import FLEX_ATTENTION_EXCLUDED_OPS
 aten = torch.ops.aten
 Expr = sympy.Expr
+
+
+@contextmanager
+def _flex_attention_subgraph_context():
+    """
+    Context manager to temporarily remove certain ops from fallback list
+    for flex_attention subgraph lowering.
+    
+    This allows index and bitwise operations to be lowered as pointwise ops
+    in the mask_mod subgraph, which is required for flex_attention compilation.
+    """
+    from torch._inductor import lowering
+    
+    saved_lowerings = {}
+    for op in FLEX_ATTENTION_EXCLUDED_OPS:
+        if op in lowering.lowerings:
+            saved_lowerings[op] = lowering.lowerings[op]
+            del lowering.lowerings[op]
+    
+    try:
+        yield
+    finally:
+        for op, lowering_fn in saved_lowerings.items():
+            lowering.lowerings[op] = lowering_fn
 
 
 def _use_flex_decoding(query, kernel_options):
@@ -1308,9 +1334,10 @@ def _register_npu_inductor_flex_attention():
                 ("n", torch.int32),
             ]
         ]
-        subgraph_buffer = build_subgraph_buffer(
-            placeholder_inps + list(score_mod_other_buffers), subgraph
-        )
+        with _flex_attention_subgraph_context():
+            subgraph_buffer = build_subgraph_buffer(
+                placeholder_inps + list(score_mod_other_buffers), subgraph
+            )
 
         mask_graph_placeholder_inps = [
             create_placeholder(name, dtype, query.get_device())
@@ -1321,9 +1348,10 @@ def _register_npu_inductor_flex_attention():
                 ("n", torch.int32),
             ]
         ]
-        mask_graph_buffer = build_subgraph_buffer(
-            mask_graph_placeholder_inps + list(mask_mod_other_buffers), mask_graph
-        )
+        with _flex_attention_subgraph_context():
+            mask_graph_buffer = build_subgraph_buffer(
+                mask_graph_placeholder_inps + list(mask_mod_other_buffers), mask_graph
+            )
 
         kernel_options = dict(kernel_options)
         # Mark symbols in custom kernel options as static shapes and add guards.
@@ -1637,9 +1665,10 @@ def _register_npu_inductor_flex_attention():
                 ("n", torch.int32),
             ]
         ]
-        fw_subgraph_buffer = build_subgraph_buffer(
-            fwd_placeholder_inps + list(score_mod_other_buffers), fw_graph
-        )
+        with _flex_attention_subgraph_context():
+            fw_subgraph_buffer = build_subgraph_buffer(
+                fwd_placeholder_inps + list(score_mod_other_buffers), fw_graph
+            )
 
         joint_placeholder_inps = fwd_placeholder_inps + [
             create_placeholder("grad_score_mod", dtype, device)
@@ -1651,10 +1680,11 @@ def _register_npu_inductor_flex_attention():
         # This lets us do some checks before attempting to lower
         validate_joint_graph(joint_graph.graph_module.graph)
 
-        all_joint_outputs = build_subgraph_buffer(
-            joint_placeholder_inps + list(score_mod_other_buffers),
-            joint_graph,
-        )
+        with _flex_attention_subgraph_context():
+            all_joint_outputs = build_subgraph_buffer(
+                joint_placeholder_inps + list(score_mod_other_buffers),
+                joint_graph,
+            )
 
         joint_outputs = process_joint_outputs(
             all_joint_outputs, len(joint_placeholder_inps)
@@ -1669,9 +1699,10 @@ def _register_npu_inductor_flex_attention():
                 ("n", torch.int32),
             ]
         ]
-        mask_graph_buffer = build_subgraph_buffer(
-            mask_graph_placeholder_inps + list(mask_mod_other_buffers), mask_graph
-        )
+        with _flex_attention_subgraph_context():
+            mask_graph_buffer = build_subgraph_buffer(
+                mask_graph_placeholder_inps + list(mask_mod_other_buffers), mask_graph
+            )
 
         mask_graph_buffer = mask_graph_buffer
 
