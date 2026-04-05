@@ -14,9 +14,10 @@ from typing import (
     Tuple,
     TYPE_CHECKING,
     Union,
-)
+    )
 
 import functools
+import os
 
 import sympy
 from sympy import Expr, Integer
@@ -30,13 +31,23 @@ from torch._subclasses import FakeTensor
 from torch.utils._ordered_set import OrderedSet
 
 from .lowering import (
-    fetch_graphs, 
-    merge_traced_graphs, 
-    node_id, 
+    fetch_graphs,
+    merge_traced_graphs,
+    node_id,
     clone,
     create_fake_input,
     subtract_graph
 )
+
+# 配置是否使用扩展类模式（替代monkey patch）
+USE_EXTENDED_IR = os.getenv('ANIR_USE_EXTENDED_IR', '1') == '1'
+
+# 如果使用扩展类模式，则不应用monkey patch
+if USE_EXTENDED_IR:
+    pass
+else:
+    # 使用传统模式，应用monkey patch
+    pass
 
 def _patch_loops_get_name(self):
     return self.node_name
