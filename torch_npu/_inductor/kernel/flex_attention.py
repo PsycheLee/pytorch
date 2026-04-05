@@ -3,7 +3,6 @@
 import logging
 import math
 from collections.abc import Sequence
-from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import auto, Enum
 from typing import Any, Dict, Optional, Union
@@ -63,36 +62,29 @@ from torch._inductor.kernel.flex_attention import (
     create_num_blocks_fake_generator
 )
 from torch_npu._inductor.select_algorithm import NPUTritonTemplate
-from torch_npu._inductor.lowering_fallback_list import FLEX_ATTENTION_EXCLUDED_OPS
 aten = torch.ops.aten
 Expr = sympy.Expr
 
 
-def _make_pointwise_index_lowering():
+def _get_flex_attention_additional_lowerings():
     """
-    Create pointwise lowering for aten.index operations.
-    This is used in flex_attention subgraph context to allow index operations
-    to be lowered as pointwise ops instead of fallback.
+    Get additional lowerings for flex_attention subgraph.
+    
+    These lowerings are used to allow index and bitwise operations to be lowered
+    as pointwise ops instead of fallback in the mask_mod subgraph.
     """
-    from torch._inductor.lowering import register_lowering
+    from torch._inductor.lowering import make_pointwise
+    from torch._inductor.subgraph_lowering import PointwiseSubgraphLowering
     from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.lowering import index_impl
     
-    @register_lowering(aten.index, type_promotion_kind=None)
+    additional_lowerings = {}
+    
     def index_pointwise(x, indices):
         return index_impl(x, indices, check=True)
     
-    return index_pointwise
-
-
-def _make_pointwise_bitwise_lowerings():
-    """
-    Create pointwise lowering for bitwise operations.
-    """
-    from torch._inductor.lowering import register_lowering, make_pointwise
+    additional_lowerings[aten.index] = index_pointwise
+    additional_lowerings[aten.index.Tensor] = index_pointwise
     
-    lowerings = {}
-    
-    @register_lowering(aten.bitwise_and.Tensor, type_promotion_kind=None)
     def bitwise_and_tensor(a, b):
         return make_pointwise(
             lambda a, b: ops.bitwise_and(a, b),
@@ -101,7 +93,6 @@ def _make_pointwise_bitwise_lowerings():
             inputs=[a, b],
         )
     
-    @register_lowering(aten.bitwise_or.Tensor, type_promotion_kind=None)
     def bitwise_or_tensor(a, b):
         return make_pointwise(
             lambda a, b: ops.bitwise_or(a, b),
@@ -110,7 +101,6 @@ def _make_pointwise_bitwise_lowerings():
             inputs=[a, b],
         )
     
-    @register_lowering(aten.bitwise_not.default, type_promotion_kind=None)
     def bitwise_not_default(a):
         return make_pointwise(
             lambda a: ops.bitwise_not(a),
@@ -119,47 +109,31 @@ def _make_pointwise_bitwise_lowerings():
             inputs=[a],
         )
     
-    lowerings[aten.bitwise_and.Tensor] = bitwise_and_tensor
-    lowerings[aten.bitwise_or.Tensor] = bitwise_or_tensor
-    lowerings[aten.bitwise_not.default] = bitwise_not_default
+    additional_lowerings[aten.bitwise_and.Tensor] = bitwise_and_tensor
+    additional_lowerings[aten.bitwise_or.Tensor] = bitwise_or_tensor
+    additional_lowerings[aten.bitwise_not.default] = bitwise_not_default
     
-    return lowerings
+    return additional_lowerings
 
 
-@contextmanager
-def _flex_attention_subgraph_context():
+def _build_subgraph_buffer_with_additional_lowerings(args, subgraph):
     """
-    Context manager to temporarily replace fallback lowerings with pointwise lowerings
-    for flex_attention subgraph lowering.
+    Build subgraph buffer with additional lowerings for flex_attention.
     
-    This allows index and bitwise operations to be lowered as pointwise ops
-    in the mask_mod subgraph, which is required for flex_attention compilation.
+    This function creates a PointwiseSubgraphLowering with additional_lowerings
+    to handle index and bitwise operations as pointwise ops.
     """
-    from torch._inductor import lowering
+    from torch._inductor.subgraph_lowering import PointwiseSubgraphLowering
     
-    saved_lowerings = {}
-    new_lowerings = {}
-    
-    for op in FLEX_ATTENTION_EXCLUDED_OPS:
-        if op in lowering.lowerings:
-            saved_lowerings[op] = lowering.lowerings[op]
-    
-    try:
-        if aten.index in FLEX_ATTENTION_EXCLUDED_OPS or aten.index.Tensor in FLEX_ATTENTION_EXCLUDED_OPS:
-            index_lowering = _make_pointwise_index_lowering()
-            new_lowerings[aten.index] = index_lowering
-            new_lowerings[aten.index.Tensor] = index_lowering
-        
-        bitwise_lowerings = _make_pointwise_bitwise_lowerings()
-        new_lowerings.update(bitwise_lowerings)
-        
-        yield
-    finally:
-        for op in new_lowerings:
-            if op in saved_lowerings:
-                lowering.lowerings[op] = saved_lowerings[op]
-            elif op in lowering.lowerings:
-                del lowering.lowerings[op]
+    additional_lowerings = _get_flex_attention_additional_lowerings()
+    pw_subgraph = PointwiseSubgraphLowering(
+        subgraph.graph_module,
+        root_graph_lowering=V.graph,
+        additional_lowerings=additional_lowerings,
+    )
+    with V.set_graph_handler(pw_subgraph):
+        pw_subgraph.run(*args)
+    return pw_subgraph.graph_outputs
 
 
 def _use_flex_decoding(query, kernel_options):
@@ -1404,10 +1378,9 @@ def _register_npu_inductor_flex_attention():
                 ("n", torch.int32),
             ]
         ]
-        with _flex_attention_subgraph_context():
-            subgraph_buffer = build_subgraph_buffer(
-                placeholder_inps + list(score_mod_other_buffers), subgraph
-            )
+        subgraph_buffer = _build_subgraph_buffer_with_additional_lowerings(
+            placeholder_inps + list(score_mod_other_buffers), subgraph
+        )
 
         mask_graph_placeholder_inps = [
             create_placeholder(name, dtype, query.get_device())
@@ -1418,10 +1391,9 @@ def _register_npu_inductor_flex_attention():
                 ("n", torch.int32),
             ]
         ]
-        with _flex_attention_subgraph_context():
-            mask_graph_buffer = build_subgraph_buffer(
-                mask_graph_placeholder_inps + list(mask_mod_other_buffers), mask_graph
-            )
+        mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
+            mask_graph_placeholder_inps + list(mask_mod_other_buffers), mask_graph
+        )
 
         kernel_options = dict(kernel_options)
         # Mark symbols in custom kernel options as static shapes and add guards.
@@ -1735,10 +1707,9 @@ def _register_npu_inductor_flex_attention():
                 ("n", torch.int32),
             ]
         ]
-        with _flex_attention_subgraph_context():
-            fw_subgraph_buffer = build_subgraph_buffer(
-                fwd_placeholder_inps + list(score_mod_other_buffers), fw_graph
-            )
+        fw_subgraph_buffer = _build_subgraph_buffer_with_additional_lowerings(
+            fwd_placeholder_inps + list(score_mod_other_buffers), fw_graph
+        )
 
         joint_placeholder_inps = fwd_placeholder_inps + [
             create_placeholder("grad_score_mod", dtype, device)
@@ -1750,11 +1721,10 @@ def _register_npu_inductor_flex_attention():
         # This lets us do some checks before attempting to lower
         validate_joint_graph(joint_graph.graph_module.graph)
 
-        with _flex_attention_subgraph_context():
-            all_joint_outputs = build_subgraph_buffer(
-                joint_placeholder_inps + list(score_mod_other_buffers),
-                joint_graph,
-            )
+        all_joint_outputs = _build_subgraph_buffer_with_additional_lowerings(
+            joint_placeholder_inps + list(score_mod_other_buffers),
+            joint_graph,
+        )
 
         joint_outputs = process_joint_outputs(
             all_joint_outputs, len(joint_placeholder_inps)
@@ -1769,10 +1739,9 @@ def _register_npu_inductor_flex_attention():
                 ("n", torch.int32),
             ]
         ]
-        with _flex_attention_subgraph_context():
-            mask_graph_buffer = build_subgraph_buffer(
-                mask_graph_placeholder_inps + list(mask_mod_other_buffers), mask_graph
-            )
+        mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
+            mask_graph_placeholder_inps + list(mask_mod_other_buffers), mask_graph
+        )
 
         mask_graph_buffer = mask_graph_buffer
 
