@@ -80,38 +80,58 @@ def _get_flex_attention_additional_lowerings():
     additional_lowerings = {}
     
     def index_pointwise(x, indices):
-        return index_impl(x, indices, check=True)
+        print(f"[co-debug] ========== index_pointwise called ==========")
+        print(f"[co-debug] x type: {type(x)}, x: {x}")
+        print(f"[co-debug] indices type: {type(indices)}, indices: {indices}")
+        result = index_impl(x, indices, check=True)
+        print(f"[co-debug] result type: {type(result)}, result: {result}")
+        return result
     
     additional_lowerings[aten.index] = index_pointwise
     additional_lowerings[aten.index.Tensor] = index_pointwise
     
     def bitwise_and_tensor(a, b):
-        return make_pointwise(
+        print(f"[co-debug] ========== bitwise_and_tensor called ==========")
+        print(f"[co-debug] a type: {type(a)}, b type: {type(b)}")
+        result = make_pointwise(
             lambda a, b: ops.bitwise_and(a, b),
             device=a.get_device(),
             dtype=a.get_dtype(),
             inputs=[a, b],
         )
+        print(f"[co-debug] result type: {type(result)}")
+        return result
     
     def bitwise_or_tensor(a, b):
-        return make_pointwise(
+        print(f"[co-debug] ========== bitwise_or_tensor called ==========")
+        print(f"[co-debug] a type: {type(a)}, b type: {type(b)}")
+        result = make_pointwise(
             lambda a, b: ops.bitwise_or(a, b),
             device=a.get_device(),
             dtype=a.get_dtype(),
             inputs=[a, b],
         )
+        print(f"[co-debug] result type: {type(result)}")
+        return result
     
     def bitwise_not_default(a):
-        return make_pointwise(
+        print(f"[co-debug] ========== bitwise_not_default called ==========")
+        print(f"[co-debug] a type: {type(a)}")
+        result = make_pointwise(
             lambda a: ops.bitwise_not(a),
             device=a.get_device(),
             dtype=a.get_dtype(),
             inputs=[a],
         )
+        print(f"[co-debug] result type: {type(result)}")
+        return result
     
     additional_lowerings[aten.bitwise_and.Tensor] = bitwise_and_tensor
     additional_lowerings[aten.bitwise_or.Tensor] = bitwise_or_tensor
     additional_lowerings[aten.bitwise_not.default] = bitwise_not_default
+    
+    print(f"[co-debug] ========== _get_flex_attention_additional_lowerings ==========")
+    print(f"[co-debug] additional_lowerings keys: {list(additional_lowerings.keys())}")
     
     return additional_lowerings
 
@@ -125,12 +145,18 @@ def _build_subgraph_buffer_with_additional_lowerings(args, subgraph):
     """
     from torch._inductor.subgraph_lowering import PointwiseSubgraphLowering
     
+    print(f"[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========")
+    print(f"[co-debug] subgraph: {subgraph}")
+    print(f"[co-debug] subgraph.graph_module: {subgraph.graph_module}")
+    print(f"[co-debug] args: {args}")
+    
     additional_lowerings = _get_flex_attention_additional_lowerings()
     pw_subgraph = PointwiseSubgraphLowering(
         subgraph.graph_module,
         root_graph_lowering=V.graph,
         additional_lowerings=additional_lowerings,
     )
+    print(f"[co-debug] pw_subgraph.additional_lowerings: {pw_subgraph.additional_lowerings}")
     with V.set_graph_handler(pw_subgraph):
         pw_subgraph.run(*args)
     return pw_subgraph.graph_outputs
