@@ -911,6 +911,79 @@ def has_dynamic_shape(var_ranges):
         return False
 
 
+def check_subexpr_for_dynamic_symbols(expr):
+    """
+    Recursively check if expression contains symbolic variables in problematic contexts.
+    
+    Checks ModularIndexing.upper and FloorDiv.divisor for symbolic variables.
+    These parameters cause issues in linearization when they are symbolic.
+    
+    Args:
+        expr: sympy expression to check
+        
+    Returns:
+        bool: True if expression contains symbolic bounds, False otherwise
+    """
+    if isinstance(expr, ModularIndexing):
+        args = expr.args
+        if len(args) == 3:
+            expr_to_mod, lower, upper = args
+            # If upper is a symbol or has free symbols, it's dynamic
+            if isinstance(upper, sympy.Symbol):
+                return True
+            if hasattr(upper, 'free_symbols') and upper.free_symbols:
+                return True
+    
+    elif isinstance(expr, FloorDiv):
+        args = expr.args
+        if len(args) >= 1:
+            divisor = args[-1]
+            # If divisor is a symbol or has free symbols, it's dynamic
+            if isinstance(divisor, sympy.Symbol):
+                return True
+            if hasattr(divisor, 'free_symbols') and divisor.free_symbols:
+                return True
+    
+    # Recursively check args
+    if hasattr(expr, 'args'):
+        for arg in expr.args:
+            if check_subexpr_for_dynamic_symbols(arg):
+                return True
+    
+    return False
+
+
+def should_skip_linearization_on_a5(var_ranges, indexing):
+    """
+    Determine if memory access linearization should be skipped on A5 platform.
+    
+    On A5 platform, skip linearization when:
+    1. var_ranges contain dynamic shapes (symbolic lengths)
+    2. indexing expressions contain symbolic bounds in ModularIndexing/FloorDiv
+    
+    Args:
+        var_ranges: Dict mapping symbols to their range lengths
+        indexing: Dict mapping buffer names to index expressions
+        
+    Returns:
+        bool: True if should skip linearization on A5, False otherwise
+    """
+    if not is_ascend950:
+        return False
+    
+    # Check var_ranges for dynamic shapes
+    if has_dynamic_shape(var_ranges):
+        return True
+    
+    # Check indexing expressions for symbolic bounds
+    if indexing:
+        for key, index_expr in indexing.items():
+            if check_subexpr_for_dynamic_symbols(index_expr):
+                return True
+    
+    return False
+
+
 def transform_dims_in_indexing(self, indices):
     # Step 1: Generate basic indexing (always executed)
     if self.indexing is None:
@@ -918,54 +991,12 @@ def transform_dims_in_indexing(self, indices):
         generate_body_indexing(self, indices)
     
     # Step 2: Check for dynamic shapes (only skip on A5 platform)
-    dynamic_result = False
-    if is_ascend950:
-        # 2a: Check var_ranges for dynamic shapes
-        dynamic_result = has_dynamic_shape(self.var_ranges)
-        
-        # 2b: Check indexing expressions for symbolic variables in problematic contexts
-        if not dynamic_result and self.indexing:
-            for key, index_expr in self.indexing.items():
-                # Recursively check all sub-expressions for symbolic bounds
-                def check_subexpr_for_dynamic_symbols(expr):
-                    """Recursively check if expression contains symbolic variables in problematic contexts"""
-                    if isinstance(expr, ModularIndexing):
-                        args = expr.args
-                        if len(args) == 3:
-                            expr_to_mod, lower, upper = args
-                            # If upper is a symbol or has free symbols, it's dynamic
-                            if isinstance(upper, sympy.Symbol):
-                                return True
-                            if hasattr(upper, 'free_symbols') and upper.free_symbols:
-                                return True
-                    
-                    elif isinstance(expr, FloorDiv):
-                        args = expr.args
-                        if len(args) >= 1:
-                            divisor = args[-1]
-                            if isinstance(divisor, sympy.Symbol):
-                                return True
-                            if hasattr(divisor, 'free_symbols') and divisor.free_symbols:
-                                return True
-                    
-                    # Recursively check args
-                    if hasattr(expr, 'args'):
-                        for arg in expr.args:
-                            if check_subexpr_for_dynamic_symbols(arg):
-                                return True
-                    
-                    return False
-                
-                if check_subexpr_for_dynamic_symbols(index_expr):
-                    dynamic_result = True
-                    break
-        
-        if dynamic_result:
-            log.info(
-                "Skip memory access linearization due to dynamic shape on A5. "
-                f"var_ranges: {self.var_ranges}"
-            )
-            return  # Early return, skip linearization on A5 with dynamic shapes
+    if should_skip_linearization_on_a5(self.var_ranges, self.indexing):
+        log.info(
+            "Skip memory access linearization due to dynamic shape on A5. "
+            f"var_ranges: {self.var_ranges}"
+        )
+        return  # Early return, skip linearization on A5 with dynamic shapes
     
     # Step 3: Perform memory access linearization
     log.debug(f"[Linear] ori indexing:{self.indexing}\nV.kernel.range_tree_nodes:{V.kernel.range_tree_nodes}")
