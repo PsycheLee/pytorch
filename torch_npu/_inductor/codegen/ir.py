@@ -921,27 +921,16 @@ def transform_dims_in_indexing(self, indices):
     # 2a: Check var_ranges for dynamic shapes
     dynamic_result = has_dynamic_shape(self.var_ranges)
     
-    # 2b: Check indexing expressions for symbolic variables
+    # 2b: Check indexing expressions for symbolic variables in problematic contexts
     if not dynamic_result and self.indexing:
         for key, index_expr in self.indexing.items():
-            # Check if expression contains any free symbols (excluding known loop vars)
-            if hasattr(index_expr, 'free_symbols'):
-                free_syms = index_expr.free_symbols
-                
-                if free_syms:
-                    # Check if these symbols appear in ModularIndexing or FloorDiv with symbolic bounds
-                    expr_str = str(index_expr)
-                    if ('ModularIndexing' in expr_str or 'FloorDiv' in expr_str):
-                        dynamic_result = True
-                        break
-            
-            # Recursively check all sub-expressions
+            # Recursively check all sub-expressions for symbolic bounds
             def check_subexpr_for_dynamic_symbols(expr):
                 """Recursively check if expression contains symbolic variables in problematic contexts"""
                 if isinstance(expr, ModularIndexing):
                     args = expr.args
                     if len(args) == 3:
-                        _, lower, upper = args
+                        expr_to_mod, lower, upper = args
                         # If upper is a symbol or has free symbols, it's dynamic
                         if isinstance(upper, sympy.Symbol):
                             return True
