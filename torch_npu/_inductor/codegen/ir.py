@@ -15,7 +15,7 @@ from torch._inductor import config
 from torch.utils._sympy.value_ranges import IntInfinity, ValueRanges
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
 from .triton_utils import get_indirect_var, get_indirect_mem_var, NPUKernelType
-from ..config import log, inductor_indirect_memory_mode
+from ..config import log, inductor_indirect_memory_mode, is_ascend950
 
 
 def reduction_split_factor(reduction_ranges):
@@ -917,55 +917,57 @@ def transform_dims_in_indexing(self, indices):
         remove_zero_terms(self.indexing_exprs, self.var_ranges)
         generate_body_indexing(self, indices)
     
-    # Step 2: Check for dynamic shapes
-    # 2a: Check var_ranges for dynamic shapes
-    dynamic_result = has_dynamic_shape(self.var_ranges)
-    
-    # 2b: Check indexing expressions for symbolic variables in problematic contexts
-    if not dynamic_result and self.indexing:
-        for key, index_expr in self.indexing.items():
-            # Recursively check all sub-expressions for symbolic bounds
-            def check_subexpr_for_dynamic_symbols(expr):
-                """Recursively check if expression contains symbolic variables in problematic contexts"""
-                if isinstance(expr, ModularIndexing):
-                    args = expr.args
-                    if len(args) == 3:
-                        expr_to_mod, lower, upper = args
-                        # If upper is a symbol or has free symbols, it's dynamic
-                        if isinstance(upper, sympy.Symbol):
-                            return True
-                        if hasattr(upper, 'free_symbols') and upper.free_symbols:
-                            return True
+    # Step 2: Check for dynamic shapes (only skip on A5 platform)
+    dynamic_result = False
+    if is_ascend950:
+        # 2a: Check var_ranges for dynamic shapes
+        dynamic_result = has_dynamic_shape(self.var_ranges)
+        
+        # 2b: Check indexing expressions for symbolic variables in problematic contexts
+        if not dynamic_result and self.indexing:
+            for key, index_expr in self.indexing.items():
+                # Recursively check all sub-expressions for symbolic bounds
+                def check_subexpr_for_dynamic_symbols(expr):
+                    """Recursively check if expression contains symbolic variables in problematic contexts"""
+                    if isinstance(expr, ModularIndexing):
+                        args = expr.args
+                        if len(args) == 3:
+                            expr_to_mod, lower, upper = args
+                            # If upper is a symbol or has free symbols, it's dynamic
+                            if isinstance(upper, sympy.Symbol):
+                                return True
+                            if hasattr(upper, 'free_symbols') and upper.free_symbols:
+                                return True
+                    
+                    elif isinstance(expr, FloorDiv):
+                        args = expr.args
+                        if len(args) >= 1:
+                            divisor = args[-1]
+                            if isinstance(divisor, sympy.Symbol):
+                                return True
+                            if hasattr(divisor, 'free_symbols') and divisor.free_symbols:
+                                return True
+                    
+                    # Recursively check args
+                    if hasattr(expr, 'args'):
+                        for arg in expr.args:
+                            if check_subexpr_for_dynamic_symbols(arg):
+                                return True
+                    
+                    return False
                 
-                elif isinstance(expr, FloorDiv):
-                    args = expr.args
-                    if len(args) >= 1:
-                        divisor = args[-1]
-                        if isinstance(divisor, sympy.Symbol):
-                            return True
-                        if hasattr(divisor, 'free_symbols') and divisor.free_symbols:
-                            return True
-                
-                # Recursively check args
-                if hasattr(expr, 'args'):
-                    for arg in expr.args:
-                        if check_subexpr_for_dynamic_symbols(arg):
-                            return True
-                
-                return False
-            
-            if check_subexpr_for_dynamic_symbols(index_expr):
-                dynamic_result = True
-                break
+                if check_subexpr_for_dynamic_symbols(index_expr):
+                    dynamic_result = True
+                    break
+        
+        if dynamic_result:
+            log.info(
+                "Skip memory access linearization due to dynamic shape on A5. "
+                f"var_ranges: {self.var_ranges}"
+            )
+            return  # Early return, skip linearization on A5 with dynamic shapes
     
-    if dynamic_result:
-        log.info(
-            "Skip memory access linearization due to dynamic shape. "
-            f"var_ranges: {self.var_ranges}"
-        )
-        return  # Early return, skip linearization
-    
-    # Step 3: Perform memory access linearization (static shapes only)
+    # Step 3: Perform memory access linearization
     log.debug(f"[Linear] ori indexing:{self.indexing}\nV.kernel.range_tree_nodes:{V.kernel.range_tree_nodes}")
     
     for key, index_expr in self.indexing.items():
