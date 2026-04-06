@@ -73,9 +73,8 @@ def _get_flex_attention_additional_lowerings():
     These lowerings are used to allow index and bitwise operations to be lowered
     as pointwise ops instead of fallback in the mask_mod subgraph.
     """
-    from torch._inductor.lowering import make_pointwise
+    from torch._inductor.lowering import make_pointwise, index_impl
     from torch._inductor.subgraph_lowering import PointwiseSubgraphLowering
-    from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.lowering import index_impl
     
     additional_lowerings = {}
     
