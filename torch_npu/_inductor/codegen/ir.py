@@ -996,6 +996,8 @@ def transform_dims_in_indexing(self, indices):
             "Skip memory access linearization due to dynamic shape on A5. "
             f"var_ranges: {self.var_ranges}"
         )
+        # Set SIMT_ONLY compile option for dynamic shapes on A5
+        V.kernel.npu_kernel_type = NPUKernelType.SIMT_ONLY
         return  # Early return, skip linearization on A5 with dynamic shapes
     
     # Step 3: Perform memory access linearization
