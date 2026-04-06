@@ -149,7 +149,33 @@ def _build_subgraph_buffer_with_additional_lowerings(args, subgraph):
     print(f"[co-debug] pw_subgraph.additional_lowerings: {pw_subgraph.additional_lowerings}")
     with V.set_graph_handler(pw_subgraph):
         pw_subgraph.run(*args)
-    return pw_subgraph.graph_outputs
+    
+    def convert_output_node_to_buffer(output_buffer):
+        from torch._inductor.ir import ComputedBuffer, FlexibleLayout, StorageBox
+        if output_buffer is None:
+            return None
+        if isinstance(output_buffer, ComputedBuffer):
+            return output_buffer
+        assert isinstance(output_buffer, TensorBox), (
+            "The output node for flex attention's subgraph must be a TensorBox, but got: ",
+            type(output_buffer),
+        )
+        assert isinstance(output_buffer.data, StorageBox), (
+            "The output node for the flex attention subgraph must be a StorageBox, but got: ",
+            type(output_buffer),
+        )
+        subgraph_buffer = ComputedBuffer(
+            name=None,
+            layout=FlexibleLayout(
+                device=output_buffer.data.get_device(),
+                dtype=output_buffer.data.get_dtype(),
+                size=output_buffer.data.get_size(),
+            ),
+            data=output_buffer.data.data,
+        )
+        return subgraph_buffer
+    
+    return tree_map(convert_output_node_to_buffer, pw_subgraph.graph_outputs)
 
 
 def _use_flex_decoding(query, kernel_options):
