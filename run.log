@@ -5,36 +5,1579 @@ rootdir: /home/w00609825/flex2
 plugins: xdist-3.6.1
 collecting ... collected 10 items
 
-test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_block_diffusion_mask_mod] [W405 15:54:33.260895293 ArgSortKernelNpuOpApi.cpp:41] Warning: Warning: kernel [ArgSort] can not support dtype int32 or int64 on AiCore, Now this kernel is running on AiCpu.If you are more concerned about high-performance execution,please cast dtype to float32. (function operator())
-W0405 15:54:34.413000 1056928 site-packages/torch/_inductor/debug.py:454] [0/0] model__1_inference_3 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_05_15_54_33_390647-pid_1056928/torchinductor/model__1_inference_3.0
-W0405 15:54:34.414000 1056928 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmp26u7pc6m
+test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_block_diffusion_mask_mod] [W406 02:15:16.982585065 ArgSortKernelNpuOpApi.cpp:41] Warning: Warning: kernel [ArgSort] can not support dtype int32 or int64 on AiCore, Now this kernel is running on AiCpu.If you are more concerned about high-performance execution,please cast dtype to float32. (function operator())
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_score0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1):
+    return arg0_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd0c2a2980>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd0c2a2980>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffd0c2a2ac0>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffd0c22d760>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffd0c22e160>}
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_mask0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1, arg5_1, arg6_1, arg7_1):
+    index = torch.ops.aten.index.Tensor(arg4_1, [arg2_1])
+    index_1 = torch.ops.aten.index.Tensor(arg4_1, [arg3_1]);  arg4_1 = None
+    index_2 = torch.ops.aten.index.Tensor(arg5_1, [arg2_1])
+    index_3 = torch.ops.aten.index.Tensor(arg5_1, [arg3_1]);  arg5_1 = None
+    index_4 = torch.ops.aten.index.Tensor(arg6_1, [arg2_1])
+    index_5 = torch.ops.aten.index.Tensor(arg6_1, [arg3_1]);  arg6_1 = None
+    index_6 = torch.ops.aten.index.Tensor(arg7_1, [arg2_1]);  arg7_1 = None
+    eq = torch.ops.aten.eq.Tensor(index, index_1);  index = index_1 = None
+    lt = torch.ops.aten.lt.Tensor(index_2, index_6)
+    lt_1 = torch.ops.aten.lt.Tensor(index_3, index_6)
+    bitwise_and = torch.ops.aten.bitwise_and.Tensor(lt, lt_1);  lt = lt_1 = None
+    eq_1 = torch.ops.aten.eq.Tensor(index_4, index_5)
+    bitwise_and_1 = torch.ops.aten.bitwise_and.Tensor(bitwise_and, eq_1);  bitwise_and = eq_1 = None
+    ge = torch.ops.aten.ge.Tensor(index_2, index_6)
+    ge_1 = torch.ops.aten.ge.Tensor(index_3, index_6)
+    bitwise_and_2 = torch.ops.aten.bitwise_and.Tensor(ge, ge_1);  ge = ge_1 = None
+    ge_2 = torch.ops.aten.ge.Tensor(index_4, index_5)
+    bitwise_and_3 = torch.ops.aten.bitwise_and.Tensor(bitwise_and_2, ge_2);  bitwise_and_2 = ge_2 = None
+    lt_2 = torch.ops.aten.lt.Tensor(index_2, index_6);  index_2 = None
+    ge_3 = torch.ops.aten.ge.Tensor(index_3, index_6);  index_3 = index_6 = None
+    bitwise_and_4 = torch.ops.aten.bitwise_and.Tensor(lt_2, ge_3);  lt_2 = ge_3 = None
+    gt = torch.ops.aten.gt.Tensor(index_4, index_5);  index_4 = index_5 = None
+    bitwise_and_5 = torch.ops.aten.bitwise_and.Tensor(bitwise_and_4, gt);  bitwise_and_4 = gt = None
+    ge_4 = torch.ops.aten.ge.Scalar(arg2_1, 8192);  arg2_1 = None
+    ge_5 = torch.ops.aten.ge.Scalar(arg3_1, 8192);  arg3_1 = None
+    bitwise_or = torch.ops.aten.bitwise_or.Tensor(ge_4, ge_5);  ge_4 = ge_5 = None
+    bitwise_or_1 = torch.ops.aten.bitwise_or.Tensor(bitwise_and_1, bitwise_and_3);  bitwise_and_1 = bitwise_and_3 = None
+    bitwise_or_2 = torch.ops.aten.bitwise_or.Tensor(bitwise_or_1, bitwise_and_5);  bitwise_or_1 = bitwise_and_5 = None
+    bitwise_and_6 = torch.ops.aten.bitwise_and.Tensor(eq, bitwise_or_2);  eq = bitwise_or_2 = None
+    bitwise_not = torch.ops.aten.bitwise_not.default(bitwise_or);  bitwise_or = None
+    bitwise_and_7 = torch.ops.aten.bitwise_and.Tensor(bitwise_and_6, bitwise_not);  bitwise_and_6 = bitwise_not = None
+    return bitwise_and_7
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg8_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd0c244900>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd0c244900>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffd0c245080>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffd0c245120>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffd0c244f40>}
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg7_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]W0406 02:15:17.128000 1057707 site-packages/torch/_inductor/debug.py:454] [0/0] model__1_inference_3 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_06_02_15_16_112448-pid_1057707/torchinductor/model__1_inference_3.0
+W0406 02:15:17.129000 1057707 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmplhl_k87q
+
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg7_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg8_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg8_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
 FAILED
-test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_block_diffusion_mask_mod_concat] W0405 15:54:35.986000 1056928 site-packages/torch/_inductor/debug.py:454] [0/0] model__2_inference_4 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_05_15_54_33_390647-pid_1056928/torchinductor/model__2_inference_4.1
-W0405 15:54:35.987000 1056928 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmp44lof6sq
+test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_block_diffusion_mask_mod_concat] W0406 02:15:18.683000 1057707 site-packages/torch/_inductor/debug.py:454] [0/0] model__2_inference_4 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_06_02_15_16_112448-pid_1057707/torchinductor/model__2_inference_4.1
+W0406 02:15:18.684000 1057707 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmprqo37_8p
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_score0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1):
+    return arg0_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c33ad40>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c33ad40>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffc6c33bce0>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffc6c33ade0>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffc6c33b1a0>}
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_mask0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1):
+    ge = torch.ops.aten.ge.Scalar(arg2_1, 128)
+    ge_1 = torch.ops.aten.ge.Scalar(arg3_1, 128)
+    eq = torch.ops.aten.eq.Scalar(ge, 1)
+    sub = torch.ops.aten.sub.Tensor(arg2_1, 128)
+    div = torch.ops.aten.div.Tensor_mode(sub, 32, rounding_mode = 'floor');  sub = None
+    div_1 = torch.ops.aten.div.Tensor_mode(arg2_1, 32, rounding_mode = 'floor');  arg2_1 = None
+    where = torch.ops.aten.where.self(eq, div, div_1);  eq = div = div_1 = None
+    eq_1 = torch.ops.aten.eq.Scalar(ge_1, 1)
+    sub_1 = torch.ops.aten.sub.Tensor(arg3_1, 128)
+    div_2 = torch.ops.aten.div.Tensor_mode(sub_1, 32, rounding_mode = 'floor');  sub_1 = None
+    div_3 = torch.ops.aten.div.Tensor_mode(arg3_1, 32, rounding_mode = 'floor');  arg3_1 = None
+    where_1 = torch.ops.aten.where.self(eq_1, div_2, div_3);  eq_1 = div_2 = div_3 = None
+    eq_2 = torch.ops.aten.eq.Tensor(where, where_1)
+    eq_3 = torch.ops.aten.eq.Tensor(ge, ge_1)
+    bitwise_and = torch.ops.aten.bitwise_and.Tensor(eq_2, eq_3);  eq_2 = eq_3 = None
+    gt = torch.ops.aten.gt.Tensor(where, where_1)
+    eq_4 = torch.ops.aten.eq.Scalar(ge_1, 1)
+    bitwise_and_1 = torch.ops.aten.bitwise_and.Tensor(gt, eq_4);  gt = eq_4 = None
+    eq_5 = torch.ops.aten.eq.Scalar(ge, 0)
+    bitwise_and_2 = torch.ops.aten.bitwise_and.Tensor(bitwise_and_1, eq_5);  bitwise_and_1 = eq_5 = None
+    ge_2 = torch.ops.aten.ge.Tensor(where, where_1);  where = where_1 = None
+    eq_6 = torch.ops.aten.eq.Scalar(ge_1, 1);  ge_1 = None
+    bitwise_and_3 = torch.ops.aten.bitwise_and.Tensor(ge_2, eq_6);  ge_2 = eq_6 = None
+    eq_7 = torch.ops.aten.eq.Scalar(ge, 1);  ge = None
+    bitwise_and_4 = torch.ops.aten.bitwise_and.Tensor(bitwise_and_3, eq_7);  bitwise_and_3 = eq_7 = None
+    bitwise_or = torch.ops.aten.bitwise_or.Tensor(bitwise_and, bitwise_and_2);  bitwise_and = bitwise_and_2 = None
+    bitwise_or_1 = torch.ops.aten.bitwise_or.Tensor(bitwise_or, bitwise_and_4);  bitwise_or = bitwise_and_4 = None
+    return bitwise_or_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c341bc0>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c341bc0>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffc6c3439c0>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffc6c340040>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffc6c343880>}
 FAILED
-test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_block_diffusion_more_causal_mask_mod_concat] W0405 15:54:37.864000 1056928 site-packages/torch/_inductor/debug.py:454] [0/0] model__3_inference_5 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_05_15_54_33_390647-pid_1056928/torchinductor/model__3_inference_5.2
-W0405 15:54:37.864000 1056928 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmp8dl_gft5
+test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_block_diffusion_more_causal_mask_mod_concat] W0406 02:15:20.539000 1057707 site-packages/torch/_inductor/debug.py:454] [0/0] model__3_inference_5 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_06_02_15_16_112448-pid_1057707/torchinductor/model__3_inference_5.2
+W0406 02:15:20.540000 1057707 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmpeqdyi7ee
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_score0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1):
+    return arg0_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd2c0d0180>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd2c0d0180>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffd0c2a0f40>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffd2c386ca0>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffd2c3858a0>}
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_mask0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1):
+    ge = torch.ops.aten.ge.Scalar(arg2_1, 128)
+    ge_1 = torch.ops.aten.ge.Scalar(arg3_1, 128)
+    eq = torch.ops.aten.eq.Scalar(ge, 1)
+    sub = torch.ops.aten.sub.Tensor(arg2_1, 128)
+    div = torch.ops.aten.div.Tensor_mode(sub, 32, rounding_mode = 'floor');  sub = None
+    div_1 = torch.ops.aten.div.Tensor_mode(arg2_1, 32, rounding_mode = 'floor')
+    where = torch.ops.aten.where.self(eq, div, div_1);  eq = div = div_1 = None
+    eq_1 = torch.ops.aten.eq.Scalar(ge_1, 1)
+    sub_1 = torch.ops.aten.sub.Tensor(arg3_1, 128)
+    div_2 = torch.ops.aten.div.Tensor_mode(sub_1, 32, rounding_mode = 'floor');  sub_1 = None
+    div_3 = torch.ops.aten.div.Tensor_mode(arg3_1, 32, rounding_mode = 'floor')
+    where_1 = torch.ops.aten.where.self(eq_1, div_2, div_3);  eq_1 = div_2 = div_3 = None
+    eq_2 = torch.ops.aten.eq.Tensor(where, where_1)
+    eq_3 = torch.ops.aten.eq.Scalar(ge, 0)
+    bitwise_and = torch.ops.aten.bitwise_and.Tensor(eq_2, eq_3);  eq_2 = eq_3 = None
+    eq_4 = torch.ops.aten.eq.Scalar(ge_1, 0)
+    bitwise_and_1 = torch.ops.aten.bitwise_and.Tensor(bitwise_and, eq_4);  bitwise_and = eq_4 = None
+    gt = torch.ops.aten.gt.Tensor(where, where_1);  where = where_1 = None
+    eq_5 = torch.ops.aten.eq.Scalar(ge_1, 1)
+    bitwise_and_2 = torch.ops.aten.bitwise_and.Tensor(gt, eq_5);  gt = eq_5 = None
+    eq_6 = torch.ops.aten.eq.Scalar(ge, 0)
+    bitwise_and_3 = torch.ops.aten.bitwise_and.Tensor(bitwise_and_2, eq_6);  bitwise_and_2 = eq_6 = None
+    ge_2 = torch.ops.aten.ge.Tensor(arg2_1, arg3_1);  arg2_1 = arg3_1 = None
+    eq_7 = torch.ops.aten.eq.Scalar(ge_1, 1);  ge_1 = None
+    bitwise_and_4 = torch.ops.aten.bitwise_and.Tensor(ge_2, eq_7);  ge_2 = eq_7 = None
+    eq_8 = torch.ops.aten.eq.Scalar(ge, 1);  ge = None
+    bitwise_and_5 = torch.ops.aten.bitwise_and.Tensor(bitwise_and_4, eq_8);  bitwise_and_4 = eq_8 = None
+    bitwise_or = torch.ops.aten.bitwise_or.Tensor(bitwise_and_1, bitwise_and_3);  bitwise_and_1 = bitwise_and_3 = None
+    bitwise_or_1 = torch.ops.aten.bitwise_or.Tensor(bitwise_or, bitwise_and_5);  bitwise_or = bitwise_and_5 = None
+    return bitwise_or_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd2c385e40>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd2c385e40>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffd2c385260>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffd2c3845e0>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffd2c384cc0>}
 FAILED
-test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_causal_mask_mod] W0405 15:54:39.401000 1056928 site-packages/torch/_inductor/debug.py:454] [0/0] model__4_inference_6 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_05_15_54_33_390647-pid_1056928/torchinductor/model__4_inference_6.3
-W0405 15:54:39.401000 1056928 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmphv2m7ukp
+test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_causal_mask_mod] W0406 02:15:22.068000 1057707 site-packages/torch/_inductor/debug.py:454] [0/0] model__4_inference_6 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_06_02_15_16_112448-pid_1057707/torchinductor/model__4_inference_6.3
+W0406 02:15:22.069000 1057707 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmpens6hxqt
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_score0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1):
+    return arg0_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c340ae0>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c340ae0>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffc6c3404a0>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffc6c342b60>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffc6c340040>}
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_mask0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1, arg5_1):
+    index = torch.ops.aten.index.Tensor(arg4_1, [arg2_1])
+    index_1 = torch.ops.aten.index.Tensor(arg4_1, [arg3_1]);  arg4_1 = None
+    index_2 = torch.ops.aten.index.Tensor(arg5_1, [arg2_1]);  arg2_1 = None
+    index_3 = torch.ops.aten.index.Tensor(arg5_1, [arg3_1]);  arg5_1 = arg3_1 = None
+    eq = torch.ops.aten.eq.Tensor(index, index_1);  index = index_1 = None
+    ge = torch.ops.aten.ge.Tensor(index_2, index_3);  index_2 = index_3 = None
+    bitwise_and = torch.ops.aten.bitwise_and.Tensor(eq, ge);  eq = ge = None
+    return bitwise_and
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c341440>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c341440>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffc6c343100>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffc6c343d80>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffc6c3411c0>}
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
 FAILED
-test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-causal_mask] W0405 15:54:40.919000 1056928 site-packages/torch/_inductor/debug.py:454] [0/0] model__5_inference_7 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_05_15_54_33_390647-pid_1056928/torchinductor/model__5_inference_7.4
-W0405 15:54:40.919000 1056928 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmpomec16_s
+test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-causal_mask] W0406 02:15:23.575000 1057707 site-packages/torch/_inductor/debug.py:454] [0/0] model__5_inference_7 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_06_02_15_16_112448-pid_1057707/torchinductor/model__5_inference_7.4
+W0406 02:15:23.576000 1057707 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmpfhbbfexw
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_score0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1):
+    return arg0_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd0c246160>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd0c246160>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffd0c247b00>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffd0c247920>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffd0c245d00>}
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_mask0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1):
+    ge = torch.ops.aten.ge.Tensor(arg2_1, arg3_1);  arg2_1 = arg3_1 = None
+    return ge
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd2c1a0900>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd2c1a0900>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffd0c24d300>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffd2c4d0360>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffd2c4d0c20>}
 FAILED
-test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_causal_block_mask] W0405 15:54:42.218000 1056928 site-packages/torch/_inductor/debug.py:454] [0/0] model__6_inference_8 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_05_15_54_33_390647-pid_1056928/torchinductor/model__6_inference_8.5
-W0405 15:54:42.219000 1056928 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmpxd7mtoqp
+test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_causal_block_mask] [co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_score0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1):
+    return arg0_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac247740>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac247740>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffc6c36e160>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffc6c36e340>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffc6c36c5e0>}
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_mask0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1, arg5_1, arg6_1):
+    index = torch.ops.aten.index.Tensor(arg4_1, [arg2_1])
+    index_1 = torch.ops.aten.index.Tensor(arg4_1, [arg3_1]);  arg4_1 = None
+    index_2 = torch.ops.aten.index.Tensor(arg5_1, [arg2_1]);  index_2 = None
+    index_3 = torch.ops.aten.index.Tensor(arg5_1, [arg3_1]);  arg5_1 = index_3 = None
+    index_4 = torch.ops.aten.index.Tensor(arg6_1, [arg2_1])
+    index_5 = torch.ops.aten.index.Tensor(arg6_1, [arg3_1]);  arg6_1 = None
+    eq = torch.ops.aten.eq.Tensor(index, index_1);  index = index_1 = None
+    ge = torch.ops.aten.ge.Tensor(index_4, index_5);  index_4 = index_5 = None
+    ge_1 = torch.ops.aten.ge.Scalar(arg2_1, 8192);  arg2_1 = None
+    ge_2 = torch.ops.aten.ge.Scalar(arg3_1, 8192);  arg3_1 = None
+    bitwise_or = torch.ops.aten.bitwise_or.Tensor(ge_1, ge_2);  ge_1 = ge_2 = None
+    bitwise_and = torch.ops.aten.bitwise_and.Tensor(eq, ge);  eq = ge = None
+    bitwise_not = torch.ops.aten.bitwise_not.default(bitwise_or);  bitwise_or = None
+    bitwise_and_1 = torch.ops.aten.bitwise_and.Tensor(bitwise_and, bitwise_not);  bitwise_and = bitwise_not = None
+    return bitwise_and_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac22a0c0>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac22a0c0>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffcac22a2a0>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffcac22a200>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffcac22b600>}
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg7_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg7_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]W0406 02:15:24.859000 1057707 site-packages/torch/_inductor/debug.py:454] [0/0] model__6_inference_8 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_06_02_15_16_112448-pid_1057707/torchinductor/model__6_inference_8.5
+W0406 02:15:24.860000 1057707 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmpa_9xv7et
+
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
 FAILED
-test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_in_block_mask] W0405 15:54:43.871000 1056928 site-packages/torch/_inductor/debug.py:454] [0/0] model__7_inference_9 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_05_15_54_33_390647-pid_1056928/torchinductor/model__7_inference_9.6
-W0405 15:54:43.872000 1056928 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmpx5loqk8w
+test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_in_block_mask] [co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_score0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1):
+    return arg0_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac22a840>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac22a840>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffc6c3404a0>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffc6c341080>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffc6c3427a0>}
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_mask0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1, arg5_1, arg6_1):
+    index = torch.ops.aten.index.Tensor(arg4_1, [arg2_1])
+    index_1 = torch.ops.aten.index.Tensor(arg4_1, [arg3_1]);  arg4_1 = None
+    index_2 = torch.ops.aten.index.Tensor(arg5_1, [arg2_1]);  index_2 = None
+    index_3 = torch.ops.aten.index.Tensor(arg5_1, [arg3_1]);  arg5_1 = index_3 = None
+    index_4 = torch.ops.aten.index.Tensor(arg6_1, [arg2_1])
+    index_5 = torch.ops.aten.index.Tensor(arg6_1, [arg3_1]);  arg6_1 = None
+    eq = torch.ops.aten.eq.Tensor(index, index_1);  index = index_1 = None
+    eq_1 = torch.ops.aten.eq.Tensor(index_4, index_5);  index_4 = index_5 = None
+    ge = torch.ops.aten.ge.Scalar(arg2_1, 8192);  arg2_1 = None
+    ge_1 = torch.ops.aten.ge.Scalar(arg3_1, 8192);  arg3_1 = None
+    bitwise_or = torch.ops.aten.bitwise_or.Tensor(ge, ge_1);  ge = ge_1 = None
+    bitwise_and = torch.ops.aten.bitwise_and.Tensor(eq, eq_1);  eq = eq_1 = None
+    bitwise_not = torch.ops.aten.bitwise_not.default(bitwise_or);  bitwise_or = None
+    bitwise_and_1 = torch.ops.aten.bitwise_and.Tensor(bitwise_and, bitwise_not);  bitwise_and = bitwise_not = None
+    return bitwise_and_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac259940>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac259940>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffcac259b20>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffcac259300>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffcac2599e0>}
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg7_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg7_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]W0406 02:15:26.493000 1057707 site-packages/torch/_inductor/debug.py:454] [0/0] model__7_inference_9 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_06_02_15_16_112448-pid_1057707/torchinductor/model__7_inference_9.6
+W0406 02:15:26.493000 1057707 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmp4o85su10
+
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
 FAILED
-test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_between_block_mask] W0405 15:54:45.516000 1056928 site-packages/torch/_inductor/debug.py:454] [0/0] model__8_inference_10 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_05_15_54_33_390647-pid_1056928/torchinductor/model__8_inference_10.7
-W0405 15:54:45.517000 1056928 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmpo_cd4beg
+test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_between_block_mask] [co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_score0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1):
+    return arg0_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd0c293920>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd0c293920>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffcac258900>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffcac258540>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffcac258680>}
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_mask0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1, arg5_1, arg6_1):
+    index = torch.ops.aten.index.Tensor(arg4_1, [arg2_1])
+    index_1 = torch.ops.aten.index.Tensor(arg4_1, [arg3_1]);  arg4_1 = None
+    index_2 = torch.ops.aten.index.Tensor(arg5_1, [arg2_1]);  index_2 = None
+    index_3 = torch.ops.aten.index.Tensor(arg5_1, [arg3_1]);  arg5_1 = index_3 = None
+    index_4 = torch.ops.aten.index.Tensor(arg6_1, [arg2_1])
+    index_5 = torch.ops.aten.index.Tensor(arg6_1, [arg3_1]);  arg6_1 = None
+    eq = torch.ops.aten.eq.Tensor(index, index_1);  index = index_1 = None
+    gt = torch.ops.aten.gt.Tensor(index_4, index_5);  index_4 = index_5 = None
+    ge = torch.ops.aten.ge.Scalar(arg2_1, 8192);  arg2_1 = None
+    ge_1 = torch.ops.aten.ge.Scalar(arg3_1, 8192);  arg3_1 = None
+    bitwise_or = torch.ops.aten.bitwise_or.Tensor(ge, ge_1);  ge = ge_1 = None
+    bitwise_and = torch.ops.aten.bitwise_and.Tensor(eq, gt);  eq = gt = None
+    bitwise_not = torch.ops.aten.bitwise_not.default(bitwise_or);  bitwise_or = None
+    bitwise_and_1 = torch.ops.aten.bitwise_and.Tensor(bitwise_and, bitwise_not);  bitwise_and = bitwise_not = None
+    return bitwise_and_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c36d9e0>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c36d9e0>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffc6c36f380>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffc6c36f240>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffc6c36ff60>}
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg7_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg7_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]W0406 02:15:28.131000 1057707 site-packages/torch/_inductor/debug.py:454] [0/0] model__8_inference_10 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_06_02_15_16_112448-pid_1057707/torchinductor/model__8_inference_10.7
+W0406 02:15:28.132000 1057707 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmp5ru0w7is
+
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
 FAILED
-test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_diff_head_for_decoupling_block_mask] W0405 15:54:47.171000 1056928 site-packages/torch/_inductor/debug.py:454] [0/0] model__9_inference_11 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_05_15_54_33_390647-pid_1056928/torchinductor/model__9_inference_11.8
-W0405 15:54:47.172000 1056928 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmp43gid600
+test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_diff_head_for_decoupling_block_mask] [co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_score0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1):
+    return arg0_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd2c0d1da0>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffd2c0d1da0>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffc6c338fe0>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffc6c338220>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffc6c339260>}
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_mask0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1, arg5_1, arg6_1):
+    index = torch.ops.aten.index.Tensor(arg4_1, [arg2_1])
+    index_1 = torch.ops.aten.index.Tensor(arg4_1, [arg3_1]);  arg4_1 = None
+    index_2 = torch.ops.aten.index.Tensor(arg5_1, [arg2_1]);  index_2 = None
+    index_3 = torch.ops.aten.index.Tensor(arg5_1, [arg3_1]);  arg5_1 = index_3 = None
+    index_4 = torch.ops.aten.index.Tensor(arg6_1, [arg2_1])
+    index_5 = torch.ops.aten.index.Tensor(arg6_1, [arg3_1]);  arg6_1 = None
+    lt = torch.ops.aten.lt.Scalar(arg1_1, 4);  arg1_1 = None
+    gt = torch.ops.aten.gt.Tensor(index_4, index_5)
+    eq = torch.ops.aten.eq.Tensor(index_4, index_5);  index_4 = index_5 = None
+    where = torch.ops.aten.where.self(lt, eq, gt);  lt = eq = gt = None
+    eq_1 = torch.ops.aten.eq.Tensor(index, index_1);  index = index_1 = None
+    ge = torch.ops.aten.ge.Scalar(arg2_1, 8192);  arg2_1 = None
+    ge_1 = torch.ops.aten.ge.Scalar(arg3_1, 8192);  arg3_1 = None
+    bitwise_or = torch.ops.aten.bitwise_or.Tensor(ge, ge_1);  ge = ge_1 = None
+    bitwise_and = torch.ops.aten.bitwise_and.Tensor(eq_1, where);  eq_1 = where = None
+    bitwise_not = torch.ops.aten.bitwise_not.default(bitwise_or);  bitwise_or = None
+    bitwise_and_1 = torch.ops.aten.bitwise_and.Tensor(bitwise_and, bitwise_not);  bitwise_and = bitwise_not = None
+    return bitwise_and_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac228fe0>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac228fe0>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffcac228cc0>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffcac22b4c0>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffcac228a40>}
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg7_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg7_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg7_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))W0406 02:15:29.771000 1057707 site-packages/torch/_inductor/debug.py:454] [0/0] model__9_inference_11 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_06_02_15_16_112448-pid_1057707/torchinductor/model__9_inference_11.8
+W0406 02:15:29.772000 1057707 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmp28u9_8pf
+
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg6_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.load(arg5_1, tmp0)
+        return tmp1
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
 FAILED
-test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_causal_block_mask_sparse] W0405 15:54:48.821000 1056928 site-packages/torch/_inductor/debug.py:454] [0/0] model__10_inference_12 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_05_15_54_33_390647-pid_1056928/torchinductor/model__10_inference_12.9
-W0405 15:54:48.822000 1056928 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmp7mhgc4wb
+test_flex_attention_zhk.py::test_flex_attention_mask_functions[bfloat16-create_causal_block_mask_sparse] [co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_score0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1):
+    return arg0_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c343b00>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffc6c343b00>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffcac244b80>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffcac247920>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffcac246160>}
+[co-debug] ========== _build_subgraph_buffer_with_additional_lowerings ==========
+[co-debug] subgraph: Subgraph(name='sdpa_mask0', graph_module=<lambda>(), graph=None)
+[co-debug] subgraph.graph_module: <lambda>()
+
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1, arg4_1, arg5_1):
+    mul = torch.ops.aten.mul.Tensor(arg2_1, 32);  arg2_1 = None
+    mul_1 = torch.ops.aten.mul.Tensor(arg3_1, 32);  arg3_1 = None
+    index = torch.ops.aten.index.Tensor(arg4_1, [mul])
+    index_1 = torch.ops.aten.index.Tensor(arg4_1, [mul_1]);  arg4_1 = None
+    index_2 = torch.ops.aten.index.Tensor(arg5_1, [mul])
+    index_3 = torch.ops.aten.index.Tensor(arg5_1, [mul_1]);  arg5_1 = None
+    eq = torch.ops.aten.eq.Tensor(index, index_1);  index = index_1 = None
+    ge = torch.ops.aten.ge.Tensor(index_2, index_3);  index_2 = index_3 = None
+    ge_1 = torch.ops.aten.ge.Scalar(mul, 8192);  mul = None
+    ge_2 = torch.ops.aten.ge.Scalar(mul_1, 8192);  mul_1 = None
+    bitwise_or = torch.ops.aten.bitwise_or.Tensor(ge_1, ge_2);  ge_1 = ge_2 = None
+    bitwise_and = torch.ops.aten.bitwise_and.Tensor(eq, ge);  eq = ge = None
+    bitwise_not = torch.ops.aten.bitwise_not.default(bitwise_or);  bitwise_or = None
+    bitwise_and_1 = torch.ops.aten.bitwise_and.Tensor(bitwise_and, bitwise_not);  bitwise_and = bitwise_not = None
+    return bitwise_and_1
+    
+# To see more debug info, please use `graph_module.print_readable()`
+[co-debug] args: [TensorBox(StorageBox(
+  InputBuffer(name='b', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='h', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='m', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='n', layout=FixedLayout('npu:0', torch.int32, size=[], stride=[]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+)), TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))]
+[co-debug] ========== _get_flex_attention_additional_lowerings ==========
+[co-debug] additional_lowerings keys: [<OpOverloadPacket(op='aten.index')>, <OpOverload(op='aten.index', overload='Tensor')>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>, <OpOverload(op='aten.bitwise_not', overload='default')>]
+[co-debug] pw_subgraph.additional_lowerings: {<OpOverloadPacket(op='aten.index')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac244720>, <OpOverload(op='aten.index', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.index_pointwise at 0xfffcac244720>, <OpOverload(op='aten.bitwise_and', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_and_tensor at 0xfffcac2460c0>, <OpOverload(op='aten.bitwise_or', overload='Tensor')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_or_tensor at 0xfffcac247060>, <OpOverload(op='aten.bitwise_not', overload='default')>: <function _get_flex_attention_additional_lowerings.<locals>.bitwise_not_default at 0xfffcac246a20>}
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int32,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.constant(32, torch.int32)
+        tmp2 = tmp0 * tmp1
+        return tmp2
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.constant(32, torch.int32)
+        tmp2 = tmp0 * tmp1
+        tmp3 = ops.load(arg6_1, tmp2)
+        return tmp3
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg6_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int32,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.constant(32, torch.int32)
+        tmp2 = tmp0 * tmp1
+        return tmp2
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.constant(32, torch.int32)
+        tmp2 = tmp0 * tmp1
+        tmp3 = ops.load(arg6_1, tmp2)
+        return tmp3
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int32,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.constant(32, torch.int32)
+        tmp2 = tmp0 * tmp1
+        return tmp2
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(m, 0)
+        tmp1 = ops.constant(32, torch.int32)
+        tmp2 = tmp0 * tmp1
+        tmp3 = ops.load(arg5_1, tmp2)
+        return tmp3
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))W0406 02:15:31.403000 1057707 site-packages/torch/_inductor/debug.py:454] [0/0] model__10_inference_12 debug trace: /home/w00609825/flex2/torch_compile_debug/run_2026_04_06_02_15_16_112448-pid_1057707/torchinductor/model__10_inference_12.9
+W0406 02:15:31.403000 1057707 site-packages/torch/_inductor/utils.py:953] [0/0] on error, temporary cache dir kept at /home/w00609825/inductor_cache/tmp3fu1gxkn
+
+[co-debug] ========== index_pointwise called ==========
+[co-debug] x type: <class 'torch._inductor.ir.TensorBox'>, x: TensorBox(StorageBox(
+  InputBuffer(name='arg5_1', layout=FixedLayout('npu:0', torch.int64, size=[8192], stride=[1]))
+))
+[co-debug] indices type: <class 'torch.fx.immutable_collections.immutable_list'>, indices: [TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int32,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.constant(32, torch.int32)
+        tmp2 = tmp0 * tmp1
+        return tmp2
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))]
+[co-debug] result type: <class 'torch._inductor.ir.TensorBox'>, result: TensorBox(StorageBox(
+  Pointwise(
+    'npu',
+    torch.int64,
+    def inner_fn(index):
+        tmp0 = ops.load(n, 0)
+        tmp1 = ops.constant(32, torch.int32)
+        tmp2 = tmp0 * tmp1
+        tmp3 = ops.load(arg5_1, tmp2)
+        return tmp3
+    ,
+    ranges=[],
+    origin_node=None,
+    origins=OrderedSet([flex_attention])
+  )
+))
 FAILED
 
 =================================== FAILURES ===================================
@@ -187,9 +1730,9 @@ torch_npu/utils/_dynamo.py:169: in new_call
     out = lowerings[target](*args, **kwargs)  # type: ignore[index]
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/lowering.py:466: in wrapped
     out = decomp_fn(*args, **kwargs)
-torch_npu/_inductor/kernel/flex_attention.py:1400: in flex_attention
+torch_npu/_inductor/kernel/flex_attention.py:1426: in flex_attention
     mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
-torch_npu/_inductor/kernel/flex_attention.py:135: in _build_subgraph_buffer_with_additional_lowerings
+torch_npu/_inductor/kernel/flex_attention.py:161: in _build_subgraph_buffer_with_additional_lowerings
     pw_subgraph.run(*args)
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/fx/interpreter.py:171: in run
     self.env[node] = self.run_node(node)
@@ -209,7 +1752,7 @@ torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/npu/inductor_patch/lowering.py:2
     return self.data.get_stride()
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffd4c738ea0>, ranges=[])
+self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffd0c245620>, ranges=[])
 
     def get_stride(self) -> Sequence[_IntLike]:
 >       raise NotImplementedError(type(self).__name__)
@@ -479,9 +2022,9 @@ torch_npu/utils/_dynamo.py:169: in new_call
     out = lowerings[target](*args, **kwargs)  # type: ignore[index]
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/lowering.py:466: in wrapped
     out = decomp_fn(*args, **kwargs)
-torch_npu/_inductor/kernel/flex_attention.py:1400: in flex_attention
+torch_npu/_inductor/kernel/flex_attention.py:1426: in flex_attention
     mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
-torch_npu/_inductor/kernel/flex_attention.py:135: in _build_subgraph_buffer_with_additional_lowerings
+torch_npu/_inductor/kernel/flex_attention.py:161: in _build_subgraph_buffer_with_additional_lowerings
     pw_subgraph.run(*args)
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/fx/interpreter.py:171: in run
     self.env[node] = self.run_node(node)
@@ -509,8 +2052,8 @@ torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/npu/inductor_patch/lowering.py:2
     self.data.name = V.graph.register_buffer(self.data)
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-self = <torch._inductor.subgraph_lowering.PointwiseSubgraphLowering object at 0xfffccc132610>
-buffer = ComputedBuffer(name=None, layout=FlexibleLayout('npu:0', torch.int32, size=[], stride=[]), data=Pointwise(device=devic..., dtype=torch.int32, inner_fn=<function make_pointwise.<locals>.inner.<locals>.inner_fn at 0xfffccc135d00>, ranges=[]))
+self = <torch._inductor.subgraph_lowering.PointwiseSubgraphLowering object at 0xfffc6c323cd0>
+buffer = ComputedBuffer(name=None, layout=FlexibleLayout('npu:0', torch.int32, size=[], stride=[]), data=Pointwise(device=devic..., dtype=torch.int32, inner_fn=<function make_pointwise.<locals>.inner.<locals>.inner_fn at 0xfffc6c34ed40>, ranges=[]))
 
     def register_buffer(self, buffer: ir.Buffer, *, set_name: bool = False) -> str:
         if self._approved_mutator():
@@ -788,9 +2331,9 @@ torch_npu/utils/_dynamo.py:169: in new_call
     out = lowerings[target](*args, **kwargs)  # type: ignore[index]
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/lowering.py:466: in wrapped
     out = decomp_fn(*args, **kwargs)
-torch_npu/_inductor/kernel/flex_attention.py:1400: in flex_attention
+torch_npu/_inductor/kernel/flex_attention.py:1426: in flex_attention
     mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
-torch_npu/_inductor/kernel/flex_attention.py:135: in _build_subgraph_buffer_with_additional_lowerings
+torch_npu/_inductor/kernel/flex_attention.py:161: in _build_subgraph_buffer_with_additional_lowerings
     pw_subgraph.run(*args)
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/fx/interpreter.py:171: in run
     self.env[node] = self.run_node(node)
@@ -818,8 +2361,8 @@ torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/npu/inductor_patch/lowering.py:2
     self.data.name = V.graph.register_buffer(self.data)
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-self = <torch._inductor.subgraph_lowering.PointwiseSubgraphLowering object at 0xfffd0c4beb10>
-buffer = ComputedBuffer(name=None, layout=FlexibleLayout('npu:0', torch.int32, size=[], stride=[]), data=Pointwise(device=devic..., dtype=torch.int32, inner_fn=<function make_pointwise.<locals>.inner.<locals>.inner_fn at 0xfffccc124e00>, ranges=[]))
+self = <torch._inductor.subgraph_lowering.PointwiseSubgraphLowering object at 0xfffd2c1aa350>
+buffer = ComputedBuffer(name=None, layout=FlexibleLayout('npu:0', torch.int32, size=[], stride=[]), data=Pointwise(device=devic..., dtype=torch.int32, inner_fn=<function make_pointwise.<locals>.inner.<locals>.inner_fn at 0xfffc6c3396c0>, ranges=[]))
 
     def register_buffer(self, buffer: ir.Buffer, *, set_name: bool = False) -> str:
         if self._approved_mutator():
@@ -1098,9 +2641,9 @@ torch_npu/utils/_dynamo.py:169: in new_call
     out = lowerings[target](*args, **kwargs)  # type: ignore[index]
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/lowering.py:466: in wrapped
     out = decomp_fn(*args, **kwargs)
-torch_npu/_inductor/kernel/flex_attention.py:1400: in flex_attention
+torch_npu/_inductor/kernel/flex_attention.py:1426: in flex_attention
     mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
-torch_npu/_inductor/kernel/flex_attention.py:135: in _build_subgraph_buffer_with_additional_lowerings
+torch_npu/_inductor/kernel/flex_attention.py:161: in _build_subgraph_buffer_with_additional_lowerings
     pw_subgraph.run(*args)
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/fx/interpreter.py:171: in run
     self.env[node] = self.run_node(node)
@@ -1120,7 +2663,7 @@ torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/npu/inductor_patch/lowering.py:2
     return self.data.get_stride()
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffccc17ee80>, ranges=[])
+self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffc6c33a480>, ranges=[])
 
     def get_stride(self) -> Sequence[_IntLike]:
 >       raise NotImplementedError(type(self).__name__)
@@ -1350,7 +2893,7 @@ torch_npu/utils/_dynamo.py:169: in new_call
     out = lowerings[target](*args, **kwargs)  # type: ignore[index]
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/lowering.py:466: in wrapped
     out = decomp_fn(*args, **kwargs)
-torch_npu/_inductor/kernel/flex_attention.py:1570: in flex_attention
+torch_npu/_inductor/kernel/flex_attention.py:1596: in flex_attention
     error = flex_attention_template.maybe_append_choice(
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/codegen/common.py:2263: in maybe_append_choice
     choices.append(self.generate(**kwargs))
@@ -1366,14 +2909,14 @@ torch_npu/_inductor/select_algorithm.py:152: in generate
     ???
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-self = <torch_npu._inductor.select_algorithm.NPUTritonTemplateKernel object at 0xfffda0062750>
+self = <torch_npu._inductor.select_algorithm.NPUTritonTemplateKernel object at 0xfffd2c356990>
 subgraph_number = 0, output_name = 'post_mod_scores', mask = None
 fixed_inputs = {'b': 'off_z', 'h': 'off_h', 'm': 'm', 'n': 'n', ...}, num = 0
 out = None, scatters = []
 subgraph = TensorBox(StorageBox(
   InputBuffer(name='score', layout=FixedLayout('npu:0', torch.bfloat16, size=[], stride=[]))
 ))
-modification_handler = <torch._inductor.select_algorithm.ModificationWrapper object at 0xfffdaee12f50>
+modification_handler = <torch._inductor.select_algorithm.ModificationWrapper object at 0xfffd2c3756d0>
 
     def modification(
         self,
@@ -1592,9 +3135,9 @@ torch_npu/utils/_dynamo.py:169: in new_call
     out = lowerings[target](*args, **kwargs)  # type: ignore[index]
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/lowering.py:466: in wrapped
     out = decomp_fn(*args, **kwargs)
-torch_npu/_inductor/kernel/flex_attention.py:1400: in flex_attention
+torch_npu/_inductor/kernel/flex_attention.py:1426: in flex_attention
     mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
-torch_npu/_inductor/kernel/flex_attention.py:135: in _build_subgraph_buffer_with_additional_lowerings
+torch_npu/_inductor/kernel/flex_attention.py:161: in _build_subgraph_buffer_with_additional_lowerings
     pw_subgraph.run(*args)
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/fx/interpreter.py:171: in run
     self.env[node] = self.run_node(node)
@@ -1614,7 +3157,7 @@ torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/npu/inductor_patch/lowering.py:2
     return self.data.get_stride()
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffcec6c9300>, ranges=[])
+self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffcac22b920>, ranges=[])
 
     def get_stride(self) -> Sequence[_IntLike]:
 >       raise NotImplementedError(type(self).__name__)
@@ -1859,9 +3402,9 @@ torch_npu/utils/_dynamo.py:169: in new_call
     out = lowerings[target](*args, **kwargs)  # type: ignore[index]
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/lowering.py:466: in wrapped
     out = decomp_fn(*args, **kwargs)
-torch_npu/_inductor/kernel/flex_attention.py:1400: in flex_attention
+torch_npu/_inductor/kernel/flex_attention.py:1426: in flex_attention
     mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
-torch_npu/_inductor/kernel/flex_attention.py:135: in _build_subgraph_buffer_with_additional_lowerings
+torch_npu/_inductor/kernel/flex_attention.py:161: in _build_subgraph_buffer_with_additional_lowerings
     pw_subgraph.run(*args)
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/fx/interpreter.py:171: in run
     self.env[node] = self.run_node(node)
@@ -1881,7 +3424,7 @@ torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/npu/inductor_patch/lowering.py:2
     return self.data.get_stride()
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffcec711260>, ranges=[])
+self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffcac258ea0>, ranges=[])
 
     def get_stride(self) -> Sequence[_IntLike]:
 >       raise NotImplementedError(type(self).__name__)
@@ -2126,9 +3669,9 @@ torch_npu/utils/_dynamo.py:169: in new_call
     out = lowerings[target](*args, **kwargs)  # type: ignore[index]
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/lowering.py:466: in wrapped
     out = decomp_fn(*args, **kwargs)
-torch_npu/_inductor/kernel/flex_attention.py:1400: in flex_attention
+torch_npu/_inductor/kernel/flex_attention.py:1426: in flex_attention
     mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
-torch_npu/_inductor/kernel/flex_attention.py:135: in _build_subgraph_buffer_with_additional_lowerings
+torch_npu/_inductor/kernel/flex_attention.py:161: in _build_subgraph_buffer_with_additional_lowerings
     pw_subgraph.run(*args)
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/fx/interpreter.py:171: in run
     self.env[node] = self.run_node(node)
@@ -2148,7 +3691,7 @@ torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/npu/inductor_patch/lowering.py:2
     return self.data.get_stride()
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffccc1242c0>, ranges=[])
+self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffc6c36e520>, ranges=[])
 
     def get_stride(self) -> Sequence[_IntLike]:
 >       raise NotImplementedError(type(self).__name__)
@@ -2394,9 +3937,9 @@ torch_npu/utils/_dynamo.py:169: in new_call
     out = lowerings[target](*args, **kwargs)  # type: ignore[index]
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/lowering.py:466: in wrapped
     out = decomp_fn(*args, **kwargs)
-torch_npu/_inductor/kernel/flex_attention.py:1400: in flex_attention
+torch_npu/_inductor/kernel/flex_attention.py:1426: in flex_attention
     mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
-torch_npu/_inductor/kernel/flex_attention.py:135: in _build_subgraph_buffer_with_additional_lowerings
+torch_npu/_inductor/kernel/flex_attention.py:161: in _build_subgraph_buffer_with_additional_lowerings
     pw_subgraph.run(*args)
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/fx/interpreter.py:171: in run
     self.env[node] = self.run_node(node)
@@ -2416,7 +3959,7 @@ torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/npu/inductor_patch/lowering.py:2
     return self.data.get_stride()
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffcec691080>, ranges=[])
+self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffcac240860>, ranges=[])
 
     def get_stride(self) -> Sequence[_IntLike]:
 >       raise NotImplementedError(type(self).__name__)
@@ -2670,9 +4213,9 @@ torch_npu/utils/_dynamo.py:169: in new_call
     out = lowerings[target](*args, **kwargs)  # type: ignore[index]
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/_inductor/lowering.py:466: in wrapped
     out = decomp_fn(*args, **kwargs)
-torch_npu/_inductor/kernel/flex_attention.py:1400: in flex_attention
+torch_npu/_inductor/kernel/flex_attention.py:1426: in flex_attention
     mask_graph_buffer = _build_subgraph_buffer_with_additional_lowerings(
-torch_npu/_inductor/kernel/flex_attention.py:135: in _build_subgraph_buffer_with_additional_lowerings
+torch_npu/_inductor/kernel/flex_attention.py:161: in _build_subgraph_buffer_with_additional_lowerings
     pw_subgraph.run(*args)
 ../miniconda3/envs/flex/lib/python3.11/site-packages/torch/fx/interpreter.py:171: in run
     self.env[node] = self.run_node(node)
@@ -2692,7 +4235,7 @@ torch_npu/_inductor/ascend_npu_ir/ascend_npu_ir/npu/inductor_patch/lowering.py:2
     return self.data.get_stride()
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffcac694180>, ranges=[])
+self = Pointwise(device=device(type='npu', index=0), dtype=torch.int64, inner_fn=<function index_impl_helper.<locals>.inner_fn at 0xfffc6c340b80>, ranges=[])
 
     def get_stride(self) -> Sequence[_IntLike]:
 >       raise NotImplementedError(type(self).__name__)
@@ -3708,4 +5251,4 @@ Original traceback:
   )))
 
 Set TORCHDYNAMO_VERBOSE=1 for the internal stack trace (please do this especially if you're reporting a bug to PyTorch). For even more developer context, set TORCH_LOGS="+dynamo"
-======================= 10 failed, 12 warnings in 18.02s =======================
+======================= 10 failed, 12 warnings in 17.86s =======================
