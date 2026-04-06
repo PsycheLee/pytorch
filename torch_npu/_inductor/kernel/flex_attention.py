@@ -89,39 +89,30 @@ def _get_flex_attention_additional_lowerings():
     additional_lowerings[aten.index] = index_pointwise
     additional_lowerings[aten.index.Tensor] = index_pointwise
     
+    bitwise_and_fn = make_pointwise(ops.bitwise_and)
+    
     def bitwise_and_tensor(a, b):
         print(f"[co-debug] ========== bitwise_and_tensor called ==========")
         print(f"[co-debug] a type: {type(a)}, b type: {type(b)}")
-        result = make_pointwise(
-            lambda a, b: ops.bitwise_and(a, b),
-            device=a.get_device(),
-            dtype=a.get_dtype(),
-            inputs=[a, b],
-        )
+        result = bitwise_and_fn(a, b)
         print(f"[co-debug] result type: {type(result)}")
         return result
+    
+    bitwise_or_fn = make_pointwise(ops.bitwise_or)
     
     def bitwise_or_tensor(a, b):
         print(f"[co-debug] ========== bitwise_or_tensor called ==========")
         print(f"[co-debug] a type: {type(a)}, b type: {type(b)}")
-        result = make_pointwise(
-            lambda a, b: ops.bitwise_or(a, b),
-            device=a.get_device(),
-            dtype=a.get_dtype(),
-            inputs=[a, b],
-        )
+        result = bitwise_or_fn(a, b)
         print(f"[co-debug] result type: {type(result)}")
         return result
+    
+    bitwise_not_fn = make_pointwise(ops.bitwise_not)
     
     def bitwise_not_default(a):
         print(f"[co-debug] ========== bitwise_not_default called ==========")
         print(f"[co-debug] a type: {type(a)}")
-        result = make_pointwise(
-            lambda a: ops.bitwise_not(a),
-            device=a.get_device(),
-            dtype=a.get_dtype(),
-            inputs=[a],
-        )
+        result = bitwise_not_fn(a)
         print(f"[co-debug] result type: {type(result)}")
         return result
     
