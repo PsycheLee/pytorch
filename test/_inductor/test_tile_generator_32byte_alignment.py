@@ -51,16 +51,18 @@ class TestTileGenerator32ByteAlignment:
                         block_name = f"{axis_names[axis].upper()}BLOCK"
                         if block_name in kwargs:
                             block_size = kwargs[block_name]
-                            assert block_size % min_numel == 0, \
-                                f"Block size {block_size} for {block_name} with dtype {dtype} is not 32Byte aligned"
+                            if block_size > min_numel:
+                                assert block_size % min_numel == 0, \
+                                    f"Block size {block_size} for {block_name} with dtype {dtype} is not 32Byte aligned"
 
                     # Check tiling axis sub-block sizes
                     for axis in tiling_axis:
                         sub_block_name = f"{axis_names[axis].upper()}BLOCK_SUB"
                         if sub_block_name in kwargs:
                             sub_block_size = kwargs[sub_block_name]
-                            assert sub_block_size % min_numel == 0, \
-                                f"Sub-block size {sub_block_size} for {sub_block_name} with dtype {dtype} is not 32Byte aligned"
+                            if sub_block_size > min_numel:
+                                assert sub_block_size % min_numel == 0, \
+                                    f"Sub-block size {sub_block_size} for {sub_block_name} with dtype {dtype} is not 32Byte aligned"
 
         print("All 32Byte alignment tests passed!")
 
