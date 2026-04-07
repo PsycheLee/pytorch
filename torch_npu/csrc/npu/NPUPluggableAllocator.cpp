@@ -247,7 +247,7 @@ void* NPUPluggableAllocator::getBaseAllocation(void* ptr, size_t* size)
     }
 }
 
-void NPUPluggableAllocator::recordStream(
+void NPUPluggableAllocator::recordNPUStream(
     const c10::DataPtr& ptr,
     streamType stream)
 {
@@ -284,7 +284,7 @@ void NPUPluggableAllocator::recordHcclWorkForBlock(void* block_ptr, void* work_p
                   "If you need it, please file an issue describing your use case.");
 }
 
-c10_npu::NPUCachingAllocator::DeviceStats NPUPluggableAllocator::getDeviceStats(int device)
+c10_npu::NPUCachingAllocator::DeviceStats NPUPluggableAllocator::getDeviceStatsInt(int device)
 {
     if (get_device_stats_fn_) {
         return get_device_stats_fn_(device);
@@ -293,13 +293,13 @@ c10_npu::NPUCachingAllocator::DeviceStats NPUPluggableAllocator::getDeviceStats(
     }
 }
 
-void NPUPluggableAllocator::resetAccumulatedStats(int device)
+void NPUPluggableAllocator::resetAccumulatedStatsInt(int device)
 {
     TORCH_NPU_WARN("NPUPluggableAllocator does not yet support resetAccumulatedStats. "
                   "If you need it, please file an issue describing your use case.");
 }
 
-void NPUPluggableAllocator::resetPeakStats(int device)
+void NPUPluggableAllocator::resetPeakStatsInt(int device)
 {
     if (reset_peak_status_fn_) {
         reset_peak_status_fn_(device);

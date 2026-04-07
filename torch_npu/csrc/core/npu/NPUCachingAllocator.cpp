@@ -2259,6 +2259,7 @@ private:
         TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size, PTA_ERROR(ErrCode::VALUE));
         TORCH_INTERNAL_ASSERT(!to_map->context_when_allocated); // unmapped blocks should not keep
                                                                 // history
+        stats.num_device_alloc++;
         auto mapped_range = to_map->expandable_segment_->map(SegmentRange{ to_map->ptr, size }, map_pool);
         // failed to map the memory
         if (mapped_range.size == 0) {
@@ -2673,6 +2674,8 @@ private:
 
         TORCH_NPU_MEMORY_LOGD("NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu", size);
 
+        stats.num_device_alloc++;
+
         if (p.pool->owner_PrivatePool) {
             // The block is for a NPU graph's PrivatePool.
             p.pool->owner_PrivatePool->npuMalloc_count++;
@@ -2808,6 +2811,7 @@ private:
         }
 
         aclrtFree((void *)block->ptr);
+        stats.num_device_free++;
         total_allocated_memory -= block->size;
 
         auto *pool = block->pool;
@@ -2836,6 +2840,7 @@ private:
     void unmap_block(Block *block, const std::shared_ptr<c10::GatheredContext> &context, bool free_physical)
     {
         TORCH_NPU_MEMORY_LOGD("Unmapping block: size=%zu, ptr=%p, device=%d, free_physical=%d", block->size, block->ptr, block->device, free_physical);
+        stats.num_device_free++;
         auto pool = free_physical ? nullptr : block->pool;
         auto unmapped = block->expandable_segment_->unmap(SegmentRange{ block->ptr, block->size }, pool);
         if (unmapped.size == 0) {
@@ -2928,6 +2933,7 @@ private:
 
     void synchronize_and_free_events(bool check_error, const std::shared_ptr<c10::GatheredContext> &context)
     {
+        stats.num_sync_all_streams++;
         // This function syncs, so capture should not be underway. Might as well
         // make sure capture-deferred end of life events get processed too.
         TORCH_INTERNAL_ASSERT(captures_underway.empty());
@@ -3345,7 +3351,7 @@ public:
         return device_allocator[block->device]->shareIpcHandle(block);
     }
 
-    void recordStream(const c10::DataPtr &ptr, c10_npu::NPUStream stream) override
+    void recordNPUStream(const c10::DataPtr &ptr, c10_npu::NPUStream stream) override
     {
         // Empty tensor's storage().data() might be a null ptr. As there is no
         // blocks associated with those tensors, it is fine to do nothing here.
@@ -3604,19 +3610,19 @@ public:
             ": did you call init?", PTA_ERROR(ErrCode::PARAM));
     }
 
-    DeviceStats getDeviceStats(int device) override
+    DeviceStats getDeviceStatsInt(int device) override
     {
         assertValidDevice(device);
         return device_allocator[device]->getStats();
     }
 
-    void resetAccumulatedStats(int device) override
+    void resetAccumulatedStatsInt(int device) override
     {
         assertValidDevice(device);
         device_allocator[device]->resetAccumulatedStats();
     }
 
-    void resetPeakStats(int device) override
+    void resetPeakStatsInt(int device) override
     {
         assertValidDevice(device);
         device_allocator[device]->resetPeakStats();
