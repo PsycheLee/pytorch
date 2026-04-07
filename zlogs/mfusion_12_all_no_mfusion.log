@@ -1,0 +1,224 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.6, pytest-9.0.2, pluggy-1.6.0 -- /usr/bin/python3
+cachedir: .pytest_cache
+rootdir: /root/autodl-tmp/repos/pytorch
+plugins: langsmith-0.6.2, asyncio-1.3.0, anyio-4.10.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 6 items
+
+_inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_basic_partitioning_float16_is_dynamic_True W0130 16:48:42.068000 115576 torch/_inductor/debug.py:454] [0/0] model__1_inference_3 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_16_48_36_720855-pid_115576/torchinductor/model__1_inference_3.0
+PASSED
+_inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_broadcast_elementwise W0130 16:48:47.524000 115576 torch/_inductor/debug.py:454] [1/0] model__2_inference_4 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_16_48_36_720855-pid_115576/torchinductor/model__2_inference_4.1
+PASSED
+_inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_chunk_cat_multi_output_and_transpose W0130 16:48:57.461000 115576 torch/_inductor/debug.py:454] [2/0] model__3_inference_5 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_16_48_36_720855-pid_115576/torchinductor/model__3_inference_5.2
+FAILED
+_inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_conv2d_relu_with_params /usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+/usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+  import scipy.sparse as sp
+W0130 16:49:24.876000 115576 torch/_inductor/debug.py:454] [3/0] model__4_forward_7 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_16_48_36_720855-pid_115576/torchinductor/model__4_forward_7.3
+.[W130 16:49:27.535019346 compiler_depend.ts:34] Warning: Device do not support double dtype of rtol and atol now, dtype cast repalce with float. (function operator())
+[W130 16:49:28.637678618 compiler_depend.ts:164] Warning: Device do not support double dtype now, dtype cast replace with float. (function operator())
+FAILED
+_inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_linear_gelu_with_params W0130 16:49:28.575000 115576 torch/_inductor/debug.py:454] [4/0] model__5_forward_10 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_16_48_36_720855-pid_115576/torchinductor/model__5_forward_10.4
+PASSED
+_inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_reduction_and_broadcast W0130 16:51:40.313000 115576 torch/_inductor/debug.py:454] [5/0] model__6_inference_12 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_16_48_36_720855-pid_115576/torchinductor/model__6_inference_12.5
+PASSED
+
+=================================== FAILURES ===================================
+______ TestMfusionByGraphFusion.test_chunk_cat_multi_output_and_transpose ______
+
+self = <_inductor.test_mfusion_graph_fusion.TestMfusionByGraphFusion testMethod=test_chunk_cat_multi_output_and_transpose>
+
+    def test_chunk_cat_multi_output_and_transpose(self):
+        # 覆盖 list/tuple construct/unpack + cat + 多输出 + stride/contiguous 变化
+        class M(torch.nn.Module):
+            def forward(self, x):
+                # 让输入先变成非 contiguous，触发更多 layout 相关路径
+                xt = x.transpose(0, 1)
+                a, b = torch.chunk(xt, 2, dim=-1)
+                y1 = torch.sin(a + 1.0)
+                y2 = torch.cos(b * 2.0)
+                y = torch.cat([y1, y2], dim=-1).contiguous()
+                # 返回两个输出，覆盖 output tuple
+                return y, y.mean(dim=-1)
+    
+        dtype = torch.float16
+        x = torch.randn(8, 6, 64, device="npu", dtype=dtype)
+>       self._compile_and_check(M(), (x,), atol=3e-3, rtol=3e-3)
+
+_inductor/test_mfusion_graph_fusion.py:127: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+_inductor/test_mfusion_graph_fusion.py:29: in _compile_and_check
+    result = mfusion_compiled_model(*inputs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/nn/modules/module.py:1751: in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/nn/modules/module.py:1762: in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/_dynamo/eval_frame.py:655: in _fn
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/nn/modules/module.py:1751: in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/nn/modules/module.py:1762: in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_inductor/test_mfusion_graph_fusion.py:115: in forward
+    def forward(self, x):
+/usr/local/lib64/python3.11/site-packages/torch/_dynamo/eval_frame.py:838: in _fn
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py:1209: in forward
+    return compiled_fn(full_args)
+           ^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/_functorch/_aot_autograd/runtime_wrappers.py:328: in runtime_wrapper
+    all_outs = call_func_at_runtime_with_args(
+/usr/local/lib64/python3.11/site-packages/torch/_functorch/_aot_autograd/utils.py:126: in call_func_at_runtime_with_args
+    out = normalize_as_list(f(args))
+                            ^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/_functorch/_aot_autograd/runtime_wrappers.py:689: in inner_fn
+    outs = compiled_fn(args)
+           ^^^^^^^^^^^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/_functorch/_aot_autograd/runtime_wrappers.py:495: in wrapper
+    return compiled_fn(runtime_args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/_inductor/output_code.py:460: in __call__
+    return self.current_callable(inputs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib64/python3.11/site-packages/torch/_inductor/utils.py:2404: in run
+    return model(new_inputs)
+           ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+args = []
+
+    def call(args):
+        arg0_1, = args
+        args.clear()
+        with torch.npu.utils.device(0):
+            torch.npu.set_device(0)
+            # Topologically Sorted Source Nodes: [chunk], Original ATen: [aten.split]
+            buf0 = torch.ops.aten.split.Tensor(reinterpret_tensor(arg0_1, (6, 8, 64), (64, 384, 1), 0), 32, -1)
+            buf1 = buf0[0]
+            assert_size_stride(buf1, (6, 8, 32), (64, 384, 1))
+            buf2 = buf0[1]
+            assert_size_stride(buf2, (6, 8, 32), (64, 384, 1))
+            buf3 = empty_strided((6, 8, 32), (32, 192, 1), device='npu', dtype=torch.float16)
+            # Topologically Sorted Source Nodes: [add], Original ATen: [aten.add]
+            stream0 = get_raw_stream(0)
+            triton_unk_fused_add_0.run(buf1, buf3, 48, 32, stream=stream0)
+            del buf1
+            # Topologically Sorted Source Nodes: [add, y1], Original ATen: [aten.add, aten.sin]
+            buf4 = torch.ops.aten.sin.default(buf3)
+            del buf3
+            buf5 = buf4
+>           assert_size_stride(buf5, (6, 8, 32), (32, 192, 1))
+E           AssertionError: expected size 6==6, stride 256==32 at dim=0; expected size 8==8, stride 32==192 at dim=1
+E           This error most often comes from a incorrect fake (aka meta) kernel for a custom op.
+E           Use torch.library.opcheck to test your custom op.
+E           See https://pytorch.org/docs/stable/library.html#torch.library.opcheck
+E           
+E           To execute this test, run the following from the base repo dir:
+E               python test/_inductor/test_mfusion_graph_fusion.py TestMfusionByGraphFusion.test_chunk_cat_multi_output_and_transpose
+E           
+E           This message can be suppressed by setting PYTORCH_PRINT_REPRO_ON_FAILURE=0
+
+/tmp/torchinductor_root/5d/c5df3ctlirv4yhz5si4jncuc4hovyad3ahfb6e3kxedyxviq76fi.py:282: AssertionError
+____________ TestMfusionByGraphFusion.test_conv2d_relu_with_params _____________
+
+self = <_inductor.test_mfusion_graph_fusion.TestMfusionByGraphFusion testMethod=test_conv2d_relu_with_params>
+
+    def test_conv2d_relu_with_params(self):
+        # 覆盖 conv2d（参数 get_attr）+ 激活；典型 CV 图结构
+        class M(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.conv = torch.nn.Conv2d(3, 8, kernel_size=3, stride=1, padding=1, bias=True)
+    
+            def forward(self, x):
+                y = self.conv(x)
+                return torch.relu(y + 0.1)
+    
+        dtype = torch.float16
+        torch.manual_seed(0)
+        model = M().eval().to("npu").to(dtype)
+        x = torch.randn(4, 3, 32, 32, device="npu", dtype=dtype)
+>       self._compile_and_check(model, (x,), atol=3e-3, rtol=3e-3)
+
+_inductor/test_mfusion_graph_fusion.py:110: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_inductor.test_mfusion_graph_fusion.TestMfusionByGraphFusion testMethod=test_conv2d_relu_with_params>
+model = M(
+  (conv): Conv2d(3, 8, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1))
+)
+inputs = (tensor([[[[-1.3545e+00,  7.0459e-01,  3.6652e-02,  ...,  2.8784e-01,
+           -8.7598e-01, -8.8562e-02],
+          ...46e-01, -1.1650e+00,  ..., -1.1602e+00,
+           -5.6055e-01, -1.8340e+00]]]], device='npu:0', dtype=torch.float16),)
+
+    def _compile_and_check(self, model, inputs, *, atol=1e-3, rtol=1e-3):
+        expect = model(*inputs)
+        # with MFusionPatch():
+        if True:
+            mfusion_compiled_model = torch.compile(
+                model, backend="inductor", fullgraph=True
+            )
+            result = mfusion_compiled_model(*inputs)
+>           self.assertEqual(expect, result, atol=atol, rtol=rtol)
+E           AssertionError: Tensor-likes are not close!
+E           
+E           Mismatched elements: 16384 / 32768 (50.0%)
+E           Greatest absolute difference: 2.015625 at index (2, 3, 3, 30) (up to 0.003 allowed)
+E           Greatest relative difference: 25408.0 at index (2, 5, 13, 14) (up to 0.003 allowed)
+E           
+E           To execute this test, run the following from the base repo dir:
+E               python test/_inductor/test_mfusion_graph_fusion.py TestMfusionByGraphFusion.test_conv2d_relu_with_params
+E           
+E           This message can be suppressed by setting PYTORCH_PRINT_REPRO_ON_FAILURE=0
+
+_inductor/test_mfusion_graph_fusion.py:30: AssertionError
+=============================== warnings summary ===============================
+test/_inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_conv2d_relu_with_params
+  /usr/local/Ascend/ascend-toolkit/8.3.RC1/python/site-packages/tbe/tvm/relay/analysis/sparse_dense.py:25: UserWarning: A NumPy version >=1.23.5 and <2.3.0 is required for this version of SciPy (detected version 1.23.2)
+    import scipy.sparse as sp
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED _inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_chunk_cat_multi_output_and_transpose
+FAILED _inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_conv2d_relu_with_params
+============== 2 failed, 4 passed, 1 warning in 208.68s (0:03:28) ==============

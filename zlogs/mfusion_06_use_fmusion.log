@@ -1,0 +1,161 @@
+2026-01-30 16:23:37,937 - WARNING - [mfusion_graph_fusion][debug] saved placeholder metas (count=3):
+2026-01-30 16:23:37,938 - WARNING - [mfusion_graph_fusion][debug]   saved placeholder idx=0 name=arg0_1 val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:23:37,938 - WARNING - [mfusion_graph_fusion][debug]   saved placeholder idx=1 name=arg1_1 val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:23:37,938 - WARNING - [mfusion_graph_fusion][debug]   saved placeholder idx=2 name=arg2_1 val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:23:37,938 - WARNING - [mfusion_graph_fusion][debug] saved node metas (count=6):
+2026-01-30 16:23:37,939 - WARNING - [mfusion_graph_fusion][debug]   saved node name=arg0_1 op=placeholder target=arg0_1 meta_keys=['mutation_region_id', 'seq_nr', 'tensor_meta', 'val'] val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:23:37,939 - WARNING - [mfusion_graph_fusion][debug]   saved node name=arg1_1 op=placeholder target=arg1_1 meta_keys=['mutation_region_id', 'seq_nr', 'tensor_meta', 'val'] val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:23:37,939 - WARNING - [mfusion_graph_fusion][debug]   saved node name=arg2_1 op=placeholder target=arg2_1 meta_keys=['mutation_region_id', 'seq_nr', 'tensor_meta', 'val'] val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:23:37,939 - WARNING - [mfusion_graph_fusion][debug]   saved node name=add op=call_function target=aten.add.Tensor meta_keys=['from_node', 'mutation_region_id', 'original_aten', 'seq_nr', 'source_fn_stack', 'stack_trace', 'tensor_meta', 'val'] val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:23:37,939 - WARNING - [mfusion_graph_fusion][debug]   saved node name=mul op=call_function target=aten.mul.Tensor meta_keys=['from_node', 'mutation_region_id', 'original_aten', 'seq_nr', 'source_fn_stack', 'stack_trace', 'tensor_meta', 'val'] val={'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False} unbacked_bindings=None
+2026-01-30 16:23:37,939 - WARNING - [mfusion_graph_fusion][debug]   saved node name=output op=output target=output meta_keys=['mutation_region_id', 'original_aten', 'original_output_strides', 'seq_nr', 'user_visible_output_idxs', 'val'] val=[{'type': 'FakeTensor', 'dtype': 'torch.float16', 'device': 'npu:0', 'shape': [512, 4, 1024], 'stride': [4096, 1024, 1], 'requires_grad': False}] unbacked_bindings=None
+W0130 16:23:38.063000 96111 torch/_inductor/debug.py:454] [0/0] model__1_inference_3 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_16_23_37_845800-pid_96111/torchinductor/model__1_inference_3.0
+E
+======================================================================
+ERROR: test_basic_partitioning_float16_is_dynamic_True (_inductor.test_mfusion_graph_fusion.TestMfusionByGraphFusion.test_basic_partitioning_float16_is_dynamic_True)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/local/lib64/python3.11/site-packages/torch/testing/_internal/common_utils.py", line 3153, in wrapper
+    method(*args, **kwargs)
+  File "/usr/local/lib64/python3.11/site-packages/torch/testing/_internal/common_utils.py", line 552, in instantiated_test
+    test(self, **param_kwargs)
+  File "/root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py", line 58, in test_basic_partitioning
+    self._compile_and_check(model, (a, b, c), atol=1e-3, rtol=1e-3)
+  File "/root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py", line 44, in _compile_and_check
+    result = mfusion_compiled_model(*inputs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/nn/modules/module.py", line 1751, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/nn/modules/module.py", line 1762, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/eval_frame.py", line 663, in _fn
+    raise e.remove_dynamo_frames() from None  # see TORCHDYNAMO_VERBOSE=1
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/output_graph.py", line 1544, in _call_user_compiler
+    raise BackendCompilerFailed(
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/output_graph.py", line 1519, in _call_user_compiler
+    compiled_fn = compiler_fn(gm, self.example_inputs())
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/repro/after_dynamo.py", line 150, in __call__
+    compiled_gm = compiler_fn(gm, example_inputs)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/repro/after_dynamo.py", line 150, in __call__
+    compiled_gm = compiler_fn(gm, example_inputs)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/autodl-tmp/repos/pytorch/build/packages/torch_npu/utils/_dynamo.py", line 167, in new_call
+    return src_call(self, model_, inputs_)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/__init__.py", line 2347, in __call__
+    return compile_fx(model_, inputs_, config_patches=self.config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 2088, in compile_fx
+    return aot_autograd(
+           ^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/backends/common.py", line 101, in __call__
+    cg = aot_module_simplified(gm, example_inputs, **self.kwargs)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py", line 1168, in aot_module_simplified
+    compiled_fn = AOTAutogradCache.load(
+                  ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/_aot_autograd/autograd_cache.py", line 775, in load
+    compiled_fn = dispatch_and_compile()
+                  ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py", line 1153, in dispatch_and_compile
+    compiled_fn, _ = create_aot_dispatcher_function(
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py", line 570, in create_aot_dispatcher_function
+    return _create_aot_dispatcher_function(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py", line 820, in _create_aot_dispatcher_function
+    compiled_fn, fw_metadata = compiler_fn(
+                               ^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/_aot_autograd/jit_compile_runtime_wrappers.py", line 219, in aot_dispatch_base
+    compiled_fw = compiler(fw_module, updated_flat_args)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_functorch/aot_autograd.py", line 479, in __call__
+    return self.compiler_fn(gm, example_inputs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 1943, in fw_compiler_base
+    return inner_compile(
+           ^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 628, in compile_fx_inner
+    return wrap_compiler_debug(_compile_fx_inner, compiler_name="inductor")(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_dynamo/repro/after_aot.py", line 124, in debug_wrapper
+    inner_compiled_fn = compiler_fn(gm, example_inputs)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 735, in _compile_fx_inner
+    mb_compiled_graph = fx_codegen_and_compile(
+                        ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 1295, in fx_codegen_and_compile
+    return scheme.codegen_and_compile(gm, example_inputs, inputs_to_check, graph_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 1006, in codegen_and_compile
+    _recursive_post_grad_passes(gm, is_inference=is_inference)
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/compile_fx.py", line 379, in _recursive_post_grad_passes
+    post_grad_passes(gm, is_inference)
+  File "/usr/local/lib64/python3.11/site-packages/torch/_inductor/fx_passes/post_grad.py", line 177, in post_grad_passes
+    GraphTransformObserver(gm, "post_grad_custom_post_pass").apply_graph_pass(
+  File "/usr/local/lib64/python3.11/site-packages/torch/fx/passes/graph_transform_observer.py", line 85, in apply_graph_pass
+    return pass_fn(self.gm.graph)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/autodl-tmp/repos/pytorch/build/packages/torch_npu/_inductor/mfusion/graph_fusion.py", line 353, in mfusion_graph_fusion
+    fused_mlir_str = fuse_and_optimize(mlir_str)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib64/python3.11/site-packages/mfusion/torch/inductor.py", line 62, in fuse_and_optimize
+    _run_pipeline(module,
+  File "/usr/local/lib64/python3.11/site-packages/mfusion/torch/inductor.py", line 48, in _run_pipeline
+    pm.run(module.operation)
+torch._dynamo.exc.BackendCompilerFailed: backend='inductor' raised:
+MLIRError: Failure while executing pass pipeline:
+error: "-":4:10: failed to legalize operation 'muse.aclnn.add' that was explicitly marked illegal
+ note: "-":4:10: see current operation: %4 = "muse.aclnn.add"(%3, %2, %0) : (tensor<512x4x1024xf16>, tensor<512x4x1024xf16>, tensor<i64>) -> tensor<512x4x1024xf16>
+
+Set TORCHDYNAMO_VERBOSE=1 for the internal stack trace (please do this especially if you're reporting a bug to PyTorch). For even more developer context, set TORCH_LOGS="+dynamo"
+
+
+To execute this test, run the following from the base repo dir:
+    python test/_inductor/test_mfusion_graph_fusion.py TestMfusionByGraphFusion.test_basic_partitioning_float16_is_dynamic_True
+
+This message can be suppressed by setting PYTORCH_PRINT_REPRO_ON_FAILURE=0
+
+----------------------------------------------------------------------
+Ran 1 test in 1.242s
+
+FAILED (errors=1)
+====================================================================================================
+# Before torch-mlir -> fx, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1: "f16[512, 4, 1024]", arg1_1: "f16[512, 4, 1024]", arg2_1: "f16[512, 4, 1024]"):
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:25 in forward, code: add = a + b
+        add: "f16[512, 4, 1024]" = torch.ops.aten.add.Tensor(arg0_1, arg1_1);  arg0_1 = arg1_1 = None
+        
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:26 in forward, code: mul = add * c
+        mul: "f16[512, 4, 1024]" = torch.ops.aten.mul.Tensor(add, arg2_1);  add = arg2_1 = None
+        return (mul,)
+        
+opcode         name    target           args              kwargs
+-------------  ------  ---------------  ----------------  --------
+placeholder    arg0_1  arg0_1           ()                {}
+placeholder    arg1_1  arg1_1           ()                {}
+placeholder    arg2_1  arg2_1           ()                {}
+call_function  add     aten.add.Tensor  (arg0_1, arg1_1)  {}
+call_function  mul     aten.mul.Tensor  (add, arg2_1)     {}
+output         output  output           ((mul,),)         {}
+====================================================================================================
+====================================================================================================
+# After torch-mlir -> fx, MLIR Module:
+====================================================================================================
+module {
+  func.func @main(%arg0: !torch.vtensor<[512,4,1024],f16>, %arg1: !torch.vtensor<[512,4,1024],f16>, %arg2: !torch.vtensor<[512,4,1024],f16>) -> !torch.vtensor<[512,4,1024],f16> attributes {mfusion_arg_names = ["arg0_1", "arg1_1", "arg2_1"], torch.assume_strict_symbolic_shapes} {
+    %int1 = torch.constant.int 1
+    %0 = torch.aten.add.Tensor %arg0, %arg1, %int1 : !torch.vtensor<[512,4,1024],f16>, !torch.vtensor<[512,4,1024],f16>, !torch.int -> !torch.vtensor<[512,4,1024],f16>
+    %1 = torch.aten.mul.Tensor %0, %arg2 : !torch.vtensor<[512,4,1024],f16>, !torch.vtensor<[512,4,1024],f16> -> !torch.vtensor<[512,4,1024],f16>
+    return %1 : !torch.vtensor<[512,4,1024],f16>
+  }
+}
+
+====================================================================================================

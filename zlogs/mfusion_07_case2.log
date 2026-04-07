@@ -1,0 +1,171 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.6, pytest-9.0.2, pluggy-1.6.0 -- /usr/bin/python3
+cachedir: .pytest_cache
+rootdir: /root/autodl-tmp/repos/pytorch
+plugins: langsmith-0.6.2, asyncio-1.3.0, anyio-4.10.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 2 items
+
+_inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_basic_partitioning_float16_is_dynamic_True W0130 16:30:38.049000 100403 torch/_inductor/debug.py:454] [0/0] model__1_inference_3 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_16_30_31_727902-pid_100403/torchinductor/model__1_inference_3.0
+====================================================================================================
+# Before torch-mlir -> fx, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1: "f16[512, 4, 1024]", arg1_1: "f16[512, 4, 1024]", arg2_1: "f16[512, 4, 1024]"):
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:25 in forward, code: add = a + b
+        add: "f16[512, 4, 1024]" = torch.ops.aten.add.Tensor(arg0_1, arg1_1);  arg0_1 = arg1_1 = None
+        
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:26 in forward, code: mul = add * c
+        mul: "f16[512, 4, 1024]" = torch.ops.aten.mul.Tensor(add, arg2_1);  add = arg2_1 = None
+        return (mul,)
+        
+opcode         name    target           args              kwargs
+-------------  ------  ---------------  ----------------  --------
+placeholder    arg0_1  arg0_1           ()                {}
+placeholder    arg1_1  arg1_1           ()                {}
+placeholder    arg2_1  arg2_1           ()                {}
+call_function  add     aten.add.Tensor  (arg0_1, arg1_1)  {}
+call_function  mul     aten.mul.Tensor  (add, arg2_1)     {}
+output         output  output           ((mul,),)         {}
+====================================================================================================
+====================================================================================================
+# After torch-mlir -> fx, MLIR Module:
+====================================================================================================
+module {
+  func.func @main(%arg0: !torch.vtensor<[512,4,1024],f16>, %arg1: !torch.vtensor<[512,4,1024],f16>, %arg2: !torch.vtensor<[512,4,1024],f16>) -> !torch.vtensor<[512,4,1024],f16> attributes {mfusion_arg_names = ["arg0_1", "arg1_1", "arg2_1"], torch.assume_strict_symbolic_shapes} {
+    %int1 = torch.constant.int 1
+    %0 = torch.aten.add.Tensor %arg0, %arg1, %int1 : !torch.vtensor<[512,4,1024],f16>, !torch.vtensor<[512,4,1024],f16>, !torch.int -> !torch.vtensor<[512,4,1024],f16>
+    %1 = torch.aten.mul.Tensor %0, %arg2 : !torch.vtensor<[512,4,1024],f16>, !torch.vtensor<[512,4,1024],f16> -> !torch.vtensor<[512,4,1024],f16>
+    return %1 : !torch.vtensor<[512,4,1024],f16>
+  }
+}
+
+====================================================================================================
+====================================================================================================
+# After torch-mlir -> fx, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1, arg1_1, arg2_1):
+        # No stacktrace found for following nodes
+        add_tensor = torch.ops.aten.add.Tensor(arg0_1, arg1_1, alpha = 1);  arg0_1 = arg1_1 = None
+        mul_tensor = torch.ops.aten.mul.Tensor(add_tensor, arg2_1);  add_tensor = arg2_1 = None
+        return mul_tensor
+        
+opcode         name        target           args                  kwargs
+-------------  ----------  ---------------  --------------------  ------------
+placeholder    arg0_1      arg0_1           ()                    {}
+placeholder    arg1_1      arg1_1           ()                    {}
+placeholder    arg2_1      arg2_1           ()                    {}
+call_function  add_tensor  aten.add.Tensor  (arg0_1, arg1_1)      {'alpha': 1}
+call_function  mul_tensor  aten.mul.Tensor  (add_tensor, arg2_1)  {}
+output         output      output           (mul_tensor,)         {}
+====================================================================================================
+====================================================================================================
+# After restore meta, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1: "f16[512, 4, 1024]", arg1_1: "f16[512, 4, 1024]", arg2_1: "f16[512, 4, 1024]"):
+        # No stacktrace found for following nodes
+        add_tensor: "f16[512, 4, 1024]" = torch.ops.aten.add.Tensor(arg0_1, arg1_1, alpha = 1);  arg0_1 = arg1_1 = None
+        mul_tensor: "f16[512, 4, 1024]" = torch.ops.aten.mul.Tensor(add_tensor, arg2_1);  add_tensor = arg2_1 = None
+        return mul_tensor
+        
+opcode         name        target           args                  kwargs
+-------------  ----------  ---------------  --------------------  ------------
+placeholder    arg0_1      arg0_1           ()                    {}
+placeholder    arg1_1      arg1_1           ()                    {}
+placeholder    arg2_1      arg2_1           ()                    {}
+call_function  add_tensor  aten.add.Tensor  (arg0_1, arg1_1)      {'alpha': 1}
+call_function  mul_tensor  aten.mul.Tensor  (add_tensor, arg2_1)  {}
+output         output      output           (mul_tensor,)         {}
+====================================================================================================
+PASSED
+_inductor/test_mfusion_graph_fusion.py::TestMfusionByGraphFusion::test_broadcast_elementwise W0130 16:30:57.794000 100403 torch/_inductor/debug.py:454] [1/0] model__2_inference_4 debug trace: /root/autodl-tmp/repos/pytorch/test/torch_compile_debug/run_2026_01_30_16_30_31_727902-pid_100403/torchinductor/model__2_inference_4.1
+====================================================================================================
+# Before torch-mlir -> fx, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1: "f16[64, 8, 128]", arg1_1: "f16[1, 1, 128]"):
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:65 in forward, code: x = a + b
+        add: "f16[64, 8, 128]" = torch.ops.aten.add.Tensor(arg0_1, arg1_1);  arg0_1 = arg1_1 = None
+        
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:66 in forward, code: x = torch.relu(x)
+        relu: "f16[64, 8, 128]" = torch.ops.aten.relu.default(add);  add = None
+        
+         # File: /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:67 in forward, code: return x * 0.5
+        mul: "f16[64, 8, 128]" = torch.ops.aten.mul.Tensor(relu, 0.5);  relu = None
+        return (mul,)
+        
+opcode         name    target             args              kwargs
+-------------  ------  -----------------  ----------------  --------
+placeholder    arg0_1  arg0_1             ()                {}
+placeholder    arg1_1  arg1_1             ()                {}
+call_function  add     aten.add.Tensor    (arg0_1, arg1_1)  {}
+call_function  relu    aten.relu.default  (add,)            {}
+call_function  mul     aten.mul.Tensor    (relu, 0.5)       {}
+output         output  output             ((mul,),)         {}
+====================================================================================================
+====================================================================================================
+# After torch-mlir -> fx, MLIR Module:
+====================================================================================================
+module {
+  func.func @main(%arg0: !torch.vtensor<[64,8,128],f16>, %arg1: !torch.vtensor<[1,1,128],f16>) -> !torch.vtensor<[64,8,128],f16> attributes {mfusion_arg_names = ["arg0_1", "arg1_1"], torch.assume_strict_symbolic_shapes} {
+    %int1 = torch.constant.int 1
+    %0 = torch.aten.add.Tensor %arg0, %arg1, %int1 : !torch.vtensor<[64,8,128],f16>, !torch.vtensor<[1,1,128],f16>, !torch.int -> !torch.vtensor<[64,8,128],f16>
+    %1 = torch.aten.relu %0 : !torch.vtensor<[64,8,128],f16> -> !torch.vtensor<[64,8,128],f16>
+    %float5.000000e-01 = torch.constant.float 5.000000e-01
+    %2 = torch.aten.mul.Scalar %1, %float5.000000e-01 : !torch.vtensor<[64,8,128],f16>, !torch.float -> !torch.vtensor<[64,8,128],f16>
+    return %2 : !torch.vtensor<[64,8,128],f16>
+  }
+}
+
+====================================================================================================
+====================================================================================================
+# After torch-mlir -> fx, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1, arg1_1):
+        # No stacktrace found for following nodes
+        add_tensor = torch.ops.aten.add.Tensor(arg0_1, arg1_1, alpha = 1);  arg0_1 = arg1_1 = None
+        relu = torch.ops.aten.relu(add_tensor);  add_tensor = None
+        mul_scalar = torch.ops.aten.mul.Scalar(relu, 0.5);  relu = None
+        return mul_scalar
+        
+opcode         name        target           args              kwargs
+-------------  ----------  ---------------  ----------------  ------------
+placeholder    arg0_1      arg0_1           ()                {}
+placeholder    arg1_1      arg1_1           ()                {}
+call_function  add_tensor  aten.add.Tensor  (arg0_1, arg1_1)  {'alpha': 1}
+call_function  relu        aten.relu        (add_tensor,)     {}
+call_function  mul_scalar  aten.mul.Scalar  (relu, 0.5)       {}
+output         output      output           (mul_scalar,)     {}
+====================================================================================================
+====================================================================================================
+# After restore meta, FX Graph:
+====================================================================================================
+class <lambda>(torch.nn.Module):
+    def forward(self, arg0_1: "f16[64, 8, 128]", arg1_1: "f16[1, 1, 128]"):
+        # No stacktrace found for following nodes
+        add_tensor: "f16[64, 8, 128]" = torch.ops.aten.add.Tensor(arg0_1, arg1_1, alpha = 1);  arg0_1 = arg1_1 = None
+        relu: "f16[64, 8, 128]" = torch.ops.aten.relu(add_tensor);  add_tensor = None
+        mul_scalar: "f16[64, 8, 128]" = torch.ops.aten.mul.Scalar(relu, 0.5);  relu = None
+        return mul_scalar
+        
+opcode         name        target           args              kwargs
+-------------  ----------  ---------------  ----------------  ------------
+placeholder    arg0_1      arg0_1           ()                {}
+placeholder    arg1_1      arg1_1           ()                {}
+call_function  add_tensor  aten.add.Tensor  (arg0_1, arg1_1)  {'alpha': 1}
+call_function  relu        aten.relu        (add_tensor,)     {}
+call_function  mul_scalar  aten.mul.Scalar  (relu, 0.5)       {}
+output         output      output           (mul_scalar,)     {}
+====================================================================================================
+PASSED
+
+=============================== warnings summary ===============================
+_inductor/test_mfusion_graph_fusion.py:20
+  /root/autodl-tmp/repos/pytorch/test/_inductor/test_mfusion_graph_fusion.py:20: PytestCollectionWarning: cannot collect test class 'TestModule' because it has a __init__ constructor (from: test/_inductor/test_mfusion_graph_fusion.py)
+    class TestModule(torch.nn.Module):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 2 passed, 1 warning in 38.30s =========================
