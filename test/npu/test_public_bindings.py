@@ -561,7 +561,7 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.lowering_fx",
             "torch_npu._inductor.npu_choices",
             "torch_npu._inductor.npu_device",
-            "torch_npu._inductor.npu_fusion_attention_graph",
+            "torch_npu._inductor.fx_passes.pattern_match.npu_fusion_attention_graph",
             "torch_npu._inductor.npu_triton_helpers",
             "torch_npu._inductor.npu_triton_heuristics",
             "torch_npu._inductor.npu_static_kernel",
