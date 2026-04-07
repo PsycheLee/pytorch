@@ -158,6 +158,7 @@ class NPUTritonScheduling(TritonScheduling):
                 compile_kwargs |= new_compile_kwargs
                 fx_dump_path = os.path.join(npu_config.traced_fx_graph_cache, traced_graph_hash)
                 os.makedirs(fx_dump_path, exist_ok=True)
+
                 fx_code = generate_fx_graph_code(traced_graph.code, src_code, kernel_name, compile_kwargs)
                 dump_fx_graph_code(fx_code, fx_dump_path, traced_graph_hash)
 
