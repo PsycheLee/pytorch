@@ -16,7 +16,8 @@ class TestAllocator(TestCase):
         prev = torch_npu.npu.memory_allocated()
         a = torch.rand(1024 * 1024 * 40, dtype=torch.float32).npu()
         # 实际申请1G内存
-        if (utils.get_soc_version() >= 260):
+        version = utils.get_cann_version(module="CANN")
+        if (utils.get_soc_version() >= 260 and version >= "9.0.RC1"):
             self.assertEqual(torch_npu.npu.memory_allocated(), prev + math.ceil((4 * 40 * 1024 * 1024) / 512) * 512)
         else:
             self.assertEqual(torch_npu.npu.memory_allocated(),
@@ -27,7 +28,8 @@ class TestAllocator(TestCase):
         prev = torch_npu.npu.memory_allocated()
         a = torch.rand(8 * 8 * 16, dtype=torch.float32).npu()  # 512B
         # 实际申请1M内存
-        if (utils.get_soc_version() >= 260):
+        version = utils.get_cann_version(module="CANN")
+        if (utils.get_soc_version() >= 260 and version >= "9.0.RC1"):
             self.assertEqual(torch_npu.npu.memory_allocated(), prev + math.ceil((8 * 8 * 16 * 4) / 512) * 512)
         else:
             self.assertEqual(torch_npu.npu.memory_allocated(), prev + math.ceil((8 * 8 * 16 * 4 + 32) / 512) * 512)
@@ -37,7 +39,8 @@ class TestAllocator(TestCase):
         prev = torch_npu.npu.memory_allocated()
         a = torch.rand(8 * 8 * 16, dtype=torch.float32).npu()  # 512B
         # 实际申请1M内存
-        if (utils.get_soc_version() >= 260):
+        version = utils.get_cann_version(module="CANN")
+        if (utils.get_soc_version() >= 260 and version >= "9.0.RC1"):
             self.assertEqual(torch_npu.npu.memory_allocated(), prev + math.ceil((8 * 8 * 16 * 4) / 512) * 512)
         else:
             self.assertEqual(torch_npu.npu.memory_allocated(), prev + math.ceil((8 * 8 * 16 * 4 + 32) / 512) * 512)
