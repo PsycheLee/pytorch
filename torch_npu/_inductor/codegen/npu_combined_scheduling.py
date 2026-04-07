@@ -13,7 +13,7 @@ from torch._inductor.scheduler import (
 
 from ..autotune_process import FusedCATLASSBenchmarkRequest
 from .catlass.catlass_scheduling import CATLASSScheduling
-from .scheduling import NPUTritonScheduling
+from .scheduling import NPUTritonScheduling, NPUTritonSchedulingNoLinear
 
 if TYPE_CHECKING:
     from torch._inductor.common import BackendFeature
@@ -33,7 +33,7 @@ class NPUCombinedScheduling(BaseScheduling):
     def __init__(self, scheduler: Scheduler) -> None:
         super().__init__(scheduler)
         self._scheduler = scheduler
-        self._triton_scheduling = NPUTritonScheduling(scheduler)
+        self._triton_scheduling = NPUTritonSchedulingNoLinear(scheduler)
         self._catlass_scheduling = CATLASSScheduling(scheduler)
 
     def get_backend_features(self, device: torch.device) -> OrderedSet[BackendFeature]:
