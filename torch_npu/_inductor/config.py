@@ -269,6 +269,9 @@ max_precompiled_thread_num = os.cpu_count() // 2 # default precompile max thread
 if "TORCHNPU_PRECOMPILE_THREADS" in os.environ:
     max_precompiled_thread_num = int(os.environ["TORCHNPU_PRECOMPILE_THREADS"])
 
+inductor_ascend_linear = os.getenv("INDUCTOR_ASCEND_LINEAR", "1").lower() in ('1', 'true', 'yes')
+log.info(f"inductor_ascend_linear: {inductor_ascend_linear}")
+
 
 def set_compile_threads():
     if "TORCHINDUCTOR_COMPILE_THREADS" in os.environ:
