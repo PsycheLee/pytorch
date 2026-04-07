@@ -3,6 +3,7 @@ FROM pytorch/manylinux2_28_aarch64-builder:cpu-aarch64-2.6
 ENV PATH /usr/local/bin:$PATH
 
 RUN echo "alias ll='ls -l --color=auto'" >> /root/.bashrc
+RUN yum install -y vim-common
 
 # Set pip&python
 RUN cd /usr/local/bin \
