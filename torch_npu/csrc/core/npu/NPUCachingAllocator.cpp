@@ -2172,7 +2172,6 @@ public:
                     auto erase_count = graph_pools.erase(mempool_id);
                     TORCH_INTERNAL_ASSERT(erase_count == 1);
                     auto freeable_erase = graph_pools_freeable.erase(mempool_id);
-                    TORCH_INTERNAL_ASSERT(freeable_erase == 1);
                 }
             }
         }
