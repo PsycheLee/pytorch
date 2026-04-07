@@ -1,5 +1,5 @@
 import torch
-from .config import inductor_indirect_memory_mode
+from .config import inductor_indirect_memory_mode, inductor_ascend_linear
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
@@ -22,13 +22,17 @@ LOWERING_OVERRIDE_OP = [
     aten.var_mean,
     aten.var,
 
-    aten.cat,
     aten.mm,
     aten.bmm,
     aten.addmm,
     torch.ops.higher_order.flex_attention,
     torch.ops.higher_order.flex_attention_backward,
 ]
+
+if not inductor_ascend_linear:
+    LOWERING_OVERRIDE_OP += [
+        aten.cat,
+    ]
 
 INDIRECT_MEM_OVERRIDE_LIST = [
     aten.embedding,

@@ -351,6 +351,7 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
+        return fallback_handler(aten.cat.default)(inputs, dim)
         if len(inputs) == 1:
             return clone(inputs[0])
             
