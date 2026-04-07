@@ -985,10 +985,26 @@ def should_skip_linearization_on_a5(var_ranges, indexing):
 
 
 def transform_dims_in_indexing(self, indices):
+    # [co-debug] Log transform_dims_in_indexing entry
+    msg = (
+        f"[co-debug] ========== transform_dims_in_indexing ==========\n"
+        f"[co-debug] self.indexing (before): {self.indexing}\n"
+        f"[co-debug] self.var_ranges: {self.var_ranges}\n"
+        f"[co-debug] indices: {indices}"
+    )
+    print(msg)
+    
     # Step 1: Generate basic indexing (always executed)
     if self.indexing is None:
         remove_zero_terms(self.indexing_exprs, self.var_ranges)
         generate_body_indexing(self, indices)
+    
+    # [co-debug] Log after generate_body_indexing
+    msg = (
+        f"[co-debug] ========== after generate_body_indexing ==========\n"
+        f"[co-debug] self.indexing: {self.indexing}"
+    )
+    print(msg)
     
     # Step 2: Check for dynamic shapes (only skip on A5 platform)
     if should_skip_linearization_on_a5(self.var_ranges, self.indexing):
@@ -1007,11 +1023,38 @@ def transform_dims_in_indexing(self, indices):
         analyse_res = analyze_expression(index_expr, V.kernel.range_tree_nodes)
         log.debug(f"[Linear] linear analyse res:{analyse_res}")
         
+        # [co-debug] Log analyze_expression result
+        msg = (
+            f"[co-debug] ========== analyze_expression ==========\n"
+            f"[co-debug] key: {key}\n"
+            f"[co-debug] index_expr: {index_expr}\n"
+            f"[co-debug] analyse_res: {analyse_res}"
+        )
+        print(msg)
+        
         if not analyse_res["can_split_all"]:
             raise ValueError(f"Can not split expression:{self.indexing}"\
                              f"\nrange_tree_nodes:{V.kernel.range_tree_nodes}"\
                              f"\nanalyse_res:{analyse_res}")
-        self.indexing[key] = split_expression(index_expr)
+        
+        split_result = split_expression(index_expr)
+        
+        # [co-debug] Log split_expression result
+        msg = (
+            f"[co-debug] ========== split_expression ==========\n"
+            f"[co-debug] original: {index_expr}\n"
+            f"[co-debug] split_result: {split_result}"
+        )
+        print(msg)
+        
+        self.indexing[key] = split_result
+
+    # [co-debug] Log final indexing
+    msg = (
+        f"[co-debug] ========== final indexing ==========\n"
+        f"[co-debug] self.indexing (after): {self.indexing}"
+    )
+    print(msg)
 
     if V.kernel is not None and isinstance(V.kernel, NPUIndexTritonKernel):
         rebuild_flattened_dims(self.indexing)

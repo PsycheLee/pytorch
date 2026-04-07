@@ -956,6 +956,19 @@ def _make_reduction_inner(x, *, axis, keepdims, dtype, override_return_dtype):
             kept_idx.append(i)
             kept_sizes.append(size[i])
 
+    # [co-debug] Log reduction parameters
+    msg = (
+        f"[co-debug] ========== _make_reduction_inner ==========\n"
+        f"[co-debug] input_size: {size}\n"
+        f"[co-debug] reduction_axis: {axis}\n"
+        f"[co-debug] keepdims: {keepdims}\n"
+        f"[co-debug] kept_idx: {kept_idx}\n"
+        f"[co-debug] reduced_idx: {reduced_idx}\n"
+        f"[co-debug] kept_sizes: {kept_sizes}\n"
+        f"[co-debug] reduced_sizes: {reduced_sizes}"
+    )
+    print(msg)
+
     def loader(index, reduction_index):
         if len(reduction_index) != len(reduced_idx):
             raise RuntimeError("assert reduction index length mismatch")
@@ -970,6 +983,16 @@ def _make_reduction_inner(x, *, axis, keepdims, dtype, override_return_dtype):
                 zip(kept_idx, index), zip(reduced_idx, reduction_index)
         ):
             new_index[idx] = var
+        
+        # [co-debug] Log loader index merging
+        msg = (
+            f"[co-debug] ========== loader (index merging) ==========\n"
+            f"[co-debug] index: {index}\n"
+            f"[co-debug] reduction_index: {reduction_index}\n"
+            f"[co-debug] new_index: {new_index}"
+        )
+        print(msg)
+        
         return inner_loader(new_index)
 
     if keepdims:

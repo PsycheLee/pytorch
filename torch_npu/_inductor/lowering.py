@@ -129,6 +129,17 @@ if npu_config.dump_fx_graph:
 
 def make_reduction(reduction_type: str, override_return_dtype=None):
     def inner(x, axis=None, keepdims=False, *, dtype=None):
+        # [co-debug] Log make_reduction entry
+        msg = (
+            f"[co-debug] ========== make_reduction ==========\n"
+            f"[co-debug] reduction_type: {reduction_type}\n"
+            f"[co-debug] input_size: {x.get_size()}\n"
+            f"[co-debug] axis: {axis}\n"
+            f"[co-debug] keepdims: {keepdims}\n"
+            f"[co-debug] dtype: {dtype}"
+        )
+        print(msg)
+        
         kwargs = _make_reduction_inner(
             x,
             axis=axis,
@@ -136,6 +147,16 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
             dtype=dtype,
             override_return_dtype=override_return_dtype,
         )
+        
+        # [co-debug] Log kwargs from _make_reduction_inner
+        msg = (
+            f"[co-debug] ========== _make_reduction_inner result ==========\n"
+            f"[co-debug] kwargs.keys: {kwargs.keys()}\n"
+            f"[co-debug] kwargs['ranges']: {kwargs.get('ranges')}\n"
+            f"[co-debug] kwargs['reduction_ranges']: {kwargs.get('reduction_ranges')}"
+        )
+        print(msg)
+        
         if npu_config.dump_fx_graph:
             node_name = f'reduction_{next(node_id)}'
             input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))])
@@ -150,6 +171,16 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
             result = Reduction.create(reduction_type=reduction_type,
                                         input_node=x,
                                         **kwargs)
+        
+        # [co-debug] Log Reduction.create result
+        msg = (
+            f"[co-debug] ========== Reduction.create result ==========\n"
+            f"[co-debug] result type: {type(result)}\n"
+            f"[co-debug] result.data type: {type(result.data)}\n"
+            f"[co-debug] result.data.data type: {type(result.data.data) if hasattr(result.data, 'data') else 'N/A'}"
+        )
+        print(msg)
+        
         if isinstance(
                 result.data.data, Reduction
         ):  # Only realize if reduction isn't unrolled
@@ -167,6 +198,14 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
             object.__setattr__(result.data.data, "reduced_idx", reduced_idx)
 
             result.realize()
+            
+            # [co-debug] Log realize
+            msg = (
+                f"[co-debug] ========== result.realize() ==========\n"
+                f"[co-debug] kept_idx (after realize): {kept_idx}\n"
+                f"[co-debug] reduced_idx (after realize): {reduced_idx}"
+            )
+            print(msg)
         return result
 
     return inner
