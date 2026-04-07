@@ -13,6 +13,8 @@ from torch_npu.npu._backends import get_soc_version
 from .utils import classproperty
 
 
+inductor_ascend_linear = os.getenv("INDUCTOR_ASCEND_LINEAR", "1") == "0"
+
 # By default, native Torch/inductor set 'inplace_buffers = True', while it will disable NPU-IR's multi-buffer.
 # Here, we add this env variable as a switch to decide whether or not to reuse a kernel input as its output.
 enable_inplace_buffers = os.environ.get('ENABLE_INPLACE_BUFFERS', '1').lower() in ('1', 'true', 'yes')
