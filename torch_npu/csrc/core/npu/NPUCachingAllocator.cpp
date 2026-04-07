@@ -192,6 +192,8 @@ size_t AddPadSize()
             IsGteCANNVersion(kMinDel32PaddingSizeCannVersion, kCannModule)) {
             add_size = 0;
         } else {
+            TORCH_NPU_WARN_ONCE(
+                    "The current CANN and HDK(driver) versions require processing for 32 padding size, with memory allocation.");
             add_size = 32;
         }
     }
