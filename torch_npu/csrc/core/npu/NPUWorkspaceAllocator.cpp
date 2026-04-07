@@ -534,8 +534,6 @@ public:
     {
         const bool force_uncached = c10_npu::option::OptionsManager::CheckForceUncached();
         const bool is_capturing = (c10_npu::currentStreamCaptureStatus() != c10_npu::CaptureStatus::None);
-        // Same rule as device allocator: during graph capture, keep address stability and avoid
-        // sync + raw free behavior by routing allocations through the workspace allocator cache.
         if (force_uncached && !is_capturing) {
             return &uncached_delete;
         } else {
