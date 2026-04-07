@@ -1,4 +1,5 @@
 from typing import cast, Dict, List, Optional, Tuple, Union
+import os
 
 import torch
 from torch.distributed._tensor.experimental import register_sharding
@@ -6,6 +7,7 @@ from torch.distributed.tensor._dtensor_spec import DTensorSpec, TensorMeta
 from torch.distributed.tensor._ops.utils import register_op_strategy, expand_to_full_mesh_op_strategy
 from torch.distributed.tensor import DTensor, Partial, Replicate, Shard
 from torch.distributed.tensor._op_schema import (
+    _is_out_variant_op,
     OpInfo,
     OpSchema,
     OpStrategy,
@@ -54,120 +56,215 @@ def _handle_tensor_list_in_kwargs(kwargs: Dict[str, object], op_info: OpInfo) ->
             op_info.schema.kwargs_schema[key] = tuple(new_schema) # list is not hashable for cache
             op_info.local_kwargs[key] = new_local_tensors
 
-    op_info.schema._recompute_comparison_key()
 
+if os.getenv("TORCH_NPU_USE_COMPATIBLE_IMPL") != "1":
+    @register_sharding(aten.matmul.default)
+    def custom_matmul_strategy(
+        tensor1: DTensorSpec,
+        tensor2: DTensorSpec,
+    ):
+        shape1 = tensor1.shape
+        shape2 = tensor2.shape
 
-@register_sharding(aten.matmul.default)
-def custom_matmul_sharding(
-    tensor1: DTensorSpec,
-    tensor2: DTensorSpec,
-):
-    shape1 = tensor1.shape
-    shape2 = tensor2.shape
+        acceptable_shardings = []
 
-    max_dim1_index = _get_max_shardable_dim(tensor1)
-    max_dim2_index = _get_max_shardable_dim(tensor2)
+        replicate_strategy = ([Replicate()], [Replicate(), Replicate()])
+        acceptable_shardings.append(replicate_strategy)
 
-    acceptable_shardings = []
+        if len(shape1) == 1 and len(shape2) == 1:  # n@n=1
+            return acceptable_shardings
+        elif len(shape1) == 1:  # n@...nm=...m
+            # Shard the first len(tensor2)-2 dims of tensor2
+            for i in range(len(shape2) - 2):
+                if shape2[i] % tensor2.mesh.size(0) == 0:
+                    strategy_1 = ([Shard(i)], [Replicate(), Shard(i)])
+                    acceptable_shardings.append(strategy_1)
+            # Shard tensor1 and tensor2
+            if shape1[0] % tensor1.mesh.size(0) == 0:
+                strategy_2 = ([Partial()], [Shard(0), Shard(len(shape2) - 2)])
+                acceptable_shardings.append(strategy_2)
+            # Shard the last dim of tensor2
+            if shape2[len(shape2) - 1] % tensor2.mesh.size(0) == 0:
+                output_shape = shape2[:-2] + (shape2[-1],)
+                strategy_3 = (
+                    [Shard(len(output_shape) - 1)],
+                    [Replicate(), Shard(len(shape2) - 1)],
+                )
+                acceptable_shardings.append(strategy_3)
+        elif len(shape2) == 1:  # ...nm@m=...n
+            # Shard the first len(tensor1)-1 dims of tensor1
+            for i in range(len(shape1) - 1):
+                if shape1[i] % tensor1.mesh.size(0) == 0:
+                    strategy_1 = ([Shard(i)], [Shard(i), Replicate()])
+                    acceptable_shardings.append(strategy_1)
+            # Shard tensor1 and tensor2
+            if shape2[0] % tensor2.mesh.size(0) == 0:
+                strategy_2 = ([Partial()], [Shard(len(shape1) - 1), Shard(0)])
+                acceptable_shardings.append(strategy_2)
+        else:  # ...nm@...mk=...nk(broadcast)
+            output_shape = torch.broadcast_shapes(shape1[:-2], shape2[:-2]) + (
+                shape1[-2],
+                shape2[-1],
+            )
+            len1, len2 = len(shape1), len(shape2)
+            diff = abs(len1 - len2)
+            is_shape1_longer = len1 > len2
 
-    if max_dim1_index == -1 and max_dim2_index == -1:
-        strategy = ([Replicate()], [Replicate(), Replicate()])
-        acceptable_shardings.append(strategy)
+            for i in range(min(len1, len2) - 3, -1, -1):  
+                shape1_shardable = shape1[i + diff] % tensor1.mesh.size(0) == 0 if is_shape1_longer else shape1[i] % tensor1.mesh.size(0) == 0
+                shape2_shardable = shape2[i] % tensor2.mesh.size(0) == 0 if is_shape1_longer else shape2[i + diff] % tensor2.mesh.size(0) == 0
+
+                if shape1_shardable and shape2_shardable:
+                    strategy_batch = ([Shard(i + diff)], [Shard(i + diff), Shard(i)]) if is_shape1_longer \
+                        else ([Shard(i + diff)], [Shard(i), Shard(i + diff)])
+                    acceptable_shardings.append(strategy_batch)
+
+            for i in range(diff - 1, -1, -1):
+                if is_shape1_longer and shape1[i] % tensor1.mesh.size(0) == 0:
+                    strategy_batch = ([Shard(i)], [Shard(i), Replicate()])
+                    acceptable_shardings.append(strategy_batch)
+                elif not is_shape1_longer and shape2[i] % tensor2.mesh.size(0) == 0:
+                    strategy_batch = ([Shard(i)], [Replicate(), Shard(i)])
+                    acceptable_shardings.append(strategy_batch)
+            # Shard tensor1
+            if shape1[len(shape1) - 2] % tensor1.mesh.size(0) == 0:
+                strategy_tensor1 = ([Shard(len(output_shape) - 2)], [Shard(len(shape1) - 2), Replicate()])
+                acceptable_shardings.append(strategy_tensor1)
+            # Shard tensor2
+            if shape2[len(shape2) - 1] % tensor2.mesh.size(0) == 0:
+                strategy_tensor2 = ([Shard(len(output_shape) - 1)], [Replicate(), Shard(len(shape2) - 1)])
+                acceptable_shardings.append(strategy_tensor2)
+            # Shard tensor1 and tensor2
+            if shape1[len(shape1) - 1] % tensor1.mesh.size(0) == 0:
+                strategy_3 = ([Partial()], [Shard(len(shape1) - 1), Shard(len(shape2) - 2)])
+                acceptable_shardings.append(strategy_3)
+
         return acceptable_shardings
-    elif max_dim1_index == -1:
-        max_dim1_size = 0
-        max_dim2_size = shape2[max_dim2_index]
-    elif max_dim2_index == -1:
-        max_dim1_size = shape1[max_dim1_index]
-        max_dim2_size = 0
-    else:
-        max_dim1_size = shape1[max_dim1_index]
-        max_dim2_size = shape2[max_dim2_index]
-
-    max_size_in_1 = max_dim1_size >= max_dim2_size
-    max_size_in_2 = max_dim1_size < max_dim2_size
-
-    if len(shape1) == 1 and len(shape2) == 1:  # n@n=1
-        strategy = ([Replicate()], [Replicate(), Replicate()])
-    elif len(shape1) == 1:  # n@...nm=...m
-        if max_size_in_1:
-            strategy = ([Partial()], [Shard(max_dim1_index), Shard(len(shape2) - 2)])
-        elif max_dim2_index == len(shape2) - 1:
-            output_shape = shape2[:-2] + (shape2[-1],)
-            strategy = (
-                [Shard(len(output_shape) - 1)],
-                [Replicate(), Shard(max_dim2_index)],
-            )
-        else:
-            strategy = ([Shard(max_dim2_index)], [Replicate(), Shard(max_dim2_index)])
-    elif len(shape2) == 1:  # ...nm@m=...n
-        if max_size_in_1 and not max_dim1_index == len(shape1) - 1:
-            strategy = ([Shard(max_dim1_index)], [Shard(max_dim1_index), Replicate()])
-        else:
-            strategy = ([Partial()], [Shard(max_dim1_index), Shard(0)])
-    else:  # ...nm@...mk=...nk(braodcast)
-        output_shape = torch.broadcast_shapes(shape1[:-2], shape2[:-2]) + (
-            shape1[-2],
-            shape2[-1],
-        )
-        if max_size_in_1 and not max_dim1_index == len(shape1) - 1:
-            strategy = (
-                [Shard(len(output_shape) - (len(shape1) - max_dim1_index))],
-                [Shard(max_dim1_index), Replicate()],
-            )
-        elif max_size_in_2 and not max_dim1_index == len(shape2) - 2:
-            strategy = (
-                [Shard(len(output_shape) - (len(shape2) - max_dim2_index))],
-                [Replicate(), Shard(max_dim2_index)],
-            )
-        else:
-            strategy = ([Partial()], [Shard(len(shape1) - 1), Shard(len(shape2) - 2)])
-    acceptable_shardings.append(strategy)
-    return acceptable_shardings
 
 
-@register_sharding(aten.matmul_backward.default)
-def custom_matmul_backward_sharding(
-    grad: DTensorSpec,
-    self: DTensorSpec,
-    other: DTensorSpec,
-    mask: List[bool],
-):
-    acceptable_shardings = []
-    grad_dim = len(grad.shape)
-    self_dim = len(self.shape)
-    other_dim = len(other.shape)
-    if self_dim == 1 and other_dim == 1:
-        strategy = (
-            [Replicate(), Replicate()],
-            [Replicate(), Replicate(), Replicate(), None],
-        )
-    elif (
-        other_dim == 1
-        and self_dim >= 2
-        and self.shape[-2] % torch.distributed.get_world_size() == 0
+    @register_sharding(aten.matmul_backward.default)
+    def custom_matmul_backward_strategy(
+        grad: DTensorSpec,
+        tensor1: DTensorSpec,
+        tensor2: DTensorSpec,
+        mask: List[bool],
     ):
-        strategy = (
-            [Shard(self_dim - 2), Partial()],
-            [Shard(grad_dim - 1), Shard(self_dim - 2), Replicate(), None],
-        )
-    elif (
-        self_dim >= 1
-        and other_dim >= 2
-        and self.shape[-1] % torch.distributed.get_world_size() == 0
-    ):
-        strategy = (
-            [Shard(self_dim - 1), Shard(other_dim - 2)],
-            [Replicate(), Shard(self_dim - 1), Shard(other_dim - 2), None],
-        )
-    else:
-        strategy = (
-            [Replicate(), Replicate()],
-            [Replicate(), Replicate(), Replicate(), None],
-        )
+        grad_dim = len(grad.shape)
+        tensor1_dim = len(tensor1.shape)
+        tensor2_dim = len(tensor2.shape)
 
-    acceptable_shardings.append(strategy)
-    return acceptable_shardings
+        acceptable_shardings = []
+
+        replicate_strategy = (
+            [Replicate(), Replicate()], 
+            [Replicate(), Replicate(), Replicate(), None]
+        )
+        acceptable_shardings.append(replicate_strategy)
+
+        if tensor1_dim == 1 and tensor2_dim == 1:  # n@n=1
+            return acceptable_shardings
+        elif tensor1_dim >= 2 and (tensor2_dim == 1 or tensor2_dim == 2):
+            if tensor2.shape[0] % tensor2.mesh.size(0) == 0:
+                strategy_1 = (
+                    [Shard(tensor1_dim - 1), Shard(0)], 
+                    [Replicate(), Shard(tensor1_dim - 1), Shard(0), None]
+                )
+                acceptable_shardings.append(strategy_1)
+            for i in range(tensor1_dim - 1):
+                if tensor1.shape[i] % tensor1.mesh.size(0) == 0:
+                    strategy_2 = (
+                        [Shard(i), Partial()], 
+                        [Shard(i), Shard(i), Replicate(), None]
+                    )
+                    acceptable_shardings.append(strategy_2)
+            if tensor2_dim == 2 and tensor2.shape[1] % tensor2.mesh.size(0) == 0:
+                strategy_3 = (
+                    [Partial(), Shard(1)], 
+                    [Shard(grad_dim - 1), Replicate(), Shard(1), None]
+                )
+                acceptable_shardings.append(strategy_3)
+            return acceptable_shardings
+        elif tensor2_dim >= 2 and (tensor1_dim == 1 or tensor1_dim == 2):
+            is_special = tensor2_dim == 2 and tensor1_dim == 1
+            if tensor1.shape[-1] % tensor1.mesh.size(0) == 0:
+                strategy_1 = (
+                    [Shard(tensor1_dim if is_special else tensor1_dim - 1), Shard(tensor2_dim - 2)], 
+                    [Replicate(), Shard(tensor1_dim - 1), Shard(tensor2_dim - 2), None]
+                )
+                acceptable_shardings.append(strategy_1)
+            if tensor2.shape[-1] % tensor2.mesh.size(0) == 0:
+                strategy_2 = (
+                    [Partial(), Shard(tensor2_dim - 1)], 
+                    [Shard(grad_dim - 1), Replicate(), Shard(tensor2_dim - 1), None]
+                )
+                acceptable_shardings.append(strategy_2)
+            for i in range(tensor2_dim - 2):
+                if tensor2.shape[i] % tensor2.mesh.size(0) == 0:
+                    strategy_3 = (
+                        [Partial(), Shard(i)], 
+                        [Shard(i), Replicate(), Shard(i)]
+                    )
+                    acceptable_shardings.append(strategy_3)
+            if tensor1_dim == 2 and tensor1.shape[0] % tensor1.mesh.size(0) == 0:
+                strategy_4 = (
+                    [Shard(0), Partial()], 
+                    [Shard(grad_dim - 2), Shard(0), Replicate(), None]
+                )
+                acceptable_shardings.append(strategy_4)
+            return acceptable_shardings
+        else:
+            if grad.shape[-1] % grad.mesh.size(0) == 0:
+                strategy_1 = (
+                    [Partial(), Shard(grad_dim - 1)], 
+                    [Shard(grad_dim - 1), Replicate(), Shard(tensor2_dim - 1), None]
+                )
+                acceptable_shardings.append(strategy_1)
+            if grad.shape[-2] % grad.mesh.size(0) == 0:
+                strategy_2 = (
+                    [Shard(grad_dim - 2), Partial()], 
+                    [Shard(grad_dim - 2), Shard(tensor1_dim - 2), Replicate(), None]
+                )
+                acceptable_shardings.append(strategy_2)
+            if tensor1.shape[-1] % tensor1.mesh.size(0) == 0:
+                strategy_3 = (
+                    [Shard(grad_dim - 1), Shard(grad_dim - 2)], 
+                    [Replicate(), Shard(tensor1_dim - 1), Shard(tensor2_dim - 2), None]
+                )
+                acceptable_shardings.append(strategy_3)
+
+            diff = abs(tensor1_dim - tensor2_dim)
+            is_shape1_longer = tensor1_dim > tensor2_dim
+
+            for i in range(min(tensor1_dim, tensor2_dim) - 3, -1, -1):  
+                shape1_shardable = tensor1.shape[i + diff] % tensor1.mesh.size(0) == 0 if is_shape1_longer \
+                    else tensor1.shape[i] % tensor1.mesh.size(0) == 0
+                shape2_shardable = tensor2.shape[i] % tensor2.mesh.size(0) == 0 if is_shape1_longer \
+                    else tensor2.shape[i + diff] % tensor2.mesh.size(0) == 0
+                if shape1_shardable and shape2_shardable:
+                    strategy_batch = (
+                        [Shard(i + diff), Shard(i + diff)], 
+                        [Shard(i + diff), Shard(i + diff), Shard(i), None]
+                    ) if is_shape1_longer else (
+                        [Shard(i + diff), Shard(i + diff)], 
+                        [Shard(i + diff), Shard(i), Shard(i + diff), None]
+                    )
+                    acceptable_shardings.append(strategy_batch)
+            
+            for i in range(diff - 1, -1, -1):
+                if is_shape1_longer and tensor1.shape[i] % tensor1.mesh.size(0) == 0:
+                    strategy_batch = (
+                        [Shard(i), Partial()], 
+                        [Shard(i), Shard(i), Replicate(), None]
+                    )
+                    acceptable_shardings.append(strategy_batch)
+                elif not is_shape1_longer and tensor2.shape[i] % tensor2.mesh.size(0) == 0:
+                    strategy_batch = (
+                        [Partial(), Shard(i)], 
+                        [Shard(i), Replicate(), Shard(i), None]
+                    )
+                    acceptable_shardings.append(strategy_batch)
+        
+        return acceptable_shardings
 
 
 @register_op_strategy(
@@ -194,12 +291,14 @@ def npu_grouped_matmul_strategy(op_schema: OpSchema) -> OpStrategy:
     #                    int? split_item=0, int? group_type=None, int? group_list_type=0, int? act_type=0,
     #                    int[]? tuning_config=None, int? output_dtype=None, int? x_dtype=None, int? weight_dtype=None,
     #                    int? scale_dtype=None, int? per_token_scale_dtype=None) -> Tensor[]
+    if op_schema.schema_info is None:
+        op_schema.schema_info = RuntimeSchemaInfo(needs_pytree=True) # to flatten tensor list in arguments
     x_src_strategy: TupleStrategy = op_schema.args_schema[0]
-    x_num = len(x_src_strategy.children)
+    x_num = len(x_src_strategy.childs)
     weight_src_strategy: TupleStrategy = op_schema.args_schema[1]
-    weight_num = len(weight_src_strategy.children)
+    weight_num = len(weight_src_strategy.childs)
     bias_src_strategy: Optional[Union[TupleStrategy, list]] = op_schema.kwargs_schema.get("bias", [])
-    bias_num = len(bias_src_strategy.children) if isinstance(bias_src_strategy, TupleStrategy) else len(bias_src_strategy)
+    bias_num = len(bias_src_strategy.childs) if isinstance(bias_src_strategy, TupleStrategy) else len(bias_src_strategy)
     group_list_num = 1 if (
         op_schema.op == npu.npu_grouped_matmul.default and
         op_schema.kwargs_schema.get("group_list", None) is not None
@@ -219,7 +318,7 @@ def npu_grouped_matmul_strategy(op_schema: OpSchema) -> OpStrategy:
     ]
     for key in unsupported_arguments:
         schema = op_schema.kwargs_schema.get(key, None)
-        if schema is not None and isinstance(schema, TupleStrategy) and len(schema.children) > 0:
+        if schema is not None and isinstance(schema, TupleStrategy) and len(schema.childs) > 0:
             full_mesh_strategies = expand_to_full_mesh_op_strategy(
                 op_schema.get_mesh_from_args(), op_schema, strategies, input_index=y_num
             )
@@ -249,7 +348,7 @@ def npu_grouped_matmul_strategy(op_schema: OpSchema) -> OpStrategy:
         pair_strategies = []
         # x: 2-6D, weight: 2D, weight: 1D (equals to weight.shape[1])
         # shard x
-        x_ndim = x_src_strategy.children[0].ndim
+        x_ndim = x_src_strategy.childs[0].ndim
         for i in range(x_ndim - 1):
             pair_strategies.append([Shard(i), Shard(i), Replicate(), Replicate()]) # y, x, weight, bias
         # shard weight
@@ -341,6 +440,14 @@ def _npu_grouped_matmul_handler(
     op_info = DTensor._op_dispatcher.unwrap_to_op_info(op_call, args, kwargs)
     # since upwrap_to_op_info does not process List[DTensor] in kwargs, we need to handle it here
     _handle_tensor_list_in_kwargs(kwargs, op_info)
+
+    # return type of npu_grouped_matmul is tensor list, which caused output_spec to be None after propagation, and
+    # v2.9.0 fixed it. We set return_type_tensor to True to avoid patching the entire propagate_op_sharding_non_cached
+    # function in previous versions.
+    def _return_type_tensor():
+        return True
+
+    op_info.schema.return_type_tensor = _return_type_tensor
 
     # sharding propagation
     DTensor._op_dispatcher.sharding_propagator.propagate(op_info)
@@ -583,7 +690,7 @@ def npu_apply_adam_w_strategy(op_schema: OpSchema) -> OpStrategy:
     max_gard_norm_arg_index = 8
     grad_strategy: OpStrategy = op_schema.args_schema[grad_arg_index]
     if "out" in op_schema.kwargs_schema.keys():
-        grad_spec: DTensorSpec = op_schema.kwargs_schema["out"].children[0].strategies[0].output_spec
+        grad_spec: DTensorSpec = op_schema.kwargs_schema["out"].childs[0].strategies[0].output_spec
     else:
         grad_spec: DTensorSpec = grad_strategy.strategies[0].output_spec
     input_target_specs = []
@@ -607,7 +714,7 @@ def npu_apply_adam_w_strategy(op_schema: OpSchema) -> OpStrategy:
     output_spec = []
     for k, values in op_schema.kwargs_schema.items():
         if k == 'out':
-            for v in values.children:
+            for v in values.childs:
                 output_spec.append(v.strategies[0].output_spec)
     output_strategy = OpStrategy([
         PlacementStrategy(output_specs=tuple(output_spec), input_specs=input_target_specs)
@@ -637,8 +744,7 @@ def _npu_apply_adam_w_handler(
         if output_sharding.needs_redistribute:
             DTensor._op_dispatcher.redistribute_local_args(
                 op_info,
-                output_sharding.redistribute_schema,
-                output_sharding.use_val_from_redistribute_schema,
+                output_sharding.redistribute_schema
             )
         local_args = (
                 pytree.tree_unflatten(
@@ -650,7 +756,7 @@ def _npu_apply_adam_w_handler(
 
         local_results = torch_npu.npu_apply_adam_w(*local_args, **op_info.local_kwargs)
 
-    if op_info.schema.is_out_variant_op():
+    if _is_out_variant_op(op_call):
         output_specs = (
             (output_sharding.output_spec,)
             if not isinstance(output_sharding.output_spec, tuple)
@@ -669,6 +775,59 @@ def _npu_apply_adam_w_handler(
         return tuple(out_dts) if len(out_dts) > 1 else out_dts[0]
     else:
         return DTensor._op_dispatcher.wrap(local_results, output_sharding.output_spec)
+
+
+@register_op_strategy(aten.native_dropout.default)
+def custom_dropout_forward_sharding(op_schema: OpSchema):
+    args_schema = op_schema.args_schema
+
+    input_strategy = args_schema[0] if len(args_schema) > 0 else None
+    input_spec = input_strategy.strategies[0].output_spec
+    single_mesh_dim_strategies = []
+
+    if input_spec.placements[0].is_shard():
+        shard_dim = cast(Shard, input_spec.placements[0]).dim
+
+        if input_spec.shape[shard_dim] < input_spec.mesh.size(0):
+            output_target_specs = []
+            output_target_specs.append(input_spec)
+            output_target_specs.append(
+                DTensorSpec(
+                    mesh=input_spec.mesh,
+                    placements=[Shard(0)]
+                )
+            )
+            input_target_specs = []
+            input_target_specs.append(input_spec)
+            output_strategy = OpStrategy([
+                PlacementStrategy(output_specs=output_target_specs, input_specs=input_target_specs)
+            ])
+            return output_strategy
+
+    replicate_strategy = [Replicate(), Replicate(), Replicate()]
+    single_mesh_dim_strategies.append(replicate_strategy)
+
+    for dim in range(input_spec.ndim):
+        shard_strategy = [Shard(dim), Shard(0), Shard(dim)]
+        single_mesh_dim_strategies.append(shard_strategy)
+
+    return expand_to_full_mesh_op_strategy(
+        input_spec.mesh, op_schema, single_mesh_dim_strategies, input_index=2
+    )
+
+
+@register_op_strategy(aten.native_dropout_backward.default)
+def custom_dropout_backward_sharding(op_schema: OpSchema) -> OpStrategy:
+    input_target_specs = []
+    for spec in op_schema.args_schema:
+        if isinstance(spec, OpStrategy):
+            input_target_specs.append(spec.strategies[0].output_spec)
+
+    output_strategy = OpStrategy([
+        PlacementStrategy(output_specs=op_schema.args_schema[0].strategies[0].output_spec, input_specs=input_target_specs)
+    ])
+
+    return output_strategy
 
 
 customized_ops = {

@@ -1,9 +1,42 @@
 import operator
+import math
 import torch
 import torch.fx
 from .register_custom_pass import register_custom_pass
-from ..utils.check_op_util import is_zero_like, check_op_by_targets, is_one_like, try_match, is_cast_node, normalize_dtype, get_node_dtype, get_cast_dtype, check_cat_op, get_input_node, get_input_kw_node, check_support_op, _get_tensor_meta, check_view, check_act_op, check_squeeze_op, check_unsqueeze_op, check_where_op
-from ..utils.get_binary_fold_result import get_binary_fold_result, get_node_meta, get_node_shape, get_node_unique_id, has_storage_or_layout, _get_fold_result, _fold_slice, _fold_slice_scatter, get_slice_dim, get_pad_dim_and_size
+from ..utils.check_op_util import (
+    is_zero_like, 
+    check_op_by_targets, 
+    is_one_like, 
+    try_match, 
+    is_cast_node, 
+    normalize_dtype, 
+    get_node_dtype, 
+    get_cast_dtype, 
+    check_cat_op, 
+    get_input_node, 
+    get_input_kw_node, 
+    check_support_op, 
+    _get_tensor_meta, 
+    check_view, 
+    check_act_op, 
+    check_squeeze_op, 
+    check_unsqueeze_op, 
+    check_where_op,
+    match,
+)
+from ..utils.get_binary_fold_result import (
+    get_binary_fold_result, 
+    get_node_meta, 
+    get_node_shape, 
+    get_node_unique_id, 
+    has_storage_or_layout, 
+    _get_fold_result, 
+    _fold_slice, 
+    _fold_slice_scatter, 
+    get_slice_dim, 
+    get_pad_dim_and_size,
+    propagate_fake_tensor,
+)
 from ..utils.fx_pass_level import PassType
 from ...config import log
 
@@ -81,7 +114,7 @@ def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
         for slice_node in cat2_inputs:
             graph.erase_node(slice_node)
         changed = True
-    eliminate_dead_code(graph, changed, cat_slice_cat_fold_pass.__name__)
+    eliminate_dead_code(graph, changed, cat_slice_cat_fold_pass.__name__, False)
 
 
 @register_custom_pass(PassType.PRE)
@@ -94,10 +127,7 @@ def pad_slice_fold(graph: torch.fx.Graph) -> None:
             continue
         # 获取 pad 节点的输入和参数
         input_tensor = node.args[0]
-        pad = node.args[1]  # 填充参数，例如 [0, 0, 0, max_seq_len]
-        # value = node.args[2] if len(node.args) > 2 else 0.0  # 填充值，默认 0.0
-        # 检查 pad 是否只在特定维度填充
-        # 计算填充维度和填充量
+        pad = node.args[1]
         input_shape = get_node_shape(input_tensor)
         if input_shape is None:
             continue
@@ -108,63 +138,84 @@ def pad_slice_fold(graph: torch.fx.Graph) -> None:
         # 检查所有下游 slice 节点
         all_slices_valid = True
         slice_nodes = []
-        for user in node.users:
-            if user.op == "call_function" and user.target == operator.getitem:
-                start = user.args[1][pad_dim].start
-                end = user.args[1][pad_dim].stop
-                step = user.args[1][pad_dim].step
-                slice_start = start if isinstance(start, int) else 0 # 切片起始
-                slice_end = end if isinstance(end, int) else 0 # 切片结束
-                slice_step = step if isinstance(step, int) else 0
-                # 检查是否在维度上发生的切片，且切片范围不包含填充部分
-                if (
-                    slice_step != 0
-                    or slice_end > input_shape[pad_dim]
-                ):
-                    all_slices_valid = False
-                    break
-                slice_nodes.append((user, (input_tensor, user.args[1])))
-            else:
-                all_slices_valid = False  # 非 slice 消费者，保留 pad
+        for user in list(node.users):
+            if user.op != "call_function" or user.target != operator.getitem:
+                all_slices_valid = False
                 break
+            # 取出索引 tuple
+            idx = user.args[1]
+            if not isinstance(idx, (tuple, list)) or len(idx) <= pad_dim:
+                all_slices_valid = False
+                break
+            start = idx[pad_dim].start
+            end = idx[pad_dim].stop
+            step = idx[pad_dim].step
+            slice_start = start if isinstance(start, int) else 0
+            slice_end = end if isinstance(end, int) else None
+            slice_step = step if isinstance(step, int) else 1
+            # 检查是否在维度上发生的切片，且切片范围不包含填充部分
+            is_valid_prefix = (
+                isinstance(slice_end, int)
+                and slice_end <= input_shape[pad_dim]
+                and slice_step in (1, None)
+                and slice_start <= slice_end
+            )
+            if not is_valid_prefix:
+                all_slices_valid = False
+                break
+            slice_nodes.append((user, (input_tensor, idx)))
 
         # 如果所有 slice 节点都满足条件，替换 pad + slice 为直接 slice
         if all_slices_valid and slice_nodes:
-            for user, args in slice_nodes:
-                user.args = args
+            for user, new_args in slice_nodes:
+                user.args = new_args
             graph.erase_node(node)  # 删除 pad 节点
             changed = True
-    eliminate_dead_code(graph, changed, pad_slice_fold.__name__)
+    eliminate_dead_code(graph, changed, pad_slice_fold.__name__, False)
 
 
 @register_custom_pass(PassType.POST)
 def fold_four_op_pass(graph: torch.fx.Graph) -> None:
     changed = False
-    add_ops = (torch.ops.aten.add.Tensor, torch.ops.aten.add.Scalar)
-    sub_rsub_ops = (torch.ops.aten.sub.Tensor, torch.ops.aten.sub.Scalar, torch.ops.aten.rsub.Tensor, torch.ops.aten.rsub.Scalar)
-    mul_ops = (torch.ops.aten.mul.Tensor, torch.ops.aten.mul.Scalar)
-    div_ops = (torch.ops.aten.div.Tensor, torch.ops.aten.div.Scalar)
-    for node in reversed(graph.nodes):
-        if node.op != 'call_function' or node.target not in (add_ops + sub_rsub_ops + mul_ops + div_ops):
-            continue
-        inp0 = node.args[0]
-        inp1 = node.args[1]
-        target_val = None
-        is_match = False
-        if check_op_by_targets(node, add_ops) or check_op_by_targets(node, sub_rsub_ops):
-            is_match, target_val = try_match(inp0, inp1, is_zero_like)
-        elif check_op_by_targets(node, mul_ops) or check_op_by_targets(node, div_ops):
-            is_match, target_val = try_match(inp0, inp1, is_one_like)
+    add_ops = (torch.add, torch.ops.aten.add.Tensor, torch.ops.aten.add.Scalar)
+    sub_ops = (torch.sub, torch.ops.aten.sub.Tensor, torch.ops.aten.sub.Scalar)
+    rsub_ops = (torch.rsub, torch.ops.aten.rsub.Tensor, torch.ops.aten.rsub.Scalar)
+    mul_ops = (torch.mul, torch.ops.aten.mul.Tensor, torch.ops.aten.mul.Scalar)
+    div_ops = (torch.div, torch.ops.aten.div.Tensor, torch.ops.aten.div.Scalar)
+    changed = True 
+    total_changed = False
+    while changed:
+        changed = False
+        for node in reversed(list(graph.nodes)):
+            if node.op != 'call_function' or node.target not in (add_ops + sub_ops + rsub_ops + mul_ops + div_ops):
+                continue
+            if len(node.args) < 2:
+                continue
+            inp0 = node.args[0]
+            inp1 = node.args[1]
+            target_val = None
+            is_match = False
+            if check_op_by_targets(node, add_ops):
+                is_match, target_val = try_match(inp0, inp1, is_zero_like)
+            elif check_op_by_targets(node, sub_ops):
+                is_match, target_val = try_match(inp0, inp1, is_zero_like, "right")
+            elif check_op_by_targets(node, rsub_ops):
+                is_match, target_val = try_match(inp0, inp1, is_zero_like, "left")
+            elif check_op_by_targets(node, div_ops):
+                is_match, target_val = try_match(inp0, inp1, is_one_like, "right")
+            elif check_op_by_targets(node, mul_ops):
+                is_match, target_val = try_match(inp0, inp1, is_one_like)
 
-        if is_match:
-            with graph.inserting_before(node):
-                fold_res = get_binary_fold_result(graph, target_val, node.meta)
-
-            if fold_res is not None:
-                node.replace_all_uses_with(fold_res)
-                graph.erase_node(node)
-                changed = True
-    eliminate_dead_code(graph, changed, fold_four_op_pass.__name__)
+            if is_match:
+                with graph.inserting_before(node):
+                    fold_res = get_binary_fold_result(graph, target_val, node.meta)
+                if fold_res is not None:
+                    node.replace_all_uses_with(fold_res)
+                    graph.erase_node(node)
+                    changed = True
+                    total_changed = True
+    if total_changed:
+        eliminate_dead_code(graph, total_changed, fold_four_op_pass.__name__)
 
 
 @register_custom_pass(PassType.POST)
@@ -187,6 +238,7 @@ def fold_cast(graph: torch.fx.Graph) -> None:
         if src_input_dtype == cur_cast_dtype:
             with graph.inserting_before(src_cast):
                 src_cast.replace_all_uses_with(src_input)
+                propagate_fake_tensor(src_input, src_cast, lambda x: x)
             graph.erase_node(src_cast)
             changed = True
     eliminate_dead_code(graph, changed, fold_cast.__name__)
@@ -235,6 +287,7 @@ def fold_cat(graph: torch.fx.Graph) -> None:
                         args=(cat_input, cat_axis),
                         name=node.name + "_1",
                     )
+                    propagate_fake_tensor(concat_node, cat_input, lambda fake: concat_node.target(fake, cat_axis))
                 node.replace_all_uses_with(concat_node)
                 graph.erase_node(node)
                 changed = True
@@ -276,6 +329,7 @@ def fold_clone(graph: torch.fx.Graph) -> None:
         )
         if org_memoryformat == target_memoryformat:
             clone.replace_all_uses_with(inp)
+            propagate_fake_tensor(inp, clone, lambda x: x)
             graph.erase_node(clone)
             changed = True
     eliminate_dead_code(graph, changed, fold_clone.__name__)
@@ -293,6 +347,7 @@ def fold_detach(graph: torch.fx.Graph) -> None:
     for detach in candidates:
         inp = detach.args[0]
         detach.replace_all_uses_with(inp)
+        propagate_fake_tensor(inp, detach, lambda x: x)
         graph.erase_node(detach)
         changed = True
     eliminate_dead_code(graph, changed, fold_detach.__name__)
@@ -319,12 +374,15 @@ def fold_expand(graph: torch.fx.Graph) -> None:
     for expand in candidates:
         inp = expand.args[0]
         target_shape = expand.args[1]
-        input_tensor = get_node_meta(inp)
-        if input_tensor is None:
+        if not isinstance(target_shape, list):
             continue
-        org_shape = list(input_tensor.shape)
+        inp_shape = get_node_shape(inp)
+        if inp_shape is None:
+            continue
+        org_shape = list(inp_shape)
         if _same_shape(org_shape, target_shape):
             expand.replace_all_uses_with(inp)
+            propagate_fake_tensor(inp, expand, lambda x: x)
             graph.erase_node(expand)
             changed = True
     eliminate_dead_code(graph, changed, fold_expand.__name__)
@@ -363,6 +421,9 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
             continue
         if len(node.users) != 1:
             continue
+        view_shape = get_node_shape(node)
+        if view_shape is None:
+            continue
         user = list(node.users)[0]
         if check_act_op(user)[0]:
             with graph.inserting_before(user):
@@ -372,12 +433,14 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                     args=(node.args[0],),
                     name=user.name + "_replacement",
                 )
+                propagate_fake_tensor(new_act, node.args[0], lambda fake: user.target(fake))
                 new_act_view = graph.create_node(
                     op="call_function",
                     target=node.target,
                     args=(new_act, node.args[1]),
                     name=node.name + "_replacement",
                 )
+                propagate_fake_tensor(new_act_view, new_act, lambda fake: node.target(fake, node.args[1]))
             user.replace_all_uses_with(new_act_view)
             graph.erase_node(user)
             changed = True
@@ -386,12 +449,13 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                 other_node = user.args[1]
             else:
                 other_node = user.args[0]
-            if isinstance(other_node, float) or isinstance(other_node, int):
+            if isinstance(other_node, (float, int, bool)):
                 other_shape = []
+                other_val = other_node
             else:
                 other_shape = get_node_shape(other_node)
+                other_val = get_node_meta(other_node)
             result_shape = get_node_shape(user)
-            view_shape = get_node_shape(node)
             orig_shape = get_node_shape(node.args[0])
             if other_shape is not None and result_shape is not None and view_shape is not None and orig_shape is not None:
                 no_broadcast_dims = min(len(other_shape), len(orig_shape))
@@ -399,18 +463,29 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                     len(other_shape) == 0 or orig_shape[-no_broadcast_dims:] == view_shape[-no_broadcast_dims:]
                 ):
                     with graph.inserting_before(user):
+                        new_args = list(user.args)
+                        for x, arg in enumerate(new_args):
+                            if arg is node:
+                                new_args[x] = node.args[0]
+                                view_index = x
                         new_add = graph.create_node(
                             op="call_function",
                             target=user.target,
-                            args=(node.args[0], other_node),
+                            args=tuple(new_args),
                             name=user.name + "_replacement",
                         )
+                        if view_index == 0:
+                            propagate_fake_tensor(new_add, node.args[0], lambda fake: user.target(fake, other_val))
+                        else:
+                            propagate_fake_tensor(new_add, node.args[0], lambda fake: user.target(other_val, fake))
                         new_add_view = graph.create_node(
                             op="call_function",
                             target=node.target,
                             args=(new_add, node.args[1]),
                             name=node.name + "_replacement",
                         )
+
+                        propagate_fake_tensor(new_add_view, new_add, lambda fake: node.target(fake, node.args[1]))
                     user.replace_all_uses_with(new_add_view)
                     graph.erase_node(user)
                     changed = True
@@ -451,6 +526,7 @@ def fold_squeeze(graph: torch.fx.Graph) -> None:
                 changed = True
             elif len(prev.args) == 1:
                 node.replace_all_uses_with(prev)
+                propagate_fake_tensor(prev, node, lambda x: x)
                 graph.erase_node(node)
                 changed = True
         # case2: squeeze → unsqueeze
@@ -460,12 +536,9 @@ def fold_squeeze(graph: torch.fx.Graph) -> None:
                 changed = True
             elif match(prev.args[1], node.args[1]):
                 node.replace_all_uses_with(prev.args[0])
+                propagate_fake_tensor(prev.args[0], node, lambda x: x)
                 changed = True
     eliminate_dead_code(graph, changed, fold_squeeze.__name__)
-
-
-def match(a, b):
-    return a == b if isinstance(b, int) else (len(b) == 1 and a in b)
 
 
 @register_custom_pass(PassType.POST)
@@ -492,9 +565,12 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
 
     def _useless_to_copy(copy: torch.fx.Node) -> bool:
         inp = copy.args[0]
+        copy_dtype = copy.kwargs.get("dtype", None)
         copy_meta = get_node_meta(copy)
         in_meta = get_node_meta(inp)
         if copy_meta is None or in_meta is None:
+            return False
+        if copy_dtype is not None and copy_dtype != in_meta.dtype:
             return False
         if in_meta.dtype != copy_meta.dtype:
             return False
@@ -519,6 +595,7 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
     for _to_copy in candidates:
         if _useless_to_copy(_to_copy):
             _to_copy.replace_all_uses_with(_to_copy.args[0])
+            propagate_fake_tensor(_to_copy.args[0], _to_copy, lambda x: x)
             graph.erase_node(_to_copy)
             changed = True
     eliminate_dead_code(graph, changed, fold_to_copy.__name__)
@@ -557,10 +634,13 @@ def view_fold_pass(graph) -> None:
             changed = True
         else:
             target_shape = view.args[1]
+            if not isinstance(target_shape, list):
+                continue
             inp_shape = get_node_shape(inp)
             if inp_shape is not None:
                 if target_shape == list(inp_shape):
                     view.replace_all_uses_with(inp)
+                    propagate_fake_tensor(inp, view, lambda x: x)
                     graph.erase_node(view)
                     changed = True
     eliminate_dead_code(graph, changed, view_fold_pass.__name__)
@@ -618,14 +698,19 @@ def fold_redundant_ops(graph: torch.fx.Graph):
                 if squeeze_node.args[0] is not view_node:
                     continue
                 in_meta = _get_tensor_meta(first_arg)
-                squeeze_out_meta = _get_tensor_meta(squeeze_node)  
+                squeeze_out_meta = _get_tensor_meta(squeeze_node)
+                in_shape = get_node_shape(first_arg)
+                squeeze_out_shape = get_node_shape(squeeze_node)  
                 if in_meta is None or squeeze_out_meta is None:
                     continue
-                if tuple(in_meta.shape) != tuple(squeeze_out_meta.shape):
+                if in_shape is None or squeeze_out_shape is None:
+                    continue
+                if in_shape != squeeze_out_shape:
                     continue
                 if in_meta.dtype != squeeze_out_meta.dtype:
                     continue
                 squeeze_node.replace_all_uses_with(first_arg)
+                propagate_fake_tensor(first_arg, squeeze_node, lambda x: x)
                 graph.erase_node(squeeze_node)
                 if not list(view_node.users):
                     graph.erase_node(view_node)
@@ -642,8 +727,85 @@ def fold_redundant_ops(graph: torch.fx.Graph):
     eliminate_dead_code(graph, changed, fold_redundant_ops.__name__)
 
 
-def eliminate_dead_code(graph, changed, fn_name):
+@register_custom_pass(PassType.PRE)
+def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
+    int32_min, int32_max = -2**31, 2**31 - 1
+    cast_dtype_limit = [torch.float32, torch.int32, torch.bool, torch.int16, torch.int8]
+    changed = False
+    for node in list(graph.nodes):  # 使用list避免修改时迭代问题
+        if node.op == 'call_function' and node.target == torch.arange \
+            and node.kwargs.get('dtype', None) == torch.int64:
+            # 步骤1: 动态提取 start/end/step (处理不同 args 长度)
+            args_len = len(node.args)
+            start = 0
+            end = None
+            step = 1
+            if args_len == 1:
+                end = node.args[0]  # arange(end)
+            elif args_len == 2:
+                start = node.args[0]
+                end = node.args[1]  # arange(start, end)
+            elif args_len >= 3:
+                start = node.args[0]
+                end = node.args[1]
+                step = node.args[2]  # arange(start, end, step)
+            # 合并 kwargs 覆盖 (e.g., 用户指定 kwargs['start'])
+            start = node.kwargs.get('start', start)
+            end = node.kwargs.get('end', end)
+            step = node.kwargs.get('step', step)
+            # 如果 end 为 None，假设无限或跳过 (罕见，但安全)
+            if end is None:
+                continue
+            # 静态范围检查 (所有参数是常量)
+            if all(isinstance(p, (int, float)) for p in [start, step, end]):
+                if step == 0:
+                    continue
+                # 如果 step 非整数且 dtype 是 int，警告 (arange 会自动转为 float)
+                if not isinstance(step, int):
+                    continue
+                # 计算序列长度和 min/max 值
+                num_elements = math.ceil((end - start) / step) if step > 0 else math.ceil((start - end) / -step)
+                seq_min = min(start, start + (num_elements - 1) * step)
+                seq_max = max(start, start + (num_elements - 1) * step)
+                if seq_min > int32_min and seq_max < int32_max:
+                    node.kwargs = {**node.kwargs, 'dtype': torch.int32}
+                    changed = True
+        if node.op == 'call_method':
+            input_node = node.args[0]
+            input_fake = input_node.meta.get('example_value', None) if hasattr(input_node, 'meta') else None
+            input_dtype = input_fake.dtype if input_fake is not None else None
+            target_dtype = node.args[1] if len(node.args) > 1 else node.kwargs.get('dtype', None)
+            if input_dtype in cast_dtype_limit and node.target == 'to' and target_dtype == torch.int64:
+                if len(node.args) > 1:
+                    node.args = (node.args[0], torch.int32)  # 更新 positional dtype
+                else:
+                    node.kwargs = {**node.kwargs, 'dtype': torch.int32}  # 更新 kwargs dtype
+                changed = True
+    eliminate_dead_code(graph, changed, dtype_optimal_pass.__name__, False)
+
+
+@register_custom_pass(PassType.PRE)
+def fusion_attention_v3_pass(graph: torch.fx.Graph) -> None:
+    changed = False
+    for node in list(graph.nodes):  # 使用list避免迭代时修改图结构
+        if node.op == 'call_function' and node.target == torch.ops.npu.npu_fusion_attention.default:
+            # 创建新节点调用v3版本
+            with graph.inserting_before(node):
+                new_node = graph.call_function(
+                    torch.ops.npu.npu_fusion_attention_v3.default,
+                    args=node.args,
+                    kwargs=node.kwargs
+                )
+                new_node.meta.update(node.meta)
+            node.replace_all_uses_with(new_node)
+            graph.erase_node(node)
+            changed = True
+    eliminate_dead_code(graph, changed, fusion_attention_v3_pass.__name__, False)
+
+
+def eliminate_dead_code(graph, changed, fn_name, POST=True):
     if changed:
-        graph.lint()
-        graph.eliminate_dead_code()
-        log.info(f"{fn_name} pass works")
+        if POST:
+            graph.lint()
+            graph.eliminate_dead_code()
+        log.info(f"[inductor_fx] {fn_name} works")

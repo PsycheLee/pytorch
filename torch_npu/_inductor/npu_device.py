@@ -8,7 +8,7 @@ from . import config as npu_config
 ## Override original inductor device overrides in torch_npu
 class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
     def import_get_raw_stream_as(self, name):
-        return f"from torch_npu._inductor import get_current_raw_stream as {name}"
+        return f"from torch_npu._C import _npu_getCurrentRawStream as {name}"
 
     def set_device(self, device_idx):
         return f"torch.npu.set_device({device_idx})"
@@ -23,10 +23,10 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
         return f"torch.npu.utils.device({device_idx})"
 
     def cpp_aoti_device_guard(self):
-        raise NotImplementedError
+        return "AOTINpuGuard"
 
     def cpp_aoti_stream_guard(self):
-        return "AOTICudaStreamGuard"
+        return "AOTINpuStreamGuard"
 
     def kernel_driver(self):
         source_code = """
@@ -192,14 +192,14 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
             #include <sys/syscall.h>
             #include <torch_npu/csrc/framework/OpCommand.h>
             #include <torch_npu/csrc/core/npu/NPUStream.h>
-            #include "experiment/runtime/runtime/rt.h"
+            #include "runtime/runtime/rt.h"
         """
 
     def cpp_stream_type(self):
         return "aclrtStream"
 
     def aoti_get_stream(self):
-        return "aoti_torch_get_current_cuda_stream"
+        return "aoti_torch_get_current_npu_stream"
 
     def cpp_kernel_type(self):
         return "void *"

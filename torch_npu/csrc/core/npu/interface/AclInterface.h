@@ -14,6 +14,7 @@ struct aclrtMemUsageInfo;
 struct aclOpExecutor;
 struct aclrtUuid;
 struct aclrtIpcEventHandle;
+struct aclrtErrorInfo;
 namespace c10_npu {
 namespace acl {
 enum aclrtEventWaitStatus {
@@ -41,6 +42,23 @@ enum aclrtDevResLimitType {
     ACL_RT_DEV_RES_VECTOR_CORE = 1,
 };
 using aclrtDevResLimitType = enum aclrtDevResLimitType;
+
+enum aclrtErrorType {
+    ACL_RT_NO_ERROR = 0,
+    ACL_RT_ERROR_MEMORY = 1,
+    ACL_RT_ERROR_L2 = 2,
+    ACL_RT_ERROR_AICORE = 3,
+    ACL_RT_ERROR_LINK = 4,
+    ACL_RT_ERROR_OTHERS = 0xFFFF,
+};
+using aclrtErrorType = enum aclrtErrorType;
+
+enum aclrtAicoreErrorType {
+    ACL_RT_AICORE_ERROR_UNKOWN,
+    ACL_RT_AICORE_ERROR_SW,
+    ACL_RT_AICORE_ERROR_HW_LOCAL,
+};
+using aclrtAicoreErrorType = enum aclrtAicoreErrorType;
 
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
@@ -204,6 +222,8 @@ aclError AclrtPeekAtLastError(aclrtLastErrLevel flag);
 
 aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version);
 
+aclError AclsysGetVersionStr(char *pkgName, char *versionStr);
+
 aclError AclStressDetect(int32_t deviceId, void *workspace, size_t workspaceSize);
 
 aclError AclrtSynchronizeDeviceWithTimeout(void);
@@ -234,6 +254,8 @@ aclError AclmdlRICaptureTaskUpdateEnd(aclrtStream stream);
 
 aclError AclmdlRIDebugJsonPrint(aclmdlRI modelRI, const char* path);
 
+aclError AclmdlRICaptureThreadExchangeMode(aclmdlRICaptureMode* mode);
+
 /**
  * @ingroup AscendCL
  * @brief register host memory
@@ -245,6 +267,19 @@ aclError AclmdlRIDebugJsonPrint(aclmdlRI modelRI, const char* path);
  * @retval OtherValues Failure
  */
 aclError AclrtHostRegister(void *ptr, uint64_t size, aclrtHostRegisterType type, void **devPtr);
+
+/**
+ * @ingroup AscendCL
+ * @brief register an existing host memory range
+ *
+ * @param ptr [IN]     host pointer to memory to page-lock
+ * @param size [IN]    size in bytes of the address range to page-lock in bytes
+ * @param flag [IN]    flag for allocation request
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+aclError AclrtHostRegisterV2(void *ptr, uint64_t size, uint32_t flag);
 
 /**
  * @ingroup AscendCL
@@ -333,9 +368,25 @@ bool IsExistDeviceGetUuid();
 
 aclError AclrtDeviceGetUuid(int32_t deviceId, aclrtUuid *uuid);
 
+aclError AclrtGetPrimaryCtxState(int32_t deviceId, uint32_t* flags, int32_t* activate);
+
 aclError AclrtValueWait(void* event, aclrtStream stream);
 
 aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream);
+
+bool IsExistAclrtGetErrorVerbose();
+
+aclError AclrtGetErrorVerbose(int32_t deviceId, aclrtErrorInfo *errorInfo);
+
+bool IsExistAclrtRepairError();
+
+aclError AclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo);
+
+bool IsExistAclrtGetDeviceInfo();
+
+aclError AclrtGetDeviceInfo(uint32_t deviceId, aclrtDevAttr attr, int64_t *value);
+
+aclError AclrtMemSet(void *devPtr, size_t maxCount, int32_t value, size_t count);
 
 } // namespace acl
 } // namespace c10_npu

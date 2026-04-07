@@ -2856,7 +2856,9 @@
     "BFloat16Tensor",
     "restart_device",
     "stop_device",
-    "set_op_timeout_ms"
+    "set_op_timeout_ms",
+    "NpuGraphOpHandler",
+    "register_npu_graph_handler"
   ],
   "torch_npu.profiler": [
     "ProfilerActivity",
@@ -2867,13 +2869,6 @@
   ],
   "torch_npu.profiler.experimental_config": [
     "_ExperimentalConfig"
-  ],
-  "torch_npu.dynamo.torchair": [
-    "CompilerConfig",
-    "dynamo_export",
-    "get_compiler",
-    "get_npu_backend",
-    "use_internal_format_weight"
   ],
   "torch_npu.utils": [
     "get_cann_version"

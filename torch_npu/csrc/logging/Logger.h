@@ -43,6 +43,35 @@ private:
     std::string qname_;
 };
 
-}
+} // namespace npu_logging
+
+// public macros for logging normal message
+#define TORCH_NPU_LOGD(module, format, ...)                                     \
+    do {                                                                        \
+        if (module->getAllowLevel() <= npu_logging::LoggingLevel::DEBUG) {      \
+            module->debug(format, ##__VA_ARGS__);                               \
+        }                                                                       \
+    } while (0);
+
+#define TORCH_NPU_LOGI(module, format, ...)                                     \
+    do {                                                                        \
+        if (module->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {       \
+            module->info(format, ##__VA_ARGS__);                                \
+        }                                                                       \
+    } while (0);
+
+#define TORCH_NPU_LOGW(module, format, ...)                                     \
+    do {                                                                        \
+        if (module->getAllowLevel() <= npu_logging::LoggingLevel::WARNING) {    \
+            module->warn(format, ##__VA_ARGS__);                                \
+        }                                                                       \
+    } while (0);
+
+#define TORCH_NPU_LOGE(module, format, ...)                                     \
+    do {                                                                        \
+        if (module->getAllowLevel() <= npu_logging::LoggingLevel::ERROR) {      \
+            module->error(format, ##__VA_ARGS__);                               \
+        }                                                                       \
+    } while (0);
 
 #endif

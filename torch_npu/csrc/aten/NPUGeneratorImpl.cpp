@@ -234,6 +234,7 @@ NPUGeneratorImpl::NPUGeneratorImpl(c10::DeviceIndex device_index)
   : c10::GeneratorImpl{c10::Device(c10::DeviceType::PrivateUse1, device_index),
               c10::DispatchKeySet(c10::DispatchKey::PrivateUse1)}
 {
+    c10_npu::assertNotCapturing("Cannot construct a new NPUGeneratorImpl");
     state_ = c10::make_intrusive<NPUGeneratorState>();
 }
 
@@ -250,9 +251,12 @@ NPUGeneratorImpl::NPUGeneratorImpl(c10::DeviceIndex device_index, c10::intrusive
  */
 void NPUGeneratorImpl::set_current_seed(uint64_t seed)
 {
-    c10_npu::assertNotCapturing("Cannot call NPUGeneratorImpl::set_current_seed while in capture mode");
-    state_->seed_ = seed;
-    state_->philox_offset_per_thread_ = 0;
+    if (C10_LIKELY(c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
+        state_->seed_ = seed;
+        state_->philox_offset_per_thread_ = 0;
+    } else {
+        TORCH_CHECK(state_->seed_ == seed, "NPUGeneratorImpl::set_current_seed can be called during stream capture only if new seed is the same as the original seed.");
+    }
 }
 
 /**
@@ -336,7 +340,6 @@ c10::intrusive_ptr<c10::TensorImpl> NPUGeneratorImpl::get_state() const
  */
 void NPUGeneratorImpl::set_state(const c10::TensorImpl& new_state)
 {
-    c10_npu::assertNotCapturing("Please ensure to utilize the NPUGeneratorImpl::set_state_index method during capturing.");
     static const size_t seed_size = sizeof(uint64_t);
     static const size_t offset_size = sizeof(int64_t);
     static const size_t total_size = seed_size + offset_size;
@@ -393,7 +396,11 @@ void NPUGeneratorImpl::set_philox_offset_per_thread(uint64_t offset)
 {
     // see Note [Why enforce RNG offset % 4 == 0?]
     TORCH_CHECK(offset % 4 == 0, "offset must be a multiple of 4", PTA_ERROR(ErrCode::VALUE));
-    state_->philox_offset_per_thread_ = offset;
+    if (C10_LIKELY(c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
+        state_->philox_offset_per_thread_ = offset;
+    } else {
+        state_->offset_intragraph_ = offset;
+    }
 }
 
 /**
@@ -401,7 +408,11 @@ void NPUGeneratorImpl::set_philox_offset_per_thread(uint64_t offset)
  */
 uint64_t NPUGeneratorImpl::philox_offset_per_thread() const
 {
-    return state_->philox_offset_per_thread_;
+    if (C10_LIKELY(c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
+        return state_->philox_offset_per_thread_;
+    } else {
+        return state_->offset_intragraph_;
+    }
 }
 
 /**

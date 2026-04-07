@@ -13,6 +13,7 @@ from functools import wraps
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+os.environ["TORCH_WARM_POOL"] = "0"
 
 import torch
 from torch.distributed.fsdp import sharded_grad_scaler
@@ -40,23 +41,19 @@ if acc.type != "cpu":
 try:
     import torch_npu.npu
 except ImportError as e:
-    from torch_npu.utils._error_code import ErrCode, pta_error
     if "libhccl.so" in str(e):
         if "ASCEND_OPP_PATH" in os.environ:
             # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
             e.msg += ". Please check that the compiler package is installed. "\
-                       "Please run 'source set_env.sh' in the CANN installation path."\
-                        + pta_error(ErrCode.NOT_FOUND)
+                       "Please run 'source set_env.sh' in the CANN installation path."
         else:
             # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
             e.msg += ". Please check that the cann package is installed. "\
-                       "Please run 'source set_env.sh' in the CANN installation path."\
-                       + pta_error(ErrCode.NOT_FOUND)
+                       "Please run 'source set_env.sh' in the CANN installation path."
     elif "libascendcl.so" in str(e):
         # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
         e.msg += ". Please check that the runtime package is installed. "\
-                   "Please run 'source set_env.sh' in the CANN installation path."\
-                   + pta_error(ErrCode.NOT_FOUND) 
+                   "Please run 'source set_env.sh' in the CANN installation path."
     raise
 
 import torch_npu.npu.amp
@@ -66,6 +63,7 @@ import torch_npu.dynamo
 import torch_npu._C
 import torch_npu._logging
 from torch_npu.utils import patch_getenv
+from torch_npu.utils.utils import _is_interactive_command_line
 import torch_npu._afd
 from torch_npu import profiler
 from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
@@ -74,9 +72,10 @@ from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
     _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
     add_optim_method, _inductor_register_device_op_overrides, \
-    _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch
+    _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch, npu_patch_meta
 from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
 from torch_npu.npu._format import _apply_npu_format_patch
+import torch_npu.utils._afd_ops
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
 import torch_npu.distributed._symmetric_memory
@@ -187,6 +186,7 @@ def _apply_class_patches():
     _apply_npu_format_patch()
     _apply_fsdp_patch()
     _apply_npugraph_tree_methods()
+    npu_patch_meta()
 
 
 def _apply_distributed_methods_patch():
@@ -259,6 +259,7 @@ def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
     return torch_npu._C._distributed_c10d.ProcessGroupLCCL(store, group_rank, group_size)
 
 
+
 def _register_distributed_backend_for_npu():
     # init and register lccl backend
     torch.distributed.Backend.register_backend("lccl", lambda dist_backend_opts, pg_options:
@@ -317,10 +318,17 @@ _inductor_register_device_op_overrides()
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
 
-if hasattr(sys, 'ps1'):
+if _is_interactive_command_line():
     os.environ["TASK_QUEUE_ENABLE"] = '0'
     warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
                      Do not set it to 1 to prevent some unknown errors")
+
+# Enable transfer_to_npu via environment variable
+_transfer_to_npu_env = os.getenv("TORCH_TRANSFER_TO_NPU", "0")
+if _transfer_to_npu_env == "1":
+    from torch_npu.contrib import transfer_to_npu
+elif _transfer_to_npu_env != "0":
+    raise ValueError(f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported.")
 
 
 # This function is an entrypoint called by PyTorch

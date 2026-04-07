@@ -18,6 +18,7 @@ static thread_local int local_device = -1;
 static std::unordered_map<int8_t, aclrtContext> used_devices;
 std::recursive_mutex mtx;
 thread_local int targetDeviceIndex = -1;
+static uint32_t deterministic_level = 0;
 
 bool is_lazy_set_device()
 {
@@ -44,6 +45,20 @@ c10::DeviceIndex device_count() noexcept
         return static_cast<c10::DeviceIndex>(dev_count);
     }
     return static_cast<c10::DeviceIndex>(dev_count);
+}
+
+bool hasPrimaryContext(c10::DeviceIndex device_index)
+{
+    /* This interface is implemented to align with 'c10::cuda::hasPrimaryContext(device_index)' interface,
+     * but it has performance overhead due to calling AclrtGetPrimaryCtxState API.
+     * For internal usage, it's recommended to use the more performant isDeviceCtxActive
+     * function which checks the locally cached device context state.
+     */
+    TORCH_CHECK(device_index >= 0 && device_index < device_count(),
+        "hasPrimaryContext expects a valid device index, but got device_index=", device_index, PTA_ERROR(ErrCode::VALUE));
+    int32_t ctx_is_active = 0;
+    NPU_CHECK_ERROR_WITHOUT_UCE(acl::AclrtGetPrimaryCtxState(device_index, nullptr, &ctx_is_active));
+    return ctx_is_active == 1;
 }
 
 c10::DeviceIndex device_count_ensure_non_zero()
@@ -435,4 +450,13 @@ uint32_t GetResInCurrentThread(int32_t type)
     return value;
 }
 
+void SetDeterministicLevel(uint32_t level)
+{
+    deterministic_level = level;
+}
+
+uint32_t GetDeterministicLevel()
+{
+    return deterministic_level;
+}
 } // namespace c10_npu

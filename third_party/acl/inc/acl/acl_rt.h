@@ -64,6 +64,9 @@ extern "C" {
 #define ACL_RT_VMM_EXPORT_FLAG_DEFAULT                0x0UL
 #define ACL_RT_VMM_EXPORT_FLAG_DISABLE_PID_VALIDATION 0x1UL
 
+#define ACL_HOST_REG_MAPPED 0x2UL
+#define ACL_HOST_REG_PINNED 0X10000000UL
+
 #define ACL_VALUE_WAIT_EQ                0x1
 
 #define ACL_IPC_EVENT_HANDLE_SIZE        64U
@@ -299,6 +302,40 @@ typedef struct aclrtMemUceInfo {
     size_t reserved[UCE_INFO_RESERVED_SIZE];
 } aclrtMemUceInfo;
 
+typedef enum {
+    ACL_RT_NO_ERROR = 0,
+    ACL_RT_ERROR_MEMORY = 1,
+    ACL_RT_ERROR_L2 = 2,
+    ACL_RT_ERROR_AICORE = 3,
+    ACL_RT_ERROR_LINK = 4,
+    ACL_RT_ERROR_OTHERS = 0xFFFF,
+} aclrtErrorType;
+
+typedef enum aclrtAicoreErrorType {
+    ACL_RT_AICORE_ERROR_UNKOWN,
+    ACL_RT_AICORE_ERROR_SW,
+    ACL_RT_AICORE_ERROR_HW_LOCAL,
+} aclrtAicoreErrorType;
+
+#define ACL_RT_MEM_UCE_INFO_MAX_NUM 20
+typedef struct aclrtMemUceInfoArray {
+    size_t arraySize;
+    aclrtMemUceInfo memUceInfoArray[ACL_RT_MEM_UCE_INFO_MAX_NUM];
+} aclrtMemUceInfoArray;
+
+typedef union aclrtErrorInfoDetail {
+    aclrtMemUceInfoArray uceInfo;
+    aclrtAicoreErrorType aicoreErrType;
+} aclrtErrorInfoDetail;
+
+typedef struct aclrtErrorInfo {
+    uint8_t tryRepair;
+    uint8_t hasDetail;
+    uint8_t reserved[2];
+    aclrtErrorType errorType;
+    aclrtErrorInfoDetail detail;
+} aclrtErrorInfo;
+
 typedef enum aclrtCmoType {
     ACL_RT_CMO_TYPE_PREFETCH = 0,
     ACL_RT_CMO_TYPE_WRITEBACK,
@@ -391,7 +428,21 @@ typedef union {
 typedef enum {
     ACL_DEV_ATTR_AICPU_CORE_NUM  = 1,    // aicpu number
     ACL_DEV_ATTR_AICORE_CORE_NUM = 101,  // aicore number
+    ACL_DEV_ATTR_CUBE_CORE_NUM = 102, // cube core number
     ACL_DEV_ATTR_VECTOR_CORE_NUM = 201,  // vector core number
+    ACL_DEV_ATTR_WARP_SIZE = 202, //  number of threads in a Warp
+    ACL_DEV_ATTR_MAX_THREAD_PER_VECTOR_CORE = 203, // maximum number of concurrent threads per Vector Core
+    ACL_DEV_ATTR_LOCAL_MEM_PER_VECTOR_CORE = 204, // maximum available local memory per Vector Core, in Bytes
+    ACL_DEV_ATTR_TOTAL_GLOBAL_MEM_SIZE = 301, // total available global memory on the Device, in Bytes
+    ACL_DEV_ATTR_L2_CACHE_SIZE = 302, // L2 Cache size, in Bytes
+    ACL_DEV_ATTR_SMP_ID = 401U, // indicates whether devices are on the same OS
+    ACL_DEV_ATTR_PHY_CHIP_ID = 402U, // physical chip id
+    ACL_DEV_ATTR_SUPER_POD_DEVIDE_ID = 403U, // super pod device id
+    ACL_DEV_ATTR_SUPER_POD_SERVER_ID = 404U, // super pod server id
+    ACL_DEV_ATTR_SUPER_POD_ID = 405U, // super pod id
+    ACL_DEV_ATTR_CUST_OP_PRIVILEGE = 406U, // indicates whether the custom operator privilege is enabled
+    ACL_DEV_ATTR_MAINBOARD_ID = 407U, // mainboard id
+    ACL_DEV_ATTR_IS_VIRTUAL = 501U, // whether it is in compute power splitting mode
 } aclrtDevAttr;
 
 typedef enum {
@@ -1127,6 +1178,19 @@ ACL_FUNC_VISIBILITY aclError aclrtPointerGetAttributes(const void *ptr,
 
 /**
  * @ingroup AscendCL
+ * @brief register an existing host memory range
+ *
+ * @param ptr [IN]     host pointer to memory to page-lock
+ * @param size [IN]    size in bytes of the address range to page-lock in bytes
+ * @param flag [IN]    flag for allocation request
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtHostRegisterV2(void *ptr, uint64_t size, uint32_t flag);
+
+/**
+ * @ingroup AscendCL
  * @brief flush cache data to ddr
  *
  * @param devPtr [IN]  the pointer that flush data to ddr
@@ -1859,6 +1923,17 @@ ACL_FUNC_VISIBILITY aclError aclrtGetMemInfo(aclrtMemAttr attr, size_t *free, si
 
 /**
  * @ingroup AscendCL
+ * @brief get device information.
+ * @param [in] deviceId the device id
+ * @param [in] attr device attr
+ * @param [out] value the device info
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+*/
+ACL_FUNC_VISIBILITY aclError aclrtGetDeviceInfo(uint32_t deviceId, aclrtDevAttr attr, int64_t *value);
+
+/**
+ * @ingroup AscendCL
  * @brief Set the timeout interval for waitting of op
  *
  * @param timeout [IN]   op wait timeout
@@ -2182,6 +2257,242 @@ ACL_FUNC_VISIBILITY aclError aclrtValueWait(void* devAddr, uint64_t value, uint3
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclrtLaunchHostFunc(aclrtStream stream, aclrtHostFunc func, void *args);
+
+/**
+ * @ingroup AscendCL
+ * @brief Get the pid for the current process on the physical device
+ * @param [out] pid value of pid
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtDeviceGetBareTgid(int32_t *pid);
+
+/**
+ * @ingroup AscendCL
+ * @brief share the handle that created by the process itself to other process
+ * @param [in] handle   mem handle created by aclrtMallocPhysical
+ * @param [in] handleType  reserved param, must be MEM_HANDLE_TYPE_NONE
+ * @param [in] flags  reserved param, must be 0
+ * @param [out] shareableHandle  shareable Handle
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtMemExportToShareableHandle(aclrtDrvMemHandle handle,
+    aclrtMemHandleType handleType, uint64_t flags,
+    uint64_t *shareableHandle);
+
+/**
+* @ingroup AscendCL
+* @brief import a mem allocation from a shareable Handle
+* @param [in] shareableHandle  shareable Handle
+* @param [in] deviceId  used to generate the handle in the specified Device Id
+* @param [out] handle handle in the process
+*
+* @retval ACL_SUCCESS The function is successfully executed.
+* @retval OtherValues Failure
+*/
+ACL_FUNC_VISIBILITY aclError aclrtMemImportFromShareableHandle(uint64_t shareableHandle,
+      int32_t deviceId, aclrtDrvMemHandle *handle);
+
+/**
+* @ingroup AscendCL
+* @brief set the process whitelist, only the process configured in the whitelist can use this shareableHandle
+* @param [in] shareableHandle  shareable Handle
+* @param [in] deviceId  used to generate the handle in the specified Device Id
+* @param [out] handle handle in the process
+*
+* @retval ACL_SUCCESS The function is successfully executed.
+* @retval OtherValues Failure
+*/
+ACL_FUNC_VISIBILITY aclError aclrtMemSetPidToShareableHandle(uint64_t shareableHandle,
+    int32_t *pid, size_t pidNum);
+
+/**
+ * @ingroup AscendCL
+ * @brief Get the pid for the current process on the physical device
+ * @param [out] pid value of pid
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtDeviceGetBareTgid(int32_t *pid);
+
+/**
+ * @ingroup AscendCL
+ * @brief share the handle that created by the process itself to other process
+ * @param [in] handle   mem handle created by aclrtMallocPhysical
+ * @param [in] handleType  reserved param, must be MEM_HANDLE_TYPE_NONE
+ * @param [in] flags  reserved param, must be 0
+ * @param [out] shareableHandle  shareable Handle
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtMemExportToShareableHandle(aclrtDrvMemHandle handle,
+    aclrtMemHandleType handleType, uint64_t flags,
+    uint64_t *shareableHandle);
+
+/**
+* @ingroup AscendCL
+* @brief import a mem allocation from a shareable Handle
+* @param [in] shareableHandle  shareable Handle
+* @param [in] deviceId  used to generate the handle in the specified Device Id
+* @param [out] handle handle in the process
+*
+* @retval ACL_SUCCESS The function is successfully executed.
+* @retval OtherValues Failure
+*/
+ACL_FUNC_VISIBILITY aclError aclrtMemImportFromShareableHandle(uint64_t shareableHandle,
+      int32_t deviceId, aclrtDrvMemHandle *handle);
+
+/**
+* @ingroup AscendCL
+* @brief set the process whitelist, only the process configured in the whitelist can use this shareableHandle
+* @param [in] shareableHandle  shareable Handle
+* @param [in] deviceId  used to generate the handle in the specified Device Id
+* @param [out] handle handle in the process
+*
+* @retval ACL_SUCCESS The function is successfully executed.
+* @retval OtherValues Failure
+*/
+ACL_FUNC_VISIBILITY aclError aclrtMemSetPidToShareableHandle(uint64_t shareableHandle,
+    int32_t *pid, size_t pidNum);
+
+/**
+ * @ingroup AscendCL
+ * @brief Get detailed error information of the device
+ *
+ * @param deviceId [IN]   the device ID
+ * @param errorInfo [OUT] the error information
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtGetErrorVerbose(int32_t deviceId, aclrtErrorInfo *errorInfo);
+
+/**
+ * @ingroup AscendCL
+ * @brief Repair device errors
+ *
+ * @param deviceId [IN]   the device ID
+ * @param errorInfo [IN]  the error information
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtRepairError(int32_t deviceId, const aclrtErrorInfo *errorInfo);
+
+#define ACL_PKG_VERSION_MAX_SIZE       128
+#define ACL_PKG_VERSION_PARTS_MAX_SIZE 64
+#define ACL_IPC_HANDLE_SIZE            65
+
+/**
+ * @ingroup AscendCL
+ * @brief acl initialize
+ *
+ * @par Restriction
+ * This interface can be called multiple times in a process, the reference count will
+ * increase by 1 each time when aclInit is called multiple times.
+ * The aclFinalizeReference interface should be called the same number of times as aclInit,
+ * or you can call aclFinalize to release all resources regardless of the reference count and reset it to 0.
+ *
+ * @param configPath [IN]    the config path,it can be NULL
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclInit(const char *configPath);
+
+/**
+ * @ingroup AscendCL
+ * @brief acl finalize
+ *
+ * @par Restriction
+ * This interface should be called before the process exits.
+ * After calling aclFinalize, all allocated resources are released,
+ * the internal reference count is reset to 0, and ACL services can no longer be used.
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclFinalize();
+
+/**
+ * @ingroup AscendCL
+ * @brief query ACL interface version
+ *
+ * @param majorVersion[OUT] ACL interface major version
+ * @param minorVersion[OUT] ACL interface minor version
+ * @param patchVersion[OUT] ACL interface patch version
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtGetVersion(int32_t *majorVersion, int32_t *minorVersion, int32_t *patchVersion);
+
+/**
+ * @ingroup AscendCL
+ * @brief acl finalize reference
+ *
+ * @par Restriction
+ * This interface decrements the internal reference count each time it is called.
+ * Resources are only released when the reference count reaches 0.
+ * To get the current reference count, pass a valid pointer to refCount.
+ * To ignore the reference count, pass nullptr instead.
+ *
+ * @param refCount [IN/OUT] Pointer to receive current reference count after calling aclFinalizeReference; can be nullptr.
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclFinalizeReference(uint64_t *refCount);
+
+/**
+ * @ingroup AscendCL
+ * @brief get recent error message
+ *
+ * @retval null for failed
+ * @retval OtherValues success
+*/
+ACL_FUNC_VISIBILITY const char *aclGetRecentErrMsg();
+
+/**
+ * @ingroup AscendCL
+ * @brief enum for CANN package name
+ */
+typedef enum aclCANNPackageName {
+    ACL_PKG_NAME_CANN,
+    ACL_PKG_NAME_RUNTIME,
+    ACL_PKG_NAME_COMPILER,
+    ACL_PKG_NAME_HCCL,
+    ACL_PKG_NAME_TOOLKIT,
+    ACL_PKG_NAME_OPP,
+    ACL_PKG_NAME_OPP_KERNEL,
+    ACL_PKG_NAME_DRIVER
+} aclCANNPackageName;
+
+/**
+ * @ingroup AscendCL
+ * @brief struct for storaging CANN package version
+ */
+typedef struct aclCANNPackageVersion {
+    char version[ACL_PKG_VERSION_MAX_SIZE];
+    char majorVersion[ACL_PKG_VERSION_PARTS_MAX_SIZE];
+    char minorVersion[ACL_PKG_VERSION_PARTS_MAX_SIZE];
+    char releaseVersion[ACL_PKG_VERSION_PARTS_MAX_SIZE];
+    char patchVersion[ACL_PKG_VERSION_PARTS_MAX_SIZE];
+    char reserved[ACL_PKG_VERSION_MAX_SIZE];
+} aclCANNPackageVersion;
+
+/**
+ * @ingroup AscendCL
+ * @brief query CANN package version
+ *
+ * @param name[IN] CANN package name
+ * @param version[OUT] CANN package version information
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval ACL_ERROR_INVALID_FILE Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version);
 
 #ifdef __cplusplus
 }

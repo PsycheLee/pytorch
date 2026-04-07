@@ -57,6 +57,9 @@ std::map<at::ScalarType, HcclDataType> kScalarTypeToHcclDataType = {
     {at::kLong, HCCL_DATA_TYPE_INT64},
     {at::kHalf, HCCL_DATA_TYPE_FP16},
     {at::kFloat, HCCL_DATA_TYPE_FP32},
+    {at::ScalarType::UInt16, HCCL_DATA_TYPE_UINT16},
+    {at::ScalarType::UInt32, HCCL_DATA_TYPE_UINT32},
+    {at::ScalarType::UInt64, HCCL_DATA_TYPE_UINT64},
     {at::kDouble, HCCL_DATA_TYPE_FP64},
     {at::kBool, HCCL_DATA_TYPE_UINT8},
     {at::kBFloat16, HCCL_DATA_TYPE_BFP16},
@@ -69,6 +72,9 @@ std::map<HcclDataType, std::string> kHcclDataTypeToStringMap = {
     {HCCL_DATA_TYPE_INT8, "at::kChar"},
     {HCCL_DATA_TYPE_INT16, "at::kShort"},
     {HCCL_DATA_TYPE_INT32, "at::kInt"},
+    {HCCL_DATA_TYPE_UINT16, "at::ScalarType::UInt16"},
+    {HCCL_DATA_TYPE_UINT32, "at::ScalarType::UInt32"},
+    {HCCL_DATA_TYPE_UINT64, "at::ScalarType::UInt64"},
     {HCCL_DATA_TYPE_INT64, "at::kLong"},
     {HCCL_DATA_TYPE_FP16, "at::kHalf"},
     {HCCL_DATA_TYPE_FP32, "at::kFloat"},
@@ -118,7 +124,7 @@ std::shared_ptr<HCCLComm> HCCLComm::create(
     HcclRootInfo& rootInfo)
 {
     auto comm = std::make_shared<HCCLComm>();
-    HCCL_CHECK_ERROR(HcclCommInitRootInfo(numRanks, &rootInfo, rank, &(comm->hcclComm_)));
+    HCCL_CHECK_ERROR(hcclCommInitRootInfo(numRanks, &rootInfo, rank, &(comm->hcclComm_)));
     c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {comm->destroyHcclComm();},
                                                          c10_npu::ReleasePriority::PriorityMiddle);
     return comm;
@@ -192,7 +198,7 @@ void HCCLComm::destroyHcclComm()
 {
     std::unique_lock<std::mutex> lock(mutex_);
     if (hcclComm_) {
-        HcclCommDestroy(hcclComm_);
+        hcclCommDestroy(hcclComm_);
         hcclComm_ = nullptr;
     }
 }

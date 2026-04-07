@@ -239,7 +239,7 @@ def npu_add_rms_norm_strategy(op_schema: OpSchema) -> OpStrategy:
         output_target_spec = (y_target_spec, rstd_target_spec, x_target_spec)
 
         output_strategy.strategies.append(
-            OpSpec(
+            PlacementStrategy(
                 output_specs=output_target_spec,
                 input_specs=op_args_target_specs,
                 redistribute_cost=redistribute_costs,
@@ -399,7 +399,7 @@ def custom_npu_conv2d_strategy(x, weight, bias, stride, padding, dilation, group
         ]
     )
     acceptable_shardings.append(replicate_strategy)
-    
+
     # x layout: (N, Ci, Hi, Wi)
     # weight layout: (Co, Ci/groups, Hk, Wk)
     # bias layout: (Co)
@@ -526,14 +526,14 @@ def custom_cross_entropy_loss_sharding(op_schema: OpSchema):
     single_mesh_dim_strategies = []
 
     args_schema = op_schema.args_schema
-    
+
     input_strategy = args_schema[0] if len(args_schema) > 0 else None
     target_strategy = args_schema[1] if len(args_schema) > 1 else None
     weight_strategy = args_schema[2] if len(args_schema) > 2 else None
     reduction = args_schema[3] if len(args_schema) > 3 else 'mean'
 
     mesh = input_strategy.mesh
-    
+
     all_replicate: PlacementList = [
         Replicate(), # loss
         Replicate(), # log_prob
@@ -686,4 +686,76 @@ def custom_npu_repeat_interleave_backward_int_strategy(grad, x, repeats, dim=Non
                 )
                 acceptable_shardings.append(sharding_strategy)
 
+    return acceptable_shardings
+
+
+@register_sharding(aten.kl_div.default)
+def custom_KLDivLoss_forward_strategy(x, target, reduction=1, log_target=False):
+    acceptable_shardings = []
+
+    # all replicate strategy
+    replicate_strategy = (
+        [
+            Replicate()  # loss
+        ],
+        [
+            Replicate(), # x
+            Replicate(), # target
+            None, None
+        ]
+    )
+    acceptable_shardings.append(replicate_strategy)
+
+    for dim in range(x.ndim):
+        if reduction == 0:
+            shard_strategy = (
+                [Shard(dim)],
+                [Shard(dim), Shard(dim), None, None]
+            )
+        elif reduction == 1 and x.shape[dim] % x.mesh.size(0) == 0:
+            shard_strategy = (
+                [Partial("avg")],
+                [Shard(dim), Shard(dim), None, None]
+            )
+        elif reduction == 2:
+            shard_strategy = (
+                [Partial("sum")],
+                [Shard(dim), Shard(dim), None, None]
+            )
+        acceptable_shardings.append(shard_strategy)
+
+    return acceptable_shardings
+
+
+@register_sharding(npu.kl_div_backward.default)
+def custom_KLDivLoss_backward_strategy(grad_out, x, target, reduction=1, log_target=False):
+    acceptable_shardings = []
+
+    # all replicate strategy
+    replicate_strategy = (
+        [
+            Replicate()  # dx
+        ],
+        [
+            Replicate(), # grad_out
+            Replicate(), # x
+            Replicate(), # target
+            None, None
+        ]
+    )
+    acceptable_shardings.append(replicate_strategy)
+
+    for dim in range(x.ndim):
+        if reduction == 0:
+            shard_strategy = (
+                [Shard(dim)],
+                [Shard(dim), Shard(dim), Shard(dim), None, None]
+            )
+            acceptable_shardings.append(shard_strategy)
+        elif reduction == 2:
+            shard_strategy = (
+                [Shard(dim)],
+                [Replicate(), Shard(dim), Shard(dim), None, None]
+            )
+            acceptable_shardings.append(shard_strategy)
     return acceptable_shardings

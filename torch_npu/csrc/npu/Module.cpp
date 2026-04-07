@@ -50,6 +50,7 @@
 #include "torch_npu/csrc/core/npu/interface/OpInterface.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/ipc/NPUIPCTypes.h"
 #include "op_plugin/utils/custom_functions/opapi/FFTCommonOpApi.h"
@@ -201,7 +202,14 @@ void initDeviceProperty(int64_t deviceid)
     } else {
         device_properties[deviceid].name = std::string(device_name);
     }
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    static const bool is_cann_900beta2 = IsGteCANNVersion("9.0.0.beta2", "CANN");
+    if (is_cann_900beta2 && c10_npu::acl::IsExistAclrtGetDeviceInfo() && (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend950)) {
+        int64_t tmp_device_total = 0;
+        NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtGetDeviceInfo(static_cast<uint32_t>(deviceid), ACL_DEV_ATTR_TOTAL_GLOBAL_MEM_SIZE, &tmp_device_total));
+        device_total = static_cast<size_t>(tmp_device_total);
+    } else {
+        NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    }
     device_properties[deviceid].totalGlobalMem = device_total;
 
     NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_AI_CORE_NUM, &cube_core_num));
@@ -212,6 +220,15 @@ void initDeviceProperty(int64_t deviceid)
 
     NPU_CHECK_ERROR_WITHOUT_UCE(aclGetDeviceCapability(deviceid, ACL_DEVICE_INFO_L2_SIZE, &L2_cache_size));
     device_properties[deviceid].L2_cache_size = L2_cache_size;
+
+    // Set multi_processor_count to vector_core_num for compatibility with DataParallel balance check
+    // Use vector_core_num as it represents the number of processing units similar to CUDA's multi_processor_count
+    if (vector_core_num > 0) {
+        device_properties[deviceid].multi_processor_count = static_cast<int>(vector_core_num);
+    } else if (cube_core_num > 0) {
+        // Fallback to cube_core_num if vector_core_num is not available
+        device_properties[deviceid].multi_processor_count = static_cast<int>(cube_core_num);
+    }
 
     if (c10_npu::acl::IsExistDeviceGetUuid()) {
         aclError err = c10_npu::acl::AclrtDeviceGetUuid(deviceid, &uuid);
@@ -417,6 +434,33 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             std::function<FuncType> func =
                 reinterpret_cast<FuncType*>(func_ptr);
             self.set_reset_peak_status_fn(func);
+        })
+        .def(
+        "set_begin_allocate_to_pool",
+        [](torch::npu::NPUPluggableAllocator::NPUPluggableAllocator& self,
+            uint64_t func_ptr) {
+            using FuncType = void(int, c10_npu::MempoolId_t, std::function<bool(aclrtStream)>);
+            std::function<FuncType> func =
+                 reinterpret_cast<FuncType*>(func_ptr);
+            self.set_begin_allocate_to_pool(func);
+        })
+        .def(
+        "set_end_allocate_to_pool_fn",
+        [](torch::npu::NPUPluggableAllocator::NPUPluggableAllocator& self,
+            uint64_t func_ptr) {
+            using FuncType = void(int, c10_npu::MempoolId_t);
+            std::function<FuncType> func =
+                 reinterpret_cast<FuncType*>(func_ptr);
+            self.set_end_allocate_to_pool_fn(func);
+        })
+        .def(
+        "set_release_pool",
+        [](torch::npu::NPUPluggableAllocator::NPUPluggableAllocator& self,
+            uint64_t func_ptr) {
+            using FuncType = void(int, c10_npu::MempoolId_t);
+            std::function<FuncType> func =
+                 reinterpret_cast<FuncType*>(func_ptr);
+            self.set_release_pool(func);
         });
 
     m.def(
@@ -439,6 +483,16 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             c10_npu::NPUCachingAllocator::beginAllocateToPool(
                 device, mempool_id, [stream](aclrtStream target) {
                 return target == stream;
+            });
+        });
+    m.def(
+        "_npu_beginAllocateCurrentThreadToPool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+            auto tid = std::this_thread::get_id();
+            c10_npu::NPUCachingAllocator::beginAllocateToPool(
+                device, mempool_id, [=](aclrtStream) {
+                    auto current_tid = std::this_thread::get_id();
+                    return current_tid == tid;
             });
         });
     m.def(
@@ -714,15 +768,7 @@ PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
-    {
-        pybind11::gil_scoped_release no_gil;
-        c10_npu::NpuSysCtrl::SysStatus status =
-            c10_npu::NpuSysCtrl::GetInstance().Initialize(device);
-        if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
-            ASCEND_LOGE("Npu init fail.");
-        }
-    }
-
+    torch_npu::utils::npu_lazy_init();
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::NpuSysCtrl::GetInstance().ExchangeDevice(device));
 
     Py_RETURN_NONE;
@@ -813,6 +859,10 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
     }
 
     c10_npu::clear_mem_uce_info();
+    if (c10_npu::ShouldAppendDeviceErrorVerbose()) {
+        (void)c10_npu::repair_device_error();
+        c10_npu::clear_device_error_info();
+    }
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::INIT);
     c10_npu::NPUCachingAllocator::cleanEvent();
     loggerRecovery->info("NPU restart device end, device is %d.", device);
@@ -968,6 +1018,24 @@ PyObject* THNPModule_getCurrentStream_raw(
     END_HANDLE_TH_ERRORS
 }
 
+// Note: The torch_npu._C._npu_getCurrentRawStreamNoWait(device) interface does NOT clear the task queue.
+// If tasks are dispatched using both the returned aclrtStream and torch_npu's task queue,
+// it may cause ordering issues due to lack of synchronization between the two dispatch paths.
+// Users must ensure to use only one of these dispatch methods exclusively.
+// If mixed usage is unavoidable, ensure there are no data dependencies between tasks
+// and that performance is not sensitive to potential execution reordering.
+PyObject* THNPModule_getCurrentRawStreamNoWait_wrap(
+    PyObject* /* unused */, PyObject* device_index)
+{
+    HANDLE_TH_ERRORS
+    TORCH_CHECK(
+        THPUtils_checkLong(device_index), "invalid argument to getCurrentStream", PTA_ERROR(ErrCode::PARAM));
+    int64_t device = THPUtils_unpackLong(device_index);
+    return PyLong_FromVoidPtr(
+        c10_npu::getCurrentNPUStreamNoWait(device));
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_getDefaultStream_wrap(PyObject *self /* unused */, PyObject *device_index)
 {
     HANDLE_TH_ERRORS
@@ -1094,6 +1162,24 @@ PyObject *THNPModule_is_jit_compile_false_wrap(PyObject *self, PyObject *noargs)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_getMemoryFraction(PyObject* _unused, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    PyObject* device_o = nullptr;
+    if (!PyArg_ParseTuple(args, "O", &device_o)) {
+        THPUtils_invalidArguments(
+            args,
+            nullptr,
+            "get_memory_fraction",
+            1,
+            "(int device);");
+        return nullptr;
+    }
+    int64_t device_index = PyLong_AsLongLong(device_o);
+    return PyFloat_FromDouble(c10_npu::NPUCachingAllocator::getMemoryFraction(device_index));
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_setMemoryFraction(PyObject *_unused, PyObject *args)
 {
     HANDLE_TH_ERRORS
@@ -1124,7 +1210,7 @@ PyObject* THNPModule_emptyCache(PyObject *_unused, PyObject *noargs)
     Py_RETURN_NONE;
 }
 
-PyObject* THNPModule_npu_emptyPinMemoryCache(PyObject *_unused, PyObject *noargs)
+PyObject* THNPModule_npu_hostEmptyCache(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
     at_npu::native::CachingHostAllocator_emptyCache();
@@ -1132,25 +1218,67 @@ PyObject* THNPModule_npu_emptyPinMemoryCache(PyObject *_unused, PyObject *noargs
     Py_RETURN_NONE;
 }
 
-PyObject* THNPModule_npu_pinMemoryStats(PyObject *_unused, PyObject *noargs)
+PyObject* THNPModule_npu_hostMemoryStats(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
 
-    const auto statToDict = [](const c10::CachingAllocator::Stat& stat) {
+    using at::HostStats;
+    using c10::CachingAllocator::DurationStat;
+    using c10::CachingAllocator::Stat;
+    using c10::CachingAllocator::StatArray;
+    using c10::CachingAllocator::StatType;
+
+    const auto statToDict = [](const Stat& stat) {
         py::dict dict;
+
         dict["current"] = stat.current;
         dict["peak"] = stat.peak;
+        dict["allocated"] = stat.allocated;
+        dict["freed"] = stat.freed;
         return dict;
     };
 
-    const at::HostStats stats = at_npu::native::CachingHostAllocator_getStats();
+    const auto durationStatToDict = [](const DurationStat& stat) {
+        py::dict dict;
+
+        dict["total"] = stat.total;
+        dict["max"] = stat.max;
+        dict["min"] = stat.min;
+        dict["count"] = stat.count;
+        dict["avg"] = stat.count == 0 ? 0 : stat.total / stat.count;
+        return dict;
+    };
+
+    const HostStats stats = at_npu::native::CachingHostAllocator_getStats();
 
     py::dict result;
+    result["num_host_alloc"] = stats.num_host_alloc;
+    result["num_host_free"] = stats.num_host_free;
+    result["allocation"] = statToDict(stats.allocation);
+    result["segment"] = statToDict(stats.segment);
     result["allocated_bytes"] = statToDict(stats.allocated_bytes);
     result["reserved_bytes"] = statToDict(stats.reserved_bytes);
+    result["host_alloc_time"] = durationStatToDict(stats.host_alloc_time);
+    result["host_free_time"] = durationStatToDict(stats.host_free_time);
 
     return result.release().ptr();
     END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npu_resetAccumulatedHostMemoryStats(PyObject* _unused, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    at_npu::native::CachingHostAllocator_resetAccumulatedStats();
+    END_HANDLE_TH_ERRORS
+    Py_RETURN_NONE;
+}
+
+PyObject* THNPModule_npu_resetPeakHostMemoryStats(PyObject* _unused, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    at_npu::native::CachingHostAllocator_resetPeakStats();
+    END_HANDLE_TH_ERRORS
+    Py_RETURN_NONE;
 }
 
 PyObject* THNPModule_npu_ipc_collect(PyObject *_unused, PyObject *noargs)
@@ -2173,6 +2301,33 @@ PyObject* THNPModule_setOpTimeoutMs(PyObject* self, PyObject* arg)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_set_deterministic_level(PyObject* self, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    uint32_t level = THPUtils_unpackUInt32(arg);
+    c10_npu::SetDeterministicLevel(level);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_get_deterministic_level(PyObject* self, PyObject*  noargs)
+{
+    HANDLE_TH_ERRORS
+    uint32_t level = c10_npu::GetDeterministicLevel();
+    return THPUtils_packUInt32(level);
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_hasPrimaryContext_wrap(PyObject* self, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    TORCH_CHECK(THPUtils_checkLong(arg), "invalid argument to _npu_hasPrimaryContext",
+                PTA_ERROR(ErrCode::VALUE));
+    c10::DeviceIndex device_index = static_cast<int32_t>(THPUtils_unpackDeviceIndex(arg));
+    return PyBool_FromLong(c10_npu::hasPrimaryContext(device_index));
+    END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -2193,15 +2348,19 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_getDeviceUtilizationRate", (PyCFunction)THNPModule_getDeviceUtilizationRate_wrap, METH_O, nullptr},
     {"_npu_getCurrentStream", (PyCFunction)THNPModule_getCurrentStream_wrap, METH_O, nullptr},
     {"_npu_getCurrentRawStream", (PyCFunction)THNPModule_getCurrentStream_raw, METH_O, nullptr},
+    {"_npu_getCurrentRawStreamNoWait", (PyCFunction)THNPModule_getCurrentRawStreamNoWait_wrap, METH_O, nullptr},
     {"_npu_getDefaultStream", (PyCFunction)THNPModule_getDefaultStream_wrap, METH_O, nullptr},
     {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_eraseStream", (PyCFunction)THNPModule_npu_eraseStream_wrap, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_isCurrentStreamCapturing", (PyCFunction)THNPModule_isCurrentStreamCapturing_wrap, METH_NOARGS, nullptr},
     {"_npu_is_jit_compile_false", (PyCFunction)THNPModule_is_jit_compile_false_wrap, METH_NOARGS, nullptr},
+    {"_npu_getMemoryFraction", (PyCFunction) THNPModule_getMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
-    {"_npu_emptyPinMemoryCache", (PyCFunction) THNPModule_npu_emptyPinMemoryCache, METH_NOARGS, nullptr},
-    {"_npu_pinMemoryStats", (PyCFunction) THNPModule_npu_pinMemoryStats, METH_NOARGS, nullptr},
+    {"_npu_hostEmptyCache", (PyCFunction) THNPModule_npu_hostEmptyCache, METH_NOARGS, nullptr},
+    {"_npu_hostMemoryStats", (PyCFunction) THNPModule_npu_hostMemoryStats, METH_NOARGS, nullptr},
+    {"_npu_resetAccumulatedHostMemoryStats", (PyCFunction) THNPModule_npu_resetAccumulatedHostMemoryStats, METH_NOARGS, nullptr},
+    {"_npu_resetPeakHostMemoryStats", (PyCFunction) THNPModule_npu_resetPeakHostMemoryStats, METH_NOARGS, nullptr},
     {"_npu_ipc_collect", (PyCFunction) THNPModule_npu_ipc_collect, METH_NOARGS, nullptr},
     {"_npu_emptyVirtAddrCache", (PyCFunction) THNPModule_emptyVirtAddrCache, METH_NOARGS, nullptr},
     {"_npu_memoryStats", (PyCFunction) THNPModule_memoryStats, METH_O, nullptr},
@@ -2245,6 +2404,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_get_device_res_limit", (PyCFunction)THNPModule_get_device_res_limit, METH_VARARGS, nullptr},
     {"_npu_set_device_res_limit", (PyCFunction)THNPModule_set_device_res_limit, METH_VARARGS, nullptr},
     {"_npu_reset_device_res_limit", (PyCFunction)THNPModule_reset_device_res_limit, METH_O, nullptr},
+    {"_npu_hasPrimaryContext", (PyCFunction)THNPModule_hasPrimaryContext_wrap, METH_O, nullptr},
     {"_aclop_start_dump", (PyCFunction)THNPModule_aclop_start_dump, METH_O, nullptr},
     {"_aclop_stop_dump", (PyCFunction)THNPModule_aclop_stop_dump, METH_NOARGS, nullptr},
     {"_npu_set_stream_res_limit", (PyCFunction)THNPModule_set_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
@@ -2252,6 +2412,8 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_get_stream_res_limit", (PyCFunction)THNPModule_get_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_to_dlpack", (PyCFunction)THPModule_toDLPack, METH_O, nullptr},
     {"_npu_from_dlpack", (PyCFunction)THPModule_fromDLPack, METH_O, nullptr},
+    {"_npu_set_deterministic_level", (PyCFunction)THNPModule_set_deterministic_level, METH_O, nullptr},
+    {"_npu_get_deterministic_level", (PyCFunction)THNPModule_get_deterministic_level, METH_NOARGS, nullptr},
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods()

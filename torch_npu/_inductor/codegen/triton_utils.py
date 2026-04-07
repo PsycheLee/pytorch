@@ -1,3 +1,5 @@
+from enum import Enum
+
 import re
 
 import torch
@@ -19,6 +21,21 @@ byte_per_numel = {
     torch.complex64: 8,  # torch.complex64
     torch.complex128: 16  # torch.complex128
 }
+
+
+class NPUKernelType(Enum):
+    SIMD = "simd"
+    SIMT_ONLY = "simt_only"
+    SIMT_TEMPLATE = "simt_template"
+    SIMD_SIMT_MIX = "simd_simt_mix"
+
+    def __str__(self):
+        return self.value
+
+    def compile_mode(self):
+        if self == NPUKernelType.SIMT_TEMPLATE:
+            return "unstructured_in_simt"
+        return str(self)
 
 
 def get_byte_per_numel(dtype):

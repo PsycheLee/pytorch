@@ -16,7 +16,7 @@ from distutils import file_util
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 
-from codegen.utils import PathManager
+from torchnpugen.utils import PathManager
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PathManager.check_directory_path_readable(os.path.join(BASE_DIR, "version.txt"))
@@ -160,7 +160,8 @@ def run_cmake():
         '-DPYTHON_INCLUDE_DIR=' + get_paths().get('include'),
         '-DPYTORCH_INSTALL_DIR=' + get_pytorch_dir(),
         '-DTORCH_VERSION=' + VERSION,
-        '-DBUILD_LIBTORCH=' + "ON"]
+        '-DBUILD_LIBTORCH=' + "ON",
+        '-DUSE_NPU=' + "ON"]
 
     if check_opplugin_valid(BASE_DIR):
         cmake_args.append('-DBUILD_OPPLUGIN=on')
@@ -227,6 +228,11 @@ def copy_hpp():
             "torch_npu/csrc/framework/*/*/*.h",
             "torch_npu/csrc/libs/*.h",
             "torch_npu/csrc/inductor/**/*.h",
+            "torch_npu/csrc/distributed/*.h",
+            "torch_npu/csrc/distributed/*.hpp",
+            "third_party/acl/inc/*/*.h",
+            "third_party/acl/inc/*/*/*.h",
+            "third_party/hccl/inc/*/*.h",
         ]
         glob_header_files = []
         for regex_pattern in header_files:

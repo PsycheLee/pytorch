@@ -31,6 +31,7 @@ __all__ = [
     "initial_seed",
     "caching_allocator_alloc",
     "caching_allocator_delete",
+    "get_per_process_memory_fraction",
     "set_per_process_memory_fraction",
     "empty_cache",
     "empty_virt_addr_cache",
@@ -127,10 +128,18 @@ __all__ = [
     "obfuscation_finalize",
     "obfuscation_calculate",
     "set_op_timeout_ms",
-    "empty_pin_memory_cache",
-    "pin_memory_stats",
-    "pin_memory_allocated",
-    "pin_memory_reserved"
+    "host_empty_cache",
+    "host_memory_stats",
+    "host_memory_stats_as_nested_dict",
+    "reset_accumulated_host_memory_stats",
+    "reset_peak_host_memory_stats",
+    "set_deterministic_level",
+    "use_compatible_impl",
+    "are_compatible_impl_enabled",
+    "NpuGraphOpHandler",
+    "register_npu_graph_handler",
+    "super_kernel_scope_begin",
+    "super_kernel_scope_end",
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -138,6 +147,7 @@ from multiprocessing.util import register_after_fork as _register_after_fork
 import traceback
 import threading
 import os
+import re
 import torch
 from torch.storage import _LegacyStorage, _warn_typed_storage_removal
 from torch._utils import classproperty
@@ -171,6 +181,13 @@ from .graphs import (
     graph_task_group_end,
     graph_task_update_begin,
     graph_task_update_end,
+    super_kernel_scope_begin,
+    super_kernel_scope_end,
+)
+
+from ._npugraph_handlers import (
+    NpuGraphOpHandler,
+    register_npu_graph_handler,
 )
 
 # init profiler
@@ -477,7 +494,7 @@ def get_device_properties(device_name=None):
 def mem_get_info(device=None):
     if device is None:
         device = torch_npu.npu.current_device()
-    device_id = _get_device_index(device)
+    device_id = _get_device_index(device, optional=True)
     if device_id < 0 or device_id >= device_count():
         raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     torch_npu.npu._lazy_init()
@@ -485,12 +502,64 @@ def mem_get_info(device=None):
     return device_prop.free_memory, device_prop.total_memory
 
 
+_cached_device_capability = None
+_cached_device_capability_env = None
+
+
 def get_device_capability(device=None):
-    r"""Query the minor and major data of device. Cann does not
-    have a corresponding concept and is not supported. By default, it returns None
+    r"""Query the minor and major data of device.
+
+    This function can be configured via the TORCH_NPU_DEVICE_CAPABILITY environment variable. 
+    The format should be "major.minor", e.g., "9.0" or "8.0".
+
+    .. note::
+        The return value of get_device_capability is only for compatibility with PyTorch and does not represent the actual capability of the NPU device.
+
+    Args:
+        device (torch.device or int, optional): The device parameter has no practical meaning.
+
+    Returns:
+        tuple(int, int): the device capability of the device. Returns the tuple(major, minor) configured via 
+        TORCH_NPU_DEVICE_CAPABILITY, or None if TORCH_NPU_DEVICE_CAPABILITY not configured.
+
+    Example:
+        >>> print(torch_npu.npu.get_device_capability())
+        None
+        >>> os.environ['TORCH_NPU_DEVICE_CAPABILITY'] = '8.0'
+        >>> print(torch_npu.npu.get_device_capability())
+        (8, 0)
+        >>> print(torch_npu.npu.get_device_capability(0))
+        (8, 0)
     """
-    warnings.warn("torch.npu.get_device_capability isn't implemented!")
-    return None
+    global _cached_device_capability, _cached_device_capability_env
+
+    capability_env = os.getenv("TORCH_NPU_DEVICE_CAPABILITY")
+    warning_str = "The return value of get_device_capability is only for compatibility with PyTorch and does not represent the actual capability of the NPU device."
+    if not capability_env:
+        warnings.warn(f"You can set the device capability via the environment variable TORCH_NPU_DEVICE_CAPABILITY. {warning_str}")
+        return None
+
+    # Fast path: reuse cached result if the environment variable has not changed
+    if _cached_device_capability_env == capability_env and _cached_device_capability is not None:
+        return _cached_device_capability
+
+    # Validate the format of the environment variable, expected format is 'major.minor' where major and minor are non-negative integers (e.g., '8.0')
+    pattern = r'^(\d+)\.(\d+)$'
+    match = re.match(pattern, capability_env)
+    if not match:
+        warnings.warn(
+            f"torch.npu.get_device_capability can't parse TORCH_NPU_DEVICE_CAPABILITY environment variable: {capability_env}. "
+            "Expected format is 'major.minor' where major and minor are non-negative integers (e.g., '8.0')."
+        )
+        return None
+
+    warnings.warn(warning_str)
+    major_str, minor_str = match.groups()
+    major = int(major_str)
+    minor = int(minor_str)
+    _cached_device_capability = (major, minor)
+    _cached_device_capability_env = capability_env
+    return _cached_device_capability
 
 
 def utilization(device=None):
@@ -523,6 +592,46 @@ def _lazy_new(cls, *args, **kwargs):
 def _comm_switch_nic(ranks, useBackup):
     torch_npu.npu.synchronize()
     return torch_npu.distributed.distributed_c10d._comm_switch_nic(ranks, useBackup)
+
+
+def set_deterministic_level(level):
+    warnings.warn("After using 'torch_npu.npu.set_deterministic_level', "
+                  "please do not use 'torch.use_deterministic_algorithms' anymore, "
+                  "as it may cause unknown errors.")
+    if level == 0 and torch.are_deterministic_algorithms_enabled():
+        warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' "
+                      "conflicts with 'torch.use_deterministic_algorithms'. "
+                      "'torch.use_deterministic_algorithms' has been configured to 'False'")
+        torch.use_deterministic_algorithms(False)
+    elif level >= 1 and not torch.are_deterministic_algorithms_enabled():
+        warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' "
+                      "conflicts with 'torch.use_deterministic_algorithms'. "
+                      "'torch.use_deterministic_algorithms' has been configured to 'True'")
+        torch.use_deterministic_algorithms(True)
+    torch_npu._C._npu_set_deterministic_level(level)
+
+
+def _get_deterministic_level():
+    level = torch_npu._C._npu_get_deterministic_level()
+    if level == 0 and torch.are_deterministic_algorithms_enabled():
+        level = 1
+        torch_npu.npu.set_deterministic_level(level)
+        return level
+    if level >= 1 and not torch.are_deterministic_algorithms_enabled():
+        level = 0     
+        torch_npu.npu.set_deterministic_level(level)
+        return level
+    return level
+
+
+def use_compatible_impl(is_enable):
+    option = {"TORCH_NPU_USE_COMPATIBLE_IMPL": "1" if is_enable else "0"}
+    torch_npu._C._npu_setOption(option)
+
+
+def are_compatible_impl_enabled():
+    compatible_value = torch_npu._C._npu_getOption("TORCH_NPU_USE_COMPATIBLE_IMPL")
+    return compatible_value is not None and compatible_value.decode() == "1"
 
 
 class _NPUBase:

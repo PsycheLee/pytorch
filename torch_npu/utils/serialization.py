@@ -4,7 +4,8 @@ import sys
 import pickle
 import re
 import threading
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Union
+from typing_extensions import TypeGuard
 
 import torch
 from torch.serialization import _check_dill_version, _open_file_like, _is_zipfile, \
@@ -133,6 +134,10 @@ def _update_cpu_remap_info(map_location):
         RE_MAP_CPU = True
 
 
+def _is_path(name_or_buffer) -> TypeGuard[Union[str, os.PathLike]]:
+    return isinstance(name_or_buffer, (str, os.PathLike))
+
+
 def load(
     f: FileLike,
     map_location: MAP_LOCATION = None,
@@ -239,11 +244,10 @@ def load(
                     opened_file.seek(orig_position)
                     return torch.jit.load(opened_file, map_location=map_location)
                 if mmap:
-                    if not isinstance(f, str):
-                        raise TypeError("f must be a string filename in order to use mmap argument" +
-                                        pta_error(ErrCode.TYPE))
+                    if not _is_path(f):
+                        raise ValueError("f must be a file path in order to use the mmap argument")
                     size = os.path.getsize(f)
-                    overall_storage = torch.UntypedStorage.from_file(f, False, size)
+                    overall_storage = torch.UntypedStorage.from_file(os.fspath(f), False, size)
                 if weights_only:
                     try:
                         return _load(opened_zipfile, map_location, _weights_only_unpickler,
@@ -305,21 +309,24 @@ def _npu_save(
                 storage_dtype = obj.dtype
                 storage_type_str = obj._pickle_storage_type()
                 storage_type = getattr(torch, storage_type_str)
-                if storage.device.type != "cpu":
+                is_fake = hasattr(obj, "_fake_device") and obj._fake_device is not None
+                is_meta = (str(storage.device) == "meta")
+                if storage.device.type == "cpu" or is_fake or is_meta:
+                    storage_numel = obj._size()
+                else:
                     storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
                     storage_numel = storage_tensor.size().numel() * storage_tensor.element_size() // obj._element_size()
-                else:
-                    storage_numel = obj._size()
 
             else:
                 storage = obj
                 storage_dtype = torch.uint8
                 storage_type = normalize_storage_type(type(obj))
-                if storage.device.type != "cpu":
+                is_meta = (str(storage.device) == "meta")
+                if storage.device.type == "cpu" or is_meta or storage.data_ptr() == 0:
+                    storage_numel = storage.nbytes()
+                else:
                     storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
                     storage_numel = storage_tensor.size().numel() * storage_tensor.element_size()
-                else:
-                    storage_numel = storage.nbytes()
 
             # If storage is allocated, ensure that any other saved storages
             # pointing to the same data all have the same dtype. If storage is
@@ -378,41 +385,65 @@ def _npu_save(
     for key in serialized_storages.keys():
         name = f"data/{key}"
         storage = serialized_storages[key]
+        global _serialization_tls
+        if _serialization_tls.skip_data:
+            num_bytes = storage.nbytes() if hasattr(storage, "nbytes") else 0
+            zip_file.write_record_metadata(name, num_bytes)
+            continue
         if storage.device.type != "cpu":
             storage_tensor = torch_npu._C._tensor_construct_from_storage(storage)
             num_bytes = storage_tensor.size().numel() * storage_tensor.element_size()
         else:
             num_bytes = storage.nbytes()
-        global _serialization_tls
-        if _serialization_tls.skip_data:
-            zip_file.write_record_metadata(name, num_bytes)
-        else:
-            # given that we copy things around anyway, we might use storage.cpu()
-            # this means to that to get tensors serialized, you need to implement
-            # .cpu() on the underlying Storage
-            if storage.device.type != "cpu":
-                from torch.utils.serialization import config
 
-                if (
-                    config.save.use_pinned_memory_for_d2h
-                    and (
-                        acc := torch.accelerator.current_accelerator(
-                            check_available=True
-                        )
+        # given that we copy things around anyway, we might use storage.cpu()
+        # this means to that to get tensors serialized, you need to implement
+        # .cpu() on the underlying Storage
+        if storage.device.type != "cpu":
+            from torch.utils.serialization import config
+
+            if (
+                config.save.use_pinned_memory_for_d2h
+                and (
+                    acc := torch.accelerator.current_accelerator(
+                        check_available=True
                     )
-                    is not None
-                    and acc.type == storage.device.type
-                ):
-                    new_storage = torch.empty(
-                        num_bytes, dtype=torch.uint8, device="cpu", pin_memory=True
-                    ).untyped_storage()
-                    new_storage.copy_(storage)
-                    torch.accelerator.current_stream(storage.device.index).synchronize()
-                    storage = new_storage
-                else:
-                    storage = storage.cpu()
-            # Now that it is on the CPU we can directly copy it into the zip file
-            zip_file.write_record(name, storage, num_bytes)
+                )
+                is not None
+                and acc.type == storage.device.type
+            ):
+                new_storage = torch.empty(
+                    num_bytes, dtype=torch.uint8, device="cpu", pin_memory=True
+                ).untyped_storage()
+                new_storage.copy_(storage)
+                torch.accelerator.current_stream(storage.device.index).synchronize()
+                storage = new_storage
+            else:
+                storage = storage.cpu()
+
+        # Fallback for cases where tensor reduce path has already materialized
+        # NPU tensors as CPU storages before reaching _npu_save.
+        else:
+            from torch.utils.serialization import config
+
+            if (
+                config.save.use_pinned_memory_for_d2h
+                and (
+                    acc := torch.accelerator.current_accelerator(
+                        check_available=True
+                    )
+                )
+                is not None
+                and acc.type == "npu"
+            ):
+                new_storage = torch.empty(
+                    num_bytes, dtype=torch.uint8, device="cpu", pin_memory=True
+                ).untyped_storage()
+                new_storage.copy_(storage)
+                torch.accelerator.current_stream(storage.device.index).synchronize()
+                storage = new_storage
+        # Now that it is on the CPU we can directly copy it into the zip file
+        zip_file.write_record(name, storage, num_bytes)
 
 
 def save(
@@ -429,7 +460,7 @@ def save(
             "if it is necessary to use this, please convert the npu tensor to cpu tensor for saving"
         )
         _warn_legacy_serialization(warn_massage, "save")
-    return torch.serialization.save(obj, f, pickle_module, pickle_protocol, True, _disable_byteorder_record)
+    return torch.serialization.save(obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization, _disable_byteorder_record)
 
 
 def save_async(

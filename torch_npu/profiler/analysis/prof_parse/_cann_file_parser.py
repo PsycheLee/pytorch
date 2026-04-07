@@ -89,7 +89,7 @@ class CANNFileParser:
 
     def _check_cann_path_valid(self):
         if not self._cann_path:
-            raise RuntimeError(f"CANN path '{self._cann_path}' does not exist.")
+            raise RuntimeError(f"CANN Profiling data does not exist.")
         if not FileManager.check_file_readable(self._cann_path):
             raise PermissionError(f"Path '{self._cann_path}' owner is not readable. "
                                   f"Please execute 'chmod -R 755 '{self._cann_path}' '.")
@@ -186,8 +186,8 @@ class CANNFileParser:
             communication_data = self._json_dict_load(FileManager.file_read_all(sub_file, "rt"))
         return communication_data
 
-    def get_acl_to_npu_data(self, timeline_data):
-        return self.combine_acl_to_npu(timeline_data)
+    def get_acl_to_npu_data(self):
+        return self.combine_acl_to_npu(self.get_timeline_all_data())
 
     def get_file_list_by_type(self, file_type: CANNDataEnum) -> set:
         return self._file_dict.get(file_type, set())

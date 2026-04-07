@@ -1,4 +1,5 @@
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
@@ -19,6 +20,14 @@ namespace c10_npu {
 NPUEvent::NPUEvent()
 {
     flags_ = c10_npu::acl::IsExistCreateEventExWithFlag() ? ACL_EVENT_SYNC : ACL_EVENT_DEFAULT;
+}
+
+NPUEvent::NPUEvent(unsigned int flags)
+{
+    flags_ = flags;
+    if (flags_ == ACL_EVENT_EXTERNAL && c10_npu::acl::IsExistValueWaitAndWrite()) {
+        createEvent(getCurrentNPUStream().device_index());
+    }
 }
 
 NPUEvent::NPUEvent(
@@ -122,9 +131,6 @@ void NPUEvent::record(const NPUStream& stream)
 
 void NPUEvent::block(const NPUStream& stream)
 {
-    if (!is_created_ && (flags_ == ACL_EVENT_EXTERNAL)) {
-        createEvent(stream.device_index());
-    }
     if (is_created_) {
         // If using multiple task queues or using IPC events across devices in a single process,
         // it is necessary to ensure that the enqueued record is dequeued before wait.
@@ -134,6 +140,9 @@ void NPUEvent::block(const NPUStream& stream)
         }
         NPUGuard guard(stream.device_index());
         c10_npu::queue::LaunchWaitEventTask(event_, stream, flags_);
+        if (c10_npu::NPUCachingAllocator::hasCapturesUnderway(stream.device_index())) {
+            c10_npu::emptyAllNPUStream();
+        }
         if (flags_ == ACL_EVENT_EXTERNAL && c10_npu::acl::IsExistValueWaitAndWrite()) {
             ASCEND_LOGI("External Event: The block is ready to be executed via value wait");
             TORCH_CHECK(!is_waited_,
@@ -274,4 +283,46 @@ void NPUEvent::moveHelper(NPUEvent&& other)
     std::swap(event_, other.event_);
 }
 
+NPUEventPtr EventPool::get(const c10::DeviceIndex device)
+{
+    // If the device is invalid, return a default event and no pooling
+    if (device < 0 || device >= (c10::DeviceIndex)pools_.size()) {
+        auto deleter = [](NPUEvent* event) {
+            delete event;
+        };
+        return NPUEventPtr(
+            std::make_unique<NPUEvent>(flags_).release(), deleter);
+    }
+
+    auto& pool = pools_[device];
+
+    // Create a destructor that returns the event to the appropriate device pool
+    auto destructor = [&pool](NPUEvent* event) noexcept {
+        if (event != nullptr) {
+            std::lock_guard<std::mutex> lock(pool.mutex_);
+            pool.event_pool_.emplace_back(event);
+        }
+    };
+
+    {
+        std::lock_guard<std::mutex> lock(pool.mutex_);
+        if (!pool.event_pool_.empty()) {
+            auto event = std::move(pool.event_pool_.back());
+            pool.event_pool_.pop_back();
+            return NPUEventPtr(event.release(), destructor);
+        }
+    }
+
+    return NPUEventPtr(
+        std::make_unique<NPUEvent>(flags_).release(),
+        destructor);
+}
+
+void EventPool::empty_cache()
+{
+    for (auto& pool : pools_) {
+        std::lock_guard<std::mutex> lock(pool.mutex_);
+        pool.event_pool_.clear();
+    }
+}
 } // namespace c10_npu

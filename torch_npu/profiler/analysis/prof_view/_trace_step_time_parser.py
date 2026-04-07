@@ -6,6 +6,7 @@ from ..prof_common_func._constant import Constant
 from ..prof_common_func._file_manager import FileManager
 from ..prof_common_func._constant import convert_ns2us_float
 from ..prof_common_func._log import ProfilerLogger
+from ..prof_parse._cann_file_parser import CANNFileParser
 from ..prof_parse._fwk_cann_relation_parser import FwkCANNRelationParser
 from ..prof_parse._fwk_file_parser import FwkFileParser
 
@@ -147,7 +148,7 @@ class TraceStepTimeParser(BaseParser):
             for step, step_time in device_time.items():
                 if self.step_range and step is None:
                     continue
-                step_time['comunNotOverlpRec'] = step_time['comunNotOverlp'] - step_time['bubble']
+                step_time['comunNotOverlpRec'] = max(step_time['comunNotOverlp'] - step_time['bubble'], 0)
                 step_time['Overlp'] = step_time['comun'] - step_time['comunNotOverlp']
                 step_time['stage'] = self.get_e2e_time(step, step_dict.get(device, [])) - step_time['bubble']
                 step_time['prepare'] = self.get_prepare_time(step, step_dict.get(device, []))
@@ -169,14 +170,15 @@ class TraceStepTimeParser(BaseParser):
         try:
             self._init_step_range(deps_data)
             self.torch_op_data = deps_data.get(Constant.TORCH_OP_PARSER, [])
-            self.generate_view(deps_data.get(Constant.CANN_TIMELINE_PARSER, []))
+            self.generate_view()
         except Exception as e:
             self.logger.error("Failed to generate step_trace_time.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         self.logger.info("TraceStepTimeParser finish.")
         return Constant.SUCCESS, None
 
-    def generate_view(self, trace_data) -> None:
+    def generate_view(self) -> None:
+        trace_data = CANNFileParser(self._profiler_path).get_timeline_all_data()
         self.create_step_file(self._output_path, trace_data, self.STEP_TRACE)
 
     def _init_step_range(self, deps_data: dict):
