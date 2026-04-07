@@ -6,9 +6,22 @@
 
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
+#include "torch_npu/csrc/logging/LogContext.h"
 
 namespace c10_npu {
 namespace option {
+
+inline std::shared_ptr<npu_logging::Logger>& GetEnvLogger()
+{
+    static std::shared_ptr<npu_logging::Logger> loggerEnv = npu_logging::logging().getLogger("torch_npu.env");
+    return loggerEnv;
+}
+
+#define TORCH_NPU_ENV_LOGI(format, ...)                                        \
+    do {                                                                       \
+        TORCH_NPU_LOGI(GetEnvLogger(), format, ##__VA_ARGS__);                 \
+        ASCEND_LOGI(format, ##__VA_ARGS__);                                    \
+    } while (0);
 
 enum ReuseMode {
     CLOSE = 0,

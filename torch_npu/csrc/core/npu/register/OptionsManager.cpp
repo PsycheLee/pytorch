@@ -23,13 +23,11 @@ namespace option {
 
 using namespace std;
 
-static std::shared_ptr<npu_logging::Logger> loggerEnv = npu_logging::logging().getLogger("torch_npu.env");
-
 char* get_and_log_env(const char* env_str)
 {
     char* env_val = std::getenv(env_str);
     if (env_val != nullptr) {
-        loggerEnv->info("get env %s = %s", env_str, env_val);
+        TORCH_NPU_ENV_LOGI("get env %s = %s", env_str, env_val);
     }
     return env_val;
 }
