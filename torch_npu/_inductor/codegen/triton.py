@@ -80,6 +80,7 @@ from .. import config as inductor_npu_config
 
 from .kernel_analysis import IndexAnalysis, ReductionAnalysis
 from .npu_kernel_features import NumelList
+from .reduction_utils import collect_stride_sorted_vars_from_indexings, collect_stride_sorted_vars_from_nodes
 from .triton_utils import NPUKernelType
 from .. import npu_triton_heuristics
 
@@ -1483,32 +1484,18 @@ class NPUIndexTritonKernel(TritonKernel):
         return axis_start_offset, axis_end_offset, reshape_type, reshape_list
 
     def parse_golden_from_load_store_index(self):
-        sybol_stride_map = {}
-        debug_entries = []
-        for node in self.node_schedule:
-            if node in (EnableReduction, DisableReduction):
-                continue
-            indexing_list = node._body.indexing
-            for key, index in indexing_list.items():
-                current_entry = {
-                    "node": type(node).__name__,
-                    "index_key": str(key),
-                    "index_expr": str(index),
-                    "var_stride": [],
-                }
-                for var, stride in index.as_coefficients_dict().items():
-                    if var.is_Symbol and var not in sybol_stride_map \
-                        and not free_symbol_is_type(var, SymT.INDIRECT):
-                        sybol_stride_map[var] = stride
-                    if var.is_Symbol and not free_symbol_is_type(var, SymT.INDIRECT):
-                        current_entry["var_stride"].append((str(var), str(stride)))
-                debug_entries.append(current_entry)
-        sorted_items = sorted(sybol_stride_map.items(), key=lambda x: x[1], reverse=False)
-        sorted_keys = [key for key, _ in sorted_items]
+        load_store_indexing = getattr(self, "load_store_indexing", None)
+        if load_store_indexing:
+            sorted_keys, debug_entries, symbol_stride_items = collect_stride_sorted_vars_from_indexings(load_store_indexing)
+        else:
+            sorted_keys, debug_entries, symbol_stride_items = collect_stride_sorted_vars_from_nodes(
+                self.node_schedule,
+                (EnableReduction, DisableReduction),
+            )
         self._co_debug_reduction_log(
             "parse_golden_from_load_store_index",
             entries=debug_entries,
-            symbol_stride_map=[(str(var), str(stride)) for var, stride in sybol_stride_map.items()],
+            symbol_stride_map=[(str(var), str(stride)) for var, stride in symbol_stride_items],
             sorted_keys=[str(key) for key in sorted_keys],
         )
         return sorted_keys
