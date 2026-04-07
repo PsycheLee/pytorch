@@ -91,14 +91,6 @@ class TileGenerator:
         last_blocks = (self.numels[axis] + last_splits - 1) // last_splits
         return last_blocks
 
-
-    def aligned_numel(self, numel):
-        min_numel = 32 // self.dtype_bytes
-        if numel <= min_numel:
-            return numel
-        aligned = ((numel + min_numel - 1) // min_numel) * min_numel
-        return aligned
-
     def valid_tile_numel(self, total_numel):
         max_numel = self.max_numel_threshold
         return total_numel <= max_numel
@@ -149,7 +141,7 @@ class TileGenerator:
                 while tiling_numel > blocks[axis]:
                     tiling_numel = tiling_numel // 2
             else:
-                tiling_numel = min(self.aligned_numel(self.sub_blocks[axis]), blocks[axis])
+                tiling_numel = min(self.aligned_numel_32byte(self.sub_blocks[axis]), blocks[axis])
             # Ensure all sub_block_size are 32Byte aligned
             tiling_numel = self.aligned_numel_32byte(tiling_numel)
             cfg[self.sub_block_name[axis]] = tiling_numel
@@ -263,7 +255,11 @@ class TileGenerator:
 
             else:  # numel < 32 :
                 numel = self.sub_blocks[axis]
-                self.sub_blocks[axis] = numel - 1
+                # Ensure alignment even when reducing sub-block size
+                new_numel = max(1, numel - 1)
+                # Align to 32-byte boundary
+                aligned_numel = self.aligned_numel_32byte(new_numel)
+                self.sub_blocks[axis] = aligned_numel
         return reached_stop_numel
 
     def descend_split_axis_inner(self, axis_index):
@@ -374,7 +370,7 @@ class TileGenerator:
                 else:  # numel >4 and numel < 128 :
                     numel = self.sub_blocks[axis]
                     numel = numel // 2
-                    self.sub_blocks[axis] = min(self.aligned_numel(numel), next_power_of_2(numel))
+                    self.sub_blocks[axis] = min(self.aligned_numel_32byte(numel), next_power_of_2(numel))
 
         count = 0
         total_numel = self.calculate_total_numel()
