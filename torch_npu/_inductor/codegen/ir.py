@@ -15,7 +15,7 @@ from torch._inductor import config
 from torch.utils._sympy.value_ranges import IntInfinity, ValueRanges
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
 from .triton_utils import get_indirect_var, get_indirect_mem_var, NPUKernelType
-from ..config import log, inductor_indirect_memory_mode, is_ascend950
+from ..config import log, inductor_indirect_memory_mode
 
 
 def reduction_split_factor(reduction_ranges):
@@ -968,9 +968,6 @@ def should_skip_linearization_on_a5(var_ranges, indexing):
     Returns:
         bool: True if should skip linearization on A5, False otherwise
     """
-    if not is_ascend950:
-        return False
-    
     # Check var_ranges for dynamic shapes
     if has_dynamic_shape(var_ranges):
         return True
