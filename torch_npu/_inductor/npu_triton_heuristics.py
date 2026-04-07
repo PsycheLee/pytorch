@@ -379,7 +379,8 @@ class TritonCompileResultNpu(TritonCompileResult):
             for arg in fn.arg_names
             if "_numel" in arg
         ]
-        grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels)
+        # grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels)
+        grid = GridExpr.from_meta(self.inductor_meta, cfg)
         # grid.prefix is usually empty, grid.x_grid is something like `-(xnumel//-1024)`
         lines = [
             f"def launcher({', '.join(def_args)}, stream):",
@@ -547,7 +548,8 @@ class NPUCachingAutotuner(CachingAutotuner):
             and not self.inductor_meta.get("is_hip", False)
         )
 
-        compile_meta['compile_mode'] = cfg_kwargs.get('compile_mode')
+        # compile_meta['compile_mode'] = cfg_kwargs.get('compile_mode')
+        compile_meta['compile_mode'] = 'simt_only'
 
         # device type will be "hip" rather than "cuda" here
         compile_meta["device_type"] = self.device_props.type
