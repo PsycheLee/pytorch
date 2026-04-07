@@ -42,6 +42,7 @@ env
 .ninja_log
 compile_commands.json
 *.egg-info/
+.worktrees/
 
 ## General
 
