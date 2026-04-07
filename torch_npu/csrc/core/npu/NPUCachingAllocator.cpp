@@ -100,6 +100,7 @@ constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
 constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
 const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version which supports 1g mem 8.1.RC1
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
+const std::string kMinDel32PaddingSizeCannVersion = "9.0.RC1";// minimum cann version which supports del 32 paddingsize
 const std::string kCannModule = "CANN";               // cann module name
 constexpr int kPrecision = 4;                         // precision of the memory usage information
 constexpr size_t kLazyQuerySize = 512;                // lazy query event size
@@ -186,7 +187,9 @@ size_t AddPadSize()
 {
     static size_t add_size = -1;
     if (add_size == -1) {
-        if (GetSocVersion() >= SocVersion::Ascend910_95) {
+        // 新增cann版本兼容
+        if (GetSocVersion() >= SocVersion::Ascend910_95 &&
+            IsGteCANNVersion(kMinDel32PaddingSizeCannVersion, kCannModule)) {
             add_size = 0;
         } else {
             add_size = 32;
