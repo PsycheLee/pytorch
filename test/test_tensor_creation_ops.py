@@ -2039,6 +2039,125 @@ class TestTensorCreation(TestCase):
             self.assertRaises(RuntimeError, lambda: x.new(torch.Size([2, 3, 4]), device='cpu'))
             self.assertRaises(RuntimeError, lambda: x.new((2.0, 3.0), device='cpu'))
 
+    def test_tensor_alias_behavior(self, device):
+        """Test torch.Tensor returns alias for Tensor input"""
+        x = torch.tensor([1., 2., 3.], device=device)
+        y = torch.Tensor(x)
+        
+        self.assertEqual(y.data_ptr(), x.data_ptr())
+        self.assertEqual(y.storage().data_ptr(), x.storage().data_ptr())
+        
+        x[0] = 10.0
+        self.assertEqual(y[0], 10.0)
+        
+        y[1] = 20.0
+        self.assertEqual(x[1], 20.0)
+
+    def test_tensor_alias_with_requires_grad(self, device):
+        """Test alias behavior with requires_grad"""
+        x = torch.tensor([1., 2., 3.], requires_grad=True, device=device)
+        y = torch.Tensor(x)
+        
+        self.assertEqual(y.requires_grad, x.requires_grad)
+        
+        y.sum().backward()
+        self.assertIsNotNone(x.grad)
+        self.assertEqual(x.grad, torch.ones_like(x))
+
+    def test_tensor_alias_with_grad(self, device):
+        """Test alias behavior with gradient"""
+        x = torch.tensor([1., 2., 3.], requires_grad=True, device=device)
+        x.sum().backward()
+        
+        y = torch.Tensor(x)
+        
+        self.assertIsNotNone(y.grad)
+        self.assertEqual(y.grad, x.grad)
+
+    def test_tensor_type_coercion(self, device):
+        """Test torch.Tensor uses default dtype"""
+        x = torch.Tensor([1, 2, 3], device=device)
+        self.assertEqual(x.dtype, torch.float32)
+        
+        y = torch.Tensor((1, 2, 3), device=device)
+        self.assertEqual(y.dtype, torch.float32)
+        
+        z = torch.Tensor([[1, 2], [3, 4]], device=device)
+        self.assertEqual(z.dtype, torch.float32)
+        
+        w = torch.Tensor([1, 2.5, 3], device=device)
+        self.assertEqual(w.dtype, torch.float32)
+
+    def test_tensor_type_with_default_dtype(self, device):
+        """Test default dtype affects torch.Tensor"""
+        original_dtype = torch.get_default_dtype()
+        
+        try:
+            torch.set_default_dtype(torch.float64)
+            x = torch.Tensor([1, 2, 3], device=device)
+            self.assertEqual(x.dtype, torch.float64)
+            
+            torch.set_default_dtype(torch.float16)
+            y = torch.Tensor([1, 2, 3], device=device)
+            self.assertEqual(y.dtype, torch.float16)
+        finally:
+            torch.set_default_dtype(original_dtype)
+
+    def test_tensor_vs_torch_tensor_type_inference(self, device):
+        """Test difference between torch.Tensor and torch.tensor type inference"""
+        x = torch.tensor([1, 2, 3], device=device)
+        self.assertEqual(x.dtype, torch.int64)
+
+        y = torch.Tensor([1, 2, 3], device=device)
+        self.assertEqual(y.dtype, torch.float32)
+
+    def test_tensor_from_numpy(self, device):
+        """Test creating tensor from numpy array"""
+        import numpy as np
+
+        arr_int = np.array([1, 2, 3])
+        x = torch.Tensor(arr_int, device=device)
+        self.assertEqual(x.dtype, torch.float32)
+
+        arr_float = np.array([1.0, 2.0, 3.0])
+        y = torch.Tensor(arr_float, device=device)
+        self.assertEqual(y.dtype, torch.float32)
+
+        arr_2d = np.array([[1, 2], [3, 4]])
+        z = torch.Tensor(arr_2d, device=device)
+        self.assertEqual(z.shape, (2, 2))
+        self.assertEqual(z.dtype, torch.float32)
+
+
+    def test_tensor_from_size(self, device):
+        """Test creating empty tensor from torch.Size"""
+        size = torch.Size([2, 3, 4])
+        x = torch.Tensor(size, device=device)
+        
+        self.assertEqual(x.shape, (2, 3, 4))
+        self.assertEqual(x.dtype, torch.float32)
+
+    def test_tensor_from_storage(self, device):
+        """Test creating tensor from Storage"""
+        storage = torch.FloatStorage([1., 2., 3., 4., 5.])
+        x = torch.Tensor(storage, device=device)
+        
+        self.assertEqual(x.shape, (5,))
+        self.assertEqual(x.dtype, torch.float32)
+        self.assertEqual(x.storage().data_ptr(), storage.data_ptr())
+
+    def test_tensor_empty(self, device):
+        """Test creating empty tensor"""
+        x = torch.Tensor()
+        self.assertEqual(x.shape, (0,))
+        self.assertEqual(x.numel(), 0)
+
+    def test_tensor_scalar(self, device):
+        """Test creating scalar tensor"""
+        x = torch.Tensor(5.0, device=device)
+        self.assertEqual(x.shape, ())
+        self.assertEqual(x.item(), 5.0)
+
     @suppress_warnings
     @onlyCPU
     def test_tensor_factory(self, device):
