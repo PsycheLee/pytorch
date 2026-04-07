@@ -33,7 +33,7 @@ from torch._inductor.dependencies import MemoryDep, StarDep, WeakDep
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.simd import CandidateTiling
 
-from .triton import NPUIndexTritonKernel, flatten
+from .triton import NPUIndexTritonKernel, NPUIndexTritonKernelNoLinear, flatten
 from .kernel_analysis import ReductionAnalysis
 from .npu_kernel_features import NumelList, NPUKernelFeatures
 from .split_tiling import SplitTiling
@@ -110,6 +110,12 @@ def create_tiling(
         list(zip(pw_prefixes, pw_tiling))
         + list(zip(reduction_prefixes, reduction_tiling)))
     return tiling
+
+
+class NPUTritonSchedulingNoLinear(TritonScheduling):
+    def __init__(self, input_scheduler):
+        super().__init__(input_scheduler)
+        self.kernel_type = NPUIndexTritonKernelNoLinear
 
 
 class NPUTritonScheduling(TritonScheduling):

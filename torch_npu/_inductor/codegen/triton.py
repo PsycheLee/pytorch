@@ -105,8 +105,8 @@ def gen_common_triton_imports():
         """
         import torch
         import torch_npu
-        from torch_npu._inductor import npu_triton_heuristics as triton_heuristics
-        from torch_npu._inductor.npu_triton_helpers import libdevice, extension, math as tl_math
+        # from torch_npu._inductor import npu_triton_heuristics as triton_heuristics
+        # from torch_npu._inductor.npu_triton_helpers import libdevice, extension, math as tl_math
         """
     )
     return imports.getvalue()
@@ -535,6 +535,23 @@ def is_compatible(
         return True
     except CantSplit:
         return False
+
+
+class NPUIndexTritonKernelNoLinear(TritonKernel):
+    overrides = NPUTritonKernelOverrides
+    def __init__(
+            self,
+            tiling: Dict[str, sympy.Expr],
+            min_elem_per_thread=0,
+            optimize_mask=True,
+            fixed_config: Optional[FixedTritonConfig] = None,
+            **kwargs, ):
+
+        super().__init__(tiling=tiling,
+                         min_elem_per_thread=min_elem_per_thread,
+                         optimize_mask=optimize_mask,
+                         fixed_config=fixed_config,
+                         **kwargs)
 
 
 class NPUIndexTritonKernel(TritonKernel):
