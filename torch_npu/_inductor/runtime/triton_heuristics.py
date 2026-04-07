@@ -381,7 +381,12 @@ class TritonCompileResultNpu(TritonCompileResult):
             for arg in fn.arg_names
             if "_numel" in arg
         ]
-        grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels)
+        linear_mode = self.inductor_meta.get('inductor_ascend_linear_mode', 'no_linear')
+        grid = None
+        if linear_mode == 'no_linear':
+            grid = GridExpr.from_meta(self.inductor_meta, cfg)
+        else:
+            grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels)
         # grid.prefix is usually empty, grid.x_grid is something like `-(xnumel//-1024)`
         lines = [
             f"def launcher({', '.join(def_args)}, stream):",
@@ -493,6 +498,87 @@ class NPUCachingAutotuner(CachingAutotuner):
                 self._reload_kernel = reload_kernel
             self._precompile_worker()
             self._make_launchers()
+
+    def _triton_make_ttir(self):
+        if not self.configs:
+            raise NoTritonConfigsError("No triton configs are available")
+
+        def make_ttir_from_cfg(cfg):
+            compile_meta = copy.deepcopy(self.triton_meta)
+            cfg_kwargs = cfg.kwargs
+            for k, v in cfg_kwargs.items():
+                if k not in self.fn.arg_names:
+                    continue
+                compile_meta["constants"][k] = v
+
+            for i in self.fn.constexprs:
+                arg_name = self.fn.arg_names[i]
+                if arg_name not in compile_meta["constants"] and (
+                    arg_name == "num_warps" or arg_name == "num_stages"
+                ):
+                    compile_meta["constants"][arg_name] = getattr(cfg, arg_name)
+
+            compile_meta["num_warps"] = cfg.num_warps
+            compile_meta["num_stages"] = cfg.num_stages
+
+            if not ASTSource:
+                raise RuntimeError("Installed triton version too old, please upgrade")
+
+            compile_configs = [compile_meta.get("configs", None)]
+            src = ASTSource(
+                self.fn,
+                compile_meta["signature"],
+                compile_meta["constants"],
+                *compile_configs,
+            )
+
+            options = {
+                "num_warps": compile_meta["num_warps"],
+                "num_stages": compile_meta["num_stages"],
+            }
+
+            try:
+                from triton.compiler.code_generator import ast_to_ttir
+                from triton._C.libtriton import ir
+                from triton._C.libtriton.ascend import ir as ascend_ir
+
+                context = ir.context()
+                ir.load_dialects(context)
+                ascend_ir.load_dialects(context)
+                ttir_module = ast_to_ttir(self.fn, src, context, options, {}, {})
+                log.debug(
+                    "Triton precompile success: %s\n%s\nmodule: %s",
+                    self.inductor_meta.get("kernel_name", "triton_"),
+                    self.fn.src,
+                    str(ttir_module),
+                )
+            except Exception as e:
+                log.debug(
+                    "Triton precompile failed: %s\n%s\nmetadata: %s",
+                    self.inductor_meta.get("kernel_name", "triton_"),
+                    self.fn.src,
+                    compile_meta,
+                )
+                raise e
+
+            return ttir_module
+
+        compile_results = []
+        exc = None
+        exc_stack = ""
+        for c in self.configs:
+            try:
+                compile_results.append(make_ttir_from_cfg(c))
+            except Exception as e:
+                import traceback
+
+                exc_stack = traceback.format_exc()
+                exc = e
+        if len(compile_results) == 0:
+            raise NoTritonConfigsError(
+                f"No valid triton configs for make ttir. {self.fn.__name__}: {exc} \nStack trace:{exc_stack}"
+            )
+        self.compile_results = compile_results
 
     def _precompile_worker(self):
         if self.compile_results:
@@ -1167,6 +1253,10 @@ def cached_autotune(
         raise RuntimeError("assert len(configs) == 1 or filename")
 
     inductor_meta = {} if inductor_meta is None else inductor_meta
+    inductor_configs_limit = inductor_meta.get("configs_limit", None)
+    if inductor_configs_limit:
+        # Use last N configs if configs_limit is set.
+        configs = configs[-inductor_configs_limit:]
 
     disabled = inductor_meta.get("force_disable_caches", False)
 
@@ -1353,19 +1443,165 @@ def triton_config_npu_index(
     return configs
     
 
+from torch._inductor.runtime.triton_heuristics import (
+    prefix_is_reduction,
+    conditional_product,
+)
+
+
+def triton_config_with_loop(
+    size_hints,
+    inductor_meta,
+    triton_meta=None,
+    is_reduction=False,
+    is_persistent_reduction=False,
+) -> List[Config]:
+    # shrink sizes to size hints
+    x = size_hints.get("x")
+    y = size_hints.get("y", 1)
+    z = size_hints.get("z", 1)
+    r = size_hints.get("r0_", 1)
+
+    # assume max 3 input tensors, and each element is at most 4 bytes (e.g., float32)
+    ub_max_element_size = npu_config.simt_default_warp_stacksize / 3 / 4 / 32
+    total_elements = conditional_product(x, y, z, r)
+    configs = []
+    candidate_num_warps = [16, 32, 64]
+    vec_core = npu_config.num_vector_core
+    have_loop = (
+        inductor_meta.get("inductor_ascend_linear_mode", None) == "no_linear_loop"
+    )
+
+    # split to aiv according to size hints [x, y, z], align to ub [xblock_sub, yblock_sub, zblock_sub]
+    # 1. use ub as much as possible to maximize data reuse, which means xblock_sub, yblock_sub, zblock_sub should be as large as possible
+    # 2. k * xblock_sub * yblock_sub * zblock_sub <= ub_max_element_size
+    # 3. x / xblock_sub = y / yblock_sub = z / zblock_sub (add more assume)
+    def fill_config_blocks(ub_element_size, rblock=r):
+        # xblock_sub * yblock_sub * zblock_sub * rblock = ub_element_size
+        # yblock_sub = y * xblock_sub / x
+        # zblock_sub = z * xblock_sub / x
+        # xblock_sub * xblock_sub * xblock_sub * y * z / (x * x) = ub_element_size
+        # xblock_sub = int((ub_element_size * x * x / (y * z)) ** (1/3))
+        if is_persistent_reduction:
+            rblock = r
+        xblock_sub = next_power_of_2(
+            int(min((ub_element_size * x * x / (y * z * rblock)) ** (1 / 3), x))
+        )
+        yblock_sub = 1
+        zblock_sub = 1
+        xblock = next_power_of_2(
+            int(min((total_elements * x * x / (y * z * rblock)) ** (1 / 3), x))
+        )
+        yblock = 1
+        zblock = 1
+        if y > 1:
+            yblock_sub = next_power_of_2(int(min(max(y * xblock_sub / x, 1), y)))
+            yblock = next_power_of_2(int(min(max(y * xblock_sub / x, 1), y)))
+        if z > 1:
+            zblock_sub = next_power_of_2(int(min(max(z * xblock_sub / x, 1), z)))
+            zblock = next_power_of_2(int(min(max(z * xblock_sub / x, 1), z)))
+
+        if have_loop:
+            cfg = {
+                "XBLOCK": int(max(xblock, xblock_sub)),
+                "YBLOCK": int(max(yblock, yblock_sub)),
+                "ZBLOCK": int(max(zblock, zblock_sub)),
+                "R0_BLOCK": rblock,
+                "XBLOCK_SUB": int(xblock_sub),
+                "YBLOCK_SUB": int(yblock_sub),
+                "ZBLOCK_SUB": int(zblock_sub),
+            }
+        else:
+            cfg = {
+                "XBLOCK": int(xblock_sub),
+                "YBLOCK": int(yblock_sub),
+                "ZBLOCK": int(zblock_sub),
+            }
+        cfg["compile_mode"] = "simt_only"
+
+        logging.info(
+            "[%s], use %d, (%d, %d, %d), have_loop: %d, generate candidate : [%s]",
+            inductor_meta["kernel_name"],
+            ub_element_size,
+            x,
+            y,
+            z,
+            have_loop,
+            cfg,
+        )
+        return cfg
+
+    blocks_cfg_candidate = [
+        # fill_config_blocks(min(ub_max_element_size, total_elements / vec_core)),
+        # fill_config_blocks(min(ub_max_element_size * 3 / 4, total_elements / vec_core)),
+        fill_config_blocks(min(ub_max_element_size / 2, total_elements / vec_core), r),
+        fill_config_blocks(
+            min(ub_max_element_size / 2, total_elements / vec_core), r / 2
+        ),
+        fill_config_blocks(
+            min(ub_max_element_size / 2, total_elements / vec_core), r / 4
+        ),
+        fill_config_blocks(
+            min(ub_max_element_size / 2, total_elements / vec_core), r / 8
+        ),
+        # fill_config_blocks(min(ub_max_element_size/ 4, total_elements / vec_core)),
+        # fill_config_blocks(min(ub_max_element_size, total_elements / vec_core / 2)),
+        # fill_config_blocks(min(ub_max_element_size * 3 / 4, total_elements / vec_core / 2)),
+        # fill_config_blocks(min(ub_max_element_size / 2, total_elements / vec_core / 2)),
+        fill_config_blocks(
+            min(ub_max_element_size / 4, total_elements / vec_core / 2), r
+        ),
+        fill_config_blocks(
+            min(ub_max_element_size / 4, total_elements / vec_core / 2), r / 2
+        ),
+        fill_config_blocks(
+            min(ub_max_element_size / 4, total_elements / vec_core / 2), r / 4
+        ),
+        fill_config_blocks(
+            min(ub_max_element_size / 4, total_elements / vec_core / 2), r / 8
+        ),
+    ]
+
+    for block_cfg in blocks_cfg_candidate:
+        for num_warps in candidate_num_warps:
+            cfg = Config(block_cfg, num_warps=num_warps, num_stages=1)
+            configs.append(cfg)
+
+    logging.info(
+        "[%s], generate candidate tiling count: [%s]",
+        inductor_meta["kernel_name"],
+        len(configs),
+    )
+    return configs
+
+
 def pointwise(
-        size_hints,
-        triton_meta,
-        tile_hint=None,
-        filename=None,
-        min_elem_per_thread=0,
-        inductor_meta=None,
+    size_hints,
+    triton_meta,
+    tile_hint=None,
+    filename=None,
+    min_elem_per_thread=0,
+    inductor_meta=None,
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
-    triton_config_with_settings = functools.partial(
-        triton_config_npu_index,
-        triton_meta=triton_meta
+    inductor_ascend_linear_mode = inductor_meta.get(
+        "inductor_ascend_linear_mode", "no_linear"
     )
+    if inductor_ascend_linear_mode == "no_linear":
+        from torch._inductor.runtime import triton_heuristics
+        return triton_heuristics.pointwise(
+            size_hints,
+            triton_meta,
+            tile_hint=tile_hint,
+            filename=filename,
+            min_elem_per_thread=min_elem_per_thread,
+            inductor_meta=inductor_meta,
+        )
+    else:
+        triton_config_with_settings = functools.partial(
+            triton_config_npu_index, triton_meta=triton_meta
+        )
+
     return cached_autotune(
         size_hints,
         triton_config_with_settings(size_hints, inductor_meta=inductor_meta),
@@ -1377,11 +1613,11 @@ def pointwise(
 
 
 def reduction(
-        size_hints,
-        reduction_hint=False,
-        triton_meta=None,
-        filename=None,
-        inductor_meta=None,
+    size_hints,
+    reduction_hint=False,
+    triton_meta=None,
+    filename=None,
+    inductor_meta=None,
 ):
     """args to @triton.heuristics()"""
     inductor_meta = {} if inductor_meta is None else inductor_meta
@@ -1389,8 +1625,28 @@ def reduction(
     if triton_meta is None:
         raise RuntimeError("assert triton_meta is not None")
 
-    contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta,
-                                                triton_meta=triton_meta, is_reduction=True)
+    inductor_ascend_linear_mode = inductor_meta.get(
+        "inductor_ascend_linear_mode", "no_linear"
+    )
+    if inductor_ascend_linear_mode == "no_linear":
+        from torch._inductor.runtime import triton_heuristics
+
+        return triton_heuristics.reduction(
+            size_hints,
+            reduction_hint=reduction_hint,
+            triton_meta=triton_meta,
+            filename=filename,
+            inductor_meta=inductor_meta,
+        )
+    else:
+        contiguous_config = triton_config_npu_index(
+            size_hints,
+            inductor_meta=inductor_meta,
+            triton_meta=triton_meta,
+            is_reduction=True,
+        )
+
+
     return cached_autotune(
         size_hints,
         [
@@ -1404,16 +1660,35 @@ def reduction(
 
 
 def persistent_reduction(
-        size_hints,
-        reduction_hint=False,
-        triton_meta=None,
-        filename=None,
-        inductor_meta=None,
+    size_hints,
+    reduction_hint=False,
+    triton_meta=None,
+    filename=None,
+    inductor_meta=None,
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
-    configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, is_reduction=True,
-                                      triton_meta=triton_meta, is_persistent_reduction=True)
+    inductor_ascend_linear_mode = inductor_meta.get(
+        "inductor_ascend_linear_mode", "no_linear"
+    )
+    if inductor_ascend_linear_mode == "no_linear":
+        from torch._inductor.runtime import triton_heuristics
+
+        return triton_heuristics.persistent_reduction(
+            size_hints,
+            reduction_hint=reduction_hint,
+            triton_meta=triton_meta,
+            filename=filename,
+            inductor_meta=inductor_meta,
+        )
+    else:
+        configs = triton_config_npu_index(
+            size_hints,
+            inductor_meta=inductor_meta,
+            is_reduction=True,
+            triton_meta=triton_meta,
+            is_persistent_reduction=True,
+        )
 
     return cached_autotune(
         size_hints,
@@ -1474,7 +1749,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
     if not valid_tiling_length:
         raise RuntimeError(f"All tiling for [{self.fn.__name__}] are not runnable.")
 
-    def do_batch_benchmark(tilling_kernel_list):
+    def do_batch_benchmark(tilling_kernel_list):# -> list[float] | list:
 
         def delete_file(base_path):
             if os.path.exists(base_path):

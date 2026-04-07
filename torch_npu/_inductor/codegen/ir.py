@@ -6,7 +6,9 @@ import sympy
 from sympy import Integer
 import torch
 from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv, sympy_product, Reduction)
+
 from torch._inductor.scheduler import SchedulerNode
+from torch._inductor.ir import (ModularIndexing, FloorDiv)
 from torch._inductor.utils import sympy_subs, sympy_index_symbol, has_free_symbols
 from torch._inductor.virtualized import V
 from torch._inductor.loop_body import MemoryUsageType, LoopBody, CaptureIndexing
@@ -16,55 +18,6 @@ from torch.utils._sympy.value_ranges import IntInfinity, ValueRanges
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
 from .triton_utils import get_indirect_var, get_indirect_mem_var, NPUKernelType
 from ..config import log, inductor_indirect_memory_mode, is_ascend950
-
-
-def reduction_split_factor(reduction_ranges):
-    ranges = [num for num in reduction_ranges if num > 1]
-    if len(ranges) == 0:
-        return 1
-    return min(ranges)
-
-
-def num_splits(
-    device,
-    dst_dtype,
-    src_dtype,
-    inner_fn,
-    ranges,
-    reduction_ranges,
-    reduction_type,
-    reduction_numel,
-    input_node=None,
-):
-    def _is_static(x: object) -> bool:
-        return isinstance(x, (int, Integer))
-
-    reduction_numel_hint = V.graph.sizevars.symbolic_hint(reduction_numel)
-    numel_hint = V.graph.sizevars.symbolic_hint(sympy_product(ranges))
-    if not (_is_static(reduction_numel_hint) and _is_static(numel_hint)):
-        # We don't support unbacked symints
-        return ReductionHint.DEFAULT, 1
-
-    should_split = reduction_type == "scan" or (
-        not V.graph.has_feature(device, BackendFeature.REDUCE_TO_SINGLE_ELEMENT)
-        and reduction_type
-        not in (
-            "argmax",
-            "argmin",
-        )
-        and config.split_reductions
-    )
-
-    if should_split:
-        inner_reduction_splits = reduction_split_factor
-    else:
-        def inner_reduction_splits(reduction_ranges):
-            return 1
-
-    if numel_hint == 1:
-        split = inner_reduction_splits(reduction_ranges)
-        return ReductionHint.INNER, split
-    return ReductionHint.DEFAULT, 1
 
 
 def detect_flattened_dims(kernel, index):
@@ -1332,13 +1285,24 @@ def generate_indirect_replacements(self):
         self.indirect_replacements[indirect_var_symbol] = origin_index
 
 
-# select tiling axis, recover missing dimensions,
-def loopbody__call__(self, *indices):
-    if self.indexing is None:
-        generate_body_indexing(self, indices)
-    result = self.root_block()
-    self.indexing = None
-    return result
+def patch_loopbody():
+    origin_loopbody_call = LoopBody.__call__
+
+    # select tiling axis, recover missing dimensions,
+    def loopbody__call__(self, *indices):
+        if V.kernel is not None and not isinstance(V.kernel, NPUIndexTritonKernel):
+            return origin_loopbody_call(self, *indices)
+        if self.indexing is None:
+            generate_body_indexing(self, indices)
+        result = self.root_block()
+        self.indexing = None
+        return result
+    LoopBody.__call__ = loopbody__call__
+    setattr(LoopBody, 'transform_dims_in_indexing', transform_dims_in_indexing)
+    setattr(LoopBody, 'substituted_dims_in_indexing', substituted_dims_in_indexing)
+    setattr(LoopBody, 'generate_indirect_replacements', generate_indirect_replacements)
+    setattr(LoopBody, 'generate_masked_indexing', generate_masked_indexing)
+    setattr(LoopBody, 'substitube_indirect_index', substitube_indirect_index)
 
 
 def loop_body_block_index_select(self, name: str, index: sympy.Expr, indirect_var, set_indirect, bound, index_select_type):
