@@ -296,22 +296,43 @@ class ReductionAnalysis:
         if self.numof_reduction_axis() > 1:
             if not self.contiguous_reduction:
                 self.reduced_dim = 0
+                if self.kernel._co_debug_reduction_enabled():
+                    print(
+                        "[co-debug][reduction][analyze_reduction_dim] "
+                        f"num_reduction_axis={self.numof_reduction_axis()!r}, "
+                        f"contiguous_reduction={self.contiguous_reduction!r}, "
+                        "shortcut_dim=0",
+                        flush=True,
+                    )
                 return 0
 
-        # Use stride-sorted var list to find reduction dimension
-        stride_sorted_var_list = self.kernel.parse_golden_from_load_store_index()
-        
-        if not stride_sorted_var_list or not any(x.name[0] == 'r' for x in stride_sorted_var_list):
+        if self.numof_reduction_axis() == 1:
             if not self.kernel.golden_var_list:
                 self.kernel.select_golden_varlist()
-            stride_sorted_var_list = list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
-        
-        if not stride_sorted_var_list:
-            raise RuntimeError("assert stride_sorted_var_list is not empty")
+            reduction_layout_var_list = list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
+            if not reduction_layout_var_list:
+                reduction_layout_var_list = self.kernel.parse_golden_from_load_store_index()
+        else:
+            reduction_layout_var_list = self.kernel.parse_golden_from_load_store_index()
+            if not reduction_layout_var_list or not any(x.name[0] == 'r' for x in reduction_layout_var_list):
+                if not self.kernel.golden_var_list:
+                    self.kernel.select_golden_varlist()
+                reduction_layout_var_list = list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
+
+        if not reduction_layout_var_list:
+            raise RuntimeError("assert reduction_layout_var_list is not empty")
 
         dim = -1
-        for i, x in enumerate(reversed(stride_sorted_var_list)):
+        for i, x in enumerate(reversed(reduction_layout_var_list)):
             if x.name[0] == 'r':
                 dim = i
                 break
+        self.kernel._co_debug_reduction_log(
+            "analyze_reduction_dim",
+            num_reduction_axis=self.numof_reduction_axis(),
+            contiguous_reduction=self.contiguous_reduction,
+            golden_var_list=[str(x) for x in self.kernel.golden_var_list] if self.kernel.golden_var_list else [],
+            reduction_layout_var_list=[str(x) for x in reduction_layout_var_list],
+            selected_dim=dim,
+        )
         return dim

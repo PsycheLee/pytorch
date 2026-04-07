@@ -1484,18 +1484,43 @@ class NPUIndexTritonKernel(TritonKernel):
 
     def parse_golden_from_load_store_index(self):
         sybol_stride_map = {}
+        debug_entries = []
         for node in self.node_schedule:
             if node in (EnableReduction, DisableReduction):
                 continue
             indexing_list = node._body.indexing
-            for index in indexing_list.values():
+            for key, index in indexing_list.items():
+                current_entry = {
+                    "node": type(node).__name__,
+                    "index_key": str(key),
+                    "index_expr": str(index),
+                    "var_stride": [],
+                }
                 for var, stride in index.as_coefficients_dict().items():
                     if var.is_Symbol and var not in sybol_stride_map \
                         and not free_symbol_is_type(var, SymT.INDIRECT):
                         sybol_stride_map[var] = stride
+                    if var.is_Symbol and not free_symbol_is_type(var, SymT.INDIRECT):
+                        current_entry["var_stride"].append((str(var), str(stride)))
+                debug_entries.append(current_entry)
         sorted_items = sorted(sybol_stride_map.items(), key=lambda x: x[1], reverse=False)
         sorted_keys = [key for key, _ in sorted_items]
+        self._co_debug_reduction_log(
+            "parse_golden_from_load_store_index",
+            entries=debug_entries,
+            symbol_stride_map=[(str(var), str(stride)) for var, stride in sybol_stride_map.items()],
+            sorted_keys=[str(key) for key in sorted_keys],
+        )
         return sorted_keys
+
+    def _co_debug_reduction_enabled(self):
+        return os.environ.get("TORCH_NPU_CO_DEBUG_REDUCTION") == "1"
+
+    def _co_debug_reduction_log(self, stage, **kwargs):
+        if not self._co_debug_reduction_enabled():
+            return
+        payload = ", ".join(f"{key}={value!r}" for key, value in kwargs.items())
+        print(f"[co-debug][reduction][{stage}] {payload}", flush=True)
 
     def get_reduction_layout_var_list(self):
         if self.numof_reduction_axis() > 1:
@@ -1593,7 +1618,17 @@ class NPUIndexTritonKernel(TritonKernel):
             for i, x in enumerate(reversed(stride_sorted_var_list)):
                 if x.name[0] == 'r':
                     reduction_dim_list.append(i)
-            return is_contiguous_axis(reduction_dim_list)
+            result = is_contiguous_axis(reduction_dim_list)
+            self._co_debug_reduction_log(
+                "is_contiguous_reduction",
+                num_reduction_axis=self.numof_reduction_axis(),
+                tiling_axis=[str(x.symbol() if hasattr(x, "symbol") else x) for x in self.tiling_axis],
+                golden_var_list=[str(x) for x in self.golden_var_list] if self.golden_var_list else [],
+                stride_sorted_var_list=[str(x) for x in stride_sorted_var_list],
+                reduction_dim_list=reduction_dim_list,
+                result=result,
+            )
+            return result
 
         return False
 
@@ -1610,14 +1645,34 @@ class NPUIndexTritonKernel(TritonKernel):
     def reduction_resize(self, value, dim):
         ndims = self.triton_tensor_ndim()
         if ndims == 1:
+            self._co_debug_reduction_log(
+                "reduction_resize",
+                value=value,
+                dim=dim,
+                ndims=ndims,
+                result=f"triton_helpers.promote_to_tensor({value})",
+            )
             return f"triton_helpers.promote_to_tensor({value})"
         dense_list = self.dense_size_list()
+        original_dense_list = list(dense_list)
         dense_list[dim] = "1"
-        if self.is_contiguous_reduction():
+        contiguous_reduction = self.is_contiguous_reduction()
+        if contiguous_reduction:
             residual_shape_length = len(self.golden_var_list) - len(dense_list)
             for i in range(residual_shape_length):
                 dense_list.insert(dim + i + 1, "1")
         expand_str = ", ".join(dense_list)
+        self._co_debug_reduction_log(
+            "reduction_resize",
+            value=value,
+            dim=dim,
+            ndims=ndims,
+            contiguous_reduction=contiguous_reduction,
+            golden_var_list=[str(x) for x in self.golden_var_list] if self.golden_var_list else [],
+            dense_size_list_before=original_dense_list,
+            dense_size_list_after=dense_list,
+            result=f"{value}.reshape({expand_str})",
+        )
         return f"{value}.reshape({expand_str})"
 
     # to determine reduction_dim

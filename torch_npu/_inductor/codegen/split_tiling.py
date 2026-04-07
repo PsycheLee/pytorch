@@ -47,7 +47,17 @@ class SplitTiling:
             for i, x in enumerate(reversed(stride_sorted_var_list)):
                 if x.name[0] == 'r':
                     reduction_dim_list.append(i)
-            return is_contiguous_axis(reduction_dim_list)
+            result = is_contiguous_axis(reduction_dim_list)
+            self.kernel._co_debug_reduction_log(
+                "split_tiling_is_contiguous_reduction",
+                num_reduction_axis=self.kernel.numof_reduction_axis(),
+                tiling_axis=[str(x.symbol() if hasattr(x, "symbol") else x) for x in self.kernel.tiling_axis],
+                golden_var_list=[str(x) for x in self.kernel.golden_var_list] if self.kernel.golden_var_list else [],
+                stride_sorted_var_list=[str(x) for x in stride_sorted_var_list],
+                reduction_dim_list=reduction_dim_list,
+                result=result,
+            )
+            return result
 
         return False
 
