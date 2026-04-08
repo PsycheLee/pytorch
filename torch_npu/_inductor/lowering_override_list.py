@@ -29,7 +29,7 @@ LOWERING_OVERRIDE_OP = [
     torch.ops.higher_order.flex_attention_backward,
 ]
 
-if not inductor_ascend_linear:
+if inductor_ascend_linear:
     LOWERING_OVERRIDE_OP += [
         aten.cat,
     ]
