@@ -17,6 +17,7 @@
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/profiler/npu_profiler.h"
+#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #endif
 
 namespace at_npu {
@@ -278,7 +279,8 @@ bool NpuUtils::setFilePermissions(int fd, mode_t mode)
 }
 
 #ifndef BUILD_LIBTORCH
-
+static thread_local uint64_t enqueue_start = 0;
+static thread_local uint64_t dequeue_start = 0;
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::string &data, uint64_t correlation_id)
 {
     if (data.empty()) {
@@ -286,6 +288,17 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::str
     }
     if (torch_npu::profiler::profDataReportEnable().load(std::memory_order_relaxed)) {
         torch_npu::profiler::reportMarkDataToNpuProfiler(category, data, correlation_id);
+    }
+
+    static uint64_t enqueue_timeout = c10_npu::option::OptionsManager::GetTaskQueueEnqueueTimeout();
+    if (category == 0) {
+        enqueue_start = torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs();
+    } else if (category == 1) {
+        uint64_t now = torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs();
+        uint64_t duration = (now - enqueue_start) / 1000;
+        if (duration >= enqueue_timeout) {
+            ASCEND_LOGE("TaskQueue enqueue timeout %s, duration %lld, start %lld", data.c_str(), duration, enqueue_start);
+        }
     }
 }
 
@@ -313,6 +326,24 @@ void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas * para, uint32_t cat
         category, c10_npu::queue::CopyParas::COPY_PARAS_MAP[param_val->kind], para->correlation_id);
 }
 
+inline std::string GetDequeueMsg(c10_npu::queue::QueueParamType param_type, c10_npu::queue::QueueParas* para)
+{
+    if (param_type == c10_npu::queue::COMPILE_AND_EXECUTE) {
+        auto param_val = static_cast<at_npu::native::ExecuteParas*>(para->paramVal);
+        return std::string(param_val->opType);
+    } else if (param_type == c10_npu::queue::EXECUTE_OPAPI) {
+        auto param_val = static_cast<at_npu::native::ExecuteParasOpApi*>(para->paramVal);
+        return std::string(param_val->opType);
+    } else if (param_type == c10_npu::queue::ASYNC_MEMCPY) {
+        auto param_val = static_cast<c10_npu::queue::CopyParas*>(para->paramVal);
+        return c10_npu::queue::CopyParas::COPY_PARAS_MAP[param_val->kind];
+    } else if (param_type == c10_npu::queue::RECORD_EVENT || param_type == c10_npu::queue::WAIT_EVENT ||
+               param_type == c10_npu::queue::LAZY_DESTROY_EVENT || param_type == c10_npu::queue::RESET_EVENT) {
+        return c10_npu::queue::EventParas::EVENT_PARAS_MAP[para->paramType];
+    }
+    return "Unknown";
+}
+
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, size_t offset)
 {
     if (C10_UNLIKELY(!data)) {
@@ -334,6 +365,21 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, si
         auto entry = DEQUEUE_CALL_FUNC_MAP.find(cur_param->paramType);
         if (entry != DEQUEUE_CALL_FUNC_MAP.end()) {
             entry->second(cur_param, category);
+        }
+    }
+
+    static uint64_t dequeue_timeout = c10_npu::option::OptionsManager::GetTaskQueueDequeueTimeout();
+    if (category == 2) {
+        dequeue_start = torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs();
+    } else if (category == 3) {
+        uint64_t now = torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs();
+        uint64_t duration = (now - dequeue_start) / 1000;
+        if (duration >= dequeue_timeout) {
+            void *cur_addr =
+                (uint8_t*)data + (sizeof(c10_npu::queue::QueueParas) + at_npu::native::MAX_PARAS_BYTE_SIZE) * offset;
+            auto cur_param = static_cast<c10_npu::queue::QueueParas*>(cur_addr);
+            std::string msg = GetDequeueMsg(cur_param->paramType, cur_param);
+            ASCEND_LOGE("TaskQueue dequeue timeout %s, duration %lld, start %lld", msg.c_str(), duration, dequeue_start);
         }
     }
 }

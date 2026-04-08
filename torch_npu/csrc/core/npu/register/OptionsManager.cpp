@@ -498,7 +498,7 @@ uint32_t OptionsManager::GetAclOpInitMode()
         } else {
             acl_op_init_mode_ = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 0;
         }
-        
+
         std::unordered_map<int32_t, std::string> aclOpInitMode = getAclOpInitMode();
         if (aclOpInitMode.find(acl_op_init_mode_) == aclOpInitMode.end()) {
             if (default_value_acl_mode && isCannVersionGteBase) {
@@ -549,6 +549,24 @@ uint32_t OptionsManager::GetTaskQueueEnable()
         return static_cast<uint32_t>(task_queue_enable);
     }();
     return task_queue_enable;
+}
+
+uint64_t OptionsManager::GetTaskQueueEnqueueTimeout()
+{
+    char* env_val = std::getenv("TASK_QUEUE_ENQUEUE_TIMEOUT");
+    return (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 10000;
+}
+
+uint64_t OptionsManager::GetTaskQueueDequeueTimeout()
+{
+    char* env_val = std::getenv("TASK_QUEUE_DEQUEUE_TIMEOUT");
+    return (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 10000;
+}
+
+uint64_t OptionsManager::GetEmptyTensorTimeout()
+{
+    char* env_val = std::getenv("EMPTY_TENSOR_TIMEOUT");
+    return (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 10000;
 }
 
 bool OptionsManager::CheckForceUncached()
