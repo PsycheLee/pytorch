@@ -91,6 +91,14 @@ class TileGenerator:
         last_blocks = (self.numels[axis] + last_splits - 1) // last_splits
         return last_blocks
 
+    def aligned_numel_32byte(self, numel):
+        # 32Byte alignment
+        min_numel = 32 // self.dtype_bytes
+        if numel <= min_numel:
+            return numel
+        aligned = ((numel + min_numel - 1) // min_numel) * min_numel
+        return aligned
+    
     def valid_tile_numel(self, total_numel):
         max_numel = self.max_numel_threshold
         return total_numel <= max_numel
@@ -120,14 +128,6 @@ class TileGenerator:
             if numel < smallest:
                 smallest = numel
         return smallest
-
-    def aligned_numel_32byte(self, numel):
-        # 32Byte alignment
-        min_numel = 32 // self.dtype_bytes
-        if numel <= min_numel:
-            return numel
-        aligned = ((numel + min_numel - 1) // min_numel) * min_numel
-        return aligned
 
     def fill_config(self, cfg, blocks):
         for axis in self.split_axis:
