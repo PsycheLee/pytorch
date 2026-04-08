@@ -21,25 +21,25 @@ inline std::shared_ptr<npu_logging::Logger>& GetLoggerMem()
 // macros for log memory
 #define TORCH_NPU_MEMORY_LOGD(format, ...)                                     \
     do {                                                                       \
-        TORCH_NPU_LOGD(GetLoggerMem(), format, ##__VA_ARGS__);                 \
+        TORCH_NPU_LOGD(::GetLoggerMem(), format, ##__VA_ARGS__);               \
         ASCEND_LOGD(format, ##__VA_ARGS__);                                    \
     } while (0);
 
 #define TORCH_NPU_MEMORY_LOGI(format, ...)                                     \
     do {                                                                       \
-        TORCH_NPU_LOGI(GetLoggerMem(), format, ##__VA_ARGS__);                 \
+        TORCH_NPU_LOGI(::GetLoggerMem(), format, ##__VA_ARGS__);               \
         ASCEND_LOGI(format, ##__VA_ARGS__);                                    \
     } while (0);
 
 #define TORCH_NPU_MEMORY_LOGW(format, ...)                                     \
     do {                                                                       \
-        TORCH_NPU_LOGW(GetLoggerMem(), format, ##__VA_ARGS__);                 \
+        TORCH_NPU_LOGW(::GetLoggerMem(), format, ##__VA_ARGS__);               \
         ASCEND_LOGW(format, ##__VA_ARGS__);                                    \
     } while (0);
 
 #define TORCH_NPU_MEMORY_LOGE(format, ...)                                     \
     do {                                                                       \
-        TORCH_NPU_LOGE(GetLoggerMem(), format, ##__VA_ARGS__);                 \
+        TORCH_NPU_LOGE(::GetLoggerMem(), format, ##__VA_ARGS__);               \
         ASCEND_LOGE(format, ##__VA_ARGS__);                                    \
     } while (0);
 

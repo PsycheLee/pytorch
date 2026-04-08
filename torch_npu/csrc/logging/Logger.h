@@ -74,4 +74,12 @@ private:
         }                                                                       \
     } while (0);
 
+// public macros for logging long message
+#define TORCH_NPU_LOGIL(module, format, ...)                                \
+    do {                                                                        \
+        if (module->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {       \
+            module->long_info(format, ##__VA_ARGS__);                           \
+        }                                                                       \
+    } while (0);
+
 #endif

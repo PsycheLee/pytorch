@@ -28,25 +28,25 @@ inline std::shared_ptr<npu_logging::Logger>& GetLoggerHccl()
 // macros for log hccl
 #define TORCH_NPU_HCCL_LOGD(format, ...)                                       \
     do {                                                                       \
-        TORCH_NPU_LOGD(GetLoggerHccl(), format, ##__VA_ARGS__);                \
+        TORCH_NPU_LOGD(::GetLoggerHccl(), format, ##__VA_ARGS__);              \
         ASCEND_LOGD(format, ##__VA_ARGS__);                                    \
     } while (0);
 
 #define TORCH_NPU_HCCL_LOGI(format, ...)                                       \
     do {                                                                       \
-        TORCH_NPU_LOGI(GetLoggerHccl(), format, ##__VA_ARGS__);                \
+        TORCH_NPU_LOGI(::GetLoggerHccl(), format, ##__VA_ARGS__);              \
         ASCEND_LOGI(format, ##__VA_ARGS__);                                    \
     } while (0);
 
 #define TORCH_NPU_HCCL_LOGW(format, ...)                                       \
     do {                                                                       \
-        TORCH_NPU_LOGW(GetLoggerHccl(), format, ##__VA_ARGS__);                \
+        TORCH_NPU_LOGW(::GetLoggerHccl(), format, ##__VA_ARGS__);              \
         ASCEND_LOGW(format, ##__VA_ARGS__);                                    \
     } while (0);
 
 #define TORCH_NPU_HCCL_LOGE(format, ...)                                       \
     do {                                                                       \
-        TORCH_NPU_LOGE(GetLoggerHccl(), format, ##__VA_ARGS__);                \
+        TORCH_NPU_LOGE(::GetLoggerHccl(), format, ##__VA_ARGS__);              \
         ASCEND_LOGE(format, ##__VA_ARGS__);                                    \
     } while (0);
 
