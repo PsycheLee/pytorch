@@ -3,6 +3,7 @@ import logging
 from contextlib import nullcontext
 
 import torch
+import torch.utils._pytree as pytree
 from torch.fx import Graph, GraphModule, Node
 from typing import Optional, Any, NamedTuple
 from torch._inductor import config as inductor_config
@@ -42,6 +43,13 @@ _configure_mfusion_logger()
 
 def _mfusion_debug_print_enabled() -> bool:
     return os.getenv("MFUSION_GRAPH_FUSION_DEBUG_PRINT", "0") == "1"
+
+
+def _mfusion_gm_num_outputs(gm: GraphModule) -> int:
+    for n in gm.graph.nodes:
+        if n.op == "output":
+            return len(pytree.tree_leaves(n.args[0]))
+    return 1
 
 
 def _mfusion_has_matmul(gm: GraphModule) -> bool:
@@ -620,6 +628,9 @@ def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
     cg = DvmCodegenInterpreter(sub_gm, ktype=ktype, is_dynamic=payload.is_dynamic)
     cg.run()
     kernel_name = f"mfusion_dvm_{self.next_kernel_suffix()}"
+    cg.append_mfusion_kernel_profiling_metadata(
+        kernel_name, _mfusion_gm_num_outputs(sub_gm)
+    )
     code = cg.code.getvalue().replace(cg.KERNEL_NAME_PLACEHOLDER, kernel_name)
     self.header.splice(code)
 
