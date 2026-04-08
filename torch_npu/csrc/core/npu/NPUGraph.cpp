@@ -219,31 +219,25 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
         TORCH_INTERNAL_ASSERT(mempool_id_.first > 0);
     }
 
-    // Addendum: beginAllocateStreamToPool is now called before cudaStreamBeginCapture to prevent an
-    // autograd thread's free() call triggering an invalid cudaEventRecord in the caching allocator
-    // due to the capture status being updated _after_ a capture had already started.
-    c10_npu::NPUCachingAllocator::beginAllocateToPool(capture_dev_, mempool_id_, [this](aclrtStream stream) {
+    auto filter = [this](aclrtStream stream) -> bool {
         aclmdlRICaptureStatus status;
         aclmdlRI model_ri;
         NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(stream, &status, &model_ri));
-        return status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE && model_ri == model_ri_;
-    });
+        return status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE
+            && model_ri == model_ri_;
+    };
+
+    // Addendum: beginAllocateStreamToPool is now called before cudaStreamBeginCapture to prevent an
+    // autograd thread's free() call triggering an invalid cudaEventRecord in the caching allocator
+    // due to the capture status being updated _after_ a capture had already started.
+    c10_npu::NPUCachingAllocator::beginAllocateToPool(capture_dev_, mempool_id_, filter);
 
     // Register host allocator to the same private pool for pin_memory support during capture.
     // See design doc: torch_npu/docs/design/2026-04-02-aclgraph-pin-memory.md
     at::getHostAllocator(at::kPrivateUse1)->begin_allocate_to_pool(
         mempool_id_,
-        [this](c10::Stream stream) {
-            aclmdlRICaptureStatus status;
-            aclmdlRI model_ri;
-            auto ret = c10_npu::acl::AclmdlRICaptureGetInfo(
-                c10_npu::NPUStream(c10_npu::NPUStream::UNCHECKED, stream),
-                &status, &model_ri);
-            if (ret != ACL_ERROR_NONE) {
-                return false;
-            }
-            return status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE
-                && model_ri == model_ri_;
+        [filter](c10::Stream stream) {
+            return filter(c10_npu::NPUStream(c10_npu::NPUStream::UNCHECKED, stream));
         });
 
     // At this point, any NCCL watchdogs should be aware that we are in capture mode
@@ -360,6 +354,10 @@ void NPUGraph::reset()
     if (has_graph_exec_) {
         // notifyCaptureDestroy may throw. How should we handle this?
         c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
+        // Release host allocator's private pool. Note: this only runs if has_graph_exec_ is true,
+        // matching the CUDA behavior in CUDAGraph.cpp. If capture_begin() succeeded but capture_end()
+        // did not complete (e.g., exception during capture), the host private pool will leak until
+        // process exit. Fixing this requires tracking a separate "capture_ended_" state.
         at::getHostAllocator(at::kPrivateUse1)->release_pool(mempool_id_);
         if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
             NPU_CHECK_WARN(c10_npu::acl::AclmdlRIDestroy(model_ri_));
