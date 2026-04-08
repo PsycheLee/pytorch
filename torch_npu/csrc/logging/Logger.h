@@ -49,36 +49,36 @@ private:
 #define TORCH_NPU_LOGD(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::DEBUG) {      \
-            module->debug(format, ##__VA_ARGS__);                               \
+            module->debug("[%s:%d]%s "#format,  __FILE_NAME__, __LINE__, __FUNCTION__, ##__VA_ARGS__); \
         }                                                                       \
     } while (0);
 
 #define TORCH_NPU_LOGI(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {       \
-            module->info(format, ##__VA_ARGS__);                                \
+            module->info("[%s:%d]%s "#format,  __FILE_NAME__, __LINE__, __FUNCTION__, ##__VA_ARGS__); \
         }                                                                       \
     } while (0);
 
 #define TORCH_NPU_LOGW(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::WARNING) {    \
-            module->warn(format, ##__VA_ARGS__);                                \
+            module->warn("[%s:%d]%s "#format,  __FILE_NAME__, __LINE__, __FUNCTION__, ##__VA_ARGS__); \
         }                                                                       \
     } while (0);
 
 #define TORCH_NPU_LOGE(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::ERROR) {      \
-            module->error(format, ##__VA_ARGS__);                               \
+            module->error("[%s:%d]%s "#format,  __FILE_NAME__, __LINE__, __FUNCTION__, ##__VA_ARGS__); \
         }                                                                       \
     } while (0);
 
 // public macros for logging long message
-#define TORCH_NPU_LOGIL(module, format, ...)                                \
+#define TORCH_NPU_LOGIL(module, format, ...)                                    \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {       \
-            module->long_info(format, ##__VA_ARGS__);                           \
+            module->long_info("[%s:%d]%s "#format,  __FILE_NAME__, __LINE__, __FUNCTION__, ##__VA_ARGS__); \
         }                                                                       \
     } while (0);
 
