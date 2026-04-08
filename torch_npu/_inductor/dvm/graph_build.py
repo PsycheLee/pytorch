@@ -165,3 +165,12 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
             return ""
 
         return pytree.tree_map(codegen, outs, self.current_node.args[0])
+
+    def append_mfusion_kernel_profiling_metadata(
+        self, kernel_name: str, num_outputs: int
+    ) -> None:
+        """Emit ``k.set_kernel_info`` so Ascend profiler shows ``kernel_name`` instead of UnnamedDvmOp."""
+        contiguity = list(self.cont_flag_input) + [True] * num_outputs
+        self.code.splice(
+            f"k.set_kernel_info({kernel_name!r}, {kernel_name!r}, {contiguity})"
+        )
