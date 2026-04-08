@@ -1,9 +1,11 @@
+import os
 import torch
 import torch.nn as nn
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
 import torch_npu
 
+os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 
 class TestMaxUnpool1d(TestUtils):
     @parametrize('shape', [(1, 2, 500)])
