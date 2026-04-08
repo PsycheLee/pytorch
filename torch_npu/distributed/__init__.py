@@ -6,7 +6,7 @@ from torch.distributed import _make_nccl_premul_sum as _make_hccl_premul_sum
 
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, dist_error
-
+#  test
 
 def is_available():
     """
