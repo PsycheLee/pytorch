@@ -31,8 +31,10 @@
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/profiler/utils.h"
+#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #endif
 
 namespace at_npu {
@@ -93,6 +95,8 @@ at::Tensor NPUNativeFunctions::empty(
 #ifndef BUILD_LIBTORCH
     torch_npu::profiler::NPURecordFunction profiler_guard;
 #endif
+    static uint64_t empty_tensor_timeout = c10_npu::option::OptionsManager::GetEmptyTensorTimeout();
+    uint64_t start_time = torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs();
     RECORD_FUNCTION("empty_tensor", std::vector<c10::IValue>({}));
     auto device_ = c10::device_or_default(device_opt);
     AT_ASSERT(device_.type() == c10::DeviceType::PrivateUse1, OPS_ERROR(ErrCode::PARAM));
@@ -128,6 +132,11 @@ at::Tensor NPUNativeFunctions::empty(
     tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
     StorageDescHelper::SetDesc(tensor, size, tensor.strides());
 
+    uint64_t end_time = torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs();
+    uint64_t duration = (end_time - start_time) / 1000;
+    if (duration >= empty_tensor_timeout) {
+        ASCEND_LOGE("empty_tensor timeout, duration %lld, start %lld, size %lld", duration, start_time, size_bytes);
+    }
     return tensor;
 }
 
@@ -272,6 +281,8 @@ at::Tensor NPUNativeFunctions::empty_with_format(
 #ifndef BUILD_LIBTORCH
     torch_npu::profiler::NPURecordFunction profiler_guard;
 #endif
+    static uint64_t empty_tensor_timeout = c10_npu::option::OptionsManager::GetEmptyTensorTimeout();
+    uint64_t start_time = torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs();
     RECORD_FUNCTION("empty_tensor", std::vector<c10::IValue>({}));
     auto device_ = c10::device_or_default(device_opt);
     torch_npu::utils::torch_check_npu(device_);
@@ -313,6 +324,11 @@ at::Tensor NPUNativeFunctions::empty_with_format(
     }
     tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);
     StorageDescHelper::SetDesc(tensor, size, tensor.strides(), format);
+    uint64_t end_time = torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs();
+    uint64_t duration = (end_time - start_time) / 1000;
+    if (duration >= empty_tensor_timeout) {
+        ASCEND_LOGE("empty_tensor timeout, duration %lld, start %lld, size %lld", duration, start_time, size_bytes);
+    }
     return tensor;
 }
 
