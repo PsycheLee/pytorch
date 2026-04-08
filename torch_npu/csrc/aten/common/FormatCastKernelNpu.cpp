@@ -331,7 +331,9 @@ at::Tensor NPUNativeFunctions::npu_format_cast(const at::Tensor& self, int64_t a
             return custom_ops::_npu_format_cast(self, acl_format, customize_dtype.value(),
                                                 static_cast<int64_t>(self.scalar_type()));
         }
-        return custom_ops::_npu_format_cast(self, acl_format);
+        at::Tensor result = custom_ops::_npu_format_cast(self, acl_format);
+        std::cout<<"###############Nz result: "<<result<<std::endl;
+        return result;
     }
 }
 
