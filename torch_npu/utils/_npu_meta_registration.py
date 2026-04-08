@@ -3,14 +3,13 @@ import sys
 import operator
 from typing import Optional
 from functools import wraps, reduce, lru_cache
-from typing import Callable
+from typing import Callable, Optional
 import torch
 from torch import Tensor
 from torch._ops import OpOverload, OpOverloadPacket
 from torch._subclasses import fake_tensor as _subclasses_fake_tensor
 from torch._C import DispatchKey
 from torch._refs import div as refs_div, _broadcast_shapes
-import torch._prims_common as utils
 from torch._inductor import decomposition as inductor_decompo
 from torch._prims_common import corresponding_real_dtype, corresponding_complex_dtype
 from torch._prims_common.wrappers import out_wrapper
@@ -58,9 +57,10 @@ def run_once(f):
 npu_meta_table = {}
 break_fn_table = {}
 avoid_make_fallback_table = []
+inductor_decomp_table = []
 
 
-def _add_op_to_meta_table(op, fn, avoid_fallback_flag=False):
+def _add_op_to_meta_table(op, fn, avoid_fallback_flag=False, inductor_decomp=False):
     overloads = []
     if isinstance(op, OpOverload):
         overloads.append(op)
@@ -76,6 +76,21 @@ def _add_op_to_meta_table(op, fn, avoid_fallback_flag=False):
         npu_meta_table[op_overload] = fn
         if avoid_fallback_flag:
             avoid_make_fallback_table.append(op_overload)
+        if inductor_decomp:
+            inductor_decomp_table.append(op_overload)
+
+
+def patch_torch_inductor_decompositions():
+    '''
+    TorchInductor traces compiled backward with its own decomposition table.
+    Only patch ops that explicitly opted in via inductor_decomp=True so we
+    don't accidentally overwrite unrelated inductor decompositions.
+    '''
+    import torch._inductor.decomposition as inductor_decomposition
+
+    for op_overload in inductor_decomp_table:
+        if op_overload in npu_meta_table:
+            inductor_decomposition.decompositions[op_overload] = npu_meta_table[op_overload]
 
 
 def patch_torch_decomp_decompositions():
@@ -93,9 +108,9 @@ def patch_torch_decomp_decompositions():
     _subclasses_fake_tensor.torch_decomp_decompositions = torch_decomp_decompositions_new
 
 
-def register_meta_npu(op, avoid_fallback_flag=False):
+def register_meta_npu(op, avoid_fallback_flag=False, inductor_decomp=False):
     def meta_decorator(fn: Callable):
-        _add_op_to_meta_table(op, fn, avoid_fallback_flag)
+        _add_op_to_meta_table(op, fn, avoid_fallback_flag, inductor_decomp)
         return fn
 
     return meta_decorator
@@ -120,17 +135,10 @@ def npu_patch_meta():
         op_overload.py_kernels.pop(DispatchKey.Meta, None)
         op_overload.py_impl(DispatchKey.Meta)(fn)
 
-        _meta_library = torch.library.Library("aten", "IMPL", "Meta")
-        op_name = op_overload.name()
-        if op_name not in META_BLACKLIST:
-            meta_table[op_overload] = fn
-            key = _meta_library.ns + "/" + op_name.split("::")[-1] + "/" + _meta_library.dispatch_key
-            if key in torch.library._impls:
-                torch.library._impls.remove(key)
-                _meta_library.impl(op_overload, fn)
-
     inductor_decompo.fast_random_decomps.cache_clear()
     patch_torch_decomp_decompositions()
+    patch_torch_inductor_decompositions()
+
 
 
 @register_meta_npu(aten.index_put.default)
@@ -138,74 +146,34 @@ def meta_index_put_patch(self, indices, values, accumulate=False):
     return self.new_empty(self.shape)
 
 
-@register_meta_npu(aten.native_dropout)
-def meta_native_dropout(tensor_input: Tensor, p: float, train: Optional[bool]):
-    if train and p != 0:
-        sizes_1 = tensor_input.shape
-        numel = reduce(operator.mul, sizes_1)
-        numel = (numel + 128 - 1) // 128 * 128
-        numel = numel // 8
-        return (torch.empty_like(tensor_input), torch.empty(numel, dtype=torch.uint8, device=tensor_input.device))
-    else:
+@register_meta_npu(aten.native_dropout, inductor_decomp=True)
+@out_wrapper("out0", "out1")
+def meta_native_dropout_patch(tensor_input: Tensor, p: float, train: Optional[bool]):
+    if torch._inductor.config.fallback_random:
+        if train and p != 0:
+            if tensor_input.is_meta:
+                numel = reduce(operator.mul, tensor_input.shape)
+                numel = (numel + 128 - 1) // 128 * 128
+                numel = numel // 8
+                return (
+                    torch.empty_like(tensor_input),
+                    torch.empty(numel, dtype=torch.uint8, device=tensor_input.device),
+                )
+            return torch.ops.npu._npu_dropout(tensor_input, p)
         return (tensor_input, torch.ones_like(tensor_input, dtype=torch.bool))
-
-
-@register_meta_npu(aten.native_dropout_backward)
-def meta_native_dropout_backward(
-    grad_output: Tensor,
-    mask: Tensor,
-    scale: float
-):
-    r = (grad_output).clone(
-        memory_format=utils.suggest_memory_format(grad_output)
-    )
-    return r
-
-
-@register_meta_npu(aten._to_copy.default)
-def meta_to_copy_default(
-    x,
-    *,
-    dtype: Optional[torch.dtype] = None,
-    layout=None,
-    device: Optional[torch.device] = None,
-    pin_memory: bool = False,
-    non_blocking: bool = False,
-    memory_format: Optional[torch.memory_format] = None,
-):
-    if layout and layout != torch.strided:
-        raise AssertionError(f"Only strided layout is supported, got {layout}")
-    if pin_memory:
-        raise AssertionError("pin_memory is not supported")
-    if not isinstance(x, (torch.Tensor, int, float, bool, complex)):
-        raise AssertionError(f"x must be Tensor or scalar type, got {type(x)}")
-
-    out_memory_format = memory_format if memory_format is not None else torch.contiguous_format
-
-    if device is None and dtype is None and memory_format is None:
-        if isinstance(x, torch.Tensor):
-            return x.clone(memory_format=out_memory_format)
-        else:
-            return x
-    dtype_converted = False
-
-    if isinstance(x, torch.Tensor):
-        x_tensor = x
     else:
-        x_tensor = torch.scalar_tensor(x)
+        from torch._decomp.decompositions import native_dropout
+        return native_dropout(tensor_input, p, train)
 
-    if device is not None and device != x_tensor.device:
-        # avoid conversions on cpu
-        if dtype is not None and device.type == "cpu":
-            x_tensor = torch._prims.convert_element_type(x_tensor, dtype)
-            dtype_converted = True
-        x_tensor = torch._prims.device_put(x_tensor, device, non_blocking)
 
-    if dtype is not None and not dtype_converted:
-        x_tensor = torch._prims.convert_element_type(x_tensor, dtype)
-        dtype_converted = True
-
-    if memory_format is not None:  # no ref/prim for memory format
-        return torch.clone(x_tensor, memory_format=memory_format)
+@register_meta_npu(aten.native_dropout_backward, inductor_decomp=True)
+@out_wrapper()
+def meta_native_dropout_backward_patch(grad_output: Tensor, mask: Tensor, scale: float):
+    if torch._inductor.config.fallback_random:
+        if grad_output.is_meta:
+            return torch.empty_like(grad_output)
+        p = 1 if scale == 0 else (1 - 1 / scale)
+        return torch.ops.npu.npu_dropout_backward(grad_output, mask, p)
     else:
-        return torch.clone(x_tensor, memory_format=out_memory_format)
+        from torch._decomp.decompositions import native_dropout_backward
+        return native_dropout_backward(grad_output, mask, scale)
