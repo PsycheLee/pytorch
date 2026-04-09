@@ -17,7 +17,6 @@ class TestAtenDigamma(TestUtils):
         std_sum = op_calc(first_element)
 
         compiled_op_calc = torch.compile(op_calc, backend="inductor")
-        # import pdb;pdb.set_trace()
         inductor_sum = compiled_op_calc(first_element)
         print(f"\nstd_sum\n{std_sum}")
         print(f"\ninductor_sumn{inductor_sum}")
@@ -37,7 +36,6 @@ class TestAtenDigamma(TestUtils):
         std_sum = op_calc(first_element)
 
         compiled_op_calc = torch.compile(op_calc, backend="inductor")
-        # import pdb;pdb.set_trace()
         inductor_sum = compiled_op_calc(first_element)
         print(f"\nstd_sum\n{std_sum}")
         print(f"\ninductor_sumn{inductor_sum}")
