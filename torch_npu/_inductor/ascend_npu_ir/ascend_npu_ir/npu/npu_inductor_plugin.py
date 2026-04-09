@@ -62,6 +62,11 @@ from ..npu.utils import (
     logger,
 )
 from .. import config as anir_config
+
+from torch._decomp import (
+    decomposition_table,
+)
+
 from . import npu_patch_deprecated
 from .npu_meta import npu_patch_meta
 

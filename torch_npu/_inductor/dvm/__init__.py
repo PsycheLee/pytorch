@@ -3,7 +3,6 @@ import sys
 import torch
 
 import torch_npu
-from torch_npu.npu._backends import get_soc_version
 from torch_npu._C.dvm import (
     NDObject,
     DataType,
@@ -12,8 +11,6 @@ from torch_npu._C.dvm import (
     DynGraphSplitKernel,
     TorchKernel as Kernel,
 )
-
-from .fx_test import _accuracy_check_run
 
 
 debug_mode = False
@@ -24,12 +21,6 @@ bfloat16 = DataType.bfloat16
 float32 = DataType.float32
 int32 = DataType.int32
 int64 = DataType.int64
-
-Ascend910B1 = 220
-Ascend310B1 = 240
-Ascend910_9391 = 250
-Ascend950 = 260
-is_ascend950 = get_soc_version() >= Ascend950
 
 KERNEL_FACTORY = {
     ("mix", True): partial(DynKernel, Kernel.K_MIX, Kernel.F_DYN),
@@ -121,16 +112,12 @@ def kernel(
             return outputs
 
         def run(*args, **kwargs):
-            if fn._acc_meta is not None:
-                _accuracy_check_run(kobj, fn._acc_meta, kernel_name, args)
-            else:
-                kobj.run(*args)
+            kobj.run(*args)
             if debug_mode:
                 _post_run(args)
 
         fn.run = run
         fn.kobj = kobj
-        fn._acc_meta = None
 
         return fn
 
@@ -196,5 +183,5 @@ def _install_bf16_promote():
             setattr(Kernel, name, _promote_bf16(op_fn))
 
 
-if not is_ascend950:
-    _install_bf16_promote()
+_install_bf16_promote()
+Kernel.set_deterministic(torch.are_deterministic_algorithms_enabled())

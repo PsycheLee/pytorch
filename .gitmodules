@@ -24,4 +24,4 @@
 [submodule "third_party/dvm/dvm"]
 	path = third_party/dvm/dvm
 	url = https://gitcode.com/mindspore/dvm.git
-	branch = tmp_pta
+	branch = r2.9
