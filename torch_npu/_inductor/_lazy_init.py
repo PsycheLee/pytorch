@@ -12,6 +12,7 @@ if not _has_inited:
 
 def import_npu_inductor_plugin():
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
 
 
 set_torch_npu_library_path()
