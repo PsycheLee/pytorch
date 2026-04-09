@@ -23,3 +23,7 @@ from .ifa_handler import (  # noqa: F401
     _IFAv2DefaultHandler,
 )
 from .simple_handler import _SimpleGraphHandler  # noqa: F401
+from .fa_v3_handler import (  # noqa: F401
+    FAv3DefaultHandler,
+    FAv3GradDefaultHandler,
+)
