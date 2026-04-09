@@ -131,7 +131,10 @@ class NPUTritonScheduling(TritonScheduling):
                 if traced_graph is None:
                     log.warning(f"For nodes {nodes}, could not gen fx graph while dump-graph.")
                 else:
-                    traced_graph_hash = code_hash(traced_graph.print_readable(print_output=False) + torch.__version__)
+                    # 将 fx_call_args 纳入 hash 计算，从源头避免不同 kernel 因 graph 结构相同而碰撞
+                    traced_graph_hash = code_hash(
+                        traced_graph.print_readable(print_output=False) + torch.__version__ + str(fx_call_args) + str(fx_args)
+                    )
 
             kernel_name, src_code = self.define_kernel(src_code, node_schedule, kernel, traced_graph_hash)
 
@@ -156,11 +159,11 @@ class NPUTritonScheduling(TritonScheduling):
             new_compile_kwargs = create_compile_kwargs(final_kernel, fx_call_args, fx_args)
             if new_compile_kwargs:
                 compile_kwargs |= new_compile_kwargs
+                # traced_graph_hash 已包含 fx_call_args，直接使用，无需再计算 final_hash
                 fx_dump_path = os.path.join(npu_config.traced_fx_graph_cache, traced_graph_hash)
                 os.makedirs(fx_dump_path, exist_ok=True)
                 fx_code = generate_fx_graph_code(traced_graph.code, src_code, kernel_name, compile_kwargs)
                 dump_fx_graph_code(fx_code, fx_dump_path, traced_graph_hash)
-
         if config.nan_asserts:
             final_kernel.codegen_nan_check()
         if config.warn_mix_layout:
