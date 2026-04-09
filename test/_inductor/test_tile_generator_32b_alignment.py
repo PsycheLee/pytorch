@@ -73,13 +73,13 @@ class TestTileGenerator32ByteAlignment:
         # Test with different data types
         test_cases = [
             (torch.float32, 32, 32),      # 32 elements = 128 bytes, already aligned
-            (torch.float32, 33, 64),      # 33 elements = 132 bytes, should align to 64 elements (256 bytes)
+            (torch.float32, 33, 40),      # 33 elements = 132 bytes, should align to 40 elements (160 bytes)
             (torch.float16, 32, 32),      # 32 elements = 64 bytes, already aligned
             (torch.float16, 33, 48),      # 33 elements = 66 bytes, should align to 48 elements (96 bytes)
             (torch.bfloat16, 32, 32),     # 32 elements = 64 bytes, already aligned
             (torch.bfloat16, 33, 48),     # 33 elements = 66 bytes, should align to 48 elements (96 bytes)
             (torch.int32, 32, 32),        # 32 elements = 128 bytes, already aligned
-            (torch.int32, 33, 64),        # 33 elements = 132 bytes, should align to 64 elements (256 bytes)
+            (torch.int32, 33, 40),        # 33 elements = 132 bytes, should align to 40 elements (160 bytes)
         ]
 
         # Create a dummy TileGenerator instance
