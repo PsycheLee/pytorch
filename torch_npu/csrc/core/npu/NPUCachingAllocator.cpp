@@ -3361,6 +3361,14 @@ public:
         Block *block = get_allocated_block(ptr.get());
         // block must not be null reaching here
         TORCH_INTERNAL_ASSERT(block != nullptr, "No allocated block can be found", PTA_ERROR(ErrCode::NOT_FOUND));
+#ifndef BUILD_LIBTORCH
+        const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
+        if (C10_UNLIKELY(trigger)) {
+            trigger->traceNpuRecordStream(
+                reinterpret_cast<uintptr_t>(ptr.get()),
+                reinterpret_cast<uintptr_t>(stream.stream()));
+        }
+#endif
         device_allocator[block->device]->recordStream(block, stream);
     }
 
