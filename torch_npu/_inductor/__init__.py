@@ -18,6 +18,10 @@ if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
 elif os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'dvm':
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     from .dvm import mlir_fusion
+    # dvm/mlir_fusion patches NpuMlirKernel/NpuMlirScheduling so fused regions emit
+    # dvm_* kernels with @dvm.kernel in output_code; it is not imported by default.
+    if _npu_inductor_backend == "dvm":
+        from .dvm import mlir_fusion as _dvm_mlir_fusion  # noqa: F401
 else:
     import os
 
