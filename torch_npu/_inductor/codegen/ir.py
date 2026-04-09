@@ -267,6 +267,8 @@ def generate_body_indexing(body, indices):
     setattr(body, 'masked_indexing', {})
     body.generate_masked_indexing()
 
+    mask_randn_simt_kernel(body)
+
 
 def remove_zero_terms_impl(expr, var_ranges):
     shape_env = V.graph.sizevars.shape_env
@@ -1216,6 +1218,12 @@ def generate_masked_indexing(self):
                         continue
                     index_vars = index_vars.union(key.free_symbols)
             self.masked_indexing[subblock_name] = set(str(var) for var in index_vars)
+
+
+def mask_randn_simt_kernel(self):
+    for node in self.root_block.graph.nodes:
+        if 'randn' in node.name:
+            V.kernel.npu_kernel_type = NPUKernelType('simt_only')
 
 
 def generate_indirect_replacements(self):
