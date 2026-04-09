@@ -2396,4 +2396,3 @@ ACL_FUNC_VISIBILITY aclError aclsysGetCANNVersion(aclCANNPackageName name, aclCA
 #endif
 
 #endif // INC_EXTERNAL_ACL_ACL_RT_H_
-
