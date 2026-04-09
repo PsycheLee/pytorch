@@ -17,6 +17,11 @@ if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
     patch_is_gpu()
     patch_has_triton()
     patch_device_supports_tma()
+
+elif os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "dvm":
+    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .dvm import mlir_fusion
+
 else:
     import torch
     from torch._dynamo.device_interface import (
