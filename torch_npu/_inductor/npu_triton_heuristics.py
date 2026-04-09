@@ -1495,7 +1495,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
                     continue
                 target_file = os.path.join(root, file)
                 df = pd.read_csv(target_file)
-                use_active_nums = ACTIVE // 2
+                used_active_nums = ACTIVE // 2
                 triton_rows = df[df['Name'].str.startswith('triton', na=False)]
 
                 end_idx = len(triton_rows)
