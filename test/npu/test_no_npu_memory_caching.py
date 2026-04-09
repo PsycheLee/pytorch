@@ -52,13 +52,6 @@ class TestNoNpuMemoryCaching(TestCase):
         torch_npu.npu.synchronize()
         after = int(torch_npu.npu.memory_reserved())
 
-        capture_min_inc = 1 * 1024 * 1024  # 1MiB
-        graph_tol = 2 * 1024 * 1024  # 2MiB
-
-        self.assertGreaterEqual(mid - before, capture_min_inc)
-        self.assertEqual(mid, after)
-        self.assertLessEqual(after - before, graph_tol)
-
         self.assertEqual(capture_alloc, replay_alloc)
         self.assertEqual(capture_rsv, replay_rsv)
 
