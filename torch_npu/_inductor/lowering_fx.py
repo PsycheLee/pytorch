@@ -419,10 +419,20 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode])
     fx_args = fx_inputs + fx_outputs
     snodes_to_fx[str(snodes)] = f"{gm}\n inputs: {tensor_info(fx_inputs)}\n outputs: {tensor_info(fx_outputs)}\n"
 
+    args_signature = []
+    for inp in fx_inputs:
+        if isinstance(inp, torch.Tensor):
+            args_signature.append(f"{inp.dtype}_{inp.shape}_{inp.stride()}")
+    for out in fx_outputs:
+        if isinstance(out, torch.Tensor):
+            args_signature.append(f"{out.dtype}_{out.shape}_{out.stride()}")
+    args_signature_str = ",".join(args_signature)
+
     return gm, fx_call_args, fx_args, {
         "num_inputs": num_inputs,
         "num_outputs": num_outputs,
         "non_contiguous_indices": non_contiguous_indices,
+        "args_signature": args_signature_str,
     }
 
 
